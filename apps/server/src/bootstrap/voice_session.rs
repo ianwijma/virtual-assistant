@@ -16,8 +16,8 @@ use heem_core::ports::wake_word::{WakeDetection, WakePhrase};
 use heem_core::ports::{PortError, boxed};
 use heem_core::settings::{
     CONTINUOUS_CONVERSATION, CONVERSATION_MODE, CONVERSATION_SILENCE_SECONDS, GUESTS_ALLOWED,
-    LAST_PICKED_ASSISTANT_ID, PUSH_TO_TALK_ASSISTANT_ID, SPEECH_LANGUAGE, SPEECH_VOICE,
-    SettingOwner,
+    INTERRUPTION_NUMBERS, LAST_PICKED_ASSISTANT_ID, PUSH_TO_TALK_ASSISTANT_ID, SPEECH_LANGUAGE,
+    SPEECH_VOICE, SettingOwner, TURN_END_SILENCE_MS,
 };
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::character::TagEvent;
@@ -68,7 +68,8 @@ const VOICE_NOT_RECORDED_SENTENCE: &str =
 /// Pause after which an early end of turn is reported. The same as the admin speech test.
 const EARLY_END_MS: u32 = 300;
 
-/// Pause after which the turn has ended. The same as the admin speech test.
+/// Pause after which the turn has ended, when neither the device nor the household sets one.
+/// The same as the admin speech test.
 const END_MS: u32 = 600;
 
 /// The speech engines a voice loop runs on. The server hands them over once its speech
@@ -321,8 +322,30 @@ impl VoiceWiring {
     /// engines the slot no longer holds, and the device is between requests. Only then
     /// may it be closed: a request is never cut off.
     pub fn stale_and_idle(&self, device: &DeviceId, started_at: u64) -> bool {
-        self.slot_changes() != started_at
+        let settings_changed = || {
+            self.current_link(device)
+                .is_some_and(|link| link.turn_taking_changed.load(Ordering::SeqCst))
+        };
+        (self.slot_changes() != started_at || settings_changed())
             && self.summoner.lock().unwrap().state(device) == SummoningState::Idle
+    }
+
+    /// Compare the turn-taking numbers each running session started with to the settings
+    /// as they are now. A session with other numbers counts as stale: it is replaced once
+    /// its device is idle.
+    pub fn follow_turn_taking_settings(&self) {
+        let links: Vec<Arc<SessionLink>> = {
+            let sessions = self.sessions.lock().unwrap();
+            sessions.values().map(|(_, link)| link.clone()).collect()
+        };
+        for link in links {
+            let now = TurnTaking::of(&self.settings, &link.device);
+            let changed = link
+                .turn_taking
+                .get()
+                .is_some_and(|started_with| *started_with != now);
+            link.turn_taking_changed.store(changed, Ordering::SeqCst);
+        }
     }
 
     /// Enrolment over the voice store and the matcher. `None` when there are no engines.
@@ -404,6 +427,8 @@ impl VoiceWiring {
             self.forget_connection(&device);
         }
         link.read_conversation_rules();
+        let turn_taking = TurnTaking::of(&self.settings, &device);
+        let _ = link.turn_taking.set(turn_taking);
         let voice_assistant = Arc::new(ConversationVoiceAssistant::new(
             self.conversations.clone(),
             self.identity.clone(),
@@ -422,13 +447,13 @@ impl VoiceWiring {
             stt_settings: SttSettings {
                 language: self.household_text(SPEECH_LANGUAGE, DEFAULT_SPEECH_LANGUAGE),
                 early_end_ms: EARLY_END_MS,
-                end_ms: END_MS,
+                end_ms: turn_taking.end_ms,
             },
             assistant: voice_assistant,
             summon_check: Arc::new(summon_check),
             gate: (engines.speech_gate)(),
             clock: self.clock.clone(),
-            interruption: InterruptionSettings::default(),
+            interruption: turn_taking.interruption,
             timelines: {
                 let timelines = VoiceTimelines::new(self.database.clone(), self.clock.clone())
                     .with_origin(device, person);
@@ -661,6 +686,72 @@ pub(crate) fn guests_allowed_by(settings: &SqliteSettingStore, owner: &SettingOw
             tracing::warn!(%error, "cannot read the guest setting");
             true
         }
+    }
+}
+
+/// The device's own value of a setting, else the household's. One that cannot be read counts
+/// as not set.
+fn device_or_household(
+    settings: &SqliteSettingStore,
+    device: &DeviceId,
+    setting_key: &str,
+) -> Option<serde_json::Value> {
+    [
+        SettingOwner::Device(device.clone()),
+        SettingOwner::Household,
+    ]
+    .iter()
+    .find_map(|owner| {
+        settings.value(owner, setting_key).unwrap_or_else(|error| {
+            tracing::warn!(%error, setting_key, "cannot read a speech setting");
+            None
+        })
+    })
+}
+
+/// The numbers of taking turns on one device, as the settings say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TurnTaking {
+    /// The silence that ends a person's turn, in milliseconds.
+    end_ms: u32,
+    /// When speech over the answer interrupts it.
+    interruption: InterruptionSettings,
+}
+
+impl TurnTaking {
+    fn of(settings: &SqliteSettingStore, device: &DeviceId) -> Self {
+        Self {
+            end_ms: turn_end_silence_of(settings, device),
+            interruption: interruption_of(settings, device),
+        }
+    }
+}
+
+/// The silence that ends a person's turn on the device, in milliseconds.
+fn turn_end_silence_of(settings: &SqliteSettingStore, device: &DeviceId) -> u32 {
+    device_or_household(settings, device, TURN_END_SILENCE_MS)
+        .and_then(|value| u32::try_from(value.as_u64()?).ok())
+        .unwrap_or(END_MS)
+}
+
+/// When speech over the answer interrupts it on the device. A number that is not set keeps
+/// its default.
+fn interruption_of(settings: &SqliteSettingStore, device: &DeviceId) -> InterruptionSettings {
+    let numbers = device_or_household(settings, device, INTERRUPTION_NUMBERS).unwrap_or_default();
+    let number = |field: &str, default: u32| {
+        numbers[field]
+            .as_u64()
+            .and_then(|number| u32::try_from(number).ok())
+            .unwrap_or(default)
+    };
+    let default = InterruptionSettings::default();
+    InterruptionSettings {
+        interrupt_speech_ms: number("interruption_pause_after_ms", default.interrupt_speech_ms),
+        speech_gap_ms: number("interruption_silence_reset_ms", default.speech_gap_ms),
+        false_interruption_silence_ms: number(
+            "interruption_resume_after_ms",
+            default.false_interruption_silence_ms,
+        ),
     }
 }
 
@@ -1190,7 +1281,11 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         let asked_to_converse = self.state_sink.take_converse_heard();
         // Whether the answer that ends is the refusal itself. It no longer waits for its end.
         let refusal_answer = self.state_sink.take_refusal_answer();
-        let interrupted = matches!(outcome, AnswerOutcome::Interrupted { .. });
+        // Words that wait to be answered are a talk-over of an answer that was still spoken
+        // to its end. A refused voice gets no such turn: its answer is the refusal.
+        let next_words = self.link.next_words_waiting.swap(false, Ordering::SeqCst);
+        let interrupted =
+            matches!(outcome, AnswerOutcome::Interrupted { .. }) || (next_words && !refusal_answer);
         let told_of_notification = self.told_of_notification.swap(false, Ordering::SeqCst);
         let has_outside_text =
             || told_of_notification || self.conversations.voice_conversation_read_outside(device);
@@ -1224,7 +1319,17 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             if self.link.take_stopped_while_thinking() && interrupted {
                 self.summoner.lock().unwrap().on_stop_word(device);
             }
-            end_turn_in_summoner(&self.summoner, device, &outcome, after, refusal_answer);
+            let talked_over = next_words && {
+                let mut summoner = self.summoner.lock().unwrap();
+                let speaking = summoner.state(device) == SummoningState::Speaking;
+                if speaking {
+                    summoner.on_talked_over(device);
+                }
+                speaking
+            };
+            if !talked_over {
+                end_turn_in_summoner(&self.summoner, device, &outcome, after, refusal_answer);
+            }
             if interrupted {
                 if self.summoner.lock().unwrap().state(device) == SummoningState::Listening {
                     // Nothing may follow the talk-over: the time to listen is limited.
@@ -1338,6 +1443,13 @@ pub struct SessionLink {
     /// A stop word came while the summoner was still Thinking (waiting for the speaker
     /// match): the summoner ignored it, so the answer's end must end Idle, not Listening.
     stopped_while_thinking: AtomicBool,
+    /// More was said while the answer was thought about: when it ends the device listens
+    /// for that, as when the person talks over the answer.
+    next_words_waiting: AtomicBool,
+    /// The turn-taking numbers the session started with.
+    turn_taking: OnceLock<TurnTaking>,
+    /// The settings say other numbers by now.
+    turn_taking_changed: AtomicBool,
     /// The conversation is muted. The voice session reads it to drop the device's sound;
     /// the summoner holds the state itself.
     muted: Arc<AtomicBool>,
@@ -1382,6 +1494,9 @@ impl SessionLink {
             closed: AtomicBool::new(false),
             talked_over_early: AtomicBool::new(false),
             stopped_while_thinking: AtomicBool::new(false),
+            next_words_waiting: AtomicBool::new(false),
+            turn_taking: OnceLock::new(),
+            turn_taking_changed: AtomicBool::new(false),
             muted: Arc::new(AtomicBool::new(false)),
             wake_utterance: Mutex::new(Vec::new()),
             push_to_talk_assistant: Mutex::new(None),
@@ -2169,6 +2284,10 @@ impl SummonCheck for SummonerCheck {
             .unwrap()
             .on_speech_without_words(&self.device);
         self.link.turn_ended_without_request();
+    }
+
+    async fn on_next_words_waiting(&self) {
+        self.link.next_words_waiting.store(true, Ordering::SeqCst);
     }
 
     async fn on_push_to_talk_pressed(&self) -> bool {
@@ -3456,6 +3575,47 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_devices_own_turn_taking_numbers_win_over_the_households() {
+        let (check, _, _, _) = rig();
+        let settings = &check.settings;
+        store_kitchen(&check);
+        let now = || TurnTaking::of(settings, &kitchen());
+        let numbers = |pause: u32| {
+            serde_json::json!({
+                "interruption_pause_after_ms": pause,
+                "interruption_silence_reset_ms": 400,
+                "interruption_resume_after_ms": 3000,
+            })
+        };
+        assert_eq!(now().end_ms, 600);
+        assert_eq!(now().interruption, InterruptionSettings::default());
+
+        let put = |owner: &SettingOwner, key: &str, value: serde_json::Value| {
+            settings.put_value(owner, key, &value).unwrap();
+        };
+        put(&SettingOwner::Household, TURN_END_SILENCE_MS, 1000.into());
+        put(
+            &SettingOwner::Household,
+            INTERRUPTION_NUMBERS,
+            numbers(1500),
+        );
+        assert_eq!(now().end_ms, 1000);
+        assert_eq!(
+            now().interruption,
+            InterruptionSettings {
+                interrupt_speech_ms: 1500,
+                speech_gap_ms: 400,
+                false_interruption_silence_ms: 3000,
+            }
+        );
+        let device = SettingOwner::Device(kitchen());
+        put(&device, TURN_END_SILENCE_MS, 800.into());
+        put(&device, INTERRUPTION_NUMBERS, numbers(900));
+        assert_eq!(now().end_ms, 800);
+        assert_eq!(now().interruption.interrupt_speech_ms, 900);
+    }
+
     /// The kitchen's device, for its own settings.
     fn store_kitchen(check: &SummonerCheck) {
         check
@@ -3816,6 +3976,31 @@ mod tests {
         summoner.lock().unwrap().on_stop_word(&kitchen());
         check.check("Hey Jeff what time is it", &[]).await;
         assert!(!summoner.lock().unwrap().listens_on(&kitchen()));
+    }
+
+    #[tokio::test]
+    async fn words_said_while_thinking_are_a_request_without_the_wake_word() {
+        use heem_core::ports::ai::{AiEvent, StopReason};
+        let (check, summoner, state_sink, _, _) = household_rig(vec![ana(), ana()]);
+        ana_lives_here(&check, "member");
+        let model = Arc::new(heem_core::fakes::ScriptedAiProvider::new(vec![vec![
+            AiEvent::Text("Half past three.".to_string()),
+            AiEvent::Done {
+                stop: StopReason::Finished,
+            },
+        ]]));
+        let (side, _folder) = answer_side_over(&check, &summoner, &state_sink, model);
+        check.check("Hey Jeff what time is it", &[]).await;
+        let start = side.answer("what time is it".into()).await.unwrap();
+        let _: Vec<String> = futures::StreamExt::collect(start.pieces).await;
+        // More was said before the answer sounded. The answer is spoken to its end.
+        check.on_next_words_waiting().await;
+        side.finish(completed()).await;
+        assert_eq!(state_of(&summoner), SummoningState::Listening);
+        assert!(matches!(
+            check.check("and in Tokyo", &[]).await,
+            SummonVerdict::ForAssistant { request_text } if request_text == "and in Tokyo"
+        ));
     }
 
     /// Ana asks for a conversation on her own phone, and it listens on.

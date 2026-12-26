@@ -173,21 +173,33 @@ further than both. In the code a tool states this as its risk,
 - Every open tool call gets a result, "stopped" if nothing else.
 - The answer is cut to what was spoken, and the model is told.
 
-A home has a television. A short sound such as "mm-hm" does not
-interrupt, an interruption needs about two seconds of speech, and if
-silence follows a false interruption the answer goes on. The numbers
-(decision 979 leaves them to the package "Voice loop"):
+- A tool with an effect that is running when the answer is cut, such as
+  one that sends an email, ends first and its result is saved. So the
+  next request knows of it, and nothing is done twice. A tool with an
+  effect that had not started is not started any more. The wait is 8
+  seconds at most.
 
-- The speech pauses after 2000 ms of speech from the person while the
+A home has a television. A short sound such as "mm-hm" does not
+interrupt, an interruption needs about 0.7 seconds of speech, and if
+silence follows a false interruption the answer goes on. A lower number
+means more false stops by a television. The numbers:
+
+- The speech pauses after 700 ms of speech from the person while the
   assistant speaks.
 - A silence longer than 500 ms resets that count.
 - Once paused, words heard confirm the interruption. 4000 ms of silence
   with no words makes the answer go on from what was heard.
-- The numbers are configurable without a code change. They are a
-  household setting, changed by an admin only, in an advanced, folded
-  part of the Speech page. The server reads it when a
-  voice session starts. The code that reads it follows in a small pull
-  request of its own.
+- When what was heard are the words of the answer itself, from the
+  loudspeaker, the answer goes on at once.
+- The numbers are settings of the household, in an advanced, folded part
+  of the Speech page, and of one device, whose values win. A change
+  counts within a minute, once the device is idle.
+- They count only while the assistant speaks. The silence that ends a
+  person's turn is a setting apart, see
+  [assistants](../voice/assistants.md#settings-of-an-assistant).
+
+What a person says while the assistant thinks is kept (see
+[summoning](../voice/summoning.md#talking-while-the-assistant-thinks)).
 
 ### Saving
 

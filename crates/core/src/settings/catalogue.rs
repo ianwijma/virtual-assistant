@@ -458,14 +458,23 @@ pub const SETTINGS: &[SettingDefinition] = &[
         ColumnType::Real { min: 0.0, max: 1.0 }
     ),
     SettingDefinition {
-        key: "interruption_numbers",
-        scopes: HOUSEHOLD,
+        key: super::INTERRUPTION_NUMBERS,
+        scopes: HOUSEHOLD_DEVICE,
         shape: SettingShape::Columns(&[
             column("interruption_pause_after_ms", COUNT),
             column("interruption_silence_reset_ms", COUNT),
             column("interruption_resume_after_ms", COUNT),
         ]),
     },
+    single!(
+        "turn_end_silence_ms",
+        HOUSEHOLD_DEVICE,
+        "turn_end_silence_ms",
+        ColumnType::Integer {
+            min: 300,
+            max: Some(5000)
+        }
+    ),
     single!(
         "speech_to_text_provider",
         HOUSEHOLD,

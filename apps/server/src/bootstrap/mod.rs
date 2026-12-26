@@ -362,14 +362,15 @@ pub fn load_notification_settings(state: &AppState) {
         .follow_zone(&state.notification_calendar.zone_name());
 }
 
-/// Read the wake sensitivity into the running server. Done at start and every
-/// minute; public so a test can store a setting and load it at once.
+/// Read the wake sensitivity and the turn-taking numbers into the running server. Done at
+/// start and every minute; public so a test can store a setting and load it at once.
 pub fn load_voice_settings(state: &AppState) {
     voice::load_wake_sensitivity(
         &SqliteSettingStore::new(state.database.clone()),
         &notifications::TableDirectory::new(state.database.clone()),
         &state.wake_sensitivity,
     );
+    state.voice.follow_turn_taking_settings();
 }
 
 /// Every second: ring the timers that are due.

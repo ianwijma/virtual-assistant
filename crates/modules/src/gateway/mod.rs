@@ -111,6 +111,13 @@ impl Gateway {
             .is_some_and(|tool| tool.result_comes_from_outside())
     }
 
+    /// Whether the named tool does something that lasts, and does not only read.
+    pub fn has_effect(&self, name: &str) -> bool {
+        self.tools
+            .get(name)
+            .is_some_and(|tool| tool.spec().risk != Risk::Read)
+    }
+
     /// Whether a mark on the turn changes how the named tool is called: it
     /// sends a message, spends money or touches security, or it has a rule for
     /// marked turns. A turn holds such a call until it knows whether the calls

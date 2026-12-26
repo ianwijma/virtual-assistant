@@ -1330,6 +1330,91 @@ async fn pieces_dropped_mid_answer_still_save_what_was_heard() {
     );
 }
 
+/// A tool that says when it started, and ends when it is told to.
+struct GatedTool {
+    started: tokio::sync::Notify,
+    may_end: tokio::sync::Notify,
+}
+
+#[async_trait::async_trait]
+impl heem_core::ports::tool::Tool for GatedTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "test.set_timer".to_string(),
+            module: "test".to_string(),
+            description: "Set a timer.".to_string(),
+            parameters: json!({ "type": "object" }),
+            risk: Risk::Change,
+            approval: None,
+            touches_admin_matters: false,
+        }
+    }
+
+    async fn call(
+        &self,
+        _ctx: &heem_core::ports::tool::ToolContext,
+        _args: serde_json::Value,
+    ) -> Result<serde_json::Value, heem_core::ports::PortError> {
+        self.started.notify_one();
+        self.may_end.notified().await;
+        Ok(json!({ "timer": "set" }))
+    }
+}
+
+#[tokio::test]
+async fn a_cut_answer_waits_for_a_tool_with_an_effect_and_saves_its_result() {
+    use heem_voice::stream::AnswerOutcome;
+
+    let tool = Arc::new(GatedTool {
+        started: tokio::sync::Notify::new(),
+        may_end: tokio::sync::Notify::new(),
+    });
+    let setup = approval_setup_with(
+        vec![vec![
+            AiEvent::ToolCall(ToolCall {
+                id: "call-1".to_string(),
+                name: "test.set_timer".to_string(),
+                args: json!({}),
+            }),
+            AiEvent::Done {
+                stop: StopReason::ToolCalls,
+            },
+        ]],
+        vec![tool.clone()],
+    );
+    let conversations = Arc::new(setup.conversations);
+    let origin = person_origin();
+    let turn = conversations
+        .spoken(
+            origin.clone(),
+            setup.assistant.id.clone(),
+            "Set a timer".to_string(),
+            String::new(),
+        )
+        .await
+        .unwrap();
+    tool.started.notified().await;
+    // The person talks over the answer while the timer is being set.
+    drop(turn.pieces);
+    let release = async {
+        tokio::task::yield_now().await;
+        tool.may_end.notify_one();
+    };
+    tokio::join!(
+        turn.ending.finish(AnswerOutcome::Interrupted {
+            heard_text: String::new(),
+        }),
+        release,
+    );
+    let history = history_of(&conversations, &setup.assistant, &origin);
+    let results: Vec<&String> = history
+        .iter()
+        .filter(|(role, _)| *role == ChatRole::Tool)
+        .map(|(_, text)| text)
+        .collect();
+    assert_eq!(results, [&json!({ "timer": "set" }).to_string()]);
+}
+
 #[tokio::test]
 async fn words_saved_with_a_tool_call_are_not_saved_again_from_what_was_heard() {
     use futures::StreamExt;

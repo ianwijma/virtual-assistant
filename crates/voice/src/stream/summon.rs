@@ -29,6 +29,11 @@ pub trait SummonCheck: Send + Sync {
     /// A turn ended with no words, so no `check` follows.
     async fn on_turn_without_words(&self) {}
 
+    /// The answer is about to end, and the person said more while it was thought about:
+    /// that is the next request, as when they talk over the answer. Called before the
+    /// assistant hears how the answer ended.
+    async fn on_next_words_waiting(&self) {}
+
     /// The push-to-talk key went down. An answer in progress goes on. False: the press is
     /// not taken (a call is on, or the session is closed). Here and in the two below the
     /// check does not tell the device: the loop does, in order with the speech.

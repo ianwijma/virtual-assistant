@@ -237,6 +237,23 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   two-minute memory after a close.** They were made for a
   conversation that closes after a fixed time of silence.
 
+## Talking while the assistant thinks
+
+- **It is heard, and answered one by one.** The request being worked on
+  is answered first. What was said meanwhile is the next request, with no
+  wake word, as when the person talks over the answer.
+- **(reading)** An answer that is ready waits until the person is done
+  speaking, 30 seconds at most.
+- **(reading)** Everything said while the assistant thinks is one next
+  request, also with pauses in it. When the person also talks over the
+  answer, those words are added to it.
+- **(reading)** "Stop" alone drops the request, and everything said since.
+  What a tool already did stays done.
+- A held push-to-talk key still replaces the request being worked on
+  (decision 1983).
+- A voice that is refused gets no next request: it needs the wake word
+  again.
+
 ## Sounds of a conversation
 
 Our own tones in a conversation, such as the one when an assistant
@@ -370,6 +387,10 @@ How a held key is handled, as the bullet above says.
 - Push-to-talk, pressing while the assistant is thinking (decision 1983).
   Reading: the request being worked on is replaced only once words are
   said in the hold. A tap while thinking changes nothing.
+- Talking while the assistant thinks. Reading: an answer that is ready
+  waits until the person is done speaking, 30 seconds at most. Everything
+  said meanwhile is one next request, and "stop" alone drops the request
+  being worked on.
 - Push-to-talk, pressing during a call started with a button.
   Reading: the press is ignored, since a call listens without a wake
   word until End. The call still answers at each pause.

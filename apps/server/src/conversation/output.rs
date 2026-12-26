@@ -1,6 +1,7 @@
 //! What a turn sends to the device, in the order the reference conversation has.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use heem_core::character::{
     OfferedTag, ReplyTag, StrippedPiece, SystemTag, TagLogContext, TagOffer, TagStripper,
@@ -38,8 +39,56 @@ pub(super) struct Output {
     pub(super) saved_with_calls: String,
     /// The tools the turn used so far.
     pub(super) used_tools: Arc<UsedTools>,
+    /// Whether a tool with an effect runs and is not saved yet.
+    pub(super) effects: Arc<RunningEffects>,
     /// Cuts the reply tags out of the words, for a typed turn.
     tagging: Option<Tagging>,
+}
+
+/// Counts the steps of a turn in which a tool with an effect runs, such as one that sends
+/// an email, until its result is saved. A cut turn waits for them: the next request must
+/// know what was done, or it is done twice.
+#[derive(Default)]
+pub(super) struct RunningEffects {
+    steps: std::sync::atomic::AtomicUsize,
+    saved: tokio::sync::Notify,
+    cut: std::sync::atomic::AtomicBool,
+}
+
+impl RunningEffects {
+    /// The turn is cut: what runs may end, and nothing with an effect starts any more.
+    pub(super) fn cut(&self) {
+        self.cut.store(true, Ordering::SeqCst);
+    }
+
+    /// Whether the turn is cut.
+    pub(super) fn is_cut(&self) -> bool {
+        self.cut.load(Ordering::SeqCst)
+    }
+
+    /// A tool with an effect starts. It counts until the guard is dropped.
+    pub(super) fn begin(self: &Arc<Self>) -> RunningEffect {
+        self.steps.fetch_add(1, Ordering::SeqCst);
+        RunningEffect(self.clone())
+    }
+
+    /// Ready once none runs.
+    pub(super) async fn none_running(&self) {
+        while self.steps.load(Ordering::SeqCst) > 0 {
+            self.saved.notified().await;
+        }
+    }
+}
+
+/// A step in which a tool with an effect runs.
+pub(super) struct RunningEffect(Arc<RunningEffects>);
+
+impl Drop for RunningEffect {
+    fn drop(&mut self) {
+        self.0.steps.fetch_sub(1, Ordering::SeqCst);
+        // The permit is kept when nobody waits yet.
+        self.0.saved.notify_one();
+    }
 }
 
 /// The reply tags of a typed turn: cut out of the text, sent when the message is complete.
@@ -142,6 +191,7 @@ impl Output {
             request_id: None,
             saved_with_calls: String::new(),
             used_tools: Arc::default(),
+            effects: Arc::default(),
             tagging: None,
         }
     }

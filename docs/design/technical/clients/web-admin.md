@@ -323,7 +323,7 @@ are a plain list under the search field.
   `text_to_speech_provider` (the provider of the chosen voice). The keys
   of the cloud voice companies are given there too, see
   [cloud voices](../voice/text-to-speech.md#cloud-voices). An advanced part of the page, folded
-  at first, holds the interruption numbers (2000 ms, 500 ms and
+  at first, holds the interruption numbers (700 ms, 500 ms and
   4000 ms), which an admin sets there. See
   [speech to text](../voice/speech-to-text.md) and
   [text to speech](../voice/text-to-speech.md).
@@ -621,10 +621,6 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- How do the interruption numbers (2000 ms, 500 ms and 4000 ms) relate
-  to the silence timings of each assistant (250 ms and 600 ms, set per
-  assistant, see
-  [assistants](../voice/assistants.md#settings-of-an-assistant))?
 - In the package "Claude Code and Codex": what can an admin do with an
   installed tool besides install, sign in and update? The owner decided
   that updating to the new fixed version is built in the package, and

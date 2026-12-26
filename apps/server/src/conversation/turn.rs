@@ -104,6 +104,14 @@ fn start_call(gateway: &Arc<Gateway>, caller: &Caller, call: &ToolCall) -> Abort
     ))
 }
 
+/// What the model is told of a call with an effect that had not started when the person
+/// spoke over the answer.
+fn not_started_after_cut() -> ToolOutcome {
+    ToolOutcome::Failed {
+        reason: "not done: the person spoke before it started".to_string(),
+    }
+}
+
 /// The outcome of a call that has been started.
 async fn finished(state: CallState) -> ToolOutcome {
     match state {
@@ -702,6 +710,8 @@ impl Conversations {
                 .await?;
             let mut reply = String::new();
             let mut running: Vec<RunningCall> = Vec::new();
+            // Held until this step is saved: a cut turn waits for it.
+            let mut effect = None;
             let mut stop = None;
             while let Some(event) = stream.next().await {
                 match event {
@@ -713,10 +723,16 @@ impl Conversations {
                     // unmarked, a call that could cause a harm waits for the reads
                     // of its batch: one of them may mark the turn.
                     AiEvent::ToolCall(call) if !last => {
+                        let has_effect = self.gateway.has_effect(&call.name);
                         let state =
                             if !caller.turn_read_outside && self.gateway.mark_matters(&call.name) {
                                 CallState::Held
+                            } else if has_effect && out.effects.is_cut() {
+                                CallState::Finished(not_started_after_cut())
                             } else {
+                                if has_effect && effect.is_none() {
+                                    effect = Some(out.effects.begin());
+                                }
                                 CallState::Started(start_call(&self.gateway, &caller, &call))
                             };
                         running.push(RunningCall { call, state });
@@ -787,6 +803,15 @@ impl Conversations {
                     .count();
                 for running_call in running.iter_mut() {
                     if matches!(running_call.state, CallState::Held) {
+                        if self.gateway.has_effect(&running_call.call.name) {
+                            if out.effects.is_cut() {
+                                running_call.state = CallState::Finished(not_started_after_cut());
+                                continue;
+                            }
+                            if effect.is_none() {
+                                effect = Some(out.effects.begin());
+                            }
+                        }
                         let reads = self
                             .gateway
                             .result_comes_from_outside(&running_call.call.name);
@@ -912,6 +937,7 @@ impl Conversations {
                 self.entry_marks.get().map(|marks| marks.as_ref()),
                 &outside,
             )?;
+            drop(effect);
             // From the next step on, the turn is marked.
             if !outside.is_empty() {
                 caller.turn_read_outside = true;

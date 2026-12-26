@@ -19,6 +19,10 @@ use super::turn::entry;
 use super::{Conversations, PersonsWords, ReplySink, TurnOrigin, UsedTools};
 use crate::identity::secrets::new_id;
 
+/// How long a cut turn waits for a tool with an effect that is running. Shorter than the ten
+/// seconds of sound the voice session keeps, as the voice loop waits with it.
+const EFFECT_WAIT: std::time::Duration = std::time::Duration::from_secs(8);
+
 /// A spoken turn that is running. Read the pieces, then call `ending.finish`.
 pub struct SpokenTurn {
     /// The request's own id: what the turn shows is noted under it, and the
@@ -130,23 +134,39 @@ impl Conversations {
             out.skip_final_answer = true;
             out.request_id = Some(turn_request_id);
             out.used_tools = used_tools;
+            let effects = out.effects.clone();
             let mut conversation = None;
             let outcome = {
-                let turn = AssertUnwindSafe(conversations.converse(
-                    &from,
-                    &assistant,
-                    &words,
-                    &tag_section,
-                    &mut out,
-                    &mut conversation,
-                ))
-                .catch_unwind();
+                let mut turn = std::pin::pin!(
+                    AssertUnwindSafe(conversations.converse(
+                        &from,
+                        &assistant,
+                        &words,
+                        &tag_section,
+                        &mut out,
+                        &mut conversation,
+                    ))
+                    .catch_unwind()
+                );
                 tokio::select! {
                     biased;
-                    outcome = turn => Some(outcome),
+                    outcome = &mut turn => Some(outcome),
                     // The pieces were dropped: the model turn is cancelled, but
-                    // what was heard is still saved below.
-                    _ = piece_sender.closed() => None,
+                    // what was heard is still saved below. A tool that is sending or
+                    // changing something first ends and is saved, so the next request
+                    // knows of it and does not do it again.
+                    _ = piece_sender.closed() => {
+                        effects.cut();
+                        tokio::select! {
+                            biased;
+                            () = effects.none_running() => None,
+                            outcome = &mut turn => Some(outcome),
+                            () = tokio::time::sleep(EFFECT_WAIT) => {
+                                tracing::warn!("a cut turn left a tool that did not end in time");
+                                None
+                            }
+                        }
+                    }
                 }
             };
             // The words of earlier steps are saved with their tool calls already.
