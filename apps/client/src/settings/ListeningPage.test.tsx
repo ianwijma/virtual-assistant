@@ -29,9 +29,44 @@ beforeAll(() => {
     }) as unknown as MediaQueryList;
 });
 
-function Page({ api }: { api: ReturnType<typeof fakeListeningApi> }) {
-  return <ListeningPage listening={useListening(api)} />;
+function Page({
+  api,
+  voiceRecorded,
+}: {
+  api: ReturnType<typeof fakeListeningApi>;
+  voiceRecorded?: boolean;
+}) {
+  return (
+    <ListeningPage
+      listening={useListening(api)}
+      voiceRecorded={voiceRecorded}
+    />
+  );
 }
+
+test("Always listening says why it does not listen", async () => {
+  const on = { ...firstStartStatus, alwaysListeningOn: true };
+  const show = (status: ListeningStatus, voiceRecorded?: boolean) =>
+    render(
+      <ReducedMotionProvider reduced>
+        <Page api={fakeListeningApi(status)} voiceRecorded={voiceRecorded} />
+      </ReducedMotionProvider>,
+    );
+  show({ ...on, pausedBy: "Firefox" }, true);
+  await screen.findByText(/paused: Firefox uses the microphone/);
+  expect(screen.queryByText(/Your voice is not recorded/)).toBeNull();
+  cleanup();
+
+  show({ ...on, pausedBy: "" }, false);
+  await screen.findByText(/paused: another app uses the microphone/);
+  screen.getByText(/Your voice is not recorded/);
+  cleanup();
+
+  // Off: nothing to say.
+  show({ ...firstStartStatus, recordersKnown: false }, false);
+  await screen.findByLabelText("Listen for my voice");
+  expect(screen.queryByRole("status")).toBeNull();
+});
 
 const states: Record<string, Partial<ListeningStatus>> = {
   "no key": {},

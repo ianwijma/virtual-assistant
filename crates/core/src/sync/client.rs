@@ -1,12 +1,14 @@
 //! The device's side of sync: the outbox, a position per log and a saved copy of the events.
 
-use heem_protocol::ids::{LogId, Seq};
+use heem_protocol::ids::{LogId, Seq, Version};
 use heem_protocol::sync::{
-    Change, Events, Follow, LogEvent, Push, PushResult, ReadTo, RefusedChange,
+    Change, Events, Follow, LogEvent, Push, PushResult, ReadTo, RefusedChange, SHARE_ENDED,
+    ShareEnded,
 };
 
 use crate::ports::PortError;
 use crate::ports::storage::SyncStores;
+use crate::settings::SETTING_CHANGED;
 
 /// The device's side of sync. All state lives in the [`SyncStores`], so it
 /// survives a restart (when the stores are backed by the platform).
@@ -46,52 +48,90 @@ impl SyncClient {
         Ok((Follow { from }, push))
     }
 
-    /// Save new events, then set the new position. Events at or below the
-    /// position are skipped (a resend). Returns the `ReadTo` to send, or none
-    /// when nothing new was stored.
+    /// Save events by their position in the log, then move the position on.
+    /// Events at or below it are stored too: they are the history of a record
+    /// that was shared later, or a resend, which replaces the same events. An
+    /// ended share drops the copy of its record, once: read again below the
+    /// position it does nothing, as the record may be shared anew. Returns the
+    /// `ReadTo` to send, for every message with events, so the server knows each
+    /// one is stored.
     pub async fn on_events(&self, events: Events) -> Result<Option<ReadTo>, PortError> {
         let position = self.position(&events.log).await?;
-        let new: Vec<LogEvent> = events
-            .events
-            .into_iter()
-            .filter(|event| event.seq > position)
-            .collect();
-        let Some(last) = new.iter().map(|event| event.seq).max() else {
+        let Some(last) = events.events.iter().map(|event| event.seq).max() else {
             return Ok(None);
         };
+        let ended = ended_shares(&events, position);
         // The events go first, then the position. A crash in between leaves a
         // position that lags; the resend then replaces the same seqs.
-        self.stores.saved_events.save(&events.log, new).await?;
-        self.stores.read_positions.set(&events.log, last).await?;
+        self.stores
+            .saved_events
+            .save(&events.log, events.events)
+            .await?;
+        for share in ended {
+            self.stores
+                .saved_events
+                .drop_record(&LogId::Person(share.owner), &share.record_key)
+                .await?;
+        }
+        if last > position {
+            self.stores.read_positions.set(&events.log, last).await?;
+        }
         Ok(Some(ReadTo {
             log: events.log,
-            seq: last,
+            seq: last.max(position),
         }))
     }
 
     /// The server's answer to a push. Accepted and refused changes both leave
     /// the outbox. Returns each refused change with the device's own change, so
     /// the screen can show both values.
+    ///
+    /// A newer value this device gave a setting, refused only because its own
+    /// older one was stored first, is no conflict: it stays in the outbox, based
+    /// on that older one, and is sent again.
     pub async fn on_push_result(
         &self,
         result: PushResult,
     ) -> Result<Vec<(Change, RefusedChange)>, PortError> {
         let _guard = self.outbox_lock.lock().await;
         let mut accepted = Vec::new();
-        let mut refused_ids = Vec::new();
+        let mut answers = Vec::new();
         let mut refused = Vec::new();
+        // The settings this answer stored for this device: where, and at which version.
+        let mut own_settings: Vec<(LogId, String, Version)> = Vec::new();
         for change in self.stores.outbox.waiting().await? {
             if let Some(answer) = result.refused.iter().find(|r| r.change == change.change) {
-                refused_ids.push(change.change.clone());
+                let after_own = answer.reason.is_none()
+                    && own_settings.iter().any(|(log, record_key, version)| {
+                        *log == change.log
+                            && Some(record_key) == change.record_key.as_ref()
+                            && *version == answer.version
+                    });
+                if after_own {
+                    // Before the older change leaves the outbox: a stop in between
+                    // sends both again, and neither is lost.
+                    self.stores
+                        .outbox
+                        .rebase(&change.change, answer.version)
+                        .await?;
+                    continue;
+                }
+                answers.push(answer.clone());
                 refused.push((change, answer.clone()));
-            } else if result.accepted.iter().any(|a| a.change == change.change) {
+            } else if let Some(stored) = result.accepted.iter().find(|a| a.change == change.change)
+            {
+                if change.kind == SETTING_CHANGED
+                    && let Some(record_key) = change.record_key
+                {
+                    own_settings.push((change.log, record_key, Version(stored.seq.0)));
+                }
                 accepted.push(change.change);
             }
         }
-        if !accepted.is_empty() || !refused_ids.is_empty() {
+        if !accepted.is_empty() || !answers.is_empty() {
             self.stores
                 .outbox
-                .remove_answered(accepted, refused_ids)
+                .remove_answered(accepted, answers)
                 .await?;
         }
         Ok(refused)
@@ -113,12 +153,27 @@ impl SyncClient {
     }
 }
 
+/// The shares the events after `position` end. They count only in a person's own
+/// log, and never for that person's own records.
+fn ended_shares(events: &Events, position: Seq) -> Vec<ShareEnded> {
+    let LogId::Person(person) = &events.log else {
+        return Vec::new();
+    };
+    events
+        .events
+        .iter()
+        .filter(|event| event.kind == SHARE_ENDED && event.seq > position)
+        .filter_map(|event| serde_json::from_value::<ShareEnded>(event.data.clone()).ok())
+        .filter(|share| share.owner != *person)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
     use futures::executor::block_on;
-    use heem_protocol::ids::{ChangeId, DeviceId, PersonId, Timestamp, Version};
+    use heem_protocol::ids::{ChangeId, DeviceId, PersonId, Timestamp};
     use serde_json::json;
 
     use super::*;
@@ -258,6 +313,72 @@ mod tests {
             assert!(results[1].accepted.is_empty());
             assert_eq!(results[1].refused[0].current, json!({ "id": "a" }));
             assert_eq!(results[1].refused[0].version, Version(1));
+        });
+    }
+
+    #[test]
+    fn an_ended_share_that_is_read_again_does_not_drop_the_new_share() {
+        block_on(async {
+            let client = SyncClient::new(memory_sync_stores());
+            let owner = PersonId("sam".to_string());
+            let event = |kind: &str, record_key: Option<&str>, data| LogEvent {
+                seq: Seq(1),
+                kind: kind.to_string(),
+                record_key: record_key.map(str::to_string),
+                by: None,
+                at: Timestamp(1),
+                data,
+            };
+            let theirs = Events {
+                log: LogId::Person(owner.clone()),
+                events: vec![event("list.created", Some("t"), json!({}))],
+            };
+            let ended = Events {
+                log: LogId::Person(person()),
+                events: vec![event(
+                    SHARE_ENDED,
+                    None,
+                    json!({ "owner": owner, "record_key": "t" }),
+                )],
+            };
+            client.on_events(theirs.clone()).await.unwrap();
+            client.on_events(ended.clone()).await.unwrap();
+            assert!(client.events(&theirs.log, Seq(0)).await.unwrap().is_empty());
+
+            // Shared anew, and the old end comes once more.
+            client.on_events(theirs.clone()).await.unwrap();
+            client.on_events(ended).await.unwrap();
+            assert_eq!(client.events(&theirs.log, Seq(0)).await.unwrap().len(), 1);
+        });
+    }
+
+    #[test]
+    fn the_newer_of_two_offline_values_of_a_setting_wins() {
+        block_on(async {
+            let log = server();
+            let mut s = session(&log, "a");
+            let client = SyncClient::new(memory_sync_stores());
+            let setting = |id: &str| Change {
+                kind: SETTING_CHANGED.to_string(),
+                ..change(id, LogId::Household, Some("setting/density"), Some(0))
+            };
+            for id in ["roomy", "compact", "roomier"] {
+                client.change(setting(id)).await.unwrap();
+            }
+            // No conflict is told, however many values waited.
+            for left in [2, 1, 0] {
+                let (_, push) = client.on_connected().await.unwrap();
+                let result = s.on_push(push.unwrap()).await.unwrap();
+                assert!(client.on_push_result(result).await.unwrap().is_empty());
+                assert_eq!(client.waiting().await.unwrap().len(), left);
+            }
+
+            // Someone else came first: then it is a conflict.
+            client.change(setting("late")).await.unwrap();
+            let (_, push) = client.on_connected().await.unwrap();
+            let result = s.on_push(push.unwrap()).await.unwrap();
+            let refused = client.on_push_result(result).await.unwrap();
+            assert_eq!(refused[0].1.current, json!({ "id": "roomier" }));
         });
     }
 

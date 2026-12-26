@@ -140,11 +140,14 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   the summoning design has a cancel event.
 - **The rows of the summoning log are kept for 1 year.**
 - **Nothing is stored about speech without a wake word** on an idle
-  device.
+  device, also not when the word is "stop" or "snooze".
 - **A device that is not picked** logs "another device answered".
 - **Talking over the assistant** stops the answer and starts a new turn.
   That turn keeps the permissions of the person who started, as in a
-  follow-up.
+  follow-up. When the wake word is in the words, the voice is matched
+  again, as after any wake word, and speaks for itself only (decision
+  2298). This does not hold in a call or with the push-to-talk key, where
+  the wake word has no part.
 
 ## How a conversation closes
 
@@ -210,10 +213,11 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   has recorded their voice. Every voice that speaks without the wake word
   is matched then: the owner has their permissions, and any other voice,
   also of another member, is a guest under the usual rules. How the turn
-  began decides this, not the setting as it is by then. After the wake
-  word, with the held key and in a call the voice is taken as the
-  owner's, as always on their own device. Turning it off, or removing the
-  voice, ends the listening within a second.
+  began decides this, not the setting as it is by then. With the held key
+  and in a call the voice is taken as the owner's. The wake word works
+  for the owner's voice only, see [ways to start talking on a
+  desktop](#ways-to-start-talking-on-a-desktop). Turning it off, or
+  removing the voice, ends the listening within a second.
 - **A wake word goes first, also while the device listens on.** The device
   joins the choosing round, so another device that heard it better
   answers, and another assistant can be called.
@@ -271,13 +275,42 @@ A shortcut also mutes the microphone for the assistant.
   after a "keep listening" tag may come from anyone, as on any device.
   Once the conversation ends, the wake word is needed again, and the
   owner's voice with it.
+- **Any other voice gets a short refusal** (decision 2261): "Sorry, I
+  don't recognise your voice.", spoken and in the conversation on the
+  screen. Nobody carries on as a guest there, also where guests are
+  allowed. An owner who is refused by mistake hears the same and says it
+  again. What is matched is what was said with the wake word in it, with
+  the strictness of the assistant that was called. A voice that cannot be
+  matched, for example because the speaker model is missing, is refused
+  too.
+- **A refused voice does not end a question that the assistant asked,** on
+  any device. It can be answered for the time it had left when that voice
+  began to speak. From then on every voice that answers it is matched and
+  speaks for itself only (decision 2299): the stranger is still in the
+  room. On a personal device only the owner is accepted.
+- **It can be turned on before the owner's voice is recorded**
+  (decision 2262). The wake word is refused until then: "Sorry, I don't
+  know your voice yet. Record it first, in Settings under Voice." The
+  Listening page shows a warning with "Record your voice". The same holds
+  when the voice is removed later.
+- **A personal phone or tablet checks the wake word only once its owner's
+  voice is recorded** (decision 2297). It hears the wake word all the
+  time, also with the screen off. Without a recorded voice it answers
+  everybody with the owner's permissions, so nobody is locked out. From
+  the recording on, the wake word works for the owner alone, as on a
+  computer. The pages where a voice is recorded say so.
 - **It listens only while the computer is unlocked.** Keeping an account
   unlocked only skips the passcode at unlock. It does not make the
   desktop listen while the computer is locked.
 - **It pauses while another application records from the microphone,**
-  such as a call. On Linux the client watches PipeWire for capture
-  streams. It is assumed that call applications mark themselves as
-  recording.
+  such as a call, however long that takes. The Listening page names the
+  application. The push-to-talk key, the bound command and a call with
+  Heem still work (decision 2263). How the client knows is in
+  [desktop](../clients/desktop.md#other-applications-that-record).
+- **When another application starts to record during a conversation,** Heem
+  stops listening at once (decision 2264). What was said until then is
+  still answered, an answer that is being given is spoken to its end, and
+  the conversation closes after the long silence.
 
 ### Push-to-talk with the message
 

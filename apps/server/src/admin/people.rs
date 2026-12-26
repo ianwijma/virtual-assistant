@@ -176,6 +176,9 @@ impl Admin {
                     }
                     let change = self.identity.remove_person(&message.person)?;
                     if matches!(change, PersonChange::Changed(_)) {
+                        self.end_conversations_of(&message.person);
+                        // Household devices lose the text they still show of them.
+                        self.settings.tell_say_more(&message.person);
                         self.close_devices_of(&message.person)?;
                     }
                     self.reply_person_change(actor, envelope, change)?;
@@ -188,12 +191,27 @@ impl Admin {
                 }
                 if let Some(message) = self.decode::<RestorePerson>(envelope) {
                     let change = self.identity.restore_person(&message.person)?;
+                    if matches!(change, PersonChange::Changed(_)) {
+                        self.settings.tell_say_more(&message.person);
+                    }
                     self.reply_person_change(actor, envelope, change)?;
                 }
             }
             _ => return Ok(false),
         }
         Ok(true)
+    }
+
+    /// End every spoken conversation of a person, also on the devices of the household.
+    /// Such a device connects again by itself, with nothing of the person.
+    fn end_conversations_of(&self, person: &PersonId) {
+        let Some(summoner) = self.summoner.get() else {
+            return;
+        };
+        let devices = summoner.lock().unwrap().on_person_removed(person);
+        for device in devices {
+            self.registry.close_device(&device);
+        }
     }
 
     /// End the open connections of every device of a person.
@@ -207,10 +225,12 @@ impl Admin {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
     use axum::http::StatusCode;
     use heem_core::ports::permission::{Actor, Role as CoreRole};
     use heem_protocol::admin::AdminRefused;
-    use heem_protocol::ids::DeviceId;
+    use heem_protocol::ids::{AssistantId, DeviceId};
     use heem_protocol::permission::PermissionDenied;
     use heem_protocol::session::Capabilities;
     use heem_protocol::signin::DeviceKind;
@@ -219,6 +239,9 @@ mod tests {
     use crate::admin::testing::Harness;
     use crate::connection::Command;
     use crate::identity::NewDevice;
+    use crate::summoning::{
+        HeardBest, Speaker, Summoner, SummoningLog, SummoningLogEntry, SummoningSettings,
+    };
 
     struct World {
         harness: Harness,
@@ -268,6 +291,12 @@ mod tests {
     async fn remove_closes_and_blocks_and_restore_brings_back() {
         let w = world();
         let admin = actor_of(&w.ann, CoreRole::Admin);
+        let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let heard = told.clone();
+        w.harness
+            .admin
+            .settings
+            .on_say_more_written(move |person| heard.lock().unwrap().push(person.clone()));
         w.harness
             .send(
                 &admin,
@@ -276,6 +305,8 @@ mod tests {
                 },
             )
             .await;
+        // What household devices show of Bob is looked at again.
+        assert_eq!(*told.lock().unwrap(), std::slice::from_ref(&w.bob.id));
         // The device's connection was told to close, then the reply came.
         assert!(matches!(w.harness.next_command(), Command::Close));
         let changed: PersonChanged = w.harness.next().decode().unwrap().unwrap();
@@ -310,6 +341,41 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
+    }
+
+    /// Writes nothing.
+    struct NoLog;
+
+    impl SummoningLog for NoLog {
+        fn record(&self, _entry: SummoningLogEntry) {}
+    }
+
+    #[tokio::test]
+    async fn removing_a_person_closes_the_household_device_they_speak_on() {
+        let w = world();
+        let admin = &w.harness.admin;
+        let tablet = DeviceId("tablet".into());
+        let (commands, mut told) = tokio::sync::mpsc::unbounded_channel();
+        let connection = admin.registry.register(commands);
+        admin.registry.set_device(connection, tablet.clone());
+        let summoner = Arc::new(Mutex::new(Summoner::new(
+            SummoningSettings::default(),
+            admin.clock.clone(),
+            Arc::new(NoLog),
+            Box::new(HeardBest),
+        )));
+        admin.set_summoner(summoner.clone());
+        let bob = w.bob.id.clone();
+        summoner.lock().unwrap().on_typed(
+            &tablet,
+            AssistantId("heem".into()),
+            Speaker::Person(bob.clone()),
+        );
+
+        let ann = actor_of(&w.ann, CoreRole::Admin);
+        w.harness.send(&ann, RemovePerson { person: bob }).await;
+        assert!(matches!(told.try_recv(), Ok(Command::Close)));
+        assert_eq!(summoner.lock().unwrap().speaker(&tablet), None);
     }
 
     /// Bob, an admin with a GitHub token.

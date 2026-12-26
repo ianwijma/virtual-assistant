@@ -16,6 +16,7 @@ use heem_core::lists::{
 };
 use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
 use heem_core::ports::lists::{ListKind, Lists};
+use heem_protocol::devices::{HouseholdDevices, HouseholdDevicesRead};
 use heem_protocol::enrolment::Done;
 use heem_protocol::ids::{ChangeId, ListId, LogId, Seq, Version};
 use heem_protocol::lists::{ListsSend, ListsSendTargets, ListsSendTargetsRead};
@@ -1159,6 +1160,10 @@ async fn a_list_is_sent_to_the_persons_other_device_and_a_private_list_is_not_se
         assert_eq!(targets.devices.len(), 1, "{targets:?}");
         assert_eq!(targets.devices[0].device_id, granted_a2.device);
     }
+
+    // Both are a person's own, so none is named as a device of the household.
+    let household: HouseholdDevices = a.ask(&HouseholdDevicesRead {}).await;
+    assert!(household.household_devices.is_empty(), "{household:?}");
 
     // Device a sends the household list to its other device, which gets a notice that
     // names the list and the sender, and opens the list.

@@ -690,6 +690,7 @@ test("the features pages show and save on a real server", async ({
     await openPage(page, "Timers");
     await expect(page.getByText("tea", { exact: true })).toBeVisible();
     await expect(page.getByText("wake up").first()).toBeVisible();
+    await expect(page.getByText("No reminders").first()).toBeVisible();
     await shot(page, "timers");
 
     // Lists: the Shopping list with its two entries.
@@ -778,8 +779,10 @@ test("the features pages show and save on a real server", async ({
       await page.getByLabel("Email address").fill(address);
       await page.getByLabel("Login name").fill(address);
       await page.getByLabel("App password", { exact: true }).fill("abcd efgh");
-      await page.getByLabel("Server").first().fill("imap.home.example");
-      await page.getByLabel("Server").last().fill("smtp.home.example");
+      // Exact: the wait line is called "Waiting for the server".
+      const servers = page.getByLabel("Server", { exact: true });
+      await servers.first().fill("imap.home.example");
+      await servers.last().fill("smtp.home.example");
     };
     const keptFor = page.getByRole("combobox", { name: "Keep emails for" });
     await fillMailbox("bills@home.example");

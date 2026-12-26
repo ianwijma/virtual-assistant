@@ -269,6 +269,81 @@ the owner.
     progress bar, leaves a settled notification each time.
     (from the review of #823) [notifications]
 
+### A desktop that always listens
+
+26. What if the computer cannot tell whether another application records?
+    Reading: always listening stays off and the page says so, as when the
+    lock state cannot be read.
+    (from issue #619) [desktop]
+
+### Sharing
+
+27. Does a share end when its list moves to the household? It matters once
+    there is a screen for sharing.
+    Suggested answer: yes. Otherwise, when the list is made private again
+    later, the other person sees it anew.
+    (from the review of #845) [data]
+28. Can others still read a shared record while its owner is a removed
+    person? It matters once there is a screen for sharing.
+    Suggested answer: no, the share pauses while the person is removed.
+    Removing a person puts what is theirs out of sight, and brings it back
+    when they return.
+    (from the review of #845) [data]
+
+### The folded call
+
+29. The character still waves in a folded call, which shows only its face
+    (decision 2301). What do its other tags do there, such as a hand under
+    its chin or a swish of its tail?
+    Reading: the same. They play as on the whole figure, also when little
+    or nothing of them is in view. (from decision 2301) [reply tags]
+
+### Removing a person
+
+30. Bob starts a conversation on a shared device, and Ana talks on in it.
+    Bob is removed while Ana gets an answer. Does the conversation close?
+    Reading: yes, it closes, and the device's connection with it. Ana's
+    answer is cut, and Ana starts a new conversation.
+    (from the review of #848) [identity]
+
+### Refused changes
+
+31. "Use mine" on a countdown that is done starts a new timer (decision
+    2310). Does it do so when the person had only changed the name?
+    Reading: no. Then the card shows the name, with Dismiss. A new timer
+    starts only for a length the person chose.
+    (from decision 2310) [data]
+
+### The advanced mode of the chat
+
+32. The advanced line gives the exact names of the tools, and those are not
+    in one style: `timers.set_timer` and `lists.add_item`, but `email_read`
+    and `control_window`. Are they renamed to one style?
+    Reading: not here. The line shows the names as they are. Renaming the
+    tools is separate work.
+    (from the review of #849) [protocol](design/technical/server/protocol.md)
+
+### The Timers page of the admin panel
+
+33. How does the Timers admin page say that an alarm is off, now that
+    every alarm is in it by name (decisions 2316 and 2318)?
+    Reading: on the alarm's own row, which is dimmed and says "Alarm,
+    off". The row of a person counts only their reminders.
+    (from 2. Next) [timers] [admin panel]
+34. Does the access log name a person whose timer or alarm an admin sees
+    by name on the Timers page (decision 2316)?
+    Reading: no, only a person whose reminders are counted. Timers and
+    alarms are household things, which decision 1376 does not log.
+    (from the review of #855) [timers] [admin panel]
+
+### What a household device may say
+
+35. A person switches a household device off while it speaks one of their
+    notifications in full. Does it stop at once?
+    Reading: no, it finishes that sentence. Everything after it follows the
+    new choice.
+    (from the review of #856) [notifications]
+
 ## 1. Now
 
 ## 2. Next
@@ -286,16 +361,6 @@ the owner.
 
 ### Clients
 
-2. The Timers admin page is not designed. A page built on a reading
-   stays in pull request #168 as a read-only placeholder (decision 1459):
-   household alarms and running timers are shown, nothing is written.
-   Changing alarms waits for the approved design. That design
-   shows names and counts only (decision 1673), unlike the placeholder.
-   Feedback (owner, 2026-12-09): design it before implementing, using
-   existing components and existing views as examples. The page is
-   reworked after the design is approved. This is design work for a
-   design thread the owner starts.
-   [timers] [admin panel]
 3. The Lists admin page is not designed. A page built on a reading
    stays in pull request #168 as a read-only placeholder (decision 1459):
    household lists only (private lists are not shown), nothing is

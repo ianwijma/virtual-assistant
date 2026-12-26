@@ -1,4 +1,4 @@
-import type { VoiceText } from "@heem/bridge";
+import type { ToolsUsed, VoiceText } from "@heem/bridge";
 import type { ConversationEntry } from "@heem/ui";
 import type { ReactNode } from "react";
 import type { ConversationCard } from "./conversationCards";
@@ -11,6 +11,8 @@ export type ConversationLine = {
   side: "assistant" | "me";
   text: string;
   done: boolean;
+  /** What the answer was made with, when the server told it. */
+  toolsUsed?: ToolsUsed;
 };
 
 /** The lines and cards kept, with the assistant whose conversation they are. */
@@ -78,14 +80,37 @@ export function applyVoiceText(
   ];
 }
 
+/** Keeps what an answer was made with on its line: the assistant's newest. */
+export function applyToolsUsed(
+  lines: ConversationLine[],
+  toolsUsed: ToolsUsed,
+): ConversationLine[] {
+  const newest = lines.map((entry) => entry.side).lastIndexOf("assistant");
+  return lines.map((entry, index) =>
+    index === newest ? { ...entry, toolsUsed } : entry,
+  );
+}
+
+/** The advanced line, such as "Screen composed. Tools: timers.set_timer". */
+export function advancedLine(toolsUsed: ToolsUsed): string {
+  const names = toolsUsed.tool_names;
+  return [
+    toolsUsed.screen_composed ? "Screen composed" : "",
+    names.length > 0 ? `Tools: ${names.join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .join(". ");
+}
+
 /**
  * One message entry per line, in order, and each card after the lines that
- * were there when it came.
+ * were there when it came. `advanced`: with the advanced line under an answer.
  */
 export function conversationEntries(
   lines: ConversationLine[],
   cards: ConversationCard[] = [],
   drawCard: (card: ConversationCard) => ReactNode = () => null,
+  advanced = true,
 ): ConversationEntry[] {
   const cardsAfter = (count: number) =>
     cards
@@ -106,6 +131,10 @@ export function conversationEntries(
         id: `line-${index}`,
         side: entry.side,
         text: entry.text,
+        advanced:
+          advanced && entry.toolsUsed
+            ? advancedLine(entry.toolsUsed)
+            : undefined,
       },
       ...cardsAfter(index + 1),
     ]),

@@ -58,9 +58,10 @@ approvals and questions from an assistant. How it looks is in
 - **A running timer is under being worked on.** A ringing timer or alarm
   is under needs attention until it is stopped. A reminder appears only
   when it is due. See [timers](timers.md).
-- **A change that was refused after it waited** is an item under needs
-  attention, with the person's own value and the one that stands. See
-  [data and sync](data-and-sync.md).
+- **A change that was refused** is a card under needs attention, with the
+  person's own value and the one that stands. The device that made the
+  change keeps it and shows it; the server sends no notification for it.
+  See [data and sync](data-and-sync.md).
 - **A settled approval says how it was answered,** in the Overview and in
   the Timeline: a label at the end of its row, green for Approved and red
   for Refused. One that expired stays in the settled section too, with a
@@ -333,13 +334,28 @@ word and their voice is recognised. It never reads content out
 unprompted because it knows the person is there.
 
 A person allows this per household device. That device then shows and says
-the same as their own phone: the title and the text. For an email the
+the same as their own phone: the title and the text, but never what the
+person answered. For an email the
 level chosen for that mailbox still counts. Only the person themselves can
 allow it, not an admin. It never holds for a personal approval, for a
 message forwarded from an application, such as a chat message from Alex,
 or for an email that holds or may hold a login code: of those the device keeps to who it is
 for, or shows nothing at all of an approval. The server keeps and follows
-the choice; the screen to make it is not built yet.
+the choice. The person makes it in the app's Settings on their own phone,
+tablet or computer: a group "Household devices" with a switch per device,
+and a line that says what is never shown there (decision 2312). When they
+switch a device off, it also loses the text it already shows. The same
+holds when the person is removed; the choice counts again when they
+return.
+
+Each device is a switch of its own. When two of the person's devices
+change the list at the same time, the second change is refused, as with any
+setting. "Use mine" then sets only the switches that were changed there, on
+top of the list as it is now, so it never opens a device the person left
+alone.
+
+A sentence that a device is speaking when it is switched off is finished.
+Everything after it follows the new choice. (A reading, to confirm.)
 
 For a personal notification forwarded from an application on a person's
 desktop, the device says only who it is for, such as "Ian, you have a

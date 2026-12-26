@@ -164,8 +164,52 @@ reader, and it does not mirror a mailbox.
 - **A household mailbox is the household's.** Every person of the
   household may read its emails, copy a code from them and reply to them,
   on their own devices. Its notifications go to the household, routed by
-  the household source rules. A reply still needs the personal approval
-  of the person who sends it.
+  the household source rules. A reply an assistant writes still needs the
+  personal approval of the person who sends it. After a reply in a
+  person's own words the notification says who replied, such as "Bob
+  replied", and never the words, as it can reach a shared device.
+
+### A reply in the person's own words
+
+In the desktop launcher a person replies to an email from its
+notification, in their own words (decision 2311). No assistant takes part.
+
+- **Enter does not send yet.** It shows the address, the subject and the
+  text once more, with Send and Change. Only Send sends it. That is the
+  person's yes, so no approval follows. Each address has a line of its own.
+  One with hidden characters is refused, as it can look like another one.
+- **Who may:** whoever may open the email from that notification, on a
+  device of their own. For a household mailbox that is every person. A
+  household device never can.
+- **The server sends it from the mailbox the email came to,** to the
+  address that was shown. When that address is no longer the email's,
+  nothing is sent.
+- **The notification counts as answered only once the mail server took the
+  reply.** It is then settled, with the text as its answer. When sending
+  fails, the notification stays as it was, the words stay in the field, and
+  a line says why.
+- **One reply per notification.** A second one is refused, also from another
+  device. While the first is still on its way the launcher says that. The
+  one exception is a reply through the assistant: its approval then starts
+  with "This email already has a reply." or "A reply to this email may
+  already have been sent.", and it goes out when the person approves that
+  (decision 2321). When that changed while the approval waited, nothing is sent and the
+  assistant has to ask again.
+- **It ends within two minutes,** also when the mail server falls silent.
+- **When nobody knows whether a reply went out,** as the mail server stopped
+  answering halfway, the notification stays open. It says on every device
+  that a reply may already have been sent (decision 2313). The server keeps
+  this in `notification_maybe_sent_reply_marks`, from before the mail is
+  handed over, so it also holds when the server itself stops halfway.
+- **The launcher always shows from which mailbox a reply is sent,** under
+  the address it goes to (decision 2314).
+- **A reply through the assistant answers the notification too**
+  (decision 2320), so no second one goes out from the launcher unseen.
+- **It goes out now or not at all.** Without a connection nothing is sent
+  or kept to be sent later.
+- **When the connection drops while it is sent,** the launcher says that it
+  is not known whether it went out. The notification shows it when it did.
+- The log says that a reply was sent or failed, never its text or address.
 
 ### The assistant's email tools
 

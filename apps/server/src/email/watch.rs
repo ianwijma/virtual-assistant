@@ -30,14 +30,12 @@ use super::masked::Masked;
 use super::store::{Cursor, EmailStore, NewEmail, UnnotifiedEmail};
 use super::{CodeCheck, EmailService, app_password_name, is_plain_port};
 use crate::identity::secrets::new_id;
+use crate::notifications::EMAIL_SOURCE;
 
 /// What a failed look says. Fixed words: nothing the mail server wrote.
 const COULD_NOT_CONNECT: &str = "could not connect to the mail server";
 const LOGIN_REFUSED: &str = "the mail server refused the login";
 const SERVER_ERROR: &str = "the mail server gave an error";
-
-/// The source of the notifications of new emails, for the notification rules.
-const EMAIL_SOURCE: &str = "email";
 
 /// How long one step with the mail server may take: connecting, signing in,
 /// selecting the inbox, a search, and each fetch of one email. A look is the

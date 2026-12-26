@@ -1,4 +1,4 @@
-use heem_core::character::TagOffer;
+use heem_core::character::{TagLogContext, TagOffer};
 use heem_core::ports::text_to_speech::Voice;
 use heem_core::ports::{PortError, Stream};
 
@@ -27,9 +27,9 @@ pub struct AnswerStart {
     pub pieces: Stream<'static, String>,
     /// The voice that speaks this answer.
     pub voice: Voice,
-    /// The reply tags this answer's assistant may use. `None` leaves the
-    /// choice to whatever wraps the assistant.
-    pub tag_offer: Option<TagOffer>,
+    /// The reply tags this answer's assistant may use, and who answers, for the
+    /// log of a removed tag. `None` leaves both to whatever wraps the assistant.
+    pub tag_offer: Option<(TagOffer, TagLogContext)>,
     /// The request's own id, when the answer can leave something that belongs
     /// to the request's timeline. It is put on that timeline.
     pub request_id: Option<String>,

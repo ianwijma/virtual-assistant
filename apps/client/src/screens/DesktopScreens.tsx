@@ -41,6 +41,7 @@ import {
   useFeedbackReview,
   useListsCopy,
   useNotifications,
+  useRefusedChanges,
   useWidthClass,
 } from "@heem/screens";
 import {
@@ -61,7 +62,11 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useAdvancedHistory } from "../chat/useAdvancedHistory";
 import { unreachableWords, useCopyCode } from "../notifications/CopyCodeButton";
+import { refusedSettingWords } from "../settings/refusedSettingWords";
+import { sayMoreSetting } from "../settings/store";
+import { useHouseholdDevices } from "../settings/useHouseholdDevices";
 import { AssistantFigure } from "./AssistantFigure";
 import { EnrolmentCards } from "./EnrolmentCards";
 import {
@@ -269,14 +274,26 @@ export function DesktopScreens({
   const { assistantId = "", name: assistantName = "Assistant" } =
     callAssistant ?? shown;
   const notifications = useNotifications(bridge);
+  const refusedChanges = useRefusedChanges(bridge);
+  // Asked only for a card that names some of them.
+  const namedDevices = useHouseholdDevices(
+    bridge,
+    session.personId,
+    session.signedIn,
+    refusedChanges.changes.some(
+      (change) => change.setting_key === sayMoreSetting,
+    ),
+  );
   const copyCode = useCopyCode(bridge, session.signedIn);
   // Reports are reviewed on the desktop only (decision 2044).
   const review = useFeedbackReview(bridge, enrolmentApp === "desktop");
+  const advancedHistory = useAdvancedHistory(bridge, session.personId);
   const conversation = useConversation(
     bridge,
     assistantId,
     session.signedIn,
     onCard,
+    advancedHistory,
   );
   const emailWords = useEmailWords(bridge, assistantId, conversation.sendTyped);
   const { drop: dropEmail } = emailWords;
@@ -662,7 +679,11 @@ export function DesktopScreens({
       onSheetOpenChange={onSheetOpenChange}
       links={links}
       widthClass={widthClass}
-      dotKeys={hasUnseen(notifications, personId) ? ["overview"] : []}
+      dotKeys={
+        hasUnseen(notifications, personId) || refusedChanges.changes.length > 0
+          ? ["overview"]
+          : []
+      }
       person={person}
       pinsChangeable={!householdDevice}
       foldedCall={foldedInChat || covered ? undefined : foldedCall}
@@ -686,6 +707,16 @@ export function DesktopScreens({
           personId={personId}
           now={now}
           settledShown={!householdDevice}
+          refused={{
+            changes: refusedChanges.changes,
+            nameOf: (id) => people.find((entry) => entry.personId === id)?.name,
+            settingWords: refusedSettingWords(
+              shown.assistants,
+              namedDevices.devices,
+            ),
+            onKeep: refusedChanges.keep,
+            onUseMine: refusedChanges.useMine,
+          }}
           onAcknowledge={(id) => sendActed(bridge, id, acknowledgeAction)}
           onSnooze={(id) => sendActed(bridge, id, snoozeAction)}
           onSettle={(id) => sendActed(bridge, id, settleAction)}
@@ -707,6 +738,11 @@ export function DesktopScreens({
           notice={
             <>
               {copyCode.notice}
+              {refusedChanges.failed ? (
+                <Banner kind="error" className="mb-3">
+                  Your change could not be made again.
+                </Banner>
+              ) : null}
               {mailNotice && !openedEmail ? (
                 <Banner kind="error" className="mb-3">
                   {mailNotice}

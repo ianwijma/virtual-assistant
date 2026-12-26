@@ -133,6 +133,9 @@ pub fn protocol_ts() -> String {
     o.message::<devices::ListWaitingDevices>();
     o.plain::<devices::WaitingDevice>();
     o.message::<devices::WaitingDevices>();
+    o.message::<devices::HouseholdDevicesRead>();
+    o.plain::<devices::HouseholdDeviceName>();
+    o.message::<devices::HouseholdDevices>();
     o.message::<devices::ApproveDevice>();
     o.message::<devices::RevokeDevice>();
     o.message::<devices::DeviceDone>();
@@ -160,6 +163,7 @@ pub fn protocol_ts() -> String {
     o.message::<voice::Typed>();
     o.plain::<voice::Speaker>();
     o.message::<voice::VoiceText>();
+    o.message::<voice::ToolsUsed>();
     o.plain::<voice::DeviceState>();
     o.message::<voice::VoiceState>();
     o.message::<voice::Played>();
@@ -440,6 +444,8 @@ pub fn protocol_ts() -> String {
     o.plain::<timers::TimerRestarted>();
     o.message::<timers::HouseholdTimersRead>();
     o.plain::<timers::HouseholdTimer>();
+    o.plain::<timers::HouseholdTimerName>();
+    o.plain::<timers::PersonReminderCount>();
     o.message::<timers::HouseholdTimers>();
     o.message::<timer_commands::TimerPause>();
     o.message::<timer_commands::TimerResume>();
@@ -463,6 +469,9 @@ pub fn protocol_ts() -> String {
     o.plain::<email::EmailDetails>();
     o.message::<email::EmailGet>();
     o.message::<email::EmailEmail>();
+    o.message::<email::EmailReplySend>();
+    o.plain::<email::EmailReplyOutcome>();
+    o.message::<email::EmailReplyResult>();
     o.message::<email::EmailSummarise>();
     o.plain::<email::EmailWordsPurpose>();
     o.plain::<email::AboutEmail>();
@@ -523,6 +532,14 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceListsChanged>();
     o.message::<device_copy::DeviceSyncStateRead>();
     o.plain::<device_copy::DeviceWaitingChange>();
+    o.plain::<device_copy::DeviceChangeRefusal>();
+    o.plain::<device_copy::DeviceRefusedRecordKind>();
+    o.plain::<device_copy::DeviceTimerValue>();
+    o.plain::<device_copy::DeviceChangeValue>();
+    o.plain::<device_copy::DeviceRefusedChange>();
+    o.message::<device_copy::DeviceRefusedChangeUseMine>();
+    o.message::<device_copy::DeviceRefusedChangeDismiss>();
+    o.message::<device_copy::DeviceRefusedChangeSettled>();
     o.message::<device_copy::DeviceSyncState>();
     o.message::<device_copy::DeviceSyncStateChanged>();
     o.message::<device_copy::DeviceEnrolmentRead>();
@@ -594,7 +611,6 @@ pub fn protocol_ts() -> String {
     // Wallpapers.
     o.plain::<wallpapers::WallpaperPicture>();
     o.plain::<wallpapers::WallpaperGallery>();
-    o.plain::<wallpapers::HouseholdDeviceName>();
     o.plain::<wallpapers::WallpaperPictureAdded>();
     o.plain::<wallpapers::DeviceWallpaperPicture>();
     o.plain::<wallpapers::DeviceGallery>();

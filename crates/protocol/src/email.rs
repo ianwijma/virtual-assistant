@@ -239,6 +239,10 @@ pub struct EmailDetails {
     pub from_address: String,
     /// Where a reply goes: its Reply-To, else its From.
     pub reply_address: String,
+    /// The subject a reply gets.
+    pub reply_subject: String,
+    /// The address of the mailbox it came to: a reply is sent from it.
+    pub mailbox_address: String,
     /// The addresses it was sent to, joined with commas.
     pub to_addresses: String,
     /// The subject.
@@ -278,6 +282,83 @@ pub struct EmailEmail {
 
 impl Message for EmailEmail {
     const TYPE: &'static str = "email.email";
+}
+
+/// Device to server: send a person's own words as a reply to the email of a
+/// notification. The person has seen the address, the subject and the text, and
+/// said yes to them. Answered by [`EmailReplyResult`]. Its debug form leaves out
+/// the text and the address, so they are never logged.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailReplySend {
+    /// The notification of the email.
+    pub notification_id: NotificationId,
+    /// The page's own key for this press of Send. The result carries it back, also over
+    /// a later connection, so it is never taken for that of another text.
+    pub attempt_key: String,
+    /// The address that was shown. The reply goes nowhere else.
+    pub reply_address: String,
+    /// The person's words.
+    pub reply_text: String,
+}
+
+impl std::fmt::Debug for EmailReplySend {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("EmailReplySend")
+            .finish_non_exhaustive()
+    }
+}
+
+impl Message for EmailReplySend {
+    const TYPE: &'static str = "email.reply_send";
+}
+
+/// What came of a reply.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum EmailReplyOutcome {
+    /// The mail server took it. The notification is answered.
+    Sent,
+    /// Not sent: there was no connection to the server. Said by the core, which
+    /// does not keep it for later.
+    NoConnection,
+    /// Not sent: the email or its notification is gone, or is not for this
+    /// person on this device.
+    Gone,
+    /// Not sent: the email's reply address is not the one that was shown.
+    OtherAddress,
+    /// Not sent: a reply to this notification went out before.
+    AlreadyReplied,
+    /// Not sent: another reply to this notification is on its way. It can still fail.
+    OnItsWay,
+    /// Not sent: the address holds characters that are not seen or turn the text
+    /// around, so it can look like another address.
+    MisleadingAddress,
+    /// Not sent: there are no words in it.
+    Empty,
+    /// Not sent: the mail server could not be reached, or refused it.
+    MailServerFailed,
+    /// Not sent: the mail server refused the sign-in, or the mailbox has no app
+    /// password. Trying again does not help.
+    SignInRefused,
+    /// The mail server stopped answering while it was handed over: it may or may
+    /// not have gone out.
+    Unknown,
+}
+
+/// Server to device, or core to page: what came of `email.reply_send`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailReplyResult {
+    /// The notification that was replied to.
+    pub notification_id: NotificationId,
+    /// The key of the press of Send it is about.
+    pub attempt_key: String,
+    /// What came of it.
+    pub outcome: EmailReplyOutcome,
+}
+
+impl Message for EmailReplyResult {
+    const TYPE: &'static str = "email.reply_result";
 }
 
 /// Device to server: have an assistant summarise an email. The answer is a

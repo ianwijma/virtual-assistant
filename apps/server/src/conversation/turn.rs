@@ -161,12 +161,16 @@ impl Conversations {
         let Ok(Some(assistant)) = self.assistants.get(assistant_id) else {
             return String::new();
         };
-        let offer = crate::bootstrap::voice_session::tag_offer_for_device(
+        let mut offer = crate::bootstrap::voice_session::tag_offer_for(
             assistant.figure.as_ref(),
             &from.capabilities,
+            from.capabilities.speaker,
         );
+        if !from.capabilities.microphone {
+            offer = offer.without_listen();
+        }
         let section = offer.prompt_section();
-        out.with_tags(offer);
+        out.with_tags(offer, crate::tags::log_context(&assistant));
         section
     }
 
@@ -189,6 +193,7 @@ impl Conversations {
         sink: Arc<dyn ReplySink>,
     ) {
         let _typed = self.turn_beside_voice(from, &saved.conversation);
+        self.now_shown(&from.actor.device, &saved.conversation);
         let mut out = Output::new(sink).with_assistant(&saved.assistant);
         let tag_section = self.offer_tags(from, &saved.assistant, &mut out);
         // The device numbers lines per conversation: going back to another one
@@ -255,15 +260,18 @@ impl Conversations {
         sink: Arc<dyn ReplySink>,
     ) {
         let _typed = self.turn_beside_voice(from, conversation);
+        self.shown_if_nothing_else(&from.actor.device, conversation);
         let mut out = Output::new(sink);
         if let Ok(Some((assistant, _))) = self.store.speaker(conversation) {
             out = out.with_assistant(&assistant);
         }
+        let tag_section = self.offer_tags(from, &settled.request.asked_by_assistant, &mut out);
         let mut saved_in = None;
         let outcome = AssertUnwindSafe(self.converse_after_approval(
             from,
             settled,
             conversation,
+            &tag_section,
             &mut out,
             &mut saved_in,
         ))
@@ -302,8 +310,12 @@ impl Conversations {
                 true
             }
         };
+        if !failed {
+            self.tell_tools_used(from, &out);
+        }
         if failed {
             let shown = out.fail(FAILED_SENTENCE);
+            self.tell_tools_used(from, &out);
             if let Some(conversation) = &conversation {
                 self.save_said(from, conversation, &shown);
                 // An approval stored before the failure still waits: count from here.
@@ -332,13 +344,29 @@ impl Conversations {
             && let Some(conversation) = &conversation
         {
             match self.store.end(conversation) {
-                // The next line is numbered from 1 again: the device is told.
-                Ok(_) => out.closed(),
+                // The next line is numbered from 1 again: the device is told. Not when it
+                // shows another conversation by now, which would close in its place.
+                Ok(()) if self.is_shown(&from.actor.device, conversation) => out.closed(),
+                Ok(()) => {}
                 Err(error) => tracing::warn!("the conversation was not ended: {error}"),
             }
         }
         out.state(DeviceState::Idle);
         spoken_reminder
+    }
+
+    /// Name the tools under the answer's line, for who may be told. An answer
+    /// without words has no line, and a spoken one is told by its caller, once
+    /// it was heard.
+    fn tell_tools_used(&self, from: &TurnOrigin, out: &Output) {
+        if out.skip_final_answer || !out.has_said() {
+            return;
+        }
+        if let Some(used) = out.used_tools.message(out.assistant())
+            && self.may_be_told_tools(&from.actor)
+        {
+            out.tools_used(&used);
+        }
     }
 
     /// Save a fixed sentence as the assistant's entry of the turn, so the next
@@ -478,6 +506,7 @@ impl Conversations {
         from: &TurnOrigin,
         settled: &SettledApproval,
         conversation: &str,
+        tag_section: &str,
         out: &mut Output,
         saved_in: &mut Option<String>,
     ) -> Result<(), PortError> {
@@ -491,10 +520,12 @@ impl Conversations {
 
         let remembered = self.store.messages_for_model(conversation)?;
         let earlier_saved_until = self.store.last_entry_at(conversation)?;
-        let mut messages = vec![chat(
-            ChatRole::System,
-            &instructions(&assistant, &from.capabilities),
-        )];
+        let mut system = instructions(&assistant, &from.capabilities);
+        if !tag_section.is_empty() {
+            system.push_str("\n\n");
+            system.push_str(tag_section);
+        }
+        let mut messages = vec![chat(ChatRole::System, &system)];
         messages.extend(remembered);
         let fresh_from = messages.len();
         // The note is not kept in the conversation: only this turn tells the model.
@@ -514,6 +545,9 @@ impl Conversations {
             caller.turn_read_outside = self.conversation_is_marked(conversation)?;
             let outcome = self.gateway.call_approved(&caller, &call).await;
             let mut outside: Vec<(usize, Option<String>)> = Vec::new();
+            if matches!(outcome, ToolOutcome::Done(_)) {
+                out.used_tools.note(&call.name);
+            }
             if let ToolOutcome::Done(value) = &outcome
                 && self.gateway.result_comes_from_outside(&call.name)
             {
@@ -623,6 +657,7 @@ impl Conversations {
         if let Some(vendor) = self.vendor_turns.get()
             && vendor.handles(&assistant.provider_name)
         {
+            self.vendor_used_tools.follow(conversation, &out.used_tools);
             return self
                 .run_vendor_turn(
                     vendor.as_ref(),
@@ -806,6 +841,9 @@ impl Conversations {
             let mut outside: Vec<(usize, Option<String>)> = Vec::new();
             for running_call in running {
                 let outcome = finished(running_call.state).await;
+                if matches!(outcome, ToolOutcome::Done(_)) {
+                    out.used_tools.note(&running_call.call.name);
+                }
                 if matches!(
                     outcome,
                     ToolOutcome::Failed { .. } | ToolOutcome::Refused { .. }
@@ -1031,14 +1069,17 @@ fn caller_for(from: &TurnOrigin, assistant: &Assistant) -> Caller {
 }
 
 /// Let the started tool calls end, so none is left running in the background.
-/// When any ran, devices are told that stored events may have changed.
+/// When any ran, devices are told that stored events may have changed. Those that did
+/// their work are named, though the answer fails.
 async fn wait_for(running: Vec<RunningCall>, out: &Output) {
     let any = running
         .iter()
         .any(|call| matches!(call.state, CallState::Started(_)));
-    for call in running {
-        if matches!(call.state, CallState::Started(_)) {
-            finished(call.state).await;
+    for RunningCall { call, state } in running {
+        if !matches!(state, CallState::Held)
+            && matches!(finished(state).await, ToolOutcome::Done(_))
+        {
+            out.used_tools.note(&call.name);
         }
     }
     if any {

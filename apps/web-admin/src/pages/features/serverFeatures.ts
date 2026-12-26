@@ -4,10 +4,8 @@ import type {
   ClipboardRetention,
   CopyRemoval,
   DatabaseCopies,
-  DevicesListed,
   Envelope,
   GithubTokenState,
-  ListedDevice,
   ReportPreviewed,
   ReportSent,
   ReportsListed,
@@ -18,7 +16,6 @@ import type {
   SettingsWritten,
   WallpaperGallerySaved,
   WallpaperPictureAdded,
-  Weekday,
 } from "@heem/bridge";
 import { CONNECTION_LOST, unlessLost } from "../../models/modelStates";
 import { listPeopleOnServer } from "../../setup/firstRun";
@@ -36,7 +33,6 @@ import {
   type FeedbackSent,
   type GithubToken,
   type HouseholdList,
-  type HouseholdTimer,
   isNewKey,
   type WallpaperGalleries,
   type WallpaperGallery,
@@ -49,21 +45,10 @@ import {
   isReordered,
   withPicturesNow,
 } from "./wallpaperEdits";
-import { timeOfMinute } from "./weekSchedule";
 
 // The real-server features interface for feedback, wallpapers, backups, timers,
 // lists and the clipboard. Email is in `serverMailboxes.ts`, routing in
 // `serverRouting.ts`.
-
-async function listDevices(bridge: Bridge): Promise<ListedDevice[]> {
-  const body = (await ask(
-    bridge,
-    "devices.list",
-    {},
-    "devices.listed",
-  )) as DevicesListed;
-  return body.devices;
-}
 
 // Feedback.
 
@@ -368,57 +353,37 @@ function createGithubToken(bridge: Bridge) {
 
 // Timers and lists.
 
-function weekdayWords(days: Weekday[]): string {
-  const names = days.map((day) => day[0]?.toUpperCase() + day.slice(1));
-  return names.length === 0 ? "" : ` on ${names.join(", ")}`;
-}
-
-function minutesWords(milliseconds: number): string {
-  const minutes = Math.max(1, Math.round(milliseconds / 60_000));
-  return minutes === 1 ? "1 minute" : `${minutes} minutes`;
-}
-
 function createHousehold(bridge: Bridge) {
   return {
     async loadTimers() {
-      const people = await listPeopleOnServer(bridge);
-      const devices = new Map(
-        (await listDevices(bridge)).map((one) => [one.device, one.name]),
-      );
-      const body = (await ask(
-        bridge,
-        "timers.household_read",
-        {},
-        "timers.household",
-      )) as ServerTimers;
-      const timers: HouseholdTimer[] = body.timers.flatMap(
-        ({ timer, state, remaining_ms }) => {
-          // The page has timers and alarms only: reminders are not shown.
-          if (timer.kind === "reminder") return [];
-          // A finished or cancelled countdown is not running any more.
-          if (timer.kind === "timer" && state === "done") return [];
-          const setFor =
-            timer.kind === "alarm"
-              ? `${timeOfMinute(timer.minute_of_day ?? 0)}${weekdayWords(timer.repeat_days)}`
-              : state === "paused"
-                ? `${minutesWords(remaining_ms ?? 0)} left, paused`
-                : minutesWords(timer.duration_ms ?? 0);
-          const deviceId = timer.ring_on ?? timer.set_on;
-          return [
-            {
-              timerKey: timer.timer_id,
-              kind: timer.kind,
-              label: timer.label,
-              personName:
-                people.find((one) => one.id === timer.set_by)?.name ?? "",
-              deviceName: devices.get(deviceId) ?? deviceId,
-              setFor,
-              enabled: state !== "done",
-            },
-          ];
-        },
-      );
-      return { timers };
+      const [people, body] = await Promise.all([
+        listPeopleOnServer(bridge),
+        ask(
+          bridge,
+          "timers.household_read",
+          {},
+          "timers.household",
+        ) as Promise<ServerTimers>,
+      ]);
+      const nameOf = (person: string) =>
+        // The people list leaves out who was removed. Their alarms still ring.
+        people.find((one) => one.id === person)?.name ?? "A removed person";
+      return {
+        timers: body.timers.map((timer) => ({
+          timerKey: timer.timer_id,
+          kind: timer.kind,
+          label: timer.label,
+          personName: timer.set_by === undefined ? "" : nameOf(timer.set_by),
+          switchedOn: timer.switched_on,
+        })),
+        people: people.map((person) => ({
+          personKey: person.id ?? person.email,
+          personName: person.name,
+          reminderCount:
+            body.reminder_counts.find((one) => one.person === person.id)
+              ?.reminder_count ?? 0,
+        })),
+      };
     },
     async loadLists() {
       const body = (await ask(
@@ -1161,7 +1126,7 @@ export function createServerFeaturesInterface(
   const clipboard = createClipboard(bridge);
   const conversations = createConversations(bridge);
   return {
-    canEdit: { timers: false, lists: false },
+    canEdit: { lists: false },
     ...routing,
     saveRouting: changing(routing.saveRouting),
     ...feedback,
@@ -1186,9 +1151,6 @@ export function createServerFeaturesInterface(
     saveClipboard: changing(clipboard.saveClipboard),
     ...conversations,
     saveConversations: changing(conversations.saveConversations),
-    async saveTimers() {
-      throw new Error(NO_WRITE);
-    },
     async saveLists() {
       throw new Error(NO_WRITE);
     },

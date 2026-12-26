@@ -25,11 +25,12 @@ use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::clipboard::{ClipboardSearch, ClipboardSendTargetsRead};
 use heem_protocol::device_control::DeviceCommandOutcome;
 use heem_protocol::devices::{
-    ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
-    RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
+    ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, HouseholdDeviceName,
+    HouseholdDevices, HouseholdDevicesRead, ListWaitingDevices, RevokeDevice, WaitingDevices,
+    WithdrawDeviceInvite,
 };
 use heem_protocol::email::{
-    EmailEmail, EmailReference, EmailSummarise, EmailSummaryStarted, EmailTurnBusy,
+    EmailEmail, EmailReference, EmailReplySend, EmailSummarise, EmailSummaryStarted, EmailTurnBusy,
 };
 use heem_protocol::enrolment::{
     Delete as WireDelete, Done as WireDone, EnrolmentRefused as WireRefused,
@@ -64,7 +65,7 @@ use heem_protocol::signin::{
     SignInCode, SignInEmail, SignInInvite, WaitingForApproval,
 };
 use heem_protocol::speaker::{ReportWrongMatch, SpeakerChipId};
-use heem_protocol::sync::{Accepted, Follow, Push, ReadTo, RefusedChange};
+use heem_protocol::sync::{Accepted, Follow, NOT_ALLOWED, Push, ReadTo, RefusedChange};
 use heem_protocol::voice::{Closed, Played, Typed};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use tokio::sync::mpsc::UnboundedSender;
@@ -769,6 +770,17 @@ impl Session {
             if self.state.wallpapers.handle(&actor, &envelope).await? {
                 return Ok(());
             }
+            // A mail server may take long to answer. The send also goes on when
+            // this connection closes, so what came of it is always stored.
+            if envelope.kind == EmailReplySend::TYPE {
+                let email = self.state.email.clone();
+                tokio::spawn(async move {
+                    if let Err(error) = email.handle(&actor, &envelope).await {
+                        tracing::warn!("{} failed: {error}", envelope.kind);
+                    }
+                });
+                return Ok(());
+            }
             if self.state.email.handle(&actor, &envelope).await? {
                 return Ok(());
             }
@@ -816,6 +828,11 @@ impl Session {
                         self.state
                             .identity
                             .set_capabilities(&principal.device, &self.capabilities)?;
+                        self.state.voice.set_capabilities(
+                            &principal.device,
+                            self.connection,
+                            &self.capabilities,
+                        );
                     }
                 }
             }
@@ -887,6 +904,7 @@ impl Session {
                     self.on_file_feedback(re, feedback);
                 }
             }
+            HouseholdDevicesRead::TYPE => self.on_household_devices(re),
             ClipboardSendTargetsRead::TYPE => self.on_clipboard_send_targets(re),
             ListsSendTargetsRead::TYPE => {
                 if let Some(Ok(read)) = envelope.decode::<ListsSendTargetsRead>() {
@@ -1342,6 +1360,32 @@ impl Session {
             Err(error) => {
                 tracing::warn!("a list could not be sent: {error}");
                 self.deny(re, "the list cannot be sent to that device");
+            }
+        }
+    }
+
+    /// The household's devices by name, for a person on a device of their own.
+    fn on_household_devices(&mut self, re: MessageId) {
+        if self.principal.as_ref().is_none_or(|p| p.person.is_none()) {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        }
+        match self.state.identity.list_devices() {
+            Ok(records) => {
+                let mut household_devices: Vec<HouseholdDeviceName> = records
+                    .into_iter()
+                    .filter(|record| !record.revoked && record.kind == DeviceKind::Household)
+                    .map(|record| HouseholdDeviceName {
+                        device_id: record.id,
+                        device_name: record.name,
+                    })
+                    .collect();
+                household_devices.sort_by_key(|device| device.device_name.to_lowercase());
+                self.reply(re, &HouseholdDevices { household_devices });
+            }
+            Err(error) => {
+                tracing::warn!("the household's devices could not be read: {error}");
+                self.deny(re, "the devices cannot be read");
             }
         }
     }
@@ -1836,12 +1880,10 @@ impl Session {
     fn become_device(&mut self, device: DeviceId, person: Option<PersonId>) {
         let log: Arc<dyn EventLog> = self.state.event_log.clone();
         let positions: Arc<dyn Positions> = self.state.positions.clone();
-        self.sync = Some(SyncSession::new(
-            log,
-            positions,
-            device.clone(),
-            person.clone(),
-        ));
+        self.sync = Some(
+            SyncSession::new(log, positions, device.clone(), person.clone())
+                .with_shared_history(self.state.shared_history.clone()),
+        );
         self.state
             .connections
             .set_device(self.connection, device.clone());
@@ -2937,9 +2979,8 @@ impl Session {
             let Some(_held) = self.lock_writes().await? else {
                 return Ok(());
             };
-            // Every change other than a setting change must be allowed, or nothing of
-            // the push is stored. A setting change is allowed or refused one by one by
-            // the settings service.
+            // Each change is allowed or refused by itself: one the person may not make
+            // (any more) does not hold up the others, and leaves the device's outbox.
             let Some(principal) = &self.principal else {
                 self.deny(re, NOT_SIGNED_IN);
                 return Ok(());
@@ -2948,8 +2989,16 @@ impl Session {
                 .state
                 .identity
                 .actor(&principal.device, principal.person.as_ref())?;
-            // The settings service holds the rights table for setting changes.
-            for change in push.changes.iter().filter(|c| c.kind != SETTING_CHANGED) {
+            // Setting changes go to the settings service, which holds their rights table,
+            // the values and the audit log. Everything else goes straight into the log.
+            let mut settings = Vec::new();
+            let mut others = Vec::new();
+            let mut not_allowed = Vec::new();
+            for change in push.changes {
+                if change.kind == SETTING_CHANGED {
+                    settings.push(change);
+                    continue;
+                }
                 let action = Action {
                     area: area_of_kind(&change.kind).to_string(),
                     verb: Risk::Change,
@@ -2958,11 +3007,9 @@ impl Session {
                         LogId::Person(person) => Owner::Person(person.clone()),
                     },
                 };
-                if let Decision::Deny { reason } =
-                    self.state.permissions.check(&actor, &action).await
-                {
-                    self.deny(re, &reason);
-                    return Ok(());
+                match self.state.permissions.check(&actor, &action).await {
+                    Decision::Deny { .. } => not_allowed.push(change.change),
+                    Decision::Allow => others.push(change),
                 }
             }
             // For this tablet's own accent. Checked here, under the write lock.
@@ -2973,12 +3020,6 @@ impl Session {
                 self.deny(re, NOT_SIGNED_IN);
                 return Ok(());
             };
-            // Setting changes go to the settings service, which keeps the values
-            // and the audit log. Everything else goes straight into the log.
-            let (settings, others): (Vec<_>, Vec<_>) = push
-                .changes
-                .into_iter()
-                .partition(|change| change.kind == SETTING_CHANGED);
             let mut result = sync.on_push(Push { changes: others }).await?;
             let mut writes = Vec::new();
             for change in settings {
@@ -3015,13 +3056,21 @@ impl Session {
                     reason: None,
                 });
             }
-            // A write the actor may not make is refused like an unwritable log.
-            for change in outcome.denied {
+            // What the actor may not make is refused, and the answer never holds the value
+            // that stands. A change that was stored before, and whose answer was lost, is
+            // accepted once more.
+            not_allowed.extend(outcome.denied);
+            for change in not_allowed {
+                let person = actor.person.as_ref();
+                if let Some(seq) = self.state.shared_history.stored_before(person, &change)? {
+                    result.accepted.push(Accepted { change, seq });
+                    continue;
+                }
                 result.refused.push(RefusedChange {
                     change,
                     current: serde_json::Value::Null,
                     version: Version(0),
-                    reason: Some("you may not change this setting".to_string()),
+                    reason: Some(NOT_ALLOWED.to_string()),
                 });
             }
             // An unknown setting or a value of the wrong type says why.

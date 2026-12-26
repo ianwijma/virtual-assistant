@@ -33,9 +33,12 @@ const fades = {
  */
 export function SenderAddress({
   address,
+  label,
   className,
 }: {
   address: string;
+  /** Whose address it is, such as "To", read out before it. Without it the sender's. */
+  label?: string;
   className?: string;
 }) {
   const line = useRef<HTMLElement>(null);
@@ -91,7 +94,7 @@ export function SenderAddress({
     <span className="flex min-w-[0] flex-col rounded-xs outline-solid outline-transparent outline-focus has-focus-visible:outline-accent">
       <section
         ref={line}
-        aria-label="Sender's address"
+        aria-label={label ? `${label} ${shown}` : "Sender's address"}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: the arrow keys scroll it
         tabIndex={0}
         dir="ltr"

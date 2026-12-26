@@ -19,6 +19,7 @@ import {
 import { addCard, type ConversationCard } from "./conversationCards";
 import {
   type AssistantConversation,
+  applyToolsUsed,
   applyVoiceText,
   conversationEntries,
   conversationOf,
@@ -31,12 +32,14 @@ import { useCardAnswers } from "./useCardAnswers";
  * Memory only: it is sent and forgotten, the kept history comes later from
  * sync. `connected`: a signed-in session is open. Without one an answer cannot
  * go. `onCard`: called for each card as it arrives, also while Chat is closed.
+ * `advanced`: false takes the advanced lines away that the server sent before.
  */
 export function useConversation(
   bridge: Bridge,
   assistantId: string,
   connected = true,
   onCard?: (composed: ComposedCardMessage) => void,
+  advanced = true,
 ) {
   const onCardRef = useRef(onCard);
   onCardRef.current = onCard;
@@ -113,6 +116,17 @@ export function useConversation(
           lines: applyVoiceText(own.lines, message, number),
         }));
       }),
+      // It follows the last words of the answer it is about.
+      bridge.on("voice.tools_used", (message) => {
+        const whose = message.assistant ?? assistantId;
+        setKept((current) =>
+          current.map((one) =>
+            one.assistantId === whose
+              ? { ...one, lines: applyToolsUsed(one.lines, message) }
+              : one,
+          ),
+        );
+      }),
       // A card of an assistant that is not shown and not at work shows here:
       // nobody left it.
       bridge.on("a2ui.card", (composed) => {
@@ -147,22 +161,28 @@ export function useConversation(
 
   const entries: ConversationEntry[] = useMemo(
     () =>
-      conversationEntries(lines, cards, ({ composed, state, refusal }) => {
-        const cardId = composed.card_id;
-        return createElement(ComposedCard, {
-          messages: composed.a2ui_messages as Record<string, unknown>[],
-          state,
-          refusal,
-          readEnteredValues: () => enteredValues.current.get(cardId),
-          onValuesChange: (values) => enteredValues.current.set(cardId, values),
-          onAnswer: (actionName, actionValues, values) => {
-            atWork.current.add(composed.assistant);
-            answer(composed, actionName, actionValues, values);
-          },
-          onAnswerAgain: () => answerAgain(cardId),
-        });
-      }),
-    [lines, cards, answer, answerAgain],
+      conversationEntries(
+        lines,
+        cards,
+        ({ composed, state, refusal }) => {
+          const cardId = composed.card_id;
+          return createElement(ComposedCard, {
+            messages: composed.a2ui_messages as Record<string, unknown>[],
+            state,
+            refusal,
+            readEnteredValues: () => enteredValues.current.get(cardId),
+            onValuesChange: (values) =>
+              enteredValues.current.set(cardId, values),
+            onAnswer: (actionName, actionValues, values) => {
+              atWork.current.add(composed.assistant);
+              answer(composed, actionName, actionValues, values);
+            },
+            onAnswerAgain: () => answerAgain(cardId),
+          });
+        },
+        advanced,
+      ),
+    [lines, cards, answer, answerAgain, advanced],
   );
 
   const sendTyped = useCallback(

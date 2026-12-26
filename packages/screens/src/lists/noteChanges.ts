@@ -12,7 +12,7 @@ export type LineChange =
  * after it. Empty lines are not kept, as a list holds none.
  */
 export function lineChanges(
-  lines: HouseholdList["lines"],
+  lines: Pick<HouseholdList["lines"][number], "item_id" | "item_text">[],
   text: string,
 ): LineChange[] {
   const wanted = text

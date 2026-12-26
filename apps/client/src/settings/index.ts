@@ -1,4 +1,4 @@
-export { bridgeSettingsStore } from "./bridgeStore";
+export { bridgeSettingsStore, personOfDevice } from "./bridgeStore";
 export * from "./draft";
 export * from "./listening";
 export * from "./listeningDraft";
@@ -10,4 +10,5 @@ export {
   type SettingsViewProps,
 } from "./SettingsView";
 export * from "./store";
+export { useHouseholdDevices } from "./useHouseholdDevices";
 export { useSettingsDraft } from "./useSettingsDraft";

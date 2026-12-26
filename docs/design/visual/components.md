@@ -110,10 +110,11 @@ drawn in
   that it cannot reach home. This is "Usable, sent later" on
   [the offline actions board](examples/offline-actions-board.html).
 - **When two people changed the same thing, the first change to reach
-  the server stands.** If the second change was sent at once, that
-  person is told as an error. If it waited, the refusal is an item in
-  Notifications under needs attention, with their own value and the one
-  that stands. The rest of a batch is still applied.
+  the server stands.** The refusal is a card in Notifications under needs
+  attention, with their own value and the one that stands. It is the same
+  card when the change had waited and when it was sent at once. A save in
+  the settings also says so on the page itself. The rest of a batch is
+  still applied.
 - **The app stays usable while home cannot be reached.** It works from
   its saved copy. What needs the server does not work, and the rest does.
   This is "As quiet as possible" on
@@ -140,14 +141,16 @@ drawn in
 - **The chat's history shows that a screen was composed, and which tools
   were used, only in an advanced mode.** Its line names the tools, as
   drawn; the server sends their names to the device of a person who has
-  the advanced mode on.
+  the advanced mode on. It also shows on a household device while that
+  device recognises the person's voice.
 - **A sheet with unsaved input asks before it closes by a touch outside
   it.**
 - **A card that was asked for stays large for 10 seconds.** The time is
   set for the household, and a device can differ. Its large form is the
   card grown large in place in its list or column, showing the content of
   its sheet. Nothing is dimmed and it is not modal. After the 10 seconds
-  it folds back into a row. This is "A" of question 5 on [the first composed board](examples/composed-1-board.html).
+  it folds back into a row. Which cards show large, and when the time
+  runs, is in [A2UI](../technical/a2ui.md#our-catalog). This is "A" of question 5 on [the first composed board](examples/composed-1-board.html).
   A YouTube item in the media player is the exception: the card does not
   fold into a row while it plays, and closing the card stops it
   (decision 1526).
@@ -536,7 +539,11 @@ Drawn on [the approval view page](components/composed/approval-view.html).
 - **A refused change is a large card in Needs attention:** "Milk was not
   changed. Sam changed it first, so Sam's value stands." It shows the two
   values "Yours" and "Stands" side by side and the buttons "Keep Sam's" and
-  "Use mine".
+  "Use mine". When Sam removed it, "Stands" reads "Removed" and "Use mine"
+  adds it again. When the person may no longer change it, the card says
+  "You may no longer change this list.", shows only "Yours", and has the
+  button Dismiss. The cards are on top of Needs attention, one for each
+  record, and count as needing the person.
 - **From 600 up the head of the Overview also holds a house icon in front of
   the title and the sentence** "Questions, reminders and what is running."
 - **The Overview keeps the "Talk to Juno" card at every width.** From 600
@@ -624,8 +631,9 @@ Drawn on [the approval view page](components/composed/approval-view.html).
 - **A large card in a conversation is the full width of the thread.**
 - **An empty conversation says "Say something, or type below."**
 - **A long conversation fades at the top where it scrolls away,** over 20.
-- **The advanced mode shows a small line under the assistant's bubble:**
-  "Screen composed. Tools: timers, clock".
+- **The advanced mode shows a small line under the assistant's bubble,**
+  with the exact names of the tools: "Screen composed. Tools:
+  timers.set_timer, lists.add_item".
 
 ### Chat bar
 

@@ -328,24 +328,32 @@ describe("the server features interface", () => {
   it("timers and lists: shows the server's, read-only, without private lists", async () => {
     const { bridge } = fakeBridge({
       "people.list": PEOPLE,
-      "devices.list": DEVICES,
       "timers.household_read": {
         type: "timers.household",
         body: {
           timers: [
             {
-              timer: {
-                timer_id: "t1",
-                kind: "alarm",
-                label: "School",
-                set_by: "p1",
-                set_on: "d1",
-                minute_of_day: 435,
-                repeat_days: ["monday"],
-              },
-              state: "running",
+              timer_id: "t1",
+              kind: "alarm",
+              label: "School",
+              set_by: "p1",
+              switched_on: false,
+            },
+            {
+              timer_id: "t2",
+              kind: "reminder",
+              label: "Bins",
+              switched_on: true,
+            },
+            {
+              timer_id: "t3",
+              kind: "timer",
+              label: "Tea",
+              set_by: "gone",
+              switched_on: true,
             },
           ],
+          reminder_counts: [{ person: "p1", reminder_count: 4 }],
         },
       },
       "lists.household_read": {
@@ -377,15 +385,21 @@ describe("the server features interface", () => {
       },
     });
     const features = createServerFeaturesInterface(bridge);
-    expect(features.canEdit).toEqual({ timers: false, lists: false });
-    expect((await features.loadTimers()).timers[0]).toMatchObject({
+    expect(features.canEdit).toEqual({ lists: false });
+    const { timers, people } = await features.loadTimers();
+    expect(timers[0]).toEqual({
       timerKey: "t1",
       kind: "alarm",
-      setFor: "07:15 on Monday",
+      label: "School",
       personName: "ian",
-      deviceName: "Ian's phone",
-      enabled: true,
+      switchedOn: false,
     });
+    expect(timers.map((one) => one.personName)).toEqual([
+      "ian",
+      "",
+      "A removed person",
+    ]);
+    expect(people.find((one) => one.personKey === "p1")?.reminderCount).toBe(4);
     const { lists } = await features.loadLists();
     expect(lists.map((one) => one.name)).toEqual(["Groceries"]);
     expect(lists[0]?.entries[0]).toEqual({

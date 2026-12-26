@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use heem_core::approvals::SettledApproval;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::PermissionCheck;
+use heem_core::settings::{CHAT_HISTORY_ADVANCED_MODE, SettingOwner};
 use heem_modules::clipboard::tools as clipboard_tools;
 use heem_modules::device::tools as device_tools;
 use heem_modules::feedback::feedback_tools;
@@ -101,6 +102,8 @@ pub struct AppState {
     pub event_log: Arc<TimersEventLog>,
     /// How far each device has read each log.
     pub positions: Arc<ClipboardEventLog<ListsEventLog>>,
+    /// The histories of records that were shared after their events were written.
+    pub shared_history: Arc<SqliteEventLog>,
     /// The copy history search and its retention setting.
     pub clipboard: Arc<ClipboardService>,
     /// Timers, alarms and reminders.
@@ -202,7 +205,7 @@ impl AppState {
         let lists =
             Arc::new(ListService::new(list_store.clone()).with_connections(connections.clone()));
         lists.create_household_shopping()?;
-        let lists_log = Arc::new(ListsEventLog::new(sqlite_log, list_store));
+        let lists_log = Arc::new(ListsEventLog::new(sqlite_log.clone(), list_store));
         let clipboard_store = Arc::new(
             SqliteClipboardStore::new(database.clone(), Arc::new(identity.clone()), clock.clone())
                 .with_content_dir(crate::clipboard::content_dir(&config.data_dir)),
@@ -363,6 +366,8 @@ impl AppState {
             clock.clone(),
             Arc::new(DeviceAccessOwners::new(Arc::new(identity.clone()))),
         ));
+        let told = notifications.clone();
+        settings.on_say_more_written(move |person| told.say_more_changed(person));
         let waiting_devices = Arc::new(WaitingDevices::new(database.clone(), clock.clone()));
         let sign_in_codes = Arc::new(SignInCodes::new(database.clone(), clock.clone()));
         let device_invites = DeviceInvites::new(database.clone(), clock.clone());
@@ -454,12 +459,34 @@ impl AppState {
             wake_sensitivity.clone(),
         ));
         voice.set_request_screens(cards.clone());
+        admin.set_summoner(summoner.clone());
         // Weak, as the voice wiring holds the cards.
         let voice_of_cards = Arc::downgrade(&voice);
         cards.set_person_check(Box::new(move |device, person| {
             voice_of_cards
                 .upgrade()
                 .is_some_and(|voice| voice.may_show_person(device, person))
+        }));
+        // Weak for the same reason: the voice wiring holds the conversations too.
+        let voice_of_conversations = Arc::downgrade(&voice);
+        let person_settings = SqliteSettingStore::new(database.clone());
+        conversations.set_tools_told_check(Box::new(move |actor| {
+            let Some(person) = &actor.person else {
+                return false;
+            };
+            let owner = SettingOwner::Person(person.clone());
+            let is_on = person_settings
+                .value(&owner, CHAT_HISTORY_ADVANCED_MODE)
+                .unwrap_or_else(|error| {
+                    tracing::warn!(%error, "cannot read who has the advanced mode on");
+                    None
+                })
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false);
+            is_on
+                && voice_of_conversations
+                    .upgrade()
+                    .is_some_and(|voice| voice.may_show_person(&actor.device, person))
         }));
         let speech_path: Arc<dyn SpeechPath> = Arc::new(VoiceSpeechPath::new(
             voice.clone(),
@@ -516,6 +543,7 @@ impl AppState {
             connections,
             event_log,
             positions,
+            shared_history: sqlite_log,
             clipboard,
             timers,
             email,

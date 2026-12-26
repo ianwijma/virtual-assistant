@@ -522,6 +522,24 @@ export type WaitingDevices = {
  */
 devices: Array<WaitingDevice>, };
 
+export type HouseholdDevicesRead = Record<string, never>;
+
+export type HouseholdDeviceName = { 
+/**
+ * The device.
+ */
+device_id: DeviceId, 
+/**
+ * Its name.
+ */
+device_name: string, };
+
+export type HouseholdDevices = { 
+/**
+ * The devices, by name.
+ */
+household_devices: Array<HouseholdDeviceName>, };
+
 export type ApproveDevice = { 
 /**
  * The device to approve.
@@ -773,6 +791,21 @@ done: boolean,
  * that shows another one leaves the line out. Absent only when the server knows none.
  */
 assistant?: AssistantId, };
+
+export type ToolsUsed = { 
+/**
+ * The assistant that answered, as in `voice.text`.
+ */
+assistant?: AssistantId, 
+/**
+ * The assistant composed a card and it was shown.
+ */
+screen_composed: boolean, 
+/**
+ * The other tools that did their work, such as `timers.set_timer`, each once, in the
+ * order of their first use.
+ */
+tool_names: Array<string>, };
 
 export type DeviceState = "idle" | "listening" | "thinking" | "speaking" | "follow_up" | "refusing" | "ringing";
 
@@ -1138,7 +1171,12 @@ list_ref?: ListRef,
 /**
  * The feedback report it is about. Only an admin's device gets it.
  */
-feedback_report_key?: string, };
+feedback_report_key?: string, 
+/**
+ * A reply to the email it is about may have gone out: the mail server stopped
+ * answering while it took it. Cleared once a reply went out for sure.
+ */
+reply_may_have_gone_out?: boolean, };
 
 export type NotificationAction = { "type": "open" } | { "type": "open_on_source" } | { "type": "acknowledge" } | { "type": "reply", 
 /**
@@ -3619,11 +3657,48 @@ snoozed_until?: Timestamp,
  */
 switched_on: boolean, };
 
+export type HouseholdTimerName = { 
+/**
+ * Its id.
+ */
+timer_id: TimerId, 
+/**
+ * What kind it is.
+ */
+kind: TimerKind, 
+/**
+ * What it is called. May be empty.
+ */
+label: string, 
+/**
+ * The person who set it, when known. Never present for a reminder.
+ */
+set_by?: PersonId, 
+/**
+ * False for an alarm that is off: switched off, or it rang once.
+ */
+switched_on: boolean, };
+
+export type PersonReminderCount = { 
+/**
+ * The person who set them.
+ */
+person: PersonId, 
+/**
+ * How many are still to come, or wait for an answer.
+ */
+reminder_count: number, };
+
 export type HouseholdTimers = { 
 /**
- * The timers, alarms and reminders.
+ * Every timer and alarm, and the reminders set when nobody was
+ * recognised. A finished timer or reminder is left out.
  */
-timers: Array<HouseholdTimer>, };
+timers: Array<HouseholdTimerName>, 
+/**
+ * The reminders of each person who has any.
+ */
+reminder_counts: Array<PersonReminderCount>, };
 
 export type TimerPause = { 
 /**
@@ -3844,6 +3919,14 @@ from_address: string,
  */
 reply_address: string, 
 /**
+ * The subject a reply gets.
+ */
+reply_subject: string, 
+/**
+ * The address of the mailbox it came to: a reply is sent from it.
+ */
+mailbox_address: string, 
+/**
  * The addresses it was sent to, joined with commas.
  */
 to_addresses: string, 
@@ -3888,6 +3971,41 @@ email_reference: EmailReference,
  * The email.
  */
 email: EmailDetails | null, };
+
+export type EmailReplySend = { 
+/**
+ * The notification of the email.
+ */
+notification_id: NotificationId, 
+/**
+ * The page's own key for this press of Send. The result carries it back, also over
+ * a later connection, so it is never taken for that of another text.
+ */
+attempt_key: string, 
+/**
+ * The address that was shown. The reply goes nowhere else.
+ */
+reply_address: string, 
+/**
+ * The person's words.
+ */
+reply_text: string, };
+
+export type EmailReplyOutcome = "sent" | "no_connection" | "gone" | "other_address" | "already_replied" | "on_its_way" | "misleading_address" | "empty" | "mail_server_failed" | "sign_in_refused" | "unknown";
+
+export type EmailReplyResult = { 
+/**
+ * The notification that was replied to.
+ */
+notification_id: NotificationId, 
+/**
+ * The key of the press of Send it is about.
+ */
+attempt_key: string, 
+/**
+ * What came of it.
+ */
+outcome: EmailReplyOutcome, };
 
 export type EmailSummarise = { 
 /**
@@ -4476,6 +4594,119 @@ event_kind: string,
  */
 record_key?: string, };
 
+export type DeviceChangeRefusal = "changed_first" | "not_allowed" | "not_possible";
+
+export type DeviceRefusedRecordKind = "list" | "list_item" | "timer" | "setting";
+
+export type DeviceTimerValue = { 
+/**
+ * What it is called.
+ */
+label?: string, 
+/**
+ * How long a timer counts down, in milliseconds.
+ */
+duration_ms?: number, 
+/**
+ * The local time of an alarm or reminder, in minutes since midnight.
+ */
+minute_of_day?: number, 
+/**
+ * The day of an alarm or reminder.
+ */
+due_date?: CalendarDate, 
+/**
+ * The weekdays it repeats on. Empty: it does not repeat.
+ */
+repeat_days?: Array<Weekday>, };
+
+export type DeviceChangeValue = { "type": "text", 
+/**
+ * The text.
+ */
+text: string, } | { "type": "list", 
+/**
+ * What it is called.
+ */
+list_name?: string, 
+/**
+ * `checklist` or `note`.
+ */
+list_kind?: string, } | { "type": "timer", 
+/**
+ * The parts.
+ */
+timer: DeviceTimerValue, } | { "type": "setting", 
+/**
+ * The value, as the setting stores it.
+ */
+setting_value: unknown, } | { "type": "removed" };
+
+export type DeviceRefusedChange = { 
+/**
+ * The change.
+ */
+change_id: ChangeId, 
+/**
+ * When the device heard that it was refused.
+ */
+refused_at: Timestamp, 
+/**
+ * What the change is about.
+ */
+record_kind: DeviceRefusedRecordKind, 
+/**
+ * The name of the record as the person knew it when they changed it. Absent
+ * for a setting, and when the device does not hold it any more.
+ */
+record_name?: string, 
+/**
+ * Whose setting it is. Only for a setting.
+ */
+setting_owner?: SettingOwner, 
+/**
+ * Which setting it is. Only for a setting.
+ */
+setting_key?: string, 
+/**
+ * Why it was refused.
+ */
+refusal: DeviceChangeRefusal, 
+/**
+ * The person's own value.
+ */
+yours: DeviceChangeValue, 
+/**
+ * The value that stands. Only for a record that was changed first.
+ */
+stands?: DeviceChangeValue, 
+/**
+ * Who changed it first, when known.
+ */
+changed_first_by?: PersonId, 
+/**
+ * "Use mine" can be offered. Otherwise the change can only be dismissed.
+ */
+can_use_mine: boolean, };
+
+export type DeviceRefusedChangeUseMine = { 
+/**
+ * The refused change.
+ */
+change_id: ChangeId, };
+
+export type DeviceRefusedChangeDismiss = { 
+/**
+ * The refused change.
+ */
+change_id: ChangeId, };
+
+export type DeviceRefusedChangeSettled = { 
+/**
+ * The choice was carried out.
+ */
+settled: boolean, };
+
 export type DeviceSyncState = { 
 /**
  * When the copy was last up to date: now while signed in on a live
@@ -4486,7 +4717,12 @@ copy_up_to_date_at?: Timestamp,
 /**
  * Every change that waits to be sent, oldest first.
  */
-waiting_changes: Array<DeviceWaitingChange>, };
+waiting_changes: Array<DeviceWaitingChange>, 
+/**
+ * The changes the server refused that wait for the person's choice, one per
+ * record, the newest first.
+ */
+refused_changes: Array<DeviceRefusedChange>, };
 
 export type DeviceSyncStateChanged = Record<string, never>;
 
@@ -5268,16 +5504,6 @@ assigned_device_ids: Array<DeviceId>,
  */
 assigned_to_all_household_devices: boolean, };
 
-export type HouseholdDeviceName = { 
-/**
- * The device.
- */
-device_id: DeviceId, 
-/**
- * Its name.
- */
-device_name: string, };
-
 export type WallpaperPictureAdded = { 
 /**
  * The picture that was added.
@@ -5792,6 +6018,8 @@ export type Messages = {
   "people.household": HouseholdPeople,
   "devices.list_waiting": ListWaitingDevices,
   "devices.waiting_list": WaitingDevices,
+  "devices.household_read": HouseholdDevicesRead,
+  "devices.household": HouseholdDevices,
   "devices.approve": ApproveDevice,
   "devices.revoke": RevokeDevice,
   "devices.done": DeviceDone,
@@ -5807,6 +6035,7 @@ export type Messages = {
   "sync.read_to": ReadTo,
   "voice.typed": Typed,
   "voice.text": VoiceText,
+  "voice.tools_used": ToolsUsed,
   "voice.state": VoiceState,
   "voice.played": Played,
   "voice.speech_loudness": SpeechLoudness,
@@ -5973,6 +6202,8 @@ export type Messages = {
   "email.login_code": EmailLoginCode,
   "email.get": EmailGet,
   "email.email": EmailEmail,
+  "email.reply_send": EmailReplySend,
+  "email.reply_result": EmailReplyResult,
   "email.summarise": EmailSummarise,
   "email.turn_busy": EmailTurnBusy,
   "email.summary_started": EmailSummaryStarted,
@@ -6016,6 +6247,9 @@ export type Messages = {
   "device_copy.lists": DeviceLists,
   "device_copy.lists_changed": DeviceListsChanged,
   "device_copy.sync_state_read": DeviceSyncStateRead,
+  "device_copy.refused_change_use_mine": DeviceRefusedChangeUseMine,
+  "device_copy.refused_change_dismiss": DeviceRefusedChangeDismiss,
+  "device_copy.refused_change_settled": DeviceRefusedChangeSettled,
   "device_copy.sync_state": DeviceSyncState,
   "device_copy.sync_state_changed": DeviceSyncStateChanged,
   "device_copy.enrolment_read": DeviceEnrolmentRead,

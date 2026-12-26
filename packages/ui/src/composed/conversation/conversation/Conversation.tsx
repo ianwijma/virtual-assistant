@@ -128,9 +128,12 @@ function Entry({
         <div className="flex items-center gap-1 self-start px-1 type-caption text-text-2">
           <Icon
             icon={Sparkle}
+            className="flex-none"
             style={{ width: "var(--s-3)", height: "var(--s-3)" }}
           />
-          {entry.advanced}
+          <span className="min-w-[0] [overflow-wrap:anywhere]">
+            {entry.advanced}
+          </span>
         </div>
       ) : null}
     </>

@@ -45,7 +45,7 @@ use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
-use crate::conversation::{Conversations, STEP_LIMIT};
+use crate::conversation::{Conversations, STEP_LIMIT, UsedTools};
 
 /// Where the tool server stores that a conversation read text from outside the
 /// house: the store the built-in loop marks.
@@ -56,6 +56,11 @@ pub trait OutsideReadMarks: Send + Sync {
         conversation_id: &str,
         email_id: Option<&str>,
     ) -> Result<(), PortError>;
+
+    /// Where the tools of the turn that just started are noted.
+    fn used_tools(&self, _conversation_id: &str) -> Option<Arc<UsedTools>> {
+        None
+    }
 }
 
 impl OutsideReadMarks for Conversations {
@@ -65,6 +70,10 @@ impl OutsideReadMarks for Conversations {
         email_id: Option<&str>,
     ) -> Result<(), PortError> {
         Conversations::mark_read_outside(self, conversation_id, email_id)
+    }
+
+    fn used_tools(&self, conversation_id: &str) -> Option<Arc<UsedTools>> {
+        self.used_tools_of_vendor_turn(conversation_id)
     }
 }
 
@@ -95,6 +104,9 @@ struct OpenedConversation {
     /// The conversation has read text from outside the house. Set by a call
     /// whose result comes from outside, and carried into the next turn.
     read_outside: AtomicBool,
+    /// Where the tools of this turn are noted. Kept with the turn: a call that
+    /// ends after it is never noted for the next one.
+    used_tools: Option<Arc<UsedTools>>,
     /// The tools the conversation may see and call.
     tools: Vec<ToolSpec>,
     /// The outgoing name of each tool -> its place in `tools`. No two tools
@@ -113,6 +125,13 @@ struct Shared {
     // The key itself is not kept, and is looked up by its hash, so no key is
     // compared byte by byte.
     conversations: Mutex<HashMap<[u8; 32], Arc<OpenedConversation>>>,
+}
+
+impl Shared {
+    /// Where the tools of the turn that starts now are noted.
+    fn used_tools(&self, conversation_id: &str) -> Option<Arc<UsedTools>> {
+        self.marks.get()?.upgrade()?.used_tools(conversation_id)
+    }
 }
 
 /// The hash a conversation's key is kept under.
@@ -194,7 +213,8 @@ impl ToolServer {
         caller: Caller,
         tools: Vec<ToolSpec>,
     ) -> Result<ToolServerAccess, String> {
-        let opened = opened_conversation(conversation_id, caller, tools)?;
+        let mut opened = opened_conversation(conversation_id, caller, tools)?;
+        opened.used_tools = self.shared.used_tools(conversation_id);
         let conversation_key = new_key();
         self.shared
             .conversations
@@ -224,7 +244,8 @@ impl ToolServer {
             .expect("the key list is never left locked by a panic");
         match conversations.get_mut(&key_hash(conversation_key)) {
             Some(slot) => {
-                let opened = opened_conversation(&slot.conversation_id, caller, tools)?;
+                let mut opened = opened_conversation(&slot.conversation_id, caller, tools)?;
+                opened.used_tools = self.shared.used_tools(&slot.conversation_id);
                 if slot.read_outside.load(Ordering::SeqCst) {
                     opened.read_outside.store(true, Ordering::SeqCst);
                 }
@@ -313,6 +334,7 @@ fn opened_conversation(
         admitted_calls: AtomicUsize::new(0),
         conversation_id: conversation_id.to_string(),
         read_outside: AtomicBool::new(caller.turn_read_outside),
+        used_tools: None,
         caller,
         tools,
         by_outgoing_name,
@@ -458,6 +480,11 @@ async fn handle_post(
                 ..conversation.caller.clone()
             };
             let outcome = shared.gateway.call(&caller, &call).await;
+            if matches!(outcome, ToolOutcome::Done(_))
+                && let Some(used_tools) = &conversation.used_tools
+            {
+                used_tools.note(&call.name);
+            }
             if let ToolOutcome::Done(value) = &outcome
                 && shared.gateway.result_comes_from_outside(&call.name)
             {
@@ -747,6 +774,72 @@ mod tests {
             .unwrap();
         post_rpc(&access, &access.conversation_key, call("lists__send")).await;
         assert!(sender.calls().is_empty());
+    }
+
+    /// A tool that says when it started and ends when it is told to.
+    #[derive(Default)]
+    struct SlowTool {
+        started: tokio::sync::Notify,
+        may_end: tokio::sync::Notify,
+    }
+
+    #[async_trait::async_trait]
+    impl Tool for SlowTool {
+        fn spec(&self) -> ToolSpec {
+            spec("lists.slow")
+        }
+
+        async fn call(&self, _ctx: &ToolContext, _args: Value) -> Result<Value, PortError> {
+            self.started.notify_one();
+            self.may_end.notified().await;
+            Ok(json!({ "ok": true }))
+        }
+    }
+
+    /// Where the turn that runs now notes its tools.
+    #[derive(Default)]
+    struct TurnNotes(Mutex<Option<Arc<UsedTools>>>);
+
+    impl OutsideReadMarks for TurnNotes {
+        fn mark_read_outside(&self, _: &str, _: Option<&str>) -> Result<(), PortError> {
+            Ok(())
+        }
+
+        fn used_tools(&self, _: &str) -> Option<Arc<UsedTools>> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_call_that_ends_after_its_turn_is_noted_for_that_turn() {
+        let slow = Arc::new(SlowTool::default());
+        let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+        gateway.register(slow.clone() as Arc<dyn Tool>);
+        let server = ToolServer::start(Arc::new(gateway)).await.unwrap();
+        let notes = Arc::new(TurnNotes::default());
+        server.set_outside_read_marks(notes.clone());
+        let turns = [
+            Arc::new(UsedTools::default()),
+            Arc::new(UsedTools::default()),
+        ];
+        *notes.0.lock().unwrap() = Some(turns[0].clone());
+        let access = server
+            .open_conversation("conversation-1", caller(), vec![spec("lists.slow")])
+            .unwrap();
+        let call = json!({ "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+            "params": { "name": "lists__slow", "arguments": { "text": "hi" } } });
+        tokio::join!(post_rpc(&access, &access.conversation_key, call), async {
+            slow.started.notified().await;
+            // The next turn starts while the call still runs.
+            *notes.0.lock().unwrap() = Some(turns[1].clone());
+            server
+                .update_conversation(&access.conversation_key, caller(), vec![spec("lists.slow")])
+                .unwrap();
+            slow.may_end.notify_one();
+        });
+        let noted = turns[0].message(None).expect("its own turn has it");
+        assert_eq!(noted.tool_names, ["lists.slow"]);
+        assert!(turns[1].message(None).is_none());
     }
 
     #[tokio::test]

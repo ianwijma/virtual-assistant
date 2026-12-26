@@ -25,7 +25,7 @@ export function DraftAccentPage({
       accent={
         value === followHousehold
           ? undefined
-          : typeof value === "object"
+          : typeof value === "object" && value.kind === "own_accent"
             ? { name: "own", colours: value.colours }
             : { name: String(value) }
       }

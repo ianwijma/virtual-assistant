@@ -218,6 +218,7 @@ enum Event {
     ReleaseWaitOver,
     HandOverWaitOver,
     AnnouncementStuck,
+    FramesStopped,
     Input(Option<LoopInput>),
 }
 
@@ -299,6 +300,9 @@ struct Runner {
     held: Option<Hold>,
     /// Set while an announcement is said: over when the device plays nothing more of it.
     announcement_wait: Option<futures_timer::Delay>,
+    /// Set by each microphone frame while the voice is paused: over when no more come, as
+    /// the device closed its microphone. The silence that ends a false pause is not heard.
+    frames_wait: Option<futures_timer::Delay>,
     /// When speech last ended without a stop being asked for. The device still reports its
     /// stop once it hears that the speech is over: a report that comes late would count for
     /// the announcement after it. `None` once it came.
@@ -468,6 +472,7 @@ impl Runner {
             paused_speech_started_ms: None,
             held: None,
             announcement_wait: None,
+            frames_wait: None,
             last_stop_expected_since_ms: None,
         }
     }
@@ -502,6 +507,7 @@ impl Runner {
                 () = release_wait_over(&mut self.held).fuse() => Event::ReleaseWaitOver,
                 () = wait_over(&mut self.hand_over_wait).fuse() => Event::HandOverWaitOver,
                 () = wait_over(&mut self.announcement_wait).fuse() => Event::AnnouncementStuck,
+                () = wait_over(&mut self.frames_wait).fuse() => Event::FramesStopped,
                 input = next_input(&mut inputs, waiting_for_release).fuse() => Event::Input(input),
             };
             match event {
@@ -515,6 +521,7 @@ impl Runner {
                     self.expect_last_stop_report();
                     self.drop_announcement().await?;
                 }
+                Event::FramesStopped => self.on_frames_stopped().await?,
                 Event::Report(Some(input)) | Event::Input(Some(input)) => {
                     if self.on_input(input).await? {
                         return self.on_closed().await;
@@ -815,7 +822,32 @@ impl Runner {
                     Some(InterruptionEvent::Resume) => self.resume().await?,
                     _ => {}
                 }
+                self.wait_for_frames();
             }
+        }
+        Ok(())
+    }
+
+    /// While the voice is paused, wait for the next frame as long as for the silence that
+    /// ends a false pause.
+    fn wait_for_frames(&mut self) {
+        self.frames_wait = self.tracker.is_paused().then(|| {
+            let silence_ms = self.config.interruption.false_interruption_silence_ms;
+            futures_timer::Delay::new(std::time::Duration::from_millis(silence_ms.into()))
+        });
+    }
+
+    /// The microphone closed while the voice was paused, for a lock or for another
+    /// application that records: with no words heard, the answer goes on now and not when
+    /// the microphone opens again. A held key keeps it paused until the hold is over.
+    async fn on_frames_stopped(&mut self) -> Flow {
+        if self.held.is_some() {
+            self.wait_for_frames();
+            return Ok(());
+        }
+        self.frames_wait = None;
+        if self.tracker.frames_stopped().is_some() {
+            self.resume().await?;
         }
         Ok(())
     }
@@ -909,6 +941,9 @@ impl Runner {
         self.mark(TimelineStep::Paused);
         // A new recogniser hears the speech from its first frame.
         self.open_stt().await;
+        // The buffer is speech already: all of it is kept for the summon check, which may
+        // match the voice that said the wake word at its start.
+        self.utterance.speech_started();
         for frame in std::mem::take(&mut self.buffer) {
             self.send_to_stt(frame);
         }

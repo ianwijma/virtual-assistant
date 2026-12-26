@@ -10,11 +10,49 @@ import { accentName, builtInAccents } from "@heem/ui";
 /** An accent of one's own colours, the one setting that is more than a word. */
 export type OwnAccent = { kind: "own_accent"; colours: OwnColours };
 
+/** Some of the household's devices, by id, in a fixed order. */
+export type DeviceList = { kind: "device_list"; device_ids: string[] };
+
+/** A list of devices, always in the same order, so two can be compared. */
+export function deviceList(deviceIds: Iterable<string>): DeviceList {
+  return { kind: "device_list", device_ids: [...new Set(deviceIds)].sort() };
+}
+
+/**
+ * The switches that differ between two lists, set the same way on a third. Every
+ * other device stays as it is there, so none comes on that nobody touched.
+ */
+export function switchesAgain(
+  from: DeviceList,
+  to: DeviceList,
+  onto: DeviceList,
+): DeviceList {
+  const before = new Set(from.device_ids);
+  const after = new Set(to.device_ids);
+  return deviceList([
+    ...onto.device_ids.filter((id) => after.has(id) || !before.has(id)),
+    ...to.device_ids.filter((id) => !before.has(id)),
+  ]);
+}
+
 /**
  * A setting's value: a switch is a boolean, a choice is the word chosen. The
- * accent may also be own colours.
+ * accent may also be own colours, and one setting is a list of devices.
  */
-export type SettingValue = boolean | string | OwnAccent;
+export type SettingValue = boolean | string | OwnAccent | DeviceList;
+
+/** The ids in a list of devices; none for a value that is no list. */
+export function idsOf(value: SettingValue | undefined): string[] {
+  return typeof value === "object" && value.kind === "device_list"
+    ? value.device_ids
+    : [];
+}
+
+/**
+ * The household devices that may show and say the text of this person's
+ * notifications. The one setting here that is the person's, not the device's.
+ */
+export const sayMoreSetting = "household_devices_that_say_more";
 
 /** A value as it is saved, with the version the server holds. */
 export type SavedSetting = {
@@ -38,6 +76,8 @@ export type SettingChange = {
 export type RefusedSetting = {
   /** The id of the change that was refused. */
   change: string;
+  /** What is left of it to choose, when that is not all that was sent. */
+  yours?: SettingValue;
   /** What the setting is now. Absent when it has no value. */
   current?: SettingValue;
   /** The version now. */
@@ -84,6 +124,11 @@ export interface SettingsStore {
   waiting?(): string[];
   /** Called when changes kept on the device are settled. Returns a stop function. */
   onSettled?(listener: (settled: SettledSettings) => void): () => void;
+  /**
+   * The person dismissed the refused change of this setting here. The device
+   * keeps it for the Overview too, where it then goes as well.
+   */
+  dismissRefused?(settingKey: string): void;
 }
 
 /** How a setting is shown: a toggle, or a segmented choice. */
@@ -108,6 +153,8 @@ export const settingsGroups: SettingsGroupDefinition[] = [
   // The Voice group has a page of its own (ListeningPage), no definitions.
   { group_id: "voice", label: "Voice" },
   { group_id: "sound", label: "Sound" },
+  // Shown to a person, where the household has devices of its own.
+  { group_id: "household_devices", label: "Household devices" },
   // The Feedback group has rows of its own (FeedbackSettings), no definitions.
   { group_id: "feedback", label: "Feedback" },
   // The About group is its own page (the Licences screen), no definitions.
@@ -157,6 +204,15 @@ export function withAssistants(
 
 /** The desktop settings of the device table in settings.md. */
 export const settingDefinitions: SettingDefinition[] = [
+  {
+    // The view shows a switch per device (HouseholdDevicesRows).
+    setting_key: sayMoreSetting,
+    label: "Household devices",
+    description:
+      "Which ones may show and say your notifications in full. Only you can change this.",
+    group_id: "household_devices",
+    starts_as: deviceList([]),
+  },
   {
     // A row of the Listening page (the desktop), with several assistants.
     setting_key: "push_to_talk_assistant_id",

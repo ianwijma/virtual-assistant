@@ -92,7 +92,7 @@ export const FEATURE_PAGES: FeaturePageEntry[] = [
   {
     name: "timers",
     title: "Timers",
-    summary: "The household's timers and alarms.",
+    summary: "The timers, alarms and reminders that are set.",
     icon: Timer,
     Page: TimersPage,
   },
