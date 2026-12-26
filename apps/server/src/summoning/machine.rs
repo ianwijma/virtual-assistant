@@ -6,7 +6,7 @@ use std::sync::Arc;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::SpeakerMatch;
 use heem_core::ports::wake_word::WakeDetection;
-use heem_protocol::ids::{AssistantId, DeviceId, Timestamp};
+use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_voice::stream::LONGEST_SPEECH;
 
 use super::log::{SummoningLog, SummoningLogEntry, SummoningReason};
@@ -660,17 +660,17 @@ impl Summoner {
     /// started, closes at once, and nothing of them is kept. Returns the devices, for the
     /// caller to close their connections: that ends an answer that still runs.
     pub fn on_person_removed(&mut self, person: &PersonId) -> Vec<DeviceId> {
-        let is_theirs = |speaker: &Option<Speaker>| matches!(speaker, Some(Speaker::Person(known)) if known == person);
+        let removed = Some(Speaker::Person(person.clone()));
         let devices: Vec<DeviceId> = self
             .slots
             .iter()
             .filter(|(_, slot)| {
-                is_theirs(&slot.speaker)
-                    || is_theirs(&slot.starter)
+                slot.speaker == removed
+                    || slot.starter == removed
                     || slot
                         .call_after_answer
                         .as_ref()
-                        .is_some_and(|(_, speaker)| is_theirs(speaker))
+                        .is_some_and(|(_, speaker)| *speaker == removed)
             })
             .map(|(device, _)| device.clone())
             .collect();
