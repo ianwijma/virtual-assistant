@@ -77,7 +77,7 @@ use heem_protocol::notifications::{
 use heem_protocol::people::{HouseholdMember, HouseholdPeople, HouseholdPeopleRead};
 use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
-use heem_protocol::sync::{Change, Events, LogEvent, PushResult, RefusedChange};
+use heem_protocol::sync::{Change, Events, LogEvent, PushResult, RefusedChange, SHARE_ENDED};
 use heem_protocol::timers::{HouseholdTimer, TimerSet};
 use heem_protocol::{Envelope, Message, MessageId};
 
@@ -1543,7 +1543,8 @@ impl DeviceCopyHost for DeviceCopy {
             if saved
                 .events
                 .iter()
-                .any(|event| event.kind.starts_with(LIST_EVENT_PREFIX))
+                // The end of a share dropped its events: a shared list goes too.
+                .any(|event| event.kind.starts_with(LIST_EVENT_PREFIX) || event.kind == SHARE_ENDED)
             {
                 match device_lists::fold_saved(&self.store, &self.sync).await {
                     Ok(true) => self.lists_notice.fire(()),

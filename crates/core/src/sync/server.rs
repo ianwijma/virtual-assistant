@@ -1,11 +1,15 @@
 //! The server's side of sync, for one connected device.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Seq, Version};
-use heem_protocol::sync::{Accepted, Events, Follow, Push, PushResult, ReadTo, RefusedChange};
+use heem_protocol::sync::{
+    Accepted, Events, Follow, LogEvent, Push, PushResult, ReadTo, RefusedChange, SHARE_EVENT_PREFIX,
+};
 
 use super::positions::Positions;
+use super::shared_history::{ShareId, SharedHistory};
 use crate::ports::PortError;
 use crate::ports::event_log::{Appended, EventLog, NewEvent};
 
@@ -28,6 +32,14 @@ pub struct SyncSession {
     followed: Vec<(LogId, Seq)>,
     /// Whether the device has sent a follow.
     following: bool,
+    /// The histories of records that were shared later. Absent: nothing is shared.
+    shared_history: Option<Arc<dyn SharedHistory>>,
+    /// The shares whose history this session has sent already.
+    histories_sent: HashSet<ShareId>,
+    /// The pages the device has not answered yet, oldest first. The device
+    /// answers each with one `sync.read_to`, in order. The last page of a
+    /// history names its share.
+    unanswered: Vec<(LogId, Option<ShareId>)>,
 }
 
 impl SyncSession {
@@ -45,7 +57,16 @@ impl SyncSession {
             person,
             followed: Vec::new(),
             following: false,
+            shared_history: None,
+            histories_sent: HashSet::new(),
+            unanswered: Vec::new(),
         }
+    }
+
+    /// Send the history of a record that is shared after its events were written.
+    pub fn with_shared_history(mut self, shared_history: Arc<dyn SharedHistory>) -> Self {
+        self.shared_history = Some(shared_history);
+        self
     }
 
     /// Start following. The server decides which logs are followed; a log the
@@ -71,6 +92,10 @@ impl SyncSession {
     /// The events of the followed logs the device has not been sent yet, in
     /// pages, log by log. Call it after any append by any device. Empty before
     /// a follow.
+    ///
+    /// The person's own log comes first and the histories of shared records
+    /// last, so the end of an earlier share is read before the history of a new
+    /// share of the same record.
     pub async fn new_events(&mut self) -> Result<Vec<Events>, PortError> {
         if !self.following {
             return Ok(Vec::new());
@@ -89,7 +114,16 @@ impl SyncSession {
                 staged.push((log, after));
             }
         }
+        // The histories go up to where each log was sent before this step: what
+        // comes after that is read below like every other event.
+        let mut histories = Vec::new();
+        for (log, sent) in &staged {
+            for share in self.histories_to_send(log).await? {
+                histories.push((log.clone(), share, *sent));
+            }
+        }
         let mut pages = Vec::new();
+        let mut unanswered = Vec::new();
         for cursor in &mut staged {
             loop {
                 let (log, after) = cursor.clone();
@@ -97,13 +131,71 @@ impl SyncSession {
                 let Some(last) = events.last() else { break };
                 cursor.1 = last.seq;
                 let full = events.len() == PAGE as usize;
+                unanswered.push((log.clone(), None));
                 pages.push(Events { log, events });
                 if !full {
                     break;
                 }
             }
         }
+        let mut histories_sent = Vec::new();
+        for (log, share, up_to) in histories {
+            for events in self.history_pages(share, up_to).await? {
+                unanswered.push((log.clone(), None));
+                pages.push(Events {
+                    log: log.clone(),
+                    events,
+                });
+                histories_sent.push(share);
+            }
+            if histories_sent.last() == Some(&share) {
+                // The answer to the last page says that the device has it all.
+                if let Some(last) = unanswered.last_mut() {
+                    last.1 = Some(share);
+                }
+            } else if let Some(shared_history) = &self.shared_history {
+                // Nothing was written before the share started, or before where
+                // the device is: it gets every event in the usual way.
+                shared_history.set_delivered(&self.device, share).await?;
+            }
+        }
         self.followed = staged;
+        self.histories_sent.extend(histories_sent);
+        self.unanswered.extend(unanswered);
+        Ok(pages)
+    }
+
+    /// The shares of records in this log whose history goes to the device now.
+    async fn histories_to_send(&self, log: &LogId) -> Result<Vec<ShareId>, PortError> {
+        let Some(shared_history) = &self.shared_history else {
+            return Ok(Vec::new());
+        };
+        let mut shares = shared_history.undelivered(&self.device, log).await?;
+        shares.retain(|share| !self.histories_sent.contains(share));
+        Ok(shares)
+    }
+
+    /// The events of a shared record up to a position, in pages.
+    async fn history_pages(
+        &self,
+        share: ShareId,
+        up_to: Seq,
+    ) -> Result<Vec<Vec<LogEvent>>, PortError> {
+        let mut pages = Vec::new();
+        let Some(shared_history) = &self.shared_history else {
+            return Ok(pages);
+        };
+        let mut after = Seq(0);
+        loop {
+            let events = shared_history.history(share, after, up_to, PAGE).await?;
+            let Some(last) = events.last() else { break };
+            after = last.seq;
+            let full = events.len() == PAGE as usize;
+            pages.push(events);
+            if !full {
+                break;
+            }
+        }
         Ok(pages)
     }
 
@@ -124,6 +216,15 @@ impl SyncSession {
                     current: serde_json::Value::Null,
                     version: Version(0),
                     reason: None,
+                });
+                continue;
+            }
+            if change.kind.starts_with(SHARE_EVENT_PREFIX) {
+                result.refused.push(RefusedChange {
+                    change: change.change,
+                    current: serde_json::Value::Null,
+                    version: Version(0),
+                    reason: Some("only the server writes this event".to_string()),
                 });
                 continue;
             }
@@ -163,7 +264,19 @@ impl SyncSession {
 
     /// Remember how far the device has stored a log. Ignored for a log the
     /// device may not follow. Never beyond what was sent to the device.
+    /// The answer to the last page of a history also says that the device has it.
     pub async fn on_read_to(&mut self, read_to: ReadTo) -> Result<(), PortError> {
+        if let Some(at) = self
+            .unanswered
+            .iter()
+            .position(|(log, _)| *log == read_to.log)
+        {
+            let share = self.unanswered[at].1;
+            if let (Some(share), Some(shared_history)) = (share, &self.shared_history) {
+                shared_history.set_delivered(&self.device, share).await?;
+            }
+            self.unanswered.remove(at);
+        }
         let Some((_, sent)) = self.followed.iter().find(|(log, _)| *log == read_to.log) else {
             return Ok(());
         };
@@ -190,7 +303,7 @@ mod tests {
 
     use futures::executor::block_on;
     use heem_protocol::ids::Timestamp;
-    use heem_protocol::sync::{Change, LogEvent};
+    use heem_protocol::sync::Change;
 
     use super::*;
     use crate::fakes::{FakeClock, MemoryEventLog};

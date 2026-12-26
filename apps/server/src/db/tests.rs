@@ -4,16 +4,18 @@ use std::sync::Arc;
 
 use futures::executor::block_on;
 use heem_core::fakes::{FakeClock, memory_sync_stores};
-use heem_core::sync::{Positions, SyncClient, SyncSession};
+use heem_core::ports::event_log::NewEvent;
+use heem_core::sync::{PAGE, Positions, SharedHistory, SyncClient, SyncSession};
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Timestamp};
-use heem_protocol::sync::{Change, Events, Follow, LogPosition, Push};
+use heem_protocol::sync::{Change, Events, Follow, LogPosition, Push, SHARE_ENDED};
 use serde_json::json;
 
 use super::Database;
 use super::devices::{DeviceAccess, MemoryDevices};
-use super::event_log::SqliteEventLog;
+use super::event_log::{SqliteEventLog, append_in};
 
 struct World {
+    db: Database,
     log: Arc<SqliteEventLog>,
     devices: Arc<MemoryDevices>,
 }
@@ -22,8 +24,8 @@ fn world() -> World {
     let db = Database::open_in_memory().unwrap();
     let devices = Arc::new(MemoryDevices::new());
     let clock = Arc::new(FakeClock::new(Timestamp(1000)));
-    let log = Arc::new(SqliteEventLog::new(db, devices.clone(), clock));
-    World { log, devices }
+    let log = Arc::new(SqliteEventLog::new(db.clone(), devices.clone(), clock));
+    World { db, log, devices }
 }
 
 fn person() -> PersonId {
@@ -52,6 +54,57 @@ fn client() -> SyncClient {
 
 fn session(world: &World, id: &str, person: Option<PersonId>) -> SyncSession {
     SyncSession::new(world.log.clone(), world.log.clone(), device(id), person)
+        .with_shared_history(world.log.clone())
+}
+
+fn sam() -> PersonId {
+    PersonId("sam".to_string())
+}
+
+/// Sam's log holds `count` events of the record `plan`, one of `secret`, and one more of
+/// `cake`, which is shared with the person already. The person's phone is known.
+fn shared_world(count: usize) -> World {
+    let w = world();
+    w.devices
+        .set(device("phone"), Some(DeviceAccess::Personal(person())));
+    w.devices.set(device("wall"), Some(DeviceAccess::Household));
+    for _ in 0..count {
+        write(&w, "plan");
+    }
+    write(&w, "secret");
+    write(&w, "cake");
+    w.db.share(&sam(), "cake", &person()).unwrap();
+    w
+}
+
+/// Sam adds an event to one of their records.
+fn write(w: &World, record_key: &str) {
+    let event = NewEvent {
+        change: None,
+        kind: "test.added".to_string(),
+        record_key: Some(record_key.to_string()),
+        based_on: None,
+        creates_record: false,
+        by: Some(sam()),
+        data: json!({}),
+    };
+    w.db.with(|c| {
+        let transaction = c.transaction()?;
+        append_in(&transaction, &LogId::Person(sam()), Timestamp(1000), &event)?;
+        transaction.commit()
+    })
+    .unwrap();
+}
+
+/// How many events of one of Sam's records the client holds.
+async fn held(client: &SyncClient, record_key: &str) -> usize {
+    client
+        .events(&LogId::Person(sam()), Seq(0))
+        .await
+        .unwrap()
+        .iter()
+        .filter(|event| event.record_key.as_deref() == Some(record_key))
+        .count()
 }
 
 /// Store what the server sent and tell it how far the device got.
@@ -80,6 +133,135 @@ async fn connect(client: &SyncClient, session: &mut SyncSession) {
 async fn catch_up(client: &SyncClient, session: &mut SyncSession) {
     let new = session.new_events().await.unwrap();
     receive(client, session, new).await;
+}
+
+#[test]
+fn a_share_that_starts_later_brings_the_history_once() {
+    block_on(async {
+        // More than one page of history.
+        let w = shared_world(PAGE as usize + 50);
+        let phone = client();
+        let mut s = session(&w, "phone", Some(person()));
+        connect(&phone, &mut s).await;
+        assert_eq!(held(&phone, "cake").await, 1);
+        assert_eq!(held(&phone, "plan").await, 0);
+        let position = phone.position(&LogId::Person(sam())).await.unwrap();
+
+        w.db.share(&sam(), "plan", &person()).unwrap();
+        let pages = s.new_events().await.unwrap();
+        assert_eq!(pages.len(), 2);
+        receive(&phone, &mut s, pages).await;
+        assert_eq!(held(&phone, "plan").await, PAGE as usize + 50);
+        assert_eq!(held(&phone, "secret").await, 0);
+        // The older events do not move the position back.
+        assert_eq!(
+            phone.position(&LogId::Person(sam())).await.unwrap(),
+            position
+        );
+
+        // Once: not in this session again, and not on the next connection.
+        assert!(s.new_events().await.unwrap().is_empty());
+        let mut next = session(&w, "phone", Some(person()));
+        let (follow, _) = phone.on_connected().await.unwrap();
+        assert!(next.on_follow(follow).await.unwrap().is_empty());
+
+        // New events of the record come in the usual way.
+        write(&w, "plan");
+        catch_up(&phone, &mut next).await;
+        assert_eq!(held(&phone, "plan").await, PAGE as usize + 51);
+    });
+}
+
+#[test]
+fn a_history_lost_with_the_connection_is_sent_again() {
+    block_on(async {
+        let w = shared_world(PAGE as usize + 50);
+        let phone = client();
+        let mut s = session(&w, "phone", Some(person()));
+        connect(&phone, &mut s).await;
+        w.db.share(&sam(), "plan", &person()).unwrap();
+        // Only the first page arrives.
+        let mut pages = s.new_events().await.unwrap();
+        pages.truncate(1);
+        receive(&phone, &mut s, pages).await;
+        assert_eq!(held(&phone, "plan").await, PAGE as usize);
+
+        connect(&phone, &mut session(&w, "phone", Some(person()))).await;
+        assert_eq!(held(&phone, "plan").await, PAGE as usize + 50);
+    });
+}
+
+#[test]
+fn an_ended_share_drops_the_copy_also_on_a_device_that_was_away() {
+    block_on(async {
+        let w = shared_world(3);
+        w.db.share(&sam(), "plan", &person()).unwrap();
+        let phone = client();
+        connect(&phone, &mut session(&w, "phone", Some(person()))).await;
+        assert_eq!(held(&phone, "plan").await, 3);
+
+        // The share ends while the phone is away.
+        let end = || w.db.end_share(&sam(), "plan", &person(), Timestamp(2000));
+        end().unwrap();
+        // Ending what has ended writes nothing more.
+        end().unwrap();
+        let mut s = session(&w, "phone", Some(person()));
+        connect(&phone, &mut s).await;
+        assert_eq!(held(&phone, "plan").await, 0);
+        assert_eq!(held(&phone, "cake").await, 1);
+        let own = LogId::Person(person());
+        assert_eq!(phone.events(&own, Seq(0)).await.unwrap().len(), 1);
+
+        // Shared again: the whole history comes back.
+        w.db.share(&sam(), "plan", &person()).unwrap();
+        catch_up(&phone, &mut s).await;
+        assert_eq!(held(&phone, "plan").await, 3);
+
+        // Ended and shared again while the phone is away: it ends with a copy.
+        end().unwrap();
+        write(&w, "plan");
+        w.db.share(&sam(), "plan", &person()).unwrap();
+        connect(&phone, &mut session(&w, "phone", Some(person()))).await;
+        assert_eq!(held(&phone, "plan").await, 4);
+    });
+}
+
+#[test]
+fn a_share_is_for_reading_and_never_reaches_a_household_device() {
+    block_on(async {
+        let w = shared_world(3);
+        w.db.share(&sam(), "plan", &person()).unwrap();
+        let phone = client();
+        let mut s = session(&w, "phone", Some(person()));
+        connect(&phone, &mut s).await;
+
+        // A change to the shared record is refused, and so is a made-up end of a share.
+        let edit = Change {
+            record_key: Some("plan".to_string()),
+            ..change("edit", LogId::Person(sam()))
+        };
+        let made_up = Change {
+            kind: SHARE_ENDED.to_string(),
+            ..change("end", LogId::Person(person()))
+        };
+        let result = s
+            .on_push(Push {
+                changes: vec![edit, made_up],
+            })
+            .await
+            .unwrap();
+        assert!(result.accepted.is_empty());
+        assert_eq!(result.refused.len(), 2);
+
+        let wall = client();
+        connect(&wall, &mut session(&w, "wall", None)).await;
+        assert_eq!(held(&wall, "plan").await, 0);
+        let undelivered = w
+            .log
+            .undelivered(&device("wall"), &LogId::Person(sam()))
+            .await;
+        assert!(undelivered.unwrap().is_empty());
+    });
 }
 
 #[test]
