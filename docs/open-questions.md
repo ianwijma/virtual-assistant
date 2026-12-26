@@ -269,14 +269,21 @@ the owner.
     progress bar, leaves a settled notification each time.
     (from the review of #823) [notifications]
 
+### A desktop that always listens
+
+26. What if the computer cannot tell whether another application records?
+    Reading: always listening stays off and the page says so, as when the
+    lock state cannot be read.
+    (from issue #619) [desktop]
+
 ### Sharing
 
-26. Does a share end when its list moves to the household? It matters once
+27. Does a share end when its list moves to the household? It matters once
     there is a screen for sharing.
     Suggested answer: yes. Otherwise, when the list is made private again
     later, the other person sees it anew.
     (from the review of #845) [data]
-27. Can others still read a shared record while its owner is a removed
+28. Can others still read a shared record while its owner is a removed
     person? It matters once there is a screen for sharing.
     Suggested answer: no, the share pauses while the person is removed.
     Removing a person puts what is theirs out of sight, and brings it back
