@@ -318,6 +318,12 @@ requires Modern Authentication (OAuth2) for IMAP.
 
 ## Open questions
 
+- How does Reply on an email work in the launcher, where the person types
+  their own words? In the Overview it opens Chat, and the assistant's reply
+  needs an approval (decision 2041).
+  Suggested answer: the words are typed in the launcher, with the address
+  and the subject above the field, and Enter sends them. That is the
+  person's yes, so no approval follows.
 - How does "Open in mail" on the desktop use the default mail opener
   (decision 2050)?
   Reading: the desktop looks up the system's default handler for mail. An

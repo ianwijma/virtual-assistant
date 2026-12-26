@@ -560,5 +560,9 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-None at the moment.
+- How does Reply on an email work in the launcher, where the person types
+  their own words? See [email](email.md#open-questions).
+- Where does a person allow a household device to say more?
+  Suggested answer: in the app's Settings, on their own phone or computer,
+  as a group "Household devices" with a switch per device.
 
