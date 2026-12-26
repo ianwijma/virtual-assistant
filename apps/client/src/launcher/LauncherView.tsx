@@ -3,6 +3,9 @@ import type { Bridge, HouseholdTimer, Notification } from "@heem/bridge";
 import {
   defaultBarKeys,
   kindIcons,
+  maybeReplied,
+  maybeRepliedWords,
+  opensEmail,
   pinnedAreasToKeys,
   screenAreas,
   sortIntoSections,
@@ -56,6 +59,8 @@ import {
   nextIconBatch,
   startApplicationAndNoteUse,
 } from "./applications";
+import { EmailReply } from "./EmailReply";
+import { emailReplies, useHeldReply } from "./emailReplies";
 import { GlassPanel, LauncherBackdrop } from "./glass";
 import { matchesCtrlHint } from "./keys";
 import { onPinnedAreasChanged, onPinnedAreasRequest } from "./launcherHost";
@@ -80,6 +85,8 @@ export type LauncherViewProps = {
   /** The connection to the server is open; a reply waits while it is not. */
   signedIn?: boolean;
   assistantName: string;
+  /** The signed-in person. Empty for none, who opens and answers no email. */
+  personId?: string;
   personName: string;
   personAccent?: string;
   /** A chip or an action chose an area of the shared screens. */
@@ -104,16 +111,18 @@ type Entry = { row: LauncherResultRow; actions: RowAction[] };
 type EntryGroup = { label?: string; entries: Entry[] };
 
 /**
- * Words can be sent back: it needs an answer, or the application it came from
- * takes a reply. An approval is answered with Approve or Deny, never with words.
+ * Words can be sent back: it needs an answer, the application it came from
+ * takes a reply, or it is of an email this person may open. An approval is
+ * answered with Approve or Deny, never with words.
  */
-function takesReply(notification: Notification): boolean {
+function takesReply(notification: Notification, personId: string): boolean {
   if (notification.answer_text !== undefined) return false;
   if (notification.kind === "approval") return false;
   return (
     notification.needs_answer ||
     (notification.section !== "settled" &&
-      notification.forwarded_from?.can_reply === true)
+      (notification.forwarded_from?.can_reply === true ||
+        opensEmail(notification, personId)))
   );
 }
 
@@ -197,6 +206,7 @@ export function LauncherView({
   active,
   signedIn = true,
   assistantName,
+  personId = "",
   personName,
   personAccent,
   onOpenArea,
@@ -216,6 +226,10 @@ export function LauncherView({
   const [sheetTimerId, setSheetTimerId] = useState<string | undefined>();
   const [allOpen, setAllOpen] = useState(false);
   const [replyText, setReplyText] = useState("");
+  // The open notification is of an email: its reply goes out by email. Kept
+  // when the notification goes away while the person types.
+  const [readingEmail, setReadingEmail] = useState(false);
+  const heldReply = useHeldReply(bridge, readingId ?? "");
   // The four chips: the main window's current four, from the first event on.
   const [pinnedKeys, setPinnedKeys] = useState<string[]>(defaultBarKeys);
   const [scores, setScores] = useState<ReadonlyMap<string, number>>(new Map());
@@ -302,6 +316,28 @@ export function LauncherView({
     showView("notifications");
     focusLine();
   }, [notifications]);
+
+  // The words in the field went out: the server said so, or the notification
+  // shows them as its answer after the connection dropped. Words that were
+  // changed since stay, and EmailReply says that the earlier text was sent.
+  const emailSent =
+    readingEmail &&
+    heldReply !== undefined &&
+    replyText.trim() === heldReply.text &&
+    (heldReply.state === "sent" ||
+      notifications.some(
+        (entry) =>
+          entry.notification_id === readingId &&
+          entry.answer_text === heldReply.text,
+      ));
+  useEffect(() => {
+    if (!emailSent || readingId === undefined) return;
+    emailReplies(bridge).forget(readingId);
+    setReplyText("");
+    if (view !== "notification") return;
+    showView("notifications");
+    focusLine();
+  }, [emailSent]);
 
   // The server has the answer to the approval that was given here.
   const approvalAnswered =
@@ -532,14 +568,19 @@ export function LauncherView({
       setView("notification");
       setQuery("");
       setPanelOpen(false);
-      setReplyText("");
+      setReadingEmail(opensEmail(notification, personId));
+      // Words of an email reply that did not go out are still there.
+      const replies = emailReplies(bridge);
+      const held = replies.get(notification.notification_id);
+      if (held?.state === "sent") replies.forget(notification.notification_id);
+      setReplyText(held && held.state !== "sent" ? held.text : "");
     };
     return [
       ...(reading
         ? []
         : [{ id: "open", label: "Open", keyHint: enterHint, run: open }]),
       // The read view puts the keyboard in the reply field.
-      ...(takesReply(notification)
+      ...(takesReply(notification, personId)
         ? [
             {
               id: "reply",
@@ -616,9 +657,11 @@ export function LauncherView({
           icon: kindIcons[notification.kind],
           title: notification.title,
           description:
-            undeliveredReply(notification) === undefined
-              ? notification.source_name
-              : `${notification.source_name}: your reply did not arrive`,
+            undeliveredReply(notification) !== undefined
+              ? `${notification.source_name}: your reply did not arrive`
+              : maybeReplied(notification)
+                ? maybeRepliedWords
+                : notification.source_name,
         },
         actions: notificationActions(notification, false),
       });
@@ -743,11 +786,13 @@ export function LauncherView({
   // notification is settled, answered, closed or removed elsewhere meanwhile.
   const replying =
     view === "notification" &&
-    ((reading !== undefined && takesReply(reading)) ||
+    ((reading !== undefined && takesReply(reading, personId)) ||
       replyFocused ||
       replyText.trim() !== "");
   const answeredByOther =
     reading?.answer_text !== undefined &&
+    // An email reply that is on its way, or may have gone out, says so itself.
+    !(readingEmail && heldReply !== undefined) &&
     replyText.trim() !== "" &&
     replyText.trim() !== reading.answer_text;
   // It opened: the keyboard goes to its reply field.
@@ -894,7 +939,10 @@ export function LauncherView({
             {reading.answer_text !== undefined ? (
               <>
                 <p className="type-body mt-3 whitespace-pre-wrap text-text-2">
-                  Your answer: {reading.answer_text}
+                  {/* The household's email says who replied, not the words. */}
+                  {readingEmail && reading.owner.type === "household"
+                    ? reading.answer_text
+                    : `Your answer: ${reading.answer_text}`}
                 </p>
                 {reading.waiting_for_source ? (
                   <p className="type-caption mt-1 flex items-center gap-1 text-text-2">
@@ -938,26 +986,44 @@ export function LauncherView({
         {/* One place for every state, so a change never takes the keyboard. */}
         {replying ? (
           <div data-reply className="mt-3">
-            <Field
-              multiline
-              aria-label="Your reply"
-              placeholder="Reply, then Enter to send"
-              value={replyText}
-              onValueChange={setReplyText}
-              onFocus={() => setReplyFocused(true)}
-              onBlur={() => setReplyFocused(false)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  event.preventDefault();
+            {readingEmail && readingId !== undefined ? (
+              <EmailReply
+                key={readingId}
+                bridge={bridge}
+                notificationId={readingId}
+                signedIn={signedIn}
+                mayHaveGoneOut={reading !== undefined && maybeReplied(reading)}
+                hasAnswer={reading?.answer_text !== undefined}
+                text={replyText}
+                onTextChange={setReplyText}
+                onFocusChange={setReplyFocused}
+                onLeave={() => {
                   showView("notifications");
                   focusLine();
-                  return;
-                }
-                if (event.key !== "Enter" || event.shiftKey) return;
-                event.preventDefault();
-                if (reading) sendReply(reading);
-              }}
-            />
+                }}
+              />
+            ) : (
+              <Field
+                multiline
+                aria-label="Your reply"
+                placeholder="Reply, then Enter to send"
+                value={replyText}
+                onValueChange={setReplyText}
+                onFocus={() => setReplyFocused(true)}
+                onBlur={() => setReplyFocused(false)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    showView("notifications");
+                    focusLine();
+                    return;
+                  }
+                  if (event.key !== "Enter" || event.shiftKey) return;
+                  event.preventDefault();
+                  if (reading) sendReply(reading);
+                }}
+              />
+            )}
           </div>
         ) : null}
       </div>

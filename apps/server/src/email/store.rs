@@ -7,6 +7,7 @@ use heem_protocol::email::{
     SmtpSecurity,
 };
 use heem_protocol::ids::{PersonId, Timestamp};
+use heem_protocol::notifications::NotificationId;
 use rusqlite::types::Type;
 use rusqlite::{OptionalExtension, Row, params};
 
@@ -91,6 +92,8 @@ pub struct EmailForDevice {
     pub from_display: String,
     /// The mailbox's level of notification.
     pub notification_level: EmailNotificationLevel,
+    /// The address of the mailbox it came to.
+    pub mailbox_address: String,
 }
 
 impl EmailForDevice {
@@ -106,6 +109,9 @@ pub struct EmailToReply {
     pub mailbox: MailboxSettings,
     /// The mailbox's generation when this was read.
     pub generation: i64,
+    /// The notification of the email. An email that never had one, as a search found
+    /// it, gives its own id here, which names no notification.
+    pub notification_id: NotificationId,
     /// Where the reply goes.
     pub reply_address: String,
     pub subject: String,
@@ -497,7 +503,8 @@ impl EmailStore {
                     &format!(
                         "SELECT m.owner_person_id, e.email_id, e.from_address, e.reply_address, \
                          e.to_addresses, e.subject, e.sent_at, e.body_text, e.attachment_count, \
-                         c.login_code, e.message_id_header, e.from_display, m.notification_level \
+                         c.login_code, e.message_id_header, e.from_display, m.notification_level, \
+                         m.email_address \
                          FROM emails e JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
                          LEFT JOIN email_login_codes c ON c.email_id = e.email_id \
                          WHERE e.{column} = ?1 \
@@ -520,6 +527,7 @@ impl EmailStore {
                             from_display: row.get(11)?,
                             notification_level: parse_level(&row.get::<_, String>(12)?)
                                 .ok_or_else(|| bad_text(12))?,
+                            mailbox_address: row.get(13)?,
                         })
                     },
                 )
@@ -541,7 +549,8 @@ impl EmailStore {
                     "SELECT m.mailbox_id, m.owner_person_id, m.email_address, m.imap_host, \
                      m.imap_port, m.imap_security, m.smtp_host, m.smtp_port, m.smtp_security, \
                      m.login_name, m.notification_level, m.kept_for_days, \
-                     e.reply_address, e.subject, e.message_id_header, m.generation \
+                     e.reply_address, e.subject, e.message_id_header, m.generation, \
+                     COALESCE(e.notification_id, e.email_id) \
                      FROM emails e JOIN email_mailboxes m ON m.mailbox_id = e.mailbox_id \
                      WHERE (m.owner_person_id = ?1 OR m.owner_person_id IS NULL) \
                      AND e.email_id = ?2",
@@ -553,6 +562,7 @@ impl EmailStore {
                             subject: row.get(13)?,
                             message_id_header: row.get(14)?,
                             generation: row.get(15)?,
+                            notification_id: NotificationId(row.get(16)?),
                         })
                     },
                 )

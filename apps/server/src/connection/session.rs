@@ -29,7 +29,7 @@ use heem_protocol::devices::{
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
 };
 use heem_protocol::email::{
-    EmailEmail, EmailReference, EmailSummarise, EmailSummaryStarted, EmailTurnBusy,
+    EmailEmail, EmailReference, EmailReplySend, EmailSummarise, EmailSummaryStarted, EmailTurnBusy,
 };
 use heem_protocol::enrolment::{
     Delete as WireDelete, Done as WireDone, EnrolmentRefused as WireRefused,
@@ -767,6 +767,17 @@ impl Session {
                 return Ok(());
             }
             if self.state.wallpapers.handle(&actor, &envelope).await? {
+                return Ok(());
+            }
+            // A mail server may take long to answer. The send also goes on when
+            // this connection closes, so what came of it is always stored.
+            if envelope.kind == EmailReplySend::TYPE {
+                let email = self.state.email.clone();
+                tokio::spawn(async move {
+                    if let Err(error) = email.handle(&actor, &envelope).await {
+                        tracing::warn!("{} failed: {error}", envelope.kind);
+                    }
+                });
                 return Ok(());
             }
             if self.state.email.handle(&actor, &envelope).await? {

@@ -334,7 +334,8 @@ word and their voice is recognised. It never reads content out
 unprompted because it knows the person is there.
 
 A person allows this per household device. That device then shows and says
-the same as their own phone: the title and the text. For an email the
+the same as their own phone: the title and the text, but never what the
+person answered. For an email the
 level chosen for that mailbox still counts. Only the person themselves can
 allow it, not an admin. It never holds for a personal approval, for a
 message forwarded from an application, such as a chat message from Alex,

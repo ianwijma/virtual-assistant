@@ -336,6 +336,13 @@ the owner.
     alarms are household things, which decision 1376 does not log.
     (from the review of #855) [timers] [admin panel]
 
+### Replying to an email from the launcher
+
+35. May the assistant send a second reply to an email that already has one?
+    Suggested answer: yes, when the approval clearly says that there is one
+    already. A person can have more to say, and they decide each time.
+    (from the review of #853) [email]
+
 ## 1. Now
 
 ## 2. Next

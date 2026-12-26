@@ -466,6 +466,9 @@ pub fn protocol_ts() -> String {
     o.plain::<email::EmailDetails>();
     o.message::<email::EmailGet>();
     o.message::<email::EmailEmail>();
+    o.message::<email::EmailReplySend>();
+    o.plain::<email::EmailReplyOutcome>();
+    o.message::<email::EmailReplyResult>();
     o.message::<email::EmailSummarise>();
     o.plain::<email::EmailWordsPurpose>();
     o.plain::<email::AboutEmail>();
