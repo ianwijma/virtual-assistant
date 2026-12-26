@@ -83,7 +83,7 @@ async fn a_turn_carries_the_harness_instructions_with_the_assistants_personality
         let first = &request.messages[0];
         assert_eq!(first.role, ChatRole::System);
         let text = &first.text;
-        assert!(text.starts_with("You are Heem, a home assistant. Answer briefly."));
+        assert!(text.starts_with("You are Heem. Talk like a person in the house."));
         assert!(text.contains(
             "Your personality and purpose:\nYou talk like a famous chef and help in the kitchen."
         ));

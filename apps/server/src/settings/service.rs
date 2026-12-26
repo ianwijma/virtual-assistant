@@ -17,6 +17,7 @@ use tokio::sync::watch;
 
 use super::store::SqliteSettingStore;
 use crate::audit::{SettingChangeEntry, SqliteAuditLog, record_in};
+use crate::bootstrap::{HOUSEHOLD_TIME_ZONE_SETTING, is_known_time_zone};
 use crate::db::Database;
 use crate::db::devices::{DeviceAccess, Devices};
 use crate::db::event_log::append_in;
@@ -414,6 +415,16 @@ impl SettingsService {
     ) -> Result<(), PortError> {
         let cells = match definition(&write.setting_key) {
             None => Err(format!("unknown setting {}", write.setting_key)),
+            // An unknown zone would silently mean UTC.
+            Some(_)
+                if write.setting_key == HOUSEHOLD_TIME_ZONE_SETTING
+                    && write
+                        .value
+                        .as_str()
+                        .is_some_and(|name| !is_known_time_zone(name)) =>
+            {
+                Err("the time zone is not known".to_owned())
+            }
             Some(setting) => setting.cells(write.owner.scope(), &write.value),
         };
         let cells = match cells {

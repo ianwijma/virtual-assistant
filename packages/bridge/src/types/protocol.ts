@@ -150,7 +150,12 @@ credential?: Credential,
 /**
  * What the device can do.
  */
-capabilities: Capabilities, };
+capabilities: Capabilities, 
+/**
+ * The time zone the device is in now, an IANA name such as `Europe/Amsterdam`.
+ * Absent when the device cannot tell.
+ */
+time_zone?: string, };
 
 export type Welcome = { 
 /**
@@ -388,7 +393,12 @@ household_name: string,
  * it as the household's interface language, and keeps English in place of a
  * language the interface does not have.
  */
-interface_language: string, };
+interface_language: string, 
+/**
+ * The household's time zone, an IANA name such as `Europe/Amsterdam`. The
+ * server leaves out a name it does not know.
+ */
+time_zone?: string, };
 
 export type SetupAiProvider = { 
 /**
@@ -1697,6 +1707,10 @@ shared_with_household: boolean,
  */
 personality?: string, 
 /**
+ * How it talks, in its instructions. Absent: as the household chose.
+ */
+way_of_talking?: string, 
+/**
  * The AI provider, for example `openrouter`.
  */
 provider_name: string, 
@@ -1765,6 +1779,10 @@ shared_with_household: boolean,
  * The assistant's personality and purpose, part of its instructions.
  */
 personality?: string, 
+/**
+ * How it talks, in its instructions. Absent: as the household chose.
+ */
+way_of_talking?: string, 
 /**
  * The AI provider, for example `openrouter`.
  */

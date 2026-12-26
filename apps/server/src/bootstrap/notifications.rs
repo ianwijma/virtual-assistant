@@ -24,6 +24,11 @@ use crate::settings::SqliteSettingStore;
 /// The household setting that holds the time zone, as an IANA name such as `Europe/Amsterdam`.
 pub const HOUSEHOLD_TIME_ZONE_SETTING: &str = "household_time_zone";
 
+/// Whether the server knows the time zone with this name.
+pub fn is_known_time_zone(name: &str) -> bool {
+    TimeZone::get(name).is_ok()
+}
+
 /// The household setting that holds the routing rules, as a JSON list.
 pub const NOTIFICATION_ROUTING_RULES_SETTING: &str = "notification_routing_rules";
 
@@ -270,6 +275,14 @@ impl HouseholdCalendar {
         }
     }
 
+    /// A calendar in this zone. `None` for a name that is not known.
+    pub fn in_zone(name: &str) -> Option<Self> {
+        let zone = TimeZone::get(name).ok()?;
+        Some(Self {
+            zone: RwLock::new(zone),
+        })
+    }
+
     /// Change the zone. An unknown name leaves UTC.
     pub fn set_zone(&self, name: Option<&str>) {
         let zone = match name.map(TimeZone::get) {
@@ -373,6 +386,15 @@ fn stored<T: DeserializeOwned>(
             None
         }
     }
+}
+
+/// How the household wants its assistants to talk, when it chose words of its own.
+pub fn household_way_of_talking(settings: &SqliteSettingStore) -> Option<String> {
+    stored(
+        settings,
+        &SettingOwner::Household,
+        "assistant_way_of_talking",
+    )
 }
 
 /// Load the time zone, routing rules, quiet hours and morning times from the

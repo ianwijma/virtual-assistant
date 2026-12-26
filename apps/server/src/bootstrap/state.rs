@@ -23,7 +23,9 @@ use super::approvals::{
     ApprovalReminders, ConversationApprovalTurns, NotificationApprovalItems, TurnApprovalAsker,
 };
 use super::device_control::RegistryDeviceCommands;
-use super::notifications::{HouseholdCalendar, RegistryDeviceSender, TableDirectory};
+use super::notifications::{
+    HouseholdCalendar, RegistryDeviceSender, TableDirectory, household_way_of_talking,
+};
 use super::speech::models_dir;
 use super::spoken_notifications::VoiceSpeechPath;
 use super::voice::{build_summoner, default_wake_sensitivity};
@@ -322,6 +324,15 @@ impl AppState {
             gateway.clone(),
         ));
         conversations.set_calendar(notification_calendar.clone());
+        let live = connections.clone();
+        conversations.set_device_calendar(Box::new(move |device| {
+            let calendar = HouseholdCalendar::in_zone(&live.time_zone_of_device(device)?)?;
+            Some(Arc::new(calendar))
+        }));
+        let household_values = SqliteSettingStore::new(database.clone());
+        conversations.set_household_way_of_talking(Box::new(move || {
+            household_way_of_talking(&household_values)
+        }));
         // A vendor tool (Claude Code, Codex) calls our tools through this
         // server, on the loopback address.
         let tool_server =

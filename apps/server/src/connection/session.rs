@@ -74,7 +74,9 @@ use tokio::sync::{Notify, OwnedMutexGuard};
 use super::admin_confirmation::{self, Confirmation};
 use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink};
 use crate::a2ui::PressedCard;
-use crate::bootstrap::AppState;
+use crate::bootstrap::{
+    AppState, HOUSEHOLD_TIME_ZONE_SETTING, is_known_time_zone, load_notification_settings,
+};
 use crate::conversation::{
     OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, PersonsWords, ReplySink, TurnOrigin,
 };
@@ -656,7 +658,7 @@ impl Session {
         if !self.greeted {
             // The first message must be a hello.
             match envelope.decode::<Hello>() {
-                Some(Ok(hello)) => return self.on_hello(re, hello),
+                Some(Ok(hello)) => return self.on_hello(re, hello).await,
                 _ => {
                     self.closing = true;
                     return Ok(());
@@ -1764,7 +1766,7 @@ impl Session {
 
     // Session
 
-    fn on_hello(&mut self, re: MessageId, hello: Hello) -> Result<(), PortError> {
+    async fn on_hello(&mut self, re: MessageId, hello: Hello) -> Result<(), PortError> {
         if !ProtocolVersion::works_with_major(hello.version.major) {
             let behind = if hello.version.major < PROTOCOL_VERSION.major {
                 Side::App
@@ -1777,6 +1779,9 @@ impl Session {
         }
         self.greeted = true;
         self.capabilities = hello.capabilities;
+        self.state
+            .connections
+            .set_time_zone(self.connection, hello.time_zone.clone());
         let device = match &hello.credential {
             Some(credential) => self.state.identity.device_by_credential(credential)?,
             None => None,
@@ -1803,6 +1808,12 @@ impl Session {
                 .map(|person| person.role),
             None => None,
         };
+        if role == Some(WireRole::Admin)
+            && let Some(time_zone) = &hello.time_zone
+            && let Err(error) = self.fill_household_time_zone(time_zone).await
+        {
+            tracing::warn!("the household's time zone could not be filled in: {error}");
+        }
         let welcome = Welcome {
             version: PROTOCOL_VERSION,
             server_version: crate::update::running_version(),
@@ -1829,6 +1840,52 @@ impl Session {
             });
         }
         self.send_assistants()
+    }
+
+    /// A household that was set up before the set-up asked for a time zone gets that of
+    /// the first admin device that connects. One that has a zone keeps it.
+    async fn fill_household_time_zone(&self, time_zone: &str) -> Result<(), PortError> {
+        let lock = self.state.write_lock.clone();
+        let _held = lock.lock().await;
+        let stored = self.state.settings.values().value(
+            &heem_core::settings::SettingOwner::Household,
+            HOUSEHOLD_TIME_ZONE_SETTING,
+        )?;
+        if stored.is_some() {
+            return Ok(());
+        }
+        let (person, device) = match &self.principal {
+            Some(principal) => (principal.person.clone(), Some(principal.device.clone())),
+            None => (None, None),
+        };
+        self.save_household_time_zone(person.as_ref(), device.as_ref(), time_zone)
+            .await
+    }
+
+    /// Save the household's time zone, and use it at once. Called with the write lock
+    /// held. A name the server does not know is left out.
+    async fn save_household_time_zone(
+        &self,
+        person: Option<&PersonId>,
+        device: Option<&DeviceId>,
+        time_zone: &str,
+    ) -> Result<(), PortError> {
+        if !is_known_time_zone(time_zone) {
+            tracing::warn!("a device named a time zone that is not known");
+            return Ok(());
+        }
+        self.state
+            .settings
+            .save_in_setup(
+                person,
+                device,
+                HOUSEHOLD_TIME_ZONE_SETTING,
+                time_zone.into(),
+            )
+            .await?;
+        self.state.connections.wake_all();
+        load_notification_settings(&self.state);
+        Ok(())
     }
 
     /// Whether this registered device belongs to an admin and the household has
@@ -2086,6 +2143,10 @@ impl Session {
                     language.into(),
                 )
                 .await?;
+            if let Some(time_zone) = &household.time_zone {
+                self.save_household_time_zone(person.as_ref(), device.as_ref(), time_zone)
+                    .await?;
+            }
             self.state.connections.wake_all();
             let name = household.household_name.trim().to_string();
             self.state.identity.set_household_name(&name)?;

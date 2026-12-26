@@ -503,10 +503,21 @@ function AssistantForm(props: {
               <Field
                 multiline
                 label="Personality"
-                hint="How it talks and what it cares about."
+                hint="Who it is and what it cares about."
                 value={draft.personality}
                 changed={draft.personality !== saved.personality}
                 onValueChange={(personality) => change({ personality })}
+              />
+            </SettingsLine>
+            <SettingsLine>
+              <Field
+                multiline
+                label="Way of talking"
+                placeholder="The same as the household"
+                hint="How long its answers are, and what it does when it is unsure. Empty: the household's words."
+                value={draft.wayOfTalking}
+                changed={draft.wayOfTalking !== saved.wayOfTalking}
+                onValueChange={(wayOfTalking) => change({ wayOfTalking })}
               />
             </SettingsLine>
           </SettingsGroup>

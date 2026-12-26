@@ -12,6 +12,7 @@ import type {
   SmtpSecurity,
   Weekday,
 } from "@heem/bridge";
+import wayOfTalkingFile from "../../../../server/src/harness/way_of_talking.txt?raw";
 import { type WeekWindow, windowsFromServer } from "./weekSchedule";
 
 // Routing, per person.
@@ -341,6 +342,18 @@ export const DEFAULT_CONVERSATIONS: ConversationSettings = {
   cardSeconds: "10",
 };
 
+// The household.
+
+/** How an assistant talks when nobody chose other words: the server's own file. */
+export const BUILT_IN_WAY_OF_TALKING = wayOfTalkingFile.trim();
+
+export type HomeSettings = {
+  /** An IANA name such as `Europe/Amsterdam`. Empty when none is set. */
+  timeZone: string;
+  /** How every assistant without its own words talks. */
+  wayOfTalking: string;
+};
+
 export interface FeaturesInterface {
   /** A page the server has no write message for shows its data read-only. */
   canEdit: { lists: boolean };
@@ -402,6 +415,8 @@ export interface FeaturesInterface {
   saveConversations(
     conversations: ConversationSettings,
   ): Promise<ConversationSettings>;
+  loadHome(): Promise<HomeSettings>;
+  saveHome(home: HomeSettings): Promise<HomeSettings>;
 }
 
 /** A small gradient picture as a data address, so no binary file is needed. */
@@ -813,6 +828,10 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
   const mailboxes = makeStore(SEED_MAILBOXES);
   const clipboard = makeStore(SEED_CLIPBOARD);
   const conversations = makeStore(DEFAULT_CONVERSATIONS);
+  const home = makeStore<HomeSettings>({
+    timeZone: "Europe/Amsterdam",
+    wayOfTalking: BUILT_IN_WAY_OF_TALKING,
+  });
 
   return {
     canEdit: { lists: true },
@@ -922,5 +941,7 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     saveClipboard: clipboard.save,
     loadConversations: conversations.load,
     saveConversations: conversations.save,
+    loadHome: home.load,
+    saveHome: home.save,
   };
 }

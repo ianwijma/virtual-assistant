@@ -429,6 +429,12 @@ pub const SETTINGS: &[SettingDefinition] = &[
         "household_time_zone",
         ColumnType::Text
     ),
+    single!(
+        "assistant_way_of_talking",
+        HOUSEHOLD,
+        "assistant_way_of_talking",
+        ColumnType::Text
+    ),
     single!("morning_time", PERSON, "morning_minute", MINUTE_OF_DAY),
     SettingDefinition {
         key: "notification_routing_rules",

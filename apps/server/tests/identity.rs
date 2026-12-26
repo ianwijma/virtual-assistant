@@ -14,7 +14,7 @@ use heem_protocol::ids::{ChangeId, LogId, Seq, Version};
 use heem_protocol::models::{ModelsList, ModelsStates};
 use heem_protocol::people::{ListPeople, PeopleListed, Role};
 use heem_protocol::permission::PermissionDenied;
-use heem_protocol::session::{Capabilities, Welcome};
+use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::setup::{SetupAiProvider, SetupHousehold, SetupNeeded, SetupSaved};
 use heem_protocol::signin::{
     CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
@@ -81,6 +81,8 @@ async fn the_first_admin_sets_up_the_server() {
         .ask(&SetupHousehold {
             household_name: "Casa Test".to_string(),
             interface_language: "en".to_string(),
+            // Not a zone: left out, and the set-up goes on.
+            time_zone: Some("Mars/Olympus".to_string()),
         })
         .await;
     // Nobody is signed in yet, so the change names no person and no device.
@@ -158,6 +160,7 @@ async fn the_first_admin_sets_up_the_server() {
         .ask(&SetupHousehold {
             household_name: "Mine".to_string(),
             interface_language: "en".to_string(),
+            time_zone: None,
         })
         .await;
     assert_eq!(
@@ -178,6 +181,7 @@ async fn the_language_of_the_welcome_becomes_the_households_and_an_unknown_one_i
     let household = |name: &str, language: &str| SetupHousehold {
         household_name: name.to_string(),
         interface_language: language.to_string(),
+        time_zone: None,
     };
     let stored = || {
         server
@@ -204,6 +208,43 @@ async fn the_language_of_the_welcome_becomes_the_households_and_an_unknown_one_i
         .unwrap();
     assert_eq!(changes.len(), 1);
     assert!(changes[0].changed_by.is_some());
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_admins_device_fills_in_a_time_zone_that_was_never_set() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, granted) = first_admin(&server, &sink).await;
+    let zone = || server.state.notification_calendar.zone_name();
+    assert_eq!(zone(), "UTC");
+
+    // A household from before the set-up asked for it. A second device changes nothing.
+    for said in ["Europe/Amsterdam", "Asia/Tokyo"] {
+        let mut device = TestClient::connect(&server).await;
+        let _: Welcome = device
+            .ask(&Hello {
+                version: PROTOCOL_VERSION,
+                app_version: "test".to_string(),
+                credential: Some(granted.credential.clone()),
+                capabilities: Capabilities::default(),
+                time_zone: Some(said.to_string()),
+            })
+            .await;
+        assert_eq!(zone(), "Europe/Amsterdam");
+    }
+
+    // The set-up's own choice wins.
+    let _: SetupSaved = admin
+        .ask(&SetupHousehold {
+            household_name: "Casa Test".to_string(),
+            interface_language: "en".to_string(),
+            time_zone: Some("Europe/Lisbon".to_string()),
+        })
+        .await;
+    assert_eq!(zone(), "Europe/Lisbon");
 
     server.shutdown().await;
 }

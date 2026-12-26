@@ -218,6 +218,12 @@ pub struct SavedAnswer {
     earlier_saved_until: Option<i64>,
 }
 
+/// The calendar where a device is now. `None` when the device did not say.
+pub type DeviceCalendar = Box<dyn Fn(&DeviceId) -> Option<Arc<dyn LocalCalendar>> + Send + Sync>;
+
+/// How the household wants its assistants to talk. `None` when it chose nothing.
+pub type HouseholdWayOfTalking = Box<dyn Fn() -> Option<String> + Send + Sync>;
+
 /// Runs typed turns and saves the conversations.
 pub struct Conversations {
     assistants: Arc<AssistantStore>,
@@ -226,6 +232,8 @@ pub struct Conversations {
     store: ConversationStore,
     clock: Arc<dyn Clock>,
     calendar: OnceLock<Arc<dyn LocalCalendar>>,
+    device_calendar: OnceLock<DeviceCalendar>,
+    household_way_of_talking: OnceLock<HouseholdWayOfTalking>,
     on_devices: on_device::DeviceConversations,
     locks: Mutex<HashMap<SpeakerKey, Arc<tokio::sync::Mutex<()>>>>,
     approval_asker: OnceLock<Arc<dyn ApprovalAsker>>,
@@ -253,6 +261,8 @@ impl Conversations {
             store: ConversationStore::new(db, clock.clone()),
             clock,
             calendar: OnceLock::new(),
+            device_calendar: OnceLock::new(),
+            household_way_of_talking: OnceLock::new(),
             on_devices: on_device::DeviceConversations::default(),
             locks: Mutex::new(HashMap::new()),
             approval_asker: OnceLock::new(),
@@ -270,6 +280,18 @@ impl Conversations {
     /// nothing.
     pub fn set_calendar(&self, calendar: Arc<dyn LocalCalendar>) {
         let _ = self.calendar.set(calendar);
+    }
+
+    /// The calendar where a device is now. A turn also tells the model the time there
+    /// when it is not the time at home. Set once; a second call changes nothing.
+    pub fn set_device_calendar(&self, calendar_of: DeviceCalendar) {
+        let _ = self.device_calendar.set(calendar_of);
+    }
+
+    /// How the household wants its assistants to talk, read for every turn. Set once; a
+    /// second call changes nothing.
+    pub fn set_household_way_of_talking(&self, read: HouseholdWayOfTalking) {
+        let _ = self.household_way_of_talking.set(read);
     }
 
     /// Where the turns of an assistant whose provider is a vendor's tool (Claude

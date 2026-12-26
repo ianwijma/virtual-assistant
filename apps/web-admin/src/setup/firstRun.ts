@@ -275,17 +275,19 @@ export function trackAssignedAssistants(bridge: Bridge) {
 }
 
 /**
- * Saves the household's name, with the language chosen on the welcome as the
- * household's interface language.
+ * Saves the household's name and time zone, with the language chosen on the
+ * welcome as the household's interface language.
  */
 export async function saveHousehold(
   bridge: Bridge,
   householdName: string,
   language: string,
+  timeZone: string,
 ) {
   const answer = await bridge.request("setup.household", {
     household_name: householdName,
     interface_language: language,
+    time_zone: timeZone,
   });
   if (answer.type === "setup.refused") {
     throw new Error("The household is already set up.");

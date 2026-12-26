@@ -361,6 +361,24 @@ the owner.
     by itself always replaces what was entered.
     (from the review of #854) [a2ui](design/technical/a2ui.md)
 
+### The assistant's own words, cards and time
+
+38. What are the fixed words of every assistant's instructions?
+    Suggested answer: "Talk like a person in the house. Use one or two
+    short sentences unless asked for more. Do not list what you can do.
+    Words are often spoken and may be misheard: use the likely meaning,
+    and ask one short question when unsure." It replaces "a home
+    assistant. Answer briefly."
+    (from feedback 14 and 25) [harness core](design/technical/harness/core.md)
+39. When does the assistant show a card without being asked?
+    Suggested answer: for lists, comparisons, steps and three or more
+    facts, with one short spoken line next to it.
+    (from feedback 6) [a2ui](design/technical/a2ui.md)
+40. How does the household get its time zone?
+    Suggested answer: from the admin's browser while none is set, and an
+    admin can change it in the panel.
+    (from feedback 24 and 33) [settings](design/technical/server/settings.md)
+
 ## 1. Now
 
 ## 2. Next

@@ -51,8 +51,8 @@ impl Tool for SendTool {
             parameters: json!({
                 "type": "object",
                 "properties": {
-                    "person": { "type": "string", "description": "The name of the person. Give this or `device`, not both." },
-                    "device": { "type": "string", "description": "The name of the device. Give this or `person`, not both." },
+                    "person": { "type": "string", "description": "The name of the person, or exactly `me` for who is speaking. Give this or `device`, not both." },
+                    "device": { "type": "string", "description": "The name of the device, or exactly `my phone`, `my computer` or `this device` for that of who is speaking. Give this or `person`, not both." },
                     "title": { "type": "string", "description": "The title." },
                     "body": { "type": "string", "description": "The text. Optional." }
                 },

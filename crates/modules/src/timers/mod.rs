@@ -39,9 +39,9 @@ struct SetTool {
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 impl Tool for SetTool {
     fn spec(&self) -> ToolSpec {
-        let device = json!({ "type": "string", "description": "The name of the device to ring on. Default: this device." });
+        let device = json!({ "type": "string", "description": "The name of the device to ring on, or exactly `my phone` or `my computer` for that of who is speaking. Default: this device." });
         let label = json!({ "type": "string", "description": "What it is for. Optional." });
-        let time = json!({ "type": "string", "description": "The local time, as HH:MM." });
+        let time = json!({ "type": "string", "description": "The time at home, as HH:MM. When the person's device is elsewhere, turn their time and day into those at home." });
         let date = json!({
             "type": "string",
             "description": "The day, as YYYY-MM-DD, such as 2027-01-15. Leave out for the next \

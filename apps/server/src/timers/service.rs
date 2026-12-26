@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use heem_core::notifications::{
-    Directory, LocalCalendar, NotificationSender, SendRequest, SendTarget,
+    Directory, LocalCalendar, NotificationSender, SendRequest, SendTarget, device_meant,
 };
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
@@ -1431,14 +1431,7 @@ impl RingSiblings for TimerService {
 impl Timers for TimerService {
     async fn set(&self, actor: &Actor, mut new: NewTimer) -> Result<Timer, PortError> {
         if let Some(name) = new.ring_on.take() {
-            let device = self.directory.find_device(&name.0).ok_or_else(|| {
-                PortError::not_found(format!(
-                    "there is no single device called {}: \
-                     ask the person which device is meant, or use its id",
-                    name.0
-                ))
-            })?;
-            new.ring_on = Some(device);
+            new.ring_on = Some(device_meant(self.directory.as_ref(), actor, &name.0)?);
         }
         let now = self.clock.now();
         let mut live = self.book.lock().unwrap();
