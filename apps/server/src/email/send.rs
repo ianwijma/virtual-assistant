@@ -13,7 +13,8 @@ use lettre::Address;
 use lettre::transport::smtp::authentication::{Credentials, DEFAULT_MECHANISMS};
 use lettre::transport::smtp::client::{AsyncSmtpConnection, TlsParameters};
 use lettre::transport::smtp::commands::{Data, Mail, Rcpt};
-use lettre::transport::smtp::extension::{ClientId, Extension, MailParameter};
+use lettre::transport::smtp::extension::{ClientId, Extension, MailBodyParameter, MailParameter};
+use lettre::transport::smtp::response::Severity;
 use tokio::time::timeout;
 
 use super::is_plain_port;
@@ -44,6 +45,9 @@ const GOODBYE_LIMIT: Duration = limit(5);
 pub(super) enum SendFailure {
     /// It was not sent.
     NotSent(&'static str),
+    /// It was not sent: the mail server does not take the login name and the app
+    /// password, or there is none.
+    SignInRefused,
     /// The mail server stopped answering while it was handed over.
     Unknown,
 }
@@ -88,7 +92,7 @@ pub(super) async fn send_mail(
 
     let ready = timeout(PREPARE_LIMIT, open_for_mail(mailbox, password, from, to)).await;
     let mut connection = match ready {
-        Ok(ready) => ready.map_err(SendFailure::NotSent)?,
+        Ok(ready) => ready?,
         Err(_) => {
             return Err(SendFailure::NotSent(
                 "the mail server did not answer in time",
@@ -96,7 +100,8 @@ pub(super) async fn send_mail(
         }
     };
     match timeout(HAND_OVER_LIMIT, connection.message(message.as_bytes())).await {
-        Ok(Ok(_)) => {
+        // Only a 2xx says that it took the mail. The library also gives a 3xx here.
+        Ok(Ok(answer)) if answer.code().severity == Severity::PositiveCompletion => {
             // It is sent, whatever comes of the goodbye.
             tokio::spawn(async move {
                 let _ = timeout(GOODBYE_LIMIT, connection.quit()).await;
@@ -106,7 +111,7 @@ pub(super) async fn send_mail(
         Ok(Err(error)) if error.is_permanent() || error.is_transient() => Err(
             SendFailure::NotSent("the mail server refused to send the reply"),
         ),
-        Ok(Err(_)) | Err(_) => Err(SendFailure::Unknown),
+        Ok(_) | Err(_) => Err(SendFailure::Unknown),
     }
 }
 
@@ -117,9 +122,9 @@ async fn open_for_mail(
     password: &str,
     from: Address,
     to: Address,
-) -> Result<AsyncSmtpConnection, &'static str> {
-    const NO_CONNECTION: &str = "could not connect to the mail server";
-    const REFUSED: &str = "the mail server refused to send the reply";
+) -> Result<AsyncSmtpConnection, SendFailure> {
+    const NO_CONNECTION: SendFailure = SendFailure::NotSent("could not connect to the mail server");
+    const REFUSED: SendFailure = SendFailure::NotSent("the mail server refused to send the reply");
     let host = mailbox.smtp_host.as_str();
     let hello = ClientId::default();
     let tls = || TlsParameters::new(host.to_owned()).map_err(|_| NO_CONNECTION);
@@ -149,18 +154,28 @@ async fn open_for_mail(
     connection
         .auth(DEFAULT_MECHANISMS, &credentials)
         .await
-        .map_err(|_| "the mail server refused the login")?;
+        .map_err(|error| {
+            if error.is_permanent() {
+                SendFailure::SignInRefused
+            } else {
+                SendFailure::NotSent("signing in to the mail server failed")
+            }
+        })?;
 
     let mut parameters = Vec::new();
-    // The mail itself is plain ASCII; only an address can hold other letters.
+    // The text of the mail is plain ASCII; only an address can hold other letters,
+    // and it stands in the headers too.
     if !AsRef::<str>::as_ref(&from).is_ascii() || !AsRef::<str>::as_ref(&to).is_ascii() {
-        if !connection
-            .server_info()
-            .supports_feature(Extension::SmtpUtfEight)
+        let server = connection.server_info();
+        if !server.supports_feature(Extension::SmtpUtfEight)
+            || !server.supports_feature(Extension::EightBitMime)
         {
-            return Err("the mail server does not take the letters of an address");
+            return Err(SendFailure::NotSent(
+                "the mail server does not take the letters of an address",
+            ));
         }
         parameters.push(MailParameter::SmtpUtfEight);
+        parameters.push(MailParameter::Body(MailBodyParameter::EightBitMime));
     }
     connection
         .command(Mail::new(Some(from), parameters))
@@ -170,7 +185,14 @@ async fn open_for_mail(
         .command(Rcpt::new(to, Vec::new()))
         .await
         .map_err(|_| REFUSED)?;
-    connection.command(Data).await.map_err(|_| REFUSED)?;
+    // Only a 354 asks for the text. Any other answer is of an earlier step: from then
+    // on a refusal of the mail would be read as its acceptance.
+    let answer = connection.command(Data).await.map_err(|_| REFUSED)?;
+    if !answer.has_code(354) {
+        return Err(SendFailure::NotSent(
+            "the mail server did not ask for the text of the mail",
+        ));
+    }
     Ok(connection)
 }
 

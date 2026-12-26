@@ -335,6 +335,13 @@ test("a reply to an email is shown once more, and stays when it was not sent", a
   await pressSend();
   await tell("session.connect_failed", {});
   expect(page.textContent).toContain("It is not known whether this was sent");
+  // The notification has an answer now, such as "Bob replied": known after all.
+  const change = (answer: object) =>
+    tell("notifications.changed", { notification: { ...email, ...answer } });
+  await change({ section: "settled", answer_text: "Bob replied" });
+  expect(page.textContent).toContain("This email has a reply now");
+  expect(page.textContent).not.toContain("It is not known whether");
+  await change({});
   await type("Second text");
   await enter();
   await pressSend();

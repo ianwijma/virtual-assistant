@@ -993,6 +993,7 @@ export function LauncherView({
                 notificationId={readingId}
                 signedIn={signedIn}
                 mayHaveGoneOut={reading !== undefined && maybeReplied(reading)}
+                hasAnswer={reading?.answer_text !== undefined}
                 text={replyText}
                 onTextChange={setReplyText}
                 onFocusChange={setReplyFocused}

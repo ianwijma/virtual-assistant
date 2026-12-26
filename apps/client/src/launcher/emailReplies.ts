@@ -30,9 +30,18 @@ export const outcomeWords: Record<
     "Not sent: the address of this email holds hidden characters.",
   empty: "Not sent: there are no words in it.",
   mail_server_failed: "Not sent: the mail server did not take it. Try again.",
+  sign_in_refused:
+    "Not sent: the mail server refused the sign-in. An admin can set a new app password for this mailbox.",
   unknown:
-    "It is not known whether this was sent. Check your mailbox before you send it again.",
+    "It is not known whether this was sent. No copy in your mailbox does not mean that it was not sent.",
 };
+
+/**
+ * Said in place of "not known" once the notification has an answer: it may be
+ * this very text, or a reply of somebody else.
+ */
+export const hasReplyNowWords =
+  "This email has a reply now. The text below will not be sent.";
 
 /** Said when these words were changed after an earlier text went out. */
 export const earlierSentWords =

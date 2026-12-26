@@ -189,8 +189,22 @@ notification, in their own words (decision 2311). No assistant takes part.
   fails, the notification stays as it was, the words stay in the field, and
   a line says why.
 - **One reply per notification.** A second one is refused, also from another
-  device. While the first is still on its way the launcher says that.
+  device. While the first is still on its way the launcher says that. The
+  one exception is a reply through the assistant: its approval then starts
+  with "This email already has a reply." or "A reply to this email may
+  already have been sent.", and it goes out when the person approves that.
+  When that changed while the approval waited, nothing is sent and the
+  assistant has to ask again.
 - **It ends within two minutes,** also when the mail server falls silent.
+- **When nobody knows whether a reply went out,** as the mail server stopped
+  answering halfway, the notification stays open. It says on every device
+  that a reply may already have been sent (decision 2313). The server keeps
+  this in `notification_maybe_sent_reply_marks`, from before the mail is
+  handed over, so it also holds when the server itself stops halfway.
+- **The launcher always shows from which mailbox a reply is sent,** under
+  the address it goes to (decision 2314).
+- **A reply through the assistant answers the notification too**
+  (decision 2320), so no second one goes out from the launcher unseen.
 - **It goes out now or not at all.** Without a connection nothing is sent
   or kept to be sent later.
 - **When the connection drops while it is sent,** the launcher says that it
@@ -348,17 +362,9 @@ requires Modern Authentication (OAuth2) for IMAP.
 
 ## Open questions
 
-- A mail server can stop answering halfway, and then nobody knows whether a
-  reply went out. What do the person's other devices show?
-  Suggested answer: the notification stays open and says on every device
-  that a reply may already have been sent. The server keeps this in
-  `notification_maybe_sent_reply_marks`, also over a restart.
-- Does the launcher show from which mailbox a reply is sent?
-  Suggested answer: yes, always, on a line of its own under the address it
-  goes to.
-- Does a reply through the assistant answer the email's notification too?
-  Suggested answer: yes. Otherwise a second reply can go out from the
-  launcher unseen.
+- May the assistant send a second reply to an email that already has one?
+  Suggested answer: yes, when the approval clearly says that there is one
+  already.
 - How does "Open in mail" on the desktop use the default mail opener
   (decision 2050)?
   Reading: the desktop looks up the system's default handler for mail. An

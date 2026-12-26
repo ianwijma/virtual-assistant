@@ -3954,7 +3954,7 @@ reply_address: string,
  */
 reply_text: string, };
 
-export type EmailReplyOutcome = "sent" | "no_connection" | "gone" | "other_address" | "already_replied" | "on_its_way" | "misleading_address" | "empty" | "mail_server_failed" | "unknown";
+export type EmailReplyOutcome = "sent" | "no_connection" | "gone" | "other_address" | "already_replied" | "on_its_way" | "misleading_address" | "empty" | "mail_server_failed" | "sign_in_refused" | "unknown";
 
 export type EmailReplyResult = { 
 /**

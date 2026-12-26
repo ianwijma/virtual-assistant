@@ -5,13 +5,14 @@ import { useEffect, useId, useRef, useState } from "react";
 import {
   earlierSentWords,
   emailReplies,
+  hasReplyNowWords,
   outcomeWords,
   useHeldReply,
 } from "./emailReplies";
 
 /** Said on every device when nobody knows whether an earlier reply went out. */
 const maybeSentWords =
-  "A reply to this email may already have been sent. Check the mailbox before you send another.";
+  "A reply to this email may already have been sent. No copy in the mailbox does not mean that it was not.";
 
 export type EmailReplyProps = {
   bridge: Bridge;
@@ -20,6 +21,8 @@ export type EmailReplyProps = {
   signedIn: boolean;
   /** The server does not know whether an earlier reply went out. */
   mayHaveGoneOut: boolean;
+  /** The notification is answered, by this person or somebody else. */
+  hasAnswer: boolean;
   text: string;
   onTextChange: (text: string) => void;
   onFocusChange: (focused: boolean) => void;
@@ -48,6 +51,7 @@ export function EmailReply({
   notificationId,
   signedIn,
   mayHaveGoneOut,
+  hasAnswer,
   text,
   onTextChange,
   onFocusChange,
@@ -83,9 +87,15 @@ export function EmailReply({
       ? undefined
       : held.state === "sent"
         ? earlierSentWords
-        : outcomeWords[held.state];
+        : held.state === "unknown" && hasAnswer
+          ? undefined
+          : outcomeWords[held.state];
   const notice =
-    problem && !shownForCheck ? (
+    held?.state === "unknown" && hasAnswer ? (
+      <Banner kind="neutral" className="mb-3 rounded-md">
+        {hasReplyNowWords}
+      </Banner>
+    ) : problem && !shownForCheck ? (
       <Banner kind="error" className="mb-3 rounded-md">
         {problem}
       </Banner>

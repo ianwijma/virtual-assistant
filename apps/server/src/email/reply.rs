@@ -5,6 +5,7 @@
 //! mail: to, subject and text. A person's own reply was read back on their
 //! device before it is asked for.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use heem_core::approvals::ApprovalKind;
@@ -115,12 +116,26 @@ impl Tool for ReplyTool {
                     "another reply to this email is on its way",
                 ));
             };
+            // Read after the claim. The person approved a second reply only when the
+            // approval said that there is one.
+            let shown = service.take_shown_earlier(&actor, &reply);
+            let earlier = service.earlier_reply(&reply.target.notification_id);
+            if earlier.is_some() && earlier != shown {
+                return Err(SendFailure::NotSent(
+                    "another reply to this email went out, or may have, while the approval \
+                     waited: ask again, and the approval says so",
+                ));
+            }
             service.send_and_note(&actor, &reply).await
         })
         .await
         .map_err(|_| PortError::other("sending the reply stopped"))?;
         sent.map_err(|failure| match failure {
             SendFailure::NotSent(why) => PortError::unavailable(why),
+            SendFailure::SignInRefused => PortError::unavailable(
+                "the mail server refused the sign-in of the mailbox: an admin can set a new app \
+                 password",
+            ),
             SendFailure::Unknown => PortError::unavailable(
                 "the mail server stopped answering: the reply may or may not have been sent",
             ),
@@ -131,13 +146,46 @@ impl Tool for ReplyTool {
 
     fn approval_read_back(&self, ctx: &ToolContext, args: &serde_json::Value) -> Option<String> {
         Some(match self.reply(ctx, args) {
-            Ok(reply) => format!(
-                "Send to {}, subject {}:\n{}",
-                reply.to, reply.subject, reply.text
-            ),
+            Ok(reply) => {
+                let earlier = self.service.earlier_reply(&reply.target.notification_id);
+                self.service.note_shown_earlier(&ctx.actor, &reply, earlier);
+                let warning = match earlier {
+                    None => "",
+                    Some(EarlierReply::Sent) => "This email already has a reply.\n",
+                    Some(EarlierReply::MaybeSent) => {
+                        "A reply to this email may already have been sent.\n"
+                    }
+                };
+                format!(
+                    "{warning}Send to {}, subject {}:\n{}",
+                    reply.to, reply.subject, reply.text
+                )
+            }
             Err(_) => "Nothing will be sent: there is no such email in your mailbox.".to_owned(),
         })
     }
+}
+
+/// What is known of a reply that was made to an email before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum EarlierReply {
+    /// One went out.
+    Sent,
+    /// One may have gone out.
+    MaybeSent,
+}
+
+/// The most approvals whose warning is remembered. Most are answered within
+/// minutes; one that is forgotten is only asked again.
+const SHOWN_EARLIER_KEPT: usize = 256;
+
+/// Names one reply an approval read back: who asked, the email and the text.
+fn shown_key(actor: &Actor, reply: &Reply) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    actor.person.hash(&mut hasher);
+    reply.target.notification_id.hash(&mut hasher);
+    reply.text.hash(&mut hasher);
+    hasher.finish()
 }
 
 /// Takes the notification off the list of replies on their way, also when the
@@ -168,6 +216,43 @@ impl EmailService {
         })
     }
 
+    /// What is known of an earlier reply to the email of this notification.
+    fn earlier_reply(&self, id: &NotificationId) -> Option<EarlierReply> {
+        let notification = self.notifications.notification(id)?;
+        if notification.answer_text.is_some() {
+            Some(EarlierReply::Sent)
+        } else if notification.reply_may_have_gone_out {
+            Some(EarlierReply::MaybeSent)
+        } else {
+            None
+        }
+    }
+
+    /// Remember what an approval said of an earlier reply.
+    fn note_shown_earlier(&self, actor: &Actor, reply: &Reply, earlier: Option<EarlierReply>) {
+        let mut shown = self.shown_earlier_replies.lock().unwrap();
+        let key = shown_key(actor, reply);
+        match earlier {
+            Some(earlier) => {
+                if shown.len() >= SHOWN_EARLIER_KEPT {
+                    shown.clear();
+                }
+                shown.insert(key, earlier);
+            }
+            None => {
+                shown.remove(&key);
+            }
+        }
+    }
+
+    /// What the approval of this reply said of an earlier one.
+    fn take_shown_earlier(&self, actor: &Actor, reply: &Reply) -> Option<EarlierReply> {
+        self.shown_earlier_replies
+            .lock()
+            .unwrap()
+            .remove(&shown_key(actor, reply))
+    }
+
     /// Hand a reply to the mail server of the mailbox its email came to.
     async fn deliver(&self, reply: &Reply) -> Result<(), SendFailure> {
         let mailbox = &reply.target.mailbox;
@@ -175,7 +260,7 @@ impl EmailService {
         let password = self
             .vault
             .get(&app_password_name(&mailbox.mailbox_id, generation))
-            .ok_or(SendFailure::NotSent("the mailbox has no app password"))?;
+            .ok_or(SendFailure::SignInRefused)?;
         // The mailbox may have been replaced since the reply was read. A
         // replacement waits until the reply is handed to the mail server.
         let lock = self.mailbox_lock(&mailbox.mailbox_id);
@@ -222,8 +307,9 @@ impl EmailService {
                 let words = shows_words.then_some(reply.text.as_str());
                 self.notifications.note_email_reply(actor, id, words);
             }
-            Err(SendFailure::NotSent(why)) => {
-                tracing::warn!("a reply to an email was not sent: {why}");
+            Err(failure @ (SendFailure::NotSent(_) | SendFailure::SignInRefused)) => {
+                // Fixed words only, never what the mail server said.
+                tracing::warn!("a reply to an email was not sent: {failure:?}");
                 self.notifications
                     .set_reply_may_have_gone_out(id, was_unsure);
             }
@@ -290,6 +376,7 @@ impl EmailService {
         match self.send_and_note(actor, &reply).await {
             Ok(()) => EmailReplyOutcome::Sent,
             Err(SendFailure::NotSent(_)) => EmailReplyOutcome::MailServerFailed,
+            Err(SendFailure::SignInRefused) => EmailReplyOutcome::SignInRefused,
             Err(SendFailure::Unknown) => EmailReplyOutcome::Unknown,
         }
     }
