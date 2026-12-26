@@ -74,9 +74,7 @@ use tokio::sync::{Notify, OwnedMutexGuard};
 use super::admin_confirmation::{self, Confirmation};
 use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink};
 use crate::a2ui::PressedCard;
-use crate::bootstrap::{
-    AppState, HOUSEHOLD_TIME_ZONE_SETTING, is_known_time_zone, load_notification_settings,
-};
+use crate::bootstrap::{AppState, HOUSEHOLD_TIME_ZONE_SETTING, is_known_time_zone};
 use crate::conversation::{
     OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, PersonsWords, ReplySink, TurnOrigin,
 };
@@ -460,6 +458,7 @@ impl Session {
         let origin = TurnOrigin {
             actor,
             capabilities: self.capabilities.clone(),
+            speaker_is_known: true,
         };
         let sink = Arc::new(ConnectionVoiceSink::new(self.commands.clone()));
         self.voice_slot_changes = self.state.voice.slot_changes();
@@ -1582,6 +1581,7 @@ impl Session {
                     let origin = TurnOrigin {
                         actor,
                         capabilities: turn.capabilities,
+                        speaker_is_known: true,
                     };
                     match turn.start {
                         TurnStart::Typed { re, typed } => match &typed.about_email {
@@ -1845,46 +1845,21 @@ impl Session {
     /// A household that was set up before the set-up asked for a time zone gets that of
     /// the first admin device that connects. One that has a zone keeps it.
     async fn fill_household_time_zone(&self, time_zone: &str) -> Result<(), PortError> {
-        let lock = self.state.write_lock.clone();
-        let _held = lock.lock().await;
-        let stored = self.state.settings.values().value(
-            &heem_core::settings::SettingOwner::Household,
-            HOUSEHOLD_TIME_ZONE_SETTING,
-        )?;
-        if stored.is_some() {
+        let Some(principal) = &self.principal else {
             return Ok(());
-        }
-        let (person, device) = match &self.principal {
-            Some(principal) => (principal.person.clone(), Some(principal.device.clone())),
-            None => (None, None),
         };
-        self.save_household_time_zone(person.as_ref(), device.as_ref(), time_zone)
-            .await
-    }
-
-    /// Save the household's time zone, and use it at once. Called with the write lock
-    /// held. A name the server does not know is left out.
-    async fn save_household_time_zone(
-        &self,
-        person: Option<&PersonId>,
-        device: Option<&DeviceId>,
-        time_zone: &str,
-    ) -> Result<(), PortError> {
-        if !is_known_time_zone(time_zone) {
-            tracing::warn!("a device named a time zone that is not known");
-            return Ok(());
-        }
-        self.state
+        let filled = self
+            .state
             .settings
-            .save_in_setup(
-                person,
-                device,
-                HOUSEHOLD_TIME_ZONE_SETTING,
-                time_zone.into(),
+            .fill_household_time_zone(
+                principal.person.as_ref(),
+                Some(&principal.device),
+                time_zone,
             )
             .await?;
-        self.state.connections.wake_all();
-        load_notification_settings(&self.state);
+        if filled {
+            self.state.connections.wake_all();
+        }
         Ok(())
     }
 
@@ -2114,6 +2089,21 @@ impl Session {
                 self.refuse_setup(re);
                 return Ok(());
             }
+            // Before anything is saved: the step is asked again as a whole.
+            if household
+                .time_zone
+                .as_deref()
+                .is_some_and(|name| !is_known_time_zone(name))
+            {
+                self.reply(
+                    re,
+                    &SetupRefused {
+                        reason: SetupRefusedReason::TimeZoneNotKnown,
+                        detail: None,
+                    },
+                );
+                return Ok(());
+            }
             // The set-up never stops on a language: one the interface does not
             // have becomes English.
             let language = household.interface_language.as_str();
@@ -2144,7 +2134,14 @@ impl Session {
                 )
                 .await?;
             if let Some(time_zone) = &household.time_zone {
-                self.save_household_time_zone(person.as_ref(), device.as_ref(), time_zone)
+                self.state
+                    .settings
+                    .save_in_setup(
+                        person.as_ref(),
+                        device.as_ref(),
+                        HOUSEHOLD_TIME_ZONE_SETTING,
+                        time_zone.as_str().into(),
+                    )
                     .await?;
             }
             self.state.connections.wake_all();

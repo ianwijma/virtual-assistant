@@ -51,6 +51,12 @@ fn speaker_of(actor: &Actor) -> Result<&PersonId, PortError> {
     })
 }
 
+/// Whether a tool's argument for a person or a device means who is speaking, as
+/// [`person_meant`] and [`device_meant`] read it.
+pub fn means_the_speaker(said: &str) -> bool {
+    ["me", "myself", "my phone", "my computer"].contains(&said.trim().to_lowercase().as_str())
+}
+
 /// The person a tool's argument means: a name, an id, or `me` for who is speaking.
 pub fn person_meant(
     directory: &dyn Directory,

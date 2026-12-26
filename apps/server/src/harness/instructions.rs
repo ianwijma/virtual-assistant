@@ -4,6 +4,8 @@
 //! device, so they stay the same at the start of every turn and the provider can keep
 //! them ready.
 
+use std::sync::Arc;
+
 use heem_core::notifications::LocalCalendar;
 use heem_protocol::ids::Timestamp;
 use heem_protocol::session::{Capabilities, CharacterView};
@@ -77,22 +79,33 @@ const ANSWER_IS_SPOKEN: &str = "The person spoke, and your answer is read aloud.
 const ANSWER_IS_READ: &str =
     "Your answer is shown as text, and may be a little longer when that helps.";
 
+/// Where a device is that is in another time zone than home. The clocks there may read
+/// the same now and not in another season.
+pub struct DeviceElsewhere {
+    /// The time there.
+    pub calendar: Arc<dyn LocalCalendar>,
+    /// The IANA name of its zone, such as `Africa/Accra`.
+    pub zone_name: String,
+    /// The IANA name of the household's zone.
+    pub home_zone_name: String,
+}
+
 /// What a turn tells the model of this moment: the day and the time in the household,
-/// those where the device is when its clock reads something else, and whether the answer
+/// those where the device is when it is in another time zone, and whether the answer
 /// is spoken. It is not part of the instructions, because it can differ in every turn.
 pub fn turn_note(
     home: &dyn LocalCalendar,
-    at_device: Option<&dyn LocalCalendar>,
+    elsewhere: Option<&DeviceElsewhere>,
     now: Timestamp,
     spoken: bool,
 ) -> String {
-    let home_moment = moment_words(home, now);
-    let mut note = format!("It is {home_moment} at home.");
-    if let Some(device_moment) = at_device.map(|calendar| moment_words(calendar, now))
-        && device_moment != home_moment
-    {
+    let mut note = format!("It is {} at home.", moment_words(home, now));
+    if let Some(device) = elsewhere {
         note.push_str(&format!(
-            " Where the person's device is now, it is {device_moment}."
+            " Home is in {}, but the person's device is now in {}, where it is {}.",
+            device.home_zone_name,
+            device.zone_name,
+            moment_words(device.calendar.as_ref(), now)
         ));
     }
     note.push(' ');
@@ -221,15 +234,20 @@ mod tests {
         let now = Timestamp(1_798_758_300_000);
         let home = FixedOffsetCalendar { offset_minutes: 60 };
         assert_eq!(
-            turn_note(&home, Some(&home), now, true),
+            turn_note(&home, None, now, true),
             "It is Friday 1 January 2027, 00:05 at home. \
              The person spoke, and your answer is read aloud."
         );
-        let away = FixedOffsetCalendar { offset_minutes: 0 };
+        let away = DeviceElsewhere {
+            calendar: Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
+            zone_name: "Europe/London".to_string(),
+            home_zone_name: "Europe/Amsterdam".to_string(),
+        };
         assert_eq!(
             turn_note(&home, Some(&away), now, false),
             "It is Friday 1 January 2027, 00:05 at home. \
-             Where the person's device is now, it is Thursday 31 December 2026, 23:05. \
+             Home is in Europe/Amsterdam, but the person's device is now in Europe/London, \
+             where it is Thursday 31 December 2026, 23:05. \
              Your answer is shown as text, and may be a little longer when that helps."
         );
     }

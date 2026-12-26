@@ -627,15 +627,15 @@ impl Conversations {
         // turn, so the provider can keep it ready, and the person's words stay the
         // last message, as many models need. The note is never saved.
         if let Some(calendar) = self.calendar.get() {
-            let at_device = self
-                .device_calendar
+            let elsewhere = self
+                .device_elsewhere
                 .get()
-                .and_then(|calendar_of| calendar_of(&from.actor.device));
+                .and_then(|find| find(&from.actor.device));
             // Only a spoken turn leaves its last answer to the caller.
             let spoken = out.skip_final_answer;
             let note = turn_note(
                 calendar.as_ref(),
-                at_device.as_deref(),
+                elsewhere.as_ref(),
                 self.clock.now(),
                 spoken,
             );
@@ -1074,6 +1074,7 @@ fn caller_for(from: &TurnOrigin, assistant: &Assistant) -> Caller {
         assistant_modules: assistant.modules.clone(),
         guest_assistant: assistant.serves_guests,
         capabilities: from.capabilities.clone(),
+        speaker_is_known: from.speaker_is_known,
         turn_read_outside: false,
     }
 }

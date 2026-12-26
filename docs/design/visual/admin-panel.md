@@ -369,7 +369,9 @@ Status: agreed.
   The page of each device has the same field, following the household.
 - **The Household page holds the time zone and the way of talking.** It is a
   side-bar destination of its own, above Conversations. "Time at home" has
-  the field "Time zone" with the time there now under it. "How assistants
+  the field "Time zone" with the time there now under it. While the zone
+  was taken from a device, a line under it asks "Taken from your device. Is
+  this right?" with the button "Yes, this is right". "How assistants
   talk" has the text every assistant follows, filled with Heem's own words
   until the household writes others; "Use Heem's own words" puts them back.
   The page of an assistant has the field "Way of talking" under

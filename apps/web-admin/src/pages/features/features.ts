@@ -350,6 +350,8 @@ export const BUILT_IN_WAY_OF_TALKING = wayOfTalkingFile.trim();
 export type HomeSettings = {
   /** An IANA name such as `Europe/Amsterdam`. Empty when none is set. */
   timeZone: string;
+  /** The zone was taken from a device, and no admin has saved it yet. */
+  zoneFromDevice: boolean;
   /** How every assistant without its own words talks. */
   wayOfTalking: string;
 };
@@ -416,7 +418,8 @@ export interface FeaturesInterface {
     conversations: ConversationSettings,
   ): Promise<ConversationSettings>;
   loadHome(): Promise<HomeSettings>;
-  saveHome(home: HomeSettings): Promise<HomeSettings>;
+  /** `saved` is what the page was made from: only what differs is stored. */
+  saveHome(home: HomeSettings, saved: HomeSettings): Promise<HomeSettings>;
 }
 
 /** A small gradient picture as a data address, so no binary file is needed. */
@@ -830,6 +833,7 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
   const conversations = makeStore(DEFAULT_CONVERSATIONS);
   const home = makeStore<HomeSettings>({
     timeZone: "Europe/Amsterdam",
+    zoneFromDevice: true,
     wayOfTalking: BUILT_IN_WAY_OF_TALKING,
   });
 
@@ -942,6 +946,7 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     loadConversations: conversations.load,
     saveConversations: conversations.save,
     loadHome: home.load,
-    saveHome: home.save,
+    // A saved zone is a chosen one.
+    saveHome: (next) => home.save({ ...next, zoneFromDevice: false }),
   };
 }

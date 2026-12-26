@@ -65,6 +65,9 @@ struct DeviceSlot {
     speaker: Option<Speaker>,
     /// The turn carries on from an earlier one, so the starter's permissions stay.
     keep_speaker: bool,
+    /// The voice of this very turn was matched to `speaker`. False in a turn that only
+    /// keeps the speaker of an earlier one: somebody else may have spoken.
+    speaker_heard: bool,
     follow_up_until_ms: u64,
     /// Why the device listens without the wake word, while it is in a follow-up.
     follow_up_reason: Option<FollowUpReason>,
@@ -144,6 +147,7 @@ impl DeviceSlot {
             assistant: None,
             speaker: None,
             keep_speaker: false,
+            speaker_heard: false,
             follow_up_until_ms: 0,
             follow_up_reason: None,
             held_key: false,
@@ -301,6 +305,13 @@ impl Summoner {
     /// Whose permissions the current turn on the device runs with.
     pub fn speaker(&self, device: &DeviceId) -> Option<&Speaker> {
         self.slots.get(device)?.speaker.as_ref()
+    }
+
+    /// Whether the voice of the current turn itself was matched to [`Self::speaker`].
+    pub fn speaker_heard(&self, device: &DeviceId) -> bool {
+        self.slots
+            .get(device)
+            .is_some_and(|slot| slot.speaker_heard)
     }
 
     /// The assistant the device's current turn is with. `None` when the device is Idle.
@@ -562,6 +573,14 @@ impl Summoner {
         } else {
             matched
         };
+        if in_turn && (kept || !known_while_thinking) {
+            slot.speaker_heard = match &matched {
+                SpeakerMatch::Person(person) => {
+                    !kept || slot.speaker == Some(Speaker::Person(person.clone()))
+                }
+                SpeakerMatch::Unrecognised => false,
+            };
+        }
         // A voice that answers for somebody else counts as the voice it is: a television
         // that answers every question must not keep the conversation open.
         if in_turn && (kept || !known_while_thinking) && slot.listens_on() {
@@ -1372,6 +1391,7 @@ impl Summoner {
     fn change(&mut self, device: &DeviceId, to: SummoningState, reason: SummoningReason) {
         let at = self.clock.now();
         if to == SummoningState::Listening {
+            self.slot(device).speaker_heard = false;
             self.begin_call(device);
         }
         let slot = self.slot(device);

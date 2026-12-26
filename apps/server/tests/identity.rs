@@ -81,8 +81,7 @@ async fn the_first_admin_sets_up_the_server() {
         .ask(&SetupHousehold {
             household_name: "Casa Test".to_string(),
             interface_language: "en".to_string(),
-            // Not a zone: left out, and the set-up goes on.
-            time_zone: Some("Mars/Olympus".to_string()),
+            time_zone: None,
         })
         .await;
     // Nobody is signed in yet, so the change names no person and no device.
@@ -236,15 +235,33 @@ async fn an_admins_device_fills_in_a_time_zone_that_was_never_set() {
         assert_eq!(zone(), "Europe/Amsterdam");
     }
 
-    // The set-up's own choice wins.
-    let _: SetupSaved = admin
-        .ask(&SetupHousehold {
-            household_name: "Casa Test".to_string(),
-            interface_language: "en".to_string(),
-            time_zone: Some("Europe/Lisbon".to_string()),
-        })
-        .await;
-    assert_eq!(zone(), "Europe/Lisbon");
+    let guessed = || {
+        server
+            .state
+            .settings
+            .values()
+            .value(&SettingOwner::Household, "household_time_zone_from_device")
+            .unwrap()
+    };
+    assert_eq!(guessed(), Some(json!(true)));
+
+    // The set-up refuses a name that is no zone, and its choice wins, also when it is
+    // the one the device named.
+    let choice = |name: &str| SetupHousehold {
+        household_name: "Casa Test".to_string(),
+        interface_language: "en".to_string(),
+        time_zone: Some(name.to_string()),
+    };
+    let refused: heem_protocol::setup::SetupRefused = admin.ask(&choice("Mars/Olympus")).await;
+    assert_eq!(
+        refused.reason,
+        heem_protocol::setup::SetupRefusedReason::TimeZoneNotKnown
+    );
+    for name in ["Europe/Amsterdam", "Europe/Lisbon"] {
+        let _: SetupSaved = admin.ask(&choice(name)).await;
+        assert_eq!(zone(), name);
+        assert_eq!(guessed(), Some(json!(false)));
+    }
 
     server.shutdown().await;
 }

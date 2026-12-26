@@ -1,4 +1,11 @@
-import { Button, Field, Select, SettingsGroup, SettingsLine } from "@heem/ui";
+import {
+  Banner,
+  Button,
+  Field,
+  Select,
+  SettingsGroup,
+  SettingsLine,
+} from "@heem/ui";
 import { timeIn, timeZoneOptions } from "../../timeZones";
 import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
 import {
@@ -7,6 +14,15 @@ import {
   type HomeSettings,
 } from "./features";
 import { useDraft } from "./useDraft";
+
+/** The line under the time zone. */
+function zoneLine(timeZone: string): string {
+  if (timeZone === "") return "Nothing is set: the assistant thinks it is UTC.";
+  const time = timeIn(timeZone);
+  return time === undefined
+    ? "This browser does not know this time zone."
+    : `It is ${time} at home now.`;
+}
 
 /** The time at home, and how every assistant without its own words talks. */
 export function HomeView({
@@ -30,10 +46,22 @@ export function HomeView({
             onValueChange={(timeZone) => onChange({ ...draft, timeZone })}
           />
           <span className="type-label text-text-2">
-            {draft.timeZone === ""
-              ? "Nothing is set: the assistant thinks it is UTC."
-              : `It is ${timeIn(draft.timeZone)} at home now.`}
+            {zoneLine(draft.timeZone)}
           </span>
+          {draft.zoneFromDevice && draft.timeZone === saved.timeZone ? (
+            <Banner
+              action={
+                <Button
+                  size="small"
+                  onClick={() => onChange({ ...draft, zoneFromDevice: false })}
+                >
+                  Yes, this is right
+                </Button>
+              }
+            >
+              Taken from your device. Is this right?
+            </Banner>
+          ) : null}
         </SettingsLine>
       </SettingsGroup>
       <SettingsGroup
@@ -70,9 +98,11 @@ export function HomePage(props: PageProps<FeaturesInterface>) {
   const { features, onUnsavedChanges } = props;
   const state = useDraft(
     () => features.loadHome(),
-    (draft) => features.saveHome(draft),
+    (draft, saved) => features.saveHome(draft, saved),
     "",
     "features/household",
+    // Another admin's change of the other field is not taken away.
+    true,
   );
   return (
     <FeaturePage

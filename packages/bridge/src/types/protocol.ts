@@ -396,7 +396,7 @@ household_name: string,
 interface_language: string, 
 /**
  * The household's time zone, an IANA name such as `Europe/Amsterdam`. The
- * server leaves out a name it does not know.
+ * server refuses a name it does not know.
  */
 time_zone?: string, };
 
@@ -424,7 +424,7 @@ api_key: string, };
 
 export type SetupSaved = Record<string, never>;
 
-export type SetupRefusedReason = "already_set_up" | "mail_failed" | "admin_not_signed_in" | "provider_not_supported" | "api_key_missing" | "vault_failed" | "assistant_name_not_valid";
+export type SetupRefusedReason = "already_set_up" | "mail_failed" | "admin_not_signed_in" | "provider_not_supported" | "api_key_missing" | "vault_failed" | "assistant_name_not_valid" | "time_zone_not_known";
 
 export type SetupRefused = { 
 /**

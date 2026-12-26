@@ -516,6 +516,7 @@ async fn a_voice_request_with_a_card_has_its_row() {
             .actor(&device, setup.granted.person.as_ref())
             .unwrap(),
         capabilities: screen(),
+        speaker_is_known: true,
     };
     let mut timeline = RequestTimeline::new();
     timeline.push(TimelineStep::SpeechStarted, state.clock.monotonic_ms());

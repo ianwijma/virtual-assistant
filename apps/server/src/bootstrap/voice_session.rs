@@ -901,6 +901,7 @@ impl ConversationVoiceAssistant {
                 return Ok(TurnOrigin {
                     actor: self.origin.actor.clone(),
                     capabilities: self.capabilities(),
+                    speaker_is_known: true,
                 });
             }
         };
@@ -908,9 +909,18 @@ impl ConversationVoiceAssistant {
         if person.is_some() && actor.person.is_none() {
             return Err(PortError::refused("the recognised person is gone"));
         }
+        // On somebody's own device the owner counts. On one of the household, a later turn
+        // keeps the first speaker's permissions, though another voice may have spoken it.
+        let speaker_is_known = self.origin.actor.person.is_some()
+            || self
+                .summoner
+                .lock()
+                .unwrap()
+                .speaker_heard(&self.origin.actor.device);
         Ok(TurnOrigin {
             actor,
             capabilities: self.capabilities(),
+            speaker_is_known,
         })
     }
 
@@ -4208,6 +4218,7 @@ mod tests {
                     role: None,
                 },
                 capabilities: heem_protocol::session::Capabilities::default(),
+                speaker_is_known: true,
             },
             check.assistant.clone(),
             summoner.clone(),
@@ -4553,6 +4564,7 @@ mod tests {
                     role: None,
                 },
                 capabilities: heem_protocol::session::Capabilities::default(),
+                speaker_is_known: true,
             },
             check.assistant.clone(),
             summoner.clone(),

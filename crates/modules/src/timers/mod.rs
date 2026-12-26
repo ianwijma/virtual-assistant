@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use heem_core::notifications::means_the_speaker;
 use heem_core::notifications::schedule::Weekday;
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Risk;
@@ -108,6 +109,10 @@ impl Tool for SetTool {
             approval: None,
             touches_admin_matters: false,
         }
+    }
+
+    fn means_the_speaker(&self, args: &Value) -> bool {
+        args["device"].as_str().is_some_and(means_the_speaker)
     }
 
     async fn call(&self, ctx: &ToolContext, args: Value) -> Result<Value, PortError> {

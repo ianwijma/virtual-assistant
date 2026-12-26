@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use heem_core::notifications::{NotificationSender, SendRequest, SendTarget};
+use heem_core::notifications::{NotificationSender, SendRequest, SendTarget, means_the_speaker};
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Risk;
 use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
@@ -62,6 +62,13 @@ impl Tool for SendTool {
             approval: None,
             touches_admin_matters: false,
         }
+    }
+
+    fn means_the_speaker(&self, args: &serde_json::Value) -> bool {
+        ["person", "device"]
+            .iter()
+            .filter_map(|name| args[*name].as_str())
+            .any(means_the_speaker)
     }
 
     async fn call(

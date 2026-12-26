@@ -33,6 +33,7 @@ import {
   saveAiProviderOnServer,
   saveHousehold,
   saveSpeech,
+  TIME_ZONE_NOT_KNOWN,
 } from "./firstRun";
 import { EMPTY_MAIL_DRAFT, MailPane } from "./MailPane";
 import { SetupPane } from "./Pane";
@@ -353,6 +354,7 @@ function HouseholdPane(props: {
   onContinue: () => void;
 }) {
   const action = useAction();
+  const zoneRefused = action.problem === TIME_ZONE_NOT_KNOWN;
   const submit = () =>
     action.run(async () => {
       await saveHousehold(
@@ -379,14 +381,18 @@ function HouseholdPane(props: {
         placeholder="Heem"
         value={props.name}
         onValueChange={props.onNameChange}
-        message={action.problem || undefined}
+        message={zoneRefused ? undefined : action.problem || undefined}
       />
       <Select
         label="Time zone"
         options={timeZoneOptions(props.timeZone)}
         value={props.timeZone}
-        onValueChange={props.onTimeZoneChange}
+        onValueChange={(timeZone) => {
+          action.clear();
+          props.onTimeZoneChange(timeZone);
+        }}
       />
+      {zoneRefused ? <Banner kind="error">{action.problem}</Banner> : null}
     </SetupPane>
   );
 }

@@ -1,11 +1,12 @@
 import type { Bridge } from "@heem/bridge";
 import { expect, it } from "vitest";
+import { timeIn } from "../../timeZones";
 import { BUILT_IN_WAY_OF_TALKING } from "./features";
 import { createHomeSettings } from "./serverHome";
 
 /** A server that keeps the settings it is sent. */
-function settingsServer() {
-  const stored = new Map<string, unknown>();
+function settingsServer(first: Record<string, unknown> = {}) {
+  const stored = new Map<string, unknown>(Object.entries(first));
   const bridge = {
     on: () => () => {},
     request: async (type: string, body: Record<string, unknown>) => {
@@ -32,15 +33,45 @@ it("shows the built-in words, and stores only words of the household's own", asy
   const first = await home.loadHome();
   expect(first).toEqual({
     timeZone: "",
+    zoneFromDevice: false,
     wayOfTalking: BUILT_IN_WAY_OF_TALKING,
   });
 
-  await home.saveHome({ ...first, timeZone: "Europe/Amsterdam" });
+  const own = { ...first, wayOfTalking: "Rhyme." };
+  expect(await home.saveHome(own, first)).toEqual(own);
+  await home.saveHome(first, own);
   expect(Object.fromEntries(stored)).toEqual({
-    household_time_zone: "Europe/Amsterdam",
     assistant_way_of_talking: null,
   });
+});
 
-  const own = { timeZone: "Europe/Amsterdam", wayOfTalking: "Rhyme." };
-  expect(await home.saveHome(own)).toEqual(own);
+it("saves only what was edited, so another admin's change stays", async () => {
+  const { home, stored } = settingsServer({
+    household_time_zone: "Europe/Amsterdam",
+  });
+  const opened = await home.loadHome();
+  // Another tab moves the household meanwhile.
+  stored.set("household_time_zone", "Europe/Lisbon");
+  const now = await home.saveHome(
+    { ...opened, wayOfTalking: "Rhyme." },
+    opened,
+  );
+  expect(now.timeZone).toBe("Europe/Lisbon");
+});
+
+it("saves a zone taken from a device once an admin says it is right", async () => {
+  const { home, stored } = settingsServer({
+    household_time_zone: "Europe/Amsterdam",
+    household_time_zone_from_device: true,
+  });
+  const opened = await home.loadHome();
+  expect(opened.zoneFromDevice).toBe(true);
+  stored.delete("household_time_zone");
+  await home.saveHome({ ...opened, zoneFromDevice: false }, opened);
+  expect(stored.get("household_time_zone")).toBe("Europe/Amsterdam");
+});
+
+it("does not break on a zone the browser does not know", () => {
+  expect(timeIn("Mars/Olympus")).toBeUndefined();
+  expect(timeIn("UTC", new Date("2026-12-27T14:05:00Z"))).toBe("14:05");
 });

@@ -12,11 +12,18 @@ export function timeZoneOptions(chosen: string) {
     .map((name) => ({ value: name, label: name.replaceAll("_", " ") }));
 }
 
-/** The time on the clock in a zone now, as "14:05". */
-export function timeIn(timeZone: string, now = new Date()): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone,
-  }).format(now);
+/**
+ * The time on the clock in a zone now, as "14:05". Undefined for a zone this
+ * browser does not know: the server may know newer ones.
+ */
+export function timeIn(timeZone: string, now = new Date()): string | undefined {
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone,
+    }).format(now);
+  } catch {
+    return undefined;
+  }
 }

@@ -17,7 +17,9 @@ use tokio::sync::watch;
 
 use super::store::SqliteSettingStore;
 use crate::audit::{SettingChangeEntry, SqliteAuditLog, record_in};
-use crate::bootstrap::{HOUSEHOLD_TIME_ZONE_SETTING, is_known_time_zone};
+use crate::bootstrap::{
+    HOUSEHOLD_TIME_ZONE_SETTING, TIME_ZONE_FROM_DEVICE_SETTING, is_known_time_zone,
+};
 use crate::db::Database;
 use crate::db::devices::{DeviceAccess, Devices};
 use crate::db::event_log::append_in;
@@ -139,7 +141,15 @@ pub struct SettingsService {
     household_settings_written: watch::Sender<u64>,
     /// Told which person changed the household devices that may say more.
     say_more_listener: OnceLock<SayMoreListener>,
+    /// Puts a new time zone to use.
+    time_zone_listener: OnceLock<TimeZoneListener>,
+    /// Held during one write, from its check to its stored value: the log and the
+    /// values never end up with a different last write.
+    writing: tokio::sync::Mutex<()>,
 }
+
+/// Called right after the household's time zone was stored, before the write is answered.
+type TimeZoneListener = Box<dyn Fn() + Send + Sync>;
 
 /// Told the person whose household devices that may say more were written.
 type SayMoreListener = Box<dyn Fn(&PersonId) + Send + Sync>;
@@ -160,7 +170,72 @@ impl SettingsService {
             device_owners,
             household_settings_written: watch::Sender::new(0),
             say_more_listener: OnceLock::new(),
+            time_zone_listener: OnceLock::new(),
+            writing: tokio::sync::Mutex::new(()),
         }
+    }
+
+    /// Say what puts a new time zone to use, whichever way it was written. Set once.
+    pub fn on_time_zone_written(&self, listener: impl Fn() + Send + Sync + 'static) {
+        if self.time_zone_listener.set(Box::new(listener)).is_err() {
+            tracing::warn!("the listener for the time zone was already set");
+        }
+    }
+
+    /// After a write of the household's time zone: keep whether a device named it, and
+    /// put it to use.
+    fn note_time_zone(
+        &self,
+        owner: &SettingOwner,
+        setting_key: &str,
+        from_device: bool,
+    ) -> Result<(), PortError> {
+        if setting_key != HOUSEHOLD_TIME_ZONE_SETTING {
+            return Ok(());
+        }
+        self.values
+            .put_value(owner, TIME_ZONE_FROM_DEVICE_SETTING, &from_device.into())?;
+        if let Some(listener) = self.time_zone_listener.get() {
+            listener();
+        }
+        Ok(())
+    }
+
+    /// Give a household without a time zone that of a device. One that has a zone keeps
+    /// it: whether there is one is checked and written as one step.
+    pub async fn fill_household_time_zone(
+        &self,
+        changed_by: Option<&PersonId>,
+        changed_from_device: Option<&DeviceId>,
+        time_zone: &str,
+    ) -> Result<bool, PortError> {
+        let _one_at_a_time = self.writing.lock().await;
+        let owner = SettingOwner::Household;
+        if self
+            .values
+            .value(&owner, HOUSEHOLD_TIME_ZONE_SETTING)?
+            .is_some()
+        {
+            return Ok(false);
+        }
+        let write = SettingWrite {
+            change: ChangeId(new_id()),
+            owner,
+            setting_key: HOUSEHOLD_TIME_ZONE_SETTING.to_owned(),
+            value: time_zone.into(),
+            based_on: None,
+        };
+        let mut outcome = SaveOutcome::default();
+        self.store_one(
+            changed_by,
+            changed_from_device,
+            &LogId::Household,
+            write,
+            true,
+            &mut outcome,
+        )
+        .await?;
+        Ok(!outcome.applied.is_empty())
     }
 
     /// Say who is told when a person changed which household devices may say more, by
@@ -372,7 +447,10 @@ impl SettingsService {
         value: Value,
     ) -> Result<(), PortError> {
         let owner = SettingOwner::Household;
-        if self.values.value(&owner, setting_key)?.as_ref() == Some(&value) {
+        // A time zone that a device named is chosen now, though it stays the same.
+        let zone_was_guessed = setting_key == HOUSEHOLD_TIME_ZONE_SETTING
+            && self.values.value(&owner, TIME_ZONE_FROM_DEVICE_SETTING)? == Some(Value::Bool(true));
+        if !zone_was_guessed && self.values.value(&owner, setting_key)?.as_ref() == Some(&value) {
             return Ok(());
         }
         let mut based_on = None;
@@ -411,6 +489,22 @@ impl SettingsService {
         changed_from_device: Option<&DeviceId>,
         log: &LogId,
         write: SettingWrite,
+        outcome: &mut SaveOutcome,
+    ) -> Result<(), PortError> {
+        let _one_at_a_time = self.writing.lock().await;
+        self.store_one(changed_by, changed_from_device, log, write, false, outcome)
+            .await
+    }
+
+    /// [`Self::store_allowed`], with the `writing` lock held. `zone_from_device`: a
+    /// device named the time zone, nobody chose it.
+    async fn store_one(
+        &self,
+        changed_by: Option<&PersonId>,
+        changed_from_device: Option<&DeviceId>,
+        log: &LogId,
+        write: SettingWrite,
+        zone_from_device: bool,
         outcome: &mut SaveOutcome,
     ) -> Result<(), PortError> {
         let cells = match definition(&write.setting_key) {
@@ -469,6 +563,7 @@ impl SettingsService {
                 self.values.put(&write.owner, &write.setting_key, &cells)?;
                 self.note_written(&write.owner);
                 self.note_say_more(&write.owner, &write.setting_key);
+                self.note_time_zone(&write.owner, &write.setting_key, zone_from_device)?;
                 self.audit.record(&SettingChangeEntry {
                     setting_change_id: 0,
                     change: write.change.clone(),
@@ -508,6 +603,7 @@ impl SettingsService {
         actor: &Actor,
         setting_change_id: i64,
     ) -> Result<UndoOutcome, UndoError> {
+        let _one_at_a_time = self.writing.lock().await;
         let entry = self
             .audit
             .entry(setting_change_id)?
@@ -571,6 +667,7 @@ impl SettingsService {
         self.values.put(&entry.owner, &entry.setting_key, &cells)?;
         self.note_written(&entry.owner);
         self.note_say_more(&entry.owner, &entry.setting_key);
+        self.note_time_zone(&entry.owner, &entry.setting_key, false)?;
         let undo_id = self.audit.record(&SettingChangeEntry {
             setting_change_id: 0,
             change,

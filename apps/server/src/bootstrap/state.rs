@@ -25,6 +25,7 @@ use super::approvals::{
 use super::device_control::RegistryDeviceCommands;
 use super::notifications::{
     HouseholdCalendar, RegistryDeviceSender, TableDirectory, household_way_of_talking,
+    load_time_zone,
 };
 use super::speech::models_dir;
 use super::spoken_notifications::VoiceSpeechPath;
@@ -47,6 +48,7 @@ use crate::enrolment::speaker::{SpeakerReports, TurnSpeakers};
 use crate::enrolment::{DatabaseVoiceStore, DatabaseWrongMatchLog, WrongMatchReporter};
 use crate::feedback::{FeedbackService, GitHubIssues, ServerLogAttachments};
 use crate::figures::FigureCatalog;
+use crate::harness::instructions::DeviceElsewhere;
 use crate::identity::{Identity, Permissions, SystemClock};
 use crate::layouts::{LayoutService, built_in_layouts};
 use crate::lists::{ListService, ListsEventLog, SqliteListStore};
@@ -325,9 +327,19 @@ impl AppState {
         ));
         conversations.set_calendar(notification_calendar.clone());
         let live = connections.clone();
-        conversations.set_device_calendar(Box::new(move |device| {
-            let calendar = HouseholdCalendar::in_zone(&live.time_zone_of_device(device)?)?;
-            Some(Arc::new(calendar))
+        let home = notification_calendar.clone();
+        conversations.set_device_elsewhere(Box::new(move |device| {
+            // The zones are compared, not the clocks: two can agree in winter only.
+            let zone_name = live.time_zone_of_device(device)?;
+            let home_zone_name = home.zone_name();
+            if zone_name == home_zone_name {
+                return None;
+            }
+            Some(DeviceElsewhere {
+                calendar: Arc::new(HouseholdCalendar::in_zone(&zone_name)?),
+                zone_name,
+                home_zone_name,
+            })
         }));
         let household_values = SqliteSettingStore::new(database.clone());
         conversations.set_household_way_of_talking(Box::new(move || {
@@ -380,6 +392,13 @@ impl AppState {
         ));
         let told = notifications.clone();
         settings.on_say_more_written(move |person| told.say_more_changed(person));
+        // Before a new zone is answered, the alarms that wait are moved to it.
+        let zone_values = SqliteSettingStore::new(database.clone());
+        let (zone_calendar, zone_timers) = (notification_calendar.clone(), timers.clone());
+        settings.on_time_zone_written(move || {
+            load_time_zone(&zone_values, &zone_calendar);
+            zone_timers.follow_zone(&zone_calendar.zone_name());
+        });
         let waiting_devices = Arc::new(WaitingDevices::new(database.clone(), clock.clone()));
         let sign_in_codes = Arc::new(SignInCodes::new(database.clone(), clock.clone()));
         let device_invites = DeviceInvites::new(database.clone(), clock.clone());

@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use futures::executor::block_on;
 use heem_core::approvals::ApprovalKind;
 use heem_core::fakes::{FakeClock, FakeLists, FakePermissionCheck, FakeTool, MemoryEventLog};
+use heem_core::ports::PortError;
 use heem_core::ports::lists::Lists;
 use heem_core::ports::permission::{Action, Actor, Decision, PermissionCheck, Risk, Role};
 use heem_core::ports::tool::MarkedTurnRule;
@@ -35,6 +36,7 @@ fn caller(person: Option<&str>, modules: AssistantModules, guest_assistant: bool
         assistant_modules: modules,
         guest_assistant,
         capabilities: Default::default(),
+        speaker_is_known: true,
         turn_read_outside: false,
     }
 }
@@ -228,6 +230,57 @@ fn a_tool_refuses_its_arguments_only_in_a_marked_turn() {
     assert_eq!(block_on(gateway.call_approved(&member, &call)), refused);
     let outcome = block_on(gateway.call(&member, &show_card_call(json!({}))));
     assert!(matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
+}
+
+#[test]
+fn a_call_for_my_phone_needs_to_know_who_is_speaking() {
+    struct MyPhone;
+
+    #[async_trait::async_trait]
+    impl Tool for MyPhone {
+        fn spec(&self) -> ToolSpec {
+            ToolSpec {
+                name: "notifications.send".to_string(),
+                module: "lists".to_string(),
+                description: "Sends.".to_string(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": { "device": { "type": "string" } }
+                }),
+                risk: Risk::Message,
+                approval: None,
+                touches_admin_matters: false,
+            }
+        }
+        fn means_the_speaker(&self, args: &serde_json::Value) -> bool {
+            args["device"] == "my phone"
+        }
+        async fn call(
+            &self,
+            _ctx: &ToolContext,
+            _args: serde_json::Value,
+        ) -> Result<serde_json::Value, PortError> {
+            Ok(json!("sent"))
+        }
+    }
+
+    let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    gateway.register(Arc::new(MyPhone));
+    // Ada started, and a voice nobody knows answers in the follow-up.
+    let mut caller = caller(Some("ada"), AssistantModules::All, false);
+    caller.speaker_is_known = false;
+    let send = |device: &str| ToolCall {
+        id: "call-1".to_string(),
+        name: "notifications.send".to_string(),
+        args: json!({ "device": device }),
+    };
+    let asked = block_on(gateway.call(&caller, &send("my phone")));
+    assert!(matches!(asked, ToolOutcome::Failed { reason } if reason.contains("who is speaking")));
+    let named = block_on(gateway.call(&caller, &send("Pixel")));
+    assert_eq!(named, ToolOutcome::Done(json!("sent")));
+    caller.speaker_is_known = true;
+    let known = block_on(gateway.call(&caller, &send("my phone")));
+    assert_eq!(known, ToolOutcome::Done(json!("sent")));
 }
 
 #[test]

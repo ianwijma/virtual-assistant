@@ -1,8 +1,9 @@
 //! The timers that are set, and what happens to them. No input or output.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
+use heem_protocol::calendar_date::CalendarDate;
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::NotificationId;
 
@@ -593,8 +594,24 @@ impl TimerBook {
 
     /// The household's time zone changed: work out again when the alarms and
     /// reminders that wait are due, at the same day and time on the wall. One
-    /// that is due already is left alone. Returns those that moved.
-    pub fn follow_new_zone(&mut self, now: Timestamp, cal: &dyn LocalCalendar) -> Vec<Timer> {
+    /// that is due already is left alone. One that repeats does not ring again on a day
+    /// it rang on in the `old` zone. Returns those that moved.
+    pub fn follow_new_zone(
+        &mut self,
+        now: Timestamp,
+        old: &dyn LocalCalendar,
+        cal: &dyn LocalCalendar,
+    ) -> Vec<Timer> {
+        let mut last_rang: HashMap<TimerId, Timestamp> = HashMap::new();
+        let rang = self.rings.iter().map(|ring| (&ring.timer_id, ring.due_at));
+        let rang_on_devices = self
+            .device_rings
+            .iter()
+            .map(|ring| (&ring.timer_id, ring.due_at));
+        for (id, due_at) in rang.chain(rang_on_devices) {
+            let last = last_rang.entry(id.clone()).or_insert(due_at);
+            *last = (*last).max(due_at);
+        }
         let mut moved = Vec::new();
         for timer in &mut self.timers {
             let (Some(minute), Some(due)) = (timer.minute_of_day, timer.next_due_at) else {
@@ -609,8 +626,14 @@ impl TimerBook {
                 // Set before it had a day: it waits for the time of day.
                 (None, true) => continue,
                 (date, false) => {
-                    let start = date.map_or(now, |date| Timestamp(cal.moment_at(date, 0).0 - 1));
-                    next_repeat(minute, &timer.repeat_days, now.max(start), cal)
+                    // Just before the day begins, so a time at midnight counts.
+                    let before = |date: CalendarDate| Timestamp(cal.moment_at(date, 0).0 - 1);
+                    let start = date.map_or(now, before);
+                    let day_after_ring = last_rang
+                        .get(&timer.id)
+                        .map_or(now, |rang| before(old.local_date(*rang).next_day()));
+                    let after = now.max(start).max(day_after_ring);
+                    next_repeat(minute, &timer.repeat_days, after, cal)
                 }
             };
             if new_due != due {
@@ -815,7 +838,7 @@ impl TimerBook {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::notifications::schedule::FixedOffsetCalendar;
+    use crate::notifications::schedule::{FixedOffsetCalendar, Weekday};
     use heem_protocol::ids::PersonId;
 
     fn book() -> TimerBook {
@@ -1434,7 +1457,7 @@ mod tests {
         let mut book = book();
         let alarm = one_shot_alarm(&mut book, &old);
         let old_due = alarm.next_due_at.unwrap();
-        book.follow_new_zone(Timestamp(0), &new);
+        book.follow_new_zone(Timestamp(0), &old, &new);
         let waits = book.get(&alarm.id).unwrap().next_due_at.unwrap();
         assert_eq!(waits, Timestamp(old_due.0 - HOUR));
 
@@ -1527,13 +1550,45 @@ mod tests {
         };
         let mut book = book();
         let alarm = one_shot_alarm(&mut book, &old);
-        let moved = book.follow_new_zone(Timestamp(0), &new);
+        let moved = book.follow_new_zone(Timestamp(0), &old, &new);
         assert_eq!(moved.len(), 1);
         assert_eq!(
             book.get(&alarm.id).unwrap().next_due_at,
             Some(new.moment_at(alarm.due_date.unwrap(), 480))
         );
-        assert!(book.follow_new_zone(Timestamp(0), &new).is_empty());
+        assert!(book.follow_new_zone(Timestamp(0), &old, &new).is_empty());
+    }
+
+    #[test]
+    fn a_daily_alarm_does_not_ring_twice_on_a_day_after_a_move_west() {
+        let old = FixedOffsetCalendar { offset_minutes: 0 };
+        let west = FixedOffsetCalendar {
+            offset_minutes: -180,
+        };
+        let mut book = book();
+        let daily = NewTimer {
+            kind: TimerKind::Alarm,
+            label: String::new(),
+            duration_ms: None,
+            minute_of_day: Some(480),
+            due_date: None,
+            repeat_days: (0..7)
+                .map(|day| Weekday::of(CalendarDate::from_days_since_1970(day)))
+                .collect(),
+            ring_on: None,
+        };
+        let alarm = book.set(&actor(), daily, Timestamp(0), &old).unwrap();
+        let rang_at = alarm.next_due_at.unwrap();
+        let ring = ring_of(&alarm, "n1", rang_at);
+        assert!(book.rang(&alarm.id, rang_at, vec![ring], &old));
+
+        // 08:00 comes again three hours later in the west, on the same day.
+        book.follow_new_zone(Timestamp(rang_at.0 + 60_000), &old, &west);
+        let tomorrow = old.local_date(rang_at).next_day();
+        assert_eq!(
+            book.get(&alarm.id).unwrap().next_due_at,
+            Some(west.moment_at(tomorrow, 480))
+        );
     }
 
     #[test]

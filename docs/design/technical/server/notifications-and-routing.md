@@ -225,8 +225,11 @@ approvals and questions from an assistant. How it looks is in
 - **An assistant's tool takes "me", "my phone", "my computer" and "this
   device"** next to the name of a person or a device. The server finds them
   from who is speaking, so the model needs no names. A voice that is not
-  recognised has no phone: the assistant asks who is speaking. The timer
-  tools take the same words for the device that rings.
+  recognised has no phone: the assistant asks who is speaking. On a
+  household device this counts for every turn by itself: a later turn keeps
+  the permissions of who started, but "my phone" is theirs only when the
+  voice of that turn is matched to them. On a personal device its owner
+  counts. The timer tools take the same words for the device that rings.
 - Routing can follow a schedule. For example: the home-office device
   during work hours, and the phone always. A schedule, such as work
   hours or quiet hours, uses the household time zone, which is a

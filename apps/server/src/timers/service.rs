@@ -35,6 +35,7 @@ use super::copies::RingSettler;
 use super::edits::Edit;
 use super::running_items::RunningTimerItems;
 use super::store::SqliteTimerStore;
+use crate::bootstrap::HouseholdCalendar;
 use crate::connection::Registry;
 use crate::db::Database;
 use crate::identity::secrets::new_id;
@@ -865,8 +866,12 @@ impl TimerService {
             return;
         }
         // Without a saved zone nothing is known to move from.
-        if applied.is_some() && !self.move_to_new_zone() {
-            return;
+        if let Some(old) = applied.as_deref() {
+            let old_calendar = HouseholdCalendar::new();
+            old_calendar.set_zone(Some(old));
+            if !self.move_to_new_zone(&old_calendar) {
+                return;
+            }
         }
         if let Err(error) = self.store.save_time_zone(name) {
             tracing::error!("cannot save the time zone of the timers: {error}");
@@ -877,10 +882,10 @@ impl TimerService {
 
     /// Move the timers that wait to the calendar's zone. False when that could
     /// not be saved.
-    fn move_to_new_zone(&self) -> bool {
+    fn move_to_new_zone(&self, old: &dyn LocalCalendar) -> bool {
         let mut live = self.book.lock().unwrap();
         let mut book = live.clone();
-        let moved = book.follow_new_zone(self.clock.now(), self.calendar.as_ref());
+        let moved = book.follow_new_zone(self.clock.now(), old, self.calendar.as_ref());
         if moved.is_empty() {
             return true;
         }

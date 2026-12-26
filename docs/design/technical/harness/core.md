@@ -80,11 +80,12 @@ from any state: interrupted ──► stop the model, stop the tools, keep what 
   instructions, so a change is there from the next turn on.
 - **Every turn tells the model the day and the time at home,** in the
   household's time zone: "It is Friday 15 January 2027, 07:05 at home."
-  A device names its time zone each time it connects. When its clock reads
-  something else than the one at home, the turn adds the day and the time
-  there. The turn also says whether the answer is read aloud or shown as
-  text: a text may be a little longer. All of it
-  is a message of its own, right before what the turn adds, so all before
+  A device names its time zone each time it connects. When that is another
+  zone than the household's, the turn names both zones and adds the day and
+  the time there, also when the two clocks read the same now: they may
+  differ in another season. The turn also says whether the answer is read
+  aloud or shown as text: a text may be a little longer. All of it is a
+  message of its own, right before what the turn adds, so all before
   it is the same in the next turn and can be cached, and the person's words
   stay the last message. It is not saved.
 - **A tool call from an answer that was cut off is not run** when the

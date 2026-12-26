@@ -24,6 +24,10 @@ use crate::settings::SqliteSettingStore;
 /// The household setting that holds the time zone, as an IANA name such as `Europe/Amsterdam`.
 pub const HOUSEHOLD_TIME_ZONE_SETTING: &str = "household_time_zone";
 
+/// The household setting that says the time zone was taken from a device and that no
+/// admin has saved it yet. The settings service keeps it; it goes with the zone.
+pub const TIME_ZONE_FROM_DEVICE_SETTING: &str = "household_time_zone_from_device";
+
 /// Whether the server knows the time zone with this name.
 pub fn is_known_time_zone(name: &str) -> bool {
     TimeZone::get(name).is_ok()
@@ -388,6 +392,16 @@ fn stored<T: DeserializeOwned>(
     }
 }
 
+/// Read the household's time zone into the calendar.
+pub fn load_time_zone(settings: &SqliteSettingStore, calendar: &HouseholdCalendar) {
+    let zone: Option<String> = stored(
+        settings,
+        &SettingOwner::Household,
+        HOUSEHOLD_TIME_ZONE_SETTING,
+    );
+    calendar.set_zone(zone.as_deref());
+}
+
 /// How the household wants its assistants to talk, when it chose words of its own.
 pub fn household_way_of_talking(settings: &SqliteSettingStore) -> Option<String> {
     stored(
@@ -405,12 +419,7 @@ pub fn load_notification_settings(
     calendar: &HouseholdCalendar,
     directory: &TableDirectory,
 ) {
-    let zone: Option<String> = stored(
-        settings,
-        &SettingOwner::Household,
-        HOUSEHOLD_TIME_ZONE_SETTING,
-    );
-    calendar.set_zone(zone.as_deref());
+    load_time_zone(settings, calendar);
 
     // A removed or unreadable setting goes back to its default, so removing a
     // value takes effect without a restart.

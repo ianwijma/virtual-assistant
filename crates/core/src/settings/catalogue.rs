@@ -430,6 +430,12 @@ pub const SETTINGS: &[SettingDefinition] = &[
         ColumnType::Text
     ),
     single!(
+        "household_time_zone_from_device",
+        HOUSEHOLD,
+        "household_time_zone_from_device",
+        ColumnType::Switch
+    ),
+    single!(
         "assistant_way_of_talking",
         HOUSEHOLD,
         "assistant_way_of_talking",
