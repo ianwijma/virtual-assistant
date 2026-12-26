@@ -898,16 +898,22 @@ fn an_announcement_is_spoken_when_the_loop_is_free_and_is_no_request() {
     assert_eq!(run.announcements, [AnnouncementEnd::Spoken]);
     assert_eq!(run.speech_frames(), 4);
     assert!(run.calls.is_empty());
-    // No text line, no timeline, and the device is never told that it thinks.
+    // No text line, no timeline, and the device is never told that it thinks. A clause
+    // without words takes the captions of an answer before it away.
     let others: Vec<&LoopOutput> = run
         .outputs
         .iter()
         .filter(|output| !matches!(output, LoopOutput::Speech(_)))
         .collect();
+    let no_captions = LoopOutput::SpeechClause {
+        text: String::new(),
+        start_sample: 0,
+    };
     assert_eq!(
         others,
         [
             &LoopOutput::State(LoopState::Listening),
+            &no_captions,
             &LoopOutput::State(LoopState::Speaking),
             &LoopOutput::State(LoopState::Listening)
         ]
@@ -1526,11 +1532,24 @@ fn text_is_cut_into_clauses() {
 fn japanese_is_cut_after_a_sentence_without_a_space() {
     let mut splitter = ClauseSplitter::new();
     let mut texts: Vec<String> = Vec::new();
-    for piece in ["はい。", "あと九分", "です！「もう？」と"] {
+    for piece in [
+        "はい。",
+        "あと九分",
+        "です！「終わりました。",
+        "」Next step.",
+    ] {
         texts.extend(splitter.push(piece).into_iter().map(|clause| clause.text));
     }
     texts.extend(splitter.finish().map(|clause| clause.text));
-    assert_eq!(texts, ["はい。", "あと九分です！", "「もう？」と"]);
+    assert_eq!(
+        texts,
+        [
+            "はい。",
+            "あと九分です！",
+            "「終わりました。」",
+            "Next step."
+        ]
+    );
 }
 
 /// What one stream of `ScriptedStt` hears.

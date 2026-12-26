@@ -41,6 +41,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { onOpenedLink, openedLink } from "../openedLink";
 import { AI_PROVIDERS_FORM, AiProvidersPage } from "../pages/ai";
 import {
   type AiProvider,
@@ -480,6 +481,27 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     if (hasSave && pageChanged) setAsking({ go, changes });
     else go();
   };
+  // A link that opens in this tab asks for a page: as if it was pressed in the
+  // side bar, so unsaved changes ask first.
+  const openAskedPage = () => {
+    const title = SHOWN_PAGES.find(
+      (page) => `features/${page.name}` === openedLink.page,
+    )?.title;
+    if (title === undefined || !destinations.some((one) => one.name === title))
+      return;
+    if (title === destination) {
+      setLevel("page");
+      return;
+    }
+    leave(() => {
+      setDestination(title);
+      setLevel("list");
+      setDeep(false);
+    });
+  };
+  const openAsked = useRef(openAskedPage);
+  openAsked.current = openAskedPage;
+  useEffect(() => onOpenedLink(() => openAsked.current()), []);
   // Speech and AI providers report no "saved": their page is clean again when
   // the Save pressed on the leave sheet has finished.
   useEffect(() => {

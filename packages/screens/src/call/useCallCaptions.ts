@@ -33,15 +33,20 @@ export function useCallCaptions(bridge: Bridge): CallCaptions | undefined {
           show(-1);
           clauses = [];
         }
-        clauses.push(clause);
+        // Speech without captions, such as a notification that is read out.
+        if (clause.clause_text) clauses.push(clause);
       }),
       bridge.on("voice.state", ({ state }) => {
+        // Nobody talks any more: the next one may be someone else.
+        if (state === "idle") return forget();
         speaking = state === "speaking";
         // Also while an answer is paused: it goes on from where it was.
         if (!speaking) show(-1);
       }),
       bridge.on("voice.played", ({ samples_played, playback_stopped }) => {
-        if (!speaking || playback_stopped) return show(-1);
+        // At 0 the sound has not begun.
+        if (!speaking || playback_stopped || samples_played === 0)
+          return show(-1);
         // They come in the order of their sound.
         const begun = clauses.filter(
           (clause) => clause.clause_start_sample <= samples_played,

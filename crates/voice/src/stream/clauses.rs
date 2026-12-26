@@ -4,7 +4,7 @@ use heem_core::ports::text_to_speech::Clause;
 ///
 /// A clause ends after `,` `.` `!` `?` `;` or `:` followed by whitespace, or at
 /// a newline. Chinese and Japanese put no space between sentences: there a
-/// clause ends after `。` `！` or `？`, unless a closing quote follows. Clause
+/// clause ends after `。` `！` or `？`, with a closing quote behind it. Clause
 /// ids count from 0 for each answer, so use one splitter per answer.
 #[derive(Debug, Default)]
 pub struct ClauseSplitter {
@@ -43,15 +43,15 @@ impl ClauseSplitter {
                 return Some(index + 1);
             }
             let ends_clause = matches!(character, ',' | '.' | '!' | '?' | ';' | ':');
-            let Some((next_index, next)) = chars.peek().copied() else {
-                break;
-            };
-            if ends_clause && next.is_whitespace() {
+            if ends_clause && chars.peek().is_some_and(|(_, next)| next.is_whitespace()) {
                 return Some(index + 1);
             }
-            let closes = matches!(next, '」' | '』' | '）' | '”' | '’' | '。' | '！' | '？');
-            if matches!(character, '。' | '！' | '？') && !closes {
-                return Some(next_index);
+            if matches!(character, '。' | '！' | '？') {
+                // With the quote that closes after it. More of it may still come.
+                let closing = ['。', '！', '？', '」', '』', '）', '”', '’'];
+                return self.buffer[index..]
+                    .find(|next| !closing.contains(&next))
+                    .map(|length| index + length);
             }
         }
         None

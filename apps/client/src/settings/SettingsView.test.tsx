@@ -92,6 +92,9 @@ test("a window made narrow takes the focus of a group to the way back, and no ot
   look().focus();
   setWide(false);
   expect(document.activeElement).toBe(back());
+  // And from the way back to the group again.
+  setWide(true);
+  expect(document.activeElement).toBe(look());
 });
 
 test("a window made narrow keeps the page, with what was changed", async () => {

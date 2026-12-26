@@ -4,7 +4,7 @@ import { AdminReach, onWelcome } from "@heem/screens";
 import { Banner, Button, OutOfReachBanner } from "@heem/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Frame } from "./frame/Frame";
-import { openedLink } from "./openedLink";
+import { onOpenedLink, openedLink } from "./openedLink";
 import { createAssistantInterface } from "./setup/assistants";
 import {
   type Opened,
@@ -201,7 +201,11 @@ function Screens(props: {
   // A browser that is signed in already has no use for a sign-in link.
   useEffect(() => {
     if (routeScreen === undefined || routeScreen === "signin") return;
-    openedLink.adminLink = undefined;
+    const drop = () => {
+      openedLink.adminLink = undefined;
+    };
+    drop();
+    return onOpenedLink(drop);
   }, [routeScreen]);
 
   if (opened) return <Frame bridge={bridge} opened={opened} />;
@@ -252,7 +256,8 @@ function Screens(props: {
                 device: signedDevice,
                 ...grant.granted(),
               },
-              location,
+              // A link that opened in this tab may ask for another page.
+              startLocation(openedLink.page, location),
               undefined,
               assigned.count,
               true,

@@ -23,7 +23,26 @@ export function takeOpenedLink(): OpenedLink {
 }
 
 /**
- * The link this page was opened with. `main.tsx` imports this file first, so
- * the address is clean before anything else runs.
+ * The link this page was opened with last. `main.tsx` imports this file first,
+ * so the address is clean before anything else runs.
  */
 export const openedLink = takeOpenedLink();
+
+const listeners = new Set<() => void>();
+
+/**
+ * Calls `listener` when a link opens in this tab while the panel runs: only the
+ * part after the `#` changes then, and the page does not load again.
+ */
+export function onOpenedLink(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+window.addEventListener("hashchange", () => {
+  const next = takeOpenedLink();
+  if (!next.adminLink && !next.page) return;
+  openedLink.adminLink = next.adminLink;
+  openedLink.page = next.page;
+  for (const listener of [...listeners]) listener();
+});

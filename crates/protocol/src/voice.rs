@@ -158,7 +158,8 @@ impl Message for SpeechLoudness {
 /// `voice.text` runs ahead of the sound, so it cannot say what is heard now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct SpeechClause {
-    /// The words, as they are spoken.
+    /// The words, as they are spoken. Empty for speech that has no captions, such as an
+    /// announcement: those of the answer before go away.
     pub clause_text: String,
     /// Where the clause's audio starts, in samples of the answer, as `voice.played` counts
     /// them. 0 starts a new answer.

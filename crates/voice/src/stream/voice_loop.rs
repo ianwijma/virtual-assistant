@@ -70,7 +70,7 @@ pub enum LoopOutput {
     State(LoopState),
     /// The sound of a clause of the answer follows.
     SpeechClause {
-        /// The words of the clause.
+        /// The words of the clause. Empty for an announcement, which has no captions.
         text: String,
         /// Its first sample, counted from the start of the answer.
         start_sample: u64,
@@ -1242,11 +1242,15 @@ impl Runner {
         };
         let has_audio = !chunk.frames.is_empty();
         let start = answer.spoken.last().map_or(0, |clause| clause.end);
-        // An announcement is no line of the conversation, so it has no captions.
         let is_first_sound = has_audio && answer.frames.len() * FRAME_SAMPLES == start;
-        let started = (is_first_sound && !answer.announcement)
-            .then(|| answer.clause_texts.get(answer.spoken.len()).cloned())
-            .flatten();
+        let started = if !is_first_sound {
+            None
+        } else if answer.announcement {
+            // It has no captions. One without words takes those of the answer before away.
+            (start == 0).then(String::new)
+        } else {
+            answer.clause_texts.get(answer.spoken.len()).cloned()
+        };
         answer.frames.extend(chunk.frames);
         if chunk.last {
             let end = answer.frames.len() * FRAME_SAMPLES;

@@ -249,22 +249,32 @@ export function SettingsView({
   const [chosenGroupId, setChosenGroupId] = useState(
     initialGroupId ?? settingsGroups[0].group_id,
   );
+  const groupsNav = useRef<HTMLElement>(null);
+  const backToList = useRef<HTMLDivElement>(null);
+  // Where the focus was when the window crossed the width: a wide window has
+  // no way back, and a narrow one with a page has no groups.
+  const focusWas = useRef<"groups" | "back">(undefined);
   const { narrow, onList, showList, showPage } = useNarrowSettings(
     initialGroupId !== undefined,
+    () => {
+      const focused = document.activeElement;
+      focusWas.current = groupsNav.current?.contains(focused)
+        ? "groups"
+        : backToList.current?.contains(focused)
+          ? "back"
+          : undefined;
+    },
   );
   // The results of a search show under its field, in place of the list.
   const listOnly = onList && !search.trim();
-  const groupsNav = useRef<HTMLElement>(null);
-  const backToList = useRef<HTMLDivElement>(null);
-  // A window made narrow hides the groups. The focus goes on to the way back,
-  // when it was on one of them; elsewhere it stays.
-  const wasNarrow = useRef(narrow);
+  // It goes on to the other one. A focus that stays in view is left alone.
   useLayoutEffect(() => {
-    if (wasNarrow.current === narrow) return;
-    wasNarrow.current = narrow;
+    const was = focusWas.current;
+    focusWas.current = undefined;
     const nav = groupsNav.current;
-    if (!nav?.contains(document.activeElement)) return;
-    if (nav.classList.contains("hidden"))
+    if (!narrow && was === "back")
+      nav?.querySelector<HTMLElement>("[data-chosen-group]")?.focus();
+    else if (narrow && was === "groups" && nav?.classList.contains("hidden"))
       backToList.current?.querySelector<HTMLElement>("button")?.focus();
   }, [narrow]);
   // Going between the list and a page takes the focus along: what it was on

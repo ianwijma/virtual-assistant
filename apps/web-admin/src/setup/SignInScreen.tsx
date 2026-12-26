@@ -1,6 +1,6 @@
 import type { Bridge } from "@heem/bridge";
 import { useEffect, useRef, useState } from "react";
-import { openedLink } from "../openedLink";
+import { onOpenedLink, openedLink } from "../openedLink";
 import { redeemAdminLink, registerBrowser, takeNotice } from "./firstRun";
 import { SignInPane } from "./SetupScreen";
 
@@ -21,17 +21,14 @@ export function SignInScreen(props: {
 }) {
   const { bridge, onSignedIn } = props;
   const [notice, setNotice] = useState(() => takeNotice());
-  const started = useRef(false);
   const signedIn = useRef(onSignedIn);
   signedIn.current = onSignedIn;
 
   useEffect(() => {
-    if (started.current) return;
-    const token = openedLink.adminLink;
-    if (!token) return;
-    started.current = true;
-    openedLink.adminLink = undefined;
-    void (async () => {
+    const redeem = async () => {
+      const token = openedLink.adminLink;
+      if (!token) return;
+      openedLink.adminLink = undefined;
       try {
         await redeemAdminLink(bridge, token);
         const device = await registerBrowser(bridge, navigator.userAgent);
@@ -39,7 +36,9 @@ export function SignInScreen(props: {
       } catch (error) {
         setNotice(error instanceof Error ? error.message : String(error));
       }
-    })();
+    };
+    void redeem();
+    return onOpenedLink(() => void redeem());
   }, [bridge]);
 
   return (

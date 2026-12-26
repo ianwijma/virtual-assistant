@@ -76,6 +76,28 @@ test.each([
   expect(now()).toBeUndefined();
 });
 
+test("a notification that is read out brings no caption of the answer before back", () => {
+  const { now, bring, played } = captions();
+  played(1500);
+  bring("voice.state", { state: "listening" });
+  bring("voice.speech_clause", clause(""));
+  bring("voice.state", { state: "speaking" });
+  played(1500);
+  expect(now()).toBeUndefined();
+});
+
+test("nothing is kept once nobody talks, and nothing shows before the sound", () => {
+  const { now, bring, played } = captions();
+  played(0);
+  expect(now()).toBeUndefined();
+  played(1500);
+  expect(now()).toBeDefined();
+  bring("voice.state", { state: "idle" });
+  bring("voice.state", { state: "speaking" });
+  played(1500);
+  expect(now()).toBeUndefined();
+});
+
 test("a new answer takes nothing of the one before", () => {
   const { now, bring, played } = captions();
   played(2100);

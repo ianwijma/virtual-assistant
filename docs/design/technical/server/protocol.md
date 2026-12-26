@@ -221,7 +221,9 @@ with four fields:
   its first sound: `clause_text`, and `clause_start_sample`, counted from
   the start of the answer. The captions of a call use it with the
   playback position, since `voice.text` runs ahead of the sound. An
-  announcement has none. It is not kept.
+  announcement has no captions: it sends one with no words, so that the
+  words of the answer before it do not come back. A device keeps them for
+  as long as the voice conversation lasts, and no longer.
 - **The playback position** is sent by the device as `voice.played`, with
   `samples_played`, `output_delay_ms` and `playback_stopped`, counted
   from the start of each answer. The device sends it about every 100 ms

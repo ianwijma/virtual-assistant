@@ -849,7 +849,8 @@ loudness: Array<number>, };
 
 export type SpeechClause = { 
 /**
- * The words, as they are spoken.
+ * The words, as they are spoken. Empty for speech that has no captions, such as an
+ * announcement: those of the answer before go away.
  */
 clause_text: string, 
 /**
