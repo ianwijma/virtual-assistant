@@ -202,6 +202,9 @@ assistant.
   starts, the server sends the whole history of the shared record once,
   in a `sync.events` message for the owner's log. A device stores
   events by their position, so one that comes twice does no harm.
+  A long history takes several messages. The server remembers per device
+  that the history arrived, so one lost with a connection is sent again,
+  and sharing again after an end brings it anew.
 - **A device follows several logs,** each with its own position:
 
   | Device | Follows |
@@ -260,7 +263,8 @@ Sync uses these messages, in the envelope of
   each log it holds.
 - The server decides which logs a device may follow, and sends
   `sync.events`, the new events of one log in order.
-- The device answers `sync.read_to` when it has stored them.
+- The device answers each `sync.events` with one `sync.read_to` when it
+  has stored them, in the order they came.
 - A change from the outbox travels in `sync.push`. Each change carries:
   - a random id the device made (a UUID), so that a change sent twice is
     applied once;

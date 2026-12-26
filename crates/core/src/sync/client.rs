@@ -2,7 +2,8 @@
 
 use heem_protocol::ids::{LogId, Seq};
 use heem_protocol::sync::{
-    Change, Events, Follow, LogEvent, Push, PushResult, ReadTo, RefusedChange,
+    Change, Events, Follow, LogEvent, Push, PushResult, ReadTo, RefusedChange, SHARE_ENDED,
+    ShareEnded,
 };
 
 use crate::ports::PortError;
@@ -46,26 +47,35 @@ impl SyncClient {
         Ok((Follow { from }, push))
     }
 
-    /// Save new events, then set the new position. Events at or below the
-    /// position are skipped (a resend). Returns the `ReadTo` to send, or none
-    /// when nothing new was stored.
+    /// Save events by their position in the log, then move the position on.
+    /// Events at or below it are stored too: they are the history of a record
+    /// that was shared later, or a resend, which replaces the same events. An
+    /// ended share drops the copy of its record. Returns the `ReadTo` to send,
+    /// for every message with events, so the server knows each one is stored.
     pub async fn on_events(&self, events: Events) -> Result<Option<ReadTo>, PortError> {
         let position = self.position(&events.log).await?;
-        let new: Vec<LogEvent> = events
-            .events
-            .into_iter()
-            .filter(|event| event.seq > position)
-            .collect();
-        let Some(last) = new.iter().map(|event| event.seq).max() else {
+        let Some(last) = events.events.iter().map(|event| event.seq).max() else {
             return Ok(None);
         };
+        let ended = ended_shares(&events);
         // The events go first, then the position. A crash in between leaves a
         // position that lags; the resend then replaces the same seqs.
-        self.stores.saved_events.save(&events.log, new).await?;
-        self.stores.read_positions.set(&events.log, last).await?;
+        self.stores
+            .saved_events
+            .save(&events.log, events.events)
+            .await?;
+        for share in ended {
+            self.stores
+                .saved_events
+                .drop_record(&LogId::Person(share.owner), &share.record_key)
+                .await?;
+        }
+        if last > position {
+            self.stores.read_positions.set(&events.log, last).await?;
+        }
         Ok(Some(ReadTo {
             log: events.log,
-            seq: last,
+            seq: last.max(position),
         }))
     }
 
@@ -111,6 +121,21 @@ impl SyncClient {
     pub async fn events(&self, log: &LogId, after: Seq) -> Result<Vec<LogEvent>, PortError> {
         self.stores.saved_events.after(log, after).await
     }
+}
+
+/// The shares these events end. They count only in a person's own log, and never
+/// for that person's own records.
+fn ended_shares(events: &Events) -> Vec<ShareEnded> {
+    let LogId::Person(person) = &events.log else {
+        return Vec::new();
+    };
+    events
+        .events
+        .iter()
+        .filter(|event| event.kind == SHARE_ENDED)
+        .filter_map(|event| serde_json::from_value::<ShareEnded>(event.data.clone()).ok())
+        .filter(|share| share.owner != *person)
+        .collect()
 }
 
 #[cfg(test)]

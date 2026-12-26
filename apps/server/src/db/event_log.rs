@@ -27,6 +27,14 @@ impl SqliteEventLog {
         Self { db, devices, clock }
     }
 
+    pub(super) fn db(&self) -> &Database {
+        &self.db
+    }
+
+    pub(super) fn devices(&self) -> &dyn Devices {
+        &*self.devices
+    }
+
     fn logs_for_access(&self, access: Option<DeviceAccess>) -> Result<Vec<LogId>, PortError> {
         match access {
             None => Ok(Vec::new()),
@@ -46,11 +54,11 @@ impl SqliteEventLog {
     }
 }
 
-fn to_i64(value: u64) -> i64 {
+pub(super) fn to_i64(value: u64) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
 }
 
-fn row_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<LogEvent> {
+pub(super) fn row_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<LogEvent> {
     let event_json: String = row.get(5)?;
     Ok(LogEvent {
         seq: Seq(row.get::<_, i64>(0)? as u64),
@@ -409,7 +417,7 @@ mod tests {
             vec![Seq(1), Seq(3)]
         );
 
-        s.db.end_share(&person("a"), "shared", &person("b"))
+        s.db.end_share(&person("a"), "shared", &person("b"), Timestamp(2000))
             .unwrap();
         assert!(block_on(s.log.read(&device("b-phone"), &a, Seq(0), 10)).is_err());
     }

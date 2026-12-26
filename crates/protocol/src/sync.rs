@@ -6,6 +6,22 @@ use ts_rs::TS;
 use crate::envelope::Message;
 use crate::ids::{ChangeId, LogId, PersonId, Seq, Timestamp, Version};
 
+/// The kind prefix of the events about shares. Only the server writes them.
+pub const SHARE_EVENT_PREFIX: &str = "share.";
+
+/// The kind of the event that ends a share. It is in the log of the person the
+/// share was with, and its data is [`ShareEnded`].
+pub const SHARE_ENDED: &str = "share.ended";
+
+/// The data of `share.ended`: the device drops its copy of this record's events.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShareEnded {
+    /// The person whose log holds the record.
+    pub owner: PersonId,
+    /// The key of the record that is no longer shared.
+    pub record_key: String,
+}
+
 /// One change from a device's outbox.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct Change {
