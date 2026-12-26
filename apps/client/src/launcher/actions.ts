@@ -55,16 +55,28 @@ export type LauncherMicrophone = {
   keys?: string;
 };
 
-/** Mutes the microphone, or unmutes it when it is muted. */
+/**
+ * Mutes the microphone, or unmutes it when it is muted. It does what its title
+ * says, also when the mute has changed since it was drawn.
+ */
 export function muteAction(microphone: LauncherMicrophone): LauncherAction {
   const { muted, setMuted, keys } = microphone;
+  const shown = muted
+    ? {
+        title: "Unmute the microphone",
+        icon: Microphone,
+        run: () => setMuted(false),
+      }
+    : {
+        title: "Mute the microphone",
+        icon: MicrophoneSlash,
+        run: () => setMuted(true),
+      };
   return {
     name: "toggle_mute",
-    title: muted ? "Unmute the microphone" : "Mute the microphone",
-    icon: muted ? Microphone : MicrophoneSlash,
     keywords: ["mute", "unmute", "silence", "stop listening", "mic"],
     keys,
-    run: () => setMuted(!muted),
+    ...shown,
   };
 }
 

@@ -387,6 +387,9 @@ only: the assistant can still speak.
   only when the microphone is let go and nothing it heard is still on its
   way out. A mute asked for with `--toggle-mute` at the start of the app
   holds before the microphone can open.
+- **Only the key and `--toggle-mute` turn the mute around.** A control with a
+  word on it does what the word says: "Mute the microphone" in the tray menu
+  never unmutes, also when the mute has changed since the menu was drawn.
 - **What was said before the mute still counts,** as in a call (decision
   1493). A request with the push-to-talk key that was not finished is
   dropped.
@@ -394,11 +397,15 @@ only: the assistant can still speak.
   2342). Muting shows no card. The launcher has "Microphone muted" on top,
   where Enter unmutes, and the Listening page says it in a banner.
 - **Holding the push-to-talk key while muted** opens nothing, and a card
-  says "Microphone muted" (decision 2343). The microphone stays closed
-  when it is unmuted with the key still down.
+  says "Microphone muted" (decision 2343). The card goes away when the mute
+  ends. The microphone stays closed when it is unmuted with the key still
+  down.
 - **In a call it shows as the call's own mute,** and the Mute button of the
-  call ends it. The app tells the server, which holds the mute of the
-  conversation. A call that starts while muted is muted from the start.
+  call ends it. A call that starts while muted is muted from the start.
+- **The app tells the server of every mute, never the page:** of the
+  microphone, and of the call with its own Mute button. One sender keeps them
+  in order, so an older unmute cannot undo a newer mute. The server holds the
+  mute of the conversation, and the page shows what the server says.
 - **It is not kept.** The app starts unmuted (decision 2344).
 
 ### Other applications that record

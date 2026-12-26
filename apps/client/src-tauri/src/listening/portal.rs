@@ -140,13 +140,51 @@ async fn bind_within<T>(
     bind: impl Future<Output = Result<T, String>>,
 ) -> Result<T, BindFailure> {
     let _turn = BIND_TURN.lock().await;
-    let bind = std::pin::pin!(tokio::time::timeout(wait, bind));
-    match futures::future::select(owner_lost.next(), bind).await {
+    while_present(wait, owner_lost, bind).await
+}
+
+/// How long the portal may take to open or close a session, which no person
+/// has to confirm.
+const SESSION_WAIT: Duration = Duration::from_secs(10);
+
+/// Wait for an answer of the portal: until it comes, the portal leaves the bus,
+/// or `wait` is over. Without this an answer that never comes holds up every
+/// later change of a key.
+async fn while_present<T>(
+    wait: Duration,
+    owner_lost: &mut (impl Stream<Item = SessionItem> + Unpin),
+    answer: impl Future<Output = Result<T, String>>,
+) -> Result<T, BindFailure> {
+    let answer = std::pin::pin!(tokio::time::timeout(wait, answer));
+    match futures::future::select(owner_lost.next(), answer).await {
         Either::Left(_) => Err(BindFailure::PortalGone),
-        Either::Right((Ok(bound), _)) => bound.map_err(BindFailure::Failed),
+        Either::Right((Ok(answered), _)) => answered.map_err(BindFailure::Failed),
         Either::Right((Err(_), _)) => Err(BindFailure::Failed(
-            "the keys were not confirmed".to_owned(),
+            "the desktop portal did not answer in time".to_owned(),
         )),
+    }
+}
+
+/// Start a session. `owner_lost` was subscribed to before.
+pub(crate) async fn create_session(
+    portal: &GlobalShortcuts,
+    owner_lost: &mut (impl Stream<Item = SessionItem> + Unpin),
+) -> Result<Session<GlobalShortcuts>, BindFailure> {
+    let session = async {
+        portal
+            .create_session(Default::default())
+            .await
+            .map_err(|error| format!("could not start a shortcut session: {error}"))
+    };
+    while_present(SESSION_WAIT, owner_lost, session).await
+}
+
+/// Close a session, and wait for it only so long.
+pub(crate) async fn close_session(session: &Session<GlobalShortcuts>) {
+    match tokio::time::timeout(SESSION_WAIT, session.close()).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => eprintln!("heem: could not close the shortcut session: {error}"),
+        Err(_) => eprintln!("heem: the portal did not close the shortcut session in time"),
     }
 }
 
@@ -353,9 +391,7 @@ struct OpenSession {
 impl OpenSession {
     async fn close(self) {
         self.listener.abort();
-        if let Err(error) = self.session.close().await {
-            eprintln!("heem: could not close the shortcut session: {error}");
-        }
+        close_session(&self.session).await;
     }
 }
 
@@ -486,17 +522,16 @@ async fn open_session(
     let portal = GlobalShortcuts::with_connection(connection.clone())
         .await
         .map_err(|error| format!("no global shortcuts portal: {error}"))?;
-    let session = portal
-        .create_session(Default::default())
+    let mut owner_lost = owner_loss_items(&connection).await?;
+    let session = create_session(&portal, &mut owner_lost)
         .await
-        .map_err(|error| format!("could not start a shortcut session: {error}"))?;
+        .map_err(|error| error.to_string())?;
     // Both subscriptions are made before the keys are asked for. When one
     // cannot be made, the registration fails: a key could be held with no
     // way to hear its release, the end of the session or the portal leaving.
     let watches = async {
         let path = session_path(&session)?;
         let signals = portal_signals(&connection).await?;
-        let owner_lost = owner_loss_items(&connection).await?;
         // The bus cannot match a well-known sender on our side, so only
         // signals sent by the portal's own unique name count.
         let portal_owner = zbus::fdo::DBusProxy::new(&connection)
@@ -510,13 +545,13 @@ async fn open_session(
             .await
             .map_err(|error| error.to_string())?
             .to_string();
-        Ok::<_, String>((path, signals, owner_lost, portal_owner))
+        Ok::<_, String>((path, signals, portal_owner))
     }
     .await;
-    let (path, signals, owner_lost, portal_owner) = match watches {
+    let (path, signals, portal_owner) = match watches {
         Ok(watches) => watches,
         Err(error) => {
-            let _ = session.close().await;
+            close_session(&session).await;
             return Err(format!("could not watch the shortcut session: {error}"));
         }
     };
@@ -528,7 +563,6 @@ async fn open_session(
                 .preferred_trigger(trigger.as_str())
         })
         .collect::<Vec<_>>();
-    let mut owner_lost = owner_lost;
     let bind = async {
         portal
             .bind_shortcuts(&session, &shortcuts, None, Default::default())
@@ -539,11 +573,11 @@ async fn open_session(
     let bound = match bind_in_turn(&mut owner_lost, bind).await {
         Ok(bound) if !bound.shortcuts().is_empty() => bound,
         Ok(_) => {
-            let _ = session.close().await;
+            close_session(&session).await;
             return Err("the desktop did not accept the push-to-talk key".to_owned());
         }
         Err(error) => {
-            let _ = session.close().await;
+            close_session(&session).await;
             return Err(format!("the desktop refused the push-to-talk key: {error}"));
         }
     };

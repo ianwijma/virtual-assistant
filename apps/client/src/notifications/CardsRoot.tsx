@@ -62,11 +62,18 @@ export function CardsRoot() {
   const [{ bridge, feed, deviceOwner }] = useState(wire);
   useShownAccent(bridge, deviceOwner, false);
   const { locked, timers_in_sight } = useCardSurroundings();
-  const { cards, showCard, listOpen, setListOpen, holdCards, clearCards } =
-    useNotificationCards(feed, playNotificationSound);
+  const {
+    cards,
+    showCard,
+    dismiss,
+    listOpen,
+    setListOpen,
+    holdCards,
+    clearCards,
+  } = useNotificationCards(feed, playNotificationSound);
   useSignInEnded(bridge, clearCards);
   useSentItems(bridge, showCard, playSentItemSound);
-  useTalkWhileMuted(showCard, inTauri);
+  useTalkWhileMuted(showCard, dismiss, inTauri);
   const ringing = useRingingTimers(bridge);
 
   // While locked no card times out: each gets its full time after the unlock.

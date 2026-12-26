@@ -535,14 +535,6 @@ pub fn pass_activation_token_on() {
     eprintln!("heem: could not pass the activation token on: {error}");
 }
 
-/// Mute or unmute, as the tray menu says it does: by the mute it shows, which
-/// comes only once it is in effect.
-pub fn change_shown_mute(app: &AppHandle) {
-    if let Some(control) = app.try_state::<ListeningControl>() {
-        control.set_muted(!control.status().muted);
-    }
-}
-
 /// The changed keys as they are kept, or why they cannot be. `kept` are all
 /// keys as they are now, and `talk_keys` those of push-to-talk.
 fn checked_changes(

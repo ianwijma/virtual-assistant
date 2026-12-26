@@ -25,8 +25,9 @@ use crate::command_keys::{
 };
 use crate::listening::desktop_file;
 use crate::listening::portal::{
-    APP_ID, BindFailure, PORTAL_BUS_NAME, STARTUP_BIND, SessionItem, bind_in_turn,
-    is_wayland_session, owner_loss_items, portal_signals, session_item, session_path, xdg_trigger,
+    APP_ID, BindFailure, PORTAL_BUS_NAME, STARTUP_BIND, SessionItem, bind_in_turn, close_session,
+    create_session, is_wayland_session, owner_loss_items, portal_signals, session_item,
+    session_path, xdg_trigger,
 };
 
 /// The keys asked for.
@@ -190,15 +191,12 @@ async fn run(
     let portal = GlobalShortcuts::with_connection(connection.clone())
         .await
         .map_err(|error| format!("no global shortcuts portal: {error}"))?;
-    let session = portal
-        .create_session(Default::default())
-        .await
-        .map_err(|error| format!("could not start a shortcut session: {error}"))?;
+    let mut owner_lost = owner_loss_items(&connection).await?;
+    let session = create_session(&portal, &mut owner_lost).await?;
     let commands = async {
         // Listened to before the keys are asked for, so no press is missed.
         let path = session_path(&session)?.to_string();
         let signals = portal_signals(&connection).await?;
-        let owner_lost = owner_loss_items(&connection).await?;
         let portal_owner = zbus::fdo::DBusProxy::new(&connection)
             .await
             .map_err(|error| error.to_string())?
@@ -220,7 +218,6 @@ async fn run(
                 )
             })
             .collect::<Result<Vec<_>, String>>()?;
-        let mut owner_lost = owner_lost;
         let bind = async {
             portal
                 .bind_shortcuts(&session, &shortcuts, None, Default::default())
@@ -283,7 +280,7 @@ async fn run(
     let ended = unless_stopped(stopped, commands).await;
     // No release comes any more for a key that is down.
     forget_down(app);
-    let _ = session.close().await;
+    close_session(&session).await;
     match ended {
         None => Ok(Ended::Stopped),
         Some(result) => result.map(|()| Ended::BySystem),

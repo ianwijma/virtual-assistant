@@ -469,12 +469,36 @@ export function DesktopScreens({
     onChooseAssistant: shown.pick,
   };
   const microphoneMuted = microphoneMute?.muted === true;
-  const muted = microphoneMuted || (call.callOn ? call.muted : turnMuted);
+  // On a desktop with a microphone the app is the only one that tells the
+  // server of a mute, so an older one never comes after a newer one. This page
+  // asks the app, and shows what the server says.
+  const muteConversation = microphoneMute?.setConversationMuted;
+  const [mutedOnServer, setMutedOnServer] = useState(false);
+  useEffect(() => {
+    const stops = [
+      bridge.on("voice.state", (state) =>
+        setMutedOnServer(state.muted === true),
+      ),
+      // The conversation is gone with its session.
+      bridge.on("session.connect_failed", () => setMutedOnServer(false)),
+      bridge.on("session.welcome", () => setMutedOnServer(false)),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [bridge]);
+  const mutedHere = call.callOn ? call.muted : turnMuted;
+  const muted =
+    microphoneMuted || (muteConversation ? mutedOnServer : mutedHere);
   const chatOpen = call.callOn ? call.chatShown : turnChatShown;
   const toggleMute = () => {
     // Muted by the key, the tray or the launcher: that mute goes.
     if (microphoneMuted) {
       microphoneMute?.setMuted(false);
+      return;
+    }
+    if (muteConversation) {
+      muteConversation(!mutedOnServer);
       return;
     }
     if (call.callOn) {
@@ -484,18 +508,6 @@ export function DesktopScreens({
     setTurnMuted(!turnMuted);
     bridge.send("call.mute", { muted: !turnMuted });
   };
-  // The microphone was unmuted: the app told the server, which unmutes the
-  // conversation with it. A mute of the conversation itself is over too. This
-  // page sends nothing: it could come after a new mute, and undo it.
-  const { clearMute } = call;
-  const wasMicrophoneMuted = useRef(false);
-  useEffect(() => {
-    const unmuted = wasMicrophoneMuted.current && !microphoneMuted;
-    wasMicrophoneMuted.current = microphoneMuted;
-    if (!unmuted) return;
-    setTurnMuted(false);
-    clearMute();
-  }, [microphoneMuted, clearMute]);
   const toggleChat = () => {
     if (call.callOn) call.toggleChat();
     else setTurnChatShown(!turnChatShown);

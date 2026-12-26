@@ -604,6 +604,45 @@ async fn a_call_that_starts_while_muted_is_muted_on_the_server() {
     desk.server.shutdown().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_late_unmute_never_undoes_a_newer_mute_of_the_call() {
+    let (mut desk, control) = desk_with_control().await;
+    follow_calls(&desk.link.relay, control.clone());
+    control.on_lock_changed(false);
+    let call_is =
+        async |on: bool| wait_for(Duration::from_secs(5), || control.state().call_on == on).await;
+    start_call(&mut desk).await;
+    assert!(call_is(true).await);
+    // The key mutes and unmutes the microphone, and the call's own button mutes
+    // right after it, many times over: the last ask holds on the server.
+    for _ in 0..20 {
+        control.set_muted(true);
+        control.set_muted(false);
+        control.set_conversation_muted(true);
+        tokio::task::yield_now().await;
+    }
+    muted_on_the_server(&mut desk, true).await;
+    let mut last = true;
+    while let Ok((state, _)) =
+        tokio::time::timeout(Duration::from_millis(300), desk.ui().expect::<VoiceState>()).await
+    {
+        last = state.muted;
+    }
+    assert!(last, "the call stays muted");
+    assert!(!control.status().muted, "the microphone itself is not");
+
+    // The next call begins unmuted, and a second ask to mute changes nothing.
+    desk.ui().send("call.end", serde_json::json!({})).await;
+    assert!(call_is(false).await);
+    start_call(&mut desk).await;
+    assert!(call_is(true).await);
+    assert!(!control.state().conversation_muted);
+    control.set_muted(true);
+    control.set_muted(true);
+    assert!(shows_muted(&control).await, "Mute never turns around");
+    desk.server.shutdown().await;
+}
+
 /// The server says soon that the conversation is muted, or is not.
 async fn muted_on_the_server(desk: &mut Desk, muted: bool) {
     let told = async { while desk.ui().expect::<VoiceState>().await.0.muted != muted {} };

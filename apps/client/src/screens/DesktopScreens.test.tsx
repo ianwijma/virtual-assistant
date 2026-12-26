@@ -63,7 +63,13 @@ const playback = {
 } as unknown as MediaPlayback;
 
 /** The screens, with a page of settings that can stand in front of them. */
-function App({ bridge }: { bridge: Bridge }) {
+function App({
+  bridge,
+  setConversationMuted,
+}: {
+  bridge: Bridge;
+  setConversationMuted?: (muted: boolean) => void;
+}) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [live, setLive] = useState(false);
   const [place, setPlace] = useState<HTMLElement | null>(null);
@@ -77,7 +83,7 @@ function App({ bridge }: { bridge: Bridge }) {
         <DesktopScreens
           bridge={bridge}
           startArea="assistant"
-          microphoneMute={{ muted, setMuted }}
+          microphoneMute={{ muted, setMuted, setConversationMuted }}
           playback={playback}
           onCard={() => {}}
           onOpenPlayer={() => {}}
@@ -102,9 +108,9 @@ const press = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
 
 /** The screens of a signed-in person, with a call to Juno on. */
-function startCall() {
+function startCall(setConversationMuted?: (muted: boolean) => void) {
   const { bridge, sent, bring } = fakeBridge();
-  render(<App bridge={bridge} />);
+  render(<App bridge={bridge} setConversationMuted={setConversationMuted} />);
   bring("session.welcome", { device: "d1", person: "p1" });
   bring("assistants.assigned", {
     assistants: [
@@ -113,30 +119,38 @@ function startCall() {
     ],
   });
   press("Talk to Juno");
-  return sent;
+  return { sent, bring };
 }
 
-test("the mute of the microphone shows in a call, and its button ends it", () => {
-  const sent = startCall();
+test("the app tells the server of a mute, and the call shows what the server says", () => {
+  const asked: boolean[] = [];
+  const { sent, bring } = startCall((muted) => asked.push(muted));
   const isMuted = () => screen.queryByRole("button", { name: "Muted" }) != null;
+  const serverSays = (muted: boolean) =>
+    bring("voice.state", { state: "listening", muted });
+  // The microphone's own mute shows at once, and the button of the call ends it.
   press("The mute key");
   expect(isMuted()).toBe(true);
   press("Muted");
   expect(isMuted()).toBe(false);
-  // The app itself tells the server of this mute.
-  expect(sent).not.toContain("call.mute");
+  expect(asked).toEqual([]);
 
-  // Muted in the call too: unmuting the microphone ends both.
+  // The call's own mute shows once the server has it, not before.
   press("Mute");
-  press("The mute key");
-  press("The mute key");
+  expect(asked).toEqual([true]);
   expect(isMuted()).toBe(false);
-  // Only the press on Mute was sent: a late unmute could undo a new mute.
-  expect(sent.filter((type) => type === "call.mute")).toHaveLength(1);
+  serverSays(true);
+  expect(isMuted()).toBe(true);
+  press("Muted");
+  expect(asked).toEqual([true, false]);
+  serverSays(false);
+  expect(isMuted()).toBe(false);
+  // A second sender could undo a newer mute with an older unmute.
+  expect(sent).not.toContain("call.mute");
 });
 
 test("a call keeps its Mute and End in another area and in Settings", () => {
-  const sent = startCall();
+  const { sent } = startCall();
   press("Show the side bar");
   press("Timeline");
   press("Mute");

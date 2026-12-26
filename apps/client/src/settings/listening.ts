@@ -32,10 +32,19 @@ export type ListeningStatus = {
   keyChoice: "inApp" | "systemDialog";
 };
 
+/** The event of `STATUS_EVENT` of the desktop. */
+export const LISTENING_STATUS_EVENT = "heem-listening:status";
+
 export interface ListeningApi {
   read(): Promise<ListeningStatus>;
   /** Mutes or unmutes the microphone at once. It is not kept over a restart. */
   setMuted(muted: boolean): Promise<void>;
+  /**
+   * Mutes or unmutes the open conversation only. The app tells the server, in
+   * order with the mute of the microphone. Not there in a browser, where the
+   * page tells the server itself.
+   */
+  setConversationMuted?(muted: boolean): Promise<void>;
   /** Rejects with a text. */
   setAlways(on: boolean): Promise<void>;
   /** Rejects with a text when a key does not parse. Calling it again with the same keys tries again. */
@@ -70,8 +79,12 @@ export function tauriListeningApi(): ListeningApi {
       const { invoke } = await import("@tauri-apps/api/core");
       await invoke("listening_set_muted", { muted });
     },
+    async setConversationMuted(muted) {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("listening_set_conversation_muted", { muted });
+    },
     onStatus: (callback, onSubscribed) =>
-      onDesktopEvent("heem-listening:status", callback, onSubscribed),
+      onDesktopEvent(LISTENING_STATUS_EVENT, callback, onSubscribed),
   };
 }
 

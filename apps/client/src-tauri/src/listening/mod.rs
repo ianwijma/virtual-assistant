@@ -122,8 +122,8 @@ type Notifier = Arc<dyn Fn(ListeningStatus) + Send + Sync>;
 /// the control's lock: it must not block, nor call the control.
 type CallEnder = Arc<dyn Fn() + Send + Sync>;
 
-/// Tells the server that the microphone was muted or unmuted. It runs under the
-/// control's lock, as [`CallEnder`] does.
+/// Tells the server that the open conversation is muted, or is not. Nothing else
+/// tells it so. It runs under the control's lock, as [`CallEnder`] does.
 type MuteTeller = Arc<dyn Fn(bool) + Send + Sync>;
 
 /// Told when a person wants to talk while the microphone is muted.
@@ -143,6 +143,10 @@ struct ListeningState {
     /// Whether this computer can be muted: a household computer cannot, since
     /// it has no tray icon and no keys to show and undo it.
     can_mute: bool,
+    /// The person muted the open conversation with its own button. The server
+    /// holds that mute and says when it is there; this is what it was last
+    /// asked, so that one place decides what it is told.
+    conversation_muted: bool,
     mute_teller: Option<MuteTeller>,
     talk_while_muted: Option<TalkWhileMuted>,
     /// The person's setting: listen always.
@@ -207,6 +211,14 @@ impl ListeningState {
             },
             recorders_known: self.other_recorder != Some(OtherRecorder::Unreadable),
             key_choice: self.key_choice,
+        }
+    }
+
+    /// Tell the server whether the open conversation is muted: by the mute of
+    /// the microphone, or by its own.
+    fn tell_server_of_mute(&self) {
+        if let Some(tell) = &self.mute_teller {
+            tell(self.muted || self.conversation_muted);
         }
     }
 
@@ -304,6 +316,7 @@ impl ListeningControl {
                 mute_in_effect: false,
                 tell_when_muted: false,
                 can_mute: true,
+                conversation_muted: false,
                 mute_teller: None,
                 talk_while_muted: None,
                 always_listening_on: setting.always_listening_on,
@@ -393,6 +406,10 @@ impl ListeningControl {
     /// as the computer locks is ended.
     pub fn set_call(&self, on: bool) {
         let mut state = self.state();
+        // A call begins unmuted, unless the microphone itself is muted.
+        if on && std::mem::take(&mut state.conversation_muted) {
+            state.tell_server_of_mute();
+        }
         state.call_on = on;
         state.end_call_if_locked();
         self.apply(&mut state, PushToTalkChange::Released);
@@ -457,9 +474,20 @@ impl ListeningControl {
         if muted {
             self.switch.muted(state.mute_number);
         }
-        if let Some(tell) = &state.mute_teller {
-            tell(muted);
+        if !muted {
+            // The conversation is unmuted with it.
+            state.conversation_muted = false;
         }
+        state.tell_server_of_mute();
+    }
+
+    /// Mute or unmute the open conversation only, with its own button. The
+    /// microphone keeps its own mute. Every ask is sent, also the same one
+    /// again: the server drops this mute with the conversation.
+    pub fn set_conversation_muted(&self, muted: bool) {
+        let mut state = self.state();
+        state.conversation_muted = muted;
+        state.tell_server_of_mute();
     }
 
     fn set_key_choice(&self, key_choice: KeyChoice) {

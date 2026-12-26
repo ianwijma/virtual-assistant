@@ -4,6 +4,11 @@ import type { ListeningApi } from "./listening";
 export type MicrophoneMute = {
   muted: boolean;
   setMuted: (muted: boolean) => void;
+  /**
+   * Mutes the open conversation only. Where it is there, the app tells the
+   * server and the page does not.
+   */
+  setConversationMuted?: (muted: boolean) => void;
 };
 
 /**
@@ -36,12 +41,17 @@ export function useMicrophoneMute(
     };
   }, [api]);
   if (!api || muted === undefined) return undefined;
+  const failed = (error: unknown) =>
+    console.warn("could not change the mute", error);
   return {
     muted,
     setMuted: (next) => {
-      api
-        .setMuted(next)
-        .catch((error) => console.warn("could not change the mute", error));
+      api.setMuted(next).catch(failed);
     },
+    setConversationMuted: api.setConversationMuted
+      ? (next) => {
+          api.setConversationMuted?.(next).catch(failed);
+        }
+      : undefined,
   };
 }

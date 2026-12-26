@@ -20,6 +20,13 @@ pub fn listening_set_muted(control: State<'_, ListeningControl>, muted: bool) {
     control.set_muted(muted);
 }
 
+/// Mute or unmute the open conversation, with its own button. The page sends
+/// nothing to the server itself, so an older ask never comes after a newer one.
+#[tauri::command]
+pub fn listening_set_conversation_muted(control: State<'_, ListeningControl>, muted: bool) {
+    control.set_conversation_muted(muted);
+}
+
 /// Switch listening always on or off.
 #[tauri::command]
 pub fn listening_set_always(control: State<'_, ListeningControl>, on: bool) -> Result<(), String> {

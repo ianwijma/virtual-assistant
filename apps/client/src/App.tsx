@@ -204,6 +204,7 @@ export function App(props: { walk?: boolean }) {
   const {
     cards,
     showCard,
+    dismiss: dismissCard,
     clearCards,
     listOpen: cardListOpen,
     setListOpen,
@@ -384,7 +385,7 @@ export function App(props: { walk?: boolean }) {
   const timersInSight = useTimersInSight(
     screen === "main" && openKey === "timers",
   );
-  useTalkWhileMuted(showCard, ownCards);
+  useTalkWhileMuted(showCard, dismissCard, ownCards);
   const microphoneMute = useMicrophoneMute(
     phone || kiosk ? undefined : listeningApi,
   );

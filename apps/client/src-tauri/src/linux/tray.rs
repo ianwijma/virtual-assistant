@@ -12,13 +12,14 @@ use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
-use crate::command_keys::{CommandKeys, KeyCommand, change_shown_mute};
+use crate::command_keys::{CommandKeys, KeyCommand};
 use crate::launcher::{LauncherCommand, bring_launcher_forward, launcher_hand_over};
 use crate::listening::ListeningControl;
 
 const TRAY_ID: &str = "heem";
 const MENU_LAUNCHER: &str = "tray-launcher";
 const MENU_MUTE: &str = "tray-mute";
+const MENU_UNMUTE: &str = "tray-unmute";
 const MENU_SETTINGS: &str = "tray-settings";
 const MENU_QUIT: &str = "tray-quit";
 
@@ -58,9 +59,30 @@ struct ConnectionLine(Mutex<MenuItem<Wry>>);
 /// The menu lines of the commands, kept to change their text.
 #[derive(Clone)]
 struct CommandLines {
+    menu: Menu<Wry>,
     launcher: MenuItem<Wry>,
     /// None without a voice: there is nothing to mute.
-    mute: Option<MenuItem<Wry>>,
+    mutes: Option<MuteLines>,
+}
+
+/// Two lines, each with one meaning, of which the menu shows one. A click does
+/// what the line said, also when the mute has changed since it was drawn.
+#[derive(Clone)]
+struct MuteLines {
+    mute: MenuItem<Wry>,
+    unmute: MenuItem<Wry>,
+}
+
+/// Where the shown one stands, below the launcher.
+const MUTE_PLACE: usize = 1;
+
+/// What a click on a line of the mute asks for, whatever holds by then.
+fn mute_asked_for(line: &str) -> Option<bool> {
+    match line {
+        MENU_MUTE => Some(true),
+        MENU_UNMUTE => Some(false),
+        _ => None,
+    }
 }
 
 /// What the tray shows of the commands.
@@ -68,6 +90,7 @@ struct CommandLines {
 struct CommandLabels {
     launcher: String,
     mute: String,
+    unmute: String,
     muted: bool,
 }
 
@@ -91,14 +114,10 @@ fn command_labels(app: &AppHandle) -> CommandLabels {
     let muted = app
         .try_state::<ListeningControl>()
         .is_some_and(|control| control.status().muted);
-    let mute = if muted {
-        "Unmute the microphone"
-    } else {
-        "Mute the microphone"
-    };
     CommandLabels {
         launcher: with_key("Open the launcher", key(KeyCommand::OpenLauncher)),
-        mute: with_key(mute, key(KeyCommand::ToggleMute)),
+        mute: with_key("Mute the microphone", key(KeyCommand::ToggleMute)),
+        unmute: with_key("Unmute the microphone", key(KeyCommand::ToggleMute)),
         muted,
     }
 }
@@ -128,10 +147,13 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
     };
     let labels = command_labels(app);
     let launcher = item(MENU_LAUNCHER, &labels.launcher, true)?;
-    let mute = app
-        .try_state::<ListeningControl>()
-        .map(|_| item(MENU_MUTE, &labels.mute, true))
-        .transpose()?;
+    let mutes = match app.try_state::<ListeningControl>() {
+        Some(_) => Some(MuteLines {
+            mute: item(MENU_MUTE, &labels.mute, true)?,
+            unmute: item(MENU_UNMUTE, &labels.unmute, true)?,
+        }),
+        None => None,
+    };
     let settings = item(MENU_SETTINGS, "Settings", true)?;
     let connection = item(
         "tray-connection",
@@ -141,8 +163,9 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
     let line = PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?;
     let quit = item(MENU_QUIT, "Quit", true)?;
     let menu = Menu::with_items(app, &[&launcher]).map_err(|e| e.to_string())?;
-    if let Some(mute) = &mute {
-        menu.append(mute).map_err(|e| e.to_string())?;
+    // The refresh below puts the other one there when it is muted already.
+    if let Some(mutes) = &mutes {
+        menu.append(&mutes.mute).map_err(|e| e.to_string())?;
     }
     menu.append_items(&[&settings, &connection, &line, &quit])
         .map_err(|e| e.to_string())?;
@@ -154,7 +177,11 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
         .build(app)
         .map_err(|e| e.to_string())?;
     app.manage(ConnectionLine(Mutex::new(connection)));
-    app.manage(CommandLines { launcher, mute });
+    app.manage(CommandLines {
+        menu,
+        launcher,
+        mutes,
+    });
     let _ = APP.set(app.clone());
     // Apply what the relay already told, before the tray existed.
     let last = *LAST_STATE.lock().unwrap_or_else(|e| e.into_inner());
@@ -166,7 +193,13 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
 fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
         MENU_LAUNCHER => bring_launcher_forward(app),
-        MENU_MUTE => change_shown_mute(app),
+        line @ (MENU_MUTE | MENU_UNMUTE) => {
+            if let (Some(muted), Some(control)) =
+                (mute_asked_for(line), app.try_state::<ListeningControl>())
+            {
+                control.set_muted(muted);
+            }
+        }
         MENU_SETTINGS => {
             if let Err(error) = launcher_hand_over(app.clone(), LauncherCommand::OpenSettings) {
                 eprintln!("heem: could not open the settings from the tray: {error}");
@@ -203,12 +236,21 @@ fn refresh(app: &AppHandle) -> Result<(), String> {
     }
     let text = |error: tauri::Error| error.to_string();
     lines.launcher.set_text(&labels.launcher).map_err(text)?;
-    if let Some(mute) = &lines.mute {
+    let changed = shown.as_ref().is_some_and(|before| before.muted) != labels.muted;
+    if let Some(MuteLines { mute, unmute }) = &lines.mutes {
         mute.set_text(&labels.mute).map_err(text)?;
+        unmute.set_text(&labels.unmute).map_err(text)?;
+        if changed {
+            let (old, new) = if labels.muted {
+                (mute, unmute)
+            } else {
+                (unmute, mute)
+            };
+            lines.menu.remove(old).map_err(text)?;
+            lines.menu.insert(new, MUTE_PLACE).map_err(text)?;
+        }
     }
-    if shown.as_ref().is_some_and(|before| before.muted) != labels.muted
-        && let Some(tray) = app.tray_by_id(TRAY_ID)
-    {
+    if changed && let Some(tray) = app.tray_by_id(TRAY_ID) {
         let icon = if labels.muted {
             MUTED_ICON_PNG
         } else {
@@ -259,6 +301,13 @@ mod tests {
             // Tauri takes four bytes a pixel.
             assert_eq!(picture.rgba().len(), 64 * 64 * 4);
         }
+    }
+
+    #[test]
+    fn a_line_of_the_mute_does_what_it_says() {
+        assert_eq!(mute_asked_for(MENU_MUTE), Some(true));
+        assert_eq!(mute_asked_for(MENU_UNMUTE), Some(false));
+        assert_eq!(mute_asked_for(MENU_QUIT), None);
     }
 
     #[test]

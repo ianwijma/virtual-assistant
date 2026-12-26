@@ -1078,6 +1078,7 @@ pub fn run() {
         discovery::discovery_stop,
         listening::commands::listening_setting,
         listening::commands::listening_set_muted,
+        listening::commands::listening_set_conversation_muted,
         listening::commands::listening_set_always,
         listening::commands::listening_set_push_to_talk_keys,
         command_keys::command_keys,
