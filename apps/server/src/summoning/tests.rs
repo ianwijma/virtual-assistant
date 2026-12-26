@@ -475,6 +475,19 @@ fn a_continuous_conversation_ends_by_silence_by_goodbye_or_by_stop() {
 }
 
 #[test]
+fn speech_without_a_wake_word_on_an_idle_device_is_not_logged() {
+    let (mut summoner, _clock, log) = setup();
+    let hall = device("hall");
+    summoner.on_speech_began(&hall);
+    summoner.on_speech(&hall);
+    summoner.on_speech_without_words(&hall);
+    summoner.on_stop_word(&hall);
+    summoner.on_snooze_word(&hall);
+    assert_eq!(summoner.state(&hall), SummoningState::Idle);
+    assert!(log.entries().is_empty());
+}
+
+#[test]
 fn a_voice_that_is_refused_does_not_keep_the_conversation_open() {
     let (mut summoner, clock, _log) = setup();
     let hall = device("hall");

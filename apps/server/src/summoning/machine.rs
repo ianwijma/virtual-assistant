@@ -827,16 +827,12 @@ impl Summoner {
         }
     }
 
-    /// Someone spoke on the device.
+    /// Someone spoke on the device. On an idle device nothing happens, and nothing is
+    /// logged: speech without a wake word leaves no trace (decision 1659).
     pub fn on_speech(&mut self, device: &DeviceId) {
-        match self.state(device) {
-            SummoningState::FollowUp => {}
-            SummoningState::Idle => {
-                self.ignore(device, SummoningReason::SpeechWithoutWakeWord);
-                return;
-            }
-            // Speech mid-turn is the voice loop's business.
-            _ => return,
+        // Speech mid-turn is the voice loop's business.
+        if self.state(device) != SummoningState::FollowUp {
+            return;
         }
         let now = self.clock.monotonic_ms();
         let longest_speech_ms = self.settings.longest_speech_ms;
@@ -888,7 +884,7 @@ impl Summoner {
         } else if self.state(device) == SummoningState::FollowUp {
             self.close_conversation(device, SummoningReason::StopWord);
         } else {
-            self.ignore(device, SummoningReason::WordIgnored);
+            self.ignore_word(device);
         }
     }
 
@@ -1071,6 +1067,14 @@ impl Summoner {
         if alarm {
             self.end_turn(device, SummoningReason::Snoozed);
         } else {
+            self.ignore_word(device);
+        }
+    }
+
+    /// A word was said outside its situation. On an idle device it is speech without a
+    /// wake word, so nothing is logged (decision 1659).
+    fn ignore_word(&mut self, device: &DeviceId) {
+        if self.state(device) != SummoningState::Idle {
             self.ignore(device, SummoningReason::WordIgnored);
         }
     }

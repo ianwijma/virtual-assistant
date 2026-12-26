@@ -482,7 +482,9 @@ Sign out is greyed out. See
 - **The log is filtered** by person, by kind of change and by date. The
   person filter matches who made the change, not whose setting it is. An
   owner filter can follow.
-- **Entries are kept for 1 year,** like the summoning log.
+- **Entries are kept for 1 year,** like the summoning log. A change that
+  was undone stays as long as its undo, so the log always shows what was
+  undone.
 - **A read returns at most 200 entries,** newest first, and the next page
   is asked with a `before` position. See
   [web admin](../clients/web-admin.md#how-a-log-is-read).

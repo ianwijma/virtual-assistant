@@ -60,8 +60,6 @@ pub enum SummoningReason {
     SpeakerResultIgnored,
     /// Speech came in the follow-up state after its window.
     FollowUpSpeechTooLate,
-    /// Speech came on an idle device, without the wake word.
-    SpeechWithoutWakeWord,
     /// An event came in a state it does not belong to.
     EventIgnored { event: &'static str },
     /// The conversation closed after the long silence.
@@ -129,7 +127,6 @@ impl SummoningReason {
             Self::TypedIgnoredBusy => "typed_ignored_busy",
             Self::SpeakerResultIgnored => "speaker_result_ignored",
             Self::FollowUpSpeechTooLate => "follow_up_speech_too_late",
-            Self::SpeechWithoutWakeWord => "speech_without_wake_word",
             Self::EventIgnored { .. } => "event_ignored",
             Self::ConversationClosed => "conversation_closed",
             Self::ConversationEnded => "conversation_ended",
@@ -190,7 +187,6 @@ impl SummoningReason {
             Self::TypedIgnoredBusy => "typed request ignored, device busy".to_string(),
             Self::SpeakerResultIgnored => "speaker result ignored".to_string(),
             Self::FollowUpSpeechTooLate => "speech ignored, follow-up window over".to_string(),
-            Self::SpeechWithoutWakeWord => "speech ignored, no wake word".to_string(),
             Self::EventIgnored { event } => format!("{event} ignored, not its state"),
             Self::ConversationClosed => "conversation closed after silence".to_string(),
             Self::ConversationEnded => "the answer ended the conversation".to_string(),

@@ -140,7 +140,7 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   the summoning design has a cancel event.
 - **The rows of the summoning log are kept for 1 year.**
 - **Nothing is stored about speech without a wake word** on an idle
-  device.
+  device, also not when the word is "stop" or "snooze".
 - **A device that is not picked** logs "another device answered".
 - **Talking over the assistant** stops the answer and starts a new turn.
   That turn keeps the permissions of the person who started, as in a

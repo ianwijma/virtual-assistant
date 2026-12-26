@@ -199,8 +199,15 @@ A stored timeline records the device and the person the request came
 from, so the Admin pages: logs can filter on them. The tables are keyed by
 `request_timeline_id`, and the building thread chooses their columns.
 
-Stored timelines are kept for a limited time, by age: a timeline older
-than a set number of days is deleted. The number of days is 30.
+Stored timelines are kept for 1 year, like the other logs. An older one is
+deleted with its steps and its screens.
+
+One clean-up removes the old rows of the four logs: the timelines, the
+[summoning log](summoning.md), the admin access log and the settings audit
+log. It runs every hour, in small steps, so the server goes on answering
+after a long time off. A row goes only when it was too old an hour earlier
+as well. So nothing goes in the first hour after a start, and a clock that
+is wrong for a moment removes nothing.
 
 ## Speed targets
 

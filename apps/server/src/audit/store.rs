@@ -119,6 +119,27 @@ impl SqliteAuditLog {
                 .collect()
         })
     }
+
+    /// Remove at most `most_rows` entries from before `limit`. An entry that was undone
+    /// stays as long as its undo, so an undo goes one step before what it undid: call
+    /// this until it returns 0. Returns how many went.
+    pub fn remove_older_than(
+        &self,
+        limit: Timestamp,
+        most_rows: usize,
+    ) -> Result<usize, PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "DELETE FROM setting_changes WHERE setting_change_id IN \
+                 (SELECT setting_change_id FROM setting_changes \
+                  WHERE changed_at < ?1 AND setting_change_id NOT IN \
+                    (SELECT undoes_setting_change_id FROM setting_changes \
+                     WHERE undoes_setting_change_id IS NOT NULL) \
+                  LIMIT ?2)",
+                params![limit.0, most_rows as i64],
+            )
+        })
+    }
 }
 
 fn bad(column: usize, text: String) -> rusqlite::Error {
