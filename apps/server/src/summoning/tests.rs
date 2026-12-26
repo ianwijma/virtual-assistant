@@ -206,6 +206,33 @@ async fn follow_up_opens_after_keep_listening_and_times_out() {
 }
 
 #[tokio::test]
+async fn a_question_keeps_the_time_it_had_when_a_refused_voice_began_to_speak() {
+    let (mut summoner, clock, _log) = setup();
+    let kitchen = device("kitchen");
+    summoner.on_typed(&kitchen, heem(), Speaker::Person(person()));
+    summoner.on_answer_ready(&kitchen, &no_guests());
+    summoner.on_speaking_done(&kitchen, true);
+    // A stranger begins at 6 of the 8 seconds, and is heard after the time was over.
+    clock.advance(6_000);
+    summoner.on_speech_began(&kitchen);
+    clock.advance(2_500);
+    summoner.on_wake(&kitchen, hear_wake(0.9).await);
+    clock.advance(200);
+    summoner.tick();
+    summoner.on_request_end(&kitchen, true);
+    summoner.on_speaker(&kitchen, SpeakerMatch::Unrecognised, &no_guests());
+    clock.advance(3_000);
+    summoner.on_refusal_spoken(&kitchen);
+    assert_eq!(summoner.state(&kitchen), SummoningState::FollowUp);
+    clock.advance(1_900);
+    summoner.tick();
+    assert_eq!(summoner.state(&kitchen), SummoningState::FollowUp);
+    clock.advance(100);
+    summoner.tick();
+    assert_eq!(summoner.state(&kitchen), SummoningState::Idle);
+}
+
+#[tokio::test]
 async fn nothing_said_is_a_false_wake() {
     let (mut summoner, clock, log) = setup();
     let kitchen = device("kitchen");

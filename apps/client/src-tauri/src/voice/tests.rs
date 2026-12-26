@@ -15,7 +15,7 @@ use heem_bridge::relay::{RelayCore, SessionEvent, SessionId, connection_url};
 use heem_core::fakes::{FakeSpeakerMatcher, FakeTextToSpeech, ScriptedAiProvider};
 use heem_core::ports::ai::{AiEvent, StopReason};
 use heem_core::ports::sound::{PlaybackPosition, SoundIn, SoundOut};
-use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher};
+use heem_core::ports::speaker_match::SpeakerMatcher;
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, Stream, boxed};
@@ -672,6 +672,22 @@ async fn sign_in_desktop(ui: &mut Ui, sink: &SmtpSink) -> Granted {
     .await
 }
 
+/// The person who signed in has a recorded voice: without one the wake word of their own
+/// desktop is refused. The fake matcher takes every voice as theirs.
+fn record_voice(server: &RunningServer, granted: &Granted) {
+    let person = granted.person.clone().expect("a personal desktop");
+    server
+        .state
+        .database
+        .with(|connection| {
+            connection.execute(
+                "INSERT INTO voiceprints (person_id, voiceprint_bytes) VALUES (?1, x'01')",
+                [&person.0],
+            )
+        })
+        .unwrap();
+}
+
 /// Register as a household device and have `admin`, a signed-in admin's
 /// desktop, approve it. Gives what the device is granted.
 async fn register_household_desktop(ui: &mut Ui, admin: &mut Ui) -> Granted {
@@ -763,7 +779,7 @@ impl Desk {
                     speech: FakeTextToSpeech::new(),
                     hold_after_first,
                 }),
-                speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+                speaker_matcher: Arc::new(FakeSpeakerMatcher::of_first_enrolled()),
                 speech_gate: Arc::new(|| Box::new(LoudnessGate)),
             },
             heard,
@@ -829,6 +845,7 @@ impl Desk {
         let mut ui = Ui::over(relay.clone());
         let _: (Welcome, _) = ui.expect().await;
         let granted = register_desktop(&mut ui, &sink).await;
+        record_voice(&server, &granted);
 
         let link = Arc::new(RecordingLink {
             relay,
@@ -964,7 +981,11 @@ impl Desk {
         )
         .await;
         let (device, person_desktop) = match registration {
-            Registration::Personal => (register_desktop(&mut ui, &sink).await.device, None),
+            Registration::Personal => {
+                let granted = register_desktop(&mut ui, &sink).await;
+                record_voice(&server, &granted);
+                (granted.device, None)
+            }
             Registration::Household => {
                 let mut person = PersonDesktop::first(&server, &sink).await;
                 let granted = register_household_desktop(&mut ui, &mut person.ui).await;
@@ -1388,7 +1409,7 @@ impl RealModels {
                     KokoroVoice::load(&models.join("kokoro-en-v0_19"), "af_bella").unwrap();
                 (
                     Arc::new(LocalTextToSpeech::with_kokoro(kokoro)),
-                    Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+                    Arc::new(FakeSpeakerMatcher::of_first_enrolled()),
                 )
             };
         let engines = VoiceEngines {

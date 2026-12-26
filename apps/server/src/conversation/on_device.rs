@@ -21,6 +21,8 @@ struct OnDevice {
     /// opened: one for each person (or the guests) with an assistant.
     spoken: HashMap<SpeakerKey, SpokenConversation>,
     typed: Option<TypedConversation>,
+    /// The conversation the device shows: the one a person's words went into last.
+    shown_conversation_id: Option<String>,
 }
 
 struct SpokenConversation {
@@ -139,6 +141,7 @@ impl Conversations {
     ) {
         let mut devices = self.on_devices.devices.lock().unwrap();
         let on_device = devices.entry(device.clone()).or_default();
+        on_device.shown_conversation_id = Some(conversation.to_string());
         if spoken {
             on_device.spoken.insert(
                 speaker,
@@ -156,6 +159,31 @@ impl Conversations {
         if let Some(typed) = &mut on_device.typed {
             typed.conversation_id = Some(conversation.to_string());
         }
+    }
+
+    /// A person answered a card of this conversation on the device, which shows it now.
+    pub(super) fn now_shown(&self, device: &DeviceId, conversation: &str) {
+        let mut devices = self.on_devices.devices.lock().unwrap();
+        let on_device = devices.entry(device.clone()).or_default();
+        on_device.shown_conversation_id = Some(conversation.to_string());
+    }
+
+    /// An answer that no words on the device asked for comes in this conversation. The
+    /// device shows it as its own only when nothing else goes on there.
+    pub(super) fn shown_if_nothing_else(&self, device: &DeviceId, conversation: &str) {
+        let mut devices = self.on_devices.devices.lock().unwrap();
+        let on_device = devices.entry(device.clone()).or_default();
+        on_device
+            .shown_conversation_id
+            .get_or_insert_with(|| conversation.to_string());
+    }
+
+    /// Whether this is the conversation the device shows.
+    pub(super) fn is_shown(&self, device: &DeviceId, conversation: &str) -> bool {
+        let devices = self.on_devices.devices.lock().unwrap();
+        devices.get(device).is_some_and(|on_device| {
+            on_device.shown_conversation_id.as_deref() == Some(conversation)
+        })
     }
 
     /// The device's voice conversation closed: what was spoken in it is over, and the next

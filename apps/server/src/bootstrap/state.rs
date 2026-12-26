@@ -101,6 +101,8 @@ pub struct AppState {
     pub event_log: Arc<TimersEventLog>,
     /// How far each device has read each log.
     pub positions: Arc<ClipboardEventLog<ListsEventLog>>,
+    /// The histories of records that were shared after their events were written.
+    pub shared_history: Arc<SqliteEventLog>,
     /// The copy history search and its retention setting.
     pub clipboard: Arc<ClipboardService>,
     /// Timers, alarms and reminders.
@@ -202,7 +204,7 @@ impl AppState {
         let lists =
             Arc::new(ListService::new(list_store.clone()).with_connections(connections.clone()));
         lists.create_household_shopping()?;
-        let lists_log = Arc::new(ListsEventLog::new(sqlite_log, list_store));
+        let lists_log = Arc::new(ListsEventLog::new(sqlite_log.clone(), list_store));
         let clipboard_store = Arc::new(
             SqliteClipboardStore::new(database.clone(), Arc::new(identity.clone()), clock.clone())
                 .with_content_dir(crate::clipboard::content_dir(&config.data_dir)),
@@ -517,6 +519,7 @@ impl AppState {
             connections,
             event_log,
             positions,
+            shared_history: sqlite_log,
             clipboard,
             timers,
             email,
