@@ -160,6 +160,7 @@ pub fn protocol_ts() -> String {
     o.message::<voice::Typed>();
     o.plain::<voice::Speaker>();
     o.message::<voice::VoiceText>();
+    o.message::<voice::ToolsUsed>();
     o.plain::<voice::DeviceState>();
     o.message::<voice::VoiceState>();
     o.message::<voice::Played>();

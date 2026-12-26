@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use heem_core::approvals::SettledApproval;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::PermissionCheck;
+use heem_core::settings::{CHAT_HISTORY_ADVANCED_MODE, SettingOwner};
 use heem_modules::clipboard::tools as clipboard_tools;
 use heem_modules::device::tools as device_tools;
 use heem_modules::feedback::feedback_tools;
@@ -460,6 +461,27 @@ impl AppState {
             voice_of_cards
                 .upgrade()
                 .is_some_and(|voice| voice.may_show_person(device, person))
+        }));
+        // Weak for the same reason: the voice wiring holds the conversations too.
+        let voice_of_conversations = Arc::downgrade(&voice);
+        let person_settings = SqliteSettingStore::new(database.clone());
+        conversations.set_tools_told_check(Box::new(move |actor| {
+            let Some(person) = &actor.person else {
+                return false;
+            };
+            let owner = SettingOwner::Person(person.clone());
+            let is_on = person_settings
+                .value(&owner, CHAT_HISTORY_ADVANCED_MODE)
+                .unwrap_or_else(|error| {
+                    tracing::warn!(%error, "cannot read who has the advanced mode on");
+                    None
+                })
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false);
+            is_on
+                && voice_of_conversations
+                    .upgrade()
+                    .is_some_and(|voice| voice.may_show_person(&actor.device, person))
         }));
         let speech_path: Arc<dyn SpeechPath> = Arc::new(VoiceSpeechPath::new(
             voice.clone(),

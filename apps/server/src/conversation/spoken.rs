@@ -9,7 +9,7 @@ use heem_core::ports::ai::ChatRole;
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Envelope;
 use heem_protocol::ids::AssistantId;
-use heem_protocol::voice::{Speaker, VoiceText};
+use heem_protocol::voice::{Speaker, ToolsUsed, VoiceText};
 use heem_voice::stream::AnswerOutcome;
 use tokio::sync::{mpsc, oneshot};
 
@@ -33,16 +33,17 @@ pub struct SpokenTurn {
 /// Ends a spoken turn: saves what was heard.
 pub struct SpokenEnding {
     outcome: oneshot::Sender<AnswerOutcome>,
-    saved: oneshot::Receiver<()>,
+    saved: oneshot::Receiver<Option<ToolsUsed>>,
 }
 
 impl SpokenEnding {
     /// The answer is over. The conversation keeps only what was heard, and the
     /// next turn of the same person and assistant may start when this returns.
-    pub async fn finish(self, outcome: AnswerOutcome) {
-        if self.outcome.send(outcome).is_ok() {
-            let _ = self.saved.await;
-        }
+    /// Gives what the device is to be told of the tools, when something of the
+    /// answer was heard and the person may be told.
+    pub async fn finish(self, outcome: AnswerOutcome) -> Option<ToolsUsed> {
+        self.outcome.send(outcome).ok()?;
+        self.saved.await.ok().flatten()
     }
 }
 
@@ -78,7 +79,7 @@ impl Conversations {
     ) -> Result<SpokenTurn, PortError> {
         let (piece_sender, piece_receiver) = mpsc::unbounded_channel::<String>();
         let (outcome_sender, outcome_receiver) = oneshot::channel::<AnswerOutcome>();
-        let (saved_sender, saved_receiver) = oneshot::channel::<()>();
+        let (saved_sender, saved_receiver) = oneshot::channel::<Option<ToolsUsed>>();
         let conversations = self.clone();
         let request_id = new_id();
         let turn_request_id = request_id.clone();
@@ -121,6 +122,7 @@ impl Conversations {
             };
             // The words of earlier steps are saved with their tool calls already.
             let saved_with_calls = out.saved_with_calls.clone();
+            let used_tools = out.used_tools.clone();
             let (failed, reminder) = match outcome {
                 Some(outcome) => {
                     let failed = !matches!(outcome, Ok(Ok(())));
@@ -164,6 +166,12 @@ impl Conversations {
                 AnswerOutcome::Interrupted { heard_text } => heard_text,
                 AnswerOutcome::NotSpoken => String::new(),
             };
+            // An answer nobody heard has no line to name the tools under.
+            let told = if heard_text.is_empty() {
+                None
+            } else {
+                conversations.tools_used_message(&from.actor, Some(&assistant), &used_tools)
+            };
             // The reminder is saved once, after the answer, and only when it was heard.
             let (answer_heard, reminder_heard) = match reminder {
                 Some(sentence) if heard_text.ends_with(sentence) => (
@@ -192,7 +200,7 @@ impl Conversations {
             if let Some(sentence) = reminder_heard {
                 conversations.save_reminder(&conversation, &from.actor.device, sentence);
             }
-            let _ = saved_sender.send(());
+            let _ = saved_sender.send(told);
         });
         let pieces = boxed(futures::stream::unfold(
             piece_receiver,

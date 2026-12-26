@@ -42,6 +42,9 @@ pub const CONVERSATION_SILENCE_SECONDS: &str = "conversation_silence_seconds";
 /// Only the person themselves may change it.
 pub const HOUSEHOLD_DEVICES_THAT_SAY_MORE: &str = "household_devices_that_say_more";
 
+/// Whether a person's chat says which tools an answer used, and that a card was composed.
+pub const CHAT_HISTORY_ADVANCED_MODE: &str = "chat_history_advanced_mode";
+
 /// Comfort setting of a household device: the volume.
 pub const VOLUME: &str = "volume";
 

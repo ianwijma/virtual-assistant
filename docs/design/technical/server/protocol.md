@@ -197,8 +197,17 @@ with four fields:
   a time.
 - A device is not told that a tool is called: it sees the reply, and the
   tool's effect through sync. A person who has the advanced mode on is
-  the exception: the server sends the names of the tools that were used
-  to that person's device, for the advanced line of the conversation.
+  the exception: the server names the tools that were used, for the
+  advanced line of the conversation.
+- **`voice.tools_used` names them.** It follows the last words of an
+  answer and belongs to the assistant's newest line. It carries
+  `screen_composed` and `tool_module_names`: the modules whose tools did
+  their work, such as `timers`, each once. It goes to the person's own
+  devices, and to a household device while it recognises that person. A
+  guest never gets it. An answer that used no tool has none. The names are
+  not kept: a device holds them as long as it holds the words. When the
+  mode is switched off, the person's own devices take the lines away at
+  once.
 
 ### Playback position and stopping speech
 

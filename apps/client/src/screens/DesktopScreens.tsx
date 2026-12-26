@@ -61,6 +61,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useAdvancedHistory } from "../chat/useAdvancedHistory";
 import { unreachableWords, useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "./AssistantFigure";
 import { EnrolmentCards } from "./EnrolmentCards";
@@ -272,11 +273,13 @@ export function DesktopScreens({
   const copyCode = useCopyCode(bridge, session.signedIn);
   // Reports are reviewed on the desktop only (decision 2044).
   const review = useFeedbackReview(bridge, enrolmentApp === "desktop");
+  const advancedHistory = useAdvancedHistory(bridge, session.personId);
   const conversation = useConversation(
     bridge,
     assistantId,
     session.signedIn,
     onCard,
+    advancedHistory,
   );
   const emailWords = useEmailWords(bridge, assistantId, conversation.sendTyped);
   const { drop: dropEmail } = emailWords;

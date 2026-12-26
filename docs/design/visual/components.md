@@ -140,14 +140,16 @@ drawn in
 - **The chat's history shows that a screen was composed, and which tools
   were used, only in an advanced mode.** Its line names the tools, as
   drawn; the server sends their names to the device of a person who has
-  the advanced mode on.
+  the advanced mode on. It also shows on a household device while that
+  device recognises the person's voice.
 - **A sheet with unsaved input asks before it closes by a touch outside
   it.**
 - **A card that was asked for stays large for 10 seconds.** The time is
   set for the household, and a device can differ. Its large form is the
   card grown large in place in its list or column, showing the content of
   its sheet. Nothing is dimmed and it is not modal. After the 10 seconds
-  it folds back into a row. This is "A" of question 5 on [the first composed board](examples/composed-1-board.html).
+  it folds back into a row. Which cards show large, and when the time
+  runs, is in [A2UI](../technical/a2ui.md#our-catalog). This is "A" of question 5 on [the first composed board](examples/composed-1-board.html).
   A YouTube item in the media player is the exception: the card does not
   fold into a row while it plays, and closing the card stops it
   (decision 1526).

@@ -229,6 +229,55 @@ test("an edited line that was deleted meanwhile comes back", async () => {
   ]);
 });
 
+test("a note turned into a checklist: ticks, pasted lines and a new item are saved", async () => {
+  const sent = show("Note", { list_id: "n1" });
+  await screen.findByText("Saturday plans");
+  press("Edit");
+  await screen.findByLabelText("Text");
+  fireEvent.click(screen.getByRole("radio", { name: "Checklist" }));
+  fireEvent.click(await screen.findByLabelText("Done: Lunch"));
+  // Two pasted lines: the item gets the first, the other is a new one.
+  fireEvent.change(screen.getByLabelText("Item 3"), {
+    target: { value: "Bins out\nCard for Dad" },
+  });
+  // Typed, and Save pressed without Enter.
+  fireEvent.change(screen.getByLabelText("Add an item"), {
+    target: { value: "Call Sam" },
+  });
+  press("Save");
+  await waitFor(() => expect(sent).toHaveLength(4));
+  expect([...sent]).toEqual([
+    [
+      "device_copy.list_item_change",
+      { list_id: "n1", item_id: "i2", ticked: true },
+    ],
+    ["device_copy.list_item_add", { list_id: "n1", item_text: "Card for Dad" }],
+    ["device_copy.list_item_add", { list_id: "n1", item_text: "Call Sam" }],
+    ["device_copy.list_kind_change", { list_id: "n1", list_kind: "checklist" }],
+  ]);
+});
+
+test("ticks stay with their lines when the checklist is a note again", async () => {
+  show("Note", { list_id: "n1" });
+  await screen.findByText("Saturday plans");
+  press("Edit");
+  await screen.findByLabelText("Text");
+  const turnInto = (name: string) =>
+    fireEvent.click(screen.getByRole("radio", { name }));
+  turnInto("Checklist");
+  fireEvent.click(await screen.findByLabelText("Done: Bins out"));
+  turnInto("Note");
+  expect(screen.getByText(/The ticks are kept/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Text"), {
+    target: { value: "Lunch\nBins out" },
+  });
+  turnInto("Checklist");
+  const ticked = (name: string) =>
+    screen.getByLabelText<HTMLInputElement>(name).checked;
+  expect(ticked("Done: Lunch")).toBe(false);
+  expect(ticked("Done: Bins out")).toBe(true);
+});
+
 test("a save stops at a write that fails and keeps what was typed", async () => {
   const sent = show("Note", { list_id: "n1" });
   sent.core.refuses = "device_copy.list_item_change";

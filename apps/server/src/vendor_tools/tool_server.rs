@@ -56,6 +56,9 @@ pub trait OutsideReadMarks: Send + Sync {
         conversation_id: &str,
         email_id: Option<&str>,
     ) -> Result<(), PortError>;
+
+    /// A tool did its work in the conversation's running turn.
+    fn tool_ran(&self, _conversation_id: &str, _tool_name: &str) {}
 }
 
 impl OutsideReadMarks for Conversations {
@@ -65,6 +68,10 @@ impl OutsideReadMarks for Conversations {
         email_id: Option<&str>,
     ) -> Result<(), PortError> {
         Conversations::mark_read_outside(self, conversation_id, email_id)
+    }
+
+    fn tool_ran(&self, conversation_id: &str, tool_name: &str) {
+        self.note_vendor_tool(conversation_id, tool_name);
     }
 }
 
@@ -458,6 +465,11 @@ async fn handle_post(
                 ..conversation.caller.clone()
             };
             let outcome = shared.gateway.call(&caller, &call).await;
+            if matches!(outcome, ToolOutcome::Done(_))
+                && let Some(marks) = shared.marks.get().and_then(Weak::upgrade)
+            {
+                marks.tool_ran(&conversation.conversation_id, &call.name);
+            }
             if let ToolOutcome::Done(value) = &outcome
                 && shared.gateway.result_comes_from_outside(&call.name)
             {

@@ -1,6 +1,7 @@
 import type { VoiceText } from "@heem/bridge";
 import { expect, test } from "vitest";
 import {
+  applyToolsUsed,
   applyVoiceText,
   type ConversationLine,
   conversationEntries,
@@ -17,6 +18,31 @@ test("another assistant starts with an empty conversation", () => {
 function message(overrides: Partial<VoiceText>): VoiceText {
   return { line: 1, from: "assistant", append: "", done: false, ...overrides };
 }
+
+test("the advanced line stands under the newest answer, and goes when it is off", () => {
+  const spoken = [
+    message({ append: "Hello.", done: true }),
+    message({ line: 2, append: "Done.", done: true }),
+    message({ line: 3, from: "typed", append: "Thanks", done: true }),
+  ].reduce(
+    (kept, next) => applyVoiceText(kept, next),
+    [] as ConversationLine[],
+  );
+  const lines = applyToolsUsed(spoken, {
+    screen_composed: true,
+    tool_module_names: ["timers", "lists"],
+  });
+  const shown = (advanced: boolean) =>
+    conversationEntries(lines, [], undefined, advanced).map((entry) =>
+      entry.kind === "message" ? entry.advanced : undefined,
+    );
+  expect(shown(true)).toEqual([
+    undefined,
+    "Screen composed. Tools: timers, lists",
+    undefined,
+  ]);
+  expect(shown(false)).toEqual([undefined, undefined, undefined]);
+});
 
 test("words for a known line are appended to it", () => {
   const first = applyVoiceText([], message({ append: "Hello" }));

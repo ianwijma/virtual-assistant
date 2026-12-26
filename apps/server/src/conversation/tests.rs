@@ -18,7 +18,7 @@ use heem_modules::{Gateway, base_tools};
 use heem_protocol::Envelope;
 use heem_protocol::ids::{DeviceId, ListId, PersonId, Timestamp};
 use heem_protocol::session::Capabilities;
-use heem_protocol::voice::{DeviceState, Speaker, Typed, VoiceState, VoiceText};
+use heem_protocol::voice::{DeviceState, Speaker, ToolsUsed, Typed, VoiceState, VoiceText};
 use serde_json::json;
 
 use super::*;
@@ -107,6 +107,7 @@ async fn a_guest_is_served_by_a_household_assistant_but_never_by_a_persons_assis
 enum Seen {
     State(DeviceState),
     Text(u32, Speaker, String, bool),
+    Tools(bool, Vec<String>),
 }
 
 fn seen(sink: &Collect) -> Vec<Seen> {
@@ -119,6 +120,8 @@ fn seen(sink: &Collect) -> Vec<Seen> {
                 Seen::Text(text.line, text.from, text.append, text.done)
             } else if let Some(Ok(state)) = envelope.decode::<VoiceState>() {
                 Seen::State(state.state)
+            } else if let Some(Ok(used)) = envelope.decode::<ToolsUsed>() {
+                Seen::Tools(used.screen_composed, used.tool_module_names)
             } else {
                 panic!("an unexpected envelope");
             }
@@ -245,6 +248,8 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
     );
     let conversations =
         Conversations::new(database, clock, assistants, providers, Arc::new(gateway));
+    // The person has the advanced mode on.
+    conversations.set_tools_told_check(Box::new(|actor| actor.person.is_some()));
 
     let actor = Actor {
         device: DeviceId("device-1".to_string()),
@@ -276,6 +281,7 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
             text(2, Speaker::Assistant, "I've added", false),
             text(2, Speaker::Assistant, " eggs to", false),
             text(2, Speaker::Assistant, " Shopping.", true),
+            Seen::Tools(false, vec!["lists".to_string()]),
             Seen::State(DeviceState::Idle),
         ]
     );

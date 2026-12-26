@@ -9,6 +9,7 @@ pub mod store;
 #[cfg(test)]
 mod tests;
 mod turn;
+mod used_tools;
 mod vendor_turn;
 
 use std::collections::HashMap;
@@ -31,6 +32,7 @@ use serde_json::Value;
 pub use providers::{AiProviders, OPENROUTER, OPENROUTER_VAULT_SECRET_NAME};
 pub use spoken::{SpokenEnding, SpokenTurn};
 use store::ConversationStore;
+pub use used_tools::ToolsToldCheck;
 pub use vendor_turn::{VendorTurn, VendorTurnStart, VendorTurns};
 
 use crate::assistants::AssistantStore;
@@ -231,6 +233,8 @@ pub struct Conversations {
     entry_marks: OnceLock<Arc<dyn EntryMarks>>,
     vendor_turns: OnceLock<Arc<dyn VendorTurns>>,
     tool_input_watcher: OnceLock<Arc<dyn ToolInputWatcher>>,
+    tools_told_check: OnceLock<ToolsToldCheck>,
+    vendor_used_tools: used_tools::VendorUsedTools,
 }
 
 impl Conversations {
@@ -256,6 +260,8 @@ impl Conversations {
             entry_marks: OnceLock::new(),
             vendor_turns: OnceLock::new(),
             tool_input_watcher: OnceLock::new(),
+            tools_told_check: OnceLock::new(),
+            vendor_used_tools: used_tools::VendorUsedTools::default(),
         }
     }
 

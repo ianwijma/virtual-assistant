@@ -104,6 +104,15 @@ impl Gateway {
         self.tools.get(name).map(|tool| tool.spec().description)
     }
 
+    /// The name of the module the named tool belongs to. `None` for a tool of
+    /// the system, which belongs to none, and for an unknown one.
+    pub fn module_of(&self, name: &str) -> Option<String> {
+        self.tools
+            .get(name)
+            .filter(|tool| !tool.belongs_to_system())
+            .map(|tool| tool.spec().module)
+    }
+
     /// Whether the named tool's result holds text from outside the house.
     pub fn result_comes_from_outside(&self, name: &str) -> bool {
         self.tools

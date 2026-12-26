@@ -1190,8 +1190,12 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             }
         }
         let ending = self.pending.lock().unwrap().take();
-        if let Some(ending) = ending {
-            ending.finish(outcome).await;
+        // The answer's words went out before this, on the same connection.
+        if let Some(ending) = ending
+            && let Some(used) = ending.finish(outcome).await
+            && let Ok(envelope) = Envelope::new(MessageId(0), &used)
+        {
+            self.state_sink.send(envelope);
         }
     }
 
