@@ -109,7 +109,7 @@ the local Moonshine model and a sensitivity of 0.8. "Noise" is at 10 dB.
 
 | How often the wake word was heard | Before | Now |
 |---|---|---|
-| "Hey Cheese" alone, quiet | 32% | 69% |
+| Alone, quiet | 32% | 69% |
 | With a question after it, quiet | 56% | 82% |
 | In the middle of what is said, quiet | 58% | 78% |
 | Alone, noise | 8% | 28% |
