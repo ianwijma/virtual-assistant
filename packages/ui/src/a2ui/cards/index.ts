@@ -4,6 +4,7 @@ export { accentClassOf } from "./accent";
 export * from "./CardHost";
 export * from "./ComposedCard";
 export { CardGoneLine } from "./household";
+export { canShowLarge } from "./largeCard";
 export * from "./OverWindow";
 export * from "./PlayingRow";
 export {

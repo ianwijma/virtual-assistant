@@ -82,6 +82,13 @@ impl DriveHandle {
         self.driver.set_asleep(asleep);
     }
 
+    /// A card appeared: the figure looks at it for a moment. `right` and `up` say where it is
+    /// from the figure, as the person sees the screen; 1 is a whole screen away.
+    #[wasm_bindgen(js_name = lookAtCard)]
+    pub fn look_at_card(&mut self, right: f64, up: f64) {
+        self.driver.look_at_card(right, up);
+    }
+
     /// Whether the figure sleeps and has come to rest, so a few frames a second are enough.
     #[wasm_bindgen(js_name = sleepsSoundly)]
     pub fn sleeps_soundly(&self) -> bool {

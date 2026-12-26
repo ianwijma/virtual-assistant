@@ -4,6 +4,7 @@ use heem_core::notifications::Directory;
 use heem_core::ports::ai::ChatRole;
 use heem_core::ports::permission::Actor;
 use heem_core::ports::tool::ToolContext;
+use heem_protocol::a2ui::{CardValues, CardValuesResult};
 use heem_protocol::ids::{AssistantId, CardId, DeviceId, PersonId};
 use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
@@ -13,12 +14,13 @@ use serde_json::{Value, json};
 use super::catalogue::{BASIC_CATALOGUE, CARDS_CATALOGUE, Catalogues, example_text};
 use super::draft::{CardDraft, CardMistake, CheckedCard};
 use super::fill::Choosable;
+use super::new_values::value_messages;
 use super::open_cards::ShownCard;
 use super::request_cards::RequestCards;
 use super::type_check::KNOWN_KEYWORDS;
 use super::{CardRounds, CardService};
 use crate::bootstrap::notifications::TableDirectory;
-use crate::connection::Registry;
+use crate::connection::{Command, Registry};
 use crate::conversation::store::{ConversationStore, NewEntry};
 use crate::conversation::{ToolInputWatcher, WatchedTurn};
 use crate::db::Database;
@@ -356,6 +358,7 @@ fn a_skipped_property_is_left_out_and_a_required_one_is_missed() {
 /// conversation.
 struct OneConversation {
     service: Arc<CardService>,
+    registry: Arc<Registry>,
     database: Database,
     history: ConversationStore,
     conversation: String,
@@ -368,9 +371,11 @@ fn service() -> OneConversation {
     let conversation = history
         .continue_or_start(&AssistantId("one".to_string()), None, None)
         .unwrap();
-    let service = CardService::new(Arc::new(Registry::new()), database.clone(), clock);
+    let registry = Arc::new(Registry::new());
+    let service = CardService::new(registry.clone(), database.clone(), clock);
     OneConversation {
         service,
+        registry,
         database,
         history,
         conversation,
@@ -419,6 +424,100 @@ async fn a_card_that_cannot_be_sent_is_not_shown() {
         })
         .unwrap();
     assert_eq!(cards, 0);
+}
+
+#[test]
+fn new_values_keep_to_the_card_they_are_for() {
+    let catalogues = catalogues();
+    let card = "root = Column([when, rows])\nwhen = Text($/train/time)\n\
+                rows = List(_template($/stops, stop))\nstop = Text($name)\n\
+                $/train = {time: \"9:04\"}\n$/stops = [{name: \"Utrecht\"}]\n";
+    let values = |new_values: Value| {
+        value_messages(
+            &catalogues,
+            &CardId("card".to_string()),
+            card,
+            new_values.as_object().unwrap(),
+        )
+    };
+    assert_eq!(
+        values(json!({ "$/train/time": "9:12" })).unwrap(),
+        vec![json!({
+            "version": "1.0",
+            "updateDataModel": { "surfaceId": "card", "path": "/train/time", "value": "9:12" },
+        })]
+    );
+    // A name the card lacks, a value of the wrong type, and nothing at all.
+    assert!(
+        values(json!({ "platform": 5 }))
+            .unwrap_err()
+            .contains("train")
+    );
+    assert!(values(json!({ "stops": "Utrecht" })).is_err());
+    assert!(values(json!({})).is_err());
+}
+
+#[tokio::test]
+async fn a_shown_card_gets_new_values_until_it_is_gone_or_answered() {
+    let on = service();
+    let device = DeviceId("device".to_string());
+    let (sender, mut to_device) = tokio::sync::mpsc::unbounded_channel();
+    on.registry
+        .set_device(on.registry.register(sender), device.clone());
+    on.service
+        .turn_started(running_turn("one", &on.conversation));
+    let context = ToolContext {
+        actor: Actor {
+            device: device.clone(),
+            person: None,
+            role: None,
+        },
+        assistant: AssistantId("one".to_string()),
+        capabilities: Capabilities::default(),
+    };
+    let card = "root = Text($/time)\n$/time = \"9:04\"\n";
+    let shown = on
+        .service
+        .tool()
+        .call(&context, json!({ "screen_text": card }))
+        .await
+        .unwrap();
+    let card_id = CardId(shown["card_id"].as_str().unwrap().to_string());
+    to_device.try_recv().expect("the card is sent");
+
+    let update = json!({ "card_id": card_id.0, "new_values": { "time": "9:12" } });
+    for still_there in [true, false] {
+        let tool = on.service.update_tool();
+        let (changed, ()) = tokio::join!(tool.call(&context, update.clone()), async {
+            let Some(Command::Send(envelope)) = to_device.recv().await else {
+                panic!("the values are sent");
+            };
+            let values = envelope.decode::<CardValues>().unwrap().unwrap();
+            assert_eq!(values.card_id, card_id);
+            let result = CardValuesResult {
+                update_id: values.update_id,
+                shown: still_there,
+            };
+            // Another device cannot answer for this one.
+            on.service
+                .values_shown(&DeviceId("other".to_string()), &result);
+            on.service.values_shown(&device, &result);
+        });
+        assert_eq!(changed.is_ok(), still_there);
+    }
+
+    // An answered card, and one of another conversation, are not sent at all.
+    let mut other = json!({ "card_id": "unknown", "new_values": { "time": "9:12" } });
+    let tool = on.service.update_tool();
+    assert!(tool.call(&context, other.take()).await.is_err());
+    on.database
+        .with(|connection| {
+            connection.execute_batch("PRAGMA foreign_keys = OFF")?;
+            connection.execute("UPDATE composed_cards SET answer_entry_number = 1", [])
+        })
+        .unwrap();
+    assert!(tool.call(&context, update).await.is_err());
+    assert!(to_device.try_recv().is_err());
 }
 
 #[test]

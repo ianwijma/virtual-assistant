@@ -305,6 +305,7 @@ impl AppState {
         }
         let cards = CardService::new(connections.clone(), database.clone(), clock.clone());
         gateway.register(cards.tool());
+        gateway.register(cards.update_tool());
         for tool in &config.extra_tools {
             gateway.register(tool.clone());
         }

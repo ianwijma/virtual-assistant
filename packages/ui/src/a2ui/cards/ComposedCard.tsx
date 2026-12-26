@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../core/button/Button";
 import { NoteError } from "../../core/label/Label";
 import { cx } from "../../core/shared/hooks";
@@ -7,6 +7,7 @@ import { type A2uiMessage, A2uiScreen } from "../A2uiScreen";
 import { useCardHost } from "./CardHost";
 import { composedCatalogs } from "./composedCatalogs";
 import { type CardAround, CardAroundContext, householdNames } from "./drawing";
+import { useGrowAndFold, useInSight, useLargeTime } from "./largeCard";
 
 /** The values of a card, by their place in its data. */
 export type CardValues = Record<string, unknown>;
@@ -37,6 +38,29 @@ export type ComposedCardProps = {
   ) => void;
   /** Send the same answer again, from the state `unsure`. */
   onAnswerAgain?: () => void;
+  /**
+   * All of the card's values, when the assistant changed some: a new object
+   * puts them in the card, also over what was entered.
+   */
+  newValues?: CardValues;
+  /** It was asked for and shows large, until its time is over. */
+  large?: LargeTime;
+  /** Called the first time that a person can see this drawing of the card. */
+  onSeen?: (card: HTMLElement) => void;
+};
+
+export type LargeTime = {
+  /** How long it stays large after it was last touched. */
+  milliseconds: number;
+  /** What is left of it. Kept by the caller, so that it outlives the drawing. */
+  leftMs: { current: number };
+  onOver: () => void;
+};
+
+const noTime: LargeTime = {
+  milliseconds: 0,
+  leftMs: { current: 0 },
+  onOver: () => {},
 };
 
 // The places in a card's data where a person entered something. Kept as long as
@@ -51,6 +75,15 @@ function enteredPlacesOf(messages: readonly A2uiMessage[]): Set<string> {
 
 /** The ready-made cards that are drawn as a row. */
 const rowComponents = new Set(["MediaPlayer"]);
+
+/** How many components a card is made of. */
+function partCountOf(messages: readonly A2uiMessage[]): number {
+  return messages.reduce((count, { createSurface }) => {
+    const parts = (createSurface as { components?: unknown[] } | undefined)
+      ?.components;
+    return count + (parts?.length ?? 0);
+  }, 0);
+}
 
 /** The kind of the component a card is made of. */
 function rootKindOf(messages: readonly A2uiMessage[]): string {
@@ -91,6 +124,9 @@ export function ComposedCard({
   onValuesChange,
   onAnswer,
   onAnswerAgain,
+  newValues,
+  large,
+  onSeen,
 }: ComposedCardProps) {
   const host = useCardHost();
   const hostRef = useRef(host);
@@ -100,8 +136,16 @@ export function ComposedCard({
     [],
   );
   // Only the values from before this drawing are put in: after that the card
-  // keeps its own.
-  const [valuesBefore] = useState(() => readEnteredValues?.());
+  // keeps its own, until the assistant gives it new ones.
+  const [before] = useState(() => ({
+    values: readEnteredValues?.(),
+    newValues,
+  }));
+  const putIn = newValues === before.newValues ? before.values : newValues;
+  useEffect(() => {
+    // Nothing of what was entered is left there.
+    if (newValues !== before.newValues) enteredPlacesOf(messages).clear();
+  }, [newValues, before, messages]);
   const [undrawable, setUndrawable] = useState(false);
   const [waitingButton, setWaitingButton] = useState<string>();
   const locked = state !== "open";
@@ -131,8 +175,34 @@ export function ComposedCard({
     }
   }, [locked]);
 
+  const isLarge = large !== undefined;
+  const seen = useInSight(frame) && !host.covered;
+  const { touched } = useLargeTime({
+    ...(large ?? noTime),
+    card: frame,
+    running: isLarge && seen,
+  });
+  useGrowAndFold(frame, isLarge);
+  const onSeenRef = useRef(onSeen);
+  onSeenRef.current = onSeen;
+  const wasSeen = useRef(false);
+  useEffect(() => {
+    if (!seen || wasSeen.current || !frame.current) return;
+    wasSeen.current = true;
+    onSeenRef.current?.(frame.current);
+  }, [seen]);
+  // Folding takes the pressed button away: the card holds the focus then.
+  const focusInside = useRef(false);
+  focusInside.current =
+    frame.current?.contains(document.activeElement) ?? false;
+  useLayoutEffect(() => {
+    if (!isLarge && focusInside.current && document.activeElement === document.body)
+      frame.current?.focus({ preventScroll: true });
+  }, [isLarge]);
+
   const around = useMemo<CardAround>(
     () => ({
+      large: isLarge,
       locked,
       offByPart,
       // Their buttons act on the real thing and are no answer.
@@ -144,7 +214,7 @@ export function ComposedCard({
         setWaitingButton(button);
       },
     }),
-    [locked, offByPart, state, waitingButton, messages],
+    [isLarge, locked, offByPart, state, waitingButton, messages],
   );
 
   if (undrawable) {
@@ -154,8 +224,11 @@ export function ComposedCard({
       </NoteError>
     );
   }
-  // A card that is one ready-made row has the ground of that row, not two.
-  const isRow = rowComponents.has(rootKindOf(messages));
+  // A card that is one ready-made row, or one large card, has the ground of
+  // that one, not two.
+  const isRow =
+    rowComponents.has(rootKindOf(messages)) ||
+    (isLarge && partCountOf(messages) === 1);
   const Ground = isRow ? "div" : Surface;
   return (
     // biome-ignore lint/a11y/useSemanticElements: a card is a group, not a set of form fields
@@ -165,9 +238,17 @@ export function ComposedCard({
       aria-label="Card"
       aria-busy={state === "waiting" || undefined}
       tabIndex={-1}
-      // As wide as a card's sheet, and never wider than its place. Relative:
-      // the hidden words of its state stay in it when its place scrolls.
-      className="relative flex w-[calc(var(--s-16)*6)] max-w-full flex-col gap-2 outline-none"
+      // Also what is touched in a sheet that this card opened comes by here.
+      onPointerDown={touched}
+      onKeyDown={touched}
+      onWheel={touched}
+      // As wide as a card's sheet, or as its place when it is large, and never
+      // wider than its place. Relative: the hidden words of its state stay in
+      // it when its place scrolls.
+      className={cx(
+        "relative flex max-w-full flex-col gap-2 outline-none",
+        isLarge ? "w-full" : "w-[calc(var(--s-16)*6)]",
+      )}
     >
       <Ground
         inert={locked && !(offByPart && state === "answered")}
@@ -177,7 +258,7 @@ export function ComposedCard({
           <A2uiScreen
             layout={messages}
             catalogs={catalogs}
-            dataModel={valuesBefore}
+            dataModel={putIn}
             onDataModelChange={onValuesChange}
             onAction={(name, actionValues, entered) => {
               if (!locked) onAnswer?.(name, actionValues, entered);

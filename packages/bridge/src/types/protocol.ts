@@ -5767,6 +5767,30 @@ card_id: CardId,
  */
 outcome: CardAnswerOutcome, };
 
+export type CardValues = { 
+/**
+ * Names this change in its result.
+ */
+update_id: string, 
+/**
+ * The card that changes.
+ */
+card_id: CardId, 
+/**
+ * A2UI 1.0 `updateDataModel` messages, in order.
+ */
+a2ui_messages: Array<unknown>, };
+
+export type CardValuesResult = { 
+/**
+ * The change, as `a2ui.values` named it.
+ */
+update_id: string, 
+/**
+ * False when the device no longer has the card, or the card was answered.
+ */
+shown: boolean, };
+
 /** The body of every message, by its `type`. */
 export type Messages = {
   "session.hello": Hello,
@@ -6126,4 +6150,6 @@ export type Messages = {
   "a2ui.card": ComposedCard,
   "a2ui.answer": CardAnswer,
   "a2ui.answer_result": CardAnswerResult,
+  "a2ui.values": CardValues,
+  "a2ui.values_result": CardValuesResult,
 };

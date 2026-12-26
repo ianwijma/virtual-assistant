@@ -28,6 +28,11 @@ declare module "#heem-figure-wasm" {
     setAsleep(asleep: boolean): void;
     /** The figure sleeps and has come to rest: a few frames a second are enough. */
     sleepsSoundly(): boolean;
+    /**
+     * Look at a card for a moment. Where it is from the figure, as the person
+     * sees the screen: 1 is a whole screen to the right, or up.
+     */
+    lookAtCard(right: number, up: number): void;
     /** A `TagEvent` as JSON. */
     addTagEvent(json: string): void;
     setSpeech(samples: Float32Array, sampleRate: number): void;

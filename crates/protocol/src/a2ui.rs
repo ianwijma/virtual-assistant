@@ -27,6 +27,37 @@ impl Message for ComposedCard {
     const TYPE: &'static str = "a2ui.card";
 }
 
+/// Server to device: new values for a card that was shown before. The card
+/// moves to the end of the conversation. A new value also replaces what the
+/// person entered in that place. The device answers with `a2ui.values_result`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct CardValues {
+    /// Names this change in its result.
+    pub update_id: String,
+    /// The card that changes.
+    pub card_id: CardId,
+    /// A2UI 1.0 `updateDataModel` messages, in order.
+    #[ts(type = "Array<unknown>")]
+    pub a2ui_messages: Vec<serde_json::Value>,
+}
+
+impl Message for CardValues {
+    const TYPE: &'static str = "a2ui.values";
+}
+
+/// Device to server: whether the new values show.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct CardValuesResult {
+    /// The change, as `a2ui.values` named it.
+    pub update_id: String,
+    /// False when the device no longer has the card, or the card was answered.
+    pub shown: bool,
+}
+
+impl Message for CardValuesResult {
+    const TYPE: &'static str = "a2ui.values_result";
+}
+
 /// Device to server: the button a person pressed, and what they entered.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct CardAnswer {

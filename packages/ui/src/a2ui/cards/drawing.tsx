@@ -18,6 +18,8 @@ import { FieldMessage } from "../../core/field/Field";
 
 /** The card around a component. */
 export type CardAround = {
+  /** It was asked for: its timer, list or email shows large. */
+  large?: boolean;
   /** The card takes no touch: it waits for the server, or was answered. */
   locked: boolean;
   /**

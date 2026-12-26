@@ -254,6 +254,15 @@ impl FigureDriver {
         self.figure_state == ASLEEP_STATE && self.runtime.state_seconds() >= FALL_ASLEEP_SECONDS
     }
 
+    /// A card appeared on the screen: the figure stands still and looks at it for a moment.
+    /// `right` and `up` say where the card is from the figure, as the person sees the screen:
+    /// 1 is a whole screen away. A figure that sleeps does not look.
+    pub fn look_at_card(&mut self, right: f64, up: f64) {
+        if self.figure_state != ASLEEP_STATE {
+            self.gaze.look_at_card(right, up);
+        }
+    }
+
     /// The server's new voice state. The figure changes state only when the mapped state changes.
     pub fn set_voice_state(&mut self, voice_state: &VoiceState) {
         let previous = self.device_state;
