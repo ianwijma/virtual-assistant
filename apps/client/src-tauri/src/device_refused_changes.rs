@@ -22,7 +22,8 @@ use heem_protocol::device_copy::{
 };
 use heem_protocol::ids::{ChangeId, ListId, LogId, PersonId, TimerId, Version};
 use heem_protocol::sync::Change;
-use serde_json::Value;
+use heem_protocol::timers::TimerSet;
+use serde_json::{Value, json};
 
 use crate::device_copy::{SETTING_CHANGE_PREFIX, owner_for_page};
 use crate::device_list_writes::{Writer, log_of, new_change_id};
@@ -80,7 +81,7 @@ fn setting_of(record_key: &str) -> Option<(heem_core::settings::SettingOwner, St
 }
 
 /// The refused changes that wait for the person's choice, the newest first.
-pub fn read(store: &DeviceStore) -> Result<Vec<DeviceRefusedChange>, PortError> {
+pub fn read(store: &Arc<DeviceStore>) -> Result<Vec<DeviceRefusedChange>, PortError> {
     let mut changes = Vec::new();
     for (stored, history) in store.refused_changes()? {
         let record = &history.record;
@@ -128,17 +129,17 @@ pub fn read(store: &DeviceStore) -> Result<Vec<DeviceRefusedChange>, PortError> 
             },
             stands,
             changed_first_by,
-            can_use_mine: changed_first && can_use_mine(store, record, &history, removed)?,
+            can_use_mine: changed_first && can_use_mine(store, &stored, &history, removed)?,
         });
     }
     Ok(changes)
 }
 
 /// Whether the person's change can be made again: the record is still here, or
-/// the device knows enough of it to make it again.
+/// the device knows enough of it to make it again, and it takes the change.
 fn can_use_mine(
-    store: &DeviceStore,
-    record: &Record,
+    store: &Arc<DeviceStore>,
+    stored: &StoredRefusedChange,
     history: &RecordHistory,
     removed: bool,
 ) -> Result<bool, PortError> {
@@ -148,27 +149,79 @@ fn can_use_mine(
             .iter()
             .any(|list| &list.list_id == list_id))
     };
-    Ok(match record {
+    Ok(match &history.record {
         Record::Setting(_) => true,
         Record::Line(list, _) => holds_list(list)?,
         Record::List(_) if removed => history.deleted_list().is_some(),
         Record::List(list) => holds_list(list)?,
         Record::Timer(_) if removed => history.cancelled_timer().is_some(),
-        Record::Timer(timer) => {
+        Record::Timer(timer) if stored.own.removed => {
             use heem_core::timers::device::DeviceTimerStore;
             store
                 .load_timers()?
                 .iter()
                 .any(|held| &held.timer_id.0 == timer)
         }
+        Record::Timer(timer) => {
+            takes_edit(store, stored, timer)? || done_countdown(stored, history).is_some()
+        }
     })
+}
+
+/// Whether the timer takes the person's change as it is now.
+fn takes_edit(
+    store: &Arc<DeviceStore>,
+    stored: &StoredRefusedChange,
+    timer: &str,
+) -> Result<bool, PortError> {
+    let edit = own_timer_edit(stored, timer);
+    Ok(has_part(&edit) && device_timer_writes::can_change(store, edit)?)
+}
+
+/// For a timer that does not take the person's change: the countdown that is done, when
+/// the person had given it a length. Their choice then starts a new one.
+fn done_countdown(stored: &StoredRefusedChange, history: &RecordHistory) -> Option<TimerSet> {
+    own_timer(stored).duration_ms?;
+    history.countdown()
+}
+
+/// The person's own value of a timer. A day that has passed since cannot be chosen
+/// any more, so it is left out.
+fn own_timer(stored: &StoredRefusedChange) -> DeviceTimerValue {
+    let mut own = timer_value(&stored.own.fields);
+    let today = system_calendar().local_date(now());
+    own.due_date = own.due_date.filter(|day| *day >= today);
+    own
+}
+
+fn own_timer_edit(stored: &StoredRefusedChange, timer: &str) -> DeviceTimerChange {
+    let own = own_timer(stored);
+    DeviceTimerChange {
+        timer_id: TimerId(timer.to_owned()),
+        label: own.label,
+        duration_ms: own.duration_ms,
+        minute_of_day: own.minute_of_day,
+        due_date: own.due_date,
+        repeat_days: own.repeat_days,
+        ring_on: None,
+        switched_on: None,
+    }
+}
+
+fn has_part(edit: &DeviceTimerChange) -> bool {
+    edit.label.is_some()
+        || edit.duration_ms.is_some()
+        || edit.minute_of_day.is_some()
+        || edit.due_date.is_some()
+        || edit.repeat_days.is_some()
 }
 
 /// Make the person's change again, with every part that waits, on top of what the
 /// card showed. When someone changed that since, the change stays based on the
 /// version the card showed: the server refuses it, and nothing is overwritten
 /// unseen. The change and the end of the card are one transaction. True also when
-/// the card was gone already; false when the change could not be made.
+/// the card was gone already, or when it now shows a newer value to choose from
+/// (see [`list_again`]); false when the change could not be made.
 pub async fn use_mine(
     store: &Arc<DeviceStore>,
     sync: &SyncClient,
@@ -186,7 +239,7 @@ pub async fn use_mine(
         return Ok(false);
     };
     let removed = is_removed(&stored, &history);
-    if !can_use_mine(store, &history.record, &history, removed)? {
+    if !can_use_mine(store, &stored, &history, removed)? {
         return Ok(false);
     }
     let base = stored.standing.as_ref().and_then(|standing| {
@@ -240,6 +293,32 @@ struct ListWrite {
     changes: Vec<Change>,
 }
 
+/// The parts of a list or a line as the device holds them. None: it is not there.
+fn held_parts(
+    writer: &Writer<'_>,
+    record: &Record,
+    list: &StoredList,
+) -> Result<Option<(Fields, Version)>, PortError> {
+    let (whole, version) = match record {
+        Record::Line(list_id, item_id) => {
+            let lines = writer.store.stored_list_items(list_id)?;
+            let Some(line) = lines.into_iter().find(|line| &line.item_id == item_id) else {
+                return Ok(None);
+            };
+            (json!({ "item_text": line.item_text }), line.item_version)
+        }
+        _ => (
+            json!({ "list_name": list.list_name, "list_kind": list.list_kind }),
+            list.list_version,
+        ),
+    };
+    let parts = whole.as_object().map(|whole| record.fields_of(whole));
+    Ok(parts.map(|parts| (parts, version)))
+}
+
+/// Make the person's change to a list or a line again. When the list moved to
+/// another log since, the versions of the card say nothing there: a value that is
+/// not the one on the card is shown on it first, and nothing is changed.
 async fn list_again(
     writer: &Writer<'_>,
     stored: &StoredRefusedChange,
@@ -269,6 +348,30 @@ async fn list_again(
         return Ok(false);
     };
     let log = log_of(&list);
+    if log != stored.log
+        && !removed
+        && let Some(standing) = &stored.standing
+    {
+        let held = held_parts(writer, &history.record, &list)?;
+        let as_shown = held.as_ref().is_some_and(|(held, _)| {
+            standing
+                .iter()
+                .filter(|(name, _)| {
+                    stored.own.removed || stored.own.fields.contains_key(name.as_str())
+                })
+                .all(|(name, value)| held.get(name) == Some(value))
+        });
+        if !as_shown {
+            let (standing, version) = match &held {
+                Some((held, version)) => (Some(held), *version),
+                None => (None, list.list_version),
+            };
+            writer
+                .store
+                .show_as_it_stands(&stored.change_id, &log, standing, version)?;
+            return Ok(true);
+        }
+    }
     // The version of the card counts in the log the refused change was for.
     let base = base.filter(|_| log == stored.log);
     match &history.record {
@@ -464,24 +567,18 @@ fn timer_again(
     if stored.own.removed {
         return device_timer_writes::cancel_again(store, &timer_id, base);
     }
-    let own = timer_value(&stored.own.fields);
-    if !is_removed(stored, history) {
-        return device_timer_writes::change_again(
-            store,
-            DeviceTimerChange {
-                timer_id,
-                label: own.label,
-                duration_ms: own.duration_ms,
-                minute_of_day: own.minute_of_day,
-                due_date: own.due_date,
-                repeat_days: own.repeat_days,
-                ring_on: None,
-                switched_on: None,
-            },
-            base,
-        );
+    let removed = is_removed(stored, history);
+    if !removed && takes_edit(store, stored, timer)? {
+        let edit = own_timer_edit(stored, timer);
+        return device_timer_writes::change_again(store, edit, base, &stored.change_id);
     }
-    let Some(held) = history.cancelled_timer() else {
+    let own = own_timer(stored);
+    let gone = if removed {
+        history.cancelled_timer()
+    } else {
+        done_countdown(stored, history)
+    };
+    let Some(held) = gone else {
         return Ok(false);
     };
     // A day that has passed was the old timer's: the new one takes the next time.

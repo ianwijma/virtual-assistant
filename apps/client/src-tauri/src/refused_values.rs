@@ -11,7 +11,7 @@ use heem_core::settings::SETTING_CHANGED;
 use heem_core::timers::sync::TimerView;
 use heem_protocol::ids::{ListId, LogId, PersonId, Version};
 use heem_protocol::sync::{Change, LogEvent};
-use heem_protocol::timers::{TIMER_CANCELLED, TIMER_CHANGED, TIMER_SET, TimerSet};
+use heem_protocol::timers::{TIMER_CANCELLED, TIMER_CHANGED, TIMER_SET, TimerKind, TimerSet};
 use serde_json::{Map, Value, json};
 
 use crate::system_calendar::system_calendar;
@@ -313,6 +313,13 @@ impl RecordHistory {
             .iter()
             .rfind(|event| event.kind == TIMER_CANCELLED)?;
         self.timer_at(Version(cancelled.seq.0.saturating_sub(1)))
+    }
+
+    /// The countdown as it was last set, also when it is done. None for an alarm or a
+    /// reminder, and when it was cancelled.
+    pub fn countdown(&self) -> Option<TimerSet> {
+        self.timer_at(Version(u64::MAX))
+            .filter(|timer| timer.kind == TimerKind::Timer)
     }
 
     /// Whether the record's list left for a log this person does not follow.

@@ -41,6 +41,13 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   blobs in database tables, so that one file holds everything to back up
   and a person's deletion is one transaction. A person can delete
   their own at any time, and they are then no longer recognised.
+- **The voice of a removed person is kept but not used.** They are not
+  recognised from the moment they are removed. When they are restored,
+  their voice works again without a new recording.
+- **A deleted voice stays in older database copies.** The copies made
+  before an update are left as they are. The voice goes with them when
+  they are removed, after 90 days by default. An admin can remove a copy
+  sooner.
 - An unknown or uncertain voice is treated as unrecognised. There is no
   "probably this person" level. If recognition is not good enough, it is
   improved; it is kept as a part that can be replaced.
@@ -53,9 +60,12 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   replayed. It chooses whose calendar to read, but it is never the only
   check on a sensitive action. See
   [identity and sharing](../server/identity-and-sharing.md).
-- It is not needed on a personal device, where the owner is known. The
-  exception is a desktop set to always listen, which answers only its
-  owner. The voice is checked on the wake word, not on a follow-up. See [summoning](summoning.md#ways-to-start-talking-on-a-desktop).
+- On a personal device it is not needed with the push-to-talk key, in a
+  call started with a button and for typing: there the owner is known. It
+  is needed for the wake word, which works for the owner's voice only (on
+  a phone or a tablet once that voice is recorded), and for speech
+  without the wake word in a conversation that listens on. See
+  [summoning](summoning.md#ways-to-start-talking-on-a-desktop).
 
 ## The model
 
@@ -76,8 +86,8 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
     voiceprint. The closest one wins, but only when it is closer than
     the strictness allows. Otherwise the voice is unrecognised.
   - What is compared is set in [summoning](summoning.md): the wake word
-    and the request together, and the wake word only on a desktop that
-    always listens.
+    and the request together, and on a personal device only what was said
+    with the wake word in it.
 - **Licence.** The code and the weights are under Apache-2.0, see
   [the model's page](https://www.modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced).
   The publisher does not name the data it was trained on. This is

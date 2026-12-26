@@ -45,25 +45,25 @@ async fn stored(
     kind: &str,
     data: serde_json::Value,
 ) {
-    stored_by(copy, Some("sam"), seq, record_key, kind, data).await;
+    stored_in(copy, LogId::Household, seq, record_key, kind, data).await;
 }
 
-/// An event reaches the device, made by this person or by nobody.
-async fn stored_by(
+/// The same, in this log.
+async fn stored_in(
     copy: &DeviceCopy,
-    by: Option<&str>,
+    log: LogId,
     seq: u64,
     record_key: &str,
     kind: &str,
     data: serde_json::Value,
 ) {
     let events = Events {
-        log: LogId::Household,
+        log,
         events: vec![LogEvent {
             seq: Seq(seq),
             kind: kind.to_owned(),
             record_key: Some(record_key.to_owned()),
-            by: by.map(|person| PersonId(person.into())),
+            by: Some(PersonId("sam".into())),
             at: Timestamp(0),
             data,
         }],
@@ -116,6 +116,137 @@ async fn refuse(copy: &DeviceCopy, current: serde_json::Value, version: u64, rea
     let refused = copy.sync.on_push_result(result).await.unwrap();
     copy.sync_handled(&envelope, &refused).await;
     assert!(copy.sync.waiting().await.unwrap().is_empty());
+}
+
+/// The server refuses the first change that waits, as `version` stands, and stores the
+/// others from `stored_at` on. With `stored_first` it stores the first and refuses the rest.
+async fn answer_in_part(
+    copy: &DeviceCopy,
+    current: serde_json::Value,
+    version: u64,
+    stored_at: u64,
+    stored_first: bool,
+) {
+    use heem_protocol::sync::Accepted;
+
+    let mut result = PushResult {
+        accepted: vec![],
+        refused: vec![],
+    };
+    for (at, change) in (0..).zip(copy.sync.waiting().await.unwrap()) {
+        if (at == 0) == stored_first {
+            result.accepted.push(Accepted {
+                change: change.change,
+                seq: Seq(stored_at + at),
+            });
+        } else {
+            result.refused.push(RefusedChange {
+                change: change.change,
+                current: current.clone(),
+                version: Version(version),
+                reason: None,
+            });
+        }
+    }
+    let envelope = Envelope::new(MessageId(2), &result).unwrap();
+    let refused = copy.sync.on_push_result(result).await.unwrap();
+    copy.sync_handled(&envelope, &refused).await;
+}
+
+#[tokio::test]
+async fn an_older_refused_value_gives_way_to_a_newer_one_that_was_stored() {
+    // A new text.
+    let (copy, _store, _dir) = device().await;
+    write_milk(&copy, Some("Milk, 2 litres"), None).await;
+    write_milk(&copy, Some("Milk, 3 litres"), None).await;
+    answer_in_part(&copy, milk_is("Milk, 1 litre"), 3, 4, false).await;
+    assert!(cards(&copy).await.is_empty());
+
+    // The line removed after all.
+    let (copy, _store, _dir) = device().await;
+    write_milk(&copy, Some("Milk, 2 litres"), None).await;
+    let remove = DeviceListItemRemove {
+        list_id: ListId("l1".into()),
+        item_id: "milk".into(),
+    };
+    assert!(page(&copy, &remove).await);
+    answer_in_part(&copy, milk_is("Milk, 1 litre"), 3, 4, false).await;
+    assert!(cards(&copy).await.is_empty());
+
+    // A newer press leaves the text to choose.
+    let (copy, _store, _dir) = device().await;
+    write_milk(&copy, Some("Milk, 2 litres"), None).await;
+    write_milk(&copy, None, Some(true)).await;
+    answer_in_part(&copy, milk_is("Milk, 1 litre"), 3, 4, false).await;
+    assert_eq!(cards(&copy).await[0].yours, text("Milk, 2 litres"));
+}
+
+#[tokio::test]
+async fn the_newer_of_two_offline_values_of_a_setting_is_sent_again() {
+    let (copy, _store, _dir) = offline_copy();
+    let told = Arc::new(Mutex::new(Vec::new()));
+    copy.settings_notice().set({
+        let told = told.clone();
+        move |results| told.lock().unwrap().push(results)
+    });
+    let setting = |value: &str| json!({ "owner": { "device": "d1" }, "setting_key": "density", "value": value });
+    for value in ["roomy", "compact"] {
+        copy.sync
+            .change(Change {
+                change: ChangeId(value.into()),
+                log: LogId::Household,
+                record_key: Some("setting/device/d1/density".into()),
+                based_on: Some(Version(4)),
+                creates_record: false,
+                kind: SETTING_CHANGED.into(),
+                data: setting(value),
+            })
+            .await
+            .unwrap();
+    }
+    answer_in_part(&copy, setting("roomy"), 5, 5, true).await;
+    assert!(cards(&copy).await.is_empty());
+    let waiting = copy.sync.waiting().await.unwrap();
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].data, setting("compact"));
+    assert_eq!(waiting[0].based_on, Some(Version(5)));
+    // The settings page is not told of a conflict either.
+    assert!(told.lock().unwrap().iter().all(Vec::is_empty));
+}
+
+#[tokio::test]
+async fn after_a_move_a_newer_text_is_shown_before_it_is_changed() {
+    let (copy, store, _dir) = device().await;
+    store
+        .keep_signed_in_person(Some(&PersonId("ian".into())))
+        .unwrap();
+    milk_refused(&copy).await;
+    // The list is Ian's own now, and Sam had made another text of the line.
+    let own = LogId::Person(PersonId("ian".into()));
+    let out = json!({ "list_id": "l1", "to_log": { "person": "ian" } });
+    stored(&copy, 5, LIST, "list.moved_out", out).await;
+    let item = json!({ "item_id": "milk", "item_text": "Oat milk", "ticked": false,
+                       "added_at": 0 });
+    let arrived = json!({ "list_id": "l1", "list_name": "Shopping", "list_kind": "checklist",
+                          "created_at": 0, "items": [item] });
+    stored_in(&copy, own.clone(), 7, LIST, "list.moved_in", arrived).await;
+
+    let card = cards(&copy).await.remove(0);
+    assert_eq!(card.stands, Some(text("Milk, 1 litre")));
+    let choice = DeviceRefusedChangeUseMine {
+        change_id: card.change_id,
+    };
+    assert!(page(&copy, &choice).await);
+    assert!(copy.sync.waiting().await.unwrap().is_empty());
+    let card = cards(&copy).await.remove(0);
+    assert_eq!(card.stands, Some(text("Oat milk")));
+    assert_eq!(card.yours, text("Milk, 2 litres"));
+
+    // Now the person has seen it.
+    let waiting = use_mine(&copy).await;
+    assert_eq!(waiting[0].log, own);
+    assert_eq!(waiting[0].based_on, Some(Version(7)));
+    assert_eq!(waiting[0].data["item_text"], "Milk, 2 litres");
 }
 
 async fn cards(copy: &DeviceCopy) -> Vec<DeviceRefusedChange> {
@@ -356,6 +487,73 @@ fn edit_of(id: &str) -> DeviceTimerChange {
         ring_on: None,
         switched_on: None,
     }
+}
+
+#[tokio::test]
+async fn use_mine_is_offered_only_when_the_timer_takes_the_change() {
+    // A countdown that is done: a new length starts a new one, a new name is only shown.
+    let longer = DeviceTimerChange {
+        duration_ms: Some(1_200_000),
+        ..edit_of("eggs")
+    };
+    let renamed = DeviceTimerChange {
+        label: Some("Soft eggs".into()),
+        ..edit_of("eggs")
+    };
+    for (edit, starts_new) in [(longer, true), (renamed, false)] {
+        let (copy, store, _dir) = device_with_timers().await;
+        assert!(page(&copy, &edit).await);
+        let stands = json!({ "timer_id": "eggs", "label": "Eggs", "duration_ms": 600_000 });
+        refuse(&copy, stands, 3, None).await;
+        assert!(cards(&copy).await[0].can_use_mine);
+        let due = held(&store, "eggs").next_due_at.unwrap();
+        let stopped = json!({ "timer_id": "eggs", "due_at": due, "stopped_by_person": true });
+        stored(&copy, 3, "timer:eggs", "timer.stopped", stopped).await;
+        step(&store).await;
+        let card = cards(&copy).await.remove(0);
+        assert_eq!(card.can_use_mine, starts_new);
+        if !starts_new {
+            let change_id = card.change_id;
+            assert!(!page(&copy, &DeviceRefusedChangeUseMine { change_id }).await);
+            continue;
+        }
+        let waiting = use_mine(&copy).await;
+        assert_eq!(waiting.len(), 1);
+        assert_eq!(waiting[0].kind, "timer.set");
+        let new = held(&store, waiting[0].data["timer_id"].as_str().unwrap());
+        assert_ne!(new.timer_id.0, "eggs");
+        assert_eq!(
+            (new.label.as_str(), new.duration_ms),
+            ("Eggs", Some(1_200_000))
+        );
+        assert!(new.next_due_at.unwrap().0 > now().0 + 1_100_000);
+    }
+
+    // A day that has passed is left out, and the rest is made again.
+    let (copy, _store, _dir) = device_with_timers().await;
+    let refused = |fields: serde_json::Value| Change {
+        change: ChangeId(uuid::Uuid::new_v4().to_string()),
+        log: LogId::Household,
+        record_key: Some("timer:wake".into()),
+        based_on: Some(Version(1)),
+        creates_record: false,
+        kind: "timer.changed".into(),
+        data: fields,
+    };
+    let stands = || json!({ "timer_id": "wake", "label": "Wake", "due_date": "2099-01-05" });
+    let gym = json!({ "timer_id": "wake", "label": "Gym", "due_date": "2020-01-01" });
+    copy.sync.change(refused(gym)).await.unwrap();
+    refuse(&copy, stands(), 3, None).await;
+    let waiting = use_mine(&copy).await;
+    assert_eq!(waiting[0].data["label"], "Gym");
+    assert_eq!(waiting[0].data["due_date"], "2099-01-05");
+
+    // Only that day: nothing is left to choose.
+    let (copy, _store, _dir) = device_with_timers().await;
+    let day = json!({ "timer_id": "wake", "due_date": "2020-01-01" });
+    copy.sync.change(refused(day)).await.unwrap();
+    refuse(&copy, stands(), 3, None).await;
+    assert!(!cards(&copy).await[0].can_use_mine);
 }
 
 #[tokio::test]

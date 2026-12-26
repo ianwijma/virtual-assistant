@@ -145,7 +145,7 @@ stored, at which scope and what it starts as.
 | Archive old conversations | Household | Off | Only an admin can switch it on, and it holds for the whole household. A conversation not touched for a month, or for a time that can be set, is archived first and deleted later. See [assistants](../voice/assistants.md) |
 | A reminder that an approval is waiting, at the end of an answer | Person | On | Key `approval_reminder_after_answers`, true or false. Starts from the end of every third answer; the number is settled while building. See [approvals](approvals.md) |
 | A reminder that an approval is waiting, after silence | Person | On | Key `approval_reminder_on_silence`, true or false. Starts from 30 seconds of silence; the number is settled while building. See [approvals](approvals.md) |
-| Volume and brightness of a tablet | Device | | Part of a tablet's comfort settings |
+| Volume and brightness of a tablet | Device | | Part of a tablet's comfort settings. A household computer keeps its own, and nothing is saved here for it. See [household tablet](../clients/household-tablet.md#areas-and-settings) |
 | Guests allowed | Household, device | Allowed | Either switch refuses guests. See [identity and sharing](identity-and-sharing.md) |
 | Any browser may reach the guest assistant | Household | Off | A voice page is set up before use, until an admin allows any browser. See [pairing](pairing.md) |
 | A household device's wallpaper gallery | One household device, or all of them | None | A device shows one gallery. One assigned to the device wins over one assigned to all household devices. See [wallpapers](wallpapers.md) |
@@ -482,7 +482,9 @@ Sign out is greyed out. See
 - **The log is filtered** by person, by kind of change and by date. The
   person filter matches who made the change, not whose setting it is. An
   owner filter can follow.
-- **Entries are kept for 1 year,** like the summoning log.
+- **Entries are kept for 1 year,** like the summoning log. A change that
+  was undone and its undo are deleted together, once both are too old. So
+  the log always shows what was undone, and nothing is undone twice.
 - **A read returns at most 200 entries,** newest first, and the next page
   is asked with a `before` position. See
   [web admin](../clients/web-admin.md#how-a-log-is-read).

@@ -26,6 +26,9 @@ mod clipboard_sources;
 mod clipboard_watch;
 // Whether a card in the assistant's area was closed on this device.
 mod closed_cards;
+// The volume and the brightness of a household computer.
+#[cfg(desktop)]
+mod computer_comfort;
 mod device_clipboard;
 mod device_copy;
 mod device_list_writes;
@@ -1044,6 +1047,7 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(computer_comfort::ComputerControls::default())
         .manage(discovery::Searching::default());
     #[cfg(desktop)]
     let builder = builder.invoke_handler(card_window::guarded(tauri::generate_handler![
@@ -1073,6 +1077,9 @@ pub fn run() {
         closed_cards::card_close,
         closed_cards::closed_wake_word_phrases,
         closed_cards::wake_word_card_close,
+        computer_comfort::computer_comfort_read,
+        computer_comfort::computer_volume_set,
+        computer_comfort::computer_brightness_set,
         applications::launch_application,
         applications::launcher_application_icons,
         applications::launcher_applications,

@@ -229,6 +229,15 @@ impl SyncSession {
                 });
                 continue;
             }
+            if change.kind.starts_with(SHARE_EVENT_PREFIX) {
+                result.refused.push(RefusedChange {
+                    change: change.change,
+                    current: serde_json::Value::Null,
+                    version: Version(0),
+                    reason: Some("only the server writes this event".to_string()),
+                });
+                continue;
+            }
             let appended = self
                 .log
                 .append_from(

@@ -483,6 +483,23 @@ impl DeviceStore {
         change: &Change,
         generation: &SignedInGeneration,
     ) -> Result<bool, PortError> {
+        self.edit_locally(before, timer_after, change, generation, None)
+    }
+
+    /// Writes a local edit (pause, resume, extend, restart, change) in one
+    /// transaction: the timer as it is after the edit, and the edit in the
+    /// outbox. Writes nothing and returns false under the same guard as a stop:
+    /// the sign-in is the same, and the stored timer is still the `before` the
+    /// edit was worked out from. With `for_choice`, the edit takes the place of
+    /// that refused change, which goes in the same transaction.
+    pub fn edit_locally(
+        &self,
+        before: &DeviceTimer,
+        timer_after: &DeviceTimer,
+        change: &Change,
+        generation: &SignedInGeneration,
+        for_choice: Option<&ChangeId>,
+    ) -> Result<bool, PortError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
         if !still_signed_in_as(&transaction, generation)? {
@@ -508,6 +525,9 @@ impl DeviceStore {
         }
         save_timer_in(&transaction, timer_after)?;
         insert_outbox_change(&transaction, change)?;
+        if let Some(refused) = for_choice {
+            settle_in(&transaction, refused)?;
+        }
         transaction.commit().map_err(port_error)?;
         drop(connection);
         self.outbox_changed();
@@ -527,21 +547,6 @@ impl DeviceStore {
         generation: &SignedInGeneration,
     ) -> Result<bool, PortError> {
         // The same guard as a stop: the row is still the one that rang.
-        self.stop_locally(before, timer_after, change, generation)
-    }
-
-    /// Writes a local edit (pause, resume, extend, restart, change) in one
-    /// transaction: the timer as it is after the edit, and the edit in the
-    /// outbox. Writes nothing and returns false under the same guard as a stop:
-    /// the sign-in is the same, and the stored timer is still the `before` the
-    /// edit was worked out from.
-    pub fn edit_locally(
-        &self,
-        before: &DeviceTimer,
-        timer_after: &DeviceTimer,
-        change: &Change,
-        generation: &SignedInGeneration,
-    ) -> Result<bool, PortError> {
         self.stop_locally(before, timer_after, change, generation)
     }
 

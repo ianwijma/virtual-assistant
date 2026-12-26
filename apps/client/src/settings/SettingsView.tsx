@@ -131,6 +131,8 @@ export type SettingsViewProps = {
    * page (the launcher's settings leave it out).
    */
   yourVoice?: YourVoiceSetup;
+  /** Whether the person's voice is recorded, for always listening. */
+  voiceRecorded?: boolean;
   /**
    * A count that goes up when something else asks for the page "Your voice"
    * (the cards in the assistant's area): the view then shows that page.
@@ -218,6 +220,7 @@ export function SettingsView({
   microphoneApi,
   accent,
   yourVoice,
+  voiceRecorded,
   openYourVoiceRequest = 0,
   feedback,
   dangerous,
@@ -667,6 +670,12 @@ export function SettingsView({
                   notices={notices}
                   talksTo={talksTo ? line(talksTo) : undefined}
                   changeCount={allChangeCount}
+                  voiceRecorded={voiceRecorded}
+                  onRecordVoice={
+                    yourVoice
+                      ? () => setChosenVoicePage("your_voice")
+                      : undefined
+                  }
                 />
                 <SaveDock className={saveDockClear}>
                   <SaveBar

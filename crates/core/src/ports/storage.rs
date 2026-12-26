@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use heem_protocol::ids::{ChangeId, Credential, LogId, Seq};
+use heem_protocol::ids::{ChangeId, Credential, LogId, Seq, Version};
 use heem_protocol::sync::{Change, LogEvent, LogPosition, RefusedChange};
 
 use super::{PortError, SendOutsideWasm, SyncOutsideWasm};
@@ -20,6 +20,8 @@ pub trait OutboxStore: SendOutsideWasm + SyncOutsideWasm {
     async fn waiting(&self) -> Result<Vec<Change>, PortError>;
     /// Take the changes with these ids out. Ids not in the outbox are ignored.
     async fn remove(&self, change_ids: Vec<ChangeId>) -> Result<(), PortError>;
+    /// Base a waiting change on another version. It keeps its place and its id.
+    async fn rebase(&self, change_id: &ChangeId, based_on: Version) -> Result<(), PortError>;
     /// Take the answered changes out: the ones the server accepted and the ones it
     /// refused. A store that keeps state tied to a waiting change, such as a timer hidden
     /// by a cancel that waits, gives that state back for the refused ones in the same

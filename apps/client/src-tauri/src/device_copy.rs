@@ -1539,7 +1539,15 @@ impl DeviceCopyHost for DeviceCopy {
 
     async fn sync_handled(&self, message: &Envelope, refused: &[(Change, RefusedChange)]) {
         self.keep_waiting_person();
-        if let Some(Ok(result)) = message.decode::<PushResult>() {
+        if let Some(Ok(mut result)) = message.decode::<PushResult>() {
+            // A newer value of the person's own that is sent again is not refused.
+            if !result.refused.is_empty()
+                && let Ok(waiting) = self.sync.waiting().await
+            {
+                result
+                    .refused
+                    .retain(|answer| waiting.iter().all(|change| change.change != answer.change));
+            }
             // A timer cancelled here that the server refused came back when its cancel
             // left the outbox (one transaction); the pages are told.
             if !result.refused.is_empty() {

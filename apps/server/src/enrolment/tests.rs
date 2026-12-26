@@ -204,6 +204,64 @@ async fn person_deleted_during_a_match_is_unrecognised() {
     );
 }
 
+/// A matcher that matches the first voiceprint, after removing that person from the
+/// household.
+struct RemovingMatcher(Database);
+
+#[async_trait]
+impl SpeakerMatcher for RemovingMatcher {
+    async fn enrol(
+        &self,
+        person: &PersonId,
+        recordings: Vec<Vec<AudioFrame>>,
+    ) -> Result<Voiceprint, PortError> {
+        FirstSampleMatcher.enrol(person, recordings).await
+    }
+
+    async fn identify(
+        &self,
+        _utterance: &[AudioFrame],
+        enrolled: &[Voiceprint],
+        _strictness: f32,
+    ) -> Result<SpeakerMatch, PortError> {
+        self.0
+            .with(|connection| connection.execute("UPDATE people SET removed_at = 2", []))?;
+        Ok(SpeakerMatch::Person(enrolled[0].person.clone()))
+    }
+}
+
+#[tokio::test]
+async fn person_removed_during_a_match_is_unrecognised() {
+    let database = Database::open_in_memory().unwrap();
+    database
+        .with(|connection| {
+            connection.execute(
+                "INSERT INTO people (person_id, email, role, invited_at)
+                 VALUES ('ana', 'ana@example.test', 'member', 1)",
+                [],
+            )
+        })
+        .unwrap();
+    let store = Arc::new(DatabaseVoiceStore::new(database.clone()));
+    let enrolment = Enrolment::new(store.clone(), Arc::new(RemovingMatcher(database)));
+    enrolment
+        .enrol(
+            &person("ana"),
+            &wake_words(),
+            recordings_of(100, "heem", 5),
+            EnrolmentRequirements::default(),
+            Timestamp(1),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        enrolment.identify(&clip(100), 0.5).await,
+        SpeakerMatch::Unrecognised
+    );
+    // The recordings stay, for a restore.
+    assert!(!store.recordings(&person("ana")).unwrap().is_empty());
+}
+
 /// A matcher that deletes the person while making their voiceprint.
 struct DeletingWhileEnrollingMatcher(Arc<DatabaseVoiceStore>);
 

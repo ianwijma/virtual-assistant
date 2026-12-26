@@ -88,9 +88,22 @@ pub(super) fn keep_refused(
         return Ok(());
     };
     let history = history_in(transaction, &change.log, &record)?;
-    let Some(own) = OwnValue::of(&change, &history) else {
+    let Some(mut own) = OwnValue::of(&change, &history) else {
         return Ok(());
     };
+    // A newer value of the person's own that is still in the outbox stands above this
+    // one. It gets a card itself when it is refused too.
+    for later in later_changes_in(transaction, &change)? {
+        let Some(newer) = OwnValue::of(&later, &history) else {
+            continue;
+        };
+        for name in newer.fields.keys() {
+            own.fields.remove(name);
+        }
+        if newer.removed || own.removed || own.fields.is_empty() {
+            return Ok(());
+        }
+    }
     let record_key = record.key();
     let mut refusal = refusal_in(answer);
     if history.out_of_sight(signed_in_person_in(transaction)?.as_ref()) {
@@ -146,6 +159,25 @@ pub(super) fn keep_refused(
         )
         .map_err(port_error)?;
     Ok(())
+}
+
+/// The changes to the same record made after this one that are still in the outbox.
+fn later_changes_in(connection: &Connection, change: &Change) -> Result<Vec<Change>, PortError> {
+    let mut statement = connection
+        .prepare(
+            "SELECT change_id, log_id, record_key, based_on_version, event_kind, \
+             event_fields_json, creates_record FROM outbox_changes WHERE record_key = ?1 \
+             AND outbox_position > \
+                 (SELECT MAX(outbox_position) FROM outbox_changes WHERE change_id = ?2) \
+             ORDER BY outbox_position",
+        )
+        .map_err(port_error)?;
+    let rows = statement
+        .query_map(params![change.record_key, change.change.0], OutboxRow::read)
+        .map_err(port_error)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(port_error)?;
+    rows.into_iter().map(OutboxRow::into_change).collect()
 }
 
 /// A new value of the person's own for the same record takes the place of the
@@ -332,15 +364,22 @@ pub(super) fn history_in(
 
 impl DeviceStore {
     /// The refused changes that wait for the person's choice, the newest first,
-    /// each with what the device holds of its record's history.
+    /// each with what the device holds of its record's history. A value that is out of
+    /// this person's sight is never given, also when a stop kept it in the table.
     pub fn refused_changes(&self) -> Result<Vec<(StoredRefusedChange, RecordHistory)>, PortError> {
         let connection = self.lock()?;
+        let person = signed_in_person_in(&connection)?;
         let mut found = Vec::new();
-        for stored in all_in(&connection)? {
+        for mut stored in all_in(&connection)? {
             let Some(record) = Record::of_key(&stored.record_key) else {
                 continue;
             };
             let history = history_in(&connection, &stored.log, &record)?;
+            if history.out_of_sight(person.as_ref()) {
+                stored.refusal = DeviceChangeRefusal::NotAllowed;
+                stored.standing = None;
+                stored.standing_version = None;
+            }
             found.push((stored, history));
         }
         Ok(found)
@@ -358,6 +397,30 @@ impl DeviceStore {
     /// The person chose: the refused change goes. It may be gone already.
     pub fn forget_refused_change(&self, change_id: &ChangeId) -> Result<(), PortError> {
         settle_in(&*self.lock()?, change_id)
+    }
+
+    /// The record moved to another log and is not what the card shows any more: the
+    /// card shows it as it is there now. `standing` is None when it is gone.
+    pub fn show_as_it_stands(
+        &self,
+        change_id: &ChangeId,
+        log: &LogId,
+        standing: Option<&Fields>,
+        version: Version,
+    ) -> Result<(), PortError> {
+        self.lock()?
+            .execute(
+                "UPDATE refused_changes SET log_id = ?2, standing_fields_json = ?3, \
+                 standing_version = ?4 WHERE change_id = ?1",
+                params![
+                    change_id.0,
+                    log_id_text(log),
+                    standing.map(fields_text).transpose()?,
+                    to_sql_integer(version.0)?
+                ],
+            )
+            .map(|_| ())
+            .map_err(port_error)
     }
 
     /// A record that left what this person can see, such as a list its owner made

@@ -65,7 +65,15 @@ sign-in.
 transaction with the end of the card.** It is based on the newest version
 the device holds. When someone else changed what the card showed since,
 it is based on the version of the card, so that the server refuses it
-again and nothing is overwritten unseen.
+again and nothing is overwritten unseen. When the list moved to another
+log since and holds another value there, the card shows that value first.
+A change the record cannot take any more, such as a new name for a
+countdown that is done, is only shown, with Dismiss.
+
+**A newer value of the person's own stands above an older one.** An older
+refused value gives way to a newer one that still waits or was stored.
+When two values of one setting waited and the older is stored first, the
+newer is sent again on top of it, and is no conflict.
 
 **A timer shows, and rings, as it stands after a refusal.** Its row is
 worked out again from the saved events, with the changes that still wait
@@ -156,6 +164,8 @@ bridge and the admin panel stay.
 - **A refused line of a list that someone deleted** shows only what the
   person wrote, with Dismiss. Changing one line does not undo the delete:
   "Use mine" on the list's own card does.
+- **A refused length of a countdown that is done by now:** "Use mine"
+  starts a new timer of the person's length, counted from the press.
 - **When a list is made private while a card about it waits,** the card
   shows only the person's own value from then on, with Dismiss. The other
   person's value goes from the card and from the device.

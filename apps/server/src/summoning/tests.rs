@@ -206,6 +206,33 @@ async fn follow_up_opens_after_keep_listening_and_times_out() {
 }
 
 #[tokio::test]
+async fn a_question_keeps_the_time_it_had_when_a_refused_voice_began_to_speak() {
+    let (mut summoner, clock, _log) = setup();
+    let kitchen = device("kitchen");
+    summoner.on_typed(&kitchen, heem(), Speaker::Person(person()));
+    summoner.on_answer_ready(&kitchen, &no_guests());
+    summoner.on_speaking_done(&kitchen, true);
+    // A stranger begins at 6 of the 8 seconds, and is heard after the time was over.
+    clock.advance(6_000);
+    summoner.on_speech_began(&kitchen);
+    clock.advance(2_500);
+    summoner.on_wake(&kitchen, hear_wake(0.9).await);
+    clock.advance(200);
+    summoner.tick();
+    summoner.on_request_end(&kitchen, true);
+    summoner.on_speaker(&kitchen, SpeakerMatch::Unrecognised, &no_guests());
+    clock.advance(3_000);
+    summoner.on_refusal_spoken(&kitchen);
+    assert_eq!(summoner.state(&kitchen), SummoningState::FollowUp);
+    clock.advance(1_900);
+    summoner.tick();
+    assert_eq!(summoner.state(&kitchen), SummoningState::FollowUp);
+    clock.advance(100);
+    summoner.tick();
+    assert_eq!(summoner.state(&kitchen), SummoningState::Idle);
+}
+
+#[tokio::test]
 async fn nothing_said_is_a_false_wake() {
     let (mut summoner, clock, log) = setup();
     let kitchen = device("kitchen");
@@ -472,6 +499,43 @@ fn a_continuous_conversation_ends_by_silence_by_goodbye_or_by_stop() {
     summoner.on_stop_word(&hall);
     assert_eq!(summoner.state(&hall), SummoningState::Idle);
     assert_eq!(summoner.take_closed().len(), 3);
+}
+
+#[test]
+fn a_removed_person_is_no_speaker_in_any_open_conversation() {
+    let (mut summoner, clock, _log) = setup();
+    let hall = device("hall");
+    let kitchen = device("kitchen");
+    let bo = Speaker::Person(PersonId("bo".to_string()));
+    open_conversation_on(&mut summoner, &clock, &hall);
+    summoner.on_typed(&kitchen, heem(), bo.clone());
+    summoner.take_closed();
+
+    assert_eq!(
+        summoner.on_person_removed(&person()),
+        std::slice::from_ref(&hall)
+    );
+    assert_eq!(summoner.state(&hall), SummoningState::Idle);
+    assert_eq!(summoner.speaker(&hall), None);
+    assert!(!summoner.conversation_open(&hall));
+    assert_eq!(summoner.take_closed(), std::slice::from_ref(&hall));
+    // The conversation of somebody else goes on.
+    assert_eq!(summoner.speaker(&kitchen), Some(&bo));
+    // Nothing of them is left to find.
+    assert!(summoner.on_person_removed(&person()).is_empty());
+}
+
+#[test]
+fn speech_without_a_wake_word_on_an_idle_device_is_not_logged() {
+    let (mut summoner, _clock, log) = setup();
+    let hall = device("hall");
+    summoner.on_speech_began(&hall);
+    summoner.on_speech(&hall);
+    summoner.on_speech_without_words(&hall);
+    summoner.on_stop_word(&hall);
+    summoner.on_snooze_word(&hall);
+    assert_eq!(summoner.state(&hall), SummoningState::Idle);
+    assert!(log.entries().is_empty());
 }
 
 #[test]

@@ -160,6 +160,16 @@ fn edit(
     timer_id: &TimerId,
     plan: impl FnOnce(&DeviceTimers, Timestamp, ChangeId) -> Result<LocalEdit, PortError>,
 ) -> Result<bool, PortError> {
+    edit_for_choice(store, timer_id, plan, None)
+}
+
+/// The same. With `for_choice` it takes the place of that refused change.
+fn edit_for_choice(
+    store: &Arc<DeviceStore>,
+    timer_id: &TimerId,
+    plan: impl FnOnce(&DeviceTimers, Timestamp, ChangeId) -> Result<LocalEdit, PortError>,
+    for_choice: Option<&ChangeId>,
+) -> Result<bool, PortError> {
     let Some(generation) = store.signed_in_generation()? else {
         return Ok(false);
     };
@@ -174,7 +184,13 @@ fn edit(
     let Some(plan) = settled(plan(&timers, now(), new_change_id()))? else {
         return Ok(false);
     };
-    store.edit_locally(&before, &plan.timer_after, &plan.change, &generation)
+    store.edit_locally(
+        &before,
+        &plan.timer_after,
+        &plan.change,
+        &generation,
+        for_choice,
+    )
 }
 
 /// Cancel a timer the device holds.
@@ -201,22 +217,41 @@ fn cancel_timer(
     store.cancel_locally(&before, &plan.change, &generation)
 }
 
-/// Make a refused edit again, based on this version, or on the one the device holds.
+/// Whether this edit can be made on the timer as it is now: a countdown that is done
+/// takes none, and a time that has passed cannot be chosen.
+pub(crate) fn can_change(
+    store: &Arc<DeviceStore>,
+    change: DeviceTimerChange,
+) -> Result<bool, PortError> {
+    let id = core_id(&change.timer_id);
+    let (Some(generation), Some(timer_edit)) = (store.signed_in_generation()?, timer_edit(change))
+    else {
+        return Ok(false);
+    };
+    let timers = DeviceTimers::new(store.clone(), generation.device);
+    let calendar = system_calendar();
+    let planned = timers.plan_local_change(&id, &timer_edit, now(), new_change_id(), &calendar);
+    Ok(settled(planned)?.is_some())
+}
+
+/// Make this refused edit again, based on this version, or on the one the device holds.
 pub(crate) fn change_again(
     store: &Arc<DeviceStore>,
     change: DeviceTimerChange,
     based_on: Option<Version>,
+    refused: &ChangeId,
 ) -> Result<bool, PortError> {
     let id = core_id(&change.timer_id);
     let Some(timer_edit) = timer_edit(change) else {
         return Ok(false);
     };
-    edit(store, &id, |timers, now, change_id| {
+    let plan = |timers: &DeviceTimers, now, change_id| {
         let mut plan =
             timers.plan_local_change(&id, &timer_edit, now, change_id, &system_calendar())?;
         plan.change.based_on = based_on.or(plan.change.based_on);
         Ok(plan)
-    })
+    };
+    edit_for_choice(store, &id, plan, Some(refused))
 }
 
 /// Make a refused cancel again, based on this version, or on the one the device holds.
@@ -228,7 +263,7 @@ pub(crate) fn cancel_again(
     cancel_timer(store, &core_id(timer_id), based_on)
 }
 
-/// Set a timer again that someone cancelled, in the place of this refused change.
+/// Set a timer again that is cancelled or done, in the place of this refused change.
 /// It is a new timer.
 pub(crate) fn set_again(
     store: &Arc<DeviceStore>,

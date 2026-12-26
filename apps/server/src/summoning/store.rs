@@ -84,6 +84,22 @@ impl SqliteSummoningLog {
             Ok(count as usize)
         })
     }
+
+    /// Remove at most `most_rows` decisions from before `limit`. Returns how many went.
+    pub fn remove_older_than(
+        &self,
+        limit: Timestamp,
+        most_rows: usize,
+    ) -> Result<usize, PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "DELETE FROM summoning_decisions WHERE decision_id IN \
+                 (SELECT decision_id FROM summoning_decisions \
+                  WHERE decided_at < ?1 LIMIT ?2)",
+                params![limit.0, most_rows as i64],
+            )
+        })
+    }
 }
 
 impl SummoningLog for SqliteSummoningLog {

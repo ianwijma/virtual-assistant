@@ -286,9 +286,23 @@ fn insert_outbox_change(connection: &Connection, change: &Change) -> Result<(), 
 #[async_trait::async_trait]
 impl OutboxStore for DeviceStore {
     async fn add(&self, change: Change) -> Result<(), PortError> {
-        insert_outbox_change(&*self.lock()?, &change)?;
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction().map_err(port_error)?;
+        insert_outbox_change(&transaction, &change)?;
+        transaction.commit().map_err(port_error)?;
+        drop(connection);
         self.outbox_changed();
         Ok(())
+    }
+
+    async fn rebase(&self, change_id: &ChangeId, based_on: Version) -> Result<(), PortError> {
+        self.lock()?
+            .execute(
+                "UPDATE outbox_changes SET based_on_version = ?2 WHERE change_id = ?1",
+                params![change_id.0, to_sql_integer(based_on.0)?],
+            )
+            .map(|_| ())
+            .map_err(port_error)
     }
 
     async fn waiting(&self) -> Result<Vec<Change>, PortError> {

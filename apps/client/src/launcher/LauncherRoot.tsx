@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useShownAccent } from "../accent/useShownAccent";
 import { openBridge } from "../bridge";
+import { useVoiceRecorded } from "../enrolment/useVoiceRecorded";
 import { createNotificationHub } from "../notificationHub";
 import { usePeople } from "../screens/usePeople";
 import { useSession } from "../screens/useSession";
@@ -53,6 +54,7 @@ function wire(): Wiring {
 export function LauncherRoot() {
   const [{ hub, usage, host, settings }] = useState(wire);
   const session = useSession(hub.bridge);
+  const voiceRecorded = useVoiceRecorded(hub.bridge);
   const shownAssistant = useShownAssistant(hub.bridge);
   const { householdAccent, accentWhenFollowing } = useShownAccent(
     hub.bridge,
@@ -178,6 +180,7 @@ export function LauncherRoot() {
             store={settings.store}
             assistants={shownAssistant.assistants}
             listeningApi={settings.listeningApi}
+            voiceRecorded={voiceRecorded}
             accent={{ device: "desktop", householdAccent, accentWhenFollowing }}
             feedback={{ bridge: hub.bridge, deviceForm: "desktop" }}
             active={active}
