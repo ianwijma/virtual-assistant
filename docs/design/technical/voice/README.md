@@ -214,7 +214,8 @@ clean-up stores when it last ran with a clock it believed, in the table
 that, counting the time that passed since, nothing is deleted until the
 server has been on for a day. That gives the clock time to be put right.
 The stored time does not move meanwhile, so a fault that comes back is
-noticed again. A server that was off for more than 30 days, or that has no
+noticed again. A clock that jumps far ahead during that day starts the day
+again. A server that was off for more than 30 days, or that has no
 stored time yet, waits a day too.
 
 The guard does not catch everything:
@@ -222,7 +223,7 @@ The guard does not catch everything:
 - A clock that stays wrong for more than a day is believed then, and rows
   are deleted too early.
 - A clock that is up to 30 days ahead is not noticed, and rows are deleted
-  up to 30 days too early.
+  up to 30 days too early. Several jumps of under 30 days add up.
 - A server that is never on for a day at a time does not get through the
   wait, and deletes nothing until it is.
 
