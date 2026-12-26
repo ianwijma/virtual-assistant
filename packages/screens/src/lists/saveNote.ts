@@ -36,7 +36,18 @@ export async function saveNote(
 ): Promise<NoteSaved> {
   const list_id = before.list_id;
   let held = before;
-  let items = edit.items;
+  const tickNow = (itemId: string) =>
+    now.find((line) => line.item_id === itemId)?.ticked;
+  // A tick nobody touched here is as it is in the list now, also when its words
+  // stand on another line. Settled before the first write changes a line.
+  let items = edit.items.map((item): DraftItem => {
+    const { tickOf } = item;
+    if (!tickOf || tickOf.ticked !== item.ticked)
+      return { ...item, tickOf: undefined };
+    const ticked = tickNow(tickOf.itemId) ?? item.ticked;
+    const own = tickOf.itemId === item.itemId;
+    return { ...item, ticked, tickOf: own ? { ...tickOf, ticked } : undefined };
+  });
   const stopped = () => ({ saved: false, before: held, items });
   const write = async (type: keyof Messages, body: unknown) => {
     try {
@@ -110,15 +121,15 @@ export async function saveNote(
     }
     const changed = {
       ...(reworded ? { item_text: item.text } : {}),
-      ...(item.ticked !== line.ticked ? { ticked: item.ticked } : {}),
+      ...(item.ticked !== tickNow(item_id) ? { ticked: item.ticked } : {}),
     };
     if (Object.keys(changed).length === 0) continue;
     const body = { list_id, item_id, ...changed };
     if (!(await write("device_copy.list_item_change", body))) return stopped();
     holdLine(item_id, changed);
   }
-  for (const item of edit.items) {
-    if (!item.itemId && !(await add(item))) return stopped();
+  for (const item of items.filter((entry) => !entry.itemId)) {
+    if (!(await add(item))) return stopped();
   }
 
   const name = edit.name.trim();

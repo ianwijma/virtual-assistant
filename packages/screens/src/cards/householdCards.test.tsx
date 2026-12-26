@@ -333,16 +333,63 @@ test("no word is lost to a line break, and a held Backspace stops at its item", 
   // One character longer, and pasted over all of the words.
   type(2, "x\nyz");
   expect(shownItems()).toEqual(["Swimming", "x", "Bins out", "yz"]);
+  // Words that wait in the last row stay there when lines are pasted above.
+  const adds = screen.getByLabelText<HTMLTextAreaElement>("Add an item");
+  fireEvent.change(adds, { target: { value: "Milk" } });
+  type(1, "Swimming\nTowel");
+  expect(adds.value).toBe("Milk");
+  fireEvent.keyDown(adds, { key: "Enter" });
+  expect(adds.value).toBe("");
+  expect(shownItems().slice(3)).toEqual(["yz", "Towel", "Milk"]);
 
   type(2, "");
   fireEvent.keyDown(item(2), { key: "Backspace", repeat: true });
-  expect(screen.getAllByLabelText(/^Item /)).toHaveLength(4);
+  expect(screen.getAllByLabelText(/^Item /)).toHaveLength(6);
   fireEvent.keyDown(item(2), { key: "Backspace" });
-  expect(shownItems()).toEqual(["Swimming", "Bins out", "yz"]);
-  // Still held: the key takes nothing of the item above.
-  expect(fireEvent.keyDown(item(1), { key: "Backspace", repeat: true })).toBe(
-    false,
-  );
+  expect(shownItems().slice(0, 2)).toEqual(["Swimming", "Bins out"]);
+  // Still held: the key takes nothing of the row it comes to.
+  for (const row of [item(1), adds])
+    expect(fireEvent.keyDown(row, { key: "Backspace", repeat: true })).toBe(
+      false,
+    );
+});
+
+test("a tick made elsewhere meanwhile goes with its words", async () => {
+  const sent = show("Note", { list_id: "n1" });
+  await screen.findByText("Saturday plans");
+  press("Edit");
+  const field = await screen.findByLabelText("Text");
+  const [swimming, ...others] = note.lines;
+  sent.core.lists = [
+    { ...note, lines: [{ ...swimming, ticked: true }, ...others] } as never,
+  ];
+  await act(async () => sent.core.changed());
+  // A new line above, and the ticked one reworded.
+  fireEvent.change(field, {
+    target: { value: "Milk\nSwimming at 10\nLunch\nBins out" },
+  });
+  press("Save");
+  await waitFor(() => expect(sent).toHaveLength(4));
+  expect([...sent]).toEqual([
+    [
+      "device_copy.list_item_change",
+      { list_id: "n1", item_id: "i1", item_text: "Milk", ticked: false },
+    ],
+    [
+      "device_copy.list_item_change",
+      {
+        list_id: "n1",
+        item_id: "i2",
+        item_text: "Swimming at 10",
+        ticked: true,
+      },
+    ],
+    [
+      "device_copy.list_item_change",
+      { list_id: "n1", item_id: "i3", item_text: "Lunch" },
+    ],
+    ["device_copy.list_item_add", { list_id: "n1", item_text: "Bins out" }],
+  ]);
 });
 
 test("a save stops at a write that fails and keeps what was typed", async () => {

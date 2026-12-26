@@ -38,7 +38,7 @@ impl UsedTools {
     }
 
     /// What a device is told of them. `None` when none was used.
-    pub(super) fn message(&self, assistant: Option<&AssistantId>) -> Option<ToolsUsed> {
+    pub(crate) fn message(&self, assistant: Option<&AssistantId>) -> Option<ToolsUsed> {
         let names = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         (names.screen_composed || !names.tool_names.is_empty()).then(|| ToolsUsed {
             assistant: assistant.cloned(),

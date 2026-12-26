@@ -776,6 +776,72 @@ mod tests {
         assert!(sender.calls().is_empty());
     }
 
+    /// A tool that says when it started and ends when it is told to.
+    #[derive(Default)]
+    struct SlowTool {
+        started: tokio::sync::Notify,
+        may_end: tokio::sync::Notify,
+    }
+
+    #[async_trait::async_trait]
+    impl Tool for SlowTool {
+        fn spec(&self) -> ToolSpec {
+            spec("lists.slow")
+        }
+
+        async fn call(&self, _ctx: &ToolContext, _args: Value) -> Result<Value, PortError> {
+            self.started.notify_one();
+            self.may_end.notified().await;
+            Ok(json!({ "ok": true }))
+        }
+    }
+
+    /// Where the turn that runs now notes its tools.
+    #[derive(Default)]
+    struct TurnNotes(Mutex<Option<Arc<UsedTools>>>);
+
+    impl OutsideReadMarks for TurnNotes {
+        fn mark_read_outside(&self, _: &str, _: Option<&str>) -> Result<(), PortError> {
+            Ok(())
+        }
+
+        fn used_tools(&self, _: &str) -> Option<Arc<UsedTools>> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_call_that_ends_after_its_turn_is_noted_for_that_turn() {
+        let slow = Arc::new(SlowTool::default());
+        let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+        gateway.register(slow.clone() as Arc<dyn Tool>);
+        let server = ToolServer::start(Arc::new(gateway)).await.unwrap();
+        let notes = Arc::new(TurnNotes::default());
+        server.set_outside_read_marks(notes.clone());
+        let turns = [
+            Arc::new(UsedTools::default()),
+            Arc::new(UsedTools::default()),
+        ];
+        *notes.0.lock().unwrap() = Some(turns[0].clone());
+        let access = server
+            .open_conversation("conversation-1", caller(), vec![spec("lists.slow")])
+            .unwrap();
+        let call = json!({ "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+            "params": { "name": "lists__slow", "arguments": { "text": "hi" } } });
+        tokio::join!(post_rpc(&access, &access.conversation_key, call), async {
+            slow.started.notified().await;
+            // The next turn starts while the call still runs.
+            *notes.0.lock().unwrap() = Some(turns[1].clone());
+            server
+                .update_conversation(&access.conversation_key, caller(), vec![spec("lists.slow")])
+                .unwrap();
+            slow.may_end.notify_one();
+        });
+        let noted = turns[0].message(None).expect("its own turn has it");
+        assert_eq!(noted.tool_names, ["lists.slow"]);
+        assert!(turns[1].message(None).is_none());
+    }
+
     #[tokio::test]
     async fn a_call_past_the_turns_limit_is_refused_and_a_new_turn_starts_again() {
         let (server, tool) = server().await;
