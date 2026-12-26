@@ -153,6 +153,12 @@ bridge and the admin panel stay.
   says "It changed before yours arrived." and "Keep what stands".
 - **A record that was removed by the other person** stands as "Removed".
   "Use mine" adds it again with the person's value.
+- **A refused line of a list that someone deleted** shows only what the
+  person wrote, with Dismiss. Changing one line does not undo the delete:
+  "Use mine" on the list's own card does.
+- **When a list is made private while a card about it waits,** the card
+  shows only the person's own value from then on, with Dismiss. The other
+  person's value goes from the card and from the device.
 - **A refused button press, such as Pause on a timer, gets no card.** The
   record shows as it stands. A card is for a value the person wrote or
   chose, and for a removal.
@@ -335,9 +341,3 @@ own. See [timers](timers.md).
   Suggested answer: no, the share pauses while the person is removed.
   Removing a person puts what is theirs out of sight, and brings it back
   when they return.
-- What can a person do with a refused line of a list that someone deleted?
-  Suggested answer: read what they wrote, with Dismiss. "Use mine" on the
-  list's own card brings the list back.
-- What does a card still show when the list is made private after it came?
-  Suggested answer: from then on only the person's own value, with
-  Dismiss. The other person's value is out of sight.
