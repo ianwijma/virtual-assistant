@@ -5,7 +5,6 @@ import { ClipboardView } from "./ClipboardPage";
 import { createFakeFeaturesInterface } from "./features";
 import { ListsView } from "./ListsPage";
 import { TimersView } from "./TimersPage";
-import { countChanges } from "./useDraft";
 
 const noChange = () => {};
 
@@ -14,11 +13,35 @@ function render(view: React.ReactNode) {
 }
 
 describe("household pages", () => {
-  it("TimersView shows the alarms", async () => {
-    const timers = await createFakeFeaturesInterface().loadTimers();
-    expect(render(<TimersView draft={timers} onChange={noChange} />)).toContain(
-      "07:15 on weekdays",
+  it("TimersView names what is set, marks an alarm that is off and counts reminders", async () => {
+    const household = await createFakeFeaturesInterface().loadTimers();
+    const page = render(<TimersView household={household} />);
+    // Those of nobody in particular come first.
+    const places = ["Pasta", "Put the bins out", "School run"].map((label) =>
+      page.indexOf(label),
     );
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    expect(page).toContain("Alarm, off");
+    expect(page).toContain("6 reminders");
+    expect(page).toContain("1 reminder<");
+    expect(page).toContain("No reminders");
+  });
+
+  it("TimersView says so when nothing is set, and names a timer without a label", () => {
+    expect(
+      render(<TimersView household={{ timers: [], people: [] }} />),
+    ).toContain("Nothing set");
+    const unnamed = {
+      timerKey: "t1",
+      kind: "timer" as const,
+      label: "",
+      personName: "",
+      switchedOn: true,
+    };
+    expect(
+      render(<TimersView household={{ timers: [unnamed], people: [] }} />),
+    ).toContain("Timer without a name");
   });
 
   it("ListsView shows the entries", async () => {
@@ -48,23 +71,5 @@ describe("household pages", () => {
     expect(view("one_year", "one_month")).not.toContain("Saving removes");
     expect(view("forever", "one_year")).not.toContain("Saving removes");
     expect(view("forever", "forever")).toContain("18.2 MB");
-  });
-
-  it("saves a renamed alarm and a switch, and the reload has them", async () => {
-    const features = createFakeFeaturesInterface();
-    const saved = await features.loadTimers();
-    const draft = structuredClone(saved);
-    const alarm = draft.timers[0];
-    if (alarm) {
-      alarm.label = "Early run";
-      alarm.enabled = false;
-    }
-    expect(countChanges(saved, draft)).toBe(1);
-
-    const stored = await features.saveTimers(draft);
-    const reloaded = await features.loadTimers();
-    expect(reloaded.timers[0]?.label).toBe("Early run");
-    expect(reloaded.timers[0]?.enabled).toBe(false);
-    expect(countChanges(stored, reloaded)).toBe(0);
   });
 });

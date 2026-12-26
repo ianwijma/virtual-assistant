@@ -171,8 +171,12 @@ Status: draft. Only the outline is decided.
   new length.** It starts counting when it is resumed.
 - **An admin's read of the household's timers** is the message
   `timers.household_read`, answered with `timers.household`. The reply
-  holds names and counts only, never what a person's timer or reminder
-  says (decision 1673). When it counts another person's private
+  holds names and counts only: every timer and alarm with its name, its
+  kind, who set it and whether it is on, the same for a reminder set when
+  nobody was recognised, and for each person how many reminders they have.
+  It never holds what a person's reminder says, nor a time or a device. A
+  finished timer or reminder is left out. An alarm that is switched off or
+  rang once is in it, as one that is off. When it counts another person's private
   reminders, the read writes one access-log entry for that person
   (decision 1376). See
   [the admin panel](../clients/web-admin.md).
@@ -256,12 +260,7 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
-- The Timers admin page is not designed. A page built on a reading stays
-  in pull request #168 as a read-only placeholder (decision 1459):
-  household alarms and running timers are shown, nothing is written.
-  Changing alarms waits for the approved design. That design
-  shows names and counts only (decision 1673), unlike the placeholder.
-  Feedback (owner, 2026-12-09): design it before implementing, using
-  existing components and existing views as examples. The page is
-  reworked after the design is approved. This is design work for a design
-  thread the owner starts.
+- How does the Timers admin page say that an alarm is off, now that every
+  alarm is in it by name (decisions 2316 and 2318)?
+  Reading: on the alarm's own row, which is dimmed and says "Alarm, off".
+  The row of a person counts only their reminders. (To confirm.)

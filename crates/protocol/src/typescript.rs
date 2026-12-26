@@ -440,6 +440,8 @@ pub fn protocol_ts() -> String {
     o.plain::<timers::TimerRestarted>();
     o.message::<timers::HouseholdTimersRead>();
     o.plain::<timers::HouseholdTimer>();
+    o.plain::<timers::HouseholdTimerName>();
+    o.plain::<timers::PersonReminderCount>();
     o.message::<timers::HouseholdTimers>();
     o.message::<timer_commands::TimerPause>();
     o.message::<timer_commands::TimerResume>();
