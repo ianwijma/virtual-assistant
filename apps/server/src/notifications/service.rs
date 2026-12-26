@@ -478,6 +478,12 @@ impl NotificationService {
         self.send_envelopes(sends);
     }
 
+    /// A person changed which household devices may say more: those devices get what
+    /// they show of this person again, with or without its text.
+    pub fn say_more_changed(&self, person: &PersonId) {
+        self.take_in(|hub, now| Some(hub.say_more_changed(person, now)));
+    }
+
     /// A device was revoked for good: drop what waits for it, so nothing is
     /// kept for a device that can never connect again, and tell the others
     /// about a reply that waited for it.

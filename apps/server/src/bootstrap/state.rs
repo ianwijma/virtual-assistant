@@ -366,6 +366,8 @@ impl AppState {
             clock.clone(),
             Arc::new(DeviceAccessOwners::new(Arc::new(identity.clone()))),
         ));
+        let told = notifications.clone();
+        settings.on_say_more_written(move |person| told.say_more_changed(person));
         let waiting_devices = Arc::new(WaitingDevices::new(database.clone(), clock.clone()));
         let sign_in_codes = Arc::new(SignInCodes::new(database.clone(), clock.clone()));
         let device_invites = DeviceInvites::new(database.clone(), clock.clone());

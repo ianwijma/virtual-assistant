@@ -852,6 +852,74 @@ async fn refused_changes_go_with_the_sign_in() {
     assert!(!store.has_refused_changes().unwrap());
 }
 
+/// The household devices that may say more: a list, and each device a switch.
+#[tokio::test]
+async fn use_mine_never_switches_on_a_household_device_the_person_left_alone() {
+    let sam = LogId::Person(PersonId("sam".into()));
+    let key = "setting/person/sam/household_devices_that_say_more";
+    let devices = |devices: &[&str]| {
+        serde_json::to_value(SettingChanged {
+            owner: settings::SettingOwner::Person(PersonId("sam".into())),
+            setting_key: settings::HOUSEHOLD_DEVICES_THAT_SAY_MORE.into(),
+            value: json!(devices),
+        })
+        .unwrap()
+    };
+    let value = |devices: &[&str]| DeviceChangeValue::Setting {
+        setting_value: json!(devices),
+    };
+    // The phone saw the kitchen and the study on. It switches the hall on and the
+    // study off, while the laptop switched the kitchen off.
+    let (copy, _store, _dir) = offline_copy();
+    stored_in(
+        &copy,
+        sam.clone(),
+        3,
+        key,
+        SETTING_CHANGED,
+        devices(&["kitchen", "study"]),
+    )
+    .await;
+    let phone_saves = |based_on: u64| Change {
+        change: ChangeId("c".into()),
+        log: sam.clone(),
+        record_key: Some(key.into()),
+        based_on: Some(Version(based_on)),
+        creates_record: false,
+        kind: SETTING_CHANGED.into(),
+        data: devices(&["hall", "kitchen"]),
+    };
+    copy.sync.change(phone_saves(3)).await.unwrap();
+    refuse(&copy, devices(&["study"]), 5, None).await;
+    let card = cards(&copy).await.remove(0);
+    assert_eq!(
+        (card.yours, card.stands),
+        (value(&["hall"]), Some(value(&["study"])))
+    );
+
+    // The laptop switches the attic on too, before the press: that stays.
+    stored_in(
+        &copy,
+        sam.clone(),
+        5,
+        key,
+        SETTING_CHANGED,
+        devices(&["study"]),
+    )
+    .await;
+    let newest = devices(&["attic", "study"]);
+    stored_in(&copy, sam.clone(), 6, key, SETTING_CHANGED, newest).await;
+    let waiting = use_mine(&copy).await;
+    assert_eq!(waiting[0].data, devices(&["attic", "hall"]));
+
+    // What the person saw is not known here: then nothing comes on by it.
+    let (copy, _store, _dir) = offline_copy();
+    copy.sync.change(phone_saves(3)).await.unwrap();
+    refuse(&copy, devices(&["kitchen", "study"]), 5, None).await;
+    let card = cards(&copy).await.remove(0);
+    assert_eq!(card.yours, value(&["kitchen"]));
+}
+
 #[tokio::test]
 async fn a_refused_setting_shows_both_values_and_is_saved_again() {
     let (copy, _store, _dir) = offline_copy();
