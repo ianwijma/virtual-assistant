@@ -242,15 +242,27 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 - **It is heard, and answered one by one.** The request being worked on
   is answered first. What was said meanwhile is the next request, with no
   wake word, as when the person talks over the answer.
+- **Every voice speaks for itself.** What was said meanwhile can be
+  anybody's, so each turn of speech is matched and gets the rights of its
+  own speaker, never those of the person before it. A voice nobody
+  recognises is a guest or is refused, as the settings say. After three
+  such turns in a row the conversation closes, so a television does not
+  keep it going. In a call of one known person, and on a phone or tablet
+  whose owner recorded no voice, it is the owner's.
 - **(reading)** An answer that is ready waits until the person is done
-  speaking, 30 seconds at most.
-- **(reading)** Everything said while the assistant thinks is one next
-  request, also with pauses in it. When the person also talks over the
-  answer, those words are added to it.
+  speaking, 30 seconds at most. When the microphone goes quiet it waits 2
+  seconds.
+- **(reading)** Turns of one recognised speaker that follow each other are
+  one next request, also with pauses in it. Other turns are requests of
+  their own, in order. When somebody also talks over the answer, those
+  words come after them.
+- **(reading)** The newest 8 turns are kept, for 2 minutes. The timeline
+  of the request says when one was dropped.
 - **(reading)** "Stop" alone drops the request, and everything said since.
   What a tool already did stays done.
 - A held push-to-talk key still replaces the request being worked on
-  (decision 1983).
+  (decision 1983), and what was said since. A sentence that is being said
+  when the key goes down belongs to the hold.
 - A voice that is refused gets no next request: it needs the wake word
   again.
 
@@ -388,9 +400,10 @@ How a held key is handled, as the bullet above says.
   Reading: the request being worked on is replaced only once words are
   said in the hold. A tap while thinking changes nothing.
 - Talking while the assistant thinks. Reading: an answer that is ready
-  waits until the person is done speaking, 30 seconds at most. Everything
-  said meanwhile is one next request, and "stop" alone drops the request
-  being worked on.
+  waits until the person is done speaking, 30 seconds at most. What one
+  recognised speaker said meanwhile is one next request. The newest 8
+  turns are kept, for 2 minutes. "Stop" alone drops the request being
+  worked on.
 - Push-to-talk, pressing during a call started with a button.
   Reading: the press is ignored, since a call listens without a wake
   word until End. The call still answers at each pause.

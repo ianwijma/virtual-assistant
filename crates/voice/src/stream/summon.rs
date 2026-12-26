@@ -29,6 +29,18 @@ pub trait SummonCheck: Send + Sync {
     /// A turn ended with no words, so no `check` follows.
     async fn on_turn_without_words(&self) {}
 
+    /// The same for speech that was kept while the assistant thought. It can be anybody's,
+    /// so it does not speak for the person of the request before it.
+    async fn check_kept(&self, heard_text: &str, utterance: &[AudioFrame]) -> SummonVerdict {
+        self.check(heard_text, utterance).await
+    }
+
+    /// How many of the first of these kept turns were said by one known speaker, and so are
+    /// one request. At least 1.
+    async fn kept_turns_together(&self, turns: &[&[AudioFrame]]) -> usize {
+        turns.len()
+    }
+
     /// The answer is about to end, and the person said more while it was thought about:
     /// that is the next request, as when they talk over the answer. Called before the
     /// assistant hears how the answer ended.

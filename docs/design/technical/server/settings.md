@@ -292,7 +292,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | Quiet hours | `person_quiet_hours_windows` and `device_quiet_hours_windows`, a row per weekday a window holds | `person_id` or `device_id`, `weekday`, `start_minute`, `end_minute` | `TEXT`, weekday, minute, minute; an end that is not after the start runs past midnight |
 | The advanced mode of the chat's history | person | `chat_history_advanced_mode` | switch |
 | Wake word sensitivity | household, device | `wake_word_threshold` | `REAL` 0 to 1, the lowest match score that wakes |
-| Interruption numbers | household, device | `interruption_pause_after_ms`, `interruption_silence_reset_ms`, `interruption_resume_after_ms` | `INTEGER` each |
+| Interruption numbers | household, device | `interruption_pause_after_ms`, `interruption_silence_reset_ms`, `interruption_resume_after_ms` | `INTEGER` each: 100 to 10000, 100 to 5000, 500 to 30000 |
 | The silence that ends a person's turn | household, device | `turn_end_silence_ms` | `INTEGER`, 300 to 5000 |
 | Interface language | household, device | `interface_language` | `TEXT`, a BCP 47 tag such as `en` |
 | How long settled things are kept in Notifications | household | `settled_notifications_kept_days` | `INTEGER` |

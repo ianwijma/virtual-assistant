@@ -1,11 +1,13 @@
 //! What a turn sends to the device, in the order the reference conversation has.
 
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use heem_core::character::{
     OfferedTag, ReplyTag, StrippedPiece, SystemTag, TagLogContext, TagOffer, TagStripper,
 };
+use heem_core::ports::ai::ToolCall;
+use heem_modules::ToolOutcome;
 use heem_protocol::character::{TagEvent, TagMoment};
 use heem_protocol::ids::AssistantId;
 use heem_protocol::voice::{Closed, DeviceState, Speaker, ToolsUsed, VoiceState, VoiceText};
@@ -39,19 +41,19 @@ pub(super) struct Output {
     pub(super) saved_with_calls: String,
     /// The tools the turn used so far.
     pub(super) used_tools: Arc<UsedTools>,
-    /// Whether a tool with an effect runs and is not saved yet.
+    /// The calls with an effect that are not saved yet.
     pub(super) effects: Arc<RunningEffects>,
     /// Cuts the reply tags out of the words, for a typed turn.
     tagging: Option<Tagging>,
 }
 
-/// Counts the steps of a turn in which a tool with an effect runs, such as one that sends
-/// an email, until its result is saved. A cut turn waits for them: the next request must
-/// know what was done, or it is done twice.
+/// The calls of a turn that have an effect, such as sending an email, from their start until
+/// the history has them. The next request must know what was done, or it is done twice: a
+/// turn that ends early, for whatever reason, writes down what is left here.
 #[derive(Default)]
 pub(super) struct RunningEffects {
-    steps: std::sync::atomic::AtomicUsize,
-    saved: tokio::sync::Notify,
+    calls: Mutex<Vec<(ToolCall, Arc<OnceLock<ToolOutcome>>)>>,
+    ended: tokio::sync::Notify,
     cut: std::sync::atomic::AtomicBool,
 }
 
@@ -66,28 +68,76 @@ impl RunningEffects {
         self.cut.load(Ordering::SeqCst)
     }
 
-    /// A tool with an effect starts. It counts until the guard is dropped.
-    pub(super) fn begin(self: &Arc<Self>) -> RunningEffect {
-        self.steps.fetch_add(1, Ordering::SeqCst);
-        RunningEffect(self.clone())
+    /// A call with an effect starts. Its task says how it ended.
+    pub(super) fn begin(self: &Arc<Self>, call: &ToolCall) -> RunningEffect {
+        let outcome = Arc::new(OnceLock::new());
+        self.calls
+            .lock()
+            .unwrap()
+            .push((call.clone(), outcome.clone()));
+        RunningEffect {
+            effects: self.clone(),
+            outcome,
+        }
     }
 
-    /// Ready once none runs.
+    /// Ready once every call has ended.
     pub(super) async fn none_running(&self) {
-        while self.steps.load(Ordering::SeqCst) > 0 {
-            self.saved.notified().await;
+        loop {
+            let running = {
+                let calls = self.calls.lock().unwrap();
+                calls.iter().any(|(_, outcome)| outcome.get().is_none())
+            };
+            if !running {
+                return;
+            }
+            // The permit is kept when a call ends before this waits.
+            self.ended.notified().await;
         }
+    }
+
+    /// The history has all of them.
+    pub(super) fn saved(&self) {
+        self.calls.lock().unwrap().clear();
+    }
+
+    /// The calls the history does not have, with how they ended. One that was still running
+    /// may have done its work. One that waits for an approval did nothing.
+    pub(super) fn take_unsaved(&self) -> Vec<(ToolCall, ToolOutcome)> {
+        let calls = std::mem::take(&mut *self.calls.lock().unwrap());
+        calls
+            .into_iter()
+            .map(|(call, outcome)| (call, outcome.get().cloned().unwrap_or_else(may_have_run)))
+            .filter(|(_, outcome)| !matches!(outcome, ToolOutcome::NeedsApproval { .. }))
+            .collect()
     }
 }
 
-/// A step in which a tool with an effect runs.
-pub(super) struct RunningEffect(Arc<RunningEffects>);
+/// What the model is told of a call that was cut off while it ran.
+fn may_have_run() -> ToolOutcome {
+    ToolOutcome::Failed {
+        reason: "cut off before it ended: it may have happened. Check before doing it again"
+            .to_string(),
+    }
+}
+
+/// A running call with an effect. Dropped without an outcome, it was cut off.
+pub(super) struct RunningEffect {
+    effects: Arc<RunningEffects>,
+    outcome: Arc<OnceLock<ToolOutcome>>,
+}
+
+impl RunningEffect {
+    /// The call ended like this.
+    pub(super) fn ended(self, outcome: &ToolOutcome) {
+        let _ = self.outcome.set(outcome.clone());
+    }
+}
 
 impl Drop for RunningEffect {
     fn drop(&mut self) {
-        self.0.steps.fetch_sub(1, Ordering::SeqCst);
-        // The permit is kept when nobody waits yet.
-        self.0.saved.notify_one();
+        let _ = self.outcome.set(may_have_run());
+        self.effects.ended.notify_one();
     }
 }
 

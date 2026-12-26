@@ -372,9 +372,11 @@ the owner.
     one by one. When is the first answer spoken, and what is the next
     request?
     Reading: an answer that is ready waits until the person is done
-    speaking, 30 seconds at most. Everything said meanwhile is one next
-    request, also with pauses in it. "Stop" alone drops the request that
-    is being worked on, and what a tool already did stays done.
+    speaking, 30 seconds at most. What one recognised speaker said
+    meanwhile is one next request, also with pauses in it. Another voice
+    is a request of its own, with its own rights. The newest 8 turns are
+    kept, for 2 minutes. "Stop" alone drops the request that is being
+    worked on, and what a tool already did stays done.
     (from feedback 11) [summoning](design/technical/voice/summoning.md)
 
 ## 1. Now

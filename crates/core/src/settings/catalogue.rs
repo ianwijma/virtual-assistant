@@ -461,9 +461,27 @@ pub const SETTINGS: &[SettingDefinition] = &[
         key: super::INTERRUPTION_NUMBERS,
         scopes: HOUSEHOLD_DEVICE,
         shape: SettingShape::Columns(&[
-            column("interruption_pause_after_ms", COUNT),
-            column("interruption_silence_reset_ms", COUNT),
-            column("interruption_resume_after_ms", COUNT),
+            column(
+                "interruption_pause_after_ms",
+                ColumnType::Integer {
+                    min: 100,
+                    max: Some(10_000),
+                },
+            ),
+            column(
+                "interruption_silence_reset_ms",
+                ColumnType::Integer {
+                    min: 100,
+                    max: Some(5000),
+                },
+            ),
+            column(
+                "interruption_resume_after_ms",
+                ColumnType::Integer {
+                    min: 500,
+                    max: Some(30_000),
+                },
+            ),
         ]),
     },
     single!(

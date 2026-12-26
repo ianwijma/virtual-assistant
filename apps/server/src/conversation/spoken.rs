@@ -124,7 +124,16 @@ impl Conversations {
                 .entry(key)
                 .or_default()
                 .clone();
-            let _one_at_a_time = lock.lock_owned().await;
+            // The turn before it can take long. One that is cut while it waits never starts:
+            // `finish` hears of that by the dropped ends.
+            let _one_at_a_time = tokio::select! {
+                biased;
+                _ = piece_sender.closed() => return,
+                guard = lock.lock_owned() => guard,
+            };
+            if piece_sender.is_closed() {
+                return;
+            }
             let words = PersonsWords {
                 told_text: request_text.clone(),
                 shown_text: Some(request_text),

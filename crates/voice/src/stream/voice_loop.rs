@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use futures::channel::mpsc;
@@ -219,6 +220,7 @@ enum Event {
     HandOverWaitOver,
     AnnouncementStuck,
     FramesStopped,
+    PersonWaitOver,
     Input(Option<LoopInput>),
 }
 
@@ -255,34 +257,40 @@ struct Hold {
     release_wait: Option<futures_timer::Delay>,
 }
 
-/// What was said while the assistant thought: the next request, once the answer is over.
-#[derive(Default)]
-struct NextWords {
-    /// The texts of the turns heard so far.
-    texts: Vec<String>,
-    /// The frames of those turns, for the summon check.
-    utterance: Vec<AudioFrame>,
-    /// When the first of it began.
-    started_ms: Option<u64>,
-    /// Somebody is speaking now. The answer waits until they are done.
-    speaking: bool,
-    /// "Stop" was said while the request still waited for the cut answer before it.
-    stop: bool,
+/// How many turns said while the assistant thinks are kept. The oldest goes first.
+const MOST_KEPT_TURNS: usize = 8;
+
+/// How long such a turn is kept: 2 minutes from its end, as long as the longest speech.
+const KEPT_TURN_AGE_MS: u64 = 120_000;
+
+/// How long an answer waits for somebody who speaks, from when they began: 25 seconds, and
+/// then [`LAST_WORDS_WAIT`] for the text of it.
+const PERSON_WAIT_MS: u64 = 25_000;
+
+/// How long it waits when no microphone frame comes any more.
+const QUIET_MICROPHONE_MS: u64 = 2_000;
+
+/// How long the text of what was said is waited for, once its sound was ended.
+const LAST_WORDS_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// One turn that was said while the assistant thought.
+struct KeptTurn {
+    text: String,
+    /// Its frames, for the summon check: each turn can be another person's.
+    frames: Vec<AudioFrame>,
+    began_ms: u64,
+    ended_ms: u64,
 }
 
-impl NextWords {
-    /// Keep the frames of a turn, up to the longest utterance.
-    fn keep_frames(&mut self, frames: Vec<AudioFrame>) {
-        let room = MAX_UTTERANCE_FRAMES.saturating_sub(self.utterance.len());
-        self.utterance.extend(frames.into_iter().take(room));
-    }
-
-    /// These words and what was said after them, as one request.
-    fn followed_by(mut self, text: String, frames: Vec<AudioFrame>) -> (String, Vec<AudioFrame>) {
-        self.keep_frames(frames);
-        self.texts.push(text);
-        (self.texts.join(" "), self.utterance)
-    }
+/// What was said while the assistant thought: the next requests, once the answer is over.
+#[derive(Default)]
+struct NextWords {
+    /// The turns heard so far, oldest first.
+    turns: VecDeque<KeptTurn>,
+    /// Somebody is speaking since then. The answer waits until they are done.
+    speaking_since_ms: Option<u64>,
+    /// "Stop" was said while the request still waited for the cut answer before it.
+    stop: bool,
 }
 
 struct Runner {
@@ -292,6 +300,12 @@ struct Runner {
     tracker: InterruptionTracker,
     /// What was said while the assistant thought, not answered yet.
     next_words: NextWords,
+    /// Set while something waits for a person who speaks: over when they speak for too long
+    /// or the microphone goes quiet. A clock, as no frames come then.
+    person_wait: Option<futures_timer::Delay>,
+    /// Words were heard in a paused voice, in a text that can still change. The final text
+    /// decides; until then no silence makes the answer go on.
+    interim_words: bool,
     /// Microphone frames since speech started and a short run-up, kept for a pause.
     buffer: Vec<AudioFrame>,
     stt_audio: Option<mpsc::UnboundedSender<AudioFrame>>,
@@ -487,6 +501,8 @@ impl Runner {
             tracker: InterruptionTracker::new(config.interruption),
             config,
             next_words: NextWords::default(),
+            person_wait: None,
+            interim_words: false,
             buffer: Vec::new(),
             stt_audio: None,
             hand_over_wait: None,
@@ -541,6 +557,7 @@ impl Runner {
                 () = wait_over(&mut self.hand_over_wait).fuse() => Event::HandOverWaitOver,
                 () = wait_over(&mut self.announcement_wait).fuse() => Event::AnnouncementStuck,
                 () = wait_over(&mut self.frames_wait).fuse() => Event::FramesStopped,
+                () = wait_over(&mut self.person_wait).fuse() => Event::PersonWaitOver,
                 input = next_input(&mut inputs, waiting_for_release).fuse() => Event::Input(input),
             };
             match event {
@@ -555,6 +572,7 @@ impl Runner {
                     self.drop_announcement().await?;
                 }
                 Event::FramesStopped => self.on_frames_stopped().await?,
+                Event::PersonWaitOver => self.on_person_wait_over(),
                 Event::Report(Some(input)) | Event::Input(Some(input)) => {
                     if self.on_input(input).await? {
                         return self.on_closed().await;
@@ -805,34 +823,74 @@ impl Runner {
         }
         match self.phase {
             LoopState::Listening => {
+                self.next_words.speaking_since_ms = None;
                 self.config.summon_check.on_turn_without_words().await;
                 self.open_stt().await;
                 Ok(())
             }
-            LoopState::Thinking => self.next_words_heard(None).await,
-            LoopState::Speaking => Ok(()),
+            LoopState::Thinking => {
+                self.next_words_heard(None).await?;
+                self.send_speech().await
+            }
+            // Speech over a paused voice that gave no text: the answer goes on.
+            LoopState::Speaking => {
+                self.frames_wait = None;
+                match self.tracker.frames_stopped() {
+                    Some(_) => self.resume().await,
+                    None => Ok(()),
+                }
+            }
         }
     }
 
     /// The recogniser that hears the person while the assistant thinks gave a turn, or
-    /// `None` when it ended. An answer that waited for the person is spoken now.
+    /// `None` when it ended. The caller speaks an answer that waited for the person.
     async fn next_words_heard(&mut self, text: Option<String>) -> Flow {
         self.hand_over_wait = None;
-        self.next_words.speaking = false;
+        self.person_wait = None;
         let frames = self.utterance.take();
         match text {
             Some(text) if is_stop_word(&text) => return self.stop_thinking().await,
-            Some(text) if !text.trim().is_empty() => {
-                self.next_words.texts.push(text.trim().to_owned());
-                self.next_words.keep_frames(frames);
-            }
+            Some(text) if !text.trim().is_empty() => self.keep_turn(text.trim(), frames),
             Some(_) => {}
             None => self.stt_events = None,
         }
-        if self.next_words.texts.is_empty() {
-            self.next_words.started_ms = None;
+        self.next_words.speaking_since_ms = None;
+        Ok(())
+    }
+
+    /// Keep a turn as a next request. What no longer fits is dropped, the oldest first, and
+    /// the timeline says so.
+    fn keep_turn(&mut self, text: &str, frames: Vec<AudioFrame>) {
+        let now = self.config.clock.monotonic_ms();
+        self.next_words.turns.push_back(KeptTurn {
+            text: text.to_owned(),
+            frames,
+            began_ms: self.next_words.speaking_since_ms.unwrap_or(now),
+            ended_ms: now,
+        });
+        while self.next_words.turns.len() > MOST_KEPT_TURNS {
+            self.drop_oldest_kept_turn();
         }
-        self.send_speech().await
+    }
+
+    fn drop_oldest_kept_turn(&mut self) {
+        if self.next_words.turns.pop_front().is_some() {
+            self.mark(TimelineStep::KeptTurnDropped);
+        }
+    }
+
+    /// Drop the kept turns that were said too long ago to answer.
+    fn drop_old_kept_turns(&mut self) {
+        let now = self.config.clock.monotonic_ms();
+        while self
+            .next_words
+            .turns
+            .front()
+            .is_some_and(|turn| now > turn.ended_ms.saturating_add(KEPT_TURN_AGE_MS))
+        {
+            self.drop_oldest_kept_turn();
+        }
     }
 
     /// An event of the recogniser while the assistant thinks. The answer goes on, and what
@@ -843,18 +901,64 @@ impl Runner {
             Some(SttEvent::EndOfTurn { text }) => self.next_words_heard(Some(text)).await,
             Some(SttEvent::SpeechStarted) => {
                 let now = self.config.clock.monotonic_ms();
-                self.next_words.started_ms.get_or_insert(now);
-                self.next_words.speaking = true;
+                self.next_words.speaking_since_ms.get_or_insert(now);
                 self.utterance.speech_started();
+                self.wait_for_person();
                 Ok(())
             }
             Some(_) => Ok(()),
         }
     }
 
+    /// Handle what the recogniser has ready while the assistant thinks. Called before that
+    /// recogniser is dropped or handed on, so nothing it already heard is lost.
+    async fn hear_ready_words(&mut self) -> Flow {
+        while self.phase == LoopState::Thinking
+            && self.held.is_none()
+            && let Some(event) = next_of(&mut self.stt_events).now_or_never()
+        {
+            self.on_stt_thinking(event).await?;
+        }
+        Ok(())
+    }
+
+    /// While an answer or a kept turn waits for somebody who speaks, wait for the next
+    /// frame, and an answer not longer than for the longest wait.
+    fn wait_for_person(&mut self) {
+        self.person_wait = self.is_person_waited_for().then(|| {
+            let mut wait_ms = QUIET_MICROPHONE_MS;
+            if let (Some(since), LoopState::Thinking) =
+                (self.next_words.speaking_since_ms, self.phase)
+            {
+                let spoken_ms = self.config.clock.monotonic_ms().saturating_sub(since);
+                wait_ms = wait_ms.min(PERSON_WAIT_MS.saturating_sub(spoken_ms));
+            }
+            futures_timer::Delay::new(std::time::Duration::from_millis(wait_ms))
+        });
+    }
+
+    /// Somebody speaks into an open recogniser, and an answer or a kept turn waits for the end.
+    fn is_person_waited_for(&self) -> bool {
+        self.held.is_none()
+            && self.phase != LoopState::Speaking
+            && self.stt_audio.is_some()
+            && (self.next_words.speaking_since_ms.is_some()
+                || !self.next_words.turns.is_empty() && self.utterance.speech_started)
+    }
+
+    /// The person speaks for too long, or is not heard any more. The recogniser gives the
+    /// text of what it has when its sound ends, and that is waited for only shortly.
+    fn on_person_wait_over(&mut self) {
+        self.person_wait = None;
+        if self.is_person_waited_for() {
+            self.stt_audio = None;
+            self.hand_over_wait = Some(futures_timer::Delay::new(LAST_WORDS_WAIT));
+        }
+    }
+
     /// Something was said while the assistant thought, or is being said now.
     fn has_next_words(&self) -> bool {
-        self.next_words.speaking || !self.next_words.texts.is_empty()
+        self.next_words.speaking_since_ms.is_some() || !self.next_words.turns.is_empty()
     }
 
     /// The answer is over: what was said while the assistant thought is the next request.
@@ -862,8 +966,8 @@ impl Runner {
     /// next one, and not while somebody speaks, whose words belong to it.
     async fn answer_next_words_if_free(&mut self) -> Flow {
         let free = self.phase == LoopState::Listening
-            && !self.next_words.texts.is_empty()
-            && !self.next_words.speaking
+            && !self.next_words.turns.is_empty()
+            && self.next_words.speaking_since_ms.is_none()
             && !self.utterance.speech_started
             && self.held.is_none()
             && self.answer.is_none()
@@ -873,12 +977,36 @@ impl Runner {
         if !free {
             return Ok(());
         }
-        let next = std::mem::take(&mut self.next_words);
-        self.timeline = RequestTimeline::new();
-        if let Some(at_ms) = next.started_ms {
-            self.timeline.push(TimelineStep::SpeechStarted, at_ms);
+        // Only turns of one known speaker are one request. The rest waits for its own turn.
+        let turns = &self.next_words.turns;
+        let mut together = 1;
+        if turns.len() > 1 {
+            let frames: Vec<&[AudioFrame]> = turns.iter().map(|it| &it.frames[..]).collect();
+            together = self
+                .config
+                .summon_check
+                .kept_turns_together(&frames)
+                .await
+                .clamp(1, frames.len());
         }
-        self.take_turn(next.texts.join(" "), next.utterance).await
+        let mut texts = Vec::new();
+        let mut utterance: Vec<AudioFrame> = Vec::new();
+        self.timeline = RequestTimeline::new();
+        for turn in self.next_words.turns.drain(..together) {
+            if texts.is_empty() {
+                self.timeline
+                    .push(TimelineStep::SpeechStarted, turn.began_ms);
+            }
+            texts.push(turn.text);
+            let room = MAX_UTTERANCE_FRAMES.saturating_sub(utterance.len());
+            utterance.extend(turn.frames.into_iter().take(room));
+        }
+        let verdict = self
+            .config
+            .summon_check
+            .check_kept(&texts.join(" "), &utterance)
+            .await;
+        self.follow_verdict(verdict).await
     }
 
     /// A fresh speech recogniser stream. Whatever was open is dropped.
@@ -922,6 +1050,7 @@ impl Runner {
                     self.stt_audio = None;
                     self.hand_over_wait = Some(futures_timer::Delay::new(RELEASE_WAIT));
                 }
+                self.wait_for_person();
             }
             LoopState::Thinking if self.is_announcing() => {}
             // What is said now is the next request.
@@ -930,12 +1059,7 @@ impl Runner {
                     self.open_stt().await;
                 }
                 self.send_to_stt(frame);
-                // Endless sound does not hold the answer back: what was heard is kept.
-                if self.utterance.speech_frames >= MAX_UTTERANCE_FRAMES && self.stt_audio.is_some()
-                {
-                    self.stt_audio = None;
-                    self.hand_over_wait = Some(futures_timer::Delay::new(RELEASE_WAIT));
-                }
+                self.wait_for_person();
             }
             // People who talk in the room do not cut an announcement, only "stop" does.
             LoopState::Speaking if self.is_announcing() => self.send_to_stop_listener(frame),
@@ -949,10 +1073,20 @@ impl Runner {
                 // belongs to the speech the new recogniser must hear.
                 if was_paused {
                     self.send_to_stt(frame);
+                    if self.utterance.speech_frames >= LONGEST_SPEECH_FRAMES
+                        && self.stt_audio.is_some()
+                    {
+                        self.stt_audio = None;
+                        self.hand_over_wait = Some(futures_timer::Delay::new(RELEASE_WAIT));
+                    }
                 } else {
                     self.buffer.push(frame);
                 }
-                let event = self.tracker.push_frame(is_speech);
+                let event = if was_paused && self.interim_words {
+                    None
+                } else {
+                    self.tracker.push_frame(is_speech)
+                };
                 if !was_paused && event.is_none() && !self.tracker.is_counting() {
                     // A short run-up is kept: the gate notices speech a moment late.
                     let extra = self.buffer.len().saturating_sub(PRE_ROLL_FRAMES);
@@ -983,6 +1117,12 @@ impl Runner {
     /// the microphone opens again. A held key keeps it paused until the hold is over.
     async fn on_frames_stopped(&mut self) -> Flow {
         if self.held.is_some() {
+            self.wait_for_frames();
+            return Ok(());
+        }
+        if self.interim_words && self.stt_audio.is_some() {
+            // Words were heard: the end of the sound gives their final text, which decides.
+            self.stt_audio = None;
             self.wait_for_frames();
             return Ok(());
         }
@@ -1081,6 +1221,7 @@ impl Runner {
             self.stop_report_owed = true;
         }
         self.held_resume = false;
+        self.interim_words = false;
         // The normal recogniser takes over.
         self.close_stop_listener();
         self.mark(TimelineStep::Paused);
@@ -1098,6 +1239,8 @@ impl Runner {
     async fn resume(&mut self) -> Flow {
         self.stt_audio = None;
         self.stt_events = None;
+        self.hand_over_wait = None;
+        self.interim_words = false;
         self.utterance.clear();
         self.paused_speech_started_ms = None;
         self.mark(TimelineStep::Resumed);
@@ -1123,7 +1266,11 @@ impl Runner {
     /// Send the frames that are ready, unless the voice is paused. An answer that has not
     /// begun waits for a person who is speaking.
     async fn send_speech(&mut self) -> Flow {
-        let waits_for_person = self.phase == LoopState::Thinking && self.next_words.speaking;
+        if self.answer.as_ref().is_some_and(|it| !it.frames.is_empty()) {
+            self.hear_ready_words().await?;
+        }
+        let waits_for_person =
+            self.phase == LoopState::Thinking && self.next_words.speaking_since_ms.is_some();
         if self.tracker.is_paused() || self.stop_report_owed || waits_for_person {
             return Ok(());
         }
@@ -1155,12 +1302,13 @@ impl Runner {
             return self.on_stt_held(event).await;
         }
         if self.phase == LoopState::Thinking {
-            return self.on_stt_thinking(event).await;
+            self.on_stt_thinking(event).await?;
+            return self.send_speech().await;
         }
         let Some(event) = event else {
             self.stt_events = None;
             self.utterance.clear();
-            self.next_words.speaking = false;
+            self.next_words.speaking_since_ms = None;
             // Its sound was ended after the longest speech, and it had no words to give.
             return self.give_up_hand_over().await;
         };
@@ -1182,11 +1330,14 @@ impl Runner {
             }
             _ => false,
         };
+        // A text that can still change cuts nothing: one misheard word in it would.
         if matches!(event, SttEvent::EndOfTurn { .. }) {
-            self.next_words.speaking = false;
-        }
-        if words && self.tracker.confirm().is_some() {
-            self.interrupt().await?;
+            self.interim_words = false;
+            if words && self.tracker.confirm().is_some() {
+                self.interrupt().await?;
+            }
+        } else if words && self.tracker.is_paused() {
+            self.interim_words = true;
         }
         match event {
             SttEvent::SpeechStarted if self.tracker.is_paused() => {
@@ -1200,6 +1351,7 @@ impl Runner {
                 self.config.summon_check.on_speech_started().await;
             }
             SttEvent::EndOfTurn { .. } if self.phase == LoopState::Listening && !words => {
+                self.next_words.speaking_since_ms = None;
                 self.utterance.clear();
                 self.config.summon_check.on_turn_without_words().await;
             }
@@ -1208,24 +1360,27 @@ impl Runner {
             }
             SttEvent::EndOfTurn { text } if self.phase == LoopState::Listening && words => {
                 let frames = self.utterance.take();
-                let text = text.trim().to_owned();
-                // What was said while the assistant thought comes before these words.
-                let earlier = std::mem::take(&mut self.next_words);
-                let (text, utterance) = if is_stop_word(&text) {
-                    (text, frames)
+                let text = text.trim();
+                if is_stop_word(text) {
+                    self.next_words = NextWords::default();
+                }
+                if self.has_next_words() {
+                    // What was said while the assistant thought comes before these words.
+                    self.keep_turn(text, frames);
+                    self.next_words.speaking_since_ms = None;
                 } else {
-                    earlier.followed_by(text, frames)
-                };
-                self.take_turn(text, utterance).await?;
+                    let verdict = self.config.summon_check.check(text, &frames).await;
+                    self.follow_verdict(verdict).await?;
+                }
             }
             _ => {}
         }
         Ok(())
     }
 
-    /// What a person said, whole: a request, or overheard.
-    async fn take_turn(&mut self, text: String, utterance: Vec<AudioFrame>) -> Flow {
-        match self.config.summon_check.check(&text, &utterance).await {
+    /// What a person said is a request, or overheard.
+    async fn follow_verdict(&mut self, verdict: SummonVerdict) -> Flow {
+        match verdict {
             SummonVerdict::ForAssistant { request_text } => self.start_answer(request_text).await,
             SummonVerdict::NotForAssistant => {
                 // Overheard: nothing is shown. A fresh recogniser and a fresh timeline wait
@@ -1499,6 +1654,7 @@ impl Runner {
     /// The answer ends and more was said already: the device listens for it, with no wake
     /// word. Called before the assistant hears of the end.
     async fn tell_of_next_words(&mut self) {
+        self.drop_old_kept_turns();
         if self.held.is_none() && self.has_next_words() {
             self.config.summon_check.on_next_words_waiting().await;
         }
@@ -1508,7 +1664,7 @@ impl Runner {
     async fn end_request(&mut self, open_new_stt: bool) -> Flow {
         // Somebody is in the middle of a sentence: the recogniser that hears it goes on.
         let hears_person = self.phase == LoopState::Thinking
-            && self.next_words.speaking
+            && self.next_words.speaking_since_ms.is_some()
             && self.stt_events.is_some();
         self.answer = None;
         self.pieces = None;
@@ -1532,7 +1688,7 @@ impl Runner {
         }
         self.set_phase(LoopState::Listening).await?;
         if open_new_stt && !hears_person {
-            self.next_words.speaking = false;
+            self.next_words.speaking_since_ms = None;
             self.open_stt().await;
         }
         Ok(())
@@ -1563,6 +1719,9 @@ impl Runner {
     /// The key went down: the normal recogniser is opened afresh and hears every frame
     /// until the release. The press cuts nothing; the first words do.
     async fn on_pressed(&mut self) -> Flow {
+        // What was said before the press is not the hold's, and is not lost.
+        self.hear_ready_words().await?;
+        self.send_speech().await?;
         if self.held.is_some() || !self.config.summon_check.on_push_to_talk_pressed().await {
             return Ok(());
         }
@@ -1588,8 +1747,20 @@ impl Runner {
             frames_since_reply: 0,
             release_wait: None,
         });
-        self.next_words.speaking = false;
-        self.open_stt().await;
+        self.interim_words = false;
+        self.person_wait = None;
+        // Somebody presses in the middle of a sentence: the recogniser that hears it goes
+        // on, and the sentence is the hold's.
+        let mid_sentence = self
+            .next_words
+            .speaking_since_ms
+            .take()
+            .filter(|_| self.phase == LoopState::Thinking);
+        if mid_sentence.is_some() && self.stt_audio.is_some() && self.stt_events.is_some() {
+            self.paused_speech_started_ms = mid_sentence;
+        } else {
+            self.open_stt().await;
+        }
         self.tell_listening().await?;
         // An answer that waited for somebody to finish speaking goes on.
         self.send_speech().await
@@ -1695,7 +1866,10 @@ impl Runner {
             .summon_check
             .on_push_to_talk_listening(true)
             .await;
-        // The held request replaces what was said before it.
+        // The held request replaces what was said before it, and the timeline says so.
+        while !self.next_words.turns.is_empty() {
+            self.drop_oldest_kept_turn();
+        }
         self.next_words = NextWords::default();
         if self.held_request.take().is_some() {
             // The answer cut earlier still waits for its stop report, which ends it.
@@ -1717,13 +1891,13 @@ impl Runner {
         if hold.texts.is_empty() {
             return self.end_hold_without_request(false).await;
         }
-        let earlier = std::mem::take(&mut self.next_words);
-        let (request, utterance) = earlier.followed_by(hold.texts.join(" "), hold.utterance);
+        // Turns that were kept before the hold can be another person's: they wait on.
+        let request = hold.texts.join(" ");
         let summon_check = self.config.summon_check.clone();
         summon_check
             .on_push_to_talk_listening(self.cut_pending.is_some())
             .await;
-        let verdict = summon_check.check(&request, &utterance).await;
+        let verdict = summon_check.check(&request, &hold.utterance).await;
         summon_check.on_push_to_talk_ended(false).await;
         if let Some(at_ms) = self.paused_speech_started_ms.take()
             && !self.timeline.contains(TimelineStep::SpeechStarted)

@@ -177,7 +177,8 @@ further than both. In the code a tool states this as its risk,
   one that sends an email, ends first and its result is saved. So the
   next request knows of it, and nothing is done twice. A tool with an
   effect that had not started is not started any more. The wait is 8
-  seconds at most.
+  seconds at most. A tool still running then is saved as "may have
+  happened". The same is saved when a turn fails in the middle of a step.
 
 A home has a television. A short sound such as "mm-hm" does not
 interrupt, an interruption needs about 0.7 seconds of speech, and if
@@ -189,7 +190,8 @@ means more false stops by a television. The numbers:
 - A silence longer than 500 ms resets that count.
 - Once paused, words heard confirm the interruption. 4000 ms of silence
   with no words makes the answer go on from what was heard.
-- When what was heard are the words of the answer itself, from the
+- The final text of what was heard decides, not a text that can still
+  change. When it is the words of the answer itself, from the
   loudspeaker, the answer goes on at once.
 - The numbers are settings of the household, in an advanced, folded part
   of the Speech page, and of one device, whose values win. A change

@@ -78,6 +78,9 @@ struct DeviceSlot {
     /// such: an answer to a question after a refusal. Not so for a held key, a call, or
     /// any other answer to a question.
     by_wake_word: bool,
+    /// The turn was said while an earlier one was thought about. The voices nobody
+    /// recognises are counted then too: a television could keep a conversation going.
+    kept_words: bool,
     /// The question that waited for its answer when the wake word was said. A refused voice
     /// does not end it.
     question_before_wake: Option<OpenQuestion>,
@@ -149,6 +152,7 @@ impl DeviceSlot {
             held_key: false,
             without_wake: false,
             by_wake_word: false,
+            kept_words: false,
             question_before_wake: None,
             question_is_matched: false,
             speech_began_ms: None,
@@ -380,6 +384,7 @@ impl Summoner {
         slot.keep_speaker = false;
         slot.without_wake = false;
         slot.by_wake_word = true;
+        slot.kept_words = false;
         let assistant = detection.assistant.clone();
         let score = detection.score;
         self.slot(device).assistant = Some(assistant.clone());
@@ -564,7 +569,7 @@ impl Summoner {
         };
         // A voice that answers for somebody else counts as the voice it is: a television
         // that answers every question must not keep the conversation open.
-        if in_turn && (kept || !known_while_thinking) && slot.listens_on() {
+        if in_turn && (kept || !known_while_thinking) && (slot.listens_on() || slot.kept_words) {
             slot.unknown_turns = match matched {
                 SpeakerMatch::Person(_) => 0,
                 SpeakerMatch::Unrecognised => slot.unknown_turns.saturating_add(1),
@@ -953,6 +958,7 @@ impl Summoner {
         // is matched again and speaks with its own permissions. The silence goes on until
         // the voice is accepted.
         slot.held_key = false;
+        slot.kept_words = false;
         slot.keep_speaker = slot.follow_up_reason != Some(FollowUpReason::Continuous)
             && slot.next_voice_keeps_speaker();
         if !slot.keep_speaker {
@@ -1038,6 +1044,33 @@ impl Summoner {
                 },
             );
         }
+    }
+
+    /// What is asked now was said while the assistant thought about somebody's request, and
+    /// kept. It can be anybody's: the voice is matched and speaks for itself only, as the
+    /// next voice in a conversation that listens on does. In a call of one known person it
+    /// is theirs.
+    pub fn on_kept_words(&mut self, device: &DeviceId) {
+        let listening = self.state(device) == SummoningState::Listening;
+        let slot = self.slot(device);
+        if !listening || (slot.call && slot.call_speaker_known) {
+            return;
+        }
+        slot.kept_words = true;
+        slot.without_wake = true;
+        slot.by_wake_word = false;
+        slot.keep_speaker = false;
+        slot.speaker = None;
+        slot.question_before_wake = None;
+        // They belong to a conversation that is open: a refusal does not close it.
+        slot.conversation_opened_by_turn = false;
+    }
+
+    /// Whether the device is in a call that one known person speaks.
+    pub fn call_speaker_known(&self, device: &DeviceId) -> bool {
+        self.slots
+            .get(device)
+            .is_some_and(|slot| slot.call && slot.call_speaker_known)
     }
 
     /// The words said over an answer hold the wake word: whoever says them is matched and
@@ -1241,6 +1274,7 @@ impl Summoner {
         slot.keep_speaker = slot.speaker.is_some();
         slot.answer_waiting = false;
         slot.wake = None;
+        slot.kept_words = false;
         slot.held_key = true;
         self.refresh_conversation(device);
         self.change(device, SummoningState::Listening, reason);
@@ -1271,7 +1305,7 @@ impl Summoner {
     fn only_unknown_voices(&mut self, device: &DeviceId) -> bool {
         let unknown_turns_end = self.settings.unknown_turns_end;
         let slot = self.slot(device);
-        slot.listens_on() && slot.unknown_turns >= unknown_turns_end
+        (slot.listens_on() || slot.kept_words) && slot.unknown_turns >= unknown_turns_end
     }
 
     /// An open conversation is in use: its silence starts again. It never opens one.
