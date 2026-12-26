@@ -92,8 +92,10 @@ async fn opens_after(behaviour: Behaviour, messages: Vec<Incoming>, wait: Durati
 }
 
 /// A microphone that hears a frame every millisecond, or that never gets open.
+/// Its device is let go when `released` says so.
 struct BusyMicrophone {
     opens: bool,
+    released: tokio::sync::watch::Receiver<bool>,
 }
 
 #[async_trait::async_trait]
@@ -108,12 +110,17 @@ impl SoundIn for BusyMicrophone {
             Some((AudioFrame { samples }, ()))
         })))
     }
+
+    async fn released(&self) {
+        let _ = self.released.clone().wait_for(|released| *released).await;
+    }
 }
 
 /// What a listening voice with this microphone queues for the server: the
 /// messages to it, its gate, and what comes out.
 fn listening_voice(
     opens: bool,
+    released: tokio::sync::watch::Receiver<bool>,
 ) -> (
     UnboundedSender<Incoming>,
     MuteGate,
@@ -125,7 +132,7 @@ fn listening_voice(
     sender.unbounded_send(Incoming::Listening(true)).unwrap();
     let speech = speech_into(outbox.clone(), gate.clone());
     tokio::spawn(voice_loop(
-        Arc::new(BusyMicrophone { opens }),
+        Arc::new(BusyMicrophone { opens, released }),
         EchoCancelling::Off,
         incoming,
         speech,
@@ -137,7 +144,8 @@ fn listening_voice(
 #[tokio::test]
 async fn nothing_passes_a_closed_mute_gate_before_the_voice_hears_of_the_mute() {
     let wait = || tokio::time::sleep(Duration::from_millis(100));
-    let (sender, gate, mut queued) = listening_voice(true);
+    let (_released, at_once) = tokio::sync::watch::channel(true);
+    let (sender, gate, mut queued) = listening_voice(true, at_once);
     wait().await;
     assert!(!queued().is_empty(), "the microphone is heard");
 
@@ -160,12 +168,16 @@ async fn nothing_passes_a_closed_mute_gate_before_the_voice_hears_of_the_mute() 
 }
 
 #[tokio::test]
-async fn a_mute_gives_up_an_opening_that_hangs() {
-    let (sender, gate, mut queued) = listening_voice(false);
+async fn a_mute_gives_up_an_opening_and_waits_until_the_device_is_let_go() {
+    let (released, later) = tokio::sync::watch::channel(false);
+    let (sender, gate, mut queued) = listening_voice(false, later);
     tokio::time::sleep(Duration::from_millis(50)).await;
     let number = gate.close();
     sender.unbounded_send(Incoming::Listening(false)).unwrap();
     sender.unbounded_send(Incoming::Muted(number)).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(queued(), [], "the worker still has the device");
+    released.send_replace(true);
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(queued(), [Outgoing::Muted(number)]);
 }

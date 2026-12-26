@@ -138,6 +138,8 @@ struct ListeningState {
     /// The voice said that the mute is in effect: nothing the microphone hears
     /// is passed on any more. Only then is "muted" shown.
     mute_in_effect: bool,
+    /// Somebody wanted to talk since the mute, before it was in effect.
+    tell_when_muted: bool,
     /// Whether this computer can be muted: a household computer cannot, since
     /// it has no tray icon and no keys to show and undo it.
     can_mute: bool,
@@ -206,6 +208,20 @@ impl ListeningState {
             recorders_known: self.other_recorder != Some(OtherRecorder::Unreadable),
             key_choice: self.key_choice,
         }
+    }
+
+    /// A person wants to talk. When the microphone is muted, gives what to call
+    /// to say so, once no lock is held. A mute that is not in effect yet says it
+    /// itself when it is, and not at all when it is undone first.
+    fn wants_to_talk_while_muted(&mut self) -> Option<TalkWhileMuted> {
+        if !self.muted || !self.unlocked {
+            return None;
+        }
+        if !self.mute_in_effect {
+            self.tell_when_muted = true;
+            return None;
+        }
+        self.talk_while_muted.clone()
     }
 
     /// Tell the notifier when the status has changed.
@@ -286,6 +302,7 @@ impl ListeningControl {
                 muted: false,
                 mute_number: 0,
                 mute_in_effect: false,
+                tell_when_muted: false,
                 can_mute: true,
                 mute_teller: None,
                 talk_while_muted: None,
@@ -320,6 +337,13 @@ impl ListeningControl {
             if state.muted && state.mute_number == number {
                 state.mute_in_effect = true;
                 state.notify();
+                let tell = std::mem::take(&mut state.tell_when_muted)
+                    .then(|| state.talk_while_muted.clone())
+                    .flatten();
+                drop(state);
+                if let Some(tell) = tell {
+                    tell();
+                }
             }
         });
         control
@@ -425,6 +449,7 @@ impl ListeningControl {
         } else {
             // "Muted" goes off before anything can be heard.
             state.mute_in_effect = false;
+            state.tell_when_muted = false;
             state.notify();
             self.switch.open_mute_gate();
         }
@@ -589,9 +614,7 @@ impl ListeningControl {
         // Under the lock, as the clearing at a new registration is: a press of
         // an older one must not stay behind as held.
         let press_watcher = self.talk_keys.set(key, held, Instant::now());
-        let tell = (held && state.unlocked && state.muted)
-            .then(|| state.talk_while_muted.clone())
-            .flatten();
+        let tell = held.then(|| state.wants_to_talk_while_muted()).flatten();
         if !held {
             state.held_keys.remove(key);
         } else if state.unlocked && !state.muted {
@@ -611,8 +634,10 @@ impl ListeningControl {
     pub fn toggle_microphone(&self) {
         let mut state = self.state();
         if state.muted {
-            if state.unlocked {
-                tell_muted(state);
+            let tell = state.wants_to_talk_while_muted();
+            drop(state);
+            if let Some(tell) = tell {
+                tell();
             }
             return;
         }
@@ -704,15 +729,6 @@ impl ListeningControl {
 
     fn notify(&self, state: &mut ListeningState) {
         state.notify();
-    }
-}
-
-/// Say that the microphone is muted, outside the control's lock.
-fn tell_muted(state: MutexGuard<'_, ListeningState>) {
-    let tell = state.talk_while_muted.clone();
-    drop(state);
-    if let Some(tell) = tell {
-        tell();
     }
 }
 

@@ -276,6 +276,19 @@ export function chordShown(keyText: string): string[] {
   return keyText.split("+").map(showKey);
 }
 
+/**
+ * Whether one key text is pressed on the way to the other: all its keys are part
+ * of the other's. As `share_a_chord` of the desktop. The very same is not.
+ */
+export function sharesAChord(one: string, other: string): boolean {
+  const [first, second] = [one.split("+"), other.split("+")];
+  return (
+    first.length !== second.length &&
+    (first.every((part) => second.includes(part)) ||
+      second.every((part) => first.includes(part)))
+  );
+}
+
 /** The same keys as words for a sentence: Ctrl Shift Space. */
 export function chordWords(keyText: string): string {
   return chordShown(keyText)

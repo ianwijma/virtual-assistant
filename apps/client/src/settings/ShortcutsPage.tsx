@@ -14,7 +14,7 @@ import {
   type CommandName,
   type CommandShortcut,
   commandLines,
-  keyUse,
+  keyRefusal,
 } from "./commandKeys";
 import { KeyCapture } from "./KeyCapture";
 import { chordWords, keysShown } from "./listening";
@@ -68,9 +68,9 @@ export function ShortcutsPage({
     setChoosing(commandName);
   };
   const chosen = (commandName: CommandName, key: string) => {
-    const use = keyUse(key, commandName, shown, pushToTalkKeys);
-    if (use) {
-      setRefused(`${chordWords(key)} ${use} already. Choose another key.`);
+    const refusal = keyRefusal(key, commandName, shown, pushToTalkKeys);
+    if (refusal) {
+      setRefused(refusal);
       return;
     }
     choose();

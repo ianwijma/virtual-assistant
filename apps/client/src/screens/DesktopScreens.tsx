@@ -472,18 +472,18 @@ export function DesktopScreens({
     setTurnMuted(!turnMuted);
     bridge.send("call.mute", { muted: !turnMuted });
   };
-  // The microphone was unmuted: the server unmutes the conversation with it,
-  // so a mute of the conversation itself is over too.
-  const callMuted = call.callOn && call.muted;
-  const { toggleMute: toggleCallMute } = call;
+  // The microphone was unmuted: the app told the server, which unmutes the
+  // conversation with it. A mute of the conversation itself is over too. This
+  // page sends nothing: it could come after a new mute, and undo it.
+  const { clearMute } = call;
   const wasMicrophoneMuted = useRef(false);
   useEffect(() => {
     const unmuted = wasMicrophoneMuted.current && !microphoneMuted;
     wasMicrophoneMuted.current = microphoneMuted;
     if (!unmuted) return;
     setTurnMuted(false);
-    if (callMuted) toggleCallMute();
-  }, [microphoneMuted, callMuted, toggleCallMute]);
+    clearMute();
+  }, [microphoneMuted, clearMute]);
   const toggleChat = () => {
     if (call.callOn) call.toggleChat();
     else setTurnChatShown(!turnChatShown);

@@ -23,6 +23,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use futures::future::BoxFuture;
 use futures::{FutureExt, StreamExt};
 use futures_timer::Delay;
 use heem_bridge::relay::{RelayCore, SessionEvent, SessionId};
@@ -178,6 +179,12 @@ impl ListeningSwitch {
     /// through [`Self::on_mute_in_effect`] when that is done.
     pub fn muted(&self, number: u64) {
         let _ = self.incoming.unbounded_send(Incoming::Muted(number));
+    }
+
+    /// Say it in place of the voice, for a test without one.
+    #[cfg(test)]
+    pub fn say_mute_in_effect(&self, number: u64) {
+        self.mute_gate.tell_in_effect(number);
     }
 
     /// Unmute. Call it before the calls that open the microphone again.
@@ -512,6 +519,20 @@ enum Wake {
     Frame(Option<AudioFrame>),
     Event(Option<Incoming>),
     Tick,
+    /// The device is let go for the mute with this number.
+    Released(u64),
+}
+
+/// Wait until the device is let go for a mute. Never ready without one.
+async fn next_release(releasing: &mut Option<BoxFuture<'static, u64>>) -> u64 {
+    match releasing {
+        Some(release) => {
+            let number = release.await;
+            *releasing = None;
+            number
+        }
+        None => std::future::pending().await,
+    }
 }
 
 /// The speech: the state machine and what carries its commands out.
@@ -801,8 +822,12 @@ async fn voice_loop(
     let mut push_to_talk_held = false;
     let mut incoming = incoming.fuse();
     let mut tick = Delay::new(TICK);
+    // A mute that waits until the device is let go. The wait is no part of
+    // what this loop waits on, so the speech goes on meanwhile.
+    let mut releasing: Option<BoxFuture<'static, u64>> = None;
     loop {
         let wake = futures::select! {
+            number = next_release(&mut releasing).fuse() => Wake::Released(number),
             frame = next_frame(&mut microphone).fuse() => Wake::Frame(frame),
             event = incoming.next() => Wake::Event(event),
             _ = (&mut tick).fuse() => Wake::Tick,
@@ -919,8 +944,16 @@ async fn voice_loop(
                 microphone = None;
                 canceller = None;
                 speech.mutes_handled = number;
-                speech.outbox.push_muted(number);
+                // An opening that was given up may still be busy with the
+                // device. A later mute takes the place of this one.
+                let sound_in = sound_in.clone();
+                releasing = Some(Box::pin(async move {
+                    sound_in.released().await;
+                    number
+                }));
             }
+            // Behind what was recorded before the mute.
+            Wake::Released(number) => speech.outbox.push_muted(number),
             Wake::Event(Some(Incoming::Enrolment(command))) => {
                 let Some(run) = enrolment.as_mut() else {
                     continue;

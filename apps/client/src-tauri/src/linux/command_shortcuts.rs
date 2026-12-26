@@ -25,8 +25,8 @@ use crate::command_keys::{
 };
 use crate::listening::desktop_file;
 use crate::listening::portal::{
-    APP_ID, BIND_TURN, PORTAL_BUS_NAME, STARTUP_BIND, SessionItem, is_wayland_session,
-    owner_loss_items, portal_signals, session_item, session_path, xdg_trigger,
+    APP_ID, BindFailure, PORTAL_BUS_NAME, STARTUP_BIND, SessionItem, bind_in_turn,
+    is_wayland_session, owner_loss_items, portal_signals, session_item, session_path, xdg_trigger,
 };
 
 /// The keys asked for.
@@ -137,8 +137,10 @@ async fn keep_bound(app: &AppHandle, keys: &AskedKeys, stopped: &mut watch::Rece
             Err(error) => {
                 eprintln!("heem: the command keys are not registered with the portal: {error}");
                 // A first failure is final (no portal, keys refused); after
-                // a working session the portal may still be coming back.
+                // a working session, or when it went away during the bind, the
+                // portal may still be coming back.
                 attempts_left -= 1;
+                was_bound |= error == BindFailure::PortalGone;
                 if !was_bound || attempts_left == 0 {
                     set_registration(app, keys, |_| (KeyRegistration::Refused, None));
                     return;
@@ -167,7 +169,7 @@ async fn run(
     app: &AppHandle,
     keys: &AskedKeys,
     stopped: &mut watch::Receiver<bool>,
-) -> Result<Ended, String> {
+) -> Result<Ended, BindFailure> {
     let connection = zbus::Connection::session()
         .await
         .map_err(|error| format!("no session bus: {error}"))?;
@@ -218,14 +220,16 @@ async fn run(
                 )
             })
             .collect::<Result<Vec<_>, String>>()?;
-        let turn = BIND_TURN.lock().await;
-        let bound = portal
-            .bind_shortcuts(&session, &shortcuts, None, Default::default())
-            .await
-            .map_err(|error| error.to_string())?
-            .response()
-            .map_err(|error| error.to_string())?;
-        drop(turn);
+        let mut owner_lost = owner_lost;
+        let bind = async {
+            portal
+                .bind_shortcuts(&session, &shortcuts, None, Default::default())
+                .await
+                .map_err(|error| error.to_string())?
+                .response()
+                .map_err(|error| error.to_string())
+        };
+        let bound = bind_in_turn(&mut owner_lost, bind).await?;
         set_registration(app, keys, |command| {
             let taken = keys
                 .iter()
@@ -241,7 +245,9 @@ async fn run(
             }
         });
         if bound.shortcuts().is_empty() {
-            return Err("the desktop did not accept the keys".to_owned());
+            return Err(BindFailure::from(
+                "the desktop did not accept the keys".to_owned(),
+            ));
         }
         drop(bound);
 

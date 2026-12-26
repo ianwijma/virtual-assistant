@@ -131,6 +131,8 @@ test("the mute of the microphone shows in a call, and its button ends it", () =>
   press("The mute key");
   press("The mute key");
   expect(isMuted()).toBe(false);
+  // Only the press on Mute was sent: a late unmute could undo a new mute.
+  expect(sent.filter((type) => type === "call.mute")).toHaveLength(1);
 });
 
 test("a call keeps its Mute and End in another area and in Settings", () => {

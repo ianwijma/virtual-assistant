@@ -4,14 +4,17 @@
 //! key.
 
 use std::collections::BTreeMap;
+use std::future::Future;
 use std::str::FromStr;
 use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
 use ashpd::desktop::Session;
 use ashpd::desktop::global_shortcuts::{Activated, Deactivated, GlobalShortcuts, NewShortcut};
 use ashpd::zbus::OwnedObjectPath;
 use ashpd::zbus::wire::{self, serialized::Context};
 use ashpd::{AppID, zbus};
+use futures::future::Either;
 use futures::lock::Mutex;
 use futures::stream::PollNext;
 use futures::{Stream, StreamExt};
@@ -93,7 +96,59 @@ pub(crate) static STARTUP_BIND: LazyLock<BindGate> = LazyLock::new(BindGate::new
 /// Held while keys are asked of the portal. Push-to-talk and the command keys
 /// have a session each, and both can be changed at any time: on GNOME two binds
 /// that overlap lose the first one.
-pub(crate) static BIND_TURN: LazyLock<Mutex<()>> = LazyLock::new(Mutex::default);
+static BIND_TURN: LazyLock<Mutex<()>> = LazyLock::new(Mutex::default);
+
+/// How long the portal may take to answer a bind. A person confirms the keys in
+/// its dialog, and every other key waits meanwhile.
+const BIND_WAIT: Duration = Duration::from_secs(120);
+
+/// Why no keys were bound.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum BindFailure {
+    /// The portal left the bus meanwhile, so its answer never comes.
+    PortalGone,
+    Failed(String),
+}
+
+impl From<String> for BindFailure {
+    fn from(reason: String) -> Self {
+        Self::Failed(reason)
+    }
+}
+
+impl std::fmt::Display for BindFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::PortalGone => f.write_str("the desktop portal went away"),
+            Self::Failed(reason) => f.write_str(reason),
+        }
+    }
+}
+
+/// Run `bind` in turn with the other binds. It ends when the portal leaves the
+/// bus or after [`BIND_WAIT`], so the next bind never waits for good.
+pub(crate) async fn bind_in_turn<T>(
+    owner_lost: &mut (impl Stream<Item = SessionItem> + Unpin),
+    bind: impl Future<Output = Result<T, String>>,
+) -> Result<T, BindFailure> {
+    bind_within(BIND_WAIT, owner_lost, bind).await
+}
+
+async fn bind_within<T>(
+    wait: Duration,
+    owner_lost: &mut (impl Stream<Item = SessionItem> + Unpin),
+    bind: impl Future<Output = Result<T, String>>,
+) -> Result<T, BindFailure> {
+    let _turn = BIND_TURN.lock().await;
+    let bind = std::pin::pin!(tokio::time::timeout(wait, bind));
+    match futures::future::select(owner_lost.next(), bind).await {
+        Either::Left(_) => Err(BindFailure::PortalGone),
+        Either::Right((Ok(bound), _)) => bound.map_err(BindFailure::Failed),
+        Either::Right((Err(_), _)) => Err(BindFailure::Failed(
+            "the keys were not confirmed".to_owned(),
+        )),
+    }
+}
 
 /// The portal's bus name.
 pub(crate) const PORTAL_BUS_NAME: &str = "org.freedesktop.portal.Desktop";
@@ -473,13 +528,15 @@ async fn open_session(
                 .preferred_trigger(trigger.as_str())
         })
         .collect::<Vec<_>>();
-    let turn = BIND_TURN.lock().await;
-    let bound = match portal
-        .bind_shortcuts(&session, &shortcuts, None, Default::default())
-        .await
-        .map_err(|error| error.to_string())
-        .and_then(|request| request.response().map_err(|error| error.to_string()))
-    {
+    let mut owner_lost = owner_lost;
+    let bind = async {
+        portal
+            .bind_shortcuts(&session, &shortcuts, None, Default::default())
+            .await
+            .map_err(|error| error.to_string())
+            .and_then(|request| request.response().map_err(|error| error.to_string()))
+    };
+    let bound = match bind_in_turn(&mut owner_lost, bind).await {
         Ok(bound) if !bound.shortcuts().is_empty() => bound,
         Ok(_) => {
             let _ = session.close().await;
@@ -490,7 +547,6 @@ async fn open_session(
             return Err(format!("the desktop refused the push-to-talk key: {error}"));
         }
     };
-    drop(turn);
     // A requested id the portal left out is not registered.
     let mut outcome = BindOutcome::default();
     for key in keys {
@@ -547,9 +603,22 @@ async fn open_session(
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use super::*;
+
+    #[tokio::test]
+    async fn a_bind_ends_when_the_portal_goes_or_takes_too_long() {
+        let hangs = || std::future::pending::<Result<(), String>>();
+        let mut gone = futures::stream::iter([SessionItem::OwnerLost]);
+        let bound = bind_in_turn(&mut gone, hangs()).await;
+        assert_eq!(bound, Err(BindFailure::PortalGone));
+
+        // Both let the next one have its turn.
+        let mut stays = futures::stream::pending::<SessionItem>();
+        let bound = bind_within(Duration::from_millis(20), &mut stays, hangs()).await;
+        assert!(matches!(bound, Err(BindFailure::Failed(_))));
+        let bound = bind_in_turn(&mut stays, async { Ok(7) }).await;
+        assert_eq!(bound, Ok(7));
+    }
 
     #[test]
     fn a_tauri_key_becomes_a_portal_trigger() {

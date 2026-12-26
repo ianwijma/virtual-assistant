@@ -10,7 +10,7 @@
 //!   ([`super::ListeningControl::toggle_microphone`]).
 
 use std::str::FromStr;
-use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, mpsc};
 
 use tauri::AppHandle;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
@@ -75,6 +75,32 @@ enum Way {
 pub(crate) static KEY_CHANGE_TURN: LazyLock<futures::lock::Mutex<()>> =
     LazyLock::new(Default::default);
 
+/// Do this on the thread that runs what the keys do, in the order they came.
+/// The plugin calls on the thread that also takes and lets go of keys. When a
+/// key waited there for the main thread, to ask whether a window shows, while
+/// the main thread waits for a key to be let go, neither would go on.
+fn do_soon(work: impl FnOnce() + Send + 'static) {
+    type Work = Box<dyn FnOnce() + Send>;
+    static WORK: LazyLock<mpsc::Sender<Work>> = LazyLock::new(|| {
+        let (sender, work) = mpsc::channel::<Work>();
+        std::thread::spawn(move || {
+            for work in work {
+                work();
+            }
+        });
+        sender
+    });
+    let _ = WORK.send(Box::new(work));
+}
+
+/// Whether one of the two is pressed on the way to the other: the same main key,
+/// and the modifiers of one are all part of the other's. They are not the same.
+pub(crate) fn share_a_chord(one: &Shortcut, other: &Shortcut) -> bool {
+    one.key == other.key
+        && one.mods != other.mods
+        && (one.mods.contains(other.mods) || other.mods.contains(one.mods))
+}
+
 /// The keys the plugin holds for one owner: push-to-talk, or the commands. An
 /// owner lets go of exactly what it took, whatever the settings say by then.
 #[derive(Default)]
@@ -93,9 +119,11 @@ impl KeyGrabs {
         shortcut: Shortcut,
         on_key: impl Fn(&AppHandle, ShortcutState) + Send + Sync + 'static,
     ) -> Result<(), String> {
+        let on_key = Arc::new(on_key);
         app.global_shortcut()
             .on_shortcut(shortcut, move |app, _shortcut, event| {
-                on_key(app, event.state);
+                let (app, on_key) = (app.clone(), on_key.clone());
+                do_soon(move || on_key(&app, event.state));
             })
             .map_err(|error| error.to_string())?;
         self.held().push(shortcut);
@@ -245,6 +273,13 @@ impl PushToTalkKeys {
             }
         }
         let _turn = KEY_CHANGE_TURN.lock().await;
+        if let Some(mute_key) = command_keys::mute_key(app) {
+            for key in &unique {
+                if share_a_chord(&checked_key_combination(key)?, &mute_key) {
+                    return Err(command_keys::SHARED_CHORD.to_owned());
+                }
+            }
+        }
         self.replace(app, control, &unique).await
     }
 
@@ -344,6 +379,37 @@ mod tests {
         assert!(checked_key_combination("F24").is_ok());
         #[cfg(target_os = "linux")]
         assert_eq!(super::super::portal::xdg_trigger("F9").unwrap(), "F9");
+    }
+
+    #[test]
+    fn a_chord_is_shared_when_one_is_pressed_on_the_way_to_the_other() {
+        let shares = |one: &str, other: &str| {
+            let key = |text| checked_key_combination(text).unwrap();
+            share_a_chord(&key(one), &key(other)) && share_a_chord(&key(other), &key(one))
+        };
+        assert!(shares("Control+KeyM", "Control+Shift+KeyM"));
+        assert!(shares("F9", "Control+F9"));
+        assert!(!shares("Control+KeyM", "Alt+KeyM"));
+        assert!(!shares("Control+KeyM", "Control+Shift+Space"));
+        assert!(!shares("Control+KeyM", "Control+KeyM"), "the very same");
+    }
+
+    #[test]
+    fn what_the_keys_do_runs_elsewhere_and_in_order() {
+        let (done, order) = mpsc::channel();
+        for number in 0..20 {
+            let done = done.clone();
+            do_soon(move || {
+                let _ = done.send((number, std::thread::current().id()));
+            });
+        }
+        for expected in 0..20 {
+            let (number, thread) = order
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap();
+            assert_eq!(number, expected);
+            assert_ne!(thread, std::thread::current().id());
+        }
     }
 
     #[test]

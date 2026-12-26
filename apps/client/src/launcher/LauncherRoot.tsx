@@ -158,6 +158,9 @@ export function LauncherRoot() {
     const off = () => setActive(false);
     window.addEventListener("focus", on);
     window.addEventListener("blur", off);
+    // Opened before this page listened, such as by `--open-launcher` at the
+    // start of the app: the search line gets the keyboard now.
+    if (document.hasFocus()) on();
     return () => {
       stopFocusLost();
       stopOpen();

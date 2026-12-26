@@ -51,7 +51,7 @@ import { DraftAccentPage } from "./DraftAccentPage";
 import type { SettingsDraft } from "./draft";
 import { HouseholdDevicesRows } from "./HouseholdDevicesRows";
 import { ListeningPage, MutedBanner } from "./ListeningPage";
-import type { ListeningApi } from "./listening";
+import { type ListeningApi, sharesAChord } from "./listening";
 import type { ListeningDraft } from "./listeningDraft";
 import { MicrophoneSetting } from "./MicrophoneSetting";
 import type { MicrophoneApi } from "./microphone";
@@ -410,7 +410,11 @@ export function SettingsView({
   // that gives it up is saved first.
   const saveKeys = async () => {
     const listeningFirst = Object.values(commandKeys.draft).some(
-      (key) => !!key && listening.saved?.pushToTalkKeys.includes(key),
+      (key) =>
+        !!key &&
+        listening.saved?.pushToTalkKeys.some(
+          (talkKey) => talkKey === key || sharesAChord(talkKey, key),
+        ),
     );
     const saveListening = async () =>
       listening.changeCount > 0 ? listening.save() : true;
@@ -739,6 +743,11 @@ export function SettingsView({
                   listening={listening}
                   notices={notices}
                   talksTo={talksTo ? line(talksTo) : undefined}
+                  muteKey={
+                    commandKeys.shown?.find(
+                      ({ commandName }) => commandName === "toggle_mute",
+                    )?.key
+                  }
                   changeCount={allChangeCount}
                   voiceRecorded={voiceRecorded}
                   onRecordVoice={

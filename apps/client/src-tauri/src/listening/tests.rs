@@ -17,9 +17,11 @@ use super::call::follow_calls;
 use super::recorder_check::OtherRecorder;
 use super::{ListeningControl, MicrophoneToggles, SystemKeyReport, store};
 use crate::command_keys::EarlyRequests;
+use crate::storage::DeviceStore;
 use crate::voice::tests::{
     ANSWER_SAMPLES, Desk, HELD_WORDS, ONE_SECOND, REQUEST_AMPLITUDE, RealModels, Room, wait_for,
 };
+use crate::voice::{EchoCancelling, desktop_voice};
 use heem_protocol::push_to_talk::PushToTalkChange;
 use heem_protocol::voice::{Closed, DeviceState, VoiceState};
 
@@ -513,6 +515,44 @@ async fn a_muted_microphone_stays_closed_whatever_asks_for_it() {
 /// The status says soon that the microphone is muted.
 async fn shows_muted(control: &ListeningControl) -> bool {
     wait_for(Duration::from_secs(5), || control.status().muted).await
+}
+
+#[test]
+fn the_card_waits_until_the_mute_is_in_effect() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = Arc::new(DeviceStore::open(directory.path().join("device.sqlite")).unwrap());
+    // The voice never runs: the test says when the mute is in effect.
+    let room = Arc::new(Room::default());
+    let (_inbox, switch, _voice) = desktop_voice(room.clone(), room, EchoCancelling::Off);
+    let control = ListeningControl::start(store, switch.clone()).unwrap();
+    let told = Arc::new(AtomicUsize::new(0));
+    control.set_talk_while_muted(Arc::new({
+        let told = told.clone();
+        move || {
+            told.fetch_add(1, Ordering::SeqCst);
+        }
+    }));
+    let told = || told.load(Ordering::SeqCst);
+    let press = || {
+        control.push_to_talk(control.generation(), KEY, true);
+        control.push_to_talk(control.generation(), KEY, false);
+    };
+    control.on_lock_changed(false);
+
+    // Undone before it was in effect: no card, also not later.
+    control.set_muted(true);
+    press();
+    control.set_muted(false);
+    switch.say_mute_in_effect(1);
+    assert_eq!(told(), 0);
+
+    control.set_muted(true);
+    press();
+    assert!(told() == 0 && !control.status().muted, "sound may go out");
+    switch.say_mute_in_effect(2);
+    assert!(told() == 1 && control.status().muted);
+    press();
+    assert_eq!(told(), 2);
 }
 
 #[tokio::test(flavor = "multi_thread")]

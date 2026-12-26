@@ -5,6 +5,8 @@ pub mod device;
 pub mod frames;
 pub mod resample;
 pub mod wav;
+#[cfg(any(test, feature = "device-sound"))]
+mod workers;
 
 pub use frames::{join_frames, to_frames};
 pub use resample::{LinearResampler, resample};

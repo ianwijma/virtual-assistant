@@ -11,8 +11,14 @@ import {
   Toggle,
 } from "@heem/ui";
 import { type ReactNode, useState } from "react";
+import { sharedChordWords } from "./commandKeys";
 import { KeyCapture } from "./KeyCapture";
-import { chordWords, keysShown, toggleMicrophoneCommand } from "./listening";
+import {
+  chordWords,
+  keysShown,
+  sharesAChord,
+  toggleMicrophoneCommand,
+} from "./listening";
 import type { useListening } from "./useListening";
 
 export type ListeningState = ReturnType<typeof useListening>;
@@ -44,6 +50,7 @@ export function ListeningPage({
   listening,
   notices,
   talksTo,
+  muteKey,
   changeCount = listening.changeCount,
   voiceRecorded,
   onRecordVoice,
@@ -60,10 +67,13 @@ export function ListeningPage({
   notices?: ReactNode;
   /** The row that says which assistant the key talks to. */
   talksTo?: ReactNode;
+  /** The key that mutes, an unsaved one too: a talk key is no part of it. */
+  muteKey?: string | null;
   /** The unsaved changes the Save bar counts. Left out: those of listening. */
   changeCount?: number;
 }) {
   const [choosing, setChoosing] = useState(false);
+  const [refused, setRefused] = useState<string>();
   const { saved, shown } = listening;
   if (!saved || !shown) return null;
 
@@ -71,8 +81,16 @@ export function ListeningPage({
   const addWords = systemDialog ? "Choose in system dialog" : "Add a key";
   const keys = shown.pushToTalkKeys;
   const firstUnregistered = saved.unregisteredKeys[0];
+  const choose = (open: boolean) => {
+    setRefused(undefined);
+    setChoosing(open);
+  };
   const addKey = (keyText: string) => {
-    setChoosing(false);
+    if (muteKey && sharesAChord(keyText, muteKey)) {
+      setRefused(sharedChordWords(keyText, muteKey));
+      return;
+    }
+    choose(false);
     if (!keys.includes(keyText))
       listening.change({ pushToTalkKeys: [...keys, keyText] });
   };
@@ -191,10 +209,12 @@ export function ListeningPage({
             <SettingsLine>
               <div className="flex flex-col gap-1">
                 <span className="type-label text-text-2">New key</span>
-                <KeyCapture
-                  onChosen={addKey}
-                  onCancel={() => setChoosing(false)}
-                />
+                <KeyCapture onChosen={addKey} onCancel={() => choose(false)} />
+                {refused ? (
+                  <span role="alert" className="type-caption text-danger">
+                    {refused}
+                  </span>
+                ) : null}
                 <span className="type-caption text-text-2">
                   Press the keys you want, then let go.
                 </span>

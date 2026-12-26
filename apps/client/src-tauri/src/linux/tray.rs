@@ -12,7 +12,7 @@ use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
-use crate::command_keys::{CommandKeys, KeyCommand, toggle_mute};
+use crate::command_keys::{CommandKeys, KeyCommand, change_shown_mute};
 use crate::launcher::{LauncherCommand, bring_launcher_forward, launcher_hand_over};
 use crate::listening::ListeningControl;
 
@@ -166,7 +166,7 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
 fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
         MENU_LAUNCHER => bring_launcher_forward(app),
-        MENU_MUTE => toggle_mute(app),
+        MENU_MUTE => change_shown_mute(app),
         MENU_SETTINGS => {
             if let Err(error) = launcher_hand_over(app.clone(), LauncherCommand::OpenSettings) {
                 eprintln!("heem: could not open the settings from the tray: {error}");

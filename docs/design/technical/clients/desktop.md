@@ -166,6 +166,9 @@ item. A new feature adds commands, and they can be bound at once.
   and says for what. A key that the desktop did not give, because another
   program holds it, is kept and shows in a banner with Try again. The tray
   menu and the set-up name only a key that works.
+- **The mute key and a push-to-talk key are never part of each other,**
+  such as Ctrl and M with Ctrl, Shift and M: one held chord could unmute
+  and then talk. Both pages refuse it and say why.
 - **Each command can also be bound in the desktop's own settings:**
   `heem-client --open-launcher` and `heem-client --toggle-mute`. The page
   shows both with a Copy button.

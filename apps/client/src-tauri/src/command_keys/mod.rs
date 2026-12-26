@@ -25,7 +25,7 @@ use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
 
 use crate::launcher::{bring_launcher_forward_with, launcher_hide};
 use crate::listening::shortcut::{
-    KEY_CHANGE_TURN, KeyGrabs, PushToTalkKeys, checked_key_combination,
+    KEY_CHANGE_TURN, KeyGrabs, PushToTalkKeys, checked_key_combination, share_a_chord,
 };
 use crate::listening::{KeyChoice, ListeningControl};
 use crate::storage::DeviceStore;
@@ -178,6 +178,17 @@ pub fn has_command(app: &AppHandle, shortcut: &Shortcut) -> bool {
         .into_values()
         .flatten()
         .any(|key| checked_key_combination(&key).is_ok_and(|key| key == *shortcut))
+}
+
+/// Why a mute key and a push-to-talk key cannot share a chord. With Ctrl+M to
+/// mute and Ctrl+Shift+M to talk, one held chord could unmute and then talk.
+pub(crate) const SHARED_CHORD: &str =
+    "The mute key and a push-to-talk key are part of each other. Choose another key.";
+
+/// The key that mutes, as it is kept.
+pub(crate) fn mute_key(app: &AppHandle) -> Option<Shortcut> {
+    let key = kept_keys(app).remove(&KeyCommand::ToggleMute)??;
+    checked_key_combination(&key).ok()
 }
 
 /// Take the kept keys at start-up. Not on a household computer.
@@ -392,7 +403,7 @@ fn closes_launcher(down: HashSet<KeyCommand>) -> bool {
 }
 
 /// Mute the microphone, or unmute it. Nothing without a voice.
-pub fn toggle_mute(app: &AppHandle) {
+fn toggle_mute(app: &AppHandle) {
     if let Some(control) = app.try_state::<ListeningControl>() {
         control.toggle_mute();
     }
@@ -524,6 +535,14 @@ pub fn pass_activation_token_on() {
     eprintln!("heem: could not pass the activation token on: {error}");
 }
 
+/// Mute or unmute, as the tray menu says it does: by the mute it shows, which
+/// comes only once it is in effect.
+pub fn change_shown_mute(app: &AppHandle) {
+    if let Some(control) = app.try_state::<ListeningControl>() {
+        control.set_muted(!control.status().muted);
+    }
+}
+
 /// The changed keys as they are kept, or why they cannot be. `kept` are all
 /// keys as they are now, and `talk_keys` those of push-to-talk.
 fn checked_changes(
@@ -544,11 +563,16 @@ fn checked_changes(
         let Some(shortcut) = parsed(key)? else {
             continue;
         };
-        if talk_keys
-            .iter()
-            .any(|key| checked_key_combination(key).is_ok_and(|key| key == shortcut))
-        {
-            return Err("Push-to-talk has this key already.".to_owned());
+        for talk_key in talk_keys {
+            let Ok(talk_key) = checked_key_combination(talk_key) else {
+                continue;
+            };
+            if talk_key == shortcut {
+                return Err("Push-to-talk has this key already.".to_owned());
+            }
+            if *command == KeyCommand::ToggleMute && share_a_chord(&talk_key, &shortcut) {
+                return Err(SHARED_CHORD.to_owned());
+            }
         }
         for (other, other_key) in &all {
             if other != command && parsed(other_key).ok().flatten() == Some(shortcut) {
@@ -650,7 +674,17 @@ mod tests {
         assert!(change(&[(mute, key("KeyM"))]).is_err(), "no modifier");
         assert!(change(&[(mute, key("Control+Banana"))]).is_err());
 
+        // Part of the talk key: a held chord could unmute and then talk. The
+        // launcher may share one, since the talk key closes it again.
+        let free = [(launcher, None), (mute, key("Control+Space"))];
+        assert_eq!(change(&free), Err(SHARED_CHORD.to_owned()));
+        assert!(change(&[(launcher, key("Shift+Space"))]).is_ok());
+
         // The launcher gives its key up in the same change.
+        let talk_keys = ["F9".to_owned()];
+        let change = |changes: &[(KeyCommand, Option<String>)]| {
+            checked_changes(&kept, changes.iter().cloned().collect(), &talk_keys)
+        };
         let swapped = [(launcher, key("Alt+Space")), (mute, key("Control+Space"))];
         assert_eq!(change(&swapped).unwrap().len(), 2);
         // What stays the same is no change.

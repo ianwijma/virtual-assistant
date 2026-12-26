@@ -13,10 +13,14 @@ import {
   commandKeysFromUrl,
   fakeCommandKeysApi,
   firstCommandKeys,
+  keyRefusal,
   workingKeys,
 } from "./commandKeys";
+import { ListeningPage } from "./ListeningPage";
+import { fakeListeningApi } from "./listening";
 import { ShortcutsPage } from "./ShortcutsPage";
 import { useCommandKeys } from "./useCommandKeys";
+import { useListening } from "./useListening";
 
 afterEach(cleanup);
 
@@ -88,6 +92,32 @@ test("a new key is saved, and a key that Heem uses already is refused", async ()
     "Ctrl",
     "Space",
   ]);
+});
+
+test("a mute key and a push-to-talk key are not part of each other", async () => {
+  const { shortcuts } = firstCommandKeys;
+  const refusal = (key: string, command: "toggle_mute" | "open_launcher") =>
+    keyRefusal(key, command, shortcuts, ["Control+Shift+KeyM"]);
+  expect(refusal("Control+KeyM", "toggle_mute")).toMatch(
+    /Ctrl M and Ctrl Shift M are part of each other/,
+  );
+  expect(refusal("Control+Alt+KeyM", "toggle_mute")).toBeUndefined();
+  // The talk key closes the launcher again, so that one may.
+  expect(refusal("Control+KeyM", "open_launcher")).toBeUndefined();
+
+  // The other way round, on the Listening page.
+  const api = fakeListeningApi();
+  const Listening = () => (
+    <ListeningPage listening={useListening(api)} muteKey="Control+KeyM" />
+  );
+  render(
+    <ReducedMotionProvider reduced>
+      <Listening />
+    </ReducedMotionProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Add a key" }));
+  press({ code: "KeyM", key: "M", shiftKey: true });
+  expect(screen.getByRole("alert").textContent).toMatch(/part of each other/);
 });
 
 test("a key the desktop did not take is named, and nowhere shown as working", async () => {

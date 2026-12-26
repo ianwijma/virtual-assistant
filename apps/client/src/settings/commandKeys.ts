@@ -2,7 +2,7 @@
 // the commands of apps/client/src-tauri/src/command_keys behind a small
 // interface, and an in-memory fake for a plain browser.
 import { onDesktopEvent } from "./desktopEvent";
-import { chordShown, keysShown } from "./listening";
+import { chordShown, chordWords, keysShown, sharesAChord } from "./listening";
 
 /** A command that can have a global key. Mirrors `KeyCommand` of the desktop. */
 export type CommandName = "open_launcher" | "toggle_mute";
@@ -191,16 +191,31 @@ const usedFor: Record<CommandName, string> = {
   toggle_mute: "mutes the microphone",
 };
 
-/** What Heem uses the key for already, apart from `commandName`. */
-export function keyUse(
+/** Why the command cannot have this key, as a sentence, when it cannot. */
+export function keyRefusal(
   key: string,
   commandName: CommandName,
   shown: CommandShortcut[],
   pushToTalkKeys: string[],
 ): string | undefined {
-  if (pushToTalkKeys.includes(key)) return "is a push-to-talk key";
+  const words = chordWords(key);
+  if (pushToTalkKeys.includes(key))
+    return `${words} is a push-to-talk key already. Choose another key.`;
   const other = shown.find(
     (shortcut) => shortcut.commandName !== commandName && shortcut.key === key,
   );
-  return other && usedFor[other.commandName];
+  if (other)
+    return `${words} ${usedFor[other.commandName]} already. Choose another key.`;
+  const talkKey =
+    commandName === "toggle_mute" &&
+    pushToTalkKeys.find((entry) => sharesAChord(entry, key));
+  return talkKey ? sharedChordWords(key, talkKey) : undefined;
+}
+
+/**
+ * Why a mute key and a push-to-talk key cannot be part of each other: one held
+ * chord could unmute and then talk.
+ */
+export function sharedChordWords(key: string, other: string): string {
+  return `${chordWords(key)} and ${chordWords(other)} are part of each other, so talking could unmute. Choose another key.`;
 }
