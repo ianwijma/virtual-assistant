@@ -381,7 +381,8 @@ class VoiceService : Service() {
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "heem:voice")
         .apply { acquire() }
       playbackThread = Thread({ guarded { play() } }, "heem-playback").also { it.start() }
-      if (microphone != Microphone.REFUSED) followSurroundings()
+      // Also a microphone that was refused: it is off when the switches say so.
+      followSurroundings()
     } catch (error: Exception) {
       Log.e(TAG, "could not start listening", error)
       workerFailed()
@@ -560,7 +561,7 @@ class VoiceService : Service() {
       .setOngoing(true)
       .setCategory(NotificationCompat.CATEGORY_SERVICE)
       .apply {
-        if (microphone == Microphone.REFUSED) {
+        if (microphone == Microphone.REFUSED || microphone == Microphone.OFF) {
           setContentIntent(VoiceNotifications.openApp(this@VoiceService))
         }
       }

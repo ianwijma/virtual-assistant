@@ -133,10 +133,12 @@ Status: draft. Only the outline is decided.
   record. A timer the assistant sets or cancels reaches the copy of each
   device that holds its own copy right away: the server wakes those devices.
 - **Which devices hold their own copy of timers:** every device with a
-  device store, which are the desktop client and the household tablet, not
-  the web clients. The device kind decides: a household device, or a
-  personal device whose stated form is `desktop`, since the stored kind is
-  only personal or household.
+  device store, which are the desktop client, the phone and the tablet,
+  not the web clients (decision 2356). A household device does, and a
+  personal device that stated its form: the apps do so, a page in a
+  browser does not.
+- **A phone that is away rings its own alarm.** When the phone that must
+  ring is not connected, the server sends that ring to no other device.
 - **A device that holds its own copy rings a due timer by itself.** The
   server does not queue a timer ring for it. The ring still falls back to
   the setter's phone. When the device's `timer.rang_on_device` arrives,

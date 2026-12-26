@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The Android voice proof, on a real heem-server and the real app in an emulator:
-#   A. a recorded wake clip fed into the emulator's microphone, with the screen
-#      off, starts a request (summoning_decisions: wake_word_heard -> request_heard);
+#   A. a recorded wake clip fed into the emulator's microphone, with the app
+#      open, starts a request (summoning_decisions: wake_word_heard -> request_heard);
 #   B. the request makes the (stub) AI call `notifications.send`, and the
 #      notification shows in the Android notification shade;
 #   C. recovery: the server restarts, the app reconnects by itself, and the clip
@@ -42,8 +42,16 @@
 # SCENARIO=service-restart proves the phone's one relay: the screens are swiped
 # away and opened again on the same connection; then the process is killed,
 # Android makes the voice service again without the screens, it connects by
-# itself and hears the wake clip, and the screens opened after that use its
-# connection. Needs a debug APK (it kills the process through run-as).
+# itself and does not listen; the screens opened after that use its connection,
+# and it hears the wake clip. Needs a debug APK (it kills the process through run-as).
+#
+# SCENARIO=alarms proves the phone's alarms and its microphone: a timer rings on
+# a phone that is on silent and locked, and Stop and Snooze work; it rings with
+# airplane mode on, with the process gone, and after a restart of the phone that
+# nobody unlocked; a stop on another device ends it; it rings through Do Not
+# Disturb by the setting. The microphone is open only while the app is, and a
+# second notification sounds while the first is still in the shade. It needs no
+# AI, so an Ollama of the machine may run. It restarts the emulator's Android.
 #
 # Needs: the AVD `heem-phone`, the voice models, bun, adb, sqlite3 and cargo. The
 # debug x86_64 APK is built from this checkout, unless APK=<path> names one.
@@ -146,7 +154,7 @@ wait_for() { # seconds, description, shell condition (evaluated every second)
   return 1
 }
 
-if (exec 3<>"/dev/tcp/127.0.0.1/$STUB_PORT") 2>/dev/null; then
+if [ "$SCENARIO" != alarms ] && (exec 3<>"/dev/tcp/127.0.0.1/$STUB_PORT") 2>/dev/null; then
   echo "127.0.0.1:$STUB_PORT is taken (an Ollama of your own?). The server talks to Ollama" >&2
   echo "at that address, so the stub needs it. Stop that one, or run this script in a" >&2
   echo "network namespace of its own (for example: unshare -rn)." >&2
@@ -172,7 +180,8 @@ say "starting the mail sink, the stub Ollama and the server"
 cd "$REPO"
 start mail-sink bun scripts/proof-mail-sink.ts "$MAIL_PORT" "$OUT/mail"
 TITLE_FILE="$OUT/notification-title"
-if [ "$SCENARIO" != phone-screens ] && [ "$SCENARIO" != vibration ] && [ "$SCENARIO" != phone-feedback ]; then
+if [ "$SCENARIO" != phone-screens ] && [ "$SCENARIO" != vibration ] && [ "$SCENARIO" != phone-feedback ] &&
+  [ "$SCENARIO" != alarms ]; then
   printf 'Heem proof' >"$TITLE_FILE"
   STUB_PORT="$STUB_PORT" STUB_TITLE_FILE="$TITLE_FILE" STUB_TOOL_ARGS="{\"device\":\"$DEVICE_NAME\",\"title\":\"Heem proof\",\"body\":\"Sent by the assistant\"}" \
     start stub-ollama bun scripts/stub-ollama.ts
@@ -654,7 +663,7 @@ phone_screens() {
   if front_has app.heem.client; then clause "08 back at the opening screen leaves the app" "not there"; else clause "08 back at the opening screen leaves the app" ok; fi
   ensure_app
 
-  say "09-settings: no Listening group, an Opens on row"
+  say "09-settings: no Listening among the groups (it is a page under Voice), an Opens on row"
   if open_all_sheet && tap_tile Settings; then
     wait_for 60 "Settings to load" 'has_text "Settings groups" any' || true
     sleep 2
@@ -1191,7 +1200,7 @@ heard() { [ "$(db "$(fresh_heard_sql)")" -ge 1 ]; }
 # while the keyboard was in use (and sometimes any other) delivers only zeros,
 # and the clip is lost. A fresh start of the paired app, which signs in with its
 # kept credential, gets a live microphone most of the time. So the proof starts
-# the app, turns the screen off and plays the clip, and starts over when no
+# the app and plays the clip, and starts over when no
 # request was heard (at most 4 times, and says how many it needed).
 #
 # play_clip_until_heard <label> <restart the app: yes|no>
@@ -1203,22 +1212,20 @@ play_clip_until_heard() {
   for attempt in 1 2 3 4; do
     ${ATTEMPT_START:-:}
     if [ "$restart_app" = yes ]; then
-      say "$label attempt $attempt: restarting the paired app, screen off, then the wake clip"
+      say "$label attempt $attempt: restarting the paired app, then the wake clip"
       adb shell input keyevent KEYCODE_WAKEUP
       adb shell am force-stop app.heem.client
       adb shell am start -n app.heem.client/.MainActivity
       sleep 20
     else
-      say "$label attempt $attempt: the app stays as it is, screen off, then the wake clip"
+      say "$label attempt $attempt: the same process, its app in front, then the wake clip"
     fi
-    adb shell input keyevent KEYCODE_SLEEP
+    # A phone hears the wake word while the app is open only (decision 2351):
+    # the proof's person has no recorded voice for the other two switches.
+    adb shell input keyevent KEYCODE_WAKEUP
+    adb shell wm dismiss-keyguard || true
+    adb shell am start -n app.heem.client/.MainActivity
     sleep 5
-    adb shell dumpsys power | grep 'mWakefulness=' | tee "$EVIDENCE/screen-state-$label.txt"
-    # (set -e does not apply inside a function used in `||`: fail by hand.)
-    grep -q 'mWakefulness=Asleep' "$EVIDENCE/screen-state-$label.txt" || {
-      echo "the screen is not off in $label attempt $attempt" >&2
-      return 1
-    }
     BASELINE="$(db "select coalesce(max(decision_id),0) from summoning_decisions")"
     rm -f "$PLAY_CLIP"
     NOTIFICATION_TITLE="Heem proof $label attempt $attempt $(date +%s)"
@@ -1320,10 +1327,10 @@ service_restart_proof() {
   ports="$(client_ports)"
   echo "after the restart: process $pid, connections $ports" | tee -a "$EVIDENCE/connections.txt"
 
-  if play_clip_until_heard restarted no; then
-    clause "the restarted service hears the wake word" ok
+  if wait_for 30 "the closed microphone" 'ongoing_says "Connected, not listening"'; then
+    clause "the restarted service does not listen without the screens" ok
   else
-    clause "the restarted service hears the wake word" failed
+    clause "the restarted service does not listen without the screens" failed
   fi
   adb shell input keyevent KEYCODE_WAKEUP
   adb shell wm dismiss-keyguard || true
@@ -1332,11 +1339,15 @@ service_restart_proof() {
   sleep 5
   same_connection "the screens use the connection of the service" "$pid" "$ports"
   shot 03-opened-after-restart
+  if play_clip_until_heard restarted no; then
+    clause "the restarted process hears the wake word with the app open" ok
+  else
+    clause "the restarted process hears the wake word with the app open" failed
+  fi
 
   # The recorder dies: Android's audio server is away for 30 seconds, which
   # needs an emulator image with root. A shorter absence is repaired inside
-  # Android.
-  close_screens || return 1
+  # Android. The app stays open, or the microphone is not in use.
   adb root >/dev/null
   adb wait-for-device
   adb logcat -c
@@ -1366,10 +1377,11 @@ service_restart_proof() {
 
   # The permission is taken away: Android ends the process, and makes the
   # service again, which holds the connection without a microphone.
+  close_screens || return 1
   adb logcat -c
   old_pid="$pid"
   adb shell pm revoke app.heem.client android.permission.RECORD_AUDIO
-  if wait_for 120 "the service without a microphone" '[ -n "$(app_pid)" ] && [ "$(app_pid)" != "'"$old_pid"'" ] && ongoing_says "Heem stopped listening" && one_connection' && no_screens; then
+  if wait_for 120 "the service without a microphone" '[ -n "$(app_pid)" ] && [ "$(app_pid)" != "'"$old_pid"'" ] && ongoing_says "Connected, not listening" && one_connection' && no_screens; then
     clause "without a microphone the service says so and keeps a connection" ok
   else
     clause "without a microphone the service says so and keeps a connection" failed
@@ -1379,7 +1391,7 @@ service_restart_proof() {
   ports="$(client_ports)"
   adb shell pm grant app.heem.client android.permission.RECORD_AUDIO
   shade_shot 05-microphone-refused open
-  if tap_text "Heem stopped listening. Tap to open." any && wait_for 60 "the screens by the notification" screens_show && wait_for 30 "Listening again" 'ongoing_says "Listening"'; then
+  if tap_text "Connected, not listening" any && wait_for 60 "the screens by the notification" screens_show && wait_for 30 "Listening again" 'ongoing_says "Listening"'; then
     clause "a tap opens the app, which listens again" ok
   else
     clause "a tap opens the app, which listens again" failed
@@ -1415,6 +1427,82 @@ service_restart_proof() {
 }
 if [ "$SCENARIO" = service-restart ]; then
   service_restart_proof || clause "the run went to its end" failed
+  say "summary"
+  tee "$EVIDENCE/summary.txt" <"$CLAUSES"
+  echo "evidence: $EVIDENCE"
+  if grep -q ': failed' "$CLAUSES"; then exit 1; fi
+  exit 0
+fi
+
+# ---- SCENARIO=alarms: what rings, and when the microphone is open.
+second_device() { bun scripts/proof-second-device.ts "$HTTPS_PORT" "$ADMIN_FILE" "$@"; }
+phone_timer() { # label, seconds: rings on the phone
+  second_device timer "$1" "$(($2 * 1000))" "$phone_id" | tee -a "$EVIDENCE/timers.txt" >/dev/null
+}
+# Android plays the app's alarm sound now, and does not mute it.
+alarm_players() {
+  adb shell dumpsys audio | tr -d '\r' | grep -E 'AudioPlaybackConfiguration .*usage=USAGE_ALARM' || true
+}
+alarm_sounds() { alarm_players | grep -q 'state:started' && ! alarm_players | grep 'state:started' | grep -qE 'mutedState:[^ ]*(opControlAudio|appOps|streamMute|streamVolume)'; }
+rings() { adb shell dumpsys activity services app.heem.client | grep -q 'ServiceRecord.*AlarmService'; }
+quiet() { ! rings; }
+alarm_screen() { [[ "$(top_activity)" == *AlarmActivity* ]]; }
+waits_on_the_phone() { adb shell dumpsys alarm | grep -q 'app.heem.client/.alarm.AlarmReceiver'; }
+# (Not with grep -q: with pipefail, adb's broken pipe would count as "closed".)
+recorder_open() { [ -n "$(adb shell dumpsys audio | tr -d '\r' | grep 'pack:app.heem.client.*silenced:false')" ]; }
+check() { # clause name, seconds, condition
+  if wait_for "$2" "$1" "$3"; then clause "$1" ok; else clause "$1" failed; fi
+}
+press() { # Stop or Snooze, on the alarm screen
+  tap_text "$1" any
+}
+lock_phone() { adb shell input keyevent KEYCODE_SLEEP; sleep 2; }
+unlock_phone() { adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard || true; sleep 2; }
+ringer() { adb shell cmd audio set-ringer-mode "$1"; }
+
+alarms_proof() {
+  : >"$CLAUSES"
+  check "the microphone is open while the app is" 30 recorder_open
+  adb shell input keyevent KEYCODE_HOME
+  check "it closes when the app does" 15 '! recorder_open'
+  check "the ongoing notification says so" 10 'ongoing_says "Connected, not listening"'
+
+  ringer SILENT
+  lock_phone
+  phone_timer "Pasta" 15
+  check "a timer waits as an alarm of the system" 10 waits_on_the_phone
+  check "it rings on a phone that is silent and locked" 40 'rings && alarm_sounds'
+  check "over the lock screen" 10 alarm_screen
+  sleep 2
+  shot alarm-1-locked
+  press Snooze
+  check "Snooze ends the ring" 10 quiet
+  check "and it waits again" 5 waits_on_the_phone
+  second_device timer "Rice" 8000 "$phone_id" >/dev/null
+  check "the next one rings" 30 'rings && alarm_sounds'
+  press Stop
+  check "Stop ends the ring" 10 quiet
+
+  phone_timer "Tea" 10
+  check "it rings again" 40 rings
+  local tea due
+  tea="$(grep -o 'timer [0-9a-f-]*' "$EVIDENCE/timers.txt" | tail -n 1 | cut -d' ' -f2)"
+  due="$(db "select due_at from timer_device_rings where timer_id='$tea'" 2>/dev/null || true)"
+  second_device stop "$tea" "$due" >/dev/null || true
+  check "a stop on another device ends it here" 15 quiet
+
+  unlock_phone
+  phone_timer "In use" 10
+  check "it rings while the phone is in use" 40 'rings && alarm_sounds'
+  sleep 2
+  shot alarm-2-in-use
+  adb shell am broadcast -n app.heem.client/.alarm.AlarmReceiver -a app.heem.client.alarm.STOP >/dev/null 2>&1 || true
+  if rings; then tap_text Stop any || true; fi
+  check "the card's Stop ends it" 10 quiet
+  ringer NORMAL
+}
+if [ "$SCENARIO" = alarms ]; then
+  alarms_proof || clause "the run went to its end" failed
   say "summary"
   tee "$EVIDENCE/summary.txt" <"$CLAUSES"
   echo "evidence: $EVIDENCE"
@@ -1506,7 +1594,7 @@ recovery_stage() {
   wait_for 120 "the device to connect to the restarted server" '[ "$(established_connections)" -ge 1 ]' || return 1
   sleep 5 # the voice session starts on the new connection
   echo "the device is back: $(established_connections) connection(s)" | tee "$EVIDENCE/recovery-connected.txt"
-  check_ongoing_title listening "Listening" || return 1
+  check_ongoing_title connected "Connected, not listening" || return 1
   play_clip_until_heard recovery no || {
     echo "no fresh wake_word_heard -> request_heard after the server restart" >&2
     return 1

@@ -121,7 +121,8 @@ from the screens that Tauri draws. It covers:
   "Listening". While the phone has had no connection to the server for
   10 seconds and is trying again, it reads "No connection to the server.
   Trying again…", and when a connection is ready it reads "Listening"
-  again. There is no second notification and no sound. Start-up before
+  again. While the switches keep the microphone closed it reads
+  "Connected, not listening". There is no second notification and no sound. Start-up before
   the first connection counts as no connection;
 - kiosk mode;
 - notifications without Google's push: the app's own foreground service
