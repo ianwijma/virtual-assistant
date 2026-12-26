@@ -24,3 +24,4 @@ export {
 } from "./useNotificationCards";
 export { useSentItems } from "./useSentItems";
 export { useSignInEnded } from "./useSignInEnded";
+export { useTalkWhileMuted } from "./useTalkWhileMuted";

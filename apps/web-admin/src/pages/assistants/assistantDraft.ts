@@ -15,6 +15,7 @@ export function newAssistantDraft(providers: AiProvider[]): NewAssistant {
     language: "en",
     figure: "butterfly",
     personality: "",
+    wayOfTalking: "",
     providerName: usableProviders(providers)[0]?.providerName ?? null,
     modelName: "",
     moduleNames: [],
@@ -70,6 +71,7 @@ export function isDraftChanged(saved: NewAssistant, draft: NewAssistant) {
     saved.language !== draft.language ||
     saved.figure !== draft.figure ||
     saved.personality !== draft.personality ||
+    saved.wayOfTalking !== draft.wayOfTalking ||
     saved.providerName !== draft.providerName ||
     saved.modelName !== draft.modelName ||
     saved.strictnessPercent !== draft.strictnessPercent ||

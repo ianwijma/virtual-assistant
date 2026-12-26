@@ -212,6 +212,14 @@ impl Timer {
                 _ => {}
             },
         }
+        if edit.minute_of_day.is_some()
+            || edit.due_date.is_some()
+            || edit.repeat_days.is_some()
+            || edit.switched_on.is_some()
+        {
+            // What rang belonged to the schedule of before.
+            timer.last_rang_date = None;
+        }
         if let Some(minute) = edit.minute_of_day {
             timer.minute_of_day = Some(minute);
         }

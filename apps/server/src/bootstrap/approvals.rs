@@ -664,6 +664,7 @@ pub async fn run_approval_turn(state: AppState, settled: SettledApproval) {
     let origin = TurnOrigin {
         actor,
         capabilities,
+        speaker_is_known: true,
     };
     let sink = Arc::new(ApprovalTurnSink {
         state: state.clone(),

@@ -200,8 +200,10 @@ impl DeviceTimer {
             finished_by_device_ring: self.finished_by_device_ring,
             switched_on: self.switched_on,
             created_at: self.started_at.unwrap_or(Timestamp(0)),
-            // The server deletes finished timers; the device only follows.
+            // The server deletes finished timers and follows a new time zone; the
+            // device only follows the server.
             finished_at: None,
+            last_rang_date: None,
         }
     }
 
@@ -846,6 +848,7 @@ impl DeviceTimers {
             switched_on: true,
             created_at: now,
             finished_at: None,
+            last_rang_date: None,
         };
         let set = timer_set_payload(&draft);
         // The server reads the payload the same way, so the device holds what it

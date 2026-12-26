@@ -911,8 +911,15 @@ fn a_talk_over_in_a_call_keeps_the_speaker_for_one_turn_only() {
     summoner.on_call_started(&hall, heem(), None);
     summoner.on_speaker(&hall, SpeakerMatch::Person(person()), &guests());
     answered(&mut summoner);
+    assert!(summoner.speaker_heard(&hall));
     summoner.on_talked_over(&hall);
     assert_eq!(summoner.speaker(&hall), Some(&Speaker::Person(person())));
+    // The permissions stay, but the voice counts only when it is theirs.
+    assert!(!summoner.speaker_heard(&hall));
+    summoner.on_speaker(&hall, SpeakerMatch::Unrecognised, &guests());
+    assert!(!summoner.speaker_heard(&hall));
+    summoner.on_speaker(&hall, SpeakerMatch::Person(person()), &guests());
+    assert!(summoner.speaker_heard(&hall));
     answered(&mut summoner);
     summoner.on_speaking_done(&hall, false);
     summoner.on_speaker(&hall, SpeakerMatch::Unrecognised, &guests());

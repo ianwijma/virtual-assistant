@@ -1,6 +1,6 @@
 import { Desktop } from "@heem/assets/icons";
 import type { Bridge, DeviceKind, Granted } from "@heem/bridge";
-import { Banner, Field, Loader } from "@heem/ui";
+import { Banner, Field, Keys, Loader } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import { SetupPane } from "./Pane";
 import { register } from "./pairing";
@@ -18,6 +18,8 @@ export function DevicePane(props: {
   steps: number;
   walk: boolean;
   kind: DeviceKind;
+  /** The keys that open the launcher here. None on a device without one. */
+  launcherKeys?: string[];
   onBack: () => void;
   /**
    * The server granted the device. The set-up decides what comes next (the
@@ -125,6 +127,12 @@ export function DevicePane(props: {
         onValueChange={setRoom}
         openAtStart={roomsWalk}
       />
+      {props.launcherKeys ? (
+        <p className="m-[0] flex flex-wrap items-center justify-center gap-2 rounded-md bg-accent/15 px-pad py-3 type-body text-text">
+          Open Heem from any app with
+          <Keys keys={props.launcherKeys} />
+        </p>
+      ) : null}
     </SetupPane>
   );
 }

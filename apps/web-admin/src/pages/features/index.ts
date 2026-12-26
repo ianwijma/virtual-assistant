@@ -5,6 +5,7 @@ import {
   ChatsCircle,
   Clipboard,
   EnvelopeSimple,
+  House,
   Images,
   ListChecks,
   type Icon as PhosphorIcon,
@@ -18,6 +19,7 @@ import { EmailPage } from "./EmailPage";
 import type { PageProps } from "./FeaturePage";
 import { FeedbackPage } from "./FeedbackPage";
 import type { FeaturesInterface } from "./features";
+import { HomePage } from "./HomePage";
 import { ListsPage } from "./ListsPage";
 import { RoutingPage } from "./RoutingPage";
 import { TimersPage } from "./TimersPage";
@@ -31,6 +33,7 @@ export { createServerFeaturesInterface } from "./serverFeatures";
 
 /** The pages the admin panel shows today; the rest wait until they are on the real server. */
 const SHOWN_FEATURE_PAGES = [
+  "household",
   "conversations",
   "routing",
   "feedback",
@@ -54,6 +57,13 @@ export type FeaturePageEntry = {
 
 /** The pages of the features, in the order of the admin panel. */
 export const FEATURE_PAGES: FeaturePageEntry[] = [
+  {
+    name: "household",
+    title: "Household",
+    summary: "The time at home, and how assistants talk.",
+    icon: House,
+    Page: HomePage,
+  },
   {
     name: "conversations",
     title: "Conversations",

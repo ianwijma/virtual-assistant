@@ -74,7 +74,7 @@ use tokio::sync::{Notify, OwnedMutexGuard};
 use super::admin_confirmation::{self, Confirmation};
 use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink};
 use crate::a2ui::PressedCard;
-use crate::bootstrap::AppState;
+use crate::bootstrap::{AppState, HOUSEHOLD_TIME_ZONE_SETTING, is_known_time_zone};
 use crate::conversation::{
     OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, PersonsWords, ReplySink, TurnOrigin,
 };
@@ -458,6 +458,7 @@ impl Session {
         let origin = TurnOrigin {
             actor,
             capabilities: self.capabilities.clone(),
+            speaker_is_known: true,
         };
         let sink = Arc::new(ConnectionVoiceSink::new(self.commands.clone()));
         self.voice_slot_changes = self.state.voice.slot_changes();
@@ -656,7 +657,7 @@ impl Session {
         if !self.greeted {
             // The first message must be a hello.
             match envelope.decode::<Hello>() {
-                Some(Ok(hello)) => return self.on_hello(re, hello),
+                Some(Ok(hello)) => return self.on_hello(re, hello).await,
                 _ => {
                     self.closing = true;
                     return Ok(());
@@ -1580,6 +1581,7 @@ impl Session {
                     let origin = TurnOrigin {
                         actor,
                         capabilities: turn.capabilities,
+                        speaker_is_known: true,
                     };
                     match turn.start {
                         TurnStart::Typed { re, typed } => match &typed.about_email {
@@ -1764,7 +1766,7 @@ impl Session {
 
     // Session
 
-    fn on_hello(&mut self, re: MessageId, hello: Hello) -> Result<(), PortError> {
+    async fn on_hello(&mut self, re: MessageId, hello: Hello) -> Result<(), PortError> {
         if !ProtocolVersion::works_with_major(hello.version.major) {
             let behind = if hello.version.major < PROTOCOL_VERSION.major {
                 Side::App
@@ -1777,6 +1779,9 @@ impl Session {
         }
         self.greeted = true;
         self.capabilities = hello.capabilities;
+        self.state
+            .connections
+            .set_time_zone(self.connection, hello.time_zone.clone());
         let device = match &hello.credential {
             Some(credential) => self.state.identity.device_by_credential(credential)?,
             None => None,
@@ -1803,6 +1808,12 @@ impl Session {
                 .map(|person| person.role),
             None => None,
         };
+        if role == Some(WireRole::Admin)
+            && let Some(time_zone) = &hello.time_zone
+            && let Err(error) = self.fill_household_time_zone(time_zone).await
+        {
+            tracing::warn!("the household's time zone could not be filled in: {error}");
+        }
         let welcome = Welcome {
             version: PROTOCOL_VERSION,
             server_version: crate::update::running_version(),
@@ -1829,6 +1840,27 @@ impl Session {
             });
         }
         self.send_assistants()
+    }
+
+    /// A household that was set up before the set-up asked for a time zone gets that of
+    /// the first admin device that connects. One that has a zone keeps it.
+    async fn fill_household_time_zone(&self, time_zone: &str) -> Result<(), PortError> {
+        let Some(principal) = &self.principal else {
+            return Ok(());
+        };
+        let filled = self
+            .state
+            .settings
+            .fill_household_time_zone(
+                principal.person.as_ref(),
+                Some(&principal.device),
+                time_zone,
+            )
+            .await?;
+        if filled {
+            self.state.connections.wake_all();
+        }
+        Ok(())
     }
 
     /// Whether this registered device belongs to an admin and the household has
@@ -2057,6 +2089,21 @@ impl Session {
                 self.refuse_setup(re);
                 return Ok(());
             }
+            // Before anything is saved: the step is asked again as a whole.
+            if household
+                .time_zone
+                .as_deref()
+                .is_some_and(|name| !is_known_time_zone(name))
+            {
+                self.reply(
+                    re,
+                    &SetupRefused {
+                        reason: SetupRefusedReason::TimeZoneNotKnown,
+                        detail: None,
+                    },
+                );
+                return Ok(());
+            }
             // The set-up never stops on a language: one the interface does not
             // have becomes English.
             let language = household.interface_language.as_str();
@@ -2086,6 +2133,17 @@ impl Session {
                     language.into(),
                 )
                 .await?;
+            if let Some(time_zone) = &household.time_zone {
+                self.state
+                    .settings
+                    .save_in_setup(
+                        person.as_ref(),
+                        device.as_ref(),
+                        HOUSEHOLD_TIME_ZONE_SETTING,
+                        time_zone.as_str().into(),
+                    )
+                    .await?;
+            }
             self.state.connections.wake_all();
             let name = household.household_name.trim().to_string();
             self.state.identity.set_household_name(&name)?;

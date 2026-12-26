@@ -12,7 +12,7 @@ pub mod routing;
 pub mod schedule;
 pub mod spoken;
 
-pub use directory::{Directory, MemoryDirectory};
+pub use directory::{Directory, MemoryDirectory, device_meant, means_the_speaker, person_meant};
 pub use hub::{
     DEFAULT_MORNING_MINUTE, NewNotification, NotificationError, NotificationHub, Outgoing,
     OutgoingMessage, ToSpeak,

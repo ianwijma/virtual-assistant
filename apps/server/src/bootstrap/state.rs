@@ -23,7 +23,9 @@ use super::approvals::{
     ApprovalReminders, ConversationApprovalTurns, NotificationApprovalItems, TurnApprovalAsker,
 };
 use super::device_control::RegistryDeviceCommands;
-use super::notifications::{HouseholdCalendar, RegistryDeviceSender, TableDirectory};
+use super::notifications::{
+    HouseholdCalendar, RegistryDeviceSender, TableDirectory, household_way_of_talking,
+};
 use super::speech::models_dir;
 use super::spoken_notifications::VoiceSpeechPath;
 use super::voice::{build_summoner, default_wake_sensitivity};
@@ -45,6 +47,7 @@ use crate::enrolment::speaker::{SpeakerReports, TurnSpeakers};
 use crate::enrolment::{DatabaseVoiceStore, DatabaseWrongMatchLog, WrongMatchReporter};
 use crate::feedback::{FeedbackService, GitHubIssues, ServerLogAttachments};
 use crate::figures::FigureCatalog;
+use crate::harness::instructions::DeviceElsewhere;
 use crate::identity::{Identity, Permissions, SystemClock};
 use crate::layouts::{LayoutService, built_in_layouts};
 use crate::lists::{ListService, ListsEventLog, SqliteListStore};
@@ -322,6 +325,25 @@ impl AppState {
             gateway.clone(),
         ));
         conversations.set_calendar(notification_calendar.clone());
+        let live = connections.clone();
+        let home = notification_calendar.clone();
+        conversations.set_device_elsewhere(Box::new(move |device| {
+            // The zones are compared, not the clocks: two can agree in winter only.
+            let zone_name = live.time_zone_of_device(device)?;
+            let home_zone_name = home.zone_name();
+            if zone_name == home_zone_name {
+                return None;
+            }
+            Some(DeviceElsewhere {
+                calendar: Arc::new(HouseholdCalendar::in_zone(&zone_name)?),
+                zone_name,
+                home_zone_name,
+            })
+        }));
+        let household_values = SqliteSettingStore::new(database.clone());
+        conversations.set_household_way_of_talking(Box::new(move || {
+            household_way_of_talking(&household_values)
+        }));
         // A vendor tool (Claude Code, Codex) calls our tools through this
         // server, on the loopback address.
         let tool_server =
@@ -369,6 +391,13 @@ impl AppState {
         ));
         let told = notifications.clone();
         settings.on_say_more_written(move |person| told.say_more_changed(person));
+        // A new zone is stored together with the alarms that move to it.
+        let (zone_calendar, zone_timers) = (notification_calendar.clone(), timers.clone());
+        settings.change_time_zone_with(move |name, write| {
+            let new = HouseholdCalendar::new();
+            new.set_zone(name);
+            zone_timers.change_zone(&new, write, || zone_calendar.set_zone(name))
+        });
         let waiting_devices = Arc::new(WaitingDevices::new(database.clone(), clock.clone()));
         let sign_in_codes = Arc::new(SignInCodes::new(database.clone(), clock.clone()));
         let device_invites = DeviceInvites::new(database.clone(), clock.clone());

@@ -25,6 +25,9 @@ pub enum TimelineStep {
     Interrupted,
     /// The answer was spoken to the end.
     Finished,
+    /// A turn that was kept while the assistant thought was dropped: too many were kept, it
+    /// was said too long ago, or a held key replaced it.
+    KeptTurnDropped,
 }
 
 /// One step and when it happened.

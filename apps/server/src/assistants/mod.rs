@@ -77,6 +77,8 @@ pub struct NewAssistant {
     pub shared_with_household: bool,
     /// The assistant's personality and purpose, part of its instructions.
     pub personality: Option<String>,
+    /// How it talks, part of its instructions. `None` means as the household chose.
+    pub way_of_talking: Option<String>,
     /// The AI provider, for example `openrouter`.
     pub provider_name: String,
     /// The model at that provider.
@@ -108,6 +110,7 @@ impl NewAssistant {
             owner: None,
             shared_with_household: false,
             personality: None,
+            way_of_talking: None,
             provider_name: provider_name.into(),
             model_name: model_name.into(),
             devices: AssistantDevices::Every,
@@ -136,6 +139,8 @@ pub struct Assistant {
     pub shared_with_household: bool,
     /// The assistant's personality and purpose, part of its instructions.
     pub personality: Option<String>,
+    /// How it talks, part of its instructions. `None` means as the household chose.
+    pub way_of_talking: Option<String>,
     /// The AI provider.
     pub provider_name: String,
     /// The model at that provider.
@@ -161,7 +166,7 @@ pub struct AssistantStore {
 /// The columns of an assistant, in the order `read_assistant` reads them.
 const ASSISTANT_COLUMNS: &str = "assistant_id, name, language, serves_guests, owner_person_id,
      provider_name, model_name, on_every_device, has_every_module,
-     shared_with_household, personality_text, voice_id, figure_id";
+     shared_with_household, personality_text, voice_id, figure_id, way_of_talking_text";
 
 /// An assistant row, before its devices, modules, wake phrases and figure are read.
 struct StoredAssistant {
@@ -181,6 +186,7 @@ fn read_assistant(row: &Row<'_>) -> rusqlite::Result<StoredAssistant> {
             owner: row.get::<_, Option<String>>(4)?.map(PersonId),
             shared_with_household: row.get(9)?,
             personality: row.get(10)?,
+            way_of_talking: row.get(13)?,
             provider_name: row.get(5)?,
             model_name: row.get(6)?,
             devices: AssistantDevices::Every,
@@ -323,6 +329,7 @@ impl Assistant {
             owner: new.owner,
             shared_with_household: new.shared_with_household,
             personality: new.personality,
+            way_of_talking: new.way_of_talking,
             provider_name: new.provider_name,
             model_name: new.model_name,
             devices: new.devices,
@@ -344,6 +351,7 @@ impl From<Assistant> for NewAssistant {
             owner: assistant.owner,
             shared_with_household: assistant.shared_with_household,
             personality: assistant.personality,
+            way_of_talking: assistant.way_of_talking,
             provider_name: assistant.provider_name,
             model_name: assistant.model_name,
             devices: assistant.devices,
@@ -381,8 +389,8 @@ impl AssistantStore {
                 "INSERT INTO assistants (assistant_id, name, language, serves_guests,
                     owner_person_id, provider_name, model_name, on_every_device,
                     has_every_module, created_at, shared_with_household, personality_text,
-                    voice_id, figure_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                    voice_id, figure_id, way_of_talking_text)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
                 params![
                     id.0,
                     new.name,
@@ -398,6 +406,7 @@ impl AssistantStore {
                     new.personality,
                     new.voice_id,
                     new.figure.as_ref().map(|figure| &figure.figure_id),
+                    new.way_of_talking,
                 ],
             )?;
             insert_parts(&transaction, &id, &new)?;
@@ -468,7 +477,8 @@ impl AssistantStore {
                 "UPDATE assistants SET name = ?2, language = ?3, serves_guests = ?4,
                     owner_person_id = ?5, provider_name = ?6, model_name = ?7,
                     on_every_device = ?8, has_every_module = ?9, shared_with_household = ?10,
-                    personality_text = ?11, voice_id = ?12, figure_id = ?13
+                    personality_text = ?11, voice_id = ?12, figure_id = ?13,
+                    way_of_talking_text = ?14
                  WHERE assistant_id = ?1",
                 params![
                     id.0,
@@ -484,6 +494,7 @@ impl AssistantStore {
                     new.personality,
                     new.voice_id,
                     new.figure.as_ref().map(|figure| &figure.figure_id),
+                    new.way_of_talking,
                 ],
             )?;
             if changed == 0 {

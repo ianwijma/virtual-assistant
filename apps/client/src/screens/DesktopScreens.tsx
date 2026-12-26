@@ -71,6 +71,7 @@ import { unreachableWords, useCopyCode } from "../notifications/CopyCodeButton";
 import { refusedSettingWords } from "../settings/refusedSettingWords";
 import { sayMoreSetting } from "../settings/store";
 import { useHouseholdDevices } from "../settings/useHouseholdDevices";
+import type { MicrophoneMute } from "../settings/useMicrophoneMute";
 import { AssistantFigure } from "./AssistantFigure";
 import { EnrolmentCards } from "./EnrolmentCards";
 import {
@@ -134,6 +135,11 @@ export type DesktopScreensProps = {
   onOpenYourVoice?: () => void;
   /** Which app draws the cards. Left out: the desktop. */
   enrolmentApp?: EnrolmentApp;
+  /**
+   * The mute of this computer's microphone, outside calls too. The app tells
+   * the server of it. None on a phone and on a household device.
+   */
+  microphoneMute?: MicrophoneMute;
   /** The one playback of the app, kept above every page. */
   playback: MediaPlayback;
   /** Called for each card that arrives. */
@@ -205,6 +211,7 @@ export function DesktopScreens({
   chatTextSize,
   onOpenYourVoice,
   enrolmentApp = "desktop",
+  microphoneMute,
   playback,
   onCard,
   onOpenPlayer,
@@ -461,9 +468,39 @@ export function DesktopScreens({
     assistantId,
     onChooseAssistant: shown.pick,
   };
-  const muted = call.callOn ? call.muted : turnMuted;
+  const microphoneMuted = microphoneMute?.muted === true;
+  // On a desktop with a microphone the app is the only one that tells the
+  // server of a mute, so an older one never comes after a newer one. This page
+  // asks the app, and shows what the server says.
+  const muteConversation = microphoneMute?.setConversationMuted;
+  const [mutedOnServer, setMutedOnServer] = useState(false);
+  useEffect(() => {
+    const stops = [
+      bridge.on("voice.state", (state) =>
+        setMutedOnServer(state.muted === true),
+      ),
+      // The conversation is gone with its session.
+      bridge.on("session.connect_failed", () => setMutedOnServer(false)),
+      bridge.on("session.welcome", () => setMutedOnServer(false)),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [bridge]);
+  const mutedHere = call.callOn ? call.muted : turnMuted;
+  const muted =
+    microphoneMuted || (muteConversation ? mutedOnServer : mutedHere);
   const chatOpen = call.callOn ? call.chatShown : turnChatShown;
   const toggleMute = () => {
+    // Muted by the key, the tray or the launcher: that mute goes.
+    if (microphoneMuted) {
+      microphoneMute?.setMuted(false);
+      return;
+    }
+    if (muteConversation) {
+      muteConversation(!mutedOnServer);
+      return;
+    }
     if (call.callOn) {
       call.toggleMute();
       return;

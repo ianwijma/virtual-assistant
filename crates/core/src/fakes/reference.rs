@@ -145,6 +145,7 @@ impl Device {
             app_version: "0.1.0".to_string(),
             credential,
             capabilities: capabilities(),
+            time_zone: None,
         })
         .await?;
         Ok(())

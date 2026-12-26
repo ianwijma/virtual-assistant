@@ -31,6 +31,10 @@ A2UI is part of the assistant on every device that has a screen.
 Every described screen therefore carries a spoken form of its content, so
 the same answer works on both kinds of device.
 
+An assistant shows a card without being asked for a list, a comparison,
+steps, or three or more facts, and says one short line next to it. Other
+answers are words only.
+
 A device with no screen and no voice cannot be interacted with, so an
 assistant never answers on one.
 

@@ -12,7 +12,7 @@ use heem_core::timers::{
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Timestamp, Version};
 use heem_protocol::notifications::NotificationId;
 use rusqlite::types::Type;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::db::event_log::append_in;
 use crate::db::{Database, log_key};
@@ -69,18 +69,6 @@ impl SqliteTimerStore {
                     row.get(0)
                 })
                 .optional()
-        })
-    }
-
-    /// Remember the time zone the due times are worked out in.
-    pub fn save_time_zone(&self, name: &str) -> Result<(), PortError> {
-        self.db.with(|connection| {
-            connection.execute(
-                "INSERT OR REPLACE INTO timer_time_zone (time_zone_row, time_zone_name) \
-                 VALUES (1, ?1)",
-                [name],
-            )?;
-            Ok(())
         })
     }
 
@@ -317,6 +305,49 @@ impl SqliteTimerStore {
         events: &[(LogId, NewEvent)],
         pushed_by: Option<&DeviceId>,
     ) -> Result<Vec<Appended>, PortError> {
+        self.save_with(records, events, pushed_by, |_| Ok(true))
+    }
+
+    /// Like [`Self::save`], with the household's new time zone and what `also` writes in
+    /// the same transaction: all of it is stored, or nothing. `also` says no with
+    /// `false`. Returns whether it was stored.
+    pub fn save_in_zone(
+        &self,
+        records: &TimerRecords,
+        events: &[(LogId, NewEvent)],
+        zone_name: &str,
+        also: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<bool>,
+    ) -> Result<bool, PortError> {
+        let mut agreed = true;
+        let appended = self.save_with(records, events, None, |transaction| {
+            transaction.execute(
+                "INSERT OR REPLACE INTO timer_time_zone (time_zone_row, time_zone_name) \
+                 VALUES (1, ?1)",
+                [zone_name],
+            )?;
+            agreed = also(transaction)?;
+            Ok(agreed)
+        })?;
+        if !agreed {
+            return Ok(false);
+        }
+        // A move of our own is based on nothing, so the log has no reason to refuse it.
+        if appended
+            .iter()
+            .any(|appended| !matches!(appended, Appended::Stored(_)))
+        {
+            return Err(PortError::other("the log refused the moved alarms"));
+        }
+        Ok(true)
+    }
+
+    fn save_with(
+        &self,
+        records: &TimerRecords,
+        events: &[(LogId, NewEvent)],
+        pushed_by: Option<&DeviceId>,
+        also: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<bool>,
+    ) -> Result<Vec<Appended>, PortError> {
         let at = self.clock.now();
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
@@ -349,9 +380,9 @@ impl SqliteTimerStore {
                     "INSERT INTO timers (timer_id, timer_kind, label, set_by_person_id, \
                      set_on_device_id, ring_on_device_id, duration_ms, minute_of_day, \
                      timer_state, next_due_at, remaining_ms, finished_by_device_ring, \
-                     created_at, switched_on, due_date, finished_at) \
+                     created_at, switched_on, due_date, finished_at, last_rang_date) \
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, \
-                     ?15, ?16)",
+                     ?15, ?16, ?17)",
                     params![
                         timer.id.0,
                         timer.kind.as_str(),
@@ -369,6 +400,7 @@ impl SqliteTimerStore {
                         timer.switched_on,
                         timer.due_date.map(|date| date.to_string()),
                         timer.finished_at.map(|at| at.0),
+                        timer.last_rang_date.map(|date| date.to_string()),
                     ],
                 )?;
                 for day in &timer.repeat_days {
@@ -405,7 +437,9 @@ impl SqliteTimerStore {
                     ],
                 )?;
             }
-            transaction.commit()?;
+            if also(&transaction)? {
+                transaction.commit()?;
+            }
             Ok(appended)
         })
     }
@@ -427,7 +461,7 @@ fn load_timers(connection: &Connection) -> rusqlite::Result<Vec<Timer>> {
     let mut statement = connection.prepare(
         "SELECT timer_id, timer_kind, label, set_by_person_id, set_on_device_id, \
          ring_on_device_id, duration_ms, minute_of_day, timer_state, next_due_at, remaining_ms, \
-         finished_by_device_ring, created_at, switched_on, due_date, finished_at \
+         finished_by_device_ring, created_at, switched_on, due_date, finished_at, last_rang_date \
          FROM timers ORDER BY created_at, timer_id",
     )?;
     let mut days = connection
@@ -446,12 +480,14 @@ fn load_timers(connection: &Connection) -> rusqlite::Result<Vec<Timer>> {
                     .and_then(|n| WEEKDAYS.get(usize::try_from(n).ok()?).copied())
             })
             .collect();
-        let due_date = row
-            .get::<_, Option<String>>(14)?
-            .map(|text| text.parse().map_err(|_| bad_text(14, &text)))
-            .transpose()?;
+        let date_in = |column: usize| {
+            row.get::<_, Option<String>>(column)?
+                .map(|text| text.parse().map_err(|_| bad_text(column, &text)))
+                .transpose()
+        };
         timers.push(Timer {
-            due_date,
+            due_date: date_in(14)?,
+            last_rang_date: date_in(16)?,
             finished_at: row.get::<_, Option<i64>>(15)?.map(Timestamp),
             kind: TimerKind::parse(&kind_text).ok_or_else(|| bad_text(1, &kind_text))?,
             label: row.get(2)?,

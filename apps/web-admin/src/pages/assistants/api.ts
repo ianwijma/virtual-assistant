@@ -55,6 +55,8 @@ export type Assistant = {
   language: string;
   figure: string;
   personality: string;
+  /** How it talks. Empty: as the household chose. */
+  wayOfTalking: string;
   // Brain
   providerName: ProviderName | null;
   /** Empty until the provider's default is settled. */
@@ -181,6 +183,9 @@ function toDraft(
     ...(assistant.personality === ""
       ? {}
       : { personality: assistant.personality }),
+    ...(assistant.wayOfTalking.trim() === ""
+      ? {}
+      : { way_of_talking: assistant.wayOfTalking.trim() }),
     provider_name: assistant.providerName ?? "",
     model_name: assistant.modelName,
     modules: { type: "named", module_names: assistant.moduleNames },
@@ -211,6 +216,7 @@ function fromRecord(
     language: record.language,
     figure: record.figure?.figure_id ?? "",
     personality: record.personality ?? "",
+    wayOfTalking: record.way_of_talking ?? "",
     providerName:
       record.provider_name === ""
         ? null
@@ -376,6 +382,7 @@ export function createFakeAssistantsApi(
       language: "en",
       figure: "butterfly",
       personality: "",
+      wayOfTalking: "",
       providerName: "openrouter",
       modelName: "",
       moduleNames: MODULES.map((module) => module.moduleName),

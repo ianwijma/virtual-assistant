@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use heem_core::notifications::{
     Directory, LocalCalendar, NewNotification, NotificationHub, NotificationSender, Outgoing,
-    OutgoingMessage, RoutingRule, SendRequest, SendTarget, WeeklySchedule,
+    OutgoingMessage, RoutingRule, SendRequest, SendTarget, WeeklySchedule, device_meant,
+    person_meant,
 };
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
@@ -1170,21 +1171,12 @@ fn wrap<M: Message>(id: MessageId, message: &M) -> Result<Envelope, serde_json::
 
 #[async_trait::async_trait]
 impl NotificationSender for NotificationService {
-    async fn send(
-        &self,
-        _actor: &Actor,
-        request: SendRequest,
-    ) -> Result<NotificationId, PortError> {
+    async fn send(&self, actor: &Actor, request: SendRequest) -> Result<NotificationId, PortError> {
         let now = self.clock.now();
         let at = self.calendar.local_time(now);
         match &request.target {
             SendTarget::Person(name) => {
-                let person = self.directory.find_person(name).ok_or_else(|| {
-                    PortError::not_found(format!(
-                        "there is no single person called {name}: \
-                         ask the person who is meant, or use their id"
-                    ))
-                })?;
+                let person = person_meant(self.directory.as_ref(), actor, name)?;
                 let new = self.new_notification(NotificationOwner::Person { person }, &request);
                 let _order = self.send_order.lock().unwrap();
                 let mut hub = self.hub.lock().unwrap();
@@ -1199,12 +1191,7 @@ impl NotificationSender for NotificationService {
                 Ok(id)
             }
             SendTarget::Device(name) => {
-                let device = self.directory.find_device(name).ok_or_else(|| {
-                    PortError::not_found(format!(
-                        "there is no single device called {name}: \
-                         ask the person which device is meant, or use its id"
-                    ))
-                })?;
+                let device = device_meant(self.directory.as_ref(), actor, name)?;
                 let owner = match self.directory.person_of_device(&device) {
                     Some(person) => NotificationOwner::Person { person },
                     None => NotificationOwner::Household,

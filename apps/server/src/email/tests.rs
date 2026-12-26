@@ -438,6 +438,7 @@ async fn a_reply_is_sent_only_after_approval_and_is_read_back() {
         assistant_modules: AssistantModules::All,
         guest_assistant: false,
         capabilities: Default::default(),
+        speaker_is_known: true,
         turn_read_outside: false,
     };
     let email_id: String = world
@@ -631,6 +632,7 @@ async fn the_assistants_second_reply_goes_out_only_when_the_approval_said_it_is_
         assistant_modules: AssistantModules::All,
         guest_assistant: false,
         capabilities: Default::default(),
+        speaker_is_known: true,
         turn_read_outside: false,
     };
     let email_id: String = world
@@ -1468,6 +1470,7 @@ async fn type_to(turn: &MarkedTurn) {
             crate::conversation::TurnOrigin {
                 actor: actor("bob", Role::Member),
                 capabilities: Default::default(),
+                speaker_is_known: true,
             },
             heem_protocol::voice::Typed {
                 assistant: turn.assistant.id.clone(),
@@ -1513,6 +1516,7 @@ async fn a_summary_puts_the_email_in_front_of_the_model_and_marks_the_turn() {
             crate::conversation::TurnOrigin {
                 actor: bob,
                 capabilities: Default::default(),
+                speaker_is_known: true,
             },
             &turn.assistant.id,
             words,
@@ -1579,6 +1583,7 @@ async fn words_after_reply_are_read_as_a_reply_and_stay_as_typed() {
             crate::conversation::TurnOrigin {
                 actor: bob,
                 capabilities: Default::default(),
+                speaker_is_known: true,
             },
             &turn.assistant.id,
             words,

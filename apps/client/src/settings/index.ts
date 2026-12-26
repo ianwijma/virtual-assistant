@@ -1,4 +1,6 @@
 export { bridgeSettingsStore, personOfDevice } from "./bridgeStore";
+export * from "./commandKeys";
+export { onDesktopEvent } from "./desktopEvent";
 export * from "./draft";
 export * from "./listening";
 export * from "./listeningDraft";
@@ -10,5 +12,7 @@ export {
   type SettingsViewProps,
 } from "./SettingsView";
 export * from "./store";
+export { useCommandKeysStatus } from "./useCommandKeys";
 export { useHouseholdDevices } from "./useHouseholdDevices";
+export { type MicrophoneMute, useMicrophoneMute } from "./useMicrophoneMute";
 export { useSettingsDraft } from "./useSettingsDraft";

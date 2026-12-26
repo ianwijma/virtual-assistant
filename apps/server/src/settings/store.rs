@@ -87,6 +87,40 @@ impl SqliteSettingStore {
         Self { db }
     }
 
+    /// Run `write` in a transaction of its own, which is stored when it says `true`.
+    pub fn in_transaction(
+        &self,
+        write: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<bool>,
+    ) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            let transaction = connection.transaction()?;
+            let agreed = write(&transaction)?;
+            if agreed {
+                transaction.commit()?;
+            }
+            Ok(agreed)
+        })
+    }
+
+    /// Put the household's time zone, and whether a device named it, inside the
+    /// caller's transaction.
+    pub fn put_time_zone_in(
+        transaction: &rusqlite::Transaction<'_>,
+        zone_name: Option<&str>,
+        from_device: bool,
+    ) -> rusqlite::Result<()> {
+        transaction
+            .execute(
+                "INSERT INTO household_settings \
+                 (household_id, household_time_zone, household_time_zone_from_device) \
+                 VALUES (1, ?1, ?2) ON CONFLICT (household_id) DO UPDATE SET \
+                 household_time_zone = excluded.household_time_zone, \
+                 household_time_zone_from_device = excluded.household_time_zone_from_device",
+                params![zone_name, from_device],
+            )
+            .map(|_| ())
+    }
+
     /// The value of a setting. `None` when the setting is unknown or not set.
     pub fn value(
         &self,

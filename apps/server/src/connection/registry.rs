@@ -60,6 +60,8 @@ struct Entry {
     host: Option<String>,
     /// Whether this connection announced an idle screen.
     idle_screen: bool,
+    /// The time zone the device said it is in.
+    time_zone: Option<String>,
     commands: UnboundedSender<Command>,
 }
 
@@ -87,6 +89,7 @@ impl Registry {
                 device: None,
                 host: None,
                 idle_screen: false,
+                time_zone: None,
                 commands,
             },
         );
@@ -108,6 +111,25 @@ impl Registry {
             .values()
             .filter(|entry| entry.device.as_ref() == Some(device))
             .find_map(|entry| entry.host.clone())
+    }
+
+    /// Say which time zone the device of a connection is in. Kept in memory: the device
+    /// says it again on every connection.
+    pub fn set_time_zone(&self, connection: ConnectionId, time_zone: Option<String>) {
+        if let Some(entry) = self.entries.lock().unwrap().get_mut(&connection) {
+            entry.time_zone = time_zone;
+        }
+    }
+
+    /// The time zone a connected device is in, as its newest connection that knew it said.
+    pub fn time_zone_of_device(&self, device: &DeviceId) -> Option<String> {
+        self.entries
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, entry)| entry.device.as_ref() == Some(device) && entry.time_zone.is_some())
+            .max_by_key(|(connection, _)| **connection)
+            .and_then(|(_, entry)| entry.time_zone.clone())
     }
 
     /// Say which device a connection is.

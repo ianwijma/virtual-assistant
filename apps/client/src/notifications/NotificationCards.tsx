@@ -1,4 +1,4 @@
-import { ClipboardText } from "@heem/assets/icons";
+import { ClipboardText, MicrophoneSlash } from "@heem/assets/icons";
 import { Icon, NotificationStack, type NotificationStackProps } from "@heem/ui";
 import type { ShelfCard } from "./cardShelf";
 import { kindIcon, timeLabel } from "./present";
@@ -18,6 +18,13 @@ export function cardEntry(card: ShelfCard, now: number): CardEntry {
       icon: <Icon icon={ClipboardText} />,
       title: "Clipboard",
       text: `${card.sending_device_name} sent you an item.`,
+    };
+  if ("microphone_muted" in card)
+    return {
+      ...common,
+      icon: <Icon icon={MicrophoneSlash} className="text-danger" />,
+      title: "Microphone muted",
+      text: "Unmute it to talk.",
     };
   return {
     ...common,
