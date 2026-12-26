@@ -1391,7 +1391,12 @@ impl Summoner {
     fn change(&mut self, device: &DeviceId, to: SummoningState, reason: SummoningReason) {
         let at = self.clock.now();
         if to == SummoningState::Listening {
-            self.slot(device).speaker_heard = false;
+            let slot = self.slot(device);
+            // A new turn begins. Staying in Listening, as when its voice is recognised,
+            // is the same turn.
+            if slot.state != SummoningState::Listening {
+                slot.speaker_heard = false;
+            }
             self.begin_call(device);
         }
         let slot = self.slot(device);
