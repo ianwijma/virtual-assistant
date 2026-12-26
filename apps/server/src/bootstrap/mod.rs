@@ -262,6 +262,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         }
     }
 
+    load_time_zone(&state);
     load_notification_settings(&state);
     load_voice_settings(&state);
     let stop_requested = Arc::new(Notify::new());
@@ -357,12 +358,18 @@ pub fn load_notification_settings(state: &AppState) {
     notifications::load_notification_settings(
         &SqliteSettingStore::new(state.database.clone()),
         &state.notifications,
-        &state.notification_calendar,
         &notifications::TableDirectory::new(state.database.clone()),
     );
-    state
-        .timers
-        .follow_zone(&state.notification_calendar.zone_name());
+}
+
+/// Read the household's time zone, once, at start. After that only a save changes it
+/// (see `SettingsService`), so nothing read earlier can put an old zone back.
+fn load_time_zone(state: &AppState) {
+    notifications::load_time_zone(
+        &SqliteSettingStore::new(state.database.clone()),
+        &state.notification_calendar,
+    );
+    state.timers.follow_zone(&state.notification_calendar);
 }
 
 /// Read the wake sensitivity into the running server. Done at start and every

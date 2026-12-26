@@ -1,9 +1,8 @@
 //! The timers that are set, and what happens to them. No input or output.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
-use heem_protocol::calendar_date::CalendarDate;
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::NotificationId;
 
@@ -95,6 +94,8 @@ pub struct Forgotten {
 /// Move a timer past the occurrence due at `due_at`, which was settled without
 /// the server ringing it: done, or waiting for its next repeat after `now`.
 fn move_on(timer: &mut Timer, due_at: Timestamp, now: Timestamp, cal: &dyn LocalCalendar) {
+    // A device rang it, or somebody stopped it: that day is dealt with.
+    timer.last_rang_date = Some(cal.local_date(due_at));
     match (timer.repeat_days.is_empty(), timer.minute_of_day) {
         (false, Some(minute)) => {
             timer.state = TimerState::Running;
@@ -398,6 +399,7 @@ impl TimerBook {
             switched_on: true,
             created_at: now,
             finished_at: None,
+            last_rang_date: None,
         };
         self.timers.push(timer.clone());
         Ok(timer)
@@ -595,23 +597,8 @@ impl TimerBook {
     /// The household's time zone changed: work out again when the alarms and
     /// reminders that wait are due, at the same day and time on the wall. One
     /// that is due already is left alone. One that repeats does not ring again on a day
-    /// it rang on in the `old` zone. Returns those that moved.
-    pub fn follow_new_zone(
-        &mut self,
-        now: Timestamp,
-        old: &dyn LocalCalendar,
-        cal: &dyn LocalCalendar,
-    ) -> Vec<Timer> {
-        let mut last_rang: HashMap<TimerId, Timestamp> = HashMap::new();
-        let rang = self.rings.iter().map(|ring| (&ring.timer_id, ring.due_at));
-        let rang_on_devices = self
-            .device_rings
-            .iter()
-            .map(|ring| (&ring.timer_id, ring.due_at));
-        for (id, due_at) in rang.chain(rang_on_devices) {
-            let last = last_rang.entry(id.clone()).or_insert(due_at);
-            *last = (*last).max(due_at);
-        }
+    /// it rang on already. Returns those that moved.
+    pub fn follow_new_zone(&mut self, now: Timestamp, cal: &dyn LocalCalendar) -> Vec<Timer> {
         let mut moved = Vec::new();
         for timer in &mut self.timers {
             let (Some(minute), Some(due)) = (timer.minute_of_day, timer.next_due_at) else {
@@ -626,14 +613,15 @@ impl TimerBook {
                 // Set before it had a day: it waits for the time of day.
                 (None, true) => continue,
                 (date, false) => {
-                    // Just before the day begins, so a time at midnight counts.
-                    let before = |date: CalendarDate| Timestamp(cal.moment_at(date, 0).0 - 1);
-                    let start = date.map_or(now, before);
-                    let day_after_ring = last_rang
-                        .get(&timer.id)
-                        .map_or(now, |rang| before(old.local_date(*rang).next_day()));
-                    let after = now.max(start).max(day_after_ring);
-                    next_repeat(minute, &timer.repeat_days, after, cal)
+                    let start = date.map_or(now, |date| Timestamp(cal.moment_at(date, 0).0 - 1));
+                    let next = next_repeat(minute, &timer.repeat_days, now.max(start), cal);
+                    // Only the very day it rang on is held back: a missed alarm is
+                    // worse than one that rings twice.
+                    if timer.last_rang_date == Some(cal.local_date(next)) {
+                        next_repeat(minute, &timer.repeat_days, next, cal)
+                    } else {
+                        next
+                    }
                 }
             };
             if new_due != due {
@@ -678,6 +666,7 @@ impl TimerBook {
         if timer.next_due_at != Some(due_at) {
             return false;
         }
+        timer.last_rang_date = Some(cal.local_date(due_at));
         let repeats = !timer.repeat_days.is_empty();
         let is_reminder = timer.kind == TimerKind::Reminder;
         match (repeats, timer.minute_of_day) {
@@ -1457,7 +1446,7 @@ mod tests {
         let mut book = book();
         let alarm = one_shot_alarm(&mut book, &old);
         let old_due = alarm.next_due_at.unwrap();
-        book.follow_new_zone(Timestamp(0), &old, &new);
+        book.follow_new_zone(Timestamp(0), &new);
         let waits = book.get(&alarm.id).unwrap().next_due_at.unwrap();
         assert_eq!(waits, Timestamp(old_due.0 - HOUR));
 
@@ -1550,30 +1539,27 @@ mod tests {
         };
         let mut book = book();
         let alarm = one_shot_alarm(&mut book, &old);
-        let moved = book.follow_new_zone(Timestamp(0), &old, &new);
+        let moved = book.follow_new_zone(Timestamp(0), &new);
         assert_eq!(moved.len(), 1);
         assert_eq!(
             book.get(&alarm.id).unwrap().next_due_at,
             Some(new.moment_at(alarm.due_date.unwrap(), 480))
         );
-        assert!(book.follow_new_zone(Timestamp(0), &old, &new).is_empty());
+        assert!(book.follow_new_zone(Timestamp(0), &new).is_empty());
     }
 
-    #[test]
-    fn a_daily_alarm_does_not_ring_twice_on_a_day_after_a_move_west() {
+    /// A book with an alarm for every day at this minute, that just rang once in UTC.
+    fn daily_alarm_that_rang(minute_of_day: u16) -> (TimerBook, TimerId, Timestamp) {
         let old = FixedOffsetCalendar { offset_minutes: 0 };
-        let west = FixedOffsetCalendar {
-            offset_minutes: -180,
-        };
         let mut book = book();
         let daily = NewTimer {
             kind: TimerKind::Alarm,
             label: String::new(),
             duration_ms: None,
-            minute_of_day: Some(480),
+            minute_of_day: Some(minute_of_day),
             due_date: None,
             repeat_days: (0..7)
-                .map(|day| Weekday::of(CalendarDate::from_days_since_1970(day)))
+                .map(|day| Weekday::of(old.local_date(Timestamp(day * 86_400_000))))
                 .collect(),
             ring_on: None,
         };
@@ -1581,13 +1567,52 @@ mod tests {
         let rang_at = alarm.next_due_at.unwrap();
         let ring = ring_of(&alarm, "n1", rang_at);
         assert!(book.rang(&alarm.id, rang_at, vec![ring], &old));
+        (book, alarm.id, rang_at)
+    }
 
+    #[test]
+    fn a_daily_alarm_does_not_ring_twice_on_a_day_after_a_move_west() {
+        let west = FixedOffsetCalendar {
+            offset_minutes: -180,
+        };
+        let (mut book, id, rang_at) = daily_alarm_that_rang(480);
         // 08:00 comes again three hours later in the west, on the same day.
-        book.follow_new_zone(Timestamp(rang_at.0 + 60_000), &old, &west);
-        let tomorrow = old.local_date(rang_at).next_day();
+        let now = Timestamp(rang_at.0 + 60_000);
+        book.follow_new_zone(now, &west);
+        let today = west.local_date(rang_at);
         assert_eq!(
-            book.get(&alarm.id).unwrap().next_due_at,
-            Some(west.moment_at(tomorrow, 480))
+            book.get(&id).unwrap().next_due_at,
+            Some(west.moment_at(today.next_day(), 480))
+        );
+
+        // With another time it is another alarm: it rings today.
+        let edit = TimerEdit {
+            minute_of_day: Some(540),
+            ..TimerEdit::default()
+        };
+        book.edit(&id, &edit, None, None, now, &west).unwrap();
+        book.follow_new_zone(now, &west);
+        assert_eq!(
+            book.get(&id).unwrap().next_due_at,
+            Some(west.moment_at(today, 540))
+        );
+    }
+
+    #[test]
+    fn a_daily_alarm_skips_no_day_after_a_move_east_and_back() {
+        let utc = FixedOffsetCalendar { offset_minutes: 0 };
+        let tokyo = FixedOffsetCalendar {
+            offset_minutes: 540,
+        };
+        let (mut book, id, rang_at) = daily_alarm_that_rang(23 * 60);
+        // In Tokyo it is the next morning already.
+        let now = Timestamp(rang_at.0 + 60_000);
+        book.follow_new_zone(now, &tokyo);
+        book.follow_new_zone(now, &utc);
+        let tomorrow = utc.local_date(rang_at).next_day();
+        assert_eq!(
+            book.get(&id).unwrap().next_due_at,
+            Some(utc.moment_at(tomorrow, 23 * 60))
         );
     }
 

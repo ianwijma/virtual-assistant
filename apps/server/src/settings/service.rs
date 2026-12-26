@@ -141,15 +141,20 @@ pub struct SettingsService {
     household_settings_written: watch::Sender<u64>,
     /// Told which person changed the household devices that may say more.
     say_more_listener: OnceLock<SayMoreListener>,
-    /// Puts a new time zone to use.
-    time_zone_listener: OnceLock<TimeZoneListener>,
+    /// Moves the household to a new time zone.
+    zone_changer: OnceLock<ZoneChanger>,
     /// Held during one write, from its check to its stored value: the log and the
     /// values never end up with a different last write.
     writing: tokio::sync::Mutex<()>,
 }
 
-/// Called right after the household's time zone was stored, before the write is answered.
-type TimeZoneListener = Box<dyn Fn() + Send + Sync>;
+/// Writes the setting of a new time zone in the transaction it is given. `false`: the
+/// log did not take it, so nothing may be stored.
+pub type ZoneWrite<'a> = &'a mut dyn FnMut(&rusqlite::Transaction<'_>) -> rusqlite::Result<bool>;
+
+/// Moves the household to the zone with this name, with the write of the setting.
+type ZoneChanger =
+    Box<dyn Fn(Option<&str>, ZoneWrite<'_>) -> Result<bool, PortError> + Send + Sync>;
 
 /// Told the person whose household devices that may say more were written.
 type SayMoreListener = Box<dyn Fn(&PersonId) + Send + Sync>;
@@ -170,35 +175,51 @@ impl SettingsService {
             device_owners,
             household_settings_written: watch::Sender::new(0),
             say_more_listener: OnceLock::new(),
-            time_zone_listener: OnceLock::new(),
+            zone_changer: OnceLock::new(),
             writing: tokio::sync::Mutex::new(()),
         }
     }
 
-    /// Say what puts a new time zone to use, whichever way it was written. Set once.
-    pub fn on_time_zone_written(&self, listener: impl Fn() + Send + Sync + 'static) {
-        if self.time_zone_listener.set(Box::new(listener)).is_err() {
-            tracing::warn!("the listener for the time zone was already set");
+    /// Say who moves the household to a new time zone, whichever way it is written. They
+    /// are given its name and the write of the setting, which goes in their transaction
+    /// and says with `false` that nothing may be stored. Set once.
+    pub fn change_time_zone_with(
+        &self,
+        change: impl Fn(Option<&str>, ZoneWrite<'_>) -> Result<bool, PortError> + Send + Sync + 'static,
+    ) {
+        if self.zone_changer.set(Box::new(change)).is_err() {
+            tracing::warn!("who changes the time zone was already set");
         }
     }
 
-    /// After a write of the household's time zone: keep whether a device named it, and
-    /// put it to use.
-    fn note_time_zone(
+    /// Store a new time zone: its event, its value with whether a device named it, and
+    /// the audit entry, with the alarms that move, all or nothing. It is in use when
+    /// this returns. Gives what the log said and the audit entry's id.
+    fn store_time_zone(
         &self,
-        owner: &SettingOwner,
-        setting_key: &str,
+        event: &NewEvent,
         from_device: bool,
-    ) -> Result<(), PortError> {
-        if setting_key != HOUSEHOLD_TIME_ZONE_SETTING {
-            return Ok(());
-        }
-        self.values
-            .put_value(owner, TIME_ZONE_FROM_DEVICE_SETTING, &from_device.into())?;
-        if let Some(listener) = self.time_zone_listener.get() {
-            listener();
-        }
-        Ok(())
+        entry: &SettingChangeEntry,
+    ) -> Result<(Appended, i64), PortError> {
+        let name = entry.new_value.as_str();
+        let at = self.clock.now();
+        let mut stored = None;
+        let mut write = |transaction: &rusqlite::Transaction<'_>| {
+            let appended = append_in(transaction, &LogId::Household, at, event)?;
+            let is_new = matches!(appended, Appended::Stored(_));
+            let mut audit_id = 0;
+            if is_new {
+                SqliteSettingStore::put_time_zone_in(transaction, name, from_device)?;
+                audit_id = record_in(transaction, entry)?;
+            }
+            stored = Some((appended, audit_id));
+            Ok(is_new)
+        };
+        match self.zone_changer.get() {
+            Some(change) => change(name, &mut write)?,
+            None => self.values.in_transaction(&mut write)?,
+        };
+        stored.ok_or_else(|| PortError::other("the time zone was not written"))
     }
 
     /// Give a household without a time zone that of a device. One that has a zone keeps
@@ -556,29 +577,39 @@ impl SettingsService {
             data: serde_json::to_value(&data)
                 .map_err(|error| PortError::other(format!("setting data: {error}")))?,
         };
-        match self.event_log.append(log, event).await? {
+        let old = self.values.value(&write.owner, &write.setting_key)?;
+        let has_earlier = old.is_some();
+        let entry = SettingChangeEntry {
+            setting_change_id: 0,
+            change: write.change.clone(),
+            changed_by: changed_by.cloned(),
+            changed_from_device: changed_from_device.cloned(),
+            changed_at: self.clock.now(),
+            owner: write.owner.clone(),
+            setting_key: write.setting_key.clone(),
+            old_value: old,
+            new_value: write.value,
+            undoable: has_earlier,
+            not_undoable_reason: (!has_earlier)
+                .then(|| "no earlier value to set it back to".to_owned()),
+            undoes: None,
+        };
+        let is_time_zone = write.setting_key == HOUSEHOLD_TIME_ZONE_SETTING;
+        let appended = if is_time_zone {
+            self.store_time_zone(&event, zone_from_device, &entry)?.0
+        } else {
+            self.event_log.append(log, event).await?
+        };
+        match appended {
             Appended::Stored(seq) => {
-                let old = self.values.value(&write.owner, &write.setting_key)?;
-                let has_earlier = old.is_some();
-                self.values.put(&write.owner, &write.setting_key, &cells)?;
+                if !is_time_zone {
+                    self.values.put(&write.owner, &write.setting_key, &cells)?;
+                }
                 self.note_written(&write.owner);
                 self.note_say_more(&write.owner, &write.setting_key);
-                self.note_time_zone(&write.owner, &write.setting_key, zone_from_device)?;
-                self.audit.record(&SettingChangeEntry {
-                    setting_change_id: 0,
-                    change: write.change.clone(),
-                    changed_by: changed_by.cloned(),
-                    changed_from_device: changed_from_device.cloned(),
-                    changed_at: self.clock.now(),
-                    owner: write.owner,
-                    setting_key: write.setting_key,
-                    old_value: old,
-                    new_value: write.value,
-                    undoable: has_earlier,
-                    not_undoable_reason: (!has_earlier)
-                        .then(|| "no earlier value to set it back to".to_owned()),
-                    undoes: None,
-                })?;
+                if !is_time_zone {
+                    self.audit.record(&entry)?;
+                }
                 outcome.applied.push((write.change, seq));
             }
             Appended::Duplicate(seq) => outcome.applied.push((write.change, seq)),
@@ -658,17 +689,7 @@ impl SettingsService {
             data: serde_json::to_value(&data)
                 .map_err(|error| PortError::other(format!("setting data: {error}")))?,
         };
-        let seq = match self.event_log.append(&log, event).await? {
-            Appended::Stored(seq) | Appended::Duplicate(seq) => seq,
-            Appended::Refused { .. } => {
-                return Err(PortError::other("the setting changed during the undo").into());
-            }
-        };
-        self.values.put(&entry.owner, &entry.setting_key, &cells)?;
-        self.note_written(&entry.owner);
-        self.note_say_more(&entry.owner, &entry.setting_key);
-        self.note_time_zone(&entry.owner, &entry.setting_key, false)?;
-        let undo_id = self.audit.record(&SettingChangeEntry {
+        let undo = SettingChangeEntry {
             setting_change_id: 0,
             change,
             changed_by: actor.person.clone(),
@@ -681,7 +702,27 @@ impl SettingsService {
             undoable: true,
             not_undoable_reason: None,
             undoes: Some(setting_change_id),
-        })?;
+        };
+        let is_time_zone = undo.setting_key == HOUSEHOLD_TIME_ZONE_SETTING;
+        let (appended, zone_undo_id) = if is_time_zone {
+            self.store_time_zone(&event, false, &undo)?
+        } else {
+            (self.event_log.append(&log, event).await?, 0)
+        };
+        let seq = match appended {
+            Appended::Stored(seq) | Appended::Duplicate(seq) => seq,
+            Appended::Refused { .. } => {
+                return Err(PortError::other("the setting changed during the undo").into());
+            }
+        };
+        let undo_id = if is_time_zone {
+            zone_undo_id
+        } else {
+            self.values.put(&undo.owner, &undo.setting_key, &cells)?;
+            self.audit.record(&undo)?
+        };
+        self.note_written(&undo.owner);
+        self.note_say_more(&undo.owner, &undo.setting_key);
         Ok(UndoOutcome {
             setting_change_id: undo_id,
             seq,

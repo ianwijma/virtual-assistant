@@ -1,11 +1,16 @@
 import type { Bridge } from "@heem/bridge";
 import { expect, it } from "vitest";
+import { TIME_ZONE_NOT_KNOWN } from "../../setup/firstRun";
 import { timeIn } from "../../timeZones";
 import { BUILT_IN_WAY_OF_TALKING } from "./features";
 import { createHomeSettings } from "./serverHome";
+import { createDraftController } from "./useDraft";
 
-/** A server that keeps the settings it is sent. */
-function settingsServer(first: Record<string, unknown> = {}) {
+/** A server that keeps the settings it is sent, but refuses the keys in `denied`. */
+function settingsServer(
+  first: Record<string, unknown> = {},
+  denied: string[] = [],
+) {
   const stored = new Map<string, unknown>(Object.entries(first));
   const bridge = {
     on: () => () => {},
@@ -15,8 +20,9 @@ function settingsServer(first: Record<string, unknown> = {}) {
           setting_key: string;
           value: unknown;
         }[])
-          stored.set(one.setting_key, one.value);
-        return { type: "settings.written", body: { denied: [] } };
+          if (!denied.includes(one.setting_key))
+            stored.set(one.setting_key, one.value);
+        return { type: "settings.written", body: { denied } };
       }
       const values = [...stored]
         .filter(([, value]) => value !== null)
@@ -59,16 +65,41 @@ it("saves only what was edited, so another admin's change stays", async () => {
   expect(now.timeZone).toBe("Europe/Lisbon");
 });
 
-it("saves a zone taken from a device once an admin says it is right", async () => {
+it("keeps a refused zone in the field", async () => {
+  const { home } = settingsServer({ household_time_zone: "Europe/Amsterdam" }, [
+    "household_time_zone",
+  ]);
+  const controller = createDraftController(
+    home.loadHome,
+    home.saveHome,
+    undefined,
+    true,
+  );
+  await controller.load();
+  const { draft } = controller.getSnapshot();
+  if (draft === undefined) throw new Error("nothing was loaded");
+  controller.setDraft({ ...draft, timeZone: "Mars/Olympus" });
+  expect(await controller.save()).toBe(false);
+  const after = controller.getSnapshot();
+  expect(after.problem).toBe(TIME_ZONE_NOT_KNOWN);
+  expect(after.draft?.timeZone).toBe("Mars/Olympus");
+  expect(after.saved?.timeZone).toBe("Europe/Amsterdam");
+});
+
+it("says that a guessed zone is right without sending the zone", async () => {
   const { home, stored } = settingsServer({
     household_time_zone: "Europe/Amsterdam",
     household_time_zone_from_device: true,
   });
   const opened = await home.loadHome();
   expect(opened.zoneFromDevice).toBe(true);
-  stored.delete("household_time_zone");
+  // Another tab corrects it meanwhile: that stays.
+  stored.set("household_time_zone", "Europe/Lisbon");
   await home.saveHome({ ...opened, zoneFromDevice: false }, opened);
-  expect(stored.get("household_time_zone")).toBe("Europe/Amsterdam");
+  expect(Object.fromEntries(stored)).toEqual({
+    household_time_zone: "Europe/Lisbon",
+    household_time_zone_from_device: false,
+  });
 });
 
 it("does not break on a zone the browser does not know", () => {

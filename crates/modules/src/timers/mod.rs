@@ -359,6 +359,7 @@ mod tests {
                 switched_on: true,
                 created_at: Timestamp(0),
                 finished_at: None,
+                last_rang_date: None,
             })
         }
 

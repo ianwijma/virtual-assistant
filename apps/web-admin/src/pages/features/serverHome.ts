@@ -1,4 +1,5 @@
 import type { Bridge, SettingsValues, SettingsWritten } from "@heem/bridge";
+import { TIME_ZONE_NOT_KNOWN } from "../../setup/firstRun";
 import { ask } from "./ask";
 import { BUILT_IN_WAY_OF_TALKING, type HomeSettings } from "./features";
 import { PartialSaveError } from "./useDraft";
@@ -37,12 +38,13 @@ export function createHomeSettings(bridge: Bridge) {
     /** Sends only what was edited: another admin may have changed the rest. */
     async saveHome(draft: HomeSettings, saved: HomeSettings) {
       const values: { setting_key: string; value: unknown }[] = [];
-      // Saving the zone, also the same one, says that somebody chose it.
-      if (
-        draft.timeZone !== saved.timeZone ||
-        draft.zoneFromDevice !== saved.zoneFromDevice
-      ) {
+      if (draft.timeZone !== saved.timeZone) {
+        // The server takes the mark "from a device" away with it.
         values.push({ setting_key: ZONE_KEY, value: draft.timeZone || null });
+      } else if (draft.zoneFromDevice !== saved.zoneFromDevice) {
+        // "This is right" takes only the mark away. The zone is not sent: another
+        // admin may have corrected it meanwhile.
+        values.push({ setting_key: FROM_DEVICE_KEY, value: false });
       }
       if (draft.wayOfTalking !== saved.wayOfTalking) {
         const words = draft.wayOfTalking.trim();
@@ -62,11 +64,20 @@ export function createHomeSettings(bridge: Bridge) {
       )) as SettingsWritten;
       const now = await loadHome();
       if (denied.length > 0) {
+        const zoneRefused = denied.includes(ZONE_KEY);
         throw new PartialSaveError(
-          denied.includes(ZONE_KEY)
-            ? "The server does not know this time zone. Choose another one."
+          zoneRefused
+            ? TIME_ZONE_NOT_KNOWN
             : "The server did not save every change.",
           now,
+          // What was refused stays in its field, to be corrected.
+          {
+            ...now,
+            ...(zoneRefused ? { timeZone: draft.timeZone } : {}),
+            ...(denied.includes(TALKING_KEY)
+              ? { wayOfTalking: draft.wayOfTalking }
+              : {}),
+          },
         );
       }
       return now;

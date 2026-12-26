@@ -25,7 +25,6 @@ use super::approvals::{
 use super::device_control::RegistryDeviceCommands;
 use super::notifications::{
     HouseholdCalendar, RegistryDeviceSender, TableDirectory, household_way_of_talking,
-    load_time_zone,
 };
 use super::speech::models_dir;
 use super::spoken_notifications::VoiceSpeechPath;
@@ -392,12 +391,12 @@ impl AppState {
         ));
         let told = notifications.clone();
         settings.on_say_more_written(move |person| told.say_more_changed(person));
-        // Before a new zone is answered, the alarms that wait are moved to it.
-        let zone_values = SqliteSettingStore::new(database.clone());
+        // A new zone is stored together with the alarms that move to it.
         let (zone_calendar, zone_timers) = (notification_calendar.clone(), timers.clone());
-        settings.on_time_zone_written(move || {
-            load_time_zone(&zone_values, &zone_calendar);
-            zone_timers.follow_zone(&zone_calendar.zone_name());
+        settings.change_time_zone_with(move |name, write| {
+            let new = HouseholdCalendar::new();
+            new.set_zone(name);
+            zone_timers.change_zone(&new, write, || zone_calendar.set_zone(name))
         });
         let waiting_devices = Arc::new(WaitingDevices::new(database.clone(), clock.clone()));
         let sign_in_codes = Arc::new(SignInCodes::new(database.clone(), clock.clone()));

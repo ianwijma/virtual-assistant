@@ -6,6 +6,7 @@ import {
   SettingsGroup,
   SettingsLine,
 } from "@heem/ui";
+import { TIME_ZONE_NOT_KNOWN } from "../../setup/firstRun";
 import { timeIn, timeZoneOptions } from "../../timeZones";
 import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
 import {
@@ -29,7 +30,12 @@ export function HomeView({
   draft,
   onChange,
   saved,
-}: ViewProps<HomeSettings> & { saved: HomeSettings }) {
+  zoneProblem,
+}: ViewProps<HomeSettings> & {
+  saved: HomeSettings;
+  /** Why the server refused the zone in the field, or an empty string. */
+  zoneProblem: string;
+}) {
   return (
     <>
       <SettingsGroup
@@ -45,9 +51,13 @@ export function HomeView({
             changed={draft.timeZone !== saved.timeZone}
             onValueChange={(timeZone) => onChange({ ...draft, timeZone })}
           />
-          <span className="type-label text-text-2">
-            {zoneLine(draft.timeZone)}
-          </span>
+          {zoneProblem ? (
+            <Banner kind="error">{zoneProblem}</Banner>
+          ) : (
+            <span className="type-label text-text-2">
+              {zoneLine(draft.timeZone)}
+            </span>
+          )}
           {draft.zoneFromDevice && draft.timeZone === saved.timeZone ? (
             <Banner
               action={
@@ -104,19 +114,27 @@ export function HomePage(props: PageProps<FeaturesInterface>) {
     // Another admin's change of the other field is not taken away.
     true,
   );
+  // Shown at the field, not in the save bar.
+  const zoneRefused = state.problem === TIME_ZONE_NOT_KNOWN;
   return (
     <FeaturePage
       path={["Household"]}
       title="Household"
       sentence="The time at home, and how your assistants talk."
-      state={state}
+      state={zoneRefused ? { ...state, problem: "" } : state}
       onUnsavedChanges={onUnsavedChanges}
     >
       {(draft, onChange) => (
         <HomeView
           draft={draft}
-          onChange={onChange}
+          onChange={(next) => {
+            if (zoneRefused && next.timeZone !== draft.timeZone) {
+              state.clearProblem();
+            }
+            onChange(next);
+          }}
           saved={state.saved ?? draft}
+          zoneProblem={zoneRefused ? state.problem : ""}
         />
       )}
     </FeaturePage>

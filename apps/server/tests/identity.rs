@@ -263,6 +263,43 @@ async fn an_admins_device_fills_in_a_time_zone_that_was_never_set() {
         assert_eq!(guessed(), Some(json!(false)));
     }
 
+    // The reload of each minute leaves the zone alone, also when it reads another one.
+    let settings = &server.state.settings;
+    settings
+        .values()
+        .put_value(
+            &SettingOwner::Household,
+            "household_time_zone",
+            &json!("UTC"),
+        )
+        .unwrap();
+    heem_server::bootstrap::load_notification_settings(&server.state);
+    assert_eq!(zone(), "Europe/Lisbon");
+
+    // When the alarms cannot be moved, the save fails and nothing of it is kept.
+    let entries = settings.audit().list(&Default::default()).unwrap().len();
+    server
+        .state
+        .database
+        .with(|connection| connection.execute_batch("DROP TABLE timer_time_zone"))
+        .unwrap();
+    let saved = settings
+        .save_in_setup(None, None, "household_time_zone", json!("Asia/Tokyo"))
+        .await;
+    assert!(saved.is_err());
+    assert_eq!(zone(), "Europe/Lisbon");
+    assert_eq!(
+        settings
+            .values()
+            .value(&SettingOwner::Household, "household_time_zone")
+            .unwrap(),
+        Some(json!("UTC"))
+    );
+    assert_eq!(
+        settings.audit().list(&Default::default()).unwrap().len(),
+        entries
+    );
+
     server.shutdown().await;
 }
 

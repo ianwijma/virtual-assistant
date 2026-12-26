@@ -120,6 +120,10 @@ pub struct Timer {
     /// When it finished. None while it is not Done. The server keeps it, to
     /// delete a finished timer after a while.
     pub finished_at: Option<Timestamp>,
+    /// The local day of the last occurrence that rang with the time and days it has
+    /// now. None before that, and after an edit of its time, day or switch. The server
+    /// keeps it, so a new time zone does not ring that day again.
+    pub last_rang_date: Option<CalendarDate>,
 }
 
 /// A hand edit of a timer, alarm or reminder. What is given replaces.

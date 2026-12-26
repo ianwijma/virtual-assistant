@@ -10,5 +10,11 @@ ALTER TABLE household_settings ADD COLUMN assistant_way_of_talking TEXT;
 ALTER TABLE household_settings ADD COLUMN household_time_zone_from_device INTEGER
     CHECK (household_time_zone_from_device IN (0, 1));
 
+-- The local day of the last occurrence of an alarm or reminder that rang with the
+-- time and days it has now, such as 2027-01-15. A new time zone does not ring that day
+-- again. Null before the first ring and after an edit.
+ALTER TABLE timers ADD COLUMN last_rang_date TEXT NULL
+    CHECK (last_rang_date GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]');
+
 -- One assistant's own words. Null means the household's.
 ALTER TABLE assistants ADD COLUMN way_of_talking_text TEXT;

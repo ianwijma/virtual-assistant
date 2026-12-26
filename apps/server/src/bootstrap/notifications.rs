@@ -411,16 +411,13 @@ pub fn household_way_of_talking(settings: &SqliteSettingStore) -> Option<String>
     )
 }
 
-/// Load the time zone, routing rules, quiet hours and morning times from the
-/// settings into the calendar and the service. Called at start and again every minute.
+/// Load the routing rules, quiet hours and morning times from the settings into the
+/// service. Called at start and again every minute.
 pub fn load_notification_settings(
     settings: &SqliteSettingStore,
     service: &NotificationService,
-    calendar: &HouseholdCalendar,
     directory: &TableDirectory,
 ) {
-    load_time_zone(settings, calendar);
-
     // A removed or unreadable setting goes back to its default, so removing a
     // value takes effect without a restart.
     let rules = stored::<Vec<RoutingRule>>(

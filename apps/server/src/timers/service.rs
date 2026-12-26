@@ -35,6 +35,8 @@ use super::copies::RingSettler;
 use super::edits::Edit;
 use super::running_items::RunningTimerItems;
 use super::store::SqliteTimerStore;
+use rusqlite::Transaction;
+
 use crate::bootstrap::HouseholdCalendar;
 use crate::connection::Registry;
 use crate::db::Database;
@@ -853,42 +855,37 @@ impl TimerService {
         }
     }
 
-    /// Told the household's time zone at start and every minute. When it is
-    /// another than the one the due times were worked out in, the alarms and
-    /// reminders that wait keep their day and time on the wall. Each that moves
-    /// is logged as changed, so every device follows.
-    ///
-    /// The zone is saved after the move, and a move twice changes nothing, so a
-    /// stop in between loses nothing.
-    pub fn follow_zone(&self, name: &str) {
-        let mut applied = self.applied_zone.lock().unwrap();
-        if applied.as_deref() == Some(name) {
-            return;
-        }
-        // Without a saved zone nothing is known to move from.
-        if let Some(old) = applied.as_deref() {
-            let old_calendar = HouseholdCalendar::new();
-            old_calendar.set_zone(Some(old));
-            if !self.move_to_new_zone(&old_calendar) {
-                return;
-            }
-        }
-        if let Err(error) = self.store.save_time_zone(name) {
+    /// Told the household's time zone at start. See [`Self::change_zone`].
+    pub fn follow_zone(&self, calendar: &HouseholdCalendar) {
+        if let Err(error) = self.change_zone(calendar, |_| Ok(true), || ()) {
             tracing::error!("cannot save the time zone of the timers: {error}");
-            return;
         }
-        *applied = Some(name.to_owned());
     }
 
-    /// Move the timers that wait to the calendar's zone. False when that could
-    /// not be saved.
-    fn move_to_new_zone(&self, old: &dyn LocalCalendar) -> bool {
+    /// The household gets the zone of `new`. When it is another than the one the due
+    /// times were worked out in, the alarms and reminders that wait keep their day and
+    /// time on the wall. Each that moves is logged as changed, so every device follows.
+    ///
+    /// The move, the zone and what `also` writes are stored in one transaction: all of
+    /// it or nothing. `also` says no with `false`, and then nothing changes. `use_it`
+    /// puts the zone to use before a timer can ring in the old one. Returns whether it
+    /// was stored.
+    pub fn change_zone(
+        &self,
+        new: &HouseholdCalendar,
+        also: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<bool>,
+        use_it: impl FnOnce(),
+    ) -> Result<bool, PortError> {
+        let name = new.zone_name();
+        let now = self.clock.now();
+        let mut applied = self.applied_zone.lock().unwrap();
         let mut live = self.book.lock().unwrap();
         let mut book = live.clone();
-        let moved = book.follow_new_zone(self.clock.now(), old, self.calendar.as_ref());
-        if moved.is_empty() {
-            return true;
-        }
+        // Without a saved zone nothing is known to move from.
+        let moved = match applied.as_deref() {
+            Some(old) if old != name => book.follow_new_zone(now, new),
+            _ => Vec::new(),
+        };
         let events: Events = moved
             .iter()
             .map(|timer| {
@@ -896,14 +893,22 @@ impl TimerService {
                 (timer.log(), event(TIMER_CHANGED, &timer.id, None, &changed))
             })
             .collect();
-        // A failure is logged by `commit`, and the timers stay as they were.
-        let appended = self.commit(&mut live, book, &events);
+        book.note_finished(now);
+        if !self
+            .store
+            .save_in_zone(&book.export(), &events, &name, also)?
+        {
+            return Ok(false);
+        }
+        *live = book;
+        *applied = Some(name);
+        use_it();
         drop(live);
-        let moved = appended.is_ok_and(|appended| any_stored(&appended));
-        if moved {
+        drop(applied);
+        if !moved.is_empty() {
             self.wake_followers();
         }
-        moved
+        Ok(true)
     }
 
     /// Tell the live connections that a timer event was stored, so they read it now.

@@ -164,6 +164,7 @@ pub fn timer_from_set(
         switched_on: true,
         created_at: now,
         finished_at: None,
+        last_rang_date: None,
     })
 }
 
