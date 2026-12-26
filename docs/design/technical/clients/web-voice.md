@@ -97,4 +97,9 @@ The page folds as the app does: the call, and the call folded into a chat.
 
 ## Open questions
 
-None at the moment.
+- Does the web page for household and personal devices come before the
+  first release? Decision 749 puts the voice page after it. The owner (26
+  December 2026) speaks of the "very, very near future".
+  Reading: it stays after the first release. Only the sync is made for the
+  browser from the start. See [data and sync](../server/data-and-sync.md)
+  for what the page keeps.

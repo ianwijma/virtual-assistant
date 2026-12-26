@@ -70,6 +70,10 @@
   .side.s { grid-column: 1 / -1; background: var(--server-tint); border: 2px solid var(--server); }
   .side.d { background: var(--device-tint); border: 2px solid var(--device); display: flex; flex-direction: column; gap: .6rem; }
   .side.d.away { border-style: dashed; }
+  .side.k { background: var(--card); border: 2px solid var(--edge); }
+  .side.k ul { list-style: none; margin: .6rem 0 0; padding: 0; }
+  .side.k li { padding: .3rem 0; border-top: 1px solid var(--line); line-height: 1.3; }
+  .side.k p { margin: .6rem 0 0; }
   .side.s table { background: var(--card); border-radius: 8px; margin-top: .6rem; }
   .side.s :is(th, td) { padding: .35rem .7rem; }
   .side.s td:first-child { font-variant-numeric: tabular-nums; font-weight: 700; width: 4rem; }
@@ -110,6 +114,7 @@
   th, td { text-align: left; vertical-align: top; padding: .65rem .8rem; border-bottom: 1px solid var(--line); }
   tbody tr:last-child > * { border-bottom: 0; }
   thead th { color: var(--soft); }
+  .even { table-layout: fixed; }
   .pick > * { background: var(--server-tint); }
   .yes { color: var(--good); font-weight: 700; }
   .no { color: var(--bad); font-weight: 700; }
@@ -152,7 +157,7 @@
   <p class="soft">Research, 26 December 2026. Can the server and the devices share the same tables and keep each other up to date?</p>
 </header>
 
-<p class="answer"><strong>Yes. Your idea works, and I recommend it.</strong> Prove it on Lists first, then decide about the rest.</p>
+<p class="answer"><strong>Yes. Your idea works, and I recommend it.</strong> It works in a <a href="#web">web page</a> too. Prove it on Lists first, then decide about the rest.</p>
 
 <div class="cards">
   <div class="card"><h3>Same tables</h3><p>The server and every device use one table design, from one file.</p></div>
@@ -185,6 +190,42 @@
   <div class="card"><h3>One-sided data stays apart</h3><p>Passwords stay on the server, a snooze stays on the device. Each in its own table, so the shared ones are truly the same.</p></div>
 </div>
 
+<h2 id="web">The same in a web page</h2>
+<p>Some devices only have a browser, such as a tablet on the wall. The sync there is <strong>the same Rust code with the same tables</strong>. Only the place that keeps the rows differs. Choose a device, close it, and open it again:</p>
+<fieldset>
+  <legend>Which device?</legend>
+  <div class="pills" id="keepers">
+    <label class="pill"><input type="radio" name="keeper" value="app">Phone app</label>
+    <label class="pill"><input type="radio" name="keeper" value="page" checked>Web page</label>
+    <label class="pill"><input type="radio" name="keeper" value="panel">Admin panel</label>
+  </div>
+</fieldset>
+<p class="says" id="web-says" role="status"></p>
+<div class="row">
+  <button type="button" class="main" id="web-open">Close it</button>
+  <button type="button" id="web-add">Someone at home adds an item</button>
+  <label class="pill"><input type="checkbox" id="web-away">Home cannot be reached</label>
+</div>
+<div class="stage" id="web-stage">
+  <section class="side d" id="web-shows" aria-label="What the device shows"></section>
+  <section class="side k" id="web-keeps" aria-label="What the device keeps"></section>
+</div>
+<p class="soft" style="margin-top:1rem">This demo only imitates IndexedDB. I also <a href="#web-test">tested the real one</a>.</p>
+
+<div class="scroll" tabindex="0" role="region" aria-label="App, web page and admin panel compared">
+<table class="even">
+  <thead><tr><th scope="col"></th><th scope="col">App</th><th scope="col">Web page</th><th scope="col">Admin panel</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Sync, tables and rules</th><td class="yes">✓ The same</td><td class="yes">✓ The same</td><td class="yes">✓ The same</td></tr>
+    <tr><th scope="row">Keeps its rows in</th><td>Its own file</td><td>IndexedDB</td><td>Memory only</td></tr>
+    <tr><th scope="row">Shows data without home</th><td class="yes">✓</td><td class="yes">✓</td><td class="no">✗</td></tr>
+    <tr><th scope="row">Changes wait until home is back</th><td class="yes">✓</td><td class="yes">✓</td><td class="no">✗</td></tr>
+    <tr><th scope="row">Works while it is closed</th><td class="yes">✓</td><td class="no">✗ No page can</td><td class="no">✗</td></tr>
+    <tr><th scope="row">Its copy is safe</th><td class="yes">✓</td><td class="part">Mostly. If the browser clears it, it is fetched again</td><td>No copy</td></tr>
+  </tbody>
+</table>
+</div>
+
 <h2 id="race">Today against shared tables</h2>
 <p>Someone ticks “milk”. How many steps until the other screen shows it?</p>
 <p class="key"><span style="background:var(--server-tint)">On the server</span><span style="background:var(--device-tint)">On the device</span><span style="border:2px solid var(--bad)">Weak spot</span></p>
@@ -196,7 +237,7 @@
     <ol class="flow" id="flow-now">
       <li class="on-server">The row changes in the server’s table.</li>
       <li class="on-server">The server also writes an event: “item changed”.</li>
-      <li class="on-server weak">The code wakes the devices.<small>13 places must each remember to do this.</small></li>
+      <li class="on-server weak">The code wakes the devices.<small>14 places must each remember to do this.</small></li>
       <li class="on-device weak">The device saves the event.<small>It stays there, even after the data is deleted.</small></li>
       <li class="on-device weak">List code reads all saved events and works out the list.<small>Each feature has its own code for this.</small></li>
       <li class="on-device weak">It writes the result in the device’s own table.<small>That table has a different design.</small></li>
@@ -217,7 +258,7 @@
 <h3>What the current way costs</h3>
 <div class="cards tiles">
   <div class="card"><b>31</b><p>kinds of event that devices must understand</p></div>
-  <div class="card"><b>13</b><p>places that must remember to wake the devices</p></div>
+  <div class="card"><b>14</b><p>places that must remember to wake the devices</p></div>
   <div class="card"><b>7</b><p>pull requests that had to change tables on both sides by hand</p></div>
   <div class="card"><b>23 of 31</b><p>sync faults I found: offline edits, events, missing data, or not live</p></div>
 </div>
@@ -301,8 +342,19 @@
   <div class="card"><b id="fill">5.3 s</b><p>to fill a new device</p></div>
   <div class="card"><b id="weight">18 MB</b><p>sent to that device, once</p></div>
   <div class="card"><b id="one">0.15 ms</b><p>to pass on one later change, network time not counted</p></div>
+  <div class="card"><b id="reopen">10 s</b><p>to open a web page that kept them, in the slowest of three browsers</p></div>
 </div>
-<p class="soft">Not tested: Rust, a real network, a phone, rights to change things, and an app that is older than the server. The real version will be longer than this test.</p>
+<p>So a web page should keep only the newest part of a long clipboard history. Lists, timers and settings are small.</p>
+
+<h3 id="web-test" style="margin-top:2rem">The same test in real browsers</h3>
+<p>I then wrote the sync in Rust and ran one version as a program and one inside a web page, with real IndexedDB. Pages were closed and opened all the time, also in the middle of a save.</p>
+<div class="cards tiles">
+  <div class="card"><b>3</b><p>browsers: Chromium, Firefox, and WebKit, the engine of Safari</p></div>
+  <div class="card"><b class="yes">0</b><p>differences in 51 random runs</p></div>
+  <div class="card"><b class="yes">27/27</b><p>times the browser held exactly the same rows as the program, for the same steps</p></div>
+  <div class="card"><b>156</b><p>saves cut off halfway. The page always recovered</p></div>
+</div>
+<p class="soft">Not tested: a real network, a phone or a tablet, two tabs of one page at once, rights to change things, and an app that is older than the server. The real version will be longer than this test.</p>
 
 <h2>What gets harder</h2>
 <div class="scroll" tabindex="0" role="region" aria-label="Risks and answers">
@@ -312,6 +364,7 @@
     <tr><th scope="row">One fault in the sync hits every feature</th><td>Keep the random test above and run it in CI</td></tr>
     <tr><th scope="row">The app is older than the server</th><td>It skips columns it does not know, and fetches those tables again after its update</td></tr>
     <tr><th scope="row">The server is restored from a backup</th><td>Devices notice it is an older copy and fetch everything again</td></tr>
+    <tr><th scope="row">A browser clears what a page kept</th><td>The page fetches it again. Only changes that were not sent yet are lost, so the page asks the browser to keep its data</td></tr>
     <tr><th scope="row">A row shows how things are, not what happened</th><td>Things that happened get their own row, such as “sent to this device”</td></tr>
     <tr><th scope="row">Features that work now get rebuilt</th><td>One at a time. Timers go last, because ringing offline is the hardest part</td></tr>
   </tbody>
@@ -320,7 +373,7 @@
 
 <h2 id="road">The road</h2>
 <ol class="road">
-  <li class="gate"><div><h3>The sync part, with Lists</h3><p>Lists have clear tables and many past faults. <strong>Stop here and judge.</strong> If it disappoints, only Lists has to go back.</p></div></li>
+  <li class="gate"><div><h3>The sync part, with Lists</h3><p>For the apps and the browser together, so one test covers both. Lists have clear tables and many past faults. <strong>Stop here and judge.</strong> If it disappoints, only Lists has to go back.</p></div></li>
   <li><div><h3>Settings, people, rooms, assistants</h3><p>Names and photos become live and work offline.</p></div></li>
   <li><div><h3>Admin panel</h3><p>Pages update by themselves.</p></div></li>
   <li><div><h3>Wallpaper, clipboard, screen layouts</h3><p>An open clipboard list refreshes by itself.</p></div></li>
@@ -328,16 +381,19 @@
   <li><div><h3>Remove the events</h3><p>The old event tables and the code that reads them go.</p></div></li>
 </ol>
 <p>Notifications can follow later. They have their own delivery and receipts, and those work.</p>
+<p><strong>How much work?</strong> My estimate, with notifications: 12 to 16 pull requests, or 17 to 30 hours of agent work. Keeping rows in a browser is one of those pull requests. The screens of the web page itself are not counted.</p>
 
 <h2 id="decide">What you decide</h2>
 <div class="scroll" tabindex="0" role="region" aria-label="Decisions with a suggested answer">
 <table>
   <thead><tr><th scope="col">Question</th><th scope="col">My suggestion</th></tr></thead>
   <tbody>
-    <tr><th scope="row">1. Do we go to shared tables?</th><td>Yes, way A, with Lists as the test</td></tr>
+    <tr><th scope="row">1. Do we go to shared tables?</th><td>Yes, way A, for the apps and the browser, with Lists as the test</td></tr>
     <tr><th scope="row">2. Before or after the first release?</th><td>Lists before it. Nothing has to stay compatible yet, so changing tables is cheapest now. Decide about the rest after Lists</td></tr>
     <tr><th scope="row">3. Does the admin panel become live this way?</th><td>Yes, in memory only</td></tr>
     <tr><th scope="row">4. Do the old events go once everything has moved?</th><td>Yes. The audit log and the history of settings have their own tables and stay</td></tr>
+    <tr><th scope="row">5. What may a web page keep in the browser?</th><td>A household page: only household data. A personal page: what that person may see. Signing out deletes it all</td></tr>
+    <tr><th scope="row">6. Does that web page come before the first release?</th><td>After it, as decided before. Only the sync is made ready for it now</td></tr>
   </tbody>
 </table>
 </div>
@@ -386,15 +442,44 @@
 </details>
 
 <details>
+  <summary>How a web page keeps its rows</summary>
+  <ol>
+    <li>SQLite runs inside the page, in memory, with the same tables.</li>
+    <li>After each step, the rows that changed go into IndexedDB together with the “up to” number. All of it is saved, or nothing.</li>
+    <li>When the page opens, the rows come back from IndexedDB. Then it asks the server for what it missed.</li>
+  </ol>
+  <p>If a save is cut off, the page has its previous rows and its previous number, so it simply asks again. A tick made in the very last moment before closing can be lost, if it was not saved or sent yet.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Ways to keep data in a browser">
+  <table>
+    <thead><tr><th scope="col">Way</th><th scope="col">Good</th><th scope="col">Bad</th></tr></thead>
+    <tbody>
+      <tr class="pick"><th scope="row">SQLite in memory, rows in IndexedDB ★</th><td>One set of code. Works without HTTPS, tested in three browsers</td><td>All rows are in memory, so not for 100,000 of them</td></tr>
+      <tr><th scope="row">SQLite in the browser’s own file storage</th><td>Made for large data</td><td>Needs HTTPS that the browser trusts, and the simple version allows <a href="https://sqlite.org/wasm/doc/trunk/persistence.md">one tab at a time</a></td></tr>
+      <tr><th scope="row">SQLite’s file, cut up in IndexedDB</th><td>One set of code</td><td>The Rust library <a href="https://github.com/Spxg/sqlite-wasm-rs/blob/master/CHANGELOG.md">removed it</a>, because it could not save safely enough</td></tr>
+      <tr><th scope="row">IndexedDB without SQLite</th><td>A smaller page</td><td>Every question to the database is written twice, so the two can drift apart</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <ul>
+    <li>SQLite makes the page at most 0.5 MB larger to download, once.</li>
+    <li>Safari clears a page’s data after <a href="https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/">7 days of use without a visit</a>. A page on the Home Screen is not cleared this way.</li>
+    <li>The design already names this library for the voice page, and the admin panel already runs the Rust core in the browser.</li>
+  </ul>
+</details>
+
+<details>
   <summary>Where the numbers come from</summary>
   <ul>
     <li><strong>31 kinds of event:</strong> the names in <code>crates/protocol/src</code>: 11 for timers, 9 for lists, 5 for the clipboard, 5 for galleries, 1 for settings.</li>
-    <li><strong>13 wake calls:</strong> calls of <code>wake_all</code> and <code>wake_others</code> in <code>apps/server/src</code>, for example <code>lists/service.rs:107</code> and <code>timers/service.rs:842</code>.</li>
+    <li><strong>14 wake calls:</strong> calls of <code>wake_all</code> and <code>wake_others</code> in <code>apps/server/src</code>, for example <code>lists/service.rs:109</code> and <code>timers/service.rs:907</code>.</li>
     <li><strong>Reads all saved events:</strong> <code>apps/client/src-tauri/src/device_lists.rs:51</code>. Wallpaper does the same. Timers and clipboard continue from where they were.</li>
     <li><strong>7 pull requests:</strong> #322, #442, #450, #476, #488, #491 and #499. Six more features got their device table in a separate pull request.</li>
     <li><strong>31 faults:</strong> picked by hand from pull requests and issues, so it is a minimum. Offline edits 9, data missing on the device 7, events 4, not live 3, other 8. I read the descriptions and did not check each one in the code.</li>
     <li><strong>Device code for lists, timers and clipboard:</strong> about 5,350 lines. Part of it goes. Ringing, search and paste stay. I did not measure the split.</li>
-    <li><strong>The test on your real tables:</strong> Python with the server’s own 61 table files, in memory, on this computer. 1,500 steps in each run. The three sizes are the ones I measured.</li>
+    <li><strong>The test on your real tables:</strong> Python with the server’s own 73 table files, in memory, on this computer. 1,500 steps in each run. The three sizes are the ones I measured, before the newest 12 files were added.</li>
+    <li><strong>The test in real browsers:</strong> Rust with <code>rusqlite</code> and the same table files, in Chromium 161, Firefox 162 and WebKit 27.2. Per browser: 8 runs of 300 steps and one of 1,500 steps, the same as in the program, and 8 runs of 300 steps with 52 saves cut off. When I saved the number without its rows on purpose, 2 of 3 runs caught it. In the third, nothing was lost at that moment. The program alone also did 20 runs of 1,500 steps with 0 differences.</li>
+    <li><strong>Opening a web page again:</strong> 0.13 to 0.18 s with 1,000 rows, 0.6 to 1 s with 10,000 and 6 to 10 s with 100,000. This computer is fast. A tablet will be slower.</li>
+    <li><strong>The estimate of the work:</strong> based on the size of the code and on earlier pull requests. Those of 1,000 to 3,000 lines were open for about 2 hours.</li>
     <li><strong>The test in this page:</strong> a small JavaScript copy of the same idea, with lists and their lines only.</li>
   </ul>
 </details>
@@ -875,12 +960,146 @@ $("#run").addEventListener("click", async () => {
   $("#run").disabled = false;
 });
 
-const measured = [["0.05 s", "0.2 MB", "0.13 ms"], ["0.5 s", "1.8 MB", "0.17 ms"], ["5.3 s", "18 MB", "0.15 ms"]];
+const measured = [["0.05 s", "0.2 MB", "0.13 ms", "0.2 s"], ["0.5 s", "1.8 MB", "0.17 ms", "1 s"], ["5.3 s", "18 MB", "0.15 ms", "10 s"]];
 $("#sizes").addEventListener("change", (event) => {
-  [$("#fill").textContent, $("#weight").textContent, $("#one").textContent] = measured[event.target.value];
+  [$("#fill").textContent, $("#weight").textContent, $("#one").textContent, $("#reopen").textContent] = measured[event.target.value];
 });
 
+/* ---------------------------------------------------------------- the same in a web page */
+const keepers = {
+  app: { title: "Phone app", place: "Its own file" },
+  page: { title: "Web page", place: "IndexedDB" },
+  panel: { title: "Admin panel", place: "Memory only" },
+};
+let web;
+
+function webFresh(kind) {
+  const home = new Server();
+  actions.create(home, { id: LIST, name: "Groceries", owner: null });
+  for (const text of ["Milk", "Bread", "Apples"]) actions.add(home, { id: text.toLowerCase(), list: LIST, text });
+  web = { kind, home, kept: null, open: true, added: 0, turn: 0, device: new Device(kind, ["household"]), fresh: new Set() };
+  webSync();
+  $("#web-says").textContent = kind === "panel" ? "The admin panel is open. It keeps nothing. Close it, and see what is left." : "It is open. Every row it shows is also kept. Close it, and see what is left.";
+  webDraw();
+}
+
+/* What goes into the file or into IndexedDB: the server's rows, their numbers and what still waits. */
+function webKeep() {
+  const { rows } = web.device.fromServer;
+  const { seqs, waiting, upTo, made } = web.device;
+  if (web.kind !== "panel") web.kept = JSON.stringify({ lists: [...rows.lists], items: [...rows.items], seqs: [...seqs], waiting, upTo, made });
+}
+
+function webLoad() {
+  web.device = new Device(web.kind, ["household"]);
+  if (!web.kept) return;
+  const { lists, items, seqs, waiting, upTo, made } = JSON.parse(web.kept);
+  Object.assign(web.device, { fromServer: new Tables({ rows: { lists, items } }), seqs: new Map(seqs), waiting, made });
+  web.device.take({ rows: [], gone: [], upTo });
+}
+
+/* Sends what waits and takes what is new. Returns how many rows came. */
+function webSync() {
+  if (!web.open || $("#web-away").checked) return 0;
+  const { home, device } = web;
+  const answered = new Set(device.waiting.map((change) => (home.push(device.id, device.sees, change), change.id)));
+  const page = home.after(device.sees, device.upTo);
+  device.take(page, answered);
+  web.fresh = new Set(page.rows.map(({ table, row }) => `${table}/${row.id}`));
+  webKeep();
+  return page.rows.length;
+}
+
+function webDraw() {
+  const { device, open, kept, kind } = web;
+  const list = device.shown.get("lists", LIST);
+  const shows = [make("h3", {}, keepers[kind].title)];
+  if (!open) shows.push(make("div", { className: "paper soft" }, "Closed."));
+  else if (!list) shows.push(make("div", { className: "paper soft" }, "Nothing to show yet."));
+  else {
+    shows.push(make("div", { className: "paper" }, make("strong", {}, list.name), make("ul", {}, ...device.shown.itemsOf(LIST).map((item) => {
+      const box = make("input", { type: "checkbox", checked: item.ticked, onchange: () => webTick(item.id, box.checked) });
+      box.dataset.key = `web-${item.id}`;
+      const label = make("label", {}, box, item.text);
+      if (device.waiting.some((change) => change.args.id === item.id)) label.append(make("span", { className: "waits" }, "Waiting to send"));
+      return make("li", { className: web.fresh.has(`items/${item.id}`) ? "fresh" : "" }, label);
+    }))));
+  }
+  if (open) shows.push(make("p", { className: "upto" }, `Has everything up to ${device.upTo}`));
+  const keeps = [make("h3", {}, keepers[kind].place)];
+  if (!kept) keeps.push(make("p", {}, kind === "panel" ? "Nothing is kept." : "Empty."));
+  else {
+    const { lists, items, waiting, upTo } = JSON.parse(kept);
+    const lines = [...lists.map(([, row]) => `List: ${row.name}`), ...items.map(([, row]) => `${row.ticked ? "☑" : "☐"} ${row.text}`), ...waiting.map((change) => `Waits: ${words(change, device.shown)}`), `Up to ${upTo}`];
+    keeps.push(make("ul", {}, ...lines.map((line) => make("li", {}, line))));
+  }
+  const focused = document.activeElement?.dataset?.key;
+  $("#web-shows").classList.toggle("away", !open);
+  $("#web-shows").replaceChildren(...shows);
+  $("#web-keeps").replaceChildren(...keeps);
+  $("#web-open").textContent = open ? "Close it" : "Open it again";
+  if (focused?.startsWith("web-")) document.querySelector(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
+  web.fresh = new Set();
+}
+
+const rowCount = (count) => `${count} ${count === 1 ? "row" : "rows"}`;
+
+function webTick(id, ticked) {
+  web.turn += 1;
+  web.device.act("tick", { id, ticked });
+  webKeep();
+  const away = $("#web-away").checked;
+  if (!away) webSync();
+  $("#web-says").textContent = !away ? "Sent home, and the new row came back." : web.kind === "panel" ? "It waits in memory only. Close the panel now, and it is gone." : "It waits, and it is kept. Close the device now, and it still waits when you open it.";
+  webDraw();
+}
+
+$("#web-open").addEventListener("click", async () => {
+  const mine = (web.turn += 1);
+  if (web.open) {
+    web.open = false;
+    web.device = new Device(web.kind, ["household"]);
+    $("#web-says").textContent = web.kept ? `Closed. What it kept is still in ${web.kind === "page" ? "IndexedDB" : "its file"}. Let someone at home add an item now.` : "Closed. Nothing is left, on purpose.";
+    webDraw();
+    return;
+  }
+  web.open = true;
+  webLoad();
+  const { rows } = web.device.shown;
+  const count = rows.lists.size + rows.items.size;
+  web.fresh = new Set([...rows.items.keys()].map((id) => `items/${id}`));
+  webDraw();
+  const away = $("#web-away").checked;
+  if (away) { $("#web-says").textContent = count ? `Home cannot be reached, but it shows the ${rowCount(count)} it kept.` : "Home cannot be reached, and it kept nothing. So there is nothing to show."; return; }
+  $("#web-says").textContent = count ? `It shows ${rowCount(count)} at once. Then it asks: “What came after ${web.device.upTo}?”` : "It starts empty, and asks for everything.";
+  await wait(1800);
+  if (mine !== web.turn) return;
+  const came = webSync();
+  $("#web-says").textContent = came ? `${rowCount(came)} came. It is up to date again.` : "Nothing new. It was up to date already.";
+  webDraw();
+});
+
+$("#web-add").addEventListener("click", () => {
+  web.turn += 1;
+  const text = EXTRA[web.added % EXTRA.length];
+  actions.add(web.home, { id: `home-${(web.added += 1)}`, list: LIST, text });
+  webSync();
+  $("#web-says").textContent = !web.open ? `${text} is on the list at home. The device does not know yet. Open it again.` : $("#web-away").checked ? `${text} is on the list at home. The device cannot hear it now.` : `${text} came in by itself.`;
+  webDraw();
+});
+
+$("#web-away").addEventListener("change", (event) => {
+  web.turn += 1;
+  const waited = web.device.waiting.length;
+  const came = webSync();
+  $("#web-says").textContent = event.target.checked ? "Home cannot be reached. Tick something, or close the device and open it again." : !web.open ? "Home can be reached again." : waited ? "Home is back. What waited was sent." : came ? `Home is back, and ${rowCount(came)} came in.` : "Home is back. Nothing was missed.";
+  webDraw();
+});
+
+$("#keepers").addEventListener("change", (event) => webFresh(event.target.value));
+
 fresh();
+webFresh($("#keepers :checked").value);
 </script>
 </body>
 </html>
