@@ -3634,11 +3634,48 @@ snoozed_until?: Timestamp,
  */
 switched_on: boolean, };
 
+export type HouseholdTimerName = { 
+/**
+ * Its id.
+ */
+timer_id: TimerId, 
+/**
+ * What kind it is.
+ */
+kind: TimerKind, 
+/**
+ * What it is called. May be empty.
+ */
+label: string, 
+/**
+ * The person who set it, when known. Never present for a reminder.
+ */
+set_by?: PersonId, 
+/**
+ * False for an alarm that is off: switched off, or it rang once.
+ */
+switched_on: boolean, };
+
+export type PersonReminderCount = { 
+/**
+ * The person who set them.
+ */
+person: PersonId, 
+/**
+ * How many are still to come, or wait for an answer.
+ */
+reminder_count: number, };
+
 export type HouseholdTimers = { 
 /**
- * The timers, alarms and reminders.
+ * Every timer and alarm, and the reminders set when nobody was
+ * recognised. A finished timer or reminder is left out.
  */
-timers: Array<HouseholdTimer>, };
+timers: Array<HouseholdTimerName>, 
+/**
+ * The reminders of each person who has any.
+ */
+reminder_counts: Array<PersonReminderCount>, };
 
 export type TimerPause = { 
 /**
