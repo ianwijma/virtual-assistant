@@ -164,8 +164,10 @@ reader, and it does not mirror a mailbox.
 - **A household mailbox is the household's.** Every person of the
   household may read its emails, copy a code from them and reply to them,
   on their own devices. Its notifications go to the household, routed by
-  the household source rules. A reply still needs the personal approval
-  of the person who sends it.
+  the household source rules. A reply an assistant writes still needs the
+  personal approval of the person who sends it. After a reply in a
+  person's own words the notification says who replied, such as "Bob
+  replied", and never the words, as it can reach a shared device.
 
 ### A reply in the person's own words
 

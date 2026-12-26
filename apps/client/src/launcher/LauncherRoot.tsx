@@ -164,6 +164,7 @@ export function LauncherRoot() {
           active={active && !settingsOpen}
           signedIn={session.signedIn}
           assistantName={shownAssistant.name ?? "Assistant"}
+          personId={session.personId ?? ""}
           personName={me?.name ?? ""}
           personAccent={typeof me?.accent === "string" ? me.accent : undefined}
           onOpenArea={(key) =>
