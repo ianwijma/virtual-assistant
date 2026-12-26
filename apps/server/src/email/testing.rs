@@ -306,6 +306,7 @@ pub struct FakeSmtp {
     /// The local port it listens on.
     pub port: u16,
     received: Arc<Mutex<Vec<String>>>,
+    commands: Arc<Mutex<Vec<String>>>,
     mood: Arc<Mutex<SmtpMood>>,
 }
 
@@ -322,28 +323,53 @@ pub enum SmtpMood {
     NeverGreets,
     /// It takes the whole mail and says no more, with the connection open.
     FallsSilent,
+    /// It gives one answer too many after the sign-in, so every later one is read a
+    /// step late, and it refuses the mail.
+    SpeaksTwice,
+    /// It refuses the sign-in.
+    RefusesSignIn,
 }
 
 impl FakeSmtp {
     /// Start a server with no mail.
     pub async fn start() -> Self {
+        let server = Self::start_like_a_real_one().await;
+        PLAIN_PORTS.lock().unwrap().push(server.port);
+        server
+    }
+
+    /// Start one that is reached as a real mail server is: only encrypted. It offers
+    /// no encryption, so nothing may be sent to it.
+    pub async fn start_like_a_real_one() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
-        PLAIN_PORTS.lock().unwrap().push(port);
         let received = Arc::new(Mutex::new(Vec::new()));
+        let commands = Arc::new(Mutex::new(Vec::new()));
+        let noted = commands.clone();
         let kept = received.clone();
         let mood = Arc::new(Mutex::new(SmtpMood::Takes));
         let shown_mood = mood.clone();
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
-                tokio::spawn(talk(stream, kept.clone(), shown_mood.clone()));
+                tokio::spawn(talk(
+                    stream,
+                    kept.clone(),
+                    noted.clone(),
+                    shown_mood.clone(),
+                ));
             }
         });
         Self {
             port,
             received,
+            commands,
             mood,
         }
+    }
+
+    /// The first word of every command so far, such as `EHLO`.
+    pub fn commands(&self) -> Vec<String> {
+        self.commands.lock().unwrap().clone()
     }
 
     /// Change what it does with a mail from now on.
@@ -357,7 +383,12 @@ impl FakeSmtp {
     }
 }
 
-async fn talk(stream: TcpStream, received: Arc<Mutex<Vec<String>>>, mood: Arc<Mutex<SmtpMood>>) {
+async fn talk(
+    stream: TcpStream,
+    received: Arc<Mutex<Vec<String>>>,
+    commands: Arc<Mutex<Vec<String>>>,
+    mood: Arc<Mutex<SmtpMood>>,
+) {
     let (read, mut write) = stream.into_split();
     let mut lines = BufReader::new(read).lines();
     if *mood.lock().unwrap() == SmtpMood::NeverGreets {
@@ -381,7 +412,9 @@ async fn talk(stream: TcpStream, received: Arc<Mutex<Vec<String>>>, mood: Arc<Mu
                         received.lock().unwrap().push(whole);
                         b"250 queued\r\n"
                     }
-                    SmtpMood::Refuses => b"554 no\r\n",
+                    SmtpMood::Refuses | SmtpMood::SpeaksTwice | SmtpMood::RefusesSignIn => {
+                        b"554 no\r\n"
+                    }
                     SmtpMood::HangsUp => return,
                     SmtpMood::NeverGreets | SmtpMood::FallsSilent => continue,
                 }
@@ -392,10 +425,18 @@ async fn talk(stream: TcpStream, received: Arc<Mutex<Vec<String>>>, mood: Arc<Mu
             }
         } else {
             let command = line.to_ascii_uppercase();
+            if let Some(word) = command.split_whitespace().next() {
+                commands.lock().unwrap().push(word.to_owned());
+            }
+            let now = *mood.lock().unwrap();
             if command.starts_with("EHLO") || command.starts_with("HELO") {
                 b"250-fake\r\n250 AUTH PLAIN LOGIN\r\n"
             } else if command.starts_with("AUTH") {
-                b"235 welcome\r\n"
+                match now {
+                    SmtpMood::SpeaksTwice => b"235 welcome\r\n250 and welcome again\r\n",
+                    SmtpMood::RefusesSignIn => b"535 wrong password\r\n",
+                    _ => b"235 welcome\r\n",
+                }
             } else if command == "DATA" {
                 in_body = true;
                 b"354 go ahead\r\n"

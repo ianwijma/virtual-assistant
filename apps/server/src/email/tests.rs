@@ -29,12 +29,14 @@ use crate::conversation::AiProviders;
 use heem_modules::{AssistantModules, Caller, Gateway, ToolOutcome};
 use heem_protocol::ids::AssistantId;
 
+use super::send::{OutgoingMail, SendFailure, send_mail};
 use super::testing::{FakeImap, FakeSmtp, SmtpMood};
 use super::{CodeCheck, EmailAi, EmailService, NoEmailAi, app_password_name, email_tools};
 use crate::connection::{Command, Registry};
 use crate::db::Database;
 use crate::notifications::{DeviceSender, NotificationService};
 use crate::vault::Vault;
+use heem_protocol::email::MailboxSettings;
 
 const APP_PASSWORD: &str = "abcd-efgh-ijkl-mnop";
 
@@ -562,6 +564,8 @@ async fn a_persons_own_reply_answers_the_notification_only_once_it_is_sent() {
     for (mood, outcome, may_have_gone_out) in [
         (SmtpMood::Refuses, "mail_server_failed", false),
         (SmtpMood::NeverGreets, "mail_server_failed", false),
+        (SmtpMood::SpeaksTwice, "mail_server_failed", false),
+        (SmtpMood::RefusesSignIn, "sign_in_refused", false),
         (SmtpMood::HangsUp, "unknown", true),
         (SmtpMood::NeverGreets, "mail_server_failed", true),
         (SmtpMood::FallsSilent, "unknown", true),
@@ -610,6 +614,136 @@ async fn a_persons_own_reply_answers_the_notification_only_once_it_is_sent() {
     let got = world.send(&bob, good).await;
     assert_eq!(got.body["outcome"], "already_replied");
     assert_eq!(smtp.messages().len(), 1);
+}
+
+#[tokio::test]
+async fn the_assistants_second_reply_goes_out_only_when_the_approval_said_it_is_one() {
+    let smtp = FakeSmtp::start().await;
+    let (mut world, notification) = world_with_an_email(person_owner("bob"), &smtp).await;
+    let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    for tool in email_tools(world.service.clone()) {
+        gateway.register(tool);
+    }
+    let bob = actor("bob", Role::Member);
+    let caller = Caller {
+        actor: bob.clone(),
+        assistant: AssistantId("assistant-1".into()),
+        assistant_modules: AssistantModules::All,
+        guest_assistant: false,
+        capabilities: Default::default(),
+        turn_read_outside: false,
+    };
+    let email_id: String = world
+        .database
+        .with(|connection| connection.query_row("SELECT email_id FROM emails", [], |r| r.get(0)))
+        .unwrap();
+    let call = ToolCall {
+        id: "call-1".into(),
+        name: "email_reply".into(),
+        args: serde_json::json!({ "email_id": email_id, "text": "Noon is fine." }),
+    };
+    let read_back = || gateway.approval_read_back(&caller, &call).unwrap();
+
+    // It ends "not known": the notification says so, and the next approval too.
+    assert!(read_back().starts_with("Send to"));
+    smtp.set_mood(SmtpMood::HangsUp);
+    let outcome = gateway.call_approved(&caller, &call).await;
+    assert!(!matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
+    assert!(world.bobs_notifications()[0].reply_may_have_gone_out);
+    smtp.set_mood(SmtpMood::Takes);
+    assert!(read_back().starts_with("A reply to this email may already have been sent."));
+
+    // Bob's own reply goes out while that approval waits: he did not approve this.
+    let own = own_reply(&notification, "carol@example.com", "My own words.");
+    assert_eq!(world.send(&bob, own).await.body["outcome"], "sent");
+    let outcome = gateway.call_approved(&caller, &call).await;
+    assert!(!matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
+    assert_eq!(smtp.messages().len(), 1);
+
+    // Asked again it says that there is a reply, and then it may go out.
+    assert!(read_back().starts_with("This email already has a reply."));
+    let outcome = gateway.call_approved(&caller, &call).await;
+    assert!(matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
+    assert_eq!(smtp.messages().len(), 2);
+    // The first answer stands.
+    let answered = &world.bobs_notifications()[0];
+    assert_eq!(answered.answer_text.as_deref(), Some("My own words."));
+}
+
+#[tokio::test]
+async fn a_mail_server_without_encryption_gets_no_sign_in_and_no_mail() {
+    let smtp = FakeSmtp::start_like_a_real_one().await;
+    let mail = OutgoingMail {
+        to: "carol@example.com",
+        subject: "Lunch",
+        text: "Noon is fine.",
+        answers_message_id: None,
+    };
+    for smtp_security in [SmtpSecurity::Starttls, SmtpSecurity::Tls] {
+        let mailbox = MailboxSettings {
+            mailbox_id: "m".into(),
+            owner: person_owner("bob"),
+            email_address: "bob@example.com".into(),
+            imap_host: "127.0.0.1".into(),
+            imap_port: 993,
+            imap_security: ImapSecurity::Tls,
+            smtp_host: "127.0.0.1".into(),
+            smtp_port: smtp.port,
+            smtp_security,
+            login_name: "bob@example.com".into(),
+            notification_level: EmailNotificationLevel::Title,
+            kept_for_days: 7,
+            has_app_password: true,
+        };
+        let sent = send_mail(&mailbox, APP_PASSWORD, &mail).await;
+        assert!(matches!(sent, Err(SendFailure::NotSent(_))), "{sent:?}");
+    }
+    assert!(smtp.messages().is_empty());
+    for word in ["AUTH", "MAIL", "DATA"] {
+        assert!(!smtp.commands().contains(&word.to_owned()), "{word}");
+    }
+}
+
+/// Keeps what is sent to each device.
+#[derive(Default)]
+struct KeptSends(std::sync::Mutex<Vec<(DeviceId, Envelope)>>);
+
+impl DeviceSender for KeptSends {
+    fn send(&self, device: &DeviceId, envelope: Envelope) {
+        self.0.lock().unwrap().push((device.clone(), envelope));
+    }
+}
+
+#[tokio::test]
+async fn a_server_that_stops_while_a_reply_is_handed_over_says_so_afterwards() {
+    let smtp = FakeSmtp::start().await;
+    let (world, notification) = world_with_an_email(person_owner("bob"), &smtp).await;
+    let id = &notification.notification_id;
+    // The mark is stored, and then this server is gone: no result was ever noted.
+    assert!(!world.notifications.expect_email_reply(id).unwrap());
+
+    let phone = DeviceId("bobs-phone".into());
+    let sends = Arc::new(KeptSends::default());
+    let again = NotificationService::new(
+        world.database.clone(),
+        world.clock.clone(),
+        Arc::new(
+            MemoryDirectory::new()
+                .add_person(PersonId("bob".into()), "Bob", false)
+                .add_device(phone.clone(), "Phone", Some(PersonId("bob".into())), true),
+        ),
+        Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
+        sends.clone(),
+    )
+    .unwrap();
+    again.device_connected(&phone);
+    let told = sends.0.lock().unwrap();
+    assert!(
+        told.iter().any(|(device, envelope)| device == &phone
+            && envelope.kind == "notifications.changed"
+            && envelope.body["notification"]["reply_may_have_gone_out"] == true),
+        "{told:?}"
+    );
 }
 
 #[tokio::test]

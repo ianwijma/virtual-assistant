@@ -127,6 +127,9 @@ pub struct EmailService {
     mailbox_locks: Mutex<HashMap<String, Arc<RwLock<()>>>>,
     /// The notifications a person's own reply is on its way for: one at a time.
     replies_on_their_way: Mutex<HashSet<NotificationId>>,
+    /// What the approvals that wait said of an earlier reply to their email, by the
+    /// reply they read back.
+    shown_earlier_replies: Mutex<HashMap<u64, reply::EarlierReply>>,
     /// The household's model for background work, for the admin's messages.
     background_models: OnceLock<Arc<BackgroundModels>>,
 }
@@ -151,6 +154,7 @@ impl EmailService {
             ids: Mutex::new(MessageIds::new()),
             mailbox_locks: Mutex::new(HashMap::new()),
             replies_on_their_way: Mutex::new(HashSet::new()),
+            shown_earlier_replies: Mutex::new(HashMap::new()),
             background_models: OnceLock::new(),
         }
     }

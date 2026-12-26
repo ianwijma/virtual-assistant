@@ -338,6 +338,9 @@ pub enum EmailReplyOutcome {
     Empty,
     /// Not sent: the mail server could not be reached, or refused it.
     MailServerFailed,
+    /// Not sent: the mail server refused the sign-in, or the mailbox has no app
+    /// password. Trying again does not help.
+    SignInRefused,
     /// The mail server stopped answering while it was handed over: it may or may
     /// not have gone out.
     Unknown,

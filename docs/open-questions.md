@@ -323,6 +323,13 @@ the owner.
     tools is separate work.
     (from the review of #849) [protocol](design/technical/server/protocol.md)
 
+### Replying to an email from the launcher
+
+33. May the assistant send a second reply to an email that already has one?
+    Suggested answer: yes, when the approval clearly says that there is one
+    already. A person can have more to say, and they decide each time.
+    (from the review of #853) [email]
+
 ## 1. Now
 
 ## 2. Next
