@@ -310,8 +310,12 @@ impl Conversations {
                 true
             }
         };
+        if !failed {
+            self.tell_tools_used(from, &out);
+        }
         if failed {
             let shown = out.fail(FAILED_SENTENCE);
+            self.tell_tools_used(from, &out);
             if let Some(conversation) = &conversation {
                 self.save_said(from, conversation, &shown);
                 // An approval stored before the failure still waits: count from here.
@@ -349,6 +353,20 @@ impl Conversations {
         }
         out.state(DeviceState::Idle);
         spoken_reminder
+    }
+
+    /// Name the tools under the answer's line, for who may be told. An answer
+    /// without words has no line, and a spoken one is told by its caller, once
+    /// it was heard.
+    fn tell_tools_used(&self, from: &TurnOrigin, out: &Output) {
+        if out.skip_final_answer || !out.has_said() {
+            return;
+        }
+        if let Some(used) = out.used_tools.message(out.assistant())
+            && self.may_be_told_tools(&from.actor)
+        {
+            out.tools_used(&used);
+        }
     }
 
     /// Save a fixed sentence as the assistant's entry of the turn, so the next
@@ -527,6 +545,9 @@ impl Conversations {
             caller.turn_read_outside = self.conversation_is_marked(conversation)?;
             let outcome = self.gateway.call_approved(&caller, &call).await;
             let mut outside: Vec<(usize, Option<String>)> = Vec::new();
+            if matches!(outcome, ToolOutcome::Done(_)) {
+                out.used_tools.note(&call.name);
+            }
             if let ToolOutcome::Done(value) = &outcome
                 && self.gateway.result_comes_from_outside(&call.name)
             {
@@ -636,6 +657,7 @@ impl Conversations {
         if let Some(vendor) = self.vendor_turns.get()
             && vendor.handles(&assistant.provider_name)
         {
+            self.vendor_used_tools.follow(conversation, &out.used_tools);
             return self
                 .run_vendor_turn(
                     vendor.as_ref(),
@@ -819,6 +841,9 @@ impl Conversations {
             let mut outside: Vec<(usize, Option<String>)> = Vec::new();
             for running_call in running {
                 let outcome = finished(running_call.state).await;
+                if matches!(outcome, ToolOutcome::Done(_)) {
+                    out.used_tools.note(&running_call.call.name);
+                }
                 if matches!(
                     outcome,
                     ToolOutcome::Failed { .. } | ToolOutcome::Refused { .. }
@@ -1044,14 +1069,17 @@ fn caller_for(from: &TurnOrigin, assistant: &Assistant) -> Caller {
 }
 
 /// Let the started tool calls end, so none is left running in the background.
-/// When any ran, devices are told that stored events may have changed.
+/// When any ran, devices are told that stored events may have changed. Those that did
+/// their work are named, though the answer fails.
 async fn wait_for(running: Vec<RunningCall>, out: &Output) {
     let any = running
         .iter()
         .any(|call| matches!(call.state, CallState::Started(_)));
-    for call in running {
-        if matches!(call.state, CallState::Started(_)) {
-            finished(call.state).await;
+    for RunningCall { call, state } in running {
+        if !matches!(state, CallState::Held)
+            && matches!(finished(state).await, ToolOutcome::Done(_))
+        {
+            out.used_tools.note(&call.name);
         }
     }
     if any {
