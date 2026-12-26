@@ -3,6 +3,7 @@
 //! output is looked up for each call, so a headset that takes over is followed.
 
 use std::io::BufReader;
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
@@ -10,6 +11,7 @@ use pulseaudio::protocol::{
     self, AuthParams, AuthReply, ChannelVolume, Command, CommandReply, GetSinkInfo, Prop, Props,
     ServerInfo, SetClientNameReply, SetDeviceMuteParams, SetDeviceVolumeParams, SinkInfo, Volume,
 };
+use socket2::{Domain, SockAddr, Socket, Type};
 
 /// How long one answer may take.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(2);
@@ -28,7 +30,13 @@ struct SoundServer {
 impl SoundServer {
     fn connect() -> Result<Self, AskError> {
         let path = pulseaudio::socket_path_from_env().ok_or("there is no sound server")?;
-        let socket = UnixStream::connect(path)?;
+        // A sound server that hangs has a full queue. Then this fails at once
+        // instead of waiting for good.
+        let socket = Socket::new(Domain::UNIX, Type::STREAM, None)?;
+        socket.set_nonblocking(true)?;
+        socket.connect(&SockAddr::unix(path)?)?;
+        socket.set_nonblocking(false)?;
+        let socket = UnixStream::from(OwnedFd::from(socket));
         socket.set_read_timeout(Some(ANSWER_TIMEOUT))?;
         socket.set_write_timeout(Some(ANSWER_TIMEOUT))?;
         let mut server = Self {
@@ -100,9 +108,14 @@ impl SoundServer {
         Ok(Some(output))
     }
 
-    fn set_volume(&mut self, percent: u8) -> Result<(), AskError> {
-        let Some(output) = self.output()? else {
-            return Ok(());
+    /// Whether the volume was set: not when another output is in use by now.
+    /// Its volume may be far from this one, on somebody's ears.
+    fn set_volume(&mut self, output_name: &str, percent: u8) -> Result<bool, AskError> {
+        let Some(output) = self
+            .output()?
+            .filter(|output| name_of(output) == output_name)
+        else {
+            return Ok(false);
         };
         self.tell(&Command::SetSinkVolume(SetDeviceVolumeParams {
             device_index: Some(output.index),
@@ -117,7 +130,17 @@ impl SoundServer {
                 mute: false,
             }))?;
         }
-        Ok(())
+        Ok(true)
+    }
+}
+
+/// What tells one output from another: its name and the port in use. A
+/// headphone in the same sound card is another port, with its own volume.
+fn name_of(output: &SinkInfo) -> String {
+    let name = output.name.to_string_lossy();
+    match output.ports.get(output.active_port) {
+        Some(port) => format!("{name}/{}", port.name.to_string_lossy()),
+        None => name.into_owned(),
     }
 }
 
@@ -189,23 +212,32 @@ impl SoundOutput {
         }
     }
 
-    /// The volume now; a muted output reads as 0. None without an output.
-    pub fn volume_percent(&mut self) -> Option<u8> {
+    /// The output in use and its volume; a muted one reads as 0. None without
+    /// an output, or when the sound server cannot be asked.
+    pub fn now(&mut self) -> Option<(String, u8)> {
         let output = self.with_server(SoundServer::output)??;
-        Some(if output.muted {
+        let percent = if output.muted {
             0
         } else {
             percent_of(&output.cvolume)
-        })
+        };
+        Some((name_of(&output), percent))
     }
 
-    pub fn set_volume_percent(&mut self, percent: u8) {
-        self.with_server(|server| server.set_volume(percent));
+    /// Set the volume of this output. False when that was not done, such as
+    /// when another output is in use by now.
+    pub fn set_volume_percent(&mut self, output_name: &str, percent: u8) -> bool {
+        self.with_server(|server| server.set_volume(output_name, percent))
+            .unwrap_or(false)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::CString;
+
+    use pulseaudio::protocol::port_info::{PortAvailable, PortDirection, PortInfo, PortType};
+
     use super::*;
 
     fn channels(raw: &[u32]) -> ChannelVolume {
@@ -230,6 +262,28 @@ mod tests {
         assert_eq!(left, channels(&[0x10000, 0x8000]));
         let from_silence = volume_at(&channels(&[0, 0]), 100);
         assert_eq!(from_silence, channels(&[0x10000, 0x10000]));
+    }
+
+    #[test]
+    fn headphones_in_the_same_sound_card_are_another_output() {
+        let mut card = SinkInfo {
+            name: c"card".to_owned(),
+            ports: ["speaker", "headphones"]
+                .map(|name| PortInfo {
+                    name: CString::new(name).unwrap(),
+                    port_type: PortType::Unknown,
+                    description: None,
+                    dir: PortDirection::Output,
+                    priority: 0,
+                    available: PortAvailable::Unknown,
+                    availability_group: None,
+                })
+                .into(),
+            ..SinkInfo::default()
+        };
+        assert_eq!(name_of(&card), "card/speaker");
+        card.active_port = 1;
+        assert_eq!(name_of(&card), "card/headphones");
     }
 
     #[test]

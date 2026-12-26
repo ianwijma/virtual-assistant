@@ -296,13 +296,15 @@ Mute, Chat, End and the field to type. See
   keeps no copy of them, and leaves them as they are when it starts.
   - Volume is that of the sound output in use, such as a headset that was
     just plugged in. A muted output shows as 0%, and is heard again when
-    the slider is moved up. Without a sound output the slider is off, with
-    the line "This computer has no sound output now."
+    the slider is moved up. When another output takes over during a drag,
+    the rest of that drag does nothing, so that a headset never gets the
+    volume of the speakers. Without a sound output the slider is off, with
+    the line "Heem finds no sound output on this computer."
   - Brightness is that of the computer's built-in screen, while Heem is on
-    that screen. At 0% the screen is at its dimmest, not off. On a screen
-    Heem cannot set, such as most separate monitors, the slider is off,
-    with the line "Heem cannot set this screen. Use the buttons on the
-    screen."
+    that screen. At 0% the screen is at its dimmest, not off. On a
+    separate monitor the slider is off, with the line "Heem cannot set this
+    screen. Use the buttons on the screen." On any other screen Heem cannot
+    set, the line is "Heem cannot set the brightness of this screen."
   - This is built for Linux. On Windows and macOS both rows are hidden
     until it is built there.
 - **Everything else is for an admin,** and is changed in the admin panel

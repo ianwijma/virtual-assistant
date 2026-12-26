@@ -90,6 +90,9 @@ pulseaudio = "0.3.2"
 # The window's own Wayland surface or X11 id, for the blur; already tauri's dependency.
 # MIT OR Apache-2.0 OR Zlib.
 raw-window-handle = "0.6.2"
+# Connects to the sound server without waiting for one that hangs. Already tokio's
+# dependency; MIT OR Apache-2.0.
+socket2 = "0.6.5"
 # Timing out and the wait gate of the portal binds. Already ashpd's runtime; MIT.
 tokio = { version = "1.54.1", features = ["sync", "time"] }
 # The offered formats of the clipboard and the active window, to spot a password

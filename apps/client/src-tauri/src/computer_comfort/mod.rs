@@ -24,39 +24,40 @@ use crate::storage::DeviceStore;
 /// What the computer has now, each a percent from 0 to 100.
 #[derive(Serialize)]
 pub struct ComputerComfort {
-    /// None: the computer has no sound output.
+    /// Which sound output the volume is of. It goes back with a new volume.
+    sound_output_name: Option<String>,
+    /// None: no sound output was found.
     volume_percent: Option<u8>,
     /// None: the brightness of the screen the app is on cannot be set.
     brightness_percent: Option<u8>,
+    /// Whether the app is on a separate monitor, not on a built-in screen.
+    on_separate_monitor: bool,
 }
 
-/// The sound server and the screen, one call at a time.
+/// The sound server and the screen behind the commands. Each has a lock of its
+/// own, so that one that is slow does not hold up the other.
 #[derive(Default)]
-struct Controls {
+pub struct ComputerControls {
     #[cfg(target_os = "linux")]
-    sound: sound_output::SoundOutput,
+    sound: Arc<Mutex<sound_output::SoundOutput>>,
     #[cfg(target_os = "linux")]
-    screen: screen_brightness::ScreenBrightness,
+    screen: Arc<Mutex<screen_brightness::ScreenBrightness>>,
 }
 
-/// The app's state behind the commands.
-#[derive(Clone, Default)]
-pub struct ComputerControls(Arc<Mutex<Controls>>);
+/// A personal computer's volume and brightness are left alone.
+fn is_household(app: &AppHandle) -> bool {
+    app.try_state::<Arc<DeviceStore>>()
+        .is_some_and(|store| crate::signed_in_as_household(&store))
+}
 
-/// Runs `work` away from the page's thread. None on a computer that is not a
-/// household one: a personal computer's volume and brightness are left alone.
-async fn with_controls<T: Send + 'static>(
-    app: &AppHandle,
-    work: impl FnOnce(&mut Controls) -> T + Send + 'static,
+/// Runs `work` on one of the controls, away from the page's thread.
+#[cfg(target_os = "linux")]
+async fn with_control<C: Send + 'static, T: Send + 'static>(
+    control: &Arc<Mutex<C>>,
+    work: impl FnOnce(&mut C) -> T + Send + 'static,
 ) -> Option<T> {
-    let household = app
-        .try_state::<Arc<DeviceStore>>()
-        .is_some_and(|store| crate::signed_in_as_household(&store));
-    if !household {
-        return None;
-    }
-    let controls = app.state::<ComputerControls>().inner().clone();
-    tauri::async_runtime::spawn_blocking(move || work(&mut crate::lock(&controls.0)))
+    let control = control.clone();
+    tauri::async_runtime::spawn_blocking(move || work(&mut crate::lock(&control)))
         .await
         .ok()
 }
@@ -73,33 +74,64 @@ pub async fn computer_comfort_read(
     app: AppHandle,
     window: WebviewWindow,
 ) -> Option<ComputerComfort> {
+    if !is_household(&app) {
+        return None;
+    }
     #[cfg(target_os = "linux")]
     {
+        use screen_brightness::ScreenNow;
+
+        let controls = app.state::<ComputerControls>();
         let monitor = monitor_name(&window);
-        with_controls(&app, move |controls| ComputerComfort {
-            volume_percent: controls.sound.volume_percent(),
-            brightness_percent: controls.screen.brightness_percent(monitor.as_deref()),
+        let (sound, screen) = futures::join!(
+            with_control(&controls.sound, |sound| sound.now()),
+            with_control(&controls.screen, move |screen| screen
+                .now(monitor.as_deref())),
+        );
+        let (sound_output_name, volume_percent) = sound.flatten().unzip();
+        Some(ComputerComfort {
+            sound_output_name,
+            volume_percent,
+            brightness_percent: match screen {
+                Some(ScreenNow::Percent(percent)) => Some(percent),
+                _ => None,
+            },
+            on_separate_monitor: matches!(screen, Some(ScreenNow::SeparateMonitor)),
         })
-        .await
     }
     #[cfg(not(target_os = "linux"))]
     {
         let _ = window;
-        with_controls(&app, |_| None).await.flatten()
+        None
     }
 }
 
-/// Set the volume of the sound output in use. A muted output is heard again,
-/// unless the volume is 0.
+/// Set the volume of the sound output the page showed. False when that was not
+/// done, such as when another output is in use by now. A muted output is heard
+/// again, unless the volume is 0.
 #[tauri::command]
-pub async fn computer_volume_set(app: AppHandle, volume_percent: u8) {
+pub async fn computer_volume_set(
+    app: AppHandle,
+    sound_output_name: String,
+    volume_percent: u8,
+) -> bool {
+    if !is_household(&app) {
+        return false;
+    }
     #[cfg(target_os = "linux")]
-    with_controls(&app, move |controls| {
-        controls.sound.set_volume_percent(volume_percent.min(100));
-    })
-    .await;
+    {
+        let controls = app.state::<ComputerControls>();
+        with_control(&controls.sound, move |sound| {
+            sound.set_volume_percent(&sound_output_name, volume_percent.min(100))
+        })
+        .await
+        .unwrap_or(false)
+    }
     #[cfg(not(target_os = "linux"))]
-    let _ = (app, volume_percent);
+    {
+        let _ = (sound_output_name, volume_percent);
+        false
+    }
 }
 
 /// Set the brightness of the screen the window is on, where that can be done.
@@ -109,16 +141,18 @@ pub async fn computer_brightness_set(
     window: WebviewWindow,
     brightness_percent: u8,
 ) {
+    if !is_household(&app) {
+        return;
+    }
     #[cfg(target_os = "linux")]
     {
+        let controls = app.state::<ComputerControls>();
         let monitor = monitor_name(&window);
-        with_controls(&app, move |controls| {
-            controls
-                .screen
-                .set_brightness_percent(monitor.as_deref(), brightness_percent.min(100));
+        with_control(&controls.screen, move |screen| {
+            screen.set_brightness_percent(monitor.as_deref(), brightness_percent.min(100));
         })
         .await;
     }
     #[cfg(not(target_os = "linux"))]
-    let _ = (app, window, brightness_percent);
+    let _ = (window, brightness_percent);
 }
