@@ -129,10 +129,7 @@ struct PeopleWaiting {
 }
 
 /// What a change id of a setting starts with.
-const SETTING_CHANGE_PREFIX: &str = "setting-";
-
-/// The reason the server gives a setting change the person may not make.
-const NOT_ALLOWED: &str = "you may not change this setting";
+pub(crate) const SETTING_CHANGE_PREFIX: &str = "setting-";
 
 /// Tells the page that the timers changed. The host sets what it does once the
 /// page's way in exists; until then a notice goes nowhere.
@@ -416,7 +413,30 @@ impl DeviceCopy {
         Ok(DeviceSyncState {
             copy_up_to_date_at,
             waiting_changes,
+            refused_changes: device_refused_changes::read(&self.store, &self.sync).await?,
         })
+    }
+
+    /// The person chose their own value of a refused change (`use_mine`), or the one
+    /// that stands. The pages read what changed again.
+    async fn settle_refused(&self, change_id: &ChangeId, use_mine: bool) -> Option<DeviceCopyReply> {
+        let settled = if use_mine {
+            let person = self.person_now();
+            device_refused_changes::use_mine(&self.store, &self.sync, person, change_id).await
+        } else {
+            self.store.forget_refused_change(change_id)
+        };
+        let settled = settled.unwrap_or_else(|error| {
+            eprintln!("heem: could not settle a refused change: {error}");
+            false
+        });
+        if settled && use_mine {
+            self.lists_notice.fire(());
+            self.timers_notice.fire();
+            self.settings_notice.fire(Vec::new());
+        }
+        self.sync_state_notice.fire(());
+        DeviceCopyReply::of(&DeviceRefusedChangeSettled { settled })
     }
 
     /// Look at a message from the server: a sign-in sets the own person, and
@@ -1383,6 +1403,12 @@ impl DeviceCopyHost for DeviceCopy {
                 Err(error) => read_failed(&error),
             };
         }
+        if let Some(Ok(choice)) = message.decode::<DeviceRefusedChangeUseMine>() {
+            return self.settle_refused(&choice.change_id, true).await;
+        }
+        if let Some(Ok(choice)) = message.decode::<DeviceRefusedChangeDismiss>() {
+            return self.settle_refused(&choice.change_id, false).await;
+        }
         if message.is::<DeviceRoomLightReadingsRead>() {
             return room_light_answer(&self.store, None);
         }
@@ -1561,6 +1587,10 @@ impl DeviceCopyHost for DeviceCopy {
                 eprintln!("heem: could not fold the clipboard: {error}");
             }
             self.tell_arrivals(&saved.events);
+            // The event that stands tells who was first: a refused change shows it.
+            if self.store.has_refused_changes().unwrap_or(false) {
+                self.sync_state_notice.fire(());
+            }
         }
     }
 }
@@ -1673,7 +1703,7 @@ fn setting_of(change: &Change) -> Option<(SettingOwner, String)> {
     Some((owner_for_page(&changed.owner), changed.setting_key))
 }
 
-fn owner_for_page(owner: &settings::SettingOwner) -> SettingOwner {
+pub(crate) fn owner_for_page(owner: &settings::SettingOwner) -> SettingOwner {
     match owner {
         settings::SettingOwner::Household => SettingOwner::Household,
         settings::SettingOwner::Person(person) => SettingOwner::Person {

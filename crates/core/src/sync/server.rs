@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Seq, Version};
 use heem_protocol::sync::{
-    Accepted, Events, Follow, LogEvent, Push, PushResult, ReadTo, RefusedChange, SHARE_EVENT_PREFIX,
+    Accepted, Events, Follow, LogEvent, NOT_ALLOWED, Push, PushResult, ReadTo, RefusedChange, SHARE_EVENT_PREFIX,
 };
 
 use super::positions::Positions;
@@ -215,7 +215,7 @@ impl SyncSession {
                     change: change.change,
                     current: serde_json::Value::Null,
                     version: Version(0),
-                    reason: None,
+                    reason: Some(NOT_ALLOWED.to_string()),
                 });
                 continue;
             }

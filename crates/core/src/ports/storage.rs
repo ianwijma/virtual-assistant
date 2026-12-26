@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use heem_protocol::ids::{ChangeId, Credential, LogId, Seq};
-use heem_protocol::sync::{Change, LogEvent, LogPosition};
+use heem_protocol::sync::{Change, LogEvent, LogPosition, RefusedChange};
 
 use super::{PortError, SendOutsideWasm, SyncOutsideWasm};
 
@@ -23,14 +23,15 @@ pub trait OutboxStore: SendOutsideWasm + SyncOutsideWasm {
     /// Take the answered changes out: the ones the server accepted and the ones it
     /// refused. A store that keeps state tied to a waiting change, such as a timer hidden
     /// by a cancel that waits, gives that state back for the refused ones in the same
-    /// step, so a stop between the two cannot leave it hidden.
+    /// step, so a stop between the two cannot leave it hidden. The same step keeps the
+    /// person's own value of a refused change, for the person to choose.
     async fn remove_answered(
         &self,
         accepted: Vec<ChangeId>,
-        refused: Vec<ChangeId>,
+        refused: Vec<RefusedChange>,
     ) -> Result<(), PortError> {
         let mut all = accepted;
-        all.extend(refused);
+        all.extend(refused.into_iter().map(|answer| answer.change));
         self.remove(all).await
     }
 }

@@ -19,7 +19,7 @@ use heem_protocol::device_copy::{
     DeviceTimerCancel, DeviceTimerChange, DeviceTimerExtend, DeviceTimerPause, DeviceTimerRestart,
     DeviceTimerResume, DeviceTimerSaved, DeviceTimerSet, DeviceTimerSnooze, DeviceTimerStop,
 };
-use heem_protocol::ids::{ChangeId, PersonId, Timestamp};
+use heem_protocol::ids::{ChangeId, PersonId, Timestamp, Version};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -100,7 +100,7 @@ fn write(
         return Some((timer_id, written));
     }
     if let Some(Ok(cancel)) = message.decode::<DeviceTimerCancel>() {
-        let written = cancel_timer(store, &core_id(&cancel.timer_id));
+        let written = cancel_timer(store, &core_id(&cancel.timer_id), None);
         return Some((cancel.timer_id, written));
     }
     if let Some(Ok(stop)) = message.decode::<DeviceTimerStop>() {
@@ -176,7 +176,11 @@ fn edit(
 }
 
 /// Cancel a timer the device holds.
-fn cancel_timer(store: &Arc<DeviceStore>, timer_id: &TimerId) -> Result<bool, PortError> {
+fn cancel_timer(
+    store: &Arc<DeviceStore>,
+    timer_id: &TimerId,
+    based_on: Option<Version>,
+) -> Result<bool, PortError> {
     let Some(generation) = store.signed_in_generation()? else {
         return Ok(false);
     };
@@ -188,10 +192,48 @@ fn cancel_timer(store: &Arc<DeviceStore>, timer_id: &TimerId) -> Result<bool, Po
         return Ok(false);
     };
     let timers = DeviceTimers::new(store.clone(), generation.device.clone());
-    let Some(plan) = settled(timers.plan_local_cancel(timer_id, new_change_id()))? else {
+    let Some(mut plan) = settled(timers.plan_local_cancel(timer_id, new_change_id()))? else {
         return Ok(false);
     };
+    plan.change.based_on = based_on.or(plan.change.based_on);
     store.cancel_locally(&before, &plan.change, &generation)
+}
+
+/// Make a refused edit again, based on the version that stood when it was refused.
+pub(crate) fn change_again(
+    store: &Arc<DeviceStore>,
+    change: DeviceTimerChange,
+    based_on: Option<Version>,
+) -> Result<bool, PortError> {
+    let id = core_id(&change.timer_id);
+    let Some(timer_edit) = timer_edit(change) else {
+        return Ok(false);
+    };
+    edit(store, &id, |timers, now, change_id| {
+        let mut plan =
+            timers.plan_local_change(&id, &timer_edit, now, change_id, &system_calendar())?;
+        plan.change.based_on = based_on.or(plan.change.based_on);
+        Ok(plan)
+    })
+}
+
+/// Make a refused cancel again, based on the version that stood when it was refused.
+pub(crate) fn cancel_again(
+    store: &Arc<DeviceStore>,
+    timer_id: &heem_protocol::ids::TimerId,
+    based_on: Option<Version>,
+) -> Result<bool, PortError> {
+    cancel_timer(store, &core_id(timer_id), based_on)
+}
+
+/// Set a timer again that someone cancelled. It is a new timer.
+pub(crate) fn set_again(
+    store: &Arc<DeviceStore>,
+    own_person: Option<PersonId>,
+    set: DeviceTimerSet,
+) -> Result<bool, PortError> {
+    let timer_id = TimerId(uuid::Uuid::new_v4().to_string());
+    set_timer(store, own_person, &timer_id, set)
 }
 
 /// A refusal of the rules, or a timer that is not here, is a write that was not

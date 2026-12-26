@@ -64,7 +64,7 @@ use heem_protocol::signin::{
     SignInCode, SignInEmail, SignInInvite, WaitingForApproval,
 };
 use heem_protocol::speaker::{ReportWrongMatch, SpeakerChipId};
-use heem_protocol::sync::{Accepted, Follow, Push, ReadTo, RefusedChange};
+use heem_protocol::sync::{Accepted, Follow, NOT_ALLOWED, Push, ReadTo, RefusedChange};
 use heem_protocol::voice::{Closed, Played, Typed};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use tokio::sync::mpsc::UnboundedSender;
@@ -2935,9 +2935,8 @@ impl Session {
             let Some(_held) = self.lock_writes().await? else {
                 return Ok(());
             };
-            // Every change other than a setting change must be allowed, or nothing of
-            // the push is stored. A setting change is allowed or refused one by one by
-            // the settings service.
+            // Each change is allowed or refused by itself: one the person may not make
+            // (any more) does not hold up the others, and leaves the device's outbox.
             let Some(principal) = &self.principal else {
                 self.deny(re, NOT_SIGNED_IN);
                 return Ok(());
@@ -2946,8 +2945,16 @@ impl Session {
                 .state
                 .identity
                 .actor(&principal.device, principal.person.as_ref())?;
-            // The settings service holds the rights table for setting changes.
-            for change in push.changes.iter().filter(|c| c.kind != SETTING_CHANGED) {
+            // Setting changes go to the settings service, which holds their rights table,
+            // the values and the audit log. Everything else goes straight into the log.
+            let mut settings = Vec::new();
+            let mut others = Vec::new();
+            let mut not_allowed = Vec::new();
+            for change in push.changes {
+                if change.kind == SETTING_CHANGED {
+                    settings.push(change);
+                    continue;
+                }
                 let action = Action {
                     area: area_of_kind(&change.kind).to_string(),
                     verb: Risk::Change,
@@ -2956,11 +2963,15 @@ impl Session {
                         LogId::Person(person) => Owner::Person(person.clone()),
                     },
                 };
-                if let Decision::Deny { reason } =
-                    self.state.permissions.check(&actor, &action).await
-                {
-                    self.deny(re, &reason);
-                    return Ok(());
+                match self.state.permissions.check(&actor, &action).await {
+                    // The answer never holds the value that stands.
+                    Decision::Deny { .. } => not_allowed.push(RefusedChange {
+                        change: change.change,
+                        current: serde_json::Value::Null,
+                        version: Version(0),
+                        reason: Some(NOT_ALLOWED.to_string()),
+                    }),
+                    Decision::Allow => others.push(change),
                 }
             }
             // For this tablet's own accent. Checked here, under the write lock.
@@ -2971,13 +2982,8 @@ impl Session {
                 self.deny(re, NOT_SIGNED_IN);
                 return Ok(());
             };
-            // Setting changes go to the settings service, which keeps the values
-            // and the audit log. Everything else goes straight into the log.
-            let (settings, others): (Vec<_>, Vec<_>) = push
-                .changes
-                .into_iter()
-                .partition(|change| change.kind == SETTING_CHANGED);
             let mut result = sync.on_push(Push { changes: others }).await?;
+            result.refused.extend(not_allowed);
             let mut writes = Vec::new();
             for change in settings {
                 let refused = RefusedChange {
@@ -3019,7 +3025,7 @@ impl Session {
                     change,
                     current: serde_json::Value::Null,
                     version: Version(0),
-                    reason: Some("you may not change this setting".to_string()),
+                    reason: Some(NOT_ALLOWED.to_string()),
                 });
             }
             // An unknown setting or a value of the wrong type says why.

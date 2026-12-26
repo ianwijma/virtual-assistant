@@ -12,6 +12,7 @@ pub mod installed_applications;
 pub mod launcher_action_uses;
 pub mod lists;
 mod person_photos;
+pub mod refused_changes;
 pub mod room_light_readings;
 mod saved_copy_freshness;
 pub mod setting_values;
@@ -35,7 +36,7 @@ use heem_core::ports::storage::{
     SyncStores,
 };
 use heem_protocol::ids::{ChangeId, Credential, LogId, PersonId, Seq, Timestamp, Version};
-use heem_protocol::sync::{Change, LogEvent, LogPosition};
+use heem_protocol::sync::{Change, LogEvent, LogPosition, RefusedChange};
 use include_dir::{Dir, include_dir};
 use rusqlite::{Connection, OptionalExtension, params};
 use rusqlite_migration::Migrations;
@@ -222,6 +223,19 @@ struct OutboxRow {
 }
 
 impl OutboxRow {
+    /// The columns, in the order of the struct with `creates_record` last.
+    fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            change_id: row.get(0)?,
+            log_id: row.get(1)?,
+            record_key: row.get(2)?,
+            based_on_version: row.get(3)?,
+            event_kind: row.get(4)?,
+            event_fields_json: row.get(5)?,
+            creates_record: row.get(6)?,
+        })
+    }
+
     fn into_change(self) -> Result<Change, PortError> {
         Ok(Change {
             change: ChangeId(self.change_id),
@@ -263,7 +277,7 @@ fn insert_outbox_change(connection: &Connection, change: &Change) -> Result<(), 
             ],
         )
         .map_err(port_error)?;
-    Ok(())
+    refused_changes::forget_replaced(connection, change)
 }
 
 #[async_trait::async_trait]
@@ -283,17 +297,7 @@ impl OutboxStore for DeviceStore {
             )
             .map_err(port_error)?;
         let rows = statement
-            .query_map([], |row| {
-                Ok(OutboxRow {
-                    change_id: row.get(0)?,
-                    log_id: row.get(1)?,
-                    record_key: row.get(2)?,
-                    based_on_version: row.get(3)?,
-                    event_kind: row.get(4)?,
-                    event_fields_json: row.get(5)?,
-                    creates_record: row.get(6)?,
-                })
-            })
+            .query_map([], OutboxRow::read)
             .map_err(port_error)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(port_error)?;
@@ -317,15 +321,21 @@ impl OutboxStore for DeviceStore {
         Ok(())
     }
 
-    /// The answered changes leave the outbox and the timers a refused cancel hid come
-    /// back, in one transaction: a stop in between cannot leave a timer hidden.
+    /// The answered changes leave the outbox, the refused ones are kept for the person to
+    /// choose, and the timers a refused cancel hid come back, in one transaction: a stop
+    /// in between cannot leave a timer hidden or lose what the person wrote.
     async fn remove_answered(
         &self,
         accepted: Vec<ChangeId>,
-        refused: Vec<ChangeId>,
+        refused: Vec<RefusedChange>,
     ) -> Result<(), PortError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
+        let refused_at = crate::timers::now();
+        for answer in &refused {
+            refused_changes::keep_refused(&transaction, answer, refused_at)?;
+        }
+        let refused: Vec<ChangeId> = refused.into_iter().map(|answer| answer.change).collect();
         for change_id in accepted.iter().chain(&refused) {
             transaction
                 .execute(
@@ -582,6 +592,7 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "waiting_feedback_reports",
         "log_read_positions",
         "outbox_changes",
+        "refused_changes",
         "saved_copy_freshness",
         "timer_repeat_days",
         "timer_snoozes",

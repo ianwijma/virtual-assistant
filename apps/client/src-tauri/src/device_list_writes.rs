@@ -52,6 +52,7 @@ pub async fn answer(
         store,
         sync,
         own_person,
+        based_on: None,
     };
     let (list_id, item_id, written) = writer.write(message).await?;
     let saved = match written {
@@ -72,10 +73,13 @@ pub async fn answer(
     })
 }
 
-struct Writer<'a> {
-    store: &'a DeviceStore,
-    sync: &'a SyncClient,
-    own_person: Option<PersonId>,
+/// Writes to the device's lists, each with its change for the server.
+pub(crate) struct Writer<'a> {
+    pub store: &'a DeviceStore,
+    pub sync: &'a SyncClient,
+    pub own_person: Option<PersonId>,
+    /// The version an edit is based on. Absent: the one the device holds.
+    pub based_on: Option<Version>,
 }
 
 impl Writer<'_> {
@@ -159,7 +163,7 @@ impl Writer<'_> {
         )
     }
 
-    fn create(&self, list_id: &ListId, create: DeviceListCreate) -> Result<bool, PortError> {
+    pub fn create(&self, list_id: &ListId, create: DeviceListCreate) -> Result<bool, PortError> {
         let name = create.list_name.trim().to_owned();
         let Some(kind) = parse_kind(&create.list_kind) else {
             return Ok(false);
@@ -195,7 +199,7 @@ impl Writer<'_> {
         )
     }
 
-    async fn rename(&self, list_id: &ListId, name: String) -> Result<bool, PortError> {
+    pub async fn rename(&self, list_id: &ListId, name: String) -> Result<bool, PortError> {
         let name = name.trim().to_owned();
         let Some(list) = self.held_list(list_id)? else {
             return Ok(false);
@@ -226,7 +230,7 @@ impl Writer<'_> {
         )
     }
 
-    async fn change_kind(&self, list_id: &ListId, list_kind: &str) -> Result<bool, PortError> {
+    pub async fn change_kind(&self, list_id: &ListId, list_kind: &str) -> Result<bool, PortError> {
         let Some(kind) = parse_kind(list_kind) else {
             return Ok(false);
         };
@@ -256,7 +260,7 @@ impl Writer<'_> {
         )
     }
 
-    async fn delete(&self, list_id: &ListId) -> Result<bool, PortError> {
+    pub async fn delete(&self, list_id: &ListId) -> Result<bool, PortError> {
         let Some(list) = self.held_list(list_id)? else {
             return Ok(false);
         };
@@ -278,7 +282,7 @@ impl Writer<'_> {
         )
     }
 
-    fn add_item(
+    pub fn add_item(
         &self,
         list_id: &ListId,
         item_id: &str,
@@ -318,7 +322,7 @@ impl Writer<'_> {
         )
     }
 
-    async fn change_item(&self, edit: &DeviceListItemChange) -> Result<bool, PortError> {
+    pub async fn change_item(&self, edit: &DeviceListItemChange) -> Result<bool, PortError> {
         if edit.ticked.is_none() && edit.item_text.is_none() {
             return Ok(false);
         }
@@ -345,7 +349,7 @@ impl Writer<'_> {
         // add, an untick after the tick names the tick.
         let (based_on, added_by_change) = match pending.last() {
             Some(latest) => (Version(0), Some(latest.change.clone())),
-            None => (item.item_version, None),
+            None => (self.based_on.unwrap_or(item.item_version), None),
         };
         let change = change_item_change(
             new_change_id(),
@@ -372,7 +376,7 @@ impl Writer<'_> {
         )
     }
 
-    async fn remove_item(&self, list_id: &ListId, item_id: &str) -> Result<bool, PortError> {
+    pub async fn remove_item(&self, list_id: &ListId, item_id: &str) -> Result<bool, PortError> {
         let Some(list) = self.held_list(list_id)? else {
             return Ok(false);
         };
@@ -387,7 +391,7 @@ impl Writer<'_> {
         let pending = self.pending(&item_key(list_id, item_id)).await?;
         let (based_on, based_on_change) = match pending.last() {
             Some(last) => (Version(0), Some(last.change.clone())),
-            None => (item.item_version, None),
+            None => (self.based_on.unwrap_or(item.item_version), None),
         };
         let change = remove_item_change(
             new_change_id(),
@@ -422,7 +426,7 @@ impl Writer<'_> {
         let pending = self.pending(&list_key(&list.list_id)).await?;
         Ok(match pending.last() {
             Some(last) => (Version(0), Some(last.change.clone())),
-            None => (list.list_version, None),
+            None => (self.based_on.unwrap_or(list.list_version), None),
         })
     }
 

@@ -88,20 +88,20 @@ impl SyncClient {
     ) -> Result<Vec<(Change, RefusedChange)>, PortError> {
         let _guard = self.outbox_lock.lock().await;
         let mut accepted = Vec::new();
-        let mut refused_ids = Vec::new();
+        let mut answers = Vec::new();
         let mut refused = Vec::new();
         for change in self.stores.outbox.waiting().await? {
             if let Some(answer) = result.refused.iter().find(|r| r.change == change.change) {
-                refused_ids.push(change.change.clone());
+                answers.push(answer.clone());
                 refused.push((change, answer.clone()));
             } else if result.accepted.iter().any(|a| a.change == change.change) {
                 accepted.push(change.change);
             }
         }
-        if !accepted.is_empty() || !refused_ids.is_empty() {
+        if !accepted.is_empty() || !answers.is_empty() {
             self.stores
                 .outbox
-                .remove_answered(accepted, refused_ids)
+                .remove_answered(accepted, answers)
                 .await?;
         }
         Ok(refused)

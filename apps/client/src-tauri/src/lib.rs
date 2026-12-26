@@ -30,6 +30,7 @@ mod device_clipboard;
 mod device_copy;
 mod device_list_writes;
 mod device_lists;
+mod device_refused_changes;
 mod device_timer_writes;
 #[cfg(desktop)]
 mod discovery;
