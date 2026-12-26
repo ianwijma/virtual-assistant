@@ -1998,6 +1998,7 @@ impl Core for RelayCore {
             let id = lock(&self.state).wire_ids.next();
             let result = EmailReplyResult {
                 notification_id: reply.notification_id,
+                attempt_key: reply.attempt_key,
                 outcome: EmailReplyOutcome::NoConnection,
             };
             if let Ok(result) = Envelope::reply(id, asked, &result) {
@@ -3619,7 +3620,7 @@ mod tests {
         block_on(async {
             bridge.send(&connect_json(4, "one:1")).await.unwrap();
             bridge
-                .send(r#"{"type":"email.reply_send","id":5,"body":{"notification_id":"n","reply_address":"a@example.org","reply_text":"Yes"}}"#)
+                .send(r#"{"type":"email.reply_send","id":5,"body":{"notification_id":"n","attempt_key":"k","reply_address":"a@example.org","reply_text":"Yes"}}"#)
                 .await
                 .unwrap();
         });
@@ -3628,6 +3629,7 @@ mod tests {
         assert_eq!(got[0].kind, EmailReplyResult::TYPE);
         assert_eq!(got[0].re, Some(MessageId(5)));
         assert_eq!(got[0].body["outcome"], "no_connection");
+        assert_eq!(got[0].body["attempt_key"], "k");
         assert!(lock(&relay.state).waiting.is_empty());
     }
 

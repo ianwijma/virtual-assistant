@@ -210,6 +210,7 @@ test("a reply to an email is shown once more, and stays when it was not sent", a
               email: {
                 reply_address: "carol@example.com",
                 reply_subject: "Re: Lunch tomorrow",
+                mailbox_address: "ada@example.com",
               },
             },
           }
@@ -266,36 +267,50 @@ test("a reply to an email is shown once more, and stays when it was not sent", a
     act(async () =>
       page.querySelector<HTMLButtonElement>("[data-send]")?.click(),
     );
-  const replies = () => sent.filter((one) => one.type === "email.reply_send");
-  const result = (outcome: string) =>
+  const replies = () =>
+    sent
+      .filter((one) => one.type === "email.reply_send")
+      .map((one) => one.body as { attempt_key: string; reply_text: string });
+  const tell = (type: string, body: unknown) =>
     act(async () => {
-      for (const listener of listeners.get("email.reply_result") ?? [])
-        listener({ notification_id: "e1", outcome });
+      for (const listener of listeners.get(type) ?? []) listener(body);
+    });
+  // What came of one press of Send: the last one, or another.
+  const result = (outcome: string, press = replies().length - 1) =>
+    tell("email.reply_result", {
+      notification_id: "e1",
+      attempt_key: replies()[press].attempt_key,
+      outcome,
+    });
+  const type = (words: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      )?.set?.call(field(), words);
+      field()?.dispatchEvent(new Event("input", { bubbles: true }));
     });
 
   await press("Notifications");
   await press("Carol");
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(
-      HTMLTextAreaElement.prototype,
-      "value",
-    )?.set?.call(field(), "Noon is fine");
-    field()?.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await type("Noon is fine");
   // Enter shows it once more and sends nothing.
   await enter();
   expect(page.textContent).toContain("Send this email?");
-  expect(page.textContent).toContain("To carol@example.com");
+  expect(
+    page.querySelector('[aria-label="To carol@example.com"]'),
+  ).toBeTruthy();
+  expect(
+    page.querySelector('[aria-label="From ada@example.com"]'),
+  ).toBeTruthy();
   expect(replies()).toHaveLength(0);
   await pressSend();
   expect(replies()).toEqual([
     {
-      type: "email.reply_send",
-      body: {
-        notification_id: "e1",
-        reply_address: "carol@example.com",
-        reply_text: "Noon is fine",
-      },
+      notification_id: "e1",
+      attempt_key: expect.any(String),
+      reply_address: "carol@example.com",
+      reply_text: "Noon is fine",
     },
   ]);
 
@@ -310,6 +325,24 @@ test("a reply to an email is shown once more, and stays when it was not sent", a
   expect(replies()).toHaveLength(2);
   await result("sent");
   expect(page.querySelector("[data-reply]")).toBeNull();
+
+  // The connection drops on the way, the person changes the words and sends
+  // those. Then the first text turns out to be sent: that is never said of the
+  // second one, which stays in the field.
+  await press("Carol");
+  await type("First text");
+  await enter();
+  await pressSend();
+  await tell("session.connect_failed", {});
+  expect(page.textContent).toContain("It is not known whether this was sent");
+  await type("Second text");
+  await enter();
+  await pressSend();
+  expect(replies()).toHaveLength(4);
+  await result("on_its_way");
+  await result("sent", 2);
+  expect(field()?.value).toBe("Second text");
+  expect(page.textContent).toContain("Your earlier text was sent after all");
   // Never as a plain answer, which would reach nobody.
   expect(sent.some((one) => one.type === "notifications.acted")).toBe(false);
   await act(async () => root.unmount());

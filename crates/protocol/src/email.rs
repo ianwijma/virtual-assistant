@@ -241,6 +241,8 @@ pub struct EmailDetails {
     pub reply_address: String,
     /// The subject a reply gets.
     pub reply_subject: String,
+    /// The address of the mailbox it came to: a reply is sent from it.
+    pub mailbox_address: String,
     /// The addresses it was sent to, joined with commas.
     pub to_addresses: String,
     /// The subject.
@@ -290,6 +292,9 @@ impl Message for EmailEmail {
 pub struct EmailReplySend {
     /// The notification of the email.
     pub notification_id: NotificationId,
+    /// The page's own key for this press of Send. The result carries it back, also over
+    /// a later connection, so it is never taken for that of another text.
+    pub attempt_key: String,
     /// The address that was shown. The reply goes nowhere else.
     pub reply_address: String,
     /// The person's words.
@@ -322,8 +327,13 @@ pub enum EmailReplyOutcome {
     Gone,
     /// Not sent: the email's reply address is not the one that was shown.
     OtherAddress,
-    /// Not sent: a reply to this notification went out before, or is on its way.
+    /// Not sent: a reply to this notification went out before.
     AlreadyReplied,
+    /// Not sent: another reply to this notification is on its way. It can still fail.
+    OnItsWay,
+    /// Not sent: the address holds characters that are not seen or turn the text
+    /// around, so it can look like another address.
+    MisleadingAddress,
     /// Not sent: there are no words in it.
     Empty,
     /// Not sent: the mail server could not be reached, or refused it.
@@ -338,6 +348,8 @@ pub enum EmailReplyOutcome {
 pub struct EmailReplyResult {
     /// The notification that was replied to.
     pub notification_id: NotificationId,
+    /// The key of the press of Send it is about.
+    pub attempt_key: String,
     /// What came of it.
     pub outcome: EmailReplyOutcome,
 }

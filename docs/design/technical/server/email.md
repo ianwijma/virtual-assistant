@@ -176,7 +176,8 @@ notification, in their own words (decision 2311). No assistant takes part.
 
 - **Enter does not send yet.** It shows the address, the subject and the
   text once more, with Send and Change. Only Send sends it. That is the
-  person's yes, so no approval follows.
+  person's yes, so no approval follows. Each address has a line of its own.
+  One with hidden characters is refused, as it can look like another one.
 - **Who may:** whoever may open the email from that notification, on a
   device of their own. For a household mailbox that is every person. A
   household device never can.
@@ -187,8 +188,9 @@ notification, in their own words (decision 2311). No assistant takes part.
   reply.** It is then settled, with the text as its answer. When sending
   fails, the notification stays as it was, the words stay in the field, and
   a line says why.
-- **One reply per notification.** A second one, also from another device or
-  while the first is on its way, is refused.
+- **One reply per notification.** A second one is refused, also from another
+  device. While the first is still on its way the launcher says that.
+- **It ends within two minutes,** also when the mail server falls silent.
 - **It goes out now or not at all.** Without a connection nothing is sent
   or kept to be sent later.
 - **When the connection drops while it is sent,** the launcher says that it
@@ -346,6 +348,17 @@ requires Modern Authentication (OAuth2) for IMAP.
 
 ## Open questions
 
+- A mail server can stop answering halfway, and then nobody knows whether a
+  reply went out. What do the person's other devices show?
+  Suggested answer: the notification stays open and says on every device
+  that a reply may already have been sent. The server keeps this in
+  `notification_maybe_sent_reply_marks`, also over a restart.
+- Does the launcher show from which mailbox a reply is sent?
+  Suggested answer: yes, always, on a line of its own under the address it
+  goes to.
+- Does a reply through the assistant answer the email's notification too?
+  Suggested answer: yes. Otherwise a second reply can go out from the
+  launcher unseen.
 - How does "Open in mail" on the desktop use the default mail opener
   (decision 2050)?
   Reading: the desktop looks up the system's default handler for mail. An

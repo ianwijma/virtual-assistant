@@ -11,6 +11,7 @@ mod masked;
 mod read;
 mod reply;
 mod search;
+mod send;
 mod store;
 #[cfg(test)]
 mod testing;
@@ -229,6 +230,7 @@ impl EmailService {
                         from_address: email.from_address,
                         reply_address: email.reply_address,
                         reply_subject: reply::reply_subject(&email.subject),
+                        mailbox_address: email.mailbox_address,
                         to_addresses: email.to_addresses,
                         subject: email.subject,
                         sent_at: email.sent_at,
@@ -255,6 +257,7 @@ impl EmailService {
                     envelope.id,
                     &EmailReplyResult {
                         notification_id: message.notification_id,
+                        attempt_key: message.attempt_key,
                         outcome,
                     },
                 );

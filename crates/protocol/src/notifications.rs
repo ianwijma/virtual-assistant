@@ -224,6 +224,11 @@ pub struct Notification {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub feedback_report_key: Option<String>,
+    /// A reply to the email it is about may have gone out: the mail server stopped
+    /// answering while it took it. Cleared once a reply went out for sure.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub reply_may_have_gone_out: bool,
 }
 
 /// What a person does with a notification.

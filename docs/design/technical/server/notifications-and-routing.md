@@ -58,9 +58,10 @@ approvals and questions from an assistant. How it looks is in
 - **A running timer is under being worked on.** A ringing timer or alarm
   is under needs attention until it is stopped. A reminder appears only
   when it is due. See [timers](timers.md).
-- **A change that was refused after it waited** is an item under needs
-  attention, with the person's own value and the one that stands. See
-  [data and sync](data-and-sync.md).
+- **A change that was refused** is a card under needs attention, with the
+  person's own value and the one that stands. The device that made the
+  change keeps it and shows it; the server sends no notification for it.
+  See [data and sync](data-and-sync.md).
 - **A settled approval says how it was answered,** in the Overview and in
   the Timeline: a label at the end of its row, green for Approved and red
   for Refused. One that expired stays in the settled section too, with a
@@ -340,9 +341,10 @@ allow it, not an admin. It never holds for a personal approval, for a
 message forwarded from an application, such as a chat message from Alex,
 or for an email that holds or may hold a login code: of those the device keeps to who it is
 for, or shows nothing at all of an approval. The server keeps and follows
-the choice. The person makes it in the app's Settings on their own phone
-or computer: a group "Household devices" with a switch per device
-(decision 2312).
+the choice. The person makes it in the app's Settings on their own phone,
+tablet or computer: a group "Household devices" with a switch per device,
+and a line that says what is never shown there (decision 2312). When they
+switch a device off, it also loses the text it already shows.
 
 For a personal notification forwarded from an application on a person's
 desktop, the device says only who it is for, such as "Ian, you have a

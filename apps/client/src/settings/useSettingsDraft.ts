@@ -163,9 +163,11 @@ export function useSettingsDraft(
 
   /** Dismisses the refusal or denial of one setting, and no other. */
   const dismissOne = useCallback(
-    (settingKey: string) =>
-      setNotSaved((before) => dismissNotSaved(before, settingKey)),
-    [],
+    (settingKey: string) => {
+      setNotSaved((before) => dismissNotSaved(before, settingKey));
+      store.dismissRefused?.(settingKey);
+    },
+    [store],
   );
 
   return {

@@ -1425,6 +1425,7 @@ mod tests {
                 approval_view: None,
                 list_ref: None,
                 feedback_report_key: None,
+                reply_may_have_gone_out: false,
             },
             delivery_id: DeliveryId(format!("d-{id}")),
             arrival: Arrival::Sound,

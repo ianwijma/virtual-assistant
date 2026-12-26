@@ -812,7 +812,11 @@ export function SettingsView({
           ) : reportPage && feedback?.deviceForm === "desktop" ? null : (
             <PageHead
               title="Settings"
-              sentence="The settings of this device."
+              sentence={
+                !search.trim() && chosenGroupId === "household_devices"
+                  ? "Yours, the same on all your devices."
+                  : "The settings of this device."
+              }
             />
           )}
           {notices}
