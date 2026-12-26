@@ -1,4 +1,5 @@
 import type { ListedDevice, ListedInvite, WaitingDevice } from "@heem/bridge";
+import { askInBackground } from "@heem/screens/waits";
 import {
   type Dispatch,
   type SetStateAction,
@@ -86,7 +87,7 @@ export function useDevices(
     let timer: ReturnType<typeof setTimeout>;
     const poll = () => {
       timer = setTimeout(() => {
-        load().then(() => {
+        askInBackground(load).then(() => {
           if (!stopped) poll();
         });
       }, WATCH_MILLISECONDS);

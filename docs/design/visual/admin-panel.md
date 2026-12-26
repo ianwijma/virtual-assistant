@@ -208,8 +208,16 @@ Status: agreed.
   reaches the end of the list and older entries exist, the next 200 are
   loaded and added below, and a small line "Loading older entries…" shows
   at the end while they load. This holds for all four logs.
-- **The Audit log has no "Kind of thing" filter chip** until the backend
-  can filter by kind. All four logs filter by person, device and time.
+- **All four logs filter by person, device and time.** The Audit log also
+  has the chip "Kind of thing": Anything, Household, People or Devices,
+  which is whose setting was changed.
+- **The thin wait line shows at the top of the page column** while the
+  server has not answered a read or a save. On a phone, and in a narrow
+  window that shows no page, it is at the top of the screen. It moves
+  nothing, shows also for what is meant to take long, such as a test of a
+  provider, and goes after 60 seconds at most, or when the page says that
+  no answer came. Several requests in a row are one wait. What the panel
+  reads again by itself shows no line.
 - **The four logs sit flat in the side bar after Vault** for now. The
   "Logs" group heading comes with the frame's own work.
 - **The gallery of pictures is a grid with an add tile at its end;** the
@@ -323,7 +331,8 @@ Status: agreed.
 - **A table for logs is not needed for now.** Requests and the audit log
   are rows.
 - **A request that composed a screen carries a small sparkle in the accent
-  after its name,** and a line with a link on its page. A failed request
+  after its name,** and a line on its page that says when it was shown and
+  how many times it was written, without a name or a link. A failed request
   shows the word Failed in the danger colour.
 - **A change that was undone stays in the audit log,** dimmed, with the
   word Undone, and a new entry says "Alex undid: ...". An undo is itself a

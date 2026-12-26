@@ -50,11 +50,11 @@ impl EventLog for MemoryEventLog {
         {
             return Ok(Appended::Duplicate(*seq));
         }
-        if let (Some(record_key), Some(based_on)) = (&event.record_key, event.based_on)
+        if let Some(record_key) = &event.record_key
             && let Some((version, current)) = state
                 .record_versions
                 .get(&(log.clone(), record_key.clone()))
-            && *version > based_on
+            && (event.creates_record || event.based_on.is_some_and(|based_on| *version > based_on))
         {
             return Ok(Appended::Refused {
                 current: Some(current.clone()),

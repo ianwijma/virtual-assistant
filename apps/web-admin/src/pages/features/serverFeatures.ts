@@ -1149,7 +1149,7 @@ export function createServerFeaturesInterface(
   const bridge: Bridge = {
     ...connection,
     request: (type, body) =>
-      unlessLost(connection, connection.request(type, body)),
+      unlessLost(connection, () => connection.request(type, body)),
   };
   const household = createHousehold(bridge);
   const routing = createRouting(bridge);

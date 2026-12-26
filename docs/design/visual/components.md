@@ -732,8 +732,9 @@ Drawn on [the approval view page](components/composed/approval-view.html).
   of one request shows every step as a bar on a line of time, with its
   name and how long it took.
 - **A request that composed a screen carries a small sparkle in the accent
-  after its name on the row,** and a line with a link on the page of the
-  request.
+  after its name on the row,** and a line on the page of the request that
+  says when it was shown and how many times it was written. It has no name
+  and no link.
 - **A failed request shows the word Failed in the danger colour.**
 - **There is no table for logs for now.** Requests and the audit log are
   rows.

@@ -216,6 +216,7 @@ struct OutboxRow {
     log_id: String,
     record_key: Option<String>,
     based_on_version: Option<i64>,
+    creates_record: bool,
     event_kind: String,
     event_fields_json: String,
 }
@@ -231,6 +232,7 @@ impl OutboxRow {
                 .map(from_sql_integer)
                 .transpose()?
                 .map(Version),
+            creates_record: self.creates_record,
             kind: self.event_kind,
             data: serde_json::from_str(&self.event_fields_json).map_err(json_error)?,
         })
@@ -248,7 +250,7 @@ fn insert_outbox_change(connection: &Connection, change: &Change) -> Result<(), 
         .execute(
             "INSERT INTO outbox_changes \
              (change_id, log_id, record_key, based_on_version, event_kind, event_fields_json, \
-             made_at_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+             made_at_ms, creates_record) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 change.change.0,
                 log_id_text(&change.log),
@@ -256,7 +258,8 @@ fn insert_outbox_change(connection: &Connection, change: &Change) -> Result<(), 
                 based_on,
                 change.kind,
                 fields,
-                crate::timers::now().0
+                crate::timers::now().0,
+                change.creates_record
             ],
         )
         .map_err(port_error)?;
@@ -276,7 +279,7 @@ impl OutboxStore for DeviceStore {
         let mut statement = connection
             .prepare(
                 "SELECT change_id, log_id, record_key, based_on_version, event_kind, \
-                 event_fields_json FROM outbox_changes ORDER BY outbox_position",
+                 event_fields_json, creates_record FROM outbox_changes ORDER BY outbox_position",
             )
             .map_err(port_error)?;
         let rows = statement
@@ -288,6 +291,7 @@ impl OutboxStore for DeviceStore {
                     based_on_version: row.get(3)?,
                     event_kind: row.get(4)?,
                     event_fields_json: row.get(5)?,
+                    creates_record: row.get(6)?,
                 })
             })
             .map_err(port_error)?

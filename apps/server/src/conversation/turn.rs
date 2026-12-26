@@ -655,6 +655,9 @@ impl Conversations {
             // The last request gets no tools, so the model must answer in words.
             let last = step == STEP_LIMIT || tools_off;
             out.begin_step();
+            if let Some(watched) = &watched {
+                watched.watcher.step_started(&watched.turn_id);
+            }
             let mut stream = provider
                 .stream(AiRequest {
                     model: assistant.model_name.clone(),

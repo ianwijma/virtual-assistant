@@ -58,6 +58,19 @@ pub struct RequestTimelineStep {
     pub at_ms: u64,
 }
 
+/// A card an assistant showed in a request. It says nothing about what was on
+/// the card.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct RequestTimelineScreen {
+    /// 1 for the first card of the request.
+    pub screen_number: u32,
+    /// How many times the model wrote it before it checked out.
+    pub rounds_needed: u32,
+    /// When it was shown, in milliseconds from the start of the request.
+    #[ts(type = "number")]
+    pub shown_at_ms: u64,
+}
+
 /// One finished request, with the time each step took.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct RequestTimelineEntry {
@@ -76,6 +89,8 @@ pub struct RequestTimelineEntry {
     pub person: Option<PersonId>,
     /// The steps, in the order they happened.
     pub steps: Vec<RequestTimelineStep>,
+    /// The cards an assistant showed, in order. Empty when it showed none.
+    pub screens: Vec<RequestTimelineScreen>,
 }
 
 /// One decision of the summoner: which assistant answers, or why none does.
@@ -259,6 +274,11 @@ pub struct ListSettingChanges {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub setting_key: Option<String>,
+    /// Only changes of settings that belong to this: `household`, `person` or
+    /// `device`, as in [`SettingChangeLogEntry::setting_scope`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub setting_scope: Option<String>,
     /// Only changes older than this position: the last entry of the
     /// previous page. Without it the newest page is returned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
