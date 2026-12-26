@@ -803,8 +803,8 @@ const FIGURE_MANIFESTS: [(&str, &str); 3] = [
 /// tags only.
 ///
 /// The figure's tags are offered only where the device shows a live character: a still
-/// picture cannot act. No part counts as hidden here: a device that folds a call to the
-/// face alone plays the fallback of a tag it cannot show, so the prompt stays the same.
+/// picture cannot act. No part counts as hidden: a call that is folded to the face still
+/// plays every tag, and the prompt stays the same.
 ///
 /// `device_speaks` offers `pause`: always for a spoken answer.
 pub(crate) fn tag_offer_for(

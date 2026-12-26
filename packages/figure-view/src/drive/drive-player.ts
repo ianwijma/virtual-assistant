@@ -11,8 +11,6 @@ const MAX_FRAME_SECONDS = 0.1;
 /** A sleeping figure only breathes: 5 frames a second (rendering.md). */
 const ASLEEP_FRAME_MS = 200;
 const MAX_ASLEEP_FRAME_SECONDS = 0.3;
-/** The parts, as a figure's manifest names them, that a view of the face shows. */
-const PARTS_ON_THE_HEAD = ["feelers", "gills"];
 
 /**
  * How the figure rests on the idle screen: `asleep` holds the asleep pose,
@@ -120,8 +118,6 @@ export async function createDrivePlayer(
   const view = new FigureView(canvas, options);
   await view.load(handle.modelBytes());
   view.hideParts(handle.hiddenParts());
-  // A tag that needs another part, such as a wave, plays its fallback.
-  if (options?.framing === "face") handle.setShownParts(PARTS_ON_THE_HEAD);
 
   let audioContext: AudioContext | null = null;
   let source: AudioBufferSourceNode | null = null;

@@ -304,7 +304,7 @@ sentences need none; use at most one in a sentence.
   provider that caches prompts can reuse it.
 - **The device decides what is offered,** as now: no character, no
   character tags. A call that is folded to the face for a while keeps its
-  offer, and the device plays fallbacks; see
+  offer, and the character still plays every tag; see
   [reply tags](reply-tags.md#the-offer-and-the-prompt-in-the-server). For
   a device that can never show the whole figure, the
   capability "Character" grows a detail: which view

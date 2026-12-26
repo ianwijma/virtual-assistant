@@ -289,13 +289,14 @@ that floor, or a target in the air in front of the figure, by the camera.
 |---|---|---|
 | Stage | The whole figure, from a little above, with depth | Everything |
 | Standing | The whole figure, in a fixed place | Everything except walking; it turns, looks and points |
-| Head | Framed on the head bone | The face, the gaze, and actions on the head; no gesture of the arms |
+| Head | Framed on the head bone | The face, the gaze, and actions on the head; a gesture of the arms only in a folded call, partly in view |
 | Portrait | Framed on the head, drawn once | Nothing; a still picture |
 
 Tags that need what a view cannot show are left out of the prompt, as in
 [character control](../voice/character-control.md). A call that is folded
 to the head for a while is the exception: the prompt stays the same, and
-the device plays the fallback of such a tag. See
+the character still plays every tag, such as a wave with its hand partly
+in view. See
 [reply tags](../voice/reply-tags.md#the-offer-and-the-prompt-in-the-server).
 
 **Deterministic and testable.** The behaviour layer and the layers are

@@ -152,11 +152,11 @@ in normal speech and is easy to cut out of text that is still arriving.
   keeps its offer.
 - A device that shows the character can always show the whole figure, but a
   folded call shows only the face for a while. The offer does not follow
-  that, so that the prompt stays the same when a person folds a call. The
-  device plays the fallback of a tag that needs a part outside the view,
-  such as a smile for a wave. See the fallbacks in
-  [character control](character-control.md). No choice of the three
-  figures takes away a part that a tag needs.
+  that, so that the prompt stays the same when a person folds a call.
+- In a folded call the character still waves, with its hand partly in
+  view. The other tags play there as they do on the whole figure too. No
+  fallback takes their place.
+- No choice of the three figures takes away a part that a tag needs.
 - The offer's tag section is added to the instructions of every turn: a
   spoken or typed one, and one that follows a card answer or an approval.
   Between turns of one kind it changes only with the assistant and with

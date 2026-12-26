@@ -1,22 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-// The core and the view are stand-ins: only the timing of the frames, and what the core
-// is told of the view, are tested.
-const core = vi.hoisted(() => ({
-  asleep: false,
-  ringing: false,
-  steps: 0,
-  shownParts: null as string[] | null,
-}));
+// The core and the view are stand-ins: only the timing of the frames is tested.
+const core = vi.hoisted(() => ({ asleep: false, ringing: false, steps: 0 }));
 
 vi.mock("#heem-figure-wasm", () => ({
   default: async () => {},
   DriveHandle: class {
     modelBytes = () => new Uint8Array();
     hiddenParts = () => [];
-    setShownParts = (parts: string[]) => {
-      core.shownParts = parts;
-    };
     stateNames = () => [];
     setHeardLoudness = () => {};
     setAsleep = (asleep: boolean) => {
@@ -98,16 +89,4 @@ it("draws a sleeping figure slowly, a hidden one never, and an awake one at full
 
   player.dispose();
   expect(framesInTwoSeconds()).toBe(0);
-});
-
-it("tells the core that a view of the face shows no arms, legs or wings", async () => {
-  const { createDrivePlayer } = await import("./drive-player");
-  const create = (framing: "whole" | "face") =>
-    createDrivePlayer({} as HTMLCanvasElement, "figure.zip", null, { framing });
-  const whole = await create("whole");
-  expect(core.shownParts).toBeNull();
-  const face = await create("face");
-  expect(core.shownParts).toEqual(["feelers", "gills"]);
-  whole.dispose();
-  face.dispose();
 });
