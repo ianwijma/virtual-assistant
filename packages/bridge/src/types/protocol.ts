@@ -4506,11 +4506,15 @@ export type DeviceChangeValue = { "type": "text",
 /**
  * The text.
  */
-text: string, } | { "type": "list_kind", 
+text: string, } | { "type": "list", 
+/**
+ * What it is called.
+ */
+list_name?: string, 
 /**
  * `checklist` or `note`.
  */
-list_kind: string, } | { "type": "timer", 
+list_kind?: string, } | { "type": "timer", 
 /**
  * The parts.
  */

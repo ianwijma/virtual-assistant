@@ -21,9 +21,9 @@ export type SettingWords = (
 export type RefusedWords = {
   recordName: string;
   yours: string;
-  /** The value that stands. Absent when there is none to show. */
+  /** The value that stands. Absent when there is no choice to make. */
   stands?: string;
-  /** Why it was refused, when no value that stands is shown. */
+  /** Why it was refused, when there is no choice to make. */
   reason: string;
 };
 
@@ -41,49 +41,48 @@ const notAllowed = {
   setting: "You may not change this setting.",
 } as const;
 
-/** The parts of a timer, each in words. An absent part is left out. */
-function timerParts(
-  timer: DeviceTimerValue,
-  now: number,
-): Partial<Record<keyof DeviceTimerValue, string>> {
-  const parts: Partial<Record<keyof DeviceTimerValue, string>> = {};
+/** The parts of a value in words, by name. An absent part is left out. */
+type Parts = Record<string, string>;
+
+function timerParts(timer: DeviceTimerValue, now: number): Parts {
+  const parts: Parts = {};
   if (timer.label !== undefined) parts.label = timer.label || "No name";
   if (timer.duration_ms !== undefined)
-    parts.duration_ms = remainingText(timer.duration_ms);
+    parts.duration = remainingText(timer.duration_ms);
   if (timer.minute_of_day !== undefined)
-    parts.minute_of_day = clockWords(timer.minute_of_day);
+    parts.clock = clockWords(timer.minute_of_day);
   const day = timer.due_date && dateFromText(timer.due_date);
-  if (day) parts.due_date = dayText(day.getTime(), now);
+  if (day) parts.day = dayText(day.getTime(), now);
   if (timer.repeat_days !== undefined)
-    parts.repeat_days = repeatText(timer.repeat_days) || "Does not repeat";
+    parts.repeat = repeatText(timer.repeat_days) || "Does not repeat";
   return parts;
 }
 
-/**
- * Both timers in words. The parts that are the same on both sides are left out:
- * an edit of an alarm also carries what it did not change.
- */
-function timerWords(
-  yours: DeviceTimerValue,
-  stands: DeviceTimerValue | undefined,
+function partsOf(
+  value: DeviceChangeValue,
   now: number,
-): [string, string] {
-  const mine = timerParts(yours, now);
-  const theirs = timerParts(stands ?? {}, now);
-  const keys = Object.keys({ ...mine, ...theirs }) as (keyof typeof mine)[];
-  const differing = keys.filter((key) => mine[key] !== theirs[key]);
-  const shown = stands && differing.length > 0 ? differing : keys;
-  const words = (parts: typeof mine) =>
-    shown.flatMap((key) => parts[key] ?? []).join(" · ") || "None";
-  return [words(mine), words(theirs)];
+  setting: (value: unknown) => string,
+): Parts {
+  switch (value.type) {
+    case "text":
+      return { text: value.text };
+    case "list": {
+      const parts: Parts = {};
+      if (value.list_name !== undefined) parts.name = value.list_name;
+      if (value.list_kind !== undefined)
+        parts.kind = value.list_kind === "note" ? "Note" : "Checklist";
+      return parts;
+    }
+    case "timer":
+      return timerParts(value.timer, now);
+    case "setting":
+      return { value: setting(value.setting_value) };
+    case "removed":
+      return { removed: "Removed" };
+  }
 }
 
-function plainWords(value: DeviceChangeValue): string {
-  if (value.type === "text") return value.text;
-  if (value.type === "list_kind")
-    return value.list_kind === "note" ? "Note" : "Checklist";
-  return "Removed";
-}
+const inWords = (parts: Parts) => Object.values(parts).join(" · ") || "None";
 
 /** The words of a refused change's card. */
 export function refusedWords(
@@ -92,39 +91,38 @@ export function refusedWords(
   settingWords?: SettingWords,
 ): RefusedWords {
   const { yours, stands, record_kind } = change;
-  const setting = (value: DeviceChangeValue | undefined) =>
-    value?.type === "setting" && change.setting_key !== undefined
-      ? settingWords?.(change.setting_key, value.setting_value)
-      : undefined;
-  const reason =
-    change.refusal === "not_allowed"
-      ? notAllowed[record_kind]
-      : "This can no longer be changed.";
-  const recordName =
-    change.record_name ?? setting(yours)?.name ?? unnamed[record_kind];
-  let words: [string, string];
-  if (yours.type === "setting") {
-    words = [
-      setting(yours)?.value ?? "Your choice",
-      setting(stands)?.value ?? "Another choice",
-    ];
-  } else if (yours.type === "timer") {
-    words = timerWords(
-      yours.timer,
-      stands?.type === "timer" ? stands.timer : undefined,
-      now,
-    );
-    if (stands?.type === "removed") words[1] = plainWords(stands);
-  } else {
-    words = [plainWords(yours), ""];
-    if (stands?.type === "timer")
-      words[1] = timerWords(stands.timer, undefined, now)[0];
-    else if (stands) words[1] = plainWords(stands);
+  const setting = (value: unknown) =>
+    change.setting_key === undefined
+      ? undefined
+      : settingWords?.(change.setting_key, value);
+  const name =
+    change.record_name ??
+    (yours.type === "setting" ? setting(yours.setting_value)?.name : undefined);
+  const mine = partsOf(
+    yours,
+    now,
+    (value) => setting(value)?.value ?? "Your choice",
+  );
+  const words = {
+    recordName: name ?? unnamed[record_kind],
+    yours: inWords(mine),
+  };
+  if (stands === undefined || !change.can_use_mine) {
+    let reason = "This can no longer be changed.";
+    if (change.refusal === "not_allowed") reason = notAllowed[record_kind];
+    else if (record_kind === "list_item" && stands?.type === "removed")
+      reason = "This list is gone.";
+    return { ...words, reason };
   }
   return {
-    recordName,
-    yours: words[0],
-    ...(stands ? { stands: words[1] } : {}),
-    reason,
+    ...words,
+    stands: inWords(
+      partsOf(
+        stands,
+        now,
+        (value) => setting(value)?.value ?? "Another choice",
+      ),
+    ),
+    reason: "",
   };
 }

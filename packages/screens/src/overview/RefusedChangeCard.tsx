@@ -60,19 +60,19 @@ export function RefusedChangeCard({
     return <RefusedChange {...shared} reason={reason} onDismiss={onKeep} />;
   }
   const first = change.changed_first_by;
-  const person =
-    first === undefined
-      ? "Someone else"
-      : first === personId
-        ? "Another device"
-        : (nameOf(first) ?? "Someone else");
+  // Nobody made the change that stands, such as a timer that rang.
+  let person: string | undefined;
+  if (first !== undefined) {
+    person =
+      first === personId ? "another device" : (nameOf(first) ?? "someone else");
+  }
   return (
     <RefusedChange
       {...shared}
       person={person}
       stands={stands}
       onKeep={onKeep}
-      onUseMine={change.can_use_mine ? onUseMine : undefined}
+      onUseMine={onUseMine}
     />
   );
 }

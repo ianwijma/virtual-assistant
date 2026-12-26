@@ -127,6 +127,8 @@ pub struct DeviceStore {
     /// Counts the resets of the sync state, so a fold that read events before
     /// a reset writes nothing after it.
     reset_generation: Arc<AtomicU64>,
+    /// See [`DeviceStore::timer_fold`]. Taken before the connection.
+    timer_folds: Arc<Mutex<()>>,
     /// Told after the outbox got or lost a change.
     outbox_observer: Arc<OnceLock<OutboxObserver>>,
 }
@@ -193,6 +195,7 @@ impl DeviceStore {
             wallpapers_folder: path.with_file_name("wallpapers"),
             clipboard_contents_folder: path.with_file_name("clipboard_contents"),
             reset_generation: Arc::new(AtomicU64::new(0)),
+            timer_folds: Arc::default(),
             outbox_observer: Arc::default(),
         })
     }
@@ -322,13 +325,15 @@ impl OutboxStore for DeviceStore {
     }
 
     /// The answered changes leave the outbox, the refused ones are kept for the person to
-    /// choose, and the timers a refused cancel hid come back, in one transaction: a stop
-    /// in between cannot leave a timer hidden or lose what the person wrote.
+    /// choose, and a timer a refused change was about shows as it stands again, in one
+    /// transaction: a stop in between cannot leave a timer hidden, or paused, or lose what
+    /// the person wrote.
     async fn remove_answered(
         &self,
         accepted: Vec<ChangeId>,
         refused: Vec<RefusedChange>,
     ) -> Result<(), PortError> {
+        let _fold = self.timer_fold();
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
         let refused_at = crate::timers::now();
@@ -336,6 +341,10 @@ impl OutboxStore for DeviceStore {
             refused_changes::keep_refused(&transaction, answer, refused_at)?;
         }
         let refused: Vec<ChangeId> = refused.into_iter().map(|answer| answer.change).collect();
+        // The accepted changes are still in the outbox here: their effect stands.
+        for (log_id, timer_id) in timers::timers_of_changes(&transaction, &refused)? {
+            timers::rebuild_timer(&transaction, &log_id, &timer_id, &refused)?;
+        }
         for change_id in accepted.iter().chain(&refused) {
             transaction
                 .execute(
@@ -421,6 +430,18 @@ struct SavedEventRow {
 }
 
 impl SavedEventRow {
+    /// The columns, in the order of the struct.
+    fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            seq: row.get(0)?,
+            event_kind: row.get(1)?,
+            record_key: row.get(2)?,
+            by_person_id: row.get(3)?,
+            stored_at_ms: row.get(4)?,
+            event_fields_json: row.get(5)?,
+        })
+    }
+
     fn into_event(self) -> Result<LogEvent, PortError> {
         Ok(LogEvent {
             seq: Seq(from_sql_integer(self.seq)?),
@@ -476,16 +497,7 @@ impl SavedEventStore for DeviceStore {
             )
             .map_err(port_error)?;
         let rows = statement
-            .query_map(params![log_id_text(log), after], |row| {
-                Ok(SavedEventRow {
-                    seq: row.get(0)?,
-                    event_kind: row.get(1)?,
-                    record_key: row.get(2)?,
-                    by_person_id: row.get(3)?,
-                    stored_at_ms: row.get(4)?,
-                    event_fields_json: row.get(5)?,
-                })
-            })
+            .query_map(params![log_id_text(log), after], SavedEventRow::read)
             .map_err(port_error)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(port_error)?;

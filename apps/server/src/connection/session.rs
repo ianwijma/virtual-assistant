@@ -2964,13 +2964,7 @@ impl Session {
                     },
                 };
                 match self.state.permissions.check(&actor, &action).await {
-                    // The answer never holds the value that stands.
-                    Decision::Deny { .. } => not_allowed.push(RefusedChange {
-                        change: change.change,
-                        current: serde_json::Value::Null,
-                        version: Version(0),
-                        reason: Some(NOT_ALLOWED.to_string()),
-                    }),
+                    Decision::Deny { .. } => not_allowed.push(change.change),
                     Decision::Allow => others.push(change),
                 }
             }
@@ -2983,7 +2977,6 @@ impl Session {
                 return Ok(());
             };
             let mut result = sync.on_push(Push { changes: others }).await?;
-            result.refused.extend(not_allowed);
             let mut writes = Vec::new();
             for change in settings {
                 let refused = RefusedChange {
@@ -3019,8 +3012,16 @@ impl Session {
                     reason: None,
                 });
             }
-            // A write the actor may not make is refused like an unwritable log.
-            for change in outcome.denied {
+            // What the actor may not make is refused, and the answer never holds the value
+            // that stands. A change that was stored before, and whose answer was lost, is
+            // accepted once more.
+            not_allowed.extend(outcome.denied);
+            for change in not_allowed {
+                let person = actor.person.as_ref();
+                if let Some(seq) = self.state.shared_history.stored_before(person, &change)? {
+                    result.accepted.push(Accepted { change, seq });
+                    continue;
+                }
                 result.refused.push(RefusedChange {
                     change,
                     current: serde_json::Value::Null,

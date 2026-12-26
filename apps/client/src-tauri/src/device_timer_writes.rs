@@ -57,7 +57,7 @@ fn write(
 ) -> Option<(heem_protocol::ids::TimerId, Result<bool, PortError>)> {
     if let Some(Ok(set)) = message.decode::<DeviceTimerSet>() {
         let timer_id = TimerId(uuid::Uuid::new_v4().to_string());
-        let written = set_timer(store, own_person, &timer_id, set);
+        let written = set_timer(store, own_person, &timer_id, set, None);
         return Some((wire_id(&timer_id), written));
     }
     if let Some(Ok(pause)) = message.decode::<DeviceTimerPause>() {
@@ -115,12 +115,14 @@ fn write(
     None
 }
 
-/// Make a timer, alarm or reminder on this device.
+/// Make a timer, alarm or reminder on this device. With `for_choice` it takes the
+/// place of that refused change.
 fn set_timer(
     store: &Arc<DeviceStore>,
     own_person: Option<PersonId>,
     timer_id: &TimerId,
     set: DeviceTimerSet,
+    for_choice: Option<&ChangeId>,
 ) -> Result<bool, PortError> {
     let Some(generation) = store.signed_in_generation()? else {
         return Ok(false);
@@ -149,7 +151,7 @@ fn set_timer(
     let Some(plan) = settled(planned)? else {
         return Ok(false);
     };
-    store.set_locally(&plan.timer_after, &plan.change, &generation)
+    store.set_locally(&plan.timer_after, &plan.change, &generation, for_choice)
 }
 
 /// Edit a timer the device holds: pause, resume, extend, restart or change.
@@ -199,7 +201,7 @@ fn cancel_timer(
     store.cancel_locally(&before, &plan.change, &generation)
 }
 
-/// Make a refused edit again, based on the version that stood when it was refused.
+/// Make a refused edit again, based on this version, or on the one the device holds.
 pub(crate) fn change_again(
     store: &Arc<DeviceStore>,
     change: DeviceTimerChange,
@@ -217,7 +219,7 @@ pub(crate) fn change_again(
     })
 }
 
-/// Make a refused cancel again, based on the version that stood when it was refused.
+/// Make a refused cancel again, based on this version, or on the one the device holds.
 pub(crate) fn cancel_again(
     store: &Arc<DeviceStore>,
     timer_id: &heem_protocol::ids::TimerId,
@@ -226,14 +228,16 @@ pub(crate) fn cancel_again(
     cancel_timer(store, &core_id(timer_id), based_on)
 }
 
-/// Set a timer again that someone cancelled. It is a new timer.
+/// Set a timer again that someone cancelled, in the place of this refused change.
+/// It is a new timer.
 pub(crate) fn set_again(
     store: &Arc<DeviceStore>,
     own_person: Option<PersonId>,
     set: DeviceTimerSet,
+    refused: &ChangeId,
 ) -> Result<bool, PortError> {
     let timer_id = TimerId(uuid::Uuid::new_v4().to_string());
-    set_timer(store, own_person, &timer_id, set)
+    set_timer(store, own_person, &timer_id, set, Some(refused))
 }
 
 /// A refusal of the rules, or a timer that is not here, is a write that was not

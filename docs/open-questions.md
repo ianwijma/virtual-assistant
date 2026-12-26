@@ -283,6 +283,19 @@ the owner.
     when they return.
     (from the review of #845) [data]
 
+### Refused changes
+
+28. What can a person do with a refused line of a list that someone
+    deleted?
+    Suggested answer: read what they wrote, with Dismiss. "Use mine" on
+    the list's own card brings the list back.
+    (from the review of #846) [data]
+29. What does a card still show when the list is made private after it
+    came?
+    Suggested answer: from then on only the person's own value, with
+    Dismiss. The other person's value is out of sight.
+    (from the review of #846) [data]
+
 ## 1. Now
 
 ## 2. Next

@@ -516,12 +516,14 @@ export type RefusedChangeProps = Omit<
   plain?: boolean;
 } & (
     | {
-        /** Who changed it first, such as "Sam". */
-        person: string;
+        /**
+         * Who changed it first, such as "Sam", or in words, such as "another
+         * device". Left out: nobody did, such as a timer that rang.
+         */
+        person?: string;
         /** The value that stands. */
         stands: ReactNode;
         onKeep?: () => void;
-        /** Left out: the change cannot be made again, and only Keep is offered. */
         onUseMine?: () => void;
       }
     | {
@@ -561,7 +563,10 @@ export function RefusedChange({
   } else {
     const { person, stands, onKeep, onUseMine, ...attributes } = other;
     rest = attributes;
-    sentence = `${person} changed it first, so ${person}’s value stands.`;
+    sentence =
+      person === undefined
+        ? "It changed before yours arrived."
+        : `${person.charAt(0).toUpperCase()}${person.slice(1)} changed it first, so ${person}’s value stands.`;
     values = (
       <div className="grid grid-cols-2 gap-2">
         <Value word="Yours">{yours}</Value>
@@ -571,13 +576,11 @@ export function RefusedChange({
     buttons = (
       <>
         <Button kind="primary" onClick={onKeep} className="flex-1">
-          Keep {person}’s
+          {person === undefined ? "Keep what stands" : `Keep ${person}’s`}
         </Button>
-        {onUseMine ? (
-          <Button onClick={onUseMine} className="flex-1">
-            Use mine
-          </Button>
-        ) : null}
+        <Button onClick={onUseMine} className="flex-1">
+          Use mine
+        </Button>
       </>
     );
   }

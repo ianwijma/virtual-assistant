@@ -3,7 +3,7 @@ import type {
   DeviceRefusedChange,
   DeviceRefusedChangeSettled,
 } from "@heem/bridge";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useQuietState } from "../quiet/quietState";
 
 export type RefusedChanges = {
@@ -25,6 +25,7 @@ export type RefusedChanges = {
 export function useRefusedChanges(bridge: Bridge): RefusedChanges {
   const { refusedChanges } = useQuietState(bridge);
   const [failed, setFailed] = useState(false);
+  const underWay = useRef(false);
   const choose = useCallback(
     (
       type:
@@ -32,12 +33,20 @@ export function useRefusedChanges(bridge: Bridge): RefusedChanges {
         | "device_copy.refused_change_use_mine",
       changeId: string,
     ) => {
+      // A press while a choice is carried out is the same press twice.
+      if (underWay.current) return;
+      underWay.current = true;
       setFailed(false);
-      bridge.request(type, { change_id: changeId }).then(
-        (reply) =>
-          setFailed(!(reply.body as DeviceRefusedChangeSettled).settled),
-        () => setFailed(true),
-      );
+      bridge
+        .request(type, { change_id: changeId })
+        .then(
+          (reply) =>
+            setFailed(!(reply.body as DeviceRefusedChangeSettled).settled),
+          () => setFailed(true),
+        )
+        .finally(() => {
+          underWay.current = false;
+        });
     },
     [bridge],
   );
@@ -51,5 +60,11 @@ export function useRefusedChanges(bridge: Bridge): RefusedChanges {
       choose("device_copy.refused_change_use_mine", changeId),
     [choose],
   );
-  return { changes: refusedChanges, failed, keep, useMine };
+  return {
+    changes: refusedChanges,
+    // Without a card there is nothing left that failed.
+    failed: failed && refusedChanges.length > 0,
+    keep,
+    useMine,
+  };
 }

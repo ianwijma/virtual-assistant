@@ -80,7 +80,7 @@ export function SettingNotices({
             icon={<Icon icon={MagnifyingGlass} small />}
             recordName={definition.label}
             // The refusal has no name yet: https://github.com/ianwijma/virtual-assistant/issues/158
-            person="Another device"
+            person="another device"
             yours={inWords(definition, entry.change.value)}
             stands={
               entry.current === undefined

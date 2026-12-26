@@ -55,11 +55,22 @@ are dropped.
 
 **A refused change moves from the outbox to a table of its own,**
 `refused_changes`, in one transaction, with one row per record. It holds
-the person's own change and, only when someone else was first, the value
-and version that stand. The row goes when the person chooses, when they
-give the record a new value, and with the sign-in. "Use mine" makes the
-change again, based on the version the card showed, so a change made since
-is not overwritten unseen.
+the name the person knew, the newest own value of each part they wrote or
+chose, such as the name and the kind of a list, and, only when the record
+changed first, the value and version that stand. A part goes when the
+person gives it a new value, and the row when they choose, and with the
+sign-in.
+
+**"Use mine" makes the change again, with every part, in one
+transaction with the end of the card.** It is based on the newest version
+the device holds. When someone else changed what the card showed since,
+it is based on the version of the card, so that the server refuses it
+again and nothing is overwritten unseen.
+
+**A timer shows, and rings, as it stands after a refusal.** Its row is
+worked out again from the saved events, with the changes that still wait
+on top, in the transaction that takes the refused change out of the
+outbox. An occurrence this device rang already does not ring again.
 
 On the Tauri clients the saved copy, the outbox and the read positions are
 kept in the device store (SQLite, `apps/client/src-tauri/src/storage`),
@@ -133,10 +144,13 @@ bridge and the admin panel stay.
   is refused at once. See
   [notifications and routing](notifications-and-routing.md).
 - **Two refused changes to one record are one card,** with the person's
-  newest value.
+  newest value of each part.
 - **A change refused because the person may not make it** shows the
   person's own value and Dismiss. The value that stands is not shown and
-  is not kept on the device.
+  is not kept on the device. A change that was stored before, and whose
+  answer was lost, is accepted all the same.
+- **When nobody changed the record,** such as a timer that rang, the card
+  says "It changed before yours arrived." and "Keep what stands".
 - **A record that was removed by the other person** stands as "Removed".
   "Use mine" adds it again with the person's value.
 - **A refused button press, such as Pause on a timer, gets no card.** The
@@ -321,3 +335,9 @@ own. See [timers](timers.md).
   Suggested answer: no, the share pauses while the person is removed.
   Removing a person puts what is theirs out of sight, and brings it back
   when they return.
+- What can a person do with a refused line of a list that someone deleted?
+  Suggested answer: read what they wrote, with Dismiss. "Use mine" on the
+  list's own card brings the list back.
+- What does a card still show when the list is made private after it came?
+  Suggested answer: from then on only the person's own value, with
+  Dismiss. The other person's value is out of sight.

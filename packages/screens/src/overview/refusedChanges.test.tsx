@@ -35,7 +35,7 @@ function refused(overrides: Partial<DeviceRefusedChange>): DeviceRefusedChange {
   };
 }
 
-test("the words of a card name both values, and only what differs of a timer", () => {
+test("the words of a card name both values, each part of them", () => {
   expect(refusedWords(refused({}), now)).toMatchObject({
     recordName: "Milk",
     yours: "2 litres",
@@ -47,19 +47,32 @@ test("the words of a card name both values, and only what differs of a timer", (
       record_name: undefined,
       yours: {
         type: "timer",
-        timer: { minute_of_day: 420, due_date: "2026-12-27" },
+        timer: { minute_of_day: 420, repeat_days: [] },
       },
       stands: {
         type: "timer",
-        timer: { minute_of_day: 450, due_date: "2026-12-27" },
+        timer: { minute_of_day: 450, repeat_days: ["monday"] },
       },
     }),
     now,
   );
   expect(alarm).toMatchObject({
     recordName: "A timer",
-    yours: "07:00",
-    stands: "07:30",
+    yours: "07:00 · Does not repeat",
+    stands: "07:30 · Monday",
+  });
+  const list = refusedWords(
+    refused({
+      record_kind: "list",
+      record_name: "Shopping",
+      yours: { type: "list", list_name: "Groceries", list_kind: "note" },
+      stands: { type: "list", list_name: "Food", list_kind: "checklist" },
+    }),
+    now,
+  );
+  expect(list).toMatchObject({
+    yours: "Groceries · Note",
+    stands: "Food · Checklist",
   });
   const setting = refused({
     record_kind: "setting",
@@ -116,7 +129,11 @@ test("the person chooses on the card, and a choice that failed is said", async (
   await core.refuse([refused({})]);
   screen.getByText("Milk was not changed");
   screen.getByText("Sam changed it first, so Sam’s value stands.");
-  await act(async () => screen.getByText("Use mine").click());
+  // Two presses in a row are one choice.
+  await act(async () => {
+    screen.getByText("Use mine").click();
+    screen.getByText("Use mine").click();
+  });
   screen.getByText("failed");
   await act(async () => screen.getByText("Keep Sam’s").click());
   expect(screen.queryByText("failed")).toBeNull();
@@ -126,6 +143,33 @@ test("the person chooses on the card, and a choice that failed is said", async (
   ]);
   await core.refuse([]);
   expect(screen.queryByText("Milk was not changed")).toBeNull();
+});
+
+test("the card says who was first, in words when there is no name", async () => {
+  const core = fakeCore();
+  render(<Overview core={core} />);
+  await core.refuse([refused({ changed_first_by: "ian" })]);
+  screen.getByText(
+    "Another device changed it first, so another device’s value stands.",
+  );
+  screen.getByText("Keep another device’s");
+  await core.refuse([refused({ changed_first_by: "nobody-known" })]);
+  screen.getByText("Keep someone else’s");
+  // A timer that rang: nobody changed it.
+  await core.refuse([refused({ changed_first_by: undefined })]);
+  screen.getByText("It changed before yours arrived.");
+  screen.getByText("Keep what stands");
+});
+
+test("a line of a list that is gone shows its text and Dismiss", async () => {
+  const core = fakeCore();
+  render(<Overview core={core} />);
+  await core.refuse([
+    refused({ stands: { type: "removed" }, can_use_mine: false }),
+  ]);
+  screen.getByText("This list is gone.");
+  screen.getByText("2 litres");
+  screen.getByText("Dismiss");
 });
 
 test("without the right only the own value and Dismiss are shown", async () => {

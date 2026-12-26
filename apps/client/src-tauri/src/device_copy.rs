@@ -44,7 +44,7 @@ use futures_timer::Delay;
 use heem_bridge::relay::{DeviceCopyHost, DeviceCopyReply, SessionEvent, SessionSender};
 use heem_core::figures::port::{AssistantFigureStore, FigurePackageStore};
 use heem_core::layouts::Layouts;
-use heem_core::lists::events::LIST_EVENT_PREFIX;
+use heem_core::lists::events::{LIST_EVENT_PREFIX, LIST_MOVED_OUT};
 use heem_core::ports::PortError;
 use heem_core::ports::storage::{OutboxStore, ReadPositionStore};
 use heem_core::settings::{self, SETTING_CHANGED, SettingChanged};
@@ -266,6 +266,8 @@ pub struct DeviceCopy {
     wallpaper_wanted: Arc<Mutex<WallpaperWanted>>,
     /// An item another device sent here: the item, and the device it came from.
     clipboard_notice: Arc<Notice<(ClipboardItemId, DeviceId)>>,
+    /// Held while the person's choice for a refused change is carried out.
+    refused_choice: futures::lock::Mutex<()>,
 }
 
 impl DeviceCopy {
@@ -304,6 +306,7 @@ impl DeviceCopy {
             wallpaper_notice: Arc::new(Notice::default()),
             wallpaper_wanted: Arc::default(),
             clipboard_notice: Arc::new(Notice::default()),
+            refused_choice: futures::lock::Mutex::new(()),
         }
     }
 
@@ -417,22 +420,24 @@ impl DeviceCopy {
         Ok(DeviceSyncState {
             copy_up_to_date_at,
             waiting_changes,
-            refused_changes: device_refused_changes::read(&self.store, &self.sync).await?,
+            refused_changes: device_refused_changes::read(&self.store)?,
         })
     }
 
     /// The person chose their own value of a refused change (`use_mine`), or the one
-    /// that stands. The pages read what changed again.
+    /// that stands. The pages read what changed again. One choice at a time: a second
+    /// press finds the card gone, and does nothing.
     async fn settle_refused(
         &self,
         change_id: &ChangeId,
         use_mine: bool,
     ) -> Option<DeviceCopyReply> {
+        let _choice = self.refused_choice.lock().await;
         let settled = if use_mine {
             let person = self.person_now();
             device_refused_changes::use_mine(&self.store, &self.sync, person, change_id).await
         } else {
-            self.store.forget_refused_change(change_id)
+            self.store.forget_refused_change(change_id).map(|()| true)
         };
         let settled = settled.unwrap_or_else(|error| {
             eprintln!("heem: could not settle a refused change: {error}");
@@ -1595,6 +1600,15 @@ impl DeviceCopyHost for DeviceCopy {
                 eprintln!("heem: could not fold the clipboard: {error}");
             }
             self.tell_arrivals(&saved.events);
+            // A list that was made private takes its values off the cards.
+            if saved
+                .events
+                .iter()
+                .any(|event| event.kind == LIST_MOVED_OUT)
+                && let Err(error) = self.store.withdraw_values_out_of_sight()
+            {
+                eprintln!("heem: could not take a value off a refused change: {error}");
+            }
             // The event that stands tells who was first: a refused change shows it.
             if self.store.has_refused_changes().unwrap_or(false) {
                 self.sync_state_notice.fire(());

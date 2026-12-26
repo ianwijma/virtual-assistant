@@ -27,6 +27,31 @@ impl SqliteEventLog {
         Self { db, devices, clock }
     }
 
+    /// Where a change of this person was stored before, in the household's log or
+    /// their own. A device whose answer was lost sends a change again, also after
+    /// the person lost the right to make it: it stands all the same.
+    pub fn stored_before(
+        &self,
+        person: Option<&PersonId>,
+        change: &ChangeId,
+    ) -> Result<Option<Seq>, PortError> {
+        let own = person.map(|person| log_key(&LogId::Person(person.clone())));
+        let seq: Option<i64> = self.db.with(|c| {
+            c.query_row(
+                "SELECT seq FROM events WHERE log IN (?1, ?2) AND change_id = ?3 AND by_person IS ?4",
+                params![
+                    log_key(&LogId::Household),
+                    own,
+                    change.0,
+                    person.map(|person| &person.0)
+                ],
+                |row| row.get(0),
+            )
+            .optional()
+        })?;
+        Ok(seq.map(|seq| Seq(seq as u64)))
+    }
+
     pub(super) fn db(&self) -> &Database {
         &self.db
     }
@@ -377,6 +402,29 @@ mod tests {
             block_on(s.log.append(&log, event(None, Some("t"), None, 3))).unwrap(),
             Appended::Stored(Seq(2))
         );
+    }
+
+    #[test]
+    fn a_change_stored_before_is_found_for_the_person_who_made_it_only() {
+        let s = setup();
+        let (a, b) = (person("a"), person("b"));
+        let made = |change: &str| NewEvent {
+            by: Some(person("a")),
+            ..event(Some(change), None, None, 1)
+        };
+        block_on(s.log.append(&LogId::Household, made("home"))).unwrap();
+        block_on(s.log.append(&LogId::Person(a.clone()), made("own"))).unwrap();
+        for change in ["home", "own"] {
+            let change = ChangeId(change.to_string());
+            assert_eq!(
+                s.log.stored_before(Some(&a), &change).unwrap(),
+                Some(Seq(1))
+            );
+            assert_eq!(s.log.stored_before(Some(&b), &change).unwrap(), None);
+            assert_eq!(s.log.stored_before(None, &change).unwrap(), None);
+        }
+        let other = ChangeId("other".to_string());
+        assert_eq!(s.log.stored_before(Some(&a), &other).unwrap(), None);
     }
 
     #[test]

@@ -566,15 +566,21 @@ pub struct DeviceTimerValue {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum DeviceChangeValue {
-    /// The text of a line, or the name of a list.
+    /// The text of a line.
     Text {
         /// The text.
         text: String,
     },
-    /// What a list is.
-    ListKind {
+    /// Parts of a list. A part the change was not about is absent.
+    List {
+        /// What it is called.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        list_name: Option<String>,
         /// `checklist` or `note`.
-        list_kind: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        list_kind: Option<String>,
     },
     /// Parts of a timer.
     Timer {
@@ -654,7 +660,7 @@ impl Message for DeviceRefusedChangeDismiss {
 }
 
 /// Core to page: whether the choice was carried out. When not, the refused
-/// change is still there, or it was gone already.
+/// change is still there. One that was gone already counts as carried out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct DeviceRefusedChangeSettled {
     /// The choice was carried out.

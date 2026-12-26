@@ -62,6 +62,7 @@ mod phone_relay;
 // Whether a phone goes on listening without its screens.
 #[cfg(any(target_os = "android", test))]
 mod phone_sign_in;
+mod refused_values;
 // Reset and sign out: the marker, and the wipe at the next start.
 mod reset;
 // The page's way to the server's media and to YouTube's player.
