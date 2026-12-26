@@ -83,6 +83,9 @@ fn sample_setting(setting: &SettingDefinition) -> Value {
         {"weekdays": ["monday", "tuesday"], "start_minute": 1320, "end_minute": 420}
     ]});
     match setting.shape {
+        SettingShape::Columns(_) if setting.key == "household_time_zone" => {
+            json!("Europe/Amsterdam")
+        }
         SettingShape::Columns([only]) => sample(only.column_type),
         SettingShape::Columns(_) if setting.key == "accent" => {
             json!({
