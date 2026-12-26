@@ -6,4 +6,5 @@ pub mod gnome_extension;
 pub mod keep_awake;
 pub mod launcher_shortcut;
 pub mod notifications;
+pub mod sound_server;
 pub mod tray;

@@ -43,21 +43,17 @@ pub fn start_recorder_check(control: ListeningControl) {
 mod linux {
     use std::collections::{HashMap, HashSet};
     use std::ffi::CStr;
-    use std::io::BufReader;
-    use std::os::unix::net::UnixStream;
     use std::time::Duration;
 
     use pulseaudio::protocol::{
-        self, AuthParams, AuthReply, ClientInfoList, Command, CommandReply, Prop, Props,
-        SetClientNameReply, SourceInfoList, SourceOutputInfo, SourceOutputInfoList,
+        ClientInfoList, Command, Props, SourceInfoList, SourceOutputInfo, SourceOutputInfoList,
     };
 
     use super::{ListeningControl, OtherRecorder};
+    use crate::linux::sound_server::{AskError, SoundServer};
 
     /// How often the sound server is asked.
     const POLL: Duration = Duration::from_millis(500);
-    /// How long one answer may take.
-    const ANSWER_TIMEOUT: Duration = Duration::from_secs(2);
 
     /// Volume meters read the microphone to draw a bar, and record nothing.
     /// GNOME leaves out the first two as well when it shows that the
@@ -69,59 +65,7 @@ mod linux {
         "org.kde.plasma-pa",
     ];
 
-    type AskError = Box<dyn std::error::Error + Send + Sync>;
-
-    /// A connection to the sound server that only asks questions.
-    struct SoundServer {
-        socket: BufReader<UnixStream>,
-        protocol_version: u16,
-        next_number: u32,
-    }
-
     impl SoundServer {
-        fn connect() -> Result<Self, AskError> {
-            let path = pulseaudio::socket_path_from_env().ok_or("there is no sound server")?;
-            let socket = UnixStream::connect(path)?;
-            socket.set_read_timeout(Some(ANSWER_TIMEOUT))?;
-            socket.set_write_timeout(Some(ANSWER_TIMEOUT))?;
-            let mut server = Self {
-                socket: BufReader::new(socket),
-                protocol_version: protocol::MAX_VERSION,
-                next_number: 0,
-            };
-            let cookie = pulseaudio::cookie_path_from_env()
-                .and_then(|path| std::fs::read(path).ok())
-                .unwrap_or_default();
-            let auth: AuthReply = server.ask(&Command::Auth(AuthParams {
-                version: protocol::MAX_VERSION,
-                supports_shm: false,
-                supports_memfd: false,
-                cookie,
-            }))?;
-            server.protocol_version = protocol::MAX_VERSION.min(auth.version);
-            let mut props = Props::new();
-            props.set(Prop::ApplicationName, c"Heem");
-            let _: SetClientNameReply = server.ask(&Command::SetClientName(props))?;
-            Ok(server)
-        }
-
-        fn ask<R: CommandReply>(&mut self, command: &Command) -> Result<R, AskError> {
-            let number = self.next_number;
-            self.next_number = self.next_number.wrapping_add(1);
-            protocol::write_command_message(
-                self.socket.get_mut(),
-                number,
-                command,
-                self.protocol_version,
-            )?;
-            let (answered, reply) =
-                protocol::read_reply_message(&mut self.socket, self.protocol_version)?;
-            if answered != number {
-                return Err("the sound server answered another question".into());
-            }
-            Ok(reply)
-        }
-
         fn other_recorder(&mut self, own: &OwnProcess) -> Result<OtherRecorder, AskError> {
             let outputs: SourceOutputInfoList = self.ask(&Command::GetSourceOutputInfoList)?;
             if outputs.is_empty() {
