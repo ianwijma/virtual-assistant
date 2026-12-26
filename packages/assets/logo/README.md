@@ -24,10 +24,9 @@ file from it. They are kept in git:
 | `apps/client/src-tauri/icons` | The desktop's icon, drawn once for each size from 16 to 512 |
 | `apps/client/src-tauri/gen/android/app/src/main/res` | Android's adaptive icon, with its one-colour form, as vectors |
 | `apps/web-admin/public` | The favicon, and the icon for an iPhone's home screen |
+| `apps/server/src/bootstrap/pages/install-page.html` | The favicon of the server's certificate page, in the one line of its icon |
 
-Two copies are apart from it: the tray icon
-(`apps/client/src-tauri/icons/tray.svg`), and the icon inside the server's
-certificate page (`apps/server/src/bootstrap/pages/install-page.html`).
+The tray icon (`apps/client/src-tauri/icons/tray.svg`) is a copy apart from it.
 
 ## Colours
 

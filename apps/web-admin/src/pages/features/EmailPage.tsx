@@ -19,7 +19,7 @@ import {
   SettingsLine,
   Surface,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PHONE_QUERY, useMedia } from "../../frame/useMedia";
 import { GMAIL, GmailSteps, passwordToSend } from "../../mail/gmail";
 import { keptFormAfter } from "../../typed/keptTyped";
@@ -116,6 +116,17 @@ const NEW_MAILBOX: MailboxDraft = {
   newAppPassword: "",
 };
 
+/** What "Use Gmail" fills in. */
+function serversOf({
+  imapHost,
+  imapPort,
+  smtpHost,
+  smtpPort,
+  smtpSecurity,
+}: MailboxDraft) {
+  return { imapHost, imapPort, smtpHost, smtpPort, smtpSecurity };
+}
+
 /** The help under the fields of a new mailbox, for any provider and for Gmail. */
 const HINTS = {
   other: {
@@ -203,6 +214,8 @@ export function MailboxView({
   // Gmail is chosen while its server is filled in: this holds after a reload
   // of the page too, and ends when a person types another server.
   const gmail = draft.imapHost.trim().toLowerCase() === GMAIL.incoming.host;
+  // The servers that were typed before "Use Gmail", for the way back.
+  const beforeGmail = useRef<MailboxDraft>(undefined);
   // A mailbox that is there already needs no help to be made.
   const hints = saved ? undefined : gmail ? HINTS.gmail : HINTS.other;
   return (
@@ -213,14 +226,19 @@ export function MailboxView({
             {gmail ? (
               <GmailSteps
                 passwordField="App password"
-                onUseOther={() =>
-                  onChange({ ...draft, imapHost: "", smtpHost: "" })
-                }
+                onUseOther={() => {
+                  onChange({
+                    ...draft,
+                    ...serversOf(beforeGmail.current ?? NEW_MAILBOX),
+                  });
+                  beforeGmail.current = undefined;
+                }}
               />
             ) : (
               <Button
                 block
-                onClick={() =>
+                onClick={() => {
+                  beforeGmail.current = draft;
                   onChange({
                     ...draft,
                     imapHost: GMAIL.incoming.host,
@@ -228,8 +246,8 @@ export function MailboxView({
                     smtpHost: GMAIL.outgoing.host,
                     smtpPort: GMAIL.outgoing.port,
                     smtpSecurity: "tls",
-                  })
-                }
+                  });
+                }}
               >
                 Use Gmail
               </Button>

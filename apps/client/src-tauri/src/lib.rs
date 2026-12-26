@@ -912,6 +912,12 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     app_log_lines::keep_panics();
+    // Before GTK starts: it is the app id of every window on Wayland, and their
+    // `WM_CLASS` on X11. A desktop finds the icon by the desktop file of that name.
+    // Not Tauri's `enableGTKAppId`: with it GTK itself hands a second start to this
+    // process, before the single-instance plugin sees `--toggle-microphone`.
+    #[cfg(target_os = "linux")]
+    gtk::glib::set_prgname(Some(listening::portal::APP_ID));
     let page = page();
     let fake = use_fake_core();
 

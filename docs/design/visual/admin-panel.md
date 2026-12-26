@@ -241,8 +241,8 @@ Status: agreed.
   end.
   - A new mailbox has a "Use Gmail" button, as the first-run set-up has.
     It fills in both of Gmail's servers and shows the same three steps to
-    make an app password. "Use another mail account" empties the two
-    servers and keeps the rest. A line of help stands under the app
+    make an app password. "Use another mail account" puts back what was
+    typed for the two servers before. A line of help stands under the app
     password and the servers, and for Gmail under the login name. Other
     mail providers get no steps of their own.
   - A household mailbox has no choice for what a notification shows, only

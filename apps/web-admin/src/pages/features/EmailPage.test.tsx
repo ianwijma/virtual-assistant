@@ -95,13 +95,30 @@ it("goes back from Gmail to another provider, and keeps what was typed", async (
     await screen.findByLabelText("Email address"),
     "ada@home.example",
   );
+  const [imap, smtp] = screen.getAllByLabelText("Server");
+  const [, smtpPort] = screen.getAllByLabelText("Port");
+  await user.type(imap as HTMLElement, "imap.home.example");
+  await user.type(smtp as HTMLElement, "smtp.home.example");
+  await user.clear(smtpPort as HTMLElement);
+  await user.type(smtpPort as HTMLElement, "587");
+  await user.click(screen.getByRole("radio", { name: "STARTTLS" }));
   await user.click(screen.getByRole("button", { name: "Use Gmail" }));
+  screen.getByDisplayValue("imap.gmail.com");
   await user.click(
     screen.getByRole("button", { name: "Use another mail account" }),
   );
-  expect(screen.queryByDisplayValue("imap.gmail.com")).toBeNull();
-  expect(screen.queryByDisplayValue("smtp.gmail.com")).toBeNull();
-  screen.getByDisplayValue("ada@home.example");
+  for (const typed of [
+    "ada@home.example",
+    "imap.home.example",
+    "smtp.home.example",
+    "587",
+  ])
+    screen.getByDisplayValue(typed);
+  expect(
+    screen
+      .getByRole("radio", { name: "STARTTLS" })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
   screen.getByRole("button", { name: "Use Gmail" });
 });
 

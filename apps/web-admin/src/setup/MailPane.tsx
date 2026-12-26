@@ -1,6 +1,7 @@
 import { EnvelopeSimple } from "@heem/assets/icons";
 import type { Bridge, MailSecurity } from "@heem/bridge";
 import { Button, Field, Select } from "@heem/ui";
+import { useRef } from "react";
 import { GMAIL, GmailSteps, passwordToSend } from "../mail/gmail";
 import type { useTypedSecret } from "../typed/useTyped";
 import { SETUP_STEP_NAMES, saveMailAccount } from "./firstRun";
@@ -77,13 +78,22 @@ export function MailPane(props: {
   const portProblem = action.problem === PORT_PROBLEM;
   const hints = gmailHelp ? HINTS.gmail : HINTS.other;
 
+  // The server that was typed before "Use Gmail", for the way back.
+  const beforeGmail =
+    useRef<Pick<MailDraft, "host" | "port" | "security">>(undefined);
   const useGmail = () => {
-    const { host, port } = GMAIL.outgoing;
-    change({ host, port: String(port), security: "tls", gmailHelp: true });
+    beforeGmail.current = { host, port, security };
+    change({
+      host: GMAIL.outgoing.host,
+      port: String(GMAIL.outgoing.port),
+      security: "tls",
+      gmailHelp: true,
+    });
     action.clear();
   };
   const useOther = () => {
-    change({ host: "", gmailHelp: false });
+    const { host, port, security } = beforeGmail.current ?? EMPTY_MAIL_DRAFT;
+    change({ host, port, security, gmailHelp: false });
     action.clear();
   };
 

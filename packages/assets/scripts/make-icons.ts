@@ -5,6 +5,7 @@ import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -256,3 +257,27 @@ const adminPanel = "apps/web-admin/public";
 write(`${adminPanel}/favicon.svg`, iconSmall);
 pngs(iconSmall, { 32: `${adminPanel}/favicon-32.png` });
 pngs(iconSquare, { 180: `${adminPanel}/apple-touch-icon.png` });
+
+// The server's certificate page has no files beside it, so its icon stands in
+// the page itself. Only that one line is written.
+const certificatePage = "apps/server/src/bootstrap/pages/install-page.html";
+const address = iconSmall
+  .replace(/<!--.*?-->|<title>.*?<\/title>/g, "")
+  .replace(/\s+/g, " ")
+  .replace(/> </g, "><")
+  .trim()
+  .replaceAll('"', "'")
+  .replaceAll("#", "%23")
+  .replaceAll("<", "%3C")
+  .replaceAll(">", "%3E");
+const page = readFileSync(join(repository, certificatePage), "utf8");
+const iconLine = /<link rel="icon" href="[^"]*">/;
+if (!iconLine.test(page))
+  throw new Error(`${certificatePage} has no icon line`);
+write(
+  certificatePage,
+  page.replace(
+    iconLine,
+    () => `<link rel="icon" href="data:image/svg+xml,${address}">`,
+  ),
+);
