@@ -675,11 +675,16 @@ impl Summoner {
             .map(|(device, _)| device.clone())
             .collect();
         for device in &devices {
-            // Ends the turn, the call and a choosing round.
-            self.on_connection_closed(device);
-            self.close_conversation(device, SummoningReason::PersonRemoved);
+            self.close_for_removed_person(device);
         }
         devices
+    }
+
+    /// Close the device's conversation, as its person was removed from the household.
+    pub fn close_for_removed_person(&mut self, device: &DeviceId) {
+        // Ends the turn, the call and a choosing round.
+        self.on_connection_closed(device);
+        self.close_conversation(device, SummoningReason::PersonRemoved);
     }
 
     /// The person stopped talking, or said nothing.

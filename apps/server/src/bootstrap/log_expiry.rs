@@ -7,6 +7,7 @@ use std::time::Duration;
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_protocol::ids::Timestamp;
+use rusqlite::OptionalExtension;
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
 
@@ -57,15 +58,18 @@ struct PassTime {
 /// What is removed cannot come back, so a wrong clock must not remove it:
 /// - A row goes only when it was too old in the pass before as well. The first pass
 ///   removes nothing.
-/// - While the clock is far ahead of what was stored, or jumped far ahead since the last
-///   pass, nothing goes for a day. That gives the clock time to be put right.
+/// - While the clock is far ahead of the last pass that believed it, nothing goes for a
+///   day. That gives the clock time to be put right. The time of that pass is stored, so
+///   it also counts after a restart, and a pass that waits never moves it: a fault that
+///   comes back is as far ahead as the first time.
 struct LogExpiry {
     database: Database,
     clock: Arc<dyn Clock>,
     logs: ExpiringLogs,
-    previous_pass: Option<PassTime>,
-    /// Nothing is removed before this moment of the monotonic clock.
-    waits_until_ms: u64,
+    /// The last pass of this run that believed the clock.
+    believed_pass: Option<PassTime>,
+    /// Since when the clock is far ahead, on the monotonic clock.
+    far_ahead_since_ms: Option<u64>,
 }
 
 impl LogExpiry {
@@ -74,8 +78,8 @@ impl LogExpiry {
             logs: ExpiringLogs::new(database.clone(), clock.clone()),
             database,
             clock,
-            previous_pass: None,
-            waits_until_ms: 0,
+            believed_pass: None,
+            far_ahead_since_ms: None,
         }
     }
 
@@ -91,65 +95,70 @@ impl LogExpiry {
             now: self.clock.now(),
             monotonic_ms: self.clock.monotonic_ms(),
         };
-        let previous = self.previous_pass.replace(this_pass);
-        if self.is_far_ahead(previous, this_pass) {
-            tracing::warn!("the clock is far ahead: no old log rows are removed for a day");
-            self.waits_until_ms = this_pass.monotonic_ms + WAIT_AFTER_FAR_AHEAD_MS;
+        if self.is_far_ahead(this_pass) {
+            let since = *self.far_ahead_since_ms.get_or_insert_with(|| {
+                tracing::warn!("the clock is far ahead: no old log rows are removed for a day");
+                this_pass.monotonic_ms
+            });
+            if this_pass.monotonic_ms.saturating_sub(since) < WAIT_AFTER_FAR_AHEAD_MS {
+                return None;
+            }
         }
-        let previous = previous?;
-        (this_pass.monotonic_ms >= self.waits_until_ms).then(|| {
-            Timestamp(
-                previous
-                    .now
-                    .0
-                    .min(this_pass.now.0)
-                    .saturating_sub(LOGS_KEPT_MS),
-            )
-        })
+        self.far_ahead_since_ms = None;
+        if let Err(error) = store_last_pass(&self.database, this_pass.now) {
+            // The older time stays: at worst the next start waits a day.
+            tracing::error!("cannot store when the logs were cleaned up: {error}");
+        }
+        let previous = self.believed_pass.replace(this_pass)?;
+        let earlier = previous.now.0.min(this_pass.now.0);
+        Some(Timestamp(earlier.saturating_sub(LOGS_KEPT_MS)))
     }
 
-    /// Whether the clock is much further than it should be: than the time that passed
-    /// since the last pass, or in the first pass, than what was stored last.
-    fn is_far_ahead(&self, previous: Option<PassTime>, this_pass: PassTime) -> bool {
-        let expected = match previous {
-            Some(previous) => {
-                let passed = this_pass.monotonic_ms.saturating_sub(previous.monotonic_ms);
-                previous.now.0.saturating_add(passed as i64)
+    /// Whether the clock is much further than the last pass that believed it, and the
+    /// time that passed since then. After a start only the stored time of that pass is
+    /// known. Without one there is nothing to compare with, so the clock is not believed.
+    fn is_far_ahead(&self, this_pass: PassTime) -> bool {
+        let expected = match self.believed_pass {
+            Some(pass) => {
+                let passed = this_pass.monotonic_ms.saturating_sub(pass.monotonic_ms);
+                pass.now.0.saturating_add(passed as i64)
             }
-            // The rows of the last day do not count: a server that started again with a
-            // wrong clock has stored some with the wrong time.
-            None => match self.newest_row_before(Timestamp(this_pass.now.0 - DAY_MS)) {
-                Ok(Some(newest)) => newest.0,
-                // Nothing that could be removed is stored.
-                Ok(None) => return false,
+            None => match stored_last_pass(&self.database) {
+                Ok(Some(passed_at)) => passed_at.0,
+                Ok(None) => return true,
                 Err(error) => {
-                    tracing::error!("cannot read when the logs were last written: {error}");
+                    tracing::error!("cannot read when the logs were cleaned up: {error}");
                     return true;
                 }
             },
         };
         this_pass.now.0.saturating_sub(expected) > FAR_AHEAD_MS
     }
+}
 
-    /// The time of the newest row from before `limit`, over all four logs.
-    fn newest_row_before(&self, limit: Timestamp) -> Result<Option<Timestamp>, PortError> {
-        self.database.with(|connection| {
-            let newest: Option<i64> = connection.query_row(
-                "SELECT MAX(stored_at) FROM ( \
-                     SELECT MAX(finished_at) AS stored_at FROM request_timelines \
-                         WHERE finished_at < ?1 \
-                     UNION ALL SELECT MAX(decided_at) FROM summoning_decisions \
-                         WHERE decided_at < ?1 \
-                     UNION ALL SELECT MAX(accessed_at) FROM admin_access_entries \
-                         WHERE accessed_at < ?1 \
-                     UNION ALL SELECT MAX(changed_at) FROM setting_changes \
-                         WHERE changed_at < ?1)",
-                [limit.0],
-                |row| row.get(0),
-            )?;
-            Ok(newest.map(Timestamp))
-        })
-    }
+/// When the last pass ran that believed the clock.
+fn stored_last_pass(database: &Database) -> Result<Option<Timestamp>, PortError> {
+    database.with(|connection| {
+        connection
+            .query_row(
+                "SELECT passed_at FROM log_clean_up_last_pass WHERE last_pass_id = 1",
+                [],
+                |row| row.get(0).map(Timestamp),
+            )
+            .optional()
+    })
+}
+
+fn store_last_pass(database: &Database, passed_at: Timestamp) -> Result<(), PortError> {
+    database.with(|connection| {
+        connection
+            .execute(
+                "INSERT OR REPLACE INTO log_clean_up_last_pass (last_pass_id, passed_at) \
+                 VALUES (1, ?1)",
+                [passed_at.0],
+            )
+            .map(|_| ())
+    })
 }
 
 /// The logs whose rows are kept for a year.
@@ -226,30 +235,50 @@ mod tests {
             .unwrap()
     }
 
-    /// An expiry over request timelines that finished at these times.
-    fn expiry_with(finished_at: &[i64]) -> (LogExpiry, Arc<FakeClock>, Database) {
-        let database = Database::open_in_memory().unwrap();
+    fn add_timeline(database: &Database, finished_at: i64) {
         database
             .with(|c| {
-                for at in finished_at {
-                    c.execute(
-                        "INSERT INTO request_timelines (finished_at) VALUES (?1)",
-                        [at],
-                    )?;
-                }
-                Ok(())
+                c.execute(
+                    "INSERT INTO request_timelines (finished_at) VALUES (?1)",
+                    [finished_at],
+                )
             })
             .unwrap();
+    }
+
+    /// An expiry over request timelines that finished at these times, on a server that
+    /// believed its clock last at `last_pass`.
+    fn expiry_with(
+        finished_at: &[i64],
+        last_pass: Option<i64>,
+    ) -> (LogExpiry, Arc<FakeClock>, Database) {
+        let database = Database::open_in_memory().unwrap();
+        for at in finished_at {
+            add_timeline(&database, *at);
+        }
+        if let Some(at) = last_pass {
+            store_last_pass(&database, Timestamp(at)).unwrap();
+        }
         let clock = Arc::new(FakeClock::new(Timestamp(START)));
         let expiry = LogExpiry::new(database.clone(), clock.clone());
         (expiry, clock, database)
     }
 
+    /// Passes an hour apart, each after its hour.
+    async fn hourly_passes(expiry: &mut LogExpiry, clock: &FakeClock, count: usize) {
+        for _ in 0..count {
+            clock.advance(HOUR_MS as u64);
+            expiry.pass().await;
+        }
+    }
+
     #[tokio::test]
     async fn a_row_goes_only_when_it_was_too_old_an_hour_earlier_as_well() {
         let year_ago = START - LOGS_KEPT_MS;
-        let (mut expiry, clock, database) =
-            expiry_with(&[year_ago - 1, year_ago + HOUR_MS / 2, START - 2 * DAY_MS]);
+        let (mut expiry, clock, database) = expiry_with(
+            &[year_ago - 1, year_ago + HOUR_MS / 2, START - 2 * DAY_MS],
+            Some(START - HOUR_MS),
+        );
         expiry.pass().await;
         assert_eq!(count(&database, "request_timelines"), 3);
 
@@ -264,34 +293,61 @@ mod tests {
 
     #[tokio::test]
     async fn a_clock_that_jumps_far_ahead_removes_nothing_for_a_day() {
-        let (mut expiry, clock, database) = expiry_with(&[START - 2 * DAY_MS]);
+        let (mut expiry, clock, database) =
+            expiry_with(&[START - 2 * DAY_MS], Some(START - HOUR_MS));
         expiry.pass().await;
         clock.set(Timestamp(START + 2 * LOGS_KEPT_MS));
-        for _ in 0..24 {
-            clock.advance(HOUR_MS as u64);
-            expiry.pass().await;
-        }
+        hourly_passes(&mut expiry, &clock, 24).await;
         assert_eq!(count(&database, "request_timelines"), 1);
+        assert_eq!(stored_last_pass(&database).unwrap(), Some(Timestamp(START)));
 
-        // It stays there: this is the time then.
-        clock.advance(HOUR_MS as u64);
-        expiry.pass().await;
+        // It stays there: this is the time then. The pass that believes it again is the
+        // first, and the one after it removes.
+        hourly_passes(&mut expiry, &clock, 1).await;
+        assert_eq!(count(&database, "request_timelines"), 1);
+        hourly_passes(&mut expiry, &clock, 1).await;
         assert_eq!(count(&database, "request_timelines"), 0);
     }
 
     #[tokio::test]
-    async fn a_start_far_after_the_last_rows_removes_nothing_for_a_day() {
-        // The second row was stored with the wrong clock, before the server started again.
-        let (mut expiry, clock, database) =
-            expiry_with(&[START - 2 * LOGS_KEPT_MS, START - HOUR_MS]);
-        for _ in 0..24 {
-            expiry.pass().await;
-            clock.advance(HOUR_MS as u64);
-        }
-        assert_eq!(count(&database, "request_timelines"), 2);
-
+    async fn a_clock_fault_that_comes_back_after_a_restart_removes_nothing() {
+        let fault = 366 * DAY_MS;
+        let (mut expiry, clock, database) = expiry_with(
+            &[START - 300 * DAY_MS, START - 5 * DAY_MS],
+            Some(START - HOUR_MS),
+        );
         expiry.pass().await;
-        assert_eq!(count(&database, "request_timelines"), 1);
+
+        // The clock is wrong for two hours, and a row is stored with that time.
+        clock.set(Timestamp(START + fault));
+        hourly_passes(&mut expiry, &clock, 2).await;
+        add_timeline(&database, clock.now().0);
+        clock.set(Timestamp(START + 2 * HOUR_MS));
+        hourly_passes(&mut expiry, &clock, 70).await;
+
+        // Three days later the server starts again with the same fault.
+        clock.set(Timestamp(clock.now().0 + fault));
+        let mut restarted = LogExpiry::new(database.clone(), clock.clone());
+        restarted.pass().await;
+        hourly_passes(&mut restarted, &clock, 5).await;
+        assert_eq!(count(&database, "request_timelines"), 3);
+        assert_eq!(
+            stored_last_pass(&database).unwrap(),
+            Some(Timestamp(START + 72 * HOUR_MS))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_server_that_was_off_for_long_or_has_no_stored_time_cleans_up_after_a_day() {
+        for last_pass in [Some(START - 200 * DAY_MS), None] {
+            let (mut expiry, clock, database) =
+                expiry_with(&[START - 2 * LOGS_KEPT_MS, START - 201 * DAY_MS], last_pass);
+            expiry.pass().await;
+            hourly_passes(&mut expiry, &clock, 24).await;
+            assert_eq!(count(&database, "request_timelines"), 2);
+            hourly_passes(&mut expiry, &clock, 1).await;
+            assert_eq!(count(&database, "request_timelines"), 1);
+        }
     }
 
     #[tokio::test]

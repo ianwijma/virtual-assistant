@@ -511,11 +511,14 @@ fn a_removed_person_is_no_speaker_in_any_open_conversation() {
     summoner.on_typed(&kitchen, heem(), bo.clone());
     summoner.take_closed();
 
-    assert_eq!(summoner.on_person_removed(&person()), [hall.clone()]);
+    assert_eq!(
+        summoner.on_person_removed(&person()),
+        std::slice::from_ref(&hall)
+    );
     assert_eq!(summoner.state(&hall), SummoningState::Idle);
     assert_eq!(summoner.speaker(&hall), None);
     assert!(!summoner.conversation_open(&hall));
-    assert_eq!(summoner.take_closed(), [hall.clone()]);
+    assert_eq!(summoner.take_closed(), std::slice::from_ref(&hall));
     // The conversation of somebody else goes on.
     assert_eq!(summoner.speaker(&kitchen), Some(&bo));
     // Nothing of them is left to find.
