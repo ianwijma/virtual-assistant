@@ -1,7 +1,7 @@
 //! The launcher's Rust side: the usage of its actions (two commands on the
-//! device store) and the global key that brings the window forward.
-//! The launcher is a window of its own, made hidden at start; the global key
-//! shows it, and Esc or a lost focus hides it.
+//! device store) and bringing its window forward.
+//! The launcher is a window of its own, made hidden at start; its global key
+//! (`command_keys`) shows it, and Esc or a lost focus hides it.
 
 use std::sync::Arc;
 
@@ -10,14 +10,9 @@ use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder,
     WindowEvent,
 };
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::storage::DeviceStore;
 use crate::storage::launcher_action_uses as uses;
-
-/// The global key that opens the launcher.
-// Decision 1572: Ctrl+Space at first, until the person changes the key.
-pub const LAUNCHER_OPEN_KEY: &str = "Ctrl+Space";
 
 /// The event the page hears when the launcher was asked to open.
 pub const LAUNCHER_OPEN_EVENT: &str = "launcher-open";
@@ -184,21 +179,6 @@ fn main_page_for(command: &LauncherCommand) -> String {
             format!("{MAIN_PAGE}&area={area_key}")
         }
         LauncherCommand::OpenArea { .. } => MAIN_PAGE.to_owned(),
-    }
-}
-
-/// Register the global key. A failure is logged and does not stop the app.
-pub fn register_launcher_key(app: &AppHandle) {
-    let result = app
-        .global_shortcut()
-        .on_shortcut(LAUNCHER_OPEN_KEY, |app, _shortcut, event| {
-            if event.state == ShortcutState::Pressed {
-                eprintln!("heem: launcher key pressed (x11)");
-                bring_launcher_forward(app);
-            }
-        });
-    if let Err(error) = result {
-        eprintln!("heem: could not register the launcher key {LAUNCHER_OPEN_KEY}: {error}");
     }
 }
 

@@ -54,12 +54,15 @@ export function YourVoicePage({
   kind,
   onScreenKind,
   microphonePicker,
+  mutedNotice,
   active,
   leaveRequest,
   onLeaveAllowed,
   onLeaveDropped,
 }: {
   setup: YourVoiceSetup;
+  /** Says that the microphone is muted, so that nothing can be recorded. */
+  mutedNotice?: ReactNode;
   /** False while the page is hidden: a running recording is stopped. */
   active?: boolean;
   /** Counted up to ask the area to leave; see `EnrolmentArea`. */
@@ -82,6 +85,7 @@ export function YourVoicePage({
           sentence={kind ? enrolmentSentence({ kind }) : undefined}
         />
       )}
+      {mutedNotice}
       <EnrolmentArea
         bridge={setup.bridge}
         recorder={setup.recorder}

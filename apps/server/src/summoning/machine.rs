@@ -7,7 +7,7 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::SpeakerMatch;
 use heem_core::ports::wake_word::WakeDetection;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
-use heem_voice::stream::LONGEST_SPEECH;
+use heem_voice::stream::{LONGEST_SPEECH, SpeechOrigin};
 
 use super::log::{SummoningLog, SummoningLogEntry, SummoningReason};
 use super::picker::{DevicePicker, WakeCandidate};
@@ -81,6 +81,9 @@ struct DeviceSlot {
     /// such: an answer to a question after a refusal. Not so for a held key, a call, or
     /// any other answer to a question.
     by_wake_word: bool,
+    /// The turn was said while an earlier one was thought about. The voices nobody
+    /// recognises are counted then too: a television could keep a conversation going.
+    kept_words: bool,
     /// The question that waited for its answer when the wake word was said. A refused voice
     /// does not end it.
     question_before_wake: Option<OpenQuestion>,
@@ -130,7 +133,12 @@ struct DeviceSlot {
     /// person ends it. Memory only.
     call: bool,
     /// The call began with a known person, on their own device: they speak all of it.
-    call_speaker_known: bool,
+    /// `None` in any other call: each request is matched.
+    call_speaker: Option<Speaker>,
+    /// Counts the calls started on the device. Not cleared.
+    call_serial: u64,
+    /// Counts the voices refused on the device. Not cleared.
+    refusals: u64,
     /// The assistant and the speaker of a call that started during an answer. The
     /// answer goes on as it was, and they count from the moment the device listens.
     call_after_answer: Option<(AssistantId, Option<Speaker>)>,
@@ -153,6 +161,7 @@ impl DeviceSlot {
             held_key: false,
             without_wake: false,
             by_wake_word: false,
+            kept_words: false,
             question_before_wake: None,
             question_is_matched: false,
             speech_began_ms: None,
@@ -174,7 +183,9 @@ impl DeviceSlot {
             close_to_tell: false,
             muted: false,
             call: false,
-            call_speaker_known: false,
+            call_speaker: None,
+            call_serial: 0,
+            refusals: 0,
             call_after_answer: None,
             wake: None,
         }
@@ -391,6 +402,7 @@ impl Summoner {
         slot.keep_speaker = false;
         slot.without_wake = false;
         slot.by_wake_word = true;
+        slot.kept_words = false;
         let assistant = detection.assistant.clone();
         let score = detection.score;
         self.slot(device).assistant = Some(assistant.clone());
@@ -583,7 +595,7 @@ impl Summoner {
         }
         // A voice that answers for somebody else counts as the voice it is: a television
         // that answers every question must not keep the conversation open.
-        if in_turn && (kept || !known_while_thinking) && slot.listens_on() {
+        if in_turn && (kept || !known_while_thinking) && (slot.listens_on() || slot.kept_words) {
             slot.unknown_turns = match matched {
                 SpeakerMatch::Person(_) => 0,
                 SpeakerMatch::Unrecognised => slot.unknown_turns.saturating_add(1),
@@ -663,6 +675,7 @@ impl Summoner {
         slot.question_before_wake = None;
         slot.speaker = None;
         slot.starter = None;
+        slot.call_speaker = None;
         slot.keep_speaker = false;
         // A refusal later in this turn must not close the conversation: a new one would
         // recognise the voice again.
@@ -820,6 +833,8 @@ impl Summoner {
         );
         let slot = self.slot(device);
         slot.call = true;
+        slot.call_speaker = None;
+        slot.call_serial = slot.call_serial.wrapping_add(1);
         slot.call_after_answer = Some((assistant, speaker));
         if answering {
             self.stay(device, SummoningReason::CallStartedDuringAnswer);
@@ -847,7 +862,7 @@ impl Summoner {
         slot.by_wake_word = false;
         // A preset person is the speaker of the whole call: a later match keeps it.
         slot.keep_speaker = speaker.is_some();
-        slot.call_speaker_known = speaker.is_some();
+        slot.call_speaker = speaker.clone();
         slot.speaker = speaker;
         self.open_conversation(device);
     }
@@ -972,6 +987,7 @@ impl Summoner {
         // is matched again and speaks with its own permissions. The silence goes on until
         // the voice is accepted.
         slot.held_key = false;
+        slot.kept_words = false;
         slot.keep_speaker = slot.follow_up_reason != Some(FollowUpReason::Continuous)
             && slot.next_voice_keeps_speaker();
         if !slot.keep_speaker {
@@ -1057,6 +1073,52 @@ impl Summoner {
                 },
             );
         }
+    }
+
+    /// What is asked now was said while the assistant thought about somebody's request, and
+    /// kept. Nothing of the turn before it is taken over: `speaker` is whose it is known to
+    /// be, and with `None` the voice is matched and speaks for itself only.
+    pub fn on_kept_words(&mut self, device: &DeviceId, speaker: Option<Speaker>) {
+        if self.state(device) != SummoningState::Listening {
+            return;
+        }
+        let slot = self.slot(device);
+        slot.kept_words = speaker.is_none();
+        slot.without_wake = speaker.is_none();
+        slot.by_wake_word = false;
+        slot.keep_speaker = speaker.is_some();
+        slot.speaker = speaker;
+        // Nobody is heard in this turn yet: its own voice has to be matched.
+        slot.speaker_heard = false;
+        slot.question_before_wake = None;
+        // They belong to a conversation that is open: a refusal does not close it.
+        slot.conversation_opened_by_turn = false;
+    }
+
+    /// Where speech that begins now comes from. Its rights are decided from this alone,
+    /// however much later it is asked.
+    pub fn speech_origin(&self, device: &DeviceId) -> SpeechOrigin {
+        self.slots
+            .get(device)
+            .map(|slot| SpeechOrigin {
+                call: slot.call.then_some(slot.call_serial),
+                refusals_before: slot.refusals,
+            })
+            .unwrap_or_default()
+    }
+
+    /// The known person of the call this speech was said in, while that call goes on.
+    pub fn caller_of(&self, device: &DeviceId, origin: &SpeechOrigin) -> Option<Speaker> {
+        let slot = self.slots.get(device)?;
+        let said_in_this_call = slot.call && origin.call == Some(slot.call_serial);
+        slot.call_speaker.clone().filter(|_| said_in_this_call)
+    }
+
+    /// Whether a voice was refused on the device after this speech began.
+    pub fn refused_since(&self, device: &DeviceId, origin: &SpeechOrigin) -> bool {
+        self.slots
+            .get(device)
+            .is_some_and(|slot| slot.refusals != origin.refusals_before)
     }
 
     /// The words said over an answer hold the wake word: whoever says them is matched and
@@ -1260,6 +1322,7 @@ impl Summoner {
         slot.keep_speaker = slot.speaker.is_some();
         slot.answer_waiting = false;
         slot.wake = None;
+        slot.kept_words = false;
         slot.held_key = true;
         self.refresh_conversation(device);
         self.change(device, SummoningState::Listening, reason);
@@ -1290,7 +1353,10 @@ impl Summoner {
     fn only_unknown_voices(&mut self, device: &DeviceId) -> bool {
         let unknown_turns_end = self.settings.unknown_turns_end;
         let slot = self.slot(device);
-        slot.listens_on() && slot.unknown_turns >= unknown_turns_end
+        // A call ends only when the person ends it.
+        !slot.call
+            && (slot.listens_on() || slot.kept_words)
+            && slot.unknown_turns >= unknown_turns_end
     }
 
     /// An open conversation is in use: its silence starts again. It never opens one.
@@ -1359,9 +1425,13 @@ impl Summoner {
         }
         // The next request is identified afresh, unless the call has one known speaker. A
         // speaker kept for one turn, after a talk-over, is not kept for the rest of the call.
-        if !(slot.call_speaker_known && slot.keep_speaker) {
-            slot.speaker = None;
-            slot.keep_speaker = false;
+        // Another voice may have spoken in between, in words kept from before the call.
+        slot.speaker = slot.call_speaker.clone();
+        slot.keep_speaker = slot.speaker.is_some();
+        slot.kept_words = false;
+        if slot.keep_speaker {
+            slot.without_wake = false;
+            slot.by_wake_word = false;
         }
         slot.answer_waiting = false;
         slot.wake = None;
@@ -1415,6 +1485,9 @@ impl Summoner {
             reason,
         };
         slot.state = to;
+        if to == SummoningState::Refusing && from_state != to {
+            slot.refusals = slot.refusals.wrapping_add(1);
+        }
         if to != SummoningState::FollowUp {
             slot.follow_up_reason = None;
             slot.speech_began_ms = None;

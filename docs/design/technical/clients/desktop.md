@@ -157,7 +157,33 @@ item. A new feature adds commands, and they can be bound at once.
 - **A global shortcut** opens the launcher, an area, or runs a command
   from anywhere. A person can bind any command to one.
 - **Ctrl and Space open the launcher at first,** until the person changes
-  the key.
+  or removes the key. The app names the key in three places: the settings,
+  the tray menu and the last step of the set-up (decision 2340).
+- **The group "Shortcuts" of the settings** has the launcher key and the
+  key that mutes the microphone (decision 2341). The mute has no key at
+  first (decision 2345). The push-to-talk keys stay on the Listening page.
+- **One key has one use.** The page refuses a key that Heem uses already
+  and says for what. A key that the desktop did not give, because another
+  program holds it, is kept and shows in a banner with Try again. The tray
+  menu and the set-up name only a key that works.
+- **The mute key and a push-to-talk key are never part of each other,**
+  such as Ctrl and M with Ctrl, Shift and M: one held chord could unmute
+  and then talk. Both pages refuse it and say why.
+- **Each command can also be bound in the desktop's own settings:**
+  `heem-client --open-launcher` and `heem-client --toggle-mute`. The page
+  shows both with a Copy button.
+- **The letter on the key counts,** not its place, so a key chosen on a
+  French or German keyboard is the key that works.
+- **A command key does nothing while a push-to-talk key is held.** A held
+  key repeats, and a repeat is matched with the modifiers held at that
+  moment: with Ctrl, Shift and Space to talk, letting go of Shift first
+  would open the launcher. When the push-to-talk keys go down one by one
+  and the launcher came first, the press of the push-to-talk key closes it
+  again. A mute is never undone this way. On Wayland a command key is also ignored until 0.7 seconds after
+  the push-to-talk key, since a desktop may report it as let go while
+  Space still repeats.
+- **The keys are kept in `command_shortcuts`,** a row for each command
+  whose key was changed. Signing out keeps them.
 - **A shortcut is always two or more keys together,** such as Ctrl, Shift
   and N. A single key cannot be one, since it would be typed into the
   search field.
@@ -347,6 +373,41 @@ snooze until tomorrow morning on Ctrl L and until a time to choose on
 Ctrl Shift L. The model is in
 [notifications and routing](../server/notifications-and-routing.md).
 
+### Muting the microphone
+
+A person mutes the microphone with a key, from the tray menu, from the
+launcher or with `heem-client --toggle-mute`. It mutes the microphone
+only: the assistant can still speak.
+
+- **Muted goes before everything.** The microphone stays closed for always
+  listening, a held push-to-talk key, a call and a recording of the
+  person's voice.
+- **The mute is checked where sound is taken in,** so it holds at once, also
+  while the app is busy or is still opening the microphone. "Muted" shows
+  only when the microphone is let go and nothing it heard is still on its
+  way out. A mute asked for with `--toggle-mute` at the start of the app
+  holds before the microphone can open.
+- **Only the key and `--toggle-mute` turn the mute around.** A control with a
+  word on it does what the word says: "Mute the microphone" in the tray menu
+  never unmutes, also when the mute has changed since the menu was drawn.
+- **What was said before the mute still counts,** as in a call (decision
+  1493). A request with the push-to-talk key that was not finished is
+  dropped.
+- **The tray icon is a red slashed microphone while muted** (decision
+  2342). Muting shows no card. The launcher has "Microphone muted" on top,
+  where Enter unmutes, and the Listening page says it in a banner.
+- **Holding the push-to-talk key while muted** opens nothing, and a card
+  says "Microphone muted" (decision 2343). The card goes away when the mute
+  ends. The microphone stays closed when it is unmuted with the key still
+  down.
+- **In a call it shows as the call's own mute,** and the Mute button of the
+  call ends it. A call that starts while muted is muted from the start.
+- **The app tells the server of every mute, never the page:** of the
+  microphone, and of the call with its own Mute button. One sender keeps them
+  in order, so an older unmute cannot undo a newer mute. The server holds the
+  mute of the conversation, and the page shows what the server says.
+- **It is not kept.** The app starts unmuted (decision 2344).
+
 ### Other applications that record
 
 Always listening waits while another application records from the
@@ -380,8 +441,11 @@ check this. Why, and what still works meanwhile, is in
 The client puts an icon in the system tray: the solid small form of the
 logo, in one colour that follows the tray. It is drawn from the butterfly
 figure, in the drawing "A Chibi Front" (decision 1793); the files are
-`apps/client/src-tauri/icons/tray.svg` and `tray.png`. Its menu holds four things:
-open the launcher, the settings, the state of the connection, and quit.
+`apps/client/src-tauri/icons/tray.svg` and `tray.png`. While the microphone
+is muted it is `tray-muted.svg`. Its menu holds five things: open the
+launcher, mute the microphone, the settings, the state of the connection,
+and quit. The first two name their key behind them, such as "Open the
+launcher (Ctrl Space)".
 
 ## Glass over the desktop
 
@@ -481,17 +545,18 @@ screen that holds the pointer. On Wayland each is different:
   follow-up step of Linux glue, after its first pull request (decision
   1603). **Window control on Wayland and GNOME** is a later step of
   Device control (decision 1796).
-- **The launcher key and the push-to-talk key each open their own
-  GlobalShortcuts portal session.** Both keys in one portal session is
-  later work; until then the launcher key binds after push-to-talk, since
-  on GNOME two binds at the same moment lose the first one.
+- **The command keys (the launcher and the mute) share one GlobalShortcuts
+  portal session, and the push-to-talk keys have another.** All keys in one
+  session is later work (#523); until then the command keys bind after
+  push-to-talk at the start, and later binds take turns, since on GNOME two
+  binds at the same moment lose the first one.
 - **The push-to-talk key is registered through the GlobalShortcuts
   portal on Wayland, and through the Tauri global-shortcut plugin on
   X11.** Where the portal is missing, the registration fails and is
   logged, and the person binds the command above in the desktop's own
   settings.
-- **The launcher's open key, picked as a push-to-talk key,** is not
-  registered for push-to-talk: the launcher keeps its key. The listening
+- **The key of a command, picked as a push-to-talk key,** is not
+  registered for push-to-talk: the launcher or the mute keeps its key. The listening
   settings page shows the plain "not registered" status it already has,
   with no message of its own.
 - **The bound command toggles the microphone.** A bound command runs
@@ -764,6 +829,10 @@ may be lowered.
 
 ## Open questions
 
+- Can a person record their voice while the microphone is muted?
+  Reading: no, and the page says why, with a button to unmute.
+- Can a household computer be muted with the shortcut?
+  Reading: no, it has no tray icon and no launcher to show it and end it.
 - What if the computer cannot tell whether another application records?
   Reading: always listening stays off and the Listening page says so, as
   when the lock state cannot be read.

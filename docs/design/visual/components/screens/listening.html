@@ -52,7 +52,7 @@
   <p>Two keys are set; each can be removed. Both changes are not saved yet.</p>
   <div class="demo screen-demo" data-ground="bare" data-wall="wallpaper" data-density="compact" data-id="set"></div>
   <div class="notes">
-    <div class="note">A key is a line with its keys (the core key chord) and Remove at its end. A second key is added with Add a key; there is no fixed limit. The line says the key is held to talk: the wake word is still needed for now.</div>
+    <div class="note">A key is a line with its keys (the core key chord) and Remove at its end. A second key is added with Add a key; there is no fixed limit. The line says the key is held to talk, without the wake word.</div>
     <div class="note">A changed setting carries the accent dot after its name, and the Save bar floats at the foot of the page counting the changes, as on every settings page. After Save the page looks the same without the dots and the bar.</div>
     <div class="note">The list shows the value On.</div>
   </div>
@@ -104,7 +104,7 @@
     }
     function keys(list) { return '<span class="keys">' + list.map(function (k) { return '<span class="kbd">' + k + '</span>'; }).join('') + '</span>'; }
     function keyLine(list, changed) {
-      return '<div class="setting' + (changed ? ' is-changed' : '') + '"><div class="grow"><span class="setting-t">' + keys(list) + '</span><span class="setting-s">Hold to talk. Say the wake word while you hold it.</span></div><span class="btn btn-quiet btn-sm">Remove</span></div>';
+      return '<div class="setting' + (changed ? ' is-changed' : '') + '"><div class="grow"><span class="setting-t">' + keys(list) + '</span><span class="setting-s">Hold to talk, and let go when you are done. No wake word needed.</span></div><span class="btn btn-quiet btn-sm">Remove</span></div>';
     }
     function banner(text, btn) {
       return '<div class="banner banner-warn"><span class="grow">' + text + '</span>' + (btn ? '<span class="btn btn-sm">' + btn + '</span>' : '') + '</div>';

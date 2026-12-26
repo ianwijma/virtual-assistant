@@ -1,6 +1,7 @@
 // The listening setting of the desktop: its status, the commands of
 // apps/client/src-tauri/src/listening/commands.rs behind a small interface,
 // an in-memory fake for a plain browser, and the key text helpers.
+import { onDesktopEvent } from "./desktopEvent";
 import type { ListeningDraft } from "./listeningDraft";
 
 /**
@@ -11,6 +12,8 @@ export const toggleMicrophoneCommand = "heem-client --toggle-microphone";
 
 /** What the listening page shows. Mirrors `ListeningStatus` of the desktop. */
 export type ListeningStatus = {
+  /** The person muted the microphone. */
+  muted: boolean;
   alwaysListeningOn: boolean;
   /** Tauri global-shortcut text, such as `Control+Shift+Space`. */
   pushToTalkKeys: string[];
@@ -29,8 +32,19 @@ export type ListeningStatus = {
   keyChoice: "inApp" | "systemDialog";
 };
 
+/** The event of `STATUS_EVENT` of the desktop. */
+export const LISTENING_STATUS_EVENT = "heem-listening:status";
+
 export interface ListeningApi {
   read(): Promise<ListeningStatus>;
+  /** Mutes or unmutes the microphone at once. It is not kept over a restart. */
+  setMuted(muted: boolean): Promise<void>;
+  /**
+   * Mutes or unmutes the open conversation only. The app tells the server, in
+   * order with the mute of the microphone. Not there in a browser, where the
+   * page tells the server itself.
+   */
+  setConversationMuted?(muted: boolean): Promise<void>;
   /** Rejects with a text. */
   setAlways(on: boolean): Promise<void>;
   /** Rejects with a text when a key does not parse. Calling it again with the same keys tries again. */
@@ -61,32 +75,22 @@ export function tauriListeningApi(): ListeningApi {
       const { invoke } = await import("@tauri-apps/api/core");
       await invoke("listening_set_push_to_talk_keys", { keys });
     },
-    onStatus(callback, onSubscribed) {
-      let stopped = false;
-      let stop: (() => void) | undefined;
-      import("@tauri-apps/api/event")
-        .then(({ listen }) =>
-          listen<ListeningStatus>("heem-listening:status", (event) =>
-            callback(event.payload),
-          ),
-        )
-        .then((unlisten) => {
-          if (stopped) unlisten();
-          else {
-            stop = unlisten;
-            onSubscribed?.();
-          }
-        });
-      return () => {
-        stopped = true;
-        stop?.();
-      };
+    async setMuted(muted) {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("listening_set_muted", { muted });
     },
+    async setConversationMuted(muted) {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("listening_set_conversation_muted", { muted });
+    },
+    onStatus: (callback, onSubscribed) =>
+      onDesktopEvent(LISTENING_STATUS_EVENT, callback, onSubscribed),
   };
 }
 
 /** The first start: always listening off, no key. */
 export const firstStartStatus: ListeningStatus = {
+  muted: false,
   alwaysListeningOn: false,
   pushToTalkKeys: [],
   unregisteredKeys: [],
@@ -126,6 +130,7 @@ export function fakeListeningApi(
   };
   return {
     read: async () => status,
+    setMuted: async (muted) => change({ muted }),
     setAlways: async (on) => change({ alwaysListeningOn: on }),
     setKeys: async (keys) => {
       if (keys.some((key) => !key.trim()))
@@ -146,7 +151,7 @@ export function fakeListeningApi(
 const CS = "Control+Shift+Space";
 
 /**
- * A browser preview state from `?listening=first|set|wayland|not-registered|lock-unknown|paused`.
+ * A browser preview state from `?listening=first|set|wayland|not-registered|lock-unknown|paused|muted`.
  * `set`, as on the design page: Ctrl Shift Space is saved, and F9 and always
  * listening on are an unsaved draft.
  */
@@ -188,6 +193,8 @@ export function previewFromUrl(search: string): {
           pausedBy: "Firefox",
         },
       };
+    case "muted":
+      return { status: { ...base, pushToTalkKeys: [CS], muted: true } };
     default:
       return { status: base };
   }
@@ -210,6 +217,8 @@ const modifierCodes = new Set([
 
 export type KeyEventLike = {
   code: string;
+  /** What the key types on this keyboard layout. */
+  key?: string;
   ctrlKey: boolean;
   altKey: boolean;
   shiftKey: boolean;
@@ -228,8 +237,17 @@ export function heldKeys(event: KeyEventLike): {
   if (event.metaKey) modifiers.push("Super");
   return {
     modifiers,
-    key: modifierCodes.has(event.code) ? undefined : event.code,
+    key: modifierCodes.has(event.code) ? undefined : keyName(event),
   };
+}
+
+/**
+ * The key as the desktop looks it up again. It finds a letter by what is on the
+ * key, not by its place: on a French keyboard the key with A on it has the code
+ * KeyQ, and must become KeyA. A layout without Latin letters keeps the code.
+ */
+function keyName({ code, key }: KeyEventLike): string {
+  return key && /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : code;
 }
 
 /** F1 to F24: the only keys that may be used alone (decision 1554). */
@@ -269,6 +287,19 @@ function showKey(part: string): string {
 /** The keys of a key text as they are shown: `Control+Shift+Space` is Ctrl, ⇧, Space. */
 export function chordShown(keyText: string): string[] {
   return keyText.split("+").map(showKey);
+}
+
+/**
+ * Whether one key text is pressed on the way to the other: all its keys are part
+ * of the other's. As `share_a_chord` of the desktop. The very same is not.
+ */
+export function sharesAChord(one: string, other: string): boolean {
+  const [first, second] = [one.split("+"), other.split("+")];
+  return (
+    first.length !== second.length &&
+    (first.every((part) => second.includes(part)) ||
+      second.every((part) => first.includes(part)))
+  );
 }
 
 /** The same keys as words for a sentence: Ctrl Shift Space. */

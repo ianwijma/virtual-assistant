@@ -14,8 +14,18 @@ export type SentItemCard = {
   section: "needs_attention";
 };
 
+/** Says that the microphone is muted, to a person who wants to talk. Only this
+ * device knows it, as with a sent clipboard item. */
+export type MutedCard = {
+  notification_id: NotificationId;
+  microphone_muted: true;
+  arrived_at: number;
+  needs_answer: false;
+  section: "needs_attention";
+};
+
 /** What the shelf holds. */
-export type ShelfCard = Notification | SentItemCard;
+export type ShelfCard = Notification | SentItemCard | MutedCard;
 
 /** A card that needs an answer stays until it is answered. */
 export function needsAnswer(card: ShelfCard): boolean {

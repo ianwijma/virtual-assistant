@@ -17,7 +17,7 @@ pub struct InterruptionSettings {
 impl Default for InterruptionSettings {
     fn default() -> Self {
         Self {
-            interrupt_speech_ms: 2000,
+            interrupt_speech_ms: 700,
             speech_gap_ms: 500,
             false_interruption_silence_ms: 4000,
         }

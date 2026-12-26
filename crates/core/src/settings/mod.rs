@@ -38,6 +38,14 @@ pub const CONTINUOUS_CONVERSATION: &str = "continuous";
 /// the household's.
 pub const CONVERSATION_SILENCE_SECONDS: &str = "conversation_silence_seconds";
 
+/// When speech over the answer interrupts it: an object of three numbers in milliseconds. A
+/// device's value wins over the household's, as a whole.
+pub const INTERRUPTION_NUMBERS: &str = "interruption_numbers";
+
+/// The silence that ends a person's turn, in milliseconds. A device's value wins over the
+/// household's.
+pub const TURN_END_SILENCE_MS: &str = "turn_end_silence_ms";
+
 /// The household devices a person allows to show and say what their notifications hold.
 /// Only the person themselves may change it.
 pub const HOUSEHOLD_DEVICES_THAT_SAY_MORE: &str = "household_devices_that_say_more";

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { Bridge } from "@heem/bridge";
-import { ReducedMotionProvider } from "@heem/ui";
+import { DangerSection, ReducedMotionProvider } from "@heem/ui";
 import {
   act,
   cleanup,
@@ -9,6 +9,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { SettingsView } from "../settings/SettingsView";
 import { pressEscape } from "./pressEscape";
@@ -44,6 +45,7 @@ test("Back closes the report page only, and the words stay", async () => {
         store={{ load: async () => [], save: vi.fn() }}
         listeningApi={{
           read: vi.fn(),
+          setMuted: vi.fn(),
           setAlways: vi.fn(),
           setKeys: vi.fn(),
           onStatus: () => () => {},
@@ -74,6 +76,43 @@ test("Back closes the report page only, and the words stay", async () => {
   ).toBe("It stops");
 });
 
+test("a dangerous action takes the focus also when it is opened at once", async () => {
+  const scope = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const before = scope.IS_REACT_ACT_ENVIRONMENT;
+  // React then runs its effects later, as in the app.
+  scope.IS_REACT_ACT_ENVIRONMENT = false;
+  const page = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(page);
+  try {
+    const drawn = new Promise((resolve) => {
+      new MutationObserver(resolve).observe(page, { childList: true });
+    });
+    root.render(
+      <DangerSection
+        actions={[
+          {
+            id: "reset",
+            icon: null,
+            title: "Reset this app",
+            summary: "Clears everything.",
+            consequence: "It is gone.",
+            word: "Reset",
+          },
+        ]}
+      />,
+    );
+    await drawn;
+    // Drawn, but the effects of this first drawing have not run yet.
+    page.querySelector("button")?.click();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement?.tagName).toBe("INPUT");
+  } finally {
+    root.unmount();
+    page.remove();
+    scope.IS_REACT_ACT_ENVIRONMENT = before;
+  }
+});
+
 test("Back closes an open dangerous action only", () => {
   const onLeave = vi.fn();
   const state = {};
@@ -83,6 +122,7 @@ test("Back closes an open dangerous action only", () => {
         store={{ load: async () => [], save: vi.fn() }}
         listeningApi={{
           read: vi.fn(),
+          setMuted: vi.fn(),
           setAlways: vi.fn(),
           setKeys: vi.fn(),
           onStatus: () => () => {},
