@@ -112,7 +112,7 @@ in normal speech and is easy to cut out of text that is still arriving.
 
 | Tag | What it does | Offered when |
 |---|---|---|
-| `[[listen]]` | Keep listening for an answer | Always |
+| `[[listen]]` | Keep listening for an answer | A spoken turn; any other turn only when the device has a microphone |
 | `[[end]]` | End the conversation and stop listening, such as after the person says goodbye. The next request starts fresh | Always |
 | `[[converse]]` | Go on listening after every answer, without the wake word, until the conversation ends. For when the person asks to have a conversation | A spoken turn on a household device, or on a personal one whose owner has recorded their voice |
 | `[[pause:ms]]` | A silence of that length, from 0 to 5000 ms. A pause outside that range is removed and logged | The device speaks |
@@ -159,8 +159,10 @@ in normal speech and is easy to cut out of text that is still arriving.
   figures takes away a part that a tag needs.
 - The offer's tag section is added to the instructions of every turn: a
   spoken or typed one, and one that follows a card answer or an approval.
-  It changes only with the assistant and with what the device can do, so
-  the start of the prompt stays the same between turns.
+  Between turns of one kind it changes only with the assistant and with
+  what the device can do. A spoken turn may also offer `[[converse]]`, and
+  the first one after a spoken notification also gets a note of what was
+  said.
 
 ## Open questions
 

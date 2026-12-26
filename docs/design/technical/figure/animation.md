@@ -293,7 +293,10 @@ that floor, or a target in the air in front of the figure, by the camera.
 | Portrait | Framed on the head, drawn once | Nothing; a still picture |
 
 Tags that need what a view cannot show are left out of the prompt, as in
-[character control](../voice/character-control.md).
+[character control](../voice/character-control.md). A call that is folded
+to the head for a while is the exception: the prompt stays the same, and
+the device plays the fallback of such a tag. See
+[reply tags](../voice/reply-tags.md#the-offer-and-the-prompt-in-the-server).
 
 **Deterministic and testable.** The behaviour layer and the layers are
 one step: the state so far, plus the inputs up to a time, gives the next

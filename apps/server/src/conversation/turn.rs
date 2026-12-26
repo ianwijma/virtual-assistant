@@ -161,13 +161,16 @@ impl Conversations {
         let Ok(Some(assistant)) = self.assistants.get(assistant_id) else {
             return String::new();
         };
-        let offer = crate::bootstrap::voice_session::tag_offer_for(
+        let mut offer = crate::bootstrap::voice_session::tag_offer_for(
             assistant.figure.as_ref(),
             &from.capabilities,
             from.capabilities.speaker,
         );
+        if !from.capabilities.microphone {
+            offer = offer.without_listen();
+        }
         let section = offer.prompt_section();
-        out.with_tags(offer);
+        out.with_tags(offer, crate::tags::log_context(&assistant));
         section
     }
 
@@ -190,6 +193,7 @@ impl Conversations {
         sink: Arc<dyn ReplySink>,
     ) {
         let _typed = self.turn_beside_voice(from, &saved.conversation);
+        self.now_shown(&from.actor.device, &saved.conversation);
         let mut out = Output::new(sink).with_assistant(&saved.assistant);
         let tag_section = self.offer_tags(from, &saved.assistant, &mut out);
         // The device numbers lines per conversation: going back to another one
@@ -256,6 +260,7 @@ impl Conversations {
         sink: Arc<dyn ReplySink>,
     ) {
         let _typed = self.turn_beside_voice(from, conversation);
+        self.shown_if_nothing_else(&from.actor.device, conversation);
         let mut out = Output::new(sink);
         if let Ok(Some((assistant, _))) = self.store.speaker(conversation) {
             out = out.with_assistant(&assistant);
@@ -335,8 +340,10 @@ impl Conversations {
             && let Some(conversation) = &conversation
         {
             match self.store.end(conversation) {
-                // The next line is numbered from 1 again: the device is told.
-                Ok(_) => out.closed(),
+                // The next line is numbered from 1 again: the device is told. Not when it
+                // shows another conversation by now, which would close in its place.
+                Ok(()) if self.is_shown(&from.actor.device, conversation) => out.closed(),
+                Ok(()) => {}
                 Err(error) => tracing::warn!("the conversation was not ended: {error}"),
             }
         }

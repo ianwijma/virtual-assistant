@@ -8,7 +8,8 @@ mod stripper;
 
 pub use catalogue::{
     COMMON_TAGS, FigureTag, FigureTagKind, MAX_CHARACTER_TAGS_PER_CLAUSE, ManifestTagsError,
-    OfferedTag, SYSTEM_TAGS, SystemTag, TagOffer, TagRefusal, figure_tags_from_manifest,
+    OfferedTag, SYSTEM_TAGS, SystemTag, TagLogContext, TagOffer, TagRefusal,
+    figure_tags_from_manifest,
 };
 pub use moment::fire_at_sample;
 pub use stripper::{PlacedTag, ReplyTag, StrippedPiece, TagStripper, strip_tags};

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 
-use heem_core::character::{TagOffer, figure_tags_from_manifest};
+use heem_core::character::{TagLogContext, TagOffer, figure_tags_from_manifest};
 use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher};
 use heem_core::ports::speech_to_text::{SpeechToText, SttSettings};
@@ -47,7 +47,7 @@ use crate::settings::SqliteSettingStore;
 use crate::summoning::{
     ConversationMode, ConversationRules, GuestPolicy, Speaker, Summoner, SummoningState,
 };
-use crate::tags::{TagLogContext, attach};
+use crate::tags::{attach, log_context};
 use crate::voice::{RequestScreens, VoiceParts, VoiceSession, VoiceSink, VoiceTimelines};
 
 /// The language heard when the household has not set one. The same as the admin speech test.
@@ -436,14 +436,7 @@ impl VoiceWiring {
                 }
             },
         };
-        let context = TagLogContext {
-            assistant: record.name.clone(),
-            figure: record
-                .figure
-                .as_ref()
-                .map(|figure| figure.figure_id.clone()),
-            model: record.model_name.clone(),
-        };
+        let context = log_context(&record);
         // The tags send their messages through the state sink, which hears `listen` and
         // turns the loop's `Listening` into the summoner's state.
         let (parts, tagged_sink) = attach(parts, state_sink.clone(), offer, context);
@@ -1115,6 +1108,14 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         if self.summoner.lock().unwrap().may_listen_on(device) {
             offer = offer.with_converse();
         }
+        let context = match &record {
+            Some(record) => log_context(record),
+            None => TagLogContext {
+                assistant: assistant.0.clone(),
+                figure: None,
+                model: "unknown".to_string(),
+            },
+        };
         let turn = match self
             .conversations
             // The tag section comes from the answering assistant's tag offer (decision 1430).
@@ -1166,7 +1167,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         Ok(AnswerStart {
             pieces: boxed(turn.pieces),
             voice,
-            tag_offer: Some(offer),
+            tag_offer: Some((offer, context)),
             request_id: Some(turn.request_id),
         })
     }
@@ -3754,7 +3755,9 @@ mod tests {
         };
         let start = side.answer(request_text).await.unwrap();
         // It is on offer on a household device; the tags send it after the answer.
-        let offer = start.tag_offer.unwrap();
+        let (offer, context) = start.tag_offer.unwrap();
+        // A removed tag is logged under the assistant that answers.
+        assert_eq!(context.assistant, "Jeff");
         assert!(offer.prompt_section().contains("[[converse]]"));
         let _: Vec<String> = futures::StreamExt::collect(start.pieces).await;
         let converse = TagEvent {
@@ -3782,7 +3785,7 @@ mod tests {
             .await;
         let start = side.answer("let us have a conversation".into()).await;
         let start = start.unwrap();
-        let offer = start.tag_offer.unwrap();
+        let (offer, _) = start.tag_offer.unwrap();
         assert!(offer.prompt_section().contains("[[converse]]"));
         let _: Vec<String> = futures::StreamExt::collect(start.pieces).await;
         side.state_sink.converse_heard.store(true, Ordering::SeqCst);
