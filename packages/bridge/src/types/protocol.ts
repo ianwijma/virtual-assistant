@@ -792,6 +792,21 @@ done: boolean,
  */
 assistant?: AssistantId, };
 
+export type ToolsUsed = { 
+/**
+ * The assistant that answered, as in `voice.text`.
+ */
+assistant?: AssistantId, 
+/**
+ * The assistant composed a card and it was shown.
+ */
+screen_composed: boolean, 
+/**
+ * The other tools that did their work, such as `timers.set_timer`, each once, in the
+ * order of their first use.
+ */
+tool_names: Array<string>, };
+
 export type DeviceState = "idle" | "listening" | "thinking" | "speaking" | "follow_up" | "refusing" | "ringing";
 
 export type VoiceState = { 
@@ -5983,6 +5998,7 @@ export type Messages = {
   "sync.read_to": ReadTo,
   "voice.typed": Typed,
   "voice.text": VoiceText,
+  "voice.tools_used": ToolsUsed,
   "voice.state": VoiceState,
   "voice.played": Played,
   "voice.speech_loudness": SpeechLoudness,

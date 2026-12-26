@@ -2,6 +2,7 @@ import { Check, Devices, PencilSimple } from "@heem/assets/icons";
 import type { HouseholdList } from "@heem/bridge";
 import {
   Button,
+  ChecklistEditor,
   type ChecklistItemPerson,
   Field,
   Icon,
@@ -12,6 +13,14 @@ import {
   SheetLayer,
 } from "@heem/ui";
 import { useState } from "react";
+import {
+  type DraftItem,
+  draftOf,
+  inKind,
+  type NoteDraft,
+  settledItems,
+  withAdded,
+} from "./noteDraft";
 import type { NoteEdit, NoteSaved } from "./saveNote";
 
 export type NoteSheetProps = {
@@ -50,23 +59,26 @@ function NoteSheetContent({
   onSave,
   onSend,
 }: Omit<NoteSheetProps, "open">) {
-  const fields = () => ({
-    before: list,
-    name: list.list_name,
-    kind: list.list_kind as string,
-    text,
-  });
-  const [draft, setDraft] = useState(startEditing ? fields : undefined);
+  const [draft, setDraft] = useState(() =>
+    startEditing ? draftOf(list) : undefined,
+  );
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-  const save = async ({ before, ...edit }: ReturnType<typeof fields>) => {
+  const save = async (edited: NoteDraft) => {
+    const { name, kind } = edited;
+    const items = settledItems(edited);
     setSaving(true);
     setFailed(false);
-    const result = await onSave(before, edit);
+    const result = await onSave(edited.before, { name, kind, items });
     setSaving(false);
     if (result.saved) setDraft(undefined);
     else {
-      setDraft({ ...edit, before: result.before });
+      setDraft({
+        ...edited,
+        before: result.before,
+        items: result.items,
+        adding: "",
+      });
       setFailed(true);
     }
   };
@@ -80,6 +92,20 @@ function NoteSheetContent({
   );
 
   if (draft) {
+    // Two changes can come in one event, such as pasted lines: each goes on
+    // from the one before.
+    const change = (next: (now: NoteDraft) => NoteDraft) =>
+      setDraft((now) => now && next(now));
+    const changeItem = (
+      key: string,
+      next: (item: DraftItem) => Partial<DraftItem>,
+    ) =>
+      change((now) => ({
+        ...now,
+        items: now.items.map((item) =>
+          item.key === key ? { ...item, ...next(item) } : item,
+        ),
+      }));
     return (
       <Sheet
         title={title}
@@ -114,10 +140,17 @@ function NoteSheetContent({
           label="Title"
           value={draft.name}
           readOnly={saving}
-          onValueChange={(name) => setDraft({ ...draft, name })}
+          onValueChange={(name) => change((now) => ({ ...now, name }))}
         />
         <div className="flex flex-col gap-1">
-          <span className="type-label text-text-2">Kind</span>
+          <span className="type-label flex items-center gap-2 text-text-2">
+            Kind
+            {draft.kind === draft.before.list_kind ? null : (
+              <span className="size-2 shrink-0 rounded-full bg-accent">
+                <span className="sr-only">changed</span>
+              </span>
+            )}
+          </span>
           <Segmented
             block
             aria-label="Kind"
@@ -128,17 +161,47 @@ function NoteSheetContent({
             value={draft.kind}
             aria-disabled={saving || undefined}
             onValueChange={(kind) => {
-              if (!saving) setDraft({ ...draft, kind });
+              if (!saving) change((now) => inKind(now, kind));
             }}
           />
         </div>
-        <Field
-          multiline
-          label="Text"
-          value={draft.text}
-          readOnly={saving}
-          onValueChange={(words) => setDraft({ ...draft, text: words })}
-        />
+        {draft.kind === "checklist" ? (
+          <ChecklistEditor
+            label="Items"
+            items={draft.items}
+            readOnly={saving}
+            onTextChange={(key, words) =>
+              changeItem(key, () => ({ text: words }))
+            }
+            onToggle={(key) =>
+              changeItem(key, (item) => ({ ticked: !item.ticked }))
+            }
+            onRemove={(key) =>
+              change((now) => ({
+                ...now,
+                items: now.items.filter((item) => item.key !== key),
+              }))
+            }
+            adding={draft.adding}
+            onAddingChange={(adding) => change((now) => ({ ...now, adding }))}
+            onAdd={(texts) => change((now) => withAdded(now, texts))}
+          />
+        ) : (
+          <Field
+            multiline
+            label="Text"
+            value={draft.text}
+            readOnly={saving}
+            hint={
+              draft.items.some((item) => item.ticked)
+                ? "The ticks are kept if you turn it into a checklist again."
+                : undefined
+            }
+            onValueChange={(words) =>
+              change((now) => ({ ...now, text: words }))
+            }
+          />
+        )}
         {failed ? (
           <NoteError>
             Not everything was saved. What you typed is still here.
@@ -153,7 +216,7 @@ function NoteSheetContent({
       onClose={onClose}
       actions={
         <>
-          <Button kind="primary" onClick={() => setDraft(fields())}>
+          <Button kind="primary" onClick={() => setDraft(draftOf(list))}>
             <Icon icon={PencilSimple} />
             Edit
           </Button>
