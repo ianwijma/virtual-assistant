@@ -139,7 +139,9 @@ test("a link that opens in this tab goes to its page, and unsaved changes ask fi
   await waitFor(() => expect(leaveSheet()).not.toBeNull());
   expect(window.location.href).not.toContain("abc");
   await pressOnSheet("Discard");
-  expect(heading()).toBe("Feedback");
+  // The page has other headings of this level.
+  await screen.findByRole("heading", { level: 2, name: "Feedback" });
+  expect(leaveSheet()).toBeNull();
 });
 
 test("on a phone, a discarded assistant and provider key are not kept", async () => {
