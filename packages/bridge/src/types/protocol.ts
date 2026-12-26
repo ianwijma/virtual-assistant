@@ -4491,6 +4491,119 @@ event_kind: string,
  */
 record_key?: string, };
 
+export type DeviceChangeRefusal = "changed_first" | "not_allowed" | "not_possible";
+
+export type DeviceRefusedRecordKind = "list" | "list_item" | "timer" | "setting";
+
+export type DeviceTimerValue = { 
+/**
+ * What it is called.
+ */
+label?: string, 
+/**
+ * How long a timer counts down, in milliseconds.
+ */
+duration_ms?: number, 
+/**
+ * The local time of an alarm or reminder, in minutes since midnight.
+ */
+minute_of_day?: number, 
+/**
+ * The day of an alarm or reminder.
+ */
+due_date?: CalendarDate, 
+/**
+ * The weekdays it repeats on. Empty: it does not repeat.
+ */
+repeat_days?: Array<Weekday>, };
+
+export type DeviceChangeValue = { "type": "text", 
+/**
+ * The text.
+ */
+text: string, } | { "type": "list", 
+/**
+ * What it is called.
+ */
+list_name?: string, 
+/**
+ * `checklist` or `note`.
+ */
+list_kind?: string, } | { "type": "timer", 
+/**
+ * The parts.
+ */
+timer: DeviceTimerValue, } | { "type": "setting", 
+/**
+ * The value, as the setting stores it.
+ */
+setting_value: unknown, } | { "type": "removed" };
+
+export type DeviceRefusedChange = { 
+/**
+ * The change.
+ */
+change_id: ChangeId, 
+/**
+ * When the device heard that it was refused.
+ */
+refused_at: Timestamp, 
+/**
+ * What the change is about.
+ */
+record_kind: DeviceRefusedRecordKind, 
+/**
+ * The name of the record as the person knew it when they changed it. Absent
+ * for a setting, and when the device does not hold it any more.
+ */
+record_name?: string, 
+/**
+ * Whose setting it is. Only for a setting.
+ */
+setting_owner?: SettingOwner, 
+/**
+ * Which setting it is. Only for a setting.
+ */
+setting_key?: string, 
+/**
+ * Why it was refused.
+ */
+refusal: DeviceChangeRefusal, 
+/**
+ * The person's own value.
+ */
+yours: DeviceChangeValue, 
+/**
+ * The value that stands. Only for a record that was changed first.
+ */
+stands?: DeviceChangeValue, 
+/**
+ * Who changed it first, when known.
+ */
+changed_first_by?: PersonId, 
+/**
+ * "Use mine" can be offered. Otherwise the change can only be dismissed.
+ */
+can_use_mine: boolean, };
+
+export type DeviceRefusedChangeUseMine = { 
+/**
+ * The refused change.
+ */
+change_id: ChangeId, };
+
+export type DeviceRefusedChangeDismiss = { 
+/**
+ * The refused change.
+ */
+change_id: ChangeId, };
+
+export type DeviceRefusedChangeSettled = { 
+/**
+ * The choice was carried out.
+ */
+settled: boolean, };
+
 export type DeviceSyncState = { 
 /**
  * When the copy was last up to date: now while signed in on a live
@@ -4501,7 +4614,12 @@ copy_up_to_date_at?: Timestamp,
 /**
  * Every change that waits to be sent, oldest first.
  */
-waiting_changes: Array<DeviceWaitingChange>, };
+waiting_changes: Array<DeviceWaitingChange>, 
+/**
+ * The changes the server refused that wait for the person's choice, one per
+ * record, the newest first.
+ */
+refused_changes: Array<DeviceRefusedChange>, };
 
 export type DeviceSyncStateChanged = Record<string, never>;
 
@@ -6032,6 +6150,9 @@ export type Messages = {
   "device_copy.lists": DeviceLists,
   "device_copy.lists_changed": DeviceListsChanged,
   "device_copy.sync_state_read": DeviceSyncStateRead,
+  "device_copy.refused_change_use_mine": DeviceRefusedChangeUseMine,
+  "device_copy.refused_change_dismiss": DeviceRefusedChangeDismiss,
+  "device_copy.refused_change_settled": DeviceRefusedChangeSettled,
   "device_copy.sync_state": DeviceSyncState,
   "device_copy.sync_state_changed": DeviceSyncStateChanged,
   "device_copy.enrolment_read": DeviceEnrolmentRead,

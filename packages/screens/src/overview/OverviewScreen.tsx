@@ -1,5 +1,5 @@
 import { House } from "@heem/assets/icons";
-import type { Notification, Section } from "@heem/bridge";
+import type { DeviceRefusedChange, Notification, Section } from "@heem/bridge";
 import {
   Character,
   Icon,
@@ -17,6 +17,11 @@ import { NarrowPage } from "../layout/NarrowPage";
 import type { WidthClass } from "../layout/width";
 import { useQuiet } from "../quiet/QuietProvider";
 import { NotificationRow } from "./NotificationRow";
+import {
+  RefusedChangeCard,
+  type RefusedChangeCardProps,
+} from "./RefusedChangeCard";
+import type { SettingWords } from "./refusedWords";
 import { needYouCount, sortIntoSections } from "./sections";
 
 export type OverviewScreenProps = {
@@ -45,6 +50,17 @@ export type OverviewScreenProps = {
   onOpen?: (notification: Notification) => void;
   /** Show the Settled section. Default true; the household tablet leaves it out. */
   settledShown?: boolean;
+  /**
+   * The changes of this device the server refused, on top of Needs attention.
+   * Each waits until the person chooses.
+   */
+  refused?: {
+    changes: readonly DeviceRefusedChange[];
+    nameOf: RefusedChangeCardProps["nameOf"];
+    settingWords?: SettingWords;
+    onKeep: (changeId: string) => void;
+    onUseMine: (changeId: string) => void;
+  };
 };
 
 /**
@@ -67,15 +83,18 @@ export function OverviewScreen({
   notice,
   onOpen,
   settledShown = true,
+  refused,
 }: OverviewScreenProps) {
   const plain = widthClass !== "narrow";
+  const refusedChanges = refused?.changes ?? [];
   const { away, waitingCount } = useQuiet();
   const sections = sortIntoSections(notifications, now, personId);
   const quiet =
-    notifications.length === 0 ||
-    (sections.needsAttention.length === 0 &&
-      sections.beingWorkedOn.length === 0 &&
-      (!settledShown || sections.settled.length === 0));
+    refusedChanges.length === 0 &&
+    (notifications.length === 0 ||
+      (sections.needsAttention.length === 0 &&
+        sections.beingWorkedOn.length === 0 &&
+        (!settledShown || sections.settled.length === 0)));
 
   const row = (notification: Notification, dimmed: boolean): ReactNode => (
     <NotificationRow
@@ -108,7 +127,7 @@ export function OverviewScreen({
               ) : null}
             </span>
           }
-          count={needYouCount(notifications, now)}
+          count={needYouCount(notifications, now) + refusedChanges.length}
           sentence="Questions, reminders and what is running."
         />
       ) : null}
@@ -129,6 +148,21 @@ export function OverviewScreen({
         ) : (
           <>
             <NotificationSection title="Needs attention" attention>
+              {refused
+                ? refusedChanges.map((change) => (
+                    <RefusedChangeCard
+                      key={change.change_id}
+                      change={change}
+                      personId={personId}
+                      nameOf={refused.nameOf}
+                      settingWords={refused.settingWords}
+                      now={now}
+                      plain={plain}
+                      onKeep={() => refused.onKeep(change.change_id)}
+                      onUseMine={() => refused.onUseMine(change.change_id)}
+                    />
+                  ))
+                : null}
               {sections.needsAttention.map((entry) => row(entry, false))}
             </NotificationSection>
             <NotificationSection title="Being worked on">

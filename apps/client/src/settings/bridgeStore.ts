@@ -7,6 +7,7 @@ import type {
   DeviceSettings,
   DeviceSettingsChanged,
   DeviceSettingsSaved,
+  DeviceSyncState,
   SettingOwner,
 } from "@heem/bridge";
 import { accentFromWire, accentToWire } from "@heem/screens";
@@ -30,7 +31,7 @@ import {
  * wire, and null for following the household. Undefined for a value the page
  * cannot show.
  */
-function fromWire(
+export function fromWire(
   settingKey: string,
   value: unknown,
 ): SettingValue | undefined {
@@ -127,6 +128,23 @@ export function bridgeSettingsStore(
   return {
     load: read,
     waiting: () => [...pending.keys()],
+    dismissRefused(settingKey) {
+      void (async () => {
+        const owner = await device;
+        const reply = await bridge.request("device_copy.sync_state_read", {});
+        const { refused_changes } = reply.body as DeviceSyncState;
+        for (const kept of refused_changes) {
+          if (kept.setting_key !== settingKey) continue;
+          if (kept.setting_owner?.type !== "device") continue;
+          if (kept.setting_owner.device !== owner.device) continue;
+          await bridge.request("device_copy.refused_change_dismiss", {
+            change_id: kept.change_id,
+          });
+        }
+      })().catch((error) =>
+        console.warn("settings: a refused change was not dismissed", error),
+      );
+    },
     onSettled(listener) {
       return bridge.on("device_copy.settings_changed", (body) => {
         const { results } = body as DeviceSettingsChanged;

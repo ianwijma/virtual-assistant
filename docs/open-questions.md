@@ -306,9 +306,17 @@ the owner.
     answer is cut, and Ana starts a new conversation.
     (from the review of #848) [identity]
 
+### Refused changes
+
+31. "Use mine" on a countdown that is done starts a new timer (decision
+    2310). Does it do so when the person had only changed the name?
+    Reading: no. Then the card shows the name, with Dismiss. A new timer
+    starts only for a length the person chose.
+    (from decision 2310) [data]
+
 ### The advanced mode of the chat
 
-31. The advanced line gives the exact names of the tools, and those are not
+32. The advanced line gives the exact names of the tools, and those are not
     in one style: `timers.set_timer` and `lists.add_item`, but `email_read`
     and `control_window`. Are they renamed to one style?
     Reading: not here. The line shows the names as they are. Renaming the
