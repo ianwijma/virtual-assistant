@@ -315,6 +315,14 @@ the owner.
     tools is separate work.
     (from the review of #849) [protocol](design/technical/server/protocol.md)
 
+### Large cards
+
+32. Where does an admin set the household's time for a card that shows
+    large, and what does 0 mean?
+    Reading: on the page Conversations of the admin panel, in a group
+    "Cards". With 0 a card is never large.
+    (from issue #645) [admin panel](design/visual/admin-panel.md)
+
 ## 1. Now
 
 ## 2. Next
