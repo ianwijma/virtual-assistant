@@ -87,7 +87,8 @@ pub trait VoiceStore: Send + Sync {
         version: u64,
         voiceprint: Voiceprint,
     ) -> Result<bool, PortError>;
-    /// The voiceprint of a person, if there is one.
+    /// The voiceprint of a person, if there is one. None for a person who was removed,
+    /// as in [`Self::voiceprints`].
     fn voiceprint(&self, person: &PersonId) -> Result<Option<Voiceprint>, PortError>;
     /// Every voiceprint of a person who has not been removed. The prints of a removed
     /// person are kept for a restore.
@@ -373,7 +374,11 @@ impl VoiceStore for DatabaseVoiceStore {
     fn voiceprint(&self, person: &PersonId) -> Result<Option<Voiceprint>, PortError> {
         self.db.with(|conn| {
             conn.query_row(
-                "SELECT voiceprint_bytes FROM voiceprints WHERE person_id = ?1",
+                "SELECT voiceprint_bytes FROM voiceprints
+                 WHERE person_id = ?1 AND NOT EXISTS (
+                     SELECT 1 FROM people p
+                     WHERE p.person_id = voiceprints.person_id AND p.removed_at IS NOT NULL
+                 )",
                 params![person.0],
                 |row| row.get::<_, Vec<u8>>(0),
             )
@@ -475,11 +480,18 @@ mod tests {
                 Ok(())
             })
             .unwrap();
-        let store = DatabaseVoiceStore::new(database);
+        let store = DatabaseVoiceStore::new(database.clone());
+        let bo = PersonId("bo".into());
         let prints = store.voiceprints().unwrap();
         assert_eq!(prints.len(), 1);
         assert_eq!(prints[0].person, PersonId("ana".into()));
-        // The stored print stays for a restore.
-        assert!(store.voiceprint(&PersonId("bo".into())).unwrap().is_some());
+        // Also not on its own: the person may be removed while their voice is matched.
+        assert!(store.voiceprint(&bo).unwrap().is_none());
+        // The stored print works again after a restore.
+        database
+            .with(|conn| conn.execute("UPDATE people SET removed_at = NULL", []))
+            .unwrap();
+        assert_eq!(store.voiceprints().unwrap().len(), 2);
+        assert!(store.voiceprint(&bo).unwrap().is_some());
     }
 }

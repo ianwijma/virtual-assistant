@@ -2,6 +2,7 @@
 
 mod approvals;
 mod device_control;
+mod log_expiry;
 mod lone_wake;
 pub(crate) mod notifications;
 mod routes;
@@ -298,6 +299,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         voice::spawn_summoning_ticks(state.clone()),
         spawn_approval_reminder_ticks(state.clone()),
         spawn_clipboard_expiry(state.clone()),
+        log_expiry::spawn_log_expiry(state.clone()),
         spawn_update_check(state.clone()),
         spawn_database_copy_removal(state.clone()),
         speech_reloads,

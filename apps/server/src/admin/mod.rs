@@ -46,6 +46,7 @@ use crate::identity::Identity;
 use crate::lists::SqliteListStore;
 use crate::pairing::{DeviceInvites, SignInCodes};
 use crate::settings::SettingsService;
+use crate::summoning::Summoner;
 use crate::timers::TimerService;
 use crate::vault::Vault;
 use crate::vendor_tools::VendorTools;
@@ -104,6 +105,8 @@ pub struct Admin {
     /// The vendor tools, set once they are built. Until then Claude Code and
     /// Codex count as not set up.
     vendor_tools: OnceLock<Arc<VendorTools>>,
+    /// Knows who speaks on each device, set once it is built.
+    summoner: OnceLock<Arc<Mutex<Summoner>>>,
     /// Loads a voice that is not saved yet, for a voice test.
     voice_loader: Mutex<Option<VoiceLoader>>,
     ids: Mutex<MessageIds>,
@@ -143,6 +146,7 @@ impl Admin {
             timers: OnceLock::new(),
             clipboard: OnceLock::new(),
             vendor_tools: OnceLock::new(),
+            summoner: OnceLock::new(),
             voice_loader: Mutex::new(None),
             vault,
             feedback,
@@ -164,6 +168,11 @@ impl Admin {
     /// Give the admin the clipboard service. Only the first call counts.
     pub fn set_clipboard(&self, clipboard: Arc<ClipboardService>) {
         let _ = self.clipboard.set(clipboard);
+    }
+
+    /// Give the admin the summoner. Only the first call counts.
+    pub fn set_summoner(&self, summoner: Arc<Mutex<Summoner>>) {
+        let _ = self.summoner.set(summoner);
     }
 
     /// Give the admin the vendor tools. Only the first call counts.

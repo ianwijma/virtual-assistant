@@ -112,12 +112,12 @@ in normal speech and is easy to cut out of text that is still arriving.
 
 | Tag | What it does | Offered when |
 |---|---|---|
-| `[[listen]]` | Keep listening for an answer | Always |
+| `[[listen]]` | Keep listening for an answer | A spoken turn; any other turn only when the device has a microphone |
 | `[[end]]` | End the conversation and stop listening, such as after the person says goodbye. The next request starts fresh | Always |
 | `[[converse]]` | Go on listening after every answer, without the wake word, until the conversation ends. For when the person asks to have a conversation | A spoken turn on a household device, or on a personal one whose owner has recorded their voice |
 | `[[pause:ms]]` | A silence of that length, from 0 to 5000 ms. A pause outside that range is removed and logged | The device speaks |
-| `[[smile]]`, `[[laugh]]`, `[[think]]`, `[[surprised]]`, `[[sad]]`, `[[wink]]`, `[[eye-roll]]`, `[[nod]]`, `[[shake]]` | An expression of the character | The device shows a character, and the figure has the tag |
-| A figure's own tags | What the figure declares | The device shows a character |
+| `[[smile]]`, `[[laugh]]`, `[[think]]`, `[[surprised]]`, `[[sad]]`, `[[wink]]`, `[[eye-roll]]`, `[[nod]]`, `[[shake]]` | An expression of the character | The device shows a live character, and the figure has the tag |
+| A figure's own tags | What the figure declares | The device shows a live character |
 
 - A tag the system does not know is removed and logged.
 - `[[smile]]` shows the figure's open-eyed `smile`. `[[laugh]]` uses
@@ -143,8 +143,26 @@ in normal speech and is easy to cut out of text that is still arriving.
 - For now the offer reads the three figures built into the code. A
   custom figure gets the system tags only until figure files come from
   the data folder, which another package builds.
-- The offer's tag section is added to the instructions of the spoken
-  turn, so the model knows which tags it may write.
+- The figure's tags are offered only when the device shows the character
+  live. A still picture cannot act, as in
+  [the views](../figure/animation.md), so it is offered none of them. The
+  tags of the system stay on offer.
+- Each answer looks at what the device shows at that moment, also when the
+  device says so again during a conversation. An answer that has started
+  keeps its offer.
+- A device that shows the character can always show the whole figure, but a
+  folded call shows only the face for a while. The offer does not follow
+  that, so that the prompt stays the same when a person folds a call.
+- In a folded call the character still waves, with its hand partly in
+  view. The other tags play there as they do on the whole figure too. No
+  fallback takes their place.
+- No choice of the three figures takes away a part that a tag needs.
+- The offer's tag section is added to the instructions of every turn: a
+  spoken or typed one, and one that follows a card answer or an approval.
+  Between turns of one kind it changes only with the assistant and with
+  what the device can do. A spoken turn may also offer `[[converse]]`, and
+  the first one after a spoken notification also gets a note of what was
+  said.
 
 ## Open questions
 

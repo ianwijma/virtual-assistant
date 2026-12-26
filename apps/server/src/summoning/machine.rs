@@ -6,7 +6,7 @@ use std::sync::Arc;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::SpeakerMatch;
 use heem_core::ports::wake_word::WakeDetection;
-use heem_protocol::ids::{AssistantId, DeviceId, Timestamp};
+use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_voice::stream::LONGEST_SPEECH;
 
 use super::log::{SummoningLog, SummoningLogEntry, SummoningReason};
@@ -656,6 +656,37 @@ impl Summoner {
         }
     }
 
+    /// A person was removed from the household: every conversation they speak in, or
+    /// started, closes at once, and nothing of them is kept. Returns the devices, for the
+    /// caller to close their connections: that ends an answer that still runs.
+    pub fn on_person_removed(&mut self, person: &PersonId) -> Vec<DeviceId> {
+        let removed = Some(Speaker::Person(person.clone()));
+        let devices: Vec<DeviceId> = self
+            .slots
+            .iter()
+            .filter(|(_, slot)| {
+                slot.speaker == removed
+                    || slot.starter == removed
+                    || slot
+                        .call_after_answer
+                        .as_ref()
+                        .is_some_and(|(_, speaker)| *speaker == removed)
+            })
+            .map(|(device, _)| device.clone())
+            .collect();
+        for device in &devices {
+            self.close_for_removed_person(device);
+        }
+        devices
+    }
+
+    /// Close the device's conversation, as its person was removed from the household.
+    pub fn close_for_removed_person(&mut self, device: &DeviceId) {
+        // Ends the turn, the call and a choosing round.
+        self.on_connection_closed(device);
+        self.close_conversation(device, SummoningReason::PersonRemoved);
+    }
+
     /// The person stopped talking, or said nothing.
     pub fn on_request_end(&mut self, device: &DeviceId, said_something: bool) {
         if self.state(device) != SummoningState::Listening {
@@ -903,16 +934,12 @@ impl Summoner {
         }
     }
 
-    /// Someone spoke on the device.
+    /// Someone spoke on the device. On an idle device nothing happens, and nothing is
+    /// logged: speech without a wake word leaves no trace (decision 1659).
     pub fn on_speech(&mut self, device: &DeviceId) {
-        match self.state(device) {
-            SummoningState::FollowUp => {}
-            SummoningState::Idle => {
-                self.ignore(device, SummoningReason::SpeechWithoutWakeWord);
-                return;
-            }
-            // Speech mid-turn is the voice loop's business.
-            _ => return,
+        // Speech mid-turn is the voice loop's business.
+        if self.state(device) != SummoningState::FollowUp {
+            return;
         }
         let now = self.clock.monotonic_ms();
         let longest_speech_ms = self.settings.longest_speech_ms;
@@ -974,7 +1001,7 @@ impl Summoner {
         } else if self.state(device) == SummoningState::FollowUp {
             self.close_conversation(device, SummoningReason::StopWord);
         } else {
-            self.ignore(device, SummoningReason::WordIgnored);
+            self.ignore_word(device);
         }
     }
 
@@ -1178,6 +1205,14 @@ impl Summoner {
         if alarm {
             self.end_turn(device, SummoningReason::Snoozed);
         } else {
+            self.ignore_word(device);
+        }
+    }
+
+    /// A word was said outside its situation. On an idle device it is speech without a
+    /// wake word, so nothing is logged (decision 1659).
+    fn ignore_word(&mut self, device: &DeviceId) {
+        if self.state(device) != SummoningState::Idle {
             self.ignore(device, SummoningReason::WordIgnored);
         }
     }
