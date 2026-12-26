@@ -451,7 +451,9 @@ export function EnrolmentView({
                 {screen.assistantName} knows your voice now
               </h3>
               <p className={textClass}>
-                On shared devices, your assistants can now recognise you.
+                On shared devices, your assistants can now recognise you. On
+                your own phone and computer, the wake word now works for you
+                alone.
               </p>
             </>,
           )}

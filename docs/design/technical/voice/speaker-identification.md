@@ -55,8 +55,8 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   [identity and sharing](../server/identity-and-sharing.md).
 - On a personal device it is not needed with the push-to-talk key, in a
   call started with a button and for typing: there the owner is known. It
-  is needed for the wake word, which works for the owner's voice only, and
-  for speech without the wake word in a conversation that listens on. See
+  is needed for the wake word, which works for the owner's voice only (on
+  a phone or a tablet once that voice is recorded), and for speech without the wake word in a conversation that listens on. See
   [summoning](summoning.md#ways-to-start-talking-on-a-desktop).
 
 ## The model

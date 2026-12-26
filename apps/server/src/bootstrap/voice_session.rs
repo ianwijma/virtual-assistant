@@ -21,7 +21,7 @@ use heem_core::settings::{
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::character::TagEvent;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
-use heem_protocol::signin::DeviceKind;
+use heem_protocol::signin::{DeviceForm, DeviceKind};
 use heem_protocol::speaker::{SpeakerGuest, SpeakerRecognised};
 use heem_protocol::voice::{Closed, DeviceState, Speaker as LineSpeaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
@@ -40,7 +40,7 @@ use crate::conversation::{Conversations, GUESTS_REFUSED_SENTENCE, SpokenEnding, 
 use crate::db::Database;
 use crate::enrolment::speaker::{TurnSpeaker, TurnSpeakers, speaker_message};
 use crate::enrolment::{DatabaseVoiceStore, Enrolment, VoiceStore, strictness_of};
-use crate::identity::Identity;
+use crate::identity::{Identity, form_of_device};
 use crate::notifications::SpokenNotice;
 use crate::settings::SqliteSettingStore;
 use crate::summoning::{
@@ -1525,6 +1525,23 @@ impl SessionLink {
         Ok(voices.voiceprint(person)?.is_some())
     }
 
+    /// Whether the wake word of this person's own device works for their voice only: always
+    /// on a computer. A phone or a tablet hears the wake word all the time without being
+    /// asked to, so there it holds once the voice is recorded (decision 2297). What cannot
+    /// be read counts as a computer with a recorded voice.
+    fn wake_is_for_owner_only(&self, owner: &PersonId) -> bool {
+        let form = form_of_device(&self.database, &self.device).unwrap_or_else(|error| {
+            tracing::warn!(%error, "cannot read the form of a device");
+            None
+        });
+        match form {
+            Some(DeviceForm::Phone | DeviceForm::Tablet) => {
+                !matches!(self.voice_recorded(owner), Ok(false))
+            }
+            Some(DeviceForm::Desktop) | None => true,
+        }
+    }
+
     /// What a refused voice is told. On a device of one person it may well be its owner, who
     /// was not recognised or has no voice recorded yet.
     fn refusal_sentence(&self) -> &'static str {
@@ -1829,7 +1846,12 @@ impl SummonerCheck {
                 summoner.began_by_wake_word(&self.device),
             )
         };
-        let owner_must_wake = self.speaker.owner.is_some() && began_by_wake_word;
+        let owner_must_wake = began_by_wake_word
+            && self
+                .speaker
+                .owner
+                .as_ref()
+                .is_some_and(|owner| self.link.wake_is_for_owner_only(owner));
         self.link.read_conversation_rules();
         // A lone wake phrase before the request is matched and reported with it. On a device
         // of one person only the wake word is matched (decision 754).
@@ -1859,7 +1881,9 @@ impl SummonerCheck {
         // On a device of one person the voice is taken as theirs with the key and in a call.
         // Otherwise anyone in the room can be the one who speaks, also after the wake word
         // (decision 724). A voice that cannot be matched is not taken as the owner's.
-        let owner_is_checked = self.speaker.owner.is_some() && voice_is_checked;
+        let owner_is_checked = self.speaker.owner.is_some()
+            && voice_is_checked
+            && (owner_must_wake || !began_by_wake_word);
         let voice_match = match (&self.speaker.owner, &self.household) {
             (Some(_), _) if !owner_is_checked => None,
             (owner, Some(household)) => {
@@ -1980,6 +2004,17 @@ impl SummonerCheck {
             .unwrap()
             .for_device(&self.device);
         best_match(heard_text, &self.wake_phrases()).filter(|found| found.score >= sensitivity)
+    }
+
+    /// Words over an answer speak for the person who started, but not when the wake phrase is
+    /// in them: that voice is matched, as after any wake word (decision 2298).
+    fn match_wake_word_over_answer(&self, heard_text: &str) {
+        if let Some(found) = self.wake_phrase_in(heard_text) {
+            self.summoner
+                .lock()
+                .unwrap()
+                .on_wake_word_over_answer(&self.device, found.score);
+        }
     }
 
     /// The wake phrase is in the text: wake the device and see whether it answers.
@@ -2172,7 +2207,10 @@ impl SummonCheck for SummonerCheck {
             SummoningState::Idle => SummonVerdict::NotForAssistant,
             // The wake phrase came alone, or the person talked over the answer: the
             // whole text is the request.
-            SummoningState::Listening => self.take_request(heard_text.to_string(), utterance).await,
+            SummoningState::Listening => {
+                self.match_wake_word_over_answer(heard_text);
+                self.take_request(heard_text.to_string(), utterance).await
+            }
             // Speech in a follow-up window is a request without the wake phrase.
             SummoningState::FollowUp => {
                 self.summoner.lock().unwrap().on_speech(&self.device);
@@ -2187,6 +2225,7 @@ impl SummonCheck for SummonerCheck {
             SummoningState::Speaking => {
                 self.summoner.lock().unwrap().on_talked_over(&self.device);
                 self.link.mark_talked_over_early();
+                self.match_wake_word_over_answer(heard_text);
                 self.take_request(heard_text.to_string(), utterance).await
             }
             // Busy with another turn, or choosing, refusing or ringing.
@@ -3458,6 +3497,70 @@ mod tests {
             summoner.lock().unwrap().speaker(&kitchen()),
             Some(&Speaker::Person(ana_id))
         );
+    }
+
+    #[tokio::test]
+    async fn the_wake_word_over_an_answer_is_matched_and_other_words_are_not() {
+        let ana_id = PersonId("ana".into());
+        // Said before the device's stop report is in, and after it.
+        for stopped_first in [false, true] {
+            let (check, summoner, state_sink, _, _) = voices_rig(
+                Some(ana_id.clone()),
+                vec![ana(), SpeakerMatch::Unrecognised, ana()],
+            );
+            ana_lives_here(&check, "admin");
+            let (mut side, _folder) =
+                answer_side_over(&check, &summoner, &state_sink, answering(2));
+            side.origin.actor.person = Some(ana_id.clone());
+            check.check("Hey Jeff what is the weather", &[]).await;
+            answer_ready(&summoner);
+            if stopped_first {
+                summoner.lock().unwrap().on_talked_over(&kitchen());
+            }
+            assert_eq!(
+                ask(&check, &side, "Hey Jeff read my last email").await,
+                VOICE_NOT_RECOGNISED_SENTENCE
+            );
+            assert!(summoner.lock().unwrap().conversation_open(&kitchen()));
+
+            // Ana's own answer, and words without the wake word over it: hers.
+            check.check("Hey Jeff what time", &[]).await;
+            answer_ready(&summoner);
+            check.check("and tomorrow", &[]).await;
+            assert_eq!(
+                summoner.lock().unwrap().speaker(&kitchen()),
+                Some(&Speaker::Person(ana_id.clone()))
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_phone_checks_the_wake_word_once_its_owners_voice_is_recorded() {
+        let ana_id = PersonId("ana".into());
+        let (check, summoner, _, _, _) = voices_rig(Some(ana_id.clone()), Vec::new());
+        store_kitchen(&check);
+        check
+            .link()
+            .database
+            .with(|connection| {
+                connection.execute(
+                    "INSERT INTO device_forms (device_id, device_form, stated_at)
+                     VALUES ('kitchen', 'phone', 1)",
+                    [],
+                )
+            })
+            .unwrap();
+        // Nobody is recognised here: without a recorded voice it is taken as Ana's.
+        check.check("Hey Jeff what time", &[]).await;
+        assert_eq!(
+            summoner.lock().unwrap().speaker(&kitchen()),
+            Some(&Speaker::Person(ana_id))
+        );
+        summoner.lock().unwrap().on_call_ended(&kitchen());
+
+        ana_lives_here(&check, "admin");
+        check.check("Hey Jeff what time", &[]).await;
+        assert_eq!(state_of(&summoner), SummoningState::Refusing);
     }
 
     #[tokio::test]

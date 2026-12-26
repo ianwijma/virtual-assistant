@@ -994,6 +994,26 @@ impl Summoner {
         }
     }
 
+    /// The words said over an answer hold the wake word: whoever says them is matched and
+    /// speaks for themselves only. Nothing changes for a held key or in a call, where the
+    /// wake word has no part.
+    pub fn on_wake_word_over_answer(&mut self, device: &DeviceId, score: f32) {
+        let listening = self.state(device) == SummoningState::Listening;
+        let slot = self.slot(device);
+        if !listening || !slot.without_wake || slot.call {
+            return;
+        }
+        slot.without_wake = false;
+        slot.by_wake_word = true;
+        slot.keep_speaker = false;
+        slot.speaker = None;
+        slot.question_before_wake = None;
+        // The answer that was talked over belongs to a conversation that is open: a refusal
+        // does not close it.
+        slot.conversation_opened_by_turn = false;
+        self.stay(device, SummoningReason::WakeWordHeard { score });
+    }
+
     /// The push-to-talk key went down. The device listens without the wake word, unless
     /// it is busy with a reply, a refusal or a ring: that goes on, and the state stays.
     /// A call already listens: the press is ignored. False then.

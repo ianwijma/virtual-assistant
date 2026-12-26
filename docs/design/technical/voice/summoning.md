@@ -144,7 +144,10 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 - **A device that is not picked** logs "another device answered".
 - **Talking over the assistant** stops the answer and starts a new turn.
   That turn keeps the permissions of the person who started, as in a
-  follow-up.
+  follow-up. When the wake word is in the words, the voice is matched
+  again, as after any wake word, and speaks for itself only (decision
+  2298). This does not hold in a call or with the push-to-talk key, where
+  the wake word has no part.
 
 ## How a conversation closes
 
@@ -286,9 +289,12 @@ A shortcut also mutes the microphone for the assistant.
   know your voice yet. Record it first, in Settings under Voice." The
   Listening page shows a warning with "Record your voice". The same holds
   when the voice is removed later.
-- **(reading)** The check holds on every personal device. A personal phone
-  hears a wake word only while it listens on, and there a visitor could
-  otherwise get the owner's permissions by saying it.
+- **A personal phone or tablet checks the wake word only once its owner's
+  voice is recorded** (decision 2297). It hears the wake word all the
+  time, also with the screen off. Without a recorded voice it answers
+  everybody with the owner's permissions, so nobody is locked out. From
+  the recording on, the wake word works for the owner alone, as on a
+  computer. The pages where a voice is recorded say so.
 - **It listens only while the computer is unlocked.** Keeping an account
   unlocked only skips the passcode at unlock. It does not make the
   desktop listen while the computer is locked.
@@ -363,8 +369,3 @@ How a held key is handled, as the bullet above says.
 - Push-to-talk, pressing during a call started with a button.
   Reading: the press is ignored, since a call listens without a wake
   word until End. The call still answers at each pause.
-- Does the check of the owner's voice on the wake word also hold on a
-  personal phone (decisions 724 and 2235)?
-  Reading: yes, on every personal device. A phone hears a wake word only
-  while it listens on, and there a visitor could otherwise get the
-  owner's permissions by saying it.

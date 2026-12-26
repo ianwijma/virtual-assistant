@@ -50,10 +50,12 @@ export function sinceWords(since: number): string {
 }
 
 /** The one sentence under the page title; the app's page head shows it. None on the other screens. */
-export function enrolmentSentence(screen: EnrolmentScreen): string | undefined {
+export function enrolmentSentence(screen: {
+  kind: EnrolmentScreen["kind"];
+}): string | undefined {
   if (screen.kind === "start")
-    return "Record your voice, so that your assistants can recognise you on shared devices.";
+    return "Record your voice, so that your assistants know you on shared devices. On your own phone and computer the wake word then works for you alone.";
   if (screen.kind === "recorded")
-    return "Your assistants can recognise you on shared devices.";
+    return "Your assistants know you on shared devices. On your own phone and computer the wake word works for you alone.";
   return undefined;
 }
