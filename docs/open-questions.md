@@ -343,6 +343,14 @@ the owner.
     already. A person can have more to say, and they decide each time.
     (from the review of #853) [email]
 
+### What a household device may say
+
+36. A person switches a household device off while it speaks one of their
+    notifications in full. Does it stop at once?
+    Reading: no, it finishes that sentence. Everything after it follows the
+    new choice.
+    (from the review of #856) [notifications]
+
 ## 1. Now
 
 ## 2. Next
