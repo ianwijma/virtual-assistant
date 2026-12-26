@@ -35,7 +35,7 @@ mod device_list_writes;
 mod device_lists;
 mod device_refused_changes;
 mod device_timer_writes;
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "android"))]
 mod discovery;
 // The enrolment recorder's commands and events: the same on both apps.
 mod enrolment;
@@ -1043,19 +1043,20 @@ pub fn run() {
             }
             Ok(())
         });
-    // Finding servers is the desktop's own; Android uses the system's API.
+    // Finding servers: the desktop browses itself, Android uses the system's
+    // API (`discovery`).
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(computer_comfort::ComputerControls::default())
-        .manage(discovery::Searching::default());
+        .manage(discovery::desktop::Searching::default());
     #[cfg(desktop)]
     let builder = builder.invoke_handler(card_window::guarded(tauri::generate_handler![
         heem_bridge::tauri::bridge_send,
         heem_bridge::tauri::bridge_ready,
         heem_bridge::tauri::bridge_closed,
-        discovery::discovery_start,
-        discovery::discovery_stop,
+        discovery::desktop::discovery_start,
+        discovery::desktop::discovery_stop,
         listening::commands::listening_setting,
         listening::commands::listening_set_always,
         listening::commands::listening_set_push_to_talk_keys,
@@ -1108,6 +1109,10 @@ pub fn run() {
         heem_bridge::tauri::bridge_send,
         heem_bridge::tauri::bridge_ready,
         heem_bridge::tauri::bridge_closed,
+        #[cfg(target_os = "android")]
+        discovery::android::discovery_start,
+        #[cfg(target_os = "android")]
+        discovery::android::discovery_stop,
         enrolment::enrolment_recorder_start,
         enrolment::enrolment_recorder_pause,
         enrolment::enrolment_recorder_cancel,
