@@ -220,9 +220,13 @@ fn quietest_place(piece: &[f32]) -> usize {
     let from = piece.len().saturating_sub(CUT_SEARCH_SAMPLES);
     let loudness = |window: &[f32]| window.iter().map(|sample| sample * sample).sum::<f32>();
     piece[from..]
-        .chunks_exact(CUT_WINDOW_SAMPLES)
+        .as_chunks::<CUT_WINDOW_SAMPLES>()
+        .0
+        .iter()
         .enumerate()
-        .min_by(|(_, one), (_, other)| loudness(one).total_cmp(&loudness(other)))
+        .min_by(|(_, one), (_, other)| {
+            loudness(one.as_slice()).total_cmp(&loudness(other.as_slice()))
+        })
         .map_or(piece.len(), |(index, _)| {
             from + index * CUT_WINDOW_SAMPLES + CUT_WINDOW_SAMPLES / 2
         })
