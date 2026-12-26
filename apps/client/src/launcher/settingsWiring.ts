@@ -3,6 +3,7 @@ import {
   bridgeSettingsStore,
   fakeListeningApi,
   type ListeningApi,
+  personOfDevice,
   type SettingsStore,
   tauriListeningApi,
 } from "../settings";
@@ -47,10 +48,11 @@ export function wireSettings(bridge: Bridge, inTauri: boolean): SettingsWiring {
       });
     },
   );
+  const person = personOfDevice(bridge);
   bridge.send("device_copy.identity_read", {});
   return {
     deviceOwner,
-    store: bridgeSettingsStore(bridge, deviceOwner),
+    store: bridgeSettingsStore(bridge, deviceOwner, person),
     // The fake is for a development build in a browser: a release build
     // always uses the desktop's commands.
     listeningApi:

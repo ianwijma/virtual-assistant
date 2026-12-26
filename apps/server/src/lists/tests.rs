@@ -6,13 +6,16 @@ use std::sync::Arc;
 use futures::executor::block_on;
 use heem_core::fakes::{FakeClock, memory_sync_stores};
 use heem_core::lists::{ListView, add_item_change, change_item_change};
+use heem_core::ports::PortError;
 use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::ports::lists::Lists;
 use heem_core::ports::permission::Actor;
 use heem_core::ports::tool::{Tool, ToolContext};
 use heem_core::sync::{SyncClient, SyncSession};
 use heem_modules::AddListItem;
-use heem_protocol::ids::{AssistantId, ChangeId, DeviceId, ListId, LogId, Seq, Timestamp, Version};
+use heem_protocol::ids::{
+    AssistantId, ChangeId, DeviceId, ListId, LogId, PersonId, Seq, Timestamp, Version,
+};
 use heem_protocol::sync::Events;
 use serde_json::{Value, json};
 
@@ -29,7 +32,12 @@ struct World {
 }
 
 fn world() -> World {
+    world_with_people(&[])
+}
+
+fn world_with_people(people: &[&str]) -> World {
     let db = Database::open_in_memory().unwrap();
+    add_people(&db, people);
     let devices = Arc::new(MemoryDevices::new());
     devices.set(device("b"), Some(DeviceAccess::Household));
     let clock = Arc::new(FakeClock::new(Timestamp(1000)));
@@ -62,12 +70,24 @@ fn device(id: &str) -> DeviceId {
 
 impl World {
     async fn tool(&self, name: &str, args: Value) -> Value {
+        self.tool_as(None, name, args).await.unwrap()
+    }
+
+    /// Call a tool as this person, or as a guest.
+    async fn tool_as(
+        &self,
+        person: Option<&str>,
+        name: &str,
+        args: Value,
+    ) -> Result<Value, PortError> {
         let tool = self
             .tools
             .iter()
             .find(|tool| tool.spec().name == name)
             .unwrap();
-        tool.call(&self.context, args).await.unwrap()
+        let mut context = self.context.clone();
+        context.actor.person = person.map(|id| PersonId(id.to_string()));
+        tool.call(&context, args).await
     }
 
     fn session(&self) -> SyncSession {
@@ -260,6 +280,7 @@ fn a_list_record_key_on_another_kind_of_event_is_refused() {
             kind: "note.something".to_string(),
             record_key: Some("list:list-1".to_string()),
             based_on: None,
+            creates_record: false,
             by: None,
             data: json!({}),
         };
@@ -320,6 +341,7 @@ fn the_first_change_to_an_item_stands() {
             kind: "list.item_changed".to_string(),
             record_key: Some(format!("list:{}/item:{milk}", list.0)),
             based_on: Some(seen),
+            creates_record: false,
             by: None,
             data: json!({ "list_id": list.0, "item_id": milk, "ticked": true }),
         };
@@ -438,6 +460,7 @@ fn a_second_create_of_a_list_shows_what_stands() {
             kind: "list.created".to_string(),
             record_key: Some("list:list-shopping".to_string()),
             based_on: None,
+            creates_record: false,
             by: None,
             data: json!({
                 "list_id": "list-shopping", "list_name": "Other", "list_kind": "note"
@@ -505,6 +528,7 @@ fn an_item_added_and_ticked_offline_keeps_both() {
             kind: "list.item_changed".to_string(),
             record_key: Some(format!("list:{}/item:item-x", list.0)),
             based_on,
+            creates_record: false,
             by: None,
             data: json!({ "list_id": list.0, "item_id": "item-x", "item_text": text, "ticked": ticked }),
         };
@@ -513,6 +537,7 @@ fn an_item_added_and_ticked_offline_keeps_both() {
             kind: "list.item_added".to_string(),
             record_key: Some(format!("list:{}/item:item-x", list.0)),
             based_on: None,
+            creates_record: false,
             by: None,
             data: json!({ "list_id": list.0, "item_id": "item-x", "item_text": "jam" }),
         };
@@ -534,18 +559,184 @@ fn an_item_added_and_ticked_offline_keeps_both() {
 }
 
 #[test]
-fn a_refusal_in_the_household_log_does_not_show_a_private_item() {
-    let db = Database::open_in_memory().unwrap();
-    db.with(|connection| {
-        connection
-            .execute(
-                "INSERT INTO people (person_id, email, role, invited_at) \
-                 VALUES ('p1', 'p1@example.org', 'member', 0)",
-                [],
+fn the_tool_removes_only_the_item_named_and_puts_it_back_with_its_tick() {
+    block_on(async {
+        let w = world();
+        w.tool("lists.create_list", json!({ "name": "Shopping" }))
+            .await;
+        for text in ["oat milk", "eggs"] {
+            w.tool(
+                "lists.add_item",
+                json!({ "list": "Shopping", "text": text }),
             )
-            .map(|_| ())
+            .await;
+        }
+        w.tool(
+            "lists.change_item",
+            json!({ "list_name": "Shopping", "item_text": "oat milk", "ticked": true }),
+        )
+        .await;
+        let list = w.list_id().await;
+        let b = SyncClient::new(memory_sync_stores());
+        connect(&b, &mut w.session()).await;
+
+        // A close name removes nothing, and the error names what is there.
+        let remove = |text: &str| json!({ "list_name": "shopping", "item_text": text });
+        let close = w
+            .tool_as(None, "lists.remove_item", remove("milk"))
+            .await
+            .unwrap_err();
+        assert!(close.to_string().contains("oat milk"), "{close}");
+        assert_eq!(
+            w.service
+                .items(&w.context.actor, &list)
+                .await
+                .unwrap()
+                .len(),
+            2
+        );
+
+        // A guest may remove from a household list, and the devices see it.
+        let mut removed = w.tool("lists.remove_item", remove("Oat milk")).await;
+        assert_eq!(removed["removed_text"], "oat milk");
+        connect(&b, &mut w.session()).await;
+        let view = view_of(&b).await;
+        assert_eq!(view.list_named("Shopping").unwrap().items.len(), 1);
+
+        // The result of the removal is all that putting it back needs.
+        removed.as_object_mut().unwrap().remove("list");
+        w.tool("lists.put_back_item", removed.clone()).await;
+        // Asked twice, it comes back once.
+        let again = w.tool("lists.put_back_item", removed).await;
+        assert!(again["notice"].is_string());
+        let on_server = w.service.items(&w.context.actor, &list).await.unwrap();
+        assert_eq!(
+            texts(&on_server),
+            vec![("eggs".to_string(), false), ("oat milk".to_string(), true)]
+        );
+    });
+}
+
+#[test]
+fn the_tool_asks_when_no_item_or_more_than_one_fits_and_finds_an_untidy_text() {
+    block_on(async {
+        let w = world();
+        w.tool("lists.create_list", json!({ "name": "Shopping" }))
+            .await;
+        for text in [" Éclairs ", "berry", "milk", "Milk"] {
+            w.tool(
+                "lists.add_item",
+                json!({ "list": "Shopping", "text": text }),
+            )
+            .await;
+        }
+        let list = w.list_id().await;
+        let remove = |text: &str| json!({ "list_name": "Shopping", "item_text": text });
+
+        // "berries" is no part of "berry", nor the other way round.
+        for (text, candidate) in [("berries", "berry"), ("milk", "item-")] {
+            let error = w
+                .tool_as(None, "lists.remove_item", remove(text))
+                .await
+                .unwrap_err()
+                .message;
+            assert!(error.starts_with("nothing is removed"), "{error}");
+            assert!(error.contains(candidate), "{error}");
+            assert!(error.contains("Ask the person"), "{error}");
+        }
+        w.tool("lists.remove_item", remove("éclairs")).await;
+
+        // One of the two is removed and comes back, though the other is still there.
+        let items = w.service.items(&w.context.actor, &list).await.unwrap();
+        assert_eq!(items.len(), 3);
+        let second = &items[2].id;
+        let removed = w
+            .tool(
+                "lists.remove_item",
+                json!({ "list_name": "Shopping", "item_id": second }),
+            )
+            .await;
+        w.tool("lists.put_back_item", removed.clone()).await;
+        w.tool("lists.put_back_item", removed).await;
+        let items = w.service.items(&w.context.actor, &list).await.unwrap();
+        let names: Vec<&str> = items.iter().map(|item| item.text.as_str()).collect();
+        assert_eq!(names, ["berry", "milk", "Milk"]);
+    });
+}
+
+#[test]
+fn only_a_known_person_renames_a_list_and_not_to_a_name_they_already_see() {
+    block_on(async {
+        let w = world_with_people(&["ada", "sam"]);
+        for name in ["Shopping", "Garden"] {
+            w.tool("lists.create_list", json!({ "name": name })).await;
+        }
+        w.tool_as(
+            Some("sam"),
+            "lists.create_list",
+            json!({ "name": "Presents", "private": true }),
+        )
+        .await
+        .unwrap();
+        let rename = |from: &str, to: &str| json!({ "list_name": from, "new_name": to });
+
+        let as_guest = w
+            .tool_as(None, "lists.rename_list", rename("Garden", "Yard"))
+            .await;
+        assert!(as_guest.is_err());
+        let taken = w
+            .tool_as(
+                Some("ada"),
+                "lists.rename_list",
+                rename("Garden", "shopping"),
+            )
+            .await;
+        assert!(taken.is_err());
+        // Another person's private list is not there for Ada: she hears the same as for a
+        // list that does not exist.
+        for tool in ["lists.rename_list", "lists.remove_item"] {
+            let mut heard = Vec::new();
+            for name in ["Presents", "Nowhere"] {
+                let args = json!({ "list_name": name, "new_name": "Mine", "item_text": "book" });
+                let error = w.tool_as(Some("ada"), tool, args).await.unwrap_err();
+                heard.push((error.kind, error.message.replace(name, "?")));
+            }
+            assert_eq!(heard[0], heard[1]);
+        }
+        w.tool_as(
+            Some("ada"),
+            "lists.rename_list",
+            rename("garden", " Presents "),
+        )
+        .await
+        .unwrap();
+
+        let b = SyncClient::new(memory_sync_stores());
+        connect(&b, &mut w.session()).await;
+        let view = view_of(&b).await;
+        assert!(view.list_named("Presents").is_some());
+        assert!(view.list_named("Garden").is_none());
+    });
+}
+
+fn add_people(db: &Database, people: &[&str]) {
+    db.with(|connection| {
+        for person in people {
+            connection.execute(
+                "INSERT INTO people (person_id, email, role, invited_at) \
+                 VALUES (?1, ?1 || '@example.org', 'member', 0)",
+                [person],
+            )?;
+        }
+        Ok(())
     })
     .unwrap();
+}
+
+#[test]
+fn a_refusal_in_the_household_log_does_not_show_a_private_item() {
+    let db = Database::open_in_memory().unwrap();
+    add_people(&db, &["p1"]);
     let store = SqliteListStore::new(db, Arc::new(FakeClock::new(Timestamp(1000))));
     let private = LogId::Person(heem_protocol::ids::PersonId("p1".to_string()));
     let server_event = |kind: &str, key: &str, data: Value| NewEvent {
@@ -553,6 +744,7 @@ fn a_refusal_in_the_household_log_does_not_show_a_private_item() {
         kind: kind.to_string(),
         record_key: Some(key.to_string()),
         based_on: None,
+        creates_record: false,
         by: None,
         data,
     };
@@ -581,6 +773,7 @@ fn a_refusal_in_the_household_log_does_not_show_a_private_item() {
         kind: "list.item_changed".to_string(),
         record_key: Some("list:list-p/item:item-s".to_string()),
         based_on: Some(Version(5)),
+        creates_record: false,
         by: None,
         data: json!({ "list_id": "list-p", "item_id": "item-s", "item_text": "x", "ticked": null }),
     };

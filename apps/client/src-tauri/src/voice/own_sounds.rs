@@ -26,6 +26,8 @@ pub enum OwnSoundKind {
     Notification,
     /// The tone of an assistant that starts to listen.
     Listening,
+    /// The alarm of a ringing timer. It always plays.
+    Alarm,
 }
 
 pub struct OwnSpeaker {

@@ -46,9 +46,11 @@ use crate::identity::Identity;
 use crate::lists::SqliteListStore;
 use crate::pairing::{DeviceInvites, SignInCodes};
 use crate::settings::SettingsService;
+use crate::summoning::Summoner;
 use crate::timers::TimerService;
 use crate::vault::Vault;
 use crate::vendor_tools::VendorTools;
+use crate::voice::CloudVoices;
 pub use speech::{SpeechEngines, VoiceLoader};
 
 /// What the admin handlers need. Each area adds a field only for a service
@@ -90,6 +92,8 @@ pub struct Admin {
     /// The voices an admin can choose, once the server gives them. Kept in
     /// memory and forgotten on restart.
     voices: Mutex<Vec<ListedVoice>>,
+    /// The voices of the cloud companies with a key in the vault.
+    cloud_voices: Arc<CloudVoices>,
     /// The lists, read for the admin. A handle on the same tables the list
     /// service uses; built here from the database and the clock.
     list_store: SqliteListStore,
@@ -101,6 +105,8 @@ pub struct Admin {
     /// The vendor tools, set once they are built. Until then Claude Code and
     /// Codex count as not set up.
     vendor_tools: OnceLock<Arc<VendorTools>>,
+    /// Knows who speaks on each device, set once it is built.
+    summoner: OnceLock<Arc<Mutex<Summoner>>>,
     /// Loads a voice that is not saved yet, for a voice test.
     voice_loader: Mutex<Option<VoiceLoader>>,
     ids: Mutex<MessageIds>,
@@ -135,10 +141,12 @@ impl Admin {
             failing_providers: Mutex::new(HashSet::new()),
             speech_engines: Mutex::new(None),
             voices: Mutex::new(Vec::new()),
+            cloud_voices: CloudVoices::new(vault.clone()),
             list_store: SqliteListStore::new(database.clone(), clock.clone()),
             timers: OnceLock::new(),
             clipboard: OnceLock::new(),
             vendor_tools: OnceLock::new(),
+            summoner: OnceLock::new(),
             voice_loader: Mutex::new(None),
             vault,
             feedback,
@@ -160,6 +168,11 @@ impl Admin {
     /// Give the admin the clipboard service. Only the first call counts.
     pub fn set_clipboard(&self, clipboard: Arc<ClipboardService>) {
         let _ = self.clipboard.set(clipboard);
+    }
+
+    /// Give the admin the summoner. Only the first call counts.
+    pub fn set_summoner(&self, summoner: Arc<Mutex<Summoner>>) {
+        let _ = self.summoner.set(summoner);
     }
 
     /// Give the admin the vendor tools. Only the first call counts.
@@ -189,6 +202,9 @@ impl Admin {
             | "feedback.preview"
             | "feedback.send"
             | "feedback.set_token"
+            | "feedback.read_token"
+            | "feedback.remove_token"
+            | "feedback.mark_reported"
             | "feedback.remove_attachment"
             | "feedback.restore_attachment"
             | "feedback.remove_logs"
@@ -208,7 +224,9 @@ impl Admin {
             "signin.code_issue" | "signin.code_for_device" => self.handle_codes(actor, envelope),
             "admin_link.create" => self.handle_quick_link(actor, envelope),
             "timers.household_read" => self.handle_timers(actor, envelope),
-            "lists.household_read" => self.handle_lists(actor, envelope),
+            "lists.household_read" | "lists.household_names_read" => {
+                self.handle_lists(actor, envelope)
+            }
             "clipboard.retention_read" | "clipboard.retention_write" => {
                 self.handle_clipboard(actor, envelope)
             }

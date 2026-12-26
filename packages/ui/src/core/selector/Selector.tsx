@@ -1053,7 +1053,9 @@ export function Selector(props: SelectorProps) {
       </div>
       {phone && sheetHost
         ? createPortal(
-            <div className="pointer-events-none fixed inset-[0px] z-50">
+            // The host may say how much of the screen the keyboard leaves
+            // (`--screen-top`, `--screen-h`). Without it: the whole window.
+            <div className="pointer-events-none fixed inset-x-[0px] top-[var(--screen-top,0px)] z-50 h-[var(--screen-h,100%)]">
               <SheetLayer
                 open={open}
                 lower

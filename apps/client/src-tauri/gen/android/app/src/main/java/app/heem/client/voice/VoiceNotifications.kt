@@ -3,7 +3,9 @@ package app.heem.client.voice
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.net.Uri
@@ -16,6 +18,7 @@ import java.util.concurrent.Executors
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import app.heem.client.MainActivity
 import app.heem.client.R
 import uniffi.heem_bridge.VoiceListener
 import uniffi.heem_bridge.voiceAlertSettings
@@ -37,6 +40,7 @@ object VoiceNotifications {
   private const val CHANNEL_NOTIFICATIONS_SOUND = "notifications_sound"
   private const val CHANNEL_NOTIFICATIONS_SILENT = "notifications_silent"
   private const val ARRIVAL_SILENT = "silent"
+  private const val ARRIVAL_SPOKEN = "spoken"
   private const val PREFERENCES = "notifications"
   private const val KEY_SHOWN = "shown_deliveries"
   private const val KEY_WRITTEN = "written_deliveries"
@@ -62,6 +66,35 @@ object VoiceNotifications {
   // Whether a conversation runs, while the voice service runs. Start and stop
   // are called by the service, state changes on the relay's read task.
   private val conversation = ConversationTracker()
+
+  const val TITLE_STOPPED = "Heem stopped listening. Tap to open."
+  private const val STOPPED_TAG = "app.heem.client.stopped"
+
+  // Opens the app, or brings it forward. Its opening starts the voice service.
+  fun openApp(context: Context): PendingIntent =
+    PendingIntent.getActivity(
+      context,
+      0,
+      Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+      PendingIntent.FLAG_IMMUTABLE,
+    )
+
+  // The voice service ended by itself and no screen says so. It stays when the
+  // process ends. Silent: it may come at night.
+  fun showStopped(context: Context) {
+    val notification = NotificationCompat.Builder(context, CHANNEL_NOTIFICATIONS_SILENT)
+      .setSmallIcon(android.R.drawable.ic_dialog_info)
+      .setContentTitle(TITLE_STOPPED)
+      .setContentIntent(openApp(context))
+      .setAutoCancel(true)
+      .setSilent(true)
+      .build()
+    context.getSystemService(NotificationManager::class.java)
+      .notify(STOPPED_TAG, SYSTEM_NOTIFICATION_ID, notification)
+  }
+
+  fun clearStopped(context: Context) =
+    NotificationManagerCompat.from(context).cancel(STOPPED_TAG, SYSTEM_NOTIFICATION_ID)
 
   // For a pending reset or sign out: takes down every notification of the app
   // and forgets which deliveries were shown. Call before anything reads the
@@ -175,6 +208,14 @@ object VoiceNotifications {
     override fun voiceSessionEnded() {
       conversation.reset()
       VoiceService.active?.sessionEnded()
+    }
+
+    // An admin removed this phone. With the screens open they say so; without
+    // them there is nothing left to listen for.
+    override fun signInRefused() {
+      mainHandler.post {
+        if (MainActivity.openScreens == 0) VoiceService.stopForGood(application)
+      }
     }
 
     // A run of the enrolment recorder started (`wanted`) or ended. The calls
@@ -305,7 +346,9 @@ object VoiceNotifications {
       // vibrate in Android's settings, and the post is not silent, Android
       // vibrates: not twice, and not against their choice of channel.
       val androidVibrates = !where.silent && channelVibrates(application, where.channel)
-      if (arrival != ARRIVAL_SILENT && !androidVibrates &&
+      // A spoken one does not: when it is not spoken after all, it comes again
+      // with a sound, and vibrates then.
+      if (arrival != ARRIVAL_SILENT && arrival != ARRIVAL_SPOKEN && !androidVibrates &&
         Vibration.shouldVibrate(vibration, VibrationMoment.NOTIFICATION, inConversation)
       ) {
         Vibration.vibrate(application, VibrationMoment.NOTIFICATION)
@@ -422,9 +465,9 @@ object VoiceNotifications {
       .activeNotifications
       .any { it.notification.extras.getString(EXTRA_DELIVERY_ID) == deliveryId }
 
-  // Silent notifications arrive quietly; one with a sound or spoken aloud arrives
-  // audibly. Who speaks a spoken one is decision 1519: the phone only shows it.
-  // Returns where it was posted, or null when it was not: the person switched
+  // One with a sound arrives audibly. A silent one arrives quietly, and so does a
+  // spoken one: the server speaks it over the voice path (decision 1519), and
+  // sends it again with a sound when that did not work out. Returns where it was posted, or null when it was not: the person switched
   // notifications, or this channel, off.
   private fun notify(
     context: Context,
@@ -438,7 +481,7 @@ object VoiceNotifications {
     // Sounds off in this device's settings: the silent channel, for all. Such
     // a notification is also posted silent, so a silent channel the person
     // made alert in the system settings cannot sound (or vibrate) for it.
-    val quiet = arrival == ARRIVAL_SILENT || !otherSounds
+    val quiet = arrival == ARRIVAL_SILENT || arrival == ARRIVAL_SPOKEN || !otherSounds
     val channel = if (quiet) CHANNEL_NOTIFICATIONS_SILENT else CHANNEL_NOTIFICATIONS_SOUND
     if (!post(context, notificationId, deliveryId, title, body, channel, silent = quiet)) return null
     return Posted(channel, quiet)

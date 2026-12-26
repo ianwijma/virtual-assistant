@@ -19,15 +19,15 @@ mod tests;
 #[cfg(debug_assertions)]
 pub(crate) const TEST_GITHUB_URL_VARIABLE: &str = "HEEM_TEST_GITHUB_URL";
 
-pub use github::{CreateIssueError, GitHubIssue, GitHubIssues, IssueTracker};
-pub use preview::{DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview};
+pub use github::{CreateIssueError, GitHubIssue, GitHubIssues, IssueTracker, TokenCheck};
+pub use preview::{DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview, new_issue_link};
 pub use server_log_lines::{
     SERVER_LOG_LINES_KEPT, ServerLogAttachments, ServerLogLineLayer, recent_server_log_lines,
     server_log_layer,
 };
 pub use service::{
     AppReport, FeedbackError, FeedbackService, KeepReport, ReportAttachments, ReportNotifier,
-    ReportReview,
+    ReportReview, TokenState,
 };
 pub use store::{
     AttachmentContent, LogRemoval, ReportStatus, ReportSummary, SentIssue, SqliteFeedbackStore,
@@ -39,5 +39,14 @@ pub const DEFAULT_FEEDBACK_REPOSITORY: &str = "ianwijma/virtual-assistant-feedba
 
 /// The name an admin's GitHub token is kept under in the vault.
 pub fn github_token_secret_name(person_key: &str) -> String {
-    format!("github_token_{person_key}")
+    format!("{GITHUB_TOKEN_SECRET_START}{person_key}")
+}
+
+const GITHUB_TOKEN_SECRET_START: &str = "github_token_";
+
+/// Whether a secret of the vault is the GitHub token of someone other than `person_key`.
+pub fn is_github_token_of_another(secret_name: &str, person_key: Option<&str>) -> bool {
+    secret_name
+        .strip_prefix(GITHUB_TOKEN_SECRET_START)
+        .is_some_and(|owner| Some(owner) != person_key)
 }

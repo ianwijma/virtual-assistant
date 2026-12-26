@@ -22,7 +22,8 @@ device. A household can have several, each a distinct character.
   (for example "Hey Jeff"), following the name chosen in set-up. It is made when the AI provider pane of the set-up is
   saved, with the `setup.ai_provider` message, with the provider and the
   model the admin chose there. Saving that pane again changes its
-  provider and model, and nothing else. It is used by everyone and on every device, personal devices
+  provider and model, and nothing else. A name without a letter or a
+  digit is refused, as only "Hey" would be left to wake it. It is used by everyone and on every device, personal devices
   included, until someone customises it or makes their own. It is a
   starting point, with every module switched on. It can be
   removed, provided other assistants cover what it did, such as answering
@@ -71,7 +72,8 @@ device. A household can have several, each a distinct character.
 - **There is no two-minute memory after a close.** It was made for a
   conversation that closes after a fixed time of silence, and is removed
   (see [summoning](summoning.md#how-a-conversation-closes)). The assistant remembers a
-  conversation while it is open.
+  conversation while it is open. A typed conversation is open until two
+  minutes after its last message (decision 2220).
 - **That memory is kept in memory, forgotten on restart.** After a
   restart of the server the next request starts fresh. The conversation's
   entries are stored anyway.
@@ -103,7 +105,8 @@ device. A household can have several, each a distinct character.
   in the app. Nothing is forgotten by itself.
 - **A long conversation is summarised for the model** when it no longer
   fits, and the full text stays in the history. This also comes after
-  the first release.
+  the first release. Until then the model gets only the newest part, about
+  15,000 tokens, beginning with words of the person.
 - **A person can ask for the same data in two forms:** said out loud, or
   shown on the display.
 - **A household display shows a person's own data when that person
@@ -134,7 +137,9 @@ device. A household can have several, each a distinct character.
   created and keeps them when it is changed. Only an admin changes them.
   When the household has no assistant, there is nothing to copy: the
   server refuses a member's create of an own assistant, and the panel
-  shows "Ask an admin to set up the household's assistant first".
+  shows "Ask an admin to set up the household's assistant first". A cloud
+  voice too is only an admin's to choose, see
+  [text to speech](text-to-speech.md#cloud-voices).
 - **The server stores `serves_guests` as false for an assistant with a
   person owner,** on create, change and transfer, whoever sends it.
 - An assistant acting for a person can read what others have shared with
@@ -176,20 +181,24 @@ conversation with a start and an end, which the server tracks.
   person ends it,** with End or `call.end`. For the whole call the
   assistant listens without a wake word, for every request. The
   conversation setting below does not apply to it.
-- **A conversation started by the wake word, or typed,** goes on as the
-  household setting says (with an override per device): in "Continuous"
-  it stays open until a long silence or a spoken end, and anyone may
-  speak without the wake word; in "The assistant decides", the default,
-  it ends after each answer unless the reply carries `[[listen]]`. It
-  also ends with End where the device has one. The long silence is a
-  setting per household with an override per device. See
-  [summoning](summoning.md#how-a-conversation-closes).
+- **A conversation started by the wake word** stays open until a long
+  silence, a spoken end, or End where the device has one. How it goes on
+  after an answer is a household setting, with an override per device: in
+  "Continuous" anyone may speak without the wake word; in "The assistant
+  decides", the default, the wake word is needed again unless the reply
+  carries `[[listen]]`. The long silence is a setting of the same kind.
+  See [summoning](summoning.md#how-a-conversation-closes).
 - **The device sends three messages for a call:** `call.start`, which
   names the assistant, `call.mute`, with `muted` true or false, and
   `call.end`. The server answers with `voice.state`, `voice.text` and
   `voice.closed`. See [the protocol](../server/protocol.md).
 - **A started call listens at once** for a request, as a desktop
   shortcut does. No wake word is needed to begin.
+- **A call started during an answer lets the answer finish** (decision
+  2201). The call starts and its screen opens, the assistant goes on
+  with its answer, and then the call listens. A ringing timer does not
+  stand in the way: the call starts, and the timer rings on until it is
+  stopped.
 - **Mute leaves a turn in progress running.** Only sound after Mute is
   dropped.
 - **The speaker of a call** is the device's person on a personal device.
@@ -213,8 +222,8 @@ is used.
 |---|---|
 | How long a device listens after a "keep listening" tag | 8 seconds |
 | How long a device listens for the request after a lone wake word | 8 seconds |
-| How a wake-word or typed conversation goes on | "The assistant decides". Set per household, with an override per device; the other value is "Continuous". See [summoning](summoning.md#how-a-conversation-closes) |
-| The long silence that ends a wake-word or typed conversation | 30 seconds by default. Set per household, with an override per device. Key `conversation_silence_seconds`, and a device's value is set on the device's page in the admin panel. See [summoning](summoning.md#how-a-conversation-closes) |
+| How a conversation started by the wake word goes on | "The assistant decides". Set per household, with an override per device; the other value is "Continuous". Key `conversation_mode`. See [summoning](summoning.md#how-a-conversation-closes) |
+| The long silence that ends a conversation started by the wake word | 30 seconds by default. Set per household, with an override per device. Key `conversation_silence_seconds`, and a device's value is set on the device's page in the admin panel. See [summoning](summoning.md#how-a-conversation-closes) |
 | The silence that suggests the person has finished, so an answer can be prepared early | 250 ms |
 | The silence that ends the person's turn | 600 ms |
 | How strict voice recognition is | Strict: when in doubt, the voice is unrecognised |
@@ -231,6 +240,9 @@ is used.
   The assistant admin message carries it as a field of its own, and the
   admin handler writes it to that table. The time is allowed from 1 to 60
   seconds; the admin handler refuses a value outside that range.
+- **Where the strictness of voice recognition is kept:** in a table of its
+  own too, `assistant_recognition_strictness`. See
+  [speaker identification](speaker-identification.md#settings).
 
 ## Open questions
 

@@ -16,6 +16,7 @@ import {
   Users,
 } from "@heem/assets/icons";
 import type { Bridge } from "@heem/bridge";
+import { AdminWaitLine, useRefreshCount } from "@heem/screens";
 import {
   Avatar,
   Backdrop,
@@ -40,13 +41,18 @@ import {
   useRef,
   useState,
 } from "react";
-import { AiProvidersPage } from "../pages/ai";
+import { AI_PROVIDERS_FORM, AiProvidersPage } from "../pages/ai";
 import {
   type AiProvider,
   createFakeAiProvidersApi,
   createServerAiProvidersApi,
 } from "../pages/ai/api";
-import { AssistantPage, AssistantsList } from "../pages/assistants";
+import {
+  ASSISTANT_FORMS,
+  AssistantPage,
+  AssistantsList,
+  NEW_ASSISTANT,
+} from "../pages/assistants";
 import {
   type Assistant,
   createFakeAssistantsApi,
@@ -54,6 +60,7 @@ import {
 } from "../pages/assistants/api";
 import {
   createDevicesApi,
+  DEVICE_FORMS,
   DevicePage,
   DevicesList,
   HouseholdInviteSheet,
@@ -86,6 +93,7 @@ import {
 import { MemberPage } from "../pages/member/MemberPage";
 import {
   createPeopleApi,
+  INVITE_FORM,
   InviteSheet,
   keptCredential,
   PeopleList,
@@ -114,10 +122,12 @@ import {
   peopleOf,
   signOut,
 } from "../setup/firstRun";
+import { forgetTyped, keptFormAfter, keptTyped } from "../typed/keptTyped";
 import {
   createMemberAiProvidersApi,
   createMemberSpeechApi,
 } from "./memberApis";
+import { PageScroll } from "./PageSaveBar";
 import { PHONE_QUERY, useMedia } from "./useMedia";
 import { useShownAccent } from "./useShownAccent";
 
@@ -205,8 +215,12 @@ function useAssistants(
   );
   const [assistants, setAssistants] = useState<Assistant[]>([]);
   const [providers, setProviders] = useState<AiProvider[]>([]);
-  const [chosenId, setChosenId] = useState<string | undefined>();
-  const [adding, setAdding] = useState(false);
+  // After a reload the assistant with unsaved changes is open again.
+  const [unsaved] = useState(() => keptFormAfter(ASSISTANT_FORMS));
+  const [chosenId, setChosenId] = useState<string | undefined>(
+    unsaved === NEW_ASSISTANT ? undefined : unsaved,
+  );
+  const [adding, setAdding] = useState(unsaved === NEW_ASSISTANT);
 
   const reload = useCallback(async () => {
     const [listed, listedProviders] = await Promise.all([
@@ -215,12 +229,21 @@ function useAssistants(
     ]);
     setAssistants(listed);
     setProviders(listedProviders);
-  }, [apis, member]);
+    // Removed elsewhere: its unsaved changes would open this place for ever.
+    if (
+      unsaved !== undefined &&
+      unsaved !== NEW_ASSISTANT &&
+      !listed.some((one) => one.assistantId === unsaved)
+    ) {
+      forgetTyped(ASSISTANT_FORMS + unsaved);
+    }
+  }, [apis, member, unsaved]);
 
   // Listed on each visit, so a changed AI provider shows.
+  const refreshCount = useRefreshCount();
   useEffect(() => {
     if (shown) reload().catch(() => {});
-  }, [shown, reload]);
+  }, [shown, reload, refreshCount]);
 
   const chosen = assistants.find((one) => one.assistantId === chosenId);
   return {
@@ -266,7 +289,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   useShownAccent(bridge, opened.person, member);
   // Only an admin on the real server asks for the people and devices.
   const peopleState = usePeople(peopleApi, onServer && !member);
-  const [sheet, setSheet] = useState<"person" | "device">();
+  const [sheet, setSheet] = useState<"person" | "device" | undefined>(() =>
+    !member && keptTyped(INVITE_FORM) ? "person" : undefined,
+  );
   const [signingOut, setSigningOut] = useState(false);
   const [signOutProblem, setSignOutProblem] = useState("");
   const phone = useMedia(PHONE_QUERY);
@@ -280,13 +305,26 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     member ? "member" : "admin",
     DESTINATIONS,
   );
-  // After a reload the features page that was open, else the landing place.
+  // After a reload the page with unsaved changes, or the features page that was
+  // open, else the landing place.
+  const [unsavedDevice] = useState(() => keptFormAfter(DEVICE_FORMS));
+  const [unsavedDestination] = useState(() =>
+    keptFormAfter(ASSISTANT_FORMS) !== undefined
+      ? "Assistants"
+      : !member && keptTyped(AI_PROVIDERS_FORM)
+        ? "AI providers"
+        : unsavedDevice !== undefined
+          ? "Devices"
+          : undefined,
+  );
   const [destination, setDestination] = useState(
     () =>
+      unsavedDestination ??
       (member
         ? undefined
         : SHOWN_PAGES.find((page) => page.name === opened.featureName)
-            ?.title) ?? landingFor(member ? "member" : "admin"),
+            ?.title) ??
+      landingFor(member ? "member" : "admin"),
   );
   // While the Devices destination is open, the waiting list is read again
   // every few seconds. A member reads only the devices list.
@@ -295,7 +333,32 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     onServer && (!member || destination === "Devices"),
     destination === "Devices",
     member,
+    unsavedDevice,
   );
+  // Removed elsewhere: its unsaved changes would open this place for ever.
+  const { devices: listedDevices, setChosen: chooseDevice } = devicesState;
+  useEffect(() => {
+    if (
+      unsavedDevice === undefined ||
+      listedDevices.length === 0 ||
+      listedDevices.some((one) => one.device === unsavedDevice && !one.revoked)
+    )
+      return;
+    chooseDevice((now) => (now === unsavedDevice ? undefined : now));
+    forgetTyped(DEVICE_FORMS + unsavedDevice);
+  }, [unsavedDevice, listedDevices, chooseDevice]);
+  // The connection was away: the lists are read again, and the page below
+  // starts again. Never while something is being typed.
+  const refreshCount = useRefreshCount();
+  const { reload: reloadPeople } = peopleState;
+  const { reload: reloadAllDevices } = devicesState;
+  const refreshed = useRef(refreshCount);
+  useEffect(() => {
+    if (!onServer || refreshed.current === refreshCount) return;
+    refreshed.current = refreshCount;
+    if (!member) reloadPeople();
+    reloadAllDevices();
+  }, [onServer, member, refreshCount, reloadPeople, reloadAllDevices]);
   // The first admin is chosen on arrival (the mock's people, by email).
   const [mockChosen, setMockChosen] = useState<string | undefined>(
     mockPeople[0]?.email,
@@ -303,7 +366,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   // On a phone one level shows at a time. Arrival shows the People list, or
   // the person page that was open before a reload.
   const [level, setLevel] = useState<"destinations" | "list" | "page">(
-    opened.personId === undefined && !member ? "list" : "page",
+    opened.personId === undefined && !member && !unsavedDestination
+      ? "list"
+      : "page",
   );
   // The way back inside a features page that shows its own second level.
   const innerBack = useRef<(() => void) | null>(null);
@@ -361,7 +426,10 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           setSigningOut(true);
           setSignOutProblem("");
           signOut(bridge, opened.device as string).then(
-            () => window.location.reload(),
+            () => {
+              forgetTyped("");
+              window.location.reload();
+            },
             (error: Error) => {
               setSigningOut(false);
               setSignOutProblem(error.message);
@@ -471,6 +539,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const showDestinations = phone ? shownLevel === "destinations" : true;
   const showList = !noList && (phone ? shownLevel === "list" : true);
   const showPage = phone ? shownLevel === "page" : noList || !narrow || rail;
+  // The wait line is at the top of the page column. A phone has one column at
+  // a time, and a narrow window may show no page: there it is over them all.
+  const lineOverFrame = phone || !showPage;
   let columns = "grid-cols-[15rem_18rem_1fr]";
   if (phone) columns = "grid-cols-1";
   else if (noList) columns = "grid-cols-[15rem_1fr]";
@@ -519,6 +590,9 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           });
         } else {
           setPageChanged(false);
+          // First, because the page that starts again reads what is kept
+          // before the old one is gone.
+          forgetTyped(ASSISTANT_FORMS, AI_PROVIDERS_FORM);
           setDiscardCount((now) => now + 1);
           asking.go();
         }
@@ -528,7 +602,12 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   ) : null;
 
   return (
-    <Backdrop className={`grid h-screen gap-3 p-3 ${columns}`}>
+    // As high as the screen, with one row that never grows past it: each column
+    // scrolls inside itself. `contain:layout` keeps the sheets, which are
+    // `fixed`, inside the frame, so also above the keyboard.
+    <Backdrop
+      className={`relative top-[var(--screen-top)] grid h-[var(--screen-h)] grid-rows-[minmax(0,1fr)] gap-3 pt-[max(var(--s-3),var(--safe-top))] pr-[max(var(--s-3),var(--safe-right))] pb-[max(var(--s-3),var(--safe-bottom))] pl-[max(var(--s-3),var(--safe-left))] [contain:layout] ${columns}`}
+    >
       {rail ? (
         <Glass className="flex flex-col items-center gap-3 overflow-y-auto p-3">
           {destinations.map((one) => (
@@ -599,7 +678,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         </Glass>
       ) : null}
       <div
-        className={`min-w-0 flex-col gap-3 py-3 ${showList ? "flex" : "hidden"}`}
+        className={`min-h-[0] min-w-0 flex-col gap-3 overflow-y-auto py-3 ${showList ? "flex" : "hidden"}`}
       >
         {phone ? (
           <BackLink
@@ -702,7 +781,8 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       <div
         className={`relative min-h-[0] min-w-[0] flex-col ${showPage ? "flex" : "hidden"}`}
       >
-        <main className="relative flex min-h-[0] flex-1 flex-col gap-4 overflow-y-auto p-6">
+        {lineOverFrame ? null : <AdminWaitLine bridge={bridge} />}
+        <PageScroll key={refreshCount}>
           {phone ? (
             <BackLink
               className="self-start"
@@ -763,6 +843,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             />
           ) : destination === "AI providers" ? (
             <AiProvidersPage
+              key={discardCount}
               aiProvidersApi={assistants.apis.aiProvidersApi}
               speechApi={assistants.apis.speechApi}
               onChangedChange={setPageChanged}
@@ -778,6 +859,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             />
           ) : destination === "Assistants" && assistantOpen ? (
             <AssistantPage
+              key={discardCount}
               {...assistants.apis}
               member={member}
               assistant={assistants.adding ? null : (assistants.chosen ?? null)}
@@ -839,6 +921,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               api={devicesApi}
               device={devicesState.chosen}
               member={member}
+              viewer={opened.person}
               connected={
                 devicesState.devices.find(
                   (one) => one.device === devicesState.chosen,
@@ -856,12 +939,15 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
                   : (shown?.summary ?? "")}
             </p>
           )}
-        </main>
+        </PageScroll>
         {showPage ? leaveSheet : null}
       </div>
       {/* A changed page that is hidden (a phone's list) cannot show the sheet. */}
       {leaveSheet && !showPage ? (
         <div className="fixed inset-[0px] z-[10]">{leaveSheet}</div>
+      ) : null}
+      {lineOverFrame ? (
+        <AdminWaitLine bridge={bridge} className="mt-[var(--safe-top)]" />
       ) : null}
       {sheet === "person" ? (
         <InviteSheet

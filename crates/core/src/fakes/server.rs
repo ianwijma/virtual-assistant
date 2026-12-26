@@ -73,6 +73,7 @@ impl FakeServer {
                 kind: "list.created".to_string(),
                 record_key: Some("list:list-shopping".to_string()),
                 based_on: None,
+                creates_record: true,
                 by: None,
                 data: json!({ "list": "list-shopping", "name": "Shopping" }),
             },
@@ -338,6 +339,7 @@ impl FakeServer {
                         kind: change.kind,
                         record_key: change.record_key,
                         based_on: change.based_on,
+                        creates_record: change.creates_record,
                         by: by.clone(),
                         data: change.data,
                     },
@@ -368,6 +370,7 @@ impl FakeServer {
                 from: Speaker::Typed,
                 append: typed.text.clone(),
                 done: true,
+                assistant: None,
             },
             None,
         )?;
@@ -381,7 +384,6 @@ impl FakeServer {
             &VoiceState {
                 state,
                 muted: false,
-                winding_down: false,
                 notification_arrived: false,
             },
             None,
@@ -461,6 +463,7 @@ impl FakeServer {
                 from: Speaker::Assistant,
                 append,
                 done,
+                assistant: None,
             },
             None,
         )

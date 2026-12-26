@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::calendar_date::CalendarDate;
 use crate::envelope::Message;
 use crate::ids::{DeviceId, PersonId, TimerId, Timestamp};
 use crate::notifications::NotificationId;
@@ -110,6 +111,11 @@ pub struct TimerSet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub minute_of_day: Option<u16>,
+    /// The day an alarm or reminder that rings once is due. For one that
+    /// repeats, the first day it may ring, when a person chose one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub due_date: Option<CalendarDate>,
     /// The weekdays it repeats on. Empty: it does not repeat.
     #[serde(default)]
     pub repeat_days: Vec<Weekday>,
@@ -226,6 +232,11 @@ pub struct TimerChanged {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub minute_of_day: Option<u16>,
+    /// The day of an alarm or reminder after the edit, whether or not the edit
+    /// changed it. Absent when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub due_date: Option<CalendarDate>,
     /// The new weekdays it repeats on. Empty: it does not repeat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -325,8 +336,7 @@ pub struct TimerRestarted {
     pub made_on: Option<TimerMadeOn>,
 }
 
-/// Admin to server: read every timer, alarm and reminder of the household and of
-/// every person. Private reminders are included.
+/// Admin to server: read what is set in the household, in names and counts.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(type = "Record<string, never>")]
 pub struct HouseholdTimersRead {}
@@ -335,7 +345,7 @@ impl Message for HouseholdTimersRead {
     const TYPE: &'static str = "timers.household_read";
 }
 
-/// One timer with where it is in its life, as the admin panel shows it.
+/// One timer with where it is in its life, as a device's own copy gives it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct HouseholdTimer {
     /// What was set.
@@ -366,11 +376,41 @@ fn switched_on_by_default() -> bool {
     true
 }
 
-/// Server to admin: every timer. Answers `timers.household_read`.
+/// A timer, an alarm or a household reminder by name, for the admin panel.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct HouseholdTimerName {
+    /// Its id.
+    pub timer_id: TimerId,
+    /// What kind it is.
+    pub kind: TimerKind,
+    /// What it is called. May be empty.
+    pub label: String,
+    /// The person who set it, when known. Never present for a reminder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub set_by: Option<PersonId>,
+    /// False for an alarm that is off: switched off, or it rang once.
+    pub switched_on: bool,
+}
+
+/// How many reminders a person has. What they say is not told.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PersonReminderCount {
+    /// The person who set them.
+    pub person: PersonId,
+    /// How many are still to come, or wait for an answer.
+    pub reminder_count: u32,
+}
+
+/// Server to admin: what is set, in names and counts. Answers
+/// `timers.household_read`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct HouseholdTimers {
-    /// The timers, alarms and reminders.
-    pub timers: Vec<HouseholdTimer>,
+    /// Every timer and alarm, and the reminders set when nobody was
+    /// recognised. A finished timer or reminder is left out.
+    pub timers: Vec<HouseholdTimerName>,
+    /// The reminders of each person who has any.
+    pub reminder_counts: Vec<PersonReminderCount>,
 }
 
 impl Message for HouseholdTimers {
@@ -382,34 +422,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn household_timers_round_trip() {
-        let reply = HouseholdTimers {
-            timers: vec![HouseholdTimer {
-                timer: TimerSet {
-                    timer_id: TimerId("t1".into()),
-                    kind: TimerKind::Alarm,
-                    label: "wake".into(),
-                    set_by: Some(PersonId("p1".into())),
-                    set_on: DeviceId("d1".into()),
-                    ring_on: Some(DeviceId("d1".into())),
-                    duration_ms: None,
-                    minute_of_day: Some(420),
-                    repeat_days: vec![Weekday::Monday, Weekday::Friday],
-                    started_at: None,
-                    next_due_at: Some(Timestamp(9)),
-                },
-                state: TimerState::Running,
-                remaining_ms: None,
-                rang_due_at: None,
-                switched_on: true,
-                snoozed_until: None,
-            }],
+    fn household_timer_round_trip() {
+        let held = HouseholdTimer {
+            timer: TimerSet {
+                timer_id: TimerId("t1".into()),
+                kind: TimerKind::Alarm,
+                label: "wake".into(),
+                set_by: Some(PersonId("p1".into())),
+                set_on: DeviceId("d1".into()),
+                ring_on: Some(DeviceId("d1".into())),
+                duration_ms: None,
+                minute_of_day: Some(420),
+                due_date: "2027-01-15".parse().ok(),
+                repeat_days: vec![Weekday::Monday, Weekday::Friday],
+                started_at: None,
+                next_due_at: Some(Timestamp(9)),
+            },
+            state: TimerState::Running,
+            remaining_ms: None,
+            rang_due_at: None,
+            switched_on: true,
+            snoozed_until: None,
         };
-        let json = serde_json::to_string(&reply).unwrap();
-        assert_eq!(
-            serde_json::from_str::<HouseholdTimers>(&json).unwrap(),
-            reply
-        );
-        assert!(json.contains(r#""repeat_days":["monday","friday"]"#));
+        let json = serde_json::to_string(&held).unwrap();
+        assert_eq!(serde_json::from_str::<HouseholdTimer>(&json).unwrap(), held);
+        assert!(json.contains(r#""due_date":"2027-01-15","repeat_days":["monday","friday"]"#));
     }
 }

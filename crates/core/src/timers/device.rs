@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use heem_protocol::calendar_date::CalendarDate;
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Timestamp, Version};
 use heem_protocol::sync::{Change, LogEvent};
 use heem_protocol::timers::{
@@ -25,7 +26,7 @@ use super::events::{
     timer_paused_payload, timer_restarted_payload, timer_resumed_payload, timer_set_payload,
 };
 use super::model::{NewTimer, Timer, TimerEdit, TimerId, TimerKind, TimerState};
-use super::schedule::{first_due, next_repeat};
+use super::schedule::{first_due, kept_date, repeat_after_ring};
 use super::sync::{
     cancel_timer_change, change_timer_change, extend_timer_change, pause_timer_change,
     rang_on_device_change, restart_timer_change, resume_timer_change, set_timer_change,
@@ -74,6 +75,9 @@ pub struct DeviceTimer {
     pub duration_ms: Option<u64>,
     /// The wall-clock minute an alarm or reminder is due.
     pub minute_of_day: Option<u16>,
+    /// The day an alarm or reminder that rings once is due, or the first day a
+    /// repeating one may ring.
+    pub due_date: Option<CalendarDate>,
     /// The weekdays it repeats on. Empty when it does not repeat.
     pub repeat_days: Vec<Weekday>,
     /// When a timer was started.
@@ -116,6 +120,7 @@ impl DeviceTimer {
             ring_on_device_id: timer.ring_on,
             duration_ms: timer.duration_ms,
             minute_of_day: timer.minute_of_day,
+            due_date: timer.due_date,
             repeat_days: timer.repeat_days,
             started_at,
             next_due_at: timer.next_due_at,
@@ -135,13 +140,14 @@ impl DeviceTimer {
 
     /// Mark the occurrence due at `due_at` as rung on this device or by a
     /// device's report, and move on to the next repeat, computed locally with
-    /// `cal`.
+    /// `cal`: the first one after `now`, so the repeats missed while the device
+    /// was off do not ring one after the other.
     ///
-    /// A desktop whose fixed-offset calendar differs from the household's can
-    /// compute a different repeat than the server while it is offline. The
-    /// server's `timer.rang` or `timer.stopped` for the occurrence then
-    /// replaces it, see [`DeviceTimer::adopt_server_next`].
-    fn mark_rung(&mut self, due_at: Timestamp, cal: &dyn LocalCalendar) {
+    /// A desktop in another time zone than the household's can compute a
+    /// different repeat than the server while it is offline. The server's
+    /// `timer.rang` or `timer.stopped` for the occurrence then replaces it, see
+    /// [`DeviceTimer::adopt_server_next`].
+    fn mark_rung(&mut self, due_at: Timestamp, now: Timestamp, cal: &dyn LocalCalendar) {
         self.note_rung(due_at);
         if self.next_due_at != Some(due_at) {
             return;
@@ -158,7 +164,13 @@ impl DeviceTimer {
         match (self.repeat_days.is_empty(), self.minute_of_day) {
             (false, Some(minute)) => {
                 self.timer_state = TimerState::Running;
-                self.next_due_at = Some(next_repeat(minute, &self.repeat_days, due_at, cal));
+                self.next_due_at = Some(repeat_after_ring(
+                    minute,
+                    &self.repeat_days,
+                    due_at,
+                    now,
+                    cal,
+                ));
                 self.finished_by_device_ring = false;
             }
             _ => {
@@ -180,6 +192,7 @@ impl DeviceTimer {
             ring_on: self.ring_on_device_id.clone(),
             duration_ms: self.duration_ms,
             minute_of_day: self.minute_of_day,
+            due_date: self.due_date,
             repeat_days: self.repeat_days.clone(),
             state: self.timer_state,
             next_due_at: self.next_due_at,
@@ -187,6 +200,8 @@ impl DeviceTimer {
             finished_by_device_ring: self.finished_by_device_ring,
             switched_on: self.switched_on,
             created_at: self.started_at.unwrap_or(Timestamp(0)),
+            // The server deletes finished timers; the device only follows.
+            finished_at: None,
         }
     }
 
@@ -205,6 +220,7 @@ impl DeviceTimer {
         self.ring_on_device_id = timer.ring_on;
         self.duration_ms = timer.duration_ms;
         self.minute_of_day = timer.minute_of_day;
+        self.due_date = timer.due_date;
         self.repeat_days = timer.repeat_days;
         self.timer_state = timer.state;
         self.next_due_at = timer.next_due_at;
@@ -221,6 +237,32 @@ impl DeviceTimer {
             .snoozed
             .map(|snooze| Timestamp(snooze.snoozed_until.0.saturating_sub(SNOOZE_MS)));
         rang.into_iter().chain(snoozed).max()
+    }
+
+    /// Take over what only this device knows from the row this one replaces: what
+    /// it rang, rings now and snoozed. So an occurrence it rang does not ring
+    /// again, also when the refused change had given that occurrence a later time.
+    pub fn keep_local_ring(&mut self, held: &DeviceTimer, now: Timestamp) {
+        let Some(rang) = held.last_rang_due_at else {
+            return;
+        };
+        if self
+            .next_due_at
+            .is_some_and(|due| due <= rang && due <= now)
+        {
+            self.last_rang_due_at = self.next_due_at;
+        } else {
+            self.note_rung(rang);
+        }
+        let same_occurrence =
+            |due_at: Timestamp| self.last_rang_due_at == Some(due_at) && self.switched_on;
+        if self.timer_state == TimerState::Paused || self.snoozed.is_some() {
+            return;
+        }
+        self.snoozed = held.snoozed.filter(|snooze| same_occurrence(snooze.due_at));
+        self.ringing = held
+            .ringing
+            .filter(|ring| self.snoozed.is_none() && same_occurrence(ring.due_at));
     }
 
     /// Whether this device must ring the occurrence due now, for the first time.
@@ -264,6 +306,13 @@ impl DeviceTimer {
     /// Take a hand edit in. The next due time and the time left are the ones
     /// the editing device worked out.
     fn change(&mut self, changed: TimerChanged) {
+        // An edit of when it rings. Without one the due time moved by itself,
+        // because the household's time zone changed: that ends no ring.
+        let new_schedule = changed.duration_ms.is_some()
+            || changed.minute_of_day.is_some()
+            || changed.repeat_days.is_some()
+            || changed.switched_on.is_some()
+            || changed.due_date != self.due_date;
         if let Some(label) = changed.label {
             self.label = label;
         }
@@ -273,6 +322,8 @@ impl DeviceTimer {
         if let Some(minute) = changed.minute_of_day {
             self.minute_of_day = Some(minute);
         }
+        // The event always says which day it has after the edit.
+        self.due_date = changed.due_date;
         let repeat_cleared = changed.repeat_days.as_ref().is_some_and(Vec::is_empty);
         if let Some(days) = changed.repeat_days {
             self.repeat_days = days.into_iter().map(core_weekday).collect();
@@ -316,7 +367,7 @@ impl DeviceTimer {
                     // A stale edit may carry an occurrence this device already
                     // rang: it does not bring that deadline back.
                     if self.last_rang_due_at.is_none_or(|last| due > last) {
-                        if self.next_due_at != Some(due) {
+                        if new_schedule && self.next_due_at != Some(due) {
                             // A new due time ends the snooze of the one before.
                             self.snoozed = None;
                             self.ringing = None;
@@ -445,9 +496,6 @@ pub struct NewLocalTimer {
     pub set_by: Option<PersonId>,
     /// What to set.
     pub new: NewTimer,
-    /// When a one-off reminder is due, on a day the person chose. None: the
-    /// next time of day.
-    pub due_at: Option<Timestamp>,
 }
 
 /// Where a device keeps its timers. The device fills it from its own tables.
@@ -585,7 +633,7 @@ impl DeviceTimers {
                 else {
                     return Ok(());
                 };
-                self.occurrence_rung(&rang.timer_id.0, rang.due_at, version, cal)
+                self.occurrence_rung(&rang.timer_id.0, rang.due_at, version, now, cal)
             }
             TIMER_PAUSED => {
                 let Ok(paused) = serde_json::from_value::<TimerPaused>(event.data.clone()) else {
@@ -777,10 +825,7 @@ impl DeviceTimers {
         }
         let refuse = |error: TimerError| PortError::refused(error.to_string());
         let new = &request.new;
-        let next_due_at = match request.due_at.filter(|_| new.kind != TimerKind::Timer) {
-            Some(due) => due,
-            None => first_due(new, now, cal).map_err(refuse)?,
-        };
+        let next_due_at = first_due(new, now, cal).map_err(refuse)?;
         let ring_on = (new.kind != TimerKind::Reminder)
             .then(|| new.ring_on.clone().unwrap_or_else(|| self.device.clone()));
         let draft = Timer {
@@ -792,6 +837,7 @@ impl DeviceTimers {
             ring_on,
             duration_ms: new.duration_ms,
             minute_of_day: new.minute_of_day,
+            due_date: kept_date(new, next_due_at, cal),
             repeat_days: new.repeat_days.clone(),
             state: TimerState::Running,
             next_due_at: Some(next_due_at),
@@ -799,6 +845,7 @@ impl DeviceTimers {
             finished_by_device_ring: false,
             switched_on: true,
             created_at: now,
+            finished_at: None,
         };
         let set = timer_set_payload(&draft);
         // The server reads the payload the same way, so the device holds what it
@@ -909,9 +956,16 @@ impl DeviceTimers {
         change: ChangeId,
         cal: &dyn LocalCalendar,
     ) -> Result<LocalEdit, PortError> {
+        // An alarm that is over and gets a new day or time is switched on by it:
+        // the change says so, for the devices that follow.
+        let mut edit = edit.clone();
+        let before = self.held(timer_id)?.to_timer();
+        if before.kind == TimerKind::Alarm && before.is_set_again(&edit) {
+            edit.switched_on = Some(true);
+        }
         let (timer_after, timer) =
-            self.edited(timer_id, |timer| timer.edit(edit, None, None, now, cal))?;
-        let mut changed = timer_changed_payload(&timer, edit);
+            self.edited(timer_id, |timer| timer.edit(&edit, None, None, now, cal))?;
+        let mut changed = timer_changed_payload(&timer, &edit);
         changed.made_on = Some(self.made_on(now));
         Ok(LocalEdit {
             change: change_timer_change(change, timer.log(), timer_after.version, &changed),
@@ -989,7 +1043,7 @@ impl DeviceTimers {
                 "that occurrence is not the one the timer waits for",
             ));
         }
-        timer.mark_rung(due_at, cal);
+        timer.mark_rung(due_at, now, cal);
         timer.ringing = Some(DeviceRing {
             due_at,
             rang_at: now,
@@ -1098,12 +1152,13 @@ impl DeviceTimers {
         timer_id: &str,
         due_at: Timestamp,
         version: Version,
+        now: Timestamp,
         cal: &dyn LocalCalendar,
     ) -> Result<(), PortError> {
         let Some(mut timer) = self.find(&TimerId(timer_id.to_string()))? else {
             return Ok(());
         };
-        timer.mark_rung(due_at, cal);
+        timer.mark_rung(due_at, now, cal);
         timer.version = timer.version.max(version);
         self.store.save_timer(&timer)
     }
@@ -1142,6 +1197,7 @@ mod tests {
             ring_on: None,
             duration_ms: Some(60_000),
             minute_of_day: None,
+            due_date: None,
             repeat_days: Vec::new(),
             started_at: Some(Timestamp(0)),
             next_due_at: None,
@@ -1351,6 +1407,7 @@ mod tests {
             label: None,
             duration_ms: None,
             minute_of_day: None,
+            due_date: None,
             repeat_days: Some(Vec::new()),
             ring_on: None,
             // The alarm still rings, so the server holds no next occurrence.
@@ -1406,6 +1463,7 @@ mod tests {
             label: Some("wake up".into()),
             duration_ms: None,
             minute_of_day: None,
+            due_date: None,
             repeat_days: None,
             ring_on: None,
             next_due_at: Some(first),
@@ -1449,6 +1507,7 @@ mod tests {
             label: None,
             duration_ms: Some(120_000),
             minute_of_day: None,
+            due_date: None,
             repeat_days: None,
             ring_on: None,
             next_due_at: Some(Timestamp(120_000)),
@@ -1715,6 +1774,7 @@ mod tests {
             label: None,
             duration_ms: None,
             minute_of_day: None,
+            due_date: None,
             repeat_days: None,
             ring_on: None,
             next_due_at: None,
@@ -1830,6 +1890,7 @@ mod tests {
                 label: None,
                 duration_ms: None,
                 minute_of_day: None,
+                due_date: None,
                 repeat_days: None,
                 ring_on: None,
                 next_due_at: None,
@@ -1989,6 +2050,58 @@ mod tests {
     }
 
     #[test]
+    fn a_daily_alarm_set_for_a_later_day_starts_then_and_rings_once_after_days_off() {
+        const DAY: i64 = 86_400_000;
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        let id = TimerId("a".into());
+        let date = |text: &str| text.parse().unwrap();
+        let every_day = (0..7)
+            .map(|day| Weekday::of(CalendarDate::from_days_since_1970(day)))
+            .collect();
+        let request = |due_date, repeat_days| NewLocalTimer {
+            timer_id: id.clone(),
+            set_by: None,
+            new: NewTimer {
+                kind: TimerKind::Alarm,
+                label: "holiday".into(),
+                duration_ms: None,
+                minute_of_day: Some(420),
+                due_date: Some(date(due_date)),
+                repeat_days,
+                ring_on: None,
+            },
+        };
+        let now = CAL.moment_at(date("2026-12-26"), 600);
+        let change = || ChangeId("c".into());
+        // A day that has passed is refused.
+        assert!(
+            timers
+                .plan_local_set(&request("2026-12-25", Vec::new()), now, change(), &CAL)
+                .is_err()
+        );
+        let set = timers
+            .plan_local_set(&request("2027-01-15", every_day), now, change(), &CAL)
+            .unwrap();
+        let first = CAL.moment_at(date("2027-01-15"), 420);
+        assert_eq!(set.timer_after.next_due_at, Some(first));
+        assert_eq!(set.timer_after.due_date, Some(date("2027-01-15")));
+        assert_eq!(set.change.data["due_date"], "2027-01-15");
+        store.save_timer(&set.timer_after).unwrap();
+
+        // The device was off for three days: one ring, then tomorrow's.
+        let back = Timestamp(first.0 + 3 * DAY + 1);
+        timers
+            .rang_locally(&id, first, back, change(), &CAL)
+            .unwrap();
+        assert!(timers.due(back).unwrap().is_empty());
+        assert_eq!(
+            store.load_timers().unwrap()[0].next_due_at,
+            Some(Timestamp(first.0 + 4 * DAY))
+        );
+    }
+
+    #[test]
     fn a_timer_set_paused_and_extended_on_the_device_carries_absolute_times() {
         let store = Arc::new(MemoryDeviceTimerStore::new());
         let timers = DeviceTimers::new(store.clone(), device());
@@ -2001,10 +2114,10 @@ mod tests {
                 label: "eggs".into(),
                 duration_ms: Some(60_000),
                 minute_of_day: None,
+                due_date: None,
                 repeat_days: Vec::new(),
                 ring_on: None,
             },
-            due_at: None,
         };
         let set = timers
             .plan_local_set(&request, Timestamp(0), ChangeId("c1".into()), &CAL)

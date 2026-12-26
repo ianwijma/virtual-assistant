@@ -13,7 +13,11 @@ test("a fresh server holds no providers or voice, so the shown defaults count as
     async request(type: string) {
       if (type === "settings.read")
         return { type: "settings.values", id: 1, body: { values: [] } };
-      return { type: "speech.voices_listed", id: 2, body: { voices: [] } };
+      return {
+        type: "speech.voices_listed",
+        id: 2,
+        body: { voices: [], cloud_providers: [] },
+      };
     },
   } as unknown as Bridge;
   const stored = await createServerSpeechApi(bridge).settings();
@@ -32,7 +36,8 @@ test("a fresh server holds no providers or voice, so the shown defaults count as
 test("choosing a voice takes its provider with it", async () => {
   const api = createFakeSpeechApi();
   const settings = await api.settings();
-  const heart = (await api.voices()).find((one) => one.voiceId === "heart");
+  const { voices } = await api.voiceList();
+  const heart = voices.find((one) => one.voiceId === "heart");
   if (!heart) throw new Error("The fake has no voice heart.");
   const changed = withVoice(settings, heart);
   expect(changed.textToSpeech).toBe("kokoro");

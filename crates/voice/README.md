@@ -48,6 +48,10 @@ HEEM_VOICE_MODELS=<directory> cargo nextest run -p heem-voice --run-ignored all 
   --no-capture -E 'test(/cloud/)'
 ```
 
+The server has one that lists the voices of both companies and speaks two
+words with the first of each:
+`cargo nextest run -p heem-server --lib --run-ignored only --no-capture -E 'test(live_a_listed_voice)'`.
+
 ## Build
 
 `sherpa-onnx` downloads its prebuilt static libraries on the first build (into

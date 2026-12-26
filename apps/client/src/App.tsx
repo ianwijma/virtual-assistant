@@ -1,5 +1,4 @@
 import { Monitor } from "@heem/assets/icons";
-import type { NotificationDelivered } from "@heem/bridge";
 import { createResetRunner, usePlayback, watchQuietState } from "@heem/screens";
 import { type AllAreasLink, PlayingRow, useMusicPlayer } from "@heem/ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -12,13 +11,22 @@ import {
   openAppSettings,
   tauriEnrolmentRecorder,
 } from "./enrolment/tauriEnrolment";
+import { useVoiceRecorded } from "./enrolment/useVoiceRecorded";
 import { onLauncherCommand } from "./launcher/launcherHost";
 import { mediaRelay } from "./media/mediaRelay";
 import { createNotificationHub } from "./notificationHub";
 import {
+  cardsApart,
   NotificationCards,
+  type NotificationFeed,
   openCardList,
+  playNotificationSound,
+  playSentItemSound,
   useNotificationCards,
+  useRingingTimers,
+  useSentItems,
+  useSignInEnded,
+  useTimersInSight,
 } from "./notifications";
 import {
   backStep,
@@ -35,6 +43,7 @@ import {
   fakeListeningApi,
   fakeMicrophoneApi,
   fakeResetApi,
+  personOfDevice,
   previewFromUrl,
   type SettingsLeaveGate,
   type SettingsStore,
@@ -42,6 +51,7 @@ import {
   tauriListeningApi,
   tauriMicrophoneApi,
   tauriResetApi,
+  useHouseholdDevices,
 } from "./settings";
 import { deviceForm } from "./setup/device-form";
 import { SetupScreen } from "./setup/SetupScreen";
@@ -63,13 +73,7 @@ const phone = isPhone();
 // The desktop's own notification sound, for a delivery shown for the first
 // time. The phone plays its own in Kotlin; a browser has none.
 const desktopNotificationSound =
-  !phone && !inMock
-    ? (arrival: NotificationDelivered["arrival"]) => {
-        void import("@tauri-apps/api/core")
-          .then(({ invoke }) => invoke("notification_sound", { arrival }))
-          .catch(() => {});
-      }
-    : undefined;
+  !phone && !inMock ? playNotificationSound : undefined;
 // One subscription to the notification messages feeds the card shelf and the
 // Overview list, so a notification sent before the screens mount reaches both.
 const notificationHub = createNotificationHub(bridge);
@@ -78,10 +82,20 @@ const notificationHub = createNotificationHub(bridge);
 // the hub's bridge, so the store is watched on that same one.
 watchSession(notificationHub.bridge);
 watchQuietState(notificationHub.bridge);
-// The fake feed is for a development build in a browser; the app and a
-// release build read the bridge.
-const feed =
+// The feed of the cards this page draws. On a personal desktop the cards have a
+// window of their own (CardsRoot), so there are none here. The fake feed is for
+// a development build in a browser.
+const noFeed: NotificationFeed = {
+  onDelivered: () => () => {},
+  onChanged: () => () => {},
+  onRemoved: () => () => {},
+  onConfirmed: () => () => {},
+  onConnected: () => () => {},
+  sendReceived: () => {},
+};
+const pageFeed =
   import.meta.env.DEV && inMock ? devNotificationFeed() : notificationHub.feed;
+const feed = cardsApart ? noFeed : pageFeed;
 // The listening setting: the desktop's commands, or a fake in a browser. In a
 // browser `?listening=set` and the like start in a state of the design.
 const listeningPreview =
@@ -136,10 +150,11 @@ const deviceOwner = new Promise<{ type: "device"; device: string }>(
     });
   },
 );
+const personOwner = personOfDevice(bridge);
 bridge.send("device_copy.identity_read", {});
 
 // The store of this device's settings: it reads and saves once the id is known.
-const settingsStore = bridgeSettingsStore(bridge, deviceOwner);
+const settingsStore = bridgeSettingsStore(bridge, deviceOwner, personOwner);
 
 // `?area=` opens that area of the shared screens at start (a main window the
 // launcher made again).
@@ -163,6 +178,8 @@ export function App(props: { walk?: boolean }) {
   const goBack = () => setScreen(before.current.pop() ?? "setup");
   const {
     cards,
+    showCard,
+    clearCards,
     listOpen: cardListOpen,
     setListOpen,
     holdCards,
@@ -236,6 +253,10 @@ export function App(props: { walk?: boolean }) {
     });
   };
 
+  // A call goes on in Settings too: its folded row has a place there.
+  const [callLive, setCallLive] = useState(false);
+  const [callPlace, setCallPlace] = useState<HTMLElement | null>(null);
+
   // The phone: open the screen the person chose, once, when it is read. A
   // `?area=` at start wins.
   const {
@@ -293,8 +314,21 @@ export function App(props: { walk?: boolean }) {
 
   // The phone's All sheet has a tile that opens the admin panel signed in,
   // for a person (a household device has none, and gets no tile).
-  const { personId, household, signedIn, identityKnown, unauthenticated } =
-    useSession(notificationHub.bridge);
+  const {
+    personId,
+    household,
+    signedIn,
+    identityKnown,
+    unauthenticated,
+    assistants,
+  } = useSession(notificationHub.bridge);
+  const voiceRecorded = useVoiceRecorded(notificationHub.bridge);
+  const householdDevices = useHouseholdDevices(
+    notificationHub.bridge,
+    personId,
+    signedIn,
+    screen === "settings",
+  );
   // This device's own id, for "Dangerous actions" in the settings.
   const [ownDeviceId, setOwnDeviceId] = useState<string>();
   useEffect(() => {
@@ -318,6 +352,15 @@ export function App(props: { walk?: boolean }) {
     identityKnown &&
     !unauthenticated &&
     household === true;
+  // A desktop that lets no app place a window, such as GNOME on Wayland, has
+  // every card in this page: also a ringing timer and a sent clipboard item.
+  const ownCards = !cardsApart && !phone && !inMock && !kiosk;
+  const timersInSight = useTimersInSight(
+    screen === "main" && openKey === "timers",
+  );
+  const ringing = useRingingTimers(notificationHub.bridge, ownCards);
+  useSentItems(notificationHub.bridge, showCard, playSentItemSound, ownCards);
+  useSignInEnded(notificationHub.bridge, clearCards);
   // The household tablet keeps a person's accent for a conversation only
   // (TabletRoot), so the page's root leaves it out there.
   const { householdAccent, accentWhenFollowing } = useShownAccent(
@@ -419,6 +462,9 @@ export function App(props: { walk?: boolean }) {
               onCard={onCard}
               onOpenPlayer={openPlayer}
               covered={screen !== "main"}
+              coveredCallPlace={callPlace}
+              onLiveChange={setCallLive}
+              onUncover={() => leaveSettingsThen(() => setScreen("main"))}
               onOpenYourVoice={() => {
                 setYourVoiceRequest((count) => count + 1);
                 openSettings();
@@ -426,7 +472,7 @@ export function App(props: { walk?: boolean }) {
               areaRequest={areaRequest}
               sheetOpen={phone ? sheetOpen : undefined}
               onSheetOpenChange={phone ? setSheetOpen : undefined}
-              onOpenKeyChange={phone ? setOpenKey : undefined}
+              onOpenKeyChange={setOpenKey}
               links={phone && personId !== undefined ? [adminLink] : undefined}
             />
           )}
@@ -436,6 +482,8 @@ export function App(props: { walk?: boolean }) {
         <div className={slot("settings")}>
           <SettingsView
             store={phone ? watchedStore : settingsStore}
+            householdDevices={householdDevices}
+            assistants={assistants}
             leaveGate={leaveGate}
             listeningApi={listeningApi}
             microphoneApi={microphoneApi}
@@ -458,16 +506,22 @@ export function App(props: { walk?: boolean }) {
             active={screen === "settings" && !cardListOpen}
             onLeave={goBack}
             playingRow={
-              musicPlayer ? (
-                <PlayingRow
-                  playback={playback}
-                  player={musicPlayer}
-                  onOpen={openPlayer}
-                />
+              musicPlayer || callLive ? (
+                <div className="flex flex-col gap-2">
+                  {musicPlayer ? (
+                    <PlayingRow
+                      playback={playback}
+                      player={musicPlayer}
+                      onOpen={openPlayer}
+                    />
+                  ) : null}
+                  {callLive ? <div ref={setCallPlace} /> : null}
+                </div>
               ) : undefined
             }
             hideListening={phone}
             openYourVoiceRequest={yourVoiceRequest}
+            voiceRecorded={voiceRecorded}
             yourVoice={{
               bridge: notificationHub.bridge,
               recorder: enrolmentRecorder,
@@ -503,6 +557,7 @@ export function App(props: { walk?: boolean }) {
       )}
       <NotificationCards
         cards={cards}
+        ringing={timersInSight ? undefined : ringing}
         listOpen={cardListOpen}
         held={cardsHeld}
         onListOpenChange={(open) => {

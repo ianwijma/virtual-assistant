@@ -1,21 +1,21 @@
 //! The parts that join approvals to the rest of the server: the items in
 //! Notifications, the turn that follows an answer and the asker for the turn loop.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use heem_core::approvals::{
     Answerer, ApprovalForm, ApprovalItems, ApprovalKind, ApprovalOrigin, ApprovalRequest,
-    ApprovalTurns, SettledApproval, Settlement, approval_view, may_answer,
+    ApprovalTurns, SettledApproval, Settlement, approval_view, may_answer, server_kind,
 };
 use heem_core::approvals::{ReminderOptions, ReminderTracker};
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::settings::SettingOwner;
-use heem_protocol::Envelope;
-use heem_protocol::ids::PersonId;
+use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{NotificationId, NotificationKind, NotificationOwner};
 use heem_protocol::people::Role;
 use heem_protocol::signin::DeviceKind;
+use heem_protocol::{Envelope, MessageId};
 use rusqlite::{OptionalExtension, params};
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -29,6 +29,7 @@ use crate::approvals::reminders::{
 use crate::connection::Registry;
 use crate::conversation::{ApprovalAsker, ReminderHook, ReplySink, TurnOrigin};
 use crate::db::Database;
+use crate::enrolment::wrong_match_reported_since;
 use crate::identity::Identity;
 use crate::notifications::NotificationService;
 use crate::settings::SqliteSettingStore;
@@ -92,13 +93,7 @@ impl NotificationApprovalItems {
             is_admin,
             on_household_device: record.kind == DeviceKind::Household,
         };
-        if may_answer(
-            request.kind,
-            &request.for_person,
-            &request.origin,
-            &answerer,
-            device,
-        ) {
+        if may_answer(request.kind, &request.for_person, &answerer) {
             // The card shows the item, which the routing or quiet hours may
             // not have brought to this device.
             self.notifications.show_on_device(id, device);
@@ -190,6 +185,7 @@ impl ApprovalItems for NotificationApprovalItems {
                     &request.prompt_text,
                     None,
                     view.clone(),
+                    false,
                 );
                 self.link(approval_id, &id)?;
                 if asked {
@@ -204,14 +200,28 @@ impl ApprovalItems for NotificationApprovalItems {
                 person: request.for_person.clone(),
             },
         };
-        // Asked in a conversation: it arrives on the device the person talks to.
+        // Asked in a conversation: it arrives on the device the person talks to. A
+        // personal one is not answered on a household device (decision 2200), so it goes
+        // to the person's own devices, as from background work.
         let device = match &request.origin {
-            ApprovalOrigin::Conversation { device, .. } => Some(device.clone()),
+            ApprovalOrigin::Conversation { device, .. } => {
+                let shared = self
+                    .identity
+                    .device_record(device)?
+                    .is_none_or(|record| record.kind == DeviceKind::Household);
+                (request.kind != ApprovalKind::Personal || !shared).then(|| device.clone())
+            }
             ApprovalOrigin::Background => None,
         };
-        let id =
-            self.notifications
-                .post_answer_item(owner, kind, &request.prompt_text, device, view);
+        let to_own_devices = request.kind == ApprovalKind::Personal && device.is_none();
+        let id = self.notifications.post_answer_item(
+            owner,
+            kind,
+            &request.prompt_text,
+            device,
+            view,
+            to_own_devices,
+        );
         self.link(approval_id, &id)?;
         self.show_prompt(request, &id)
     }
@@ -260,10 +270,51 @@ impl ApprovalTurns for ConversationApprovalTurns {
     }
 }
 
+/// Asks the approvals of the turn loop.
+pub struct TurnApprovalAsker {
+    approvals: Arc<ApprovalService>,
+    identity: Identity,
+}
+
+impl TurnApprovalAsker {
+    /// An asker over the approvals. The identity tells whose the devices are.
+    pub fn new(approvals: Arc<ApprovalService>, identity: Identity) -> Self {
+        Self {
+            approvals,
+            identity,
+        }
+    }
+}
+
 #[async_trait::async_trait]
-impl ApprovalAsker for ApprovalService {
+impl ApprovalAsker for TurnApprovalAsker {
     async fn ask(&self, request: ApprovalRequest) -> Result<String, PortError> {
-        ApprovalService::ask(self, request).await
+        self.approvals.ask(request).await
+    }
+
+    fn answered_on_own_device(&self, request: &ApprovalRequest) -> Result<bool, PortError> {
+        let ApprovalOrigin::Conversation { device, .. } = &request.origin else {
+            return Ok(false);
+        };
+        let kind = server_kind(request.kind, request.touches_admin_matters);
+        let on_household_device = self
+            .identity
+            .device_record(device)?
+            .is_some_and(|record| record.kind == DeviceKind::Household);
+        if kind != ApprovalKind::Personal || !on_household_device {
+            return Ok(false);
+        }
+        let has_own_device =
+            self.identity.list_devices()?.into_iter().any(|record| {
+                !record.revoked && record.person.as_ref() == Some(&request.for_person)
+            });
+        if !has_own_device {
+            return Err(PortError::refused(
+                "it needs the person's approval, and they have no device of their own to \
+                 approve it on. Tell them so",
+            ));
+        }
+        Ok(true)
     }
 }
 
@@ -280,6 +331,76 @@ impl ReplySink for DeviceSink {
 
     fn events_changed(&self) {
         self.connections.wake_all();
+    }
+}
+
+/// Whether what comes of a turn with this person's permissions, asked at `since`, may
+/// still go to the device. On a household device the person's chip must show, and that
+/// device must not have reported them as the wrong person since: the turn was then
+/// someone else's, also when the person is recognised there again.
+fn may_go_to_device(
+    state: &AppState,
+    device: &DeviceId,
+    person: &PersonId,
+    since: Timestamp,
+) -> bool {
+    if !state.voice.may_show_person(device, person) {
+        return false;
+    }
+    match wrong_match_reported_since(&state.database, device, person, since) {
+        Ok(reported) => !reported,
+        Err(error) => {
+            tracing::warn!(%error, "cannot read the wrong match reports of a device");
+            false
+        }
+    }
+}
+
+/// Sends the messages of the turn after an approval to the device it was asked on, for as
+/// long as they may go there. Once one may not, none after it is sent: the answer is in
+/// the person's own conversation.
+struct ApprovalTurnSink {
+    state: AppState,
+    inner: DeviceSink,
+    person: PersonId,
+    asked_at: Timestamp,
+    progress: Mutex<SinkProgress>,
+}
+
+/// What the device got of the turn.
+#[derive(Clone, Copy, PartialEq)]
+enum SinkProgress {
+    Nothing,
+    Started,
+    /// The device may not get the rest.
+    Withheld,
+}
+
+impl ReplySink for ApprovalTurnSink {
+    fn send(&self, envelope: Envelope) {
+        let mut progress = self.progress.lock().unwrap();
+        if *progress == SinkProgress::Withheld {
+            return;
+        }
+        if may_go_to_device(&self.state, &self.inner.device, &self.person, self.asked_at) {
+            *progress = SinkProgress::Started;
+            self.inner.send(envelope);
+            return;
+        }
+        // A device that saw the turn start must not be left thinking.
+        if *progress == SinkProgress::Started
+            && let Ok(state) = Envelope::new(
+                MessageId(0),
+                &self.state.voice.state_message(&self.inner.device),
+            )
+        {
+            self.inner.send(state);
+        }
+        *progress = SinkProgress::Withheld;
+    }
+
+    fn events_changed(&self) {
+        self.inner.events_changed();
     }
 }
 
@@ -468,6 +589,11 @@ pub fn send_due_approval_reminders(state: &AppState) {
             .conversations
             .speaker_and_last_device(&conversation_id)
         {
+            // A household device where the person is no longer the recognised one gets no
+            // reminder of theirs.
+            Ok(Some((Some(person), device))) if !state.voice.may_show_person(&device, &person) => {
+                continue;
+            }
             Ok(Some((_, device))) => device,
             Ok(None) => continue,
             Err(error) => {
@@ -521,15 +647,34 @@ pub async fn run_approval_turn(state: AppState, settled: SettledApproval) {
             return;
         }
     };
+    let approval_id = settled.approval_id.clone();
+    let asked_at = match state.approvals.asked_at(&approval_id) {
+        Ok(Some(asked_at)) => asked_at,
+        // It cannot be told whether a wrong match was reported since: the step stays owed.
+        Ok(None) | Err(_) => {
+            tracing::warn!("cannot read when approval {approval_id} was asked");
+            return;
+        }
+    };
+    let mut capabilities = known.capabilities;
+    if !may_go_to_device(&state, &device, &person, asked_at) {
+        // Nothing of the turn goes to the device, so no card is made for it either.
+        capabilities.a2ui_catalog = None;
+    }
     let origin = TurnOrigin {
         actor,
-        capabilities: known.capabilities,
+        capabilities,
     };
-    let sink = Arc::new(DeviceSink {
-        connections: state.connections.clone(),
-        device,
+    let sink = Arc::new(ApprovalTurnSink {
+        state: state.clone(),
+        inner: DeviceSink {
+            connections: state.connections.clone(),
+            device,
+        },
+        person,
+        asked_at,
+        progress: Mutex::new(SinkProgress::Nothing),
     });
-    let approval_id = settled.approval_id.clone();
     state
         .conversations
         .after_approval(origin, settled, sink)

@@ -21,17 +21,18 @@ use super::permit::{admin_only, admin_or_active_own_device};
 use crate::identity::DeviceRecord;
 
 impl Admin {
-    fn listed_device(&self, record: &DeviceRecord) -> ListedDevice {
-        ListedDevice {
+    fn listed_device(&self, record: &DeviceRecord) -> Result<ListedDevice, PortError> {
+        Ok(ListedDevice {
             device: record.id.clone(),
             name: record.name.clone(),
             kind: record.kind,
+            form: self.identity.device_form(&record.id)?,
             person: record.person.clone(),
             room_name: record.room_name.clone(),
             registered_at: Timestamp(record.registered_at),
             revoked: record.revoked,
             connected: self.registry.connected_devices().contains(&record.id),
-        }
+        })
     }
 
     /// Note an admin's read or change of a device, when it belongs to a person.
@@ -83,7 +84,7 @@ impl Admin {
                     let devices = shown
                         .iter()
                         .map(|record| self.listed_device(record))
-                        .collect();
+                        .collect::<Result<Vec<_>, _>>()?;
                     self.reply(actor, re, &DevicesListed { devices });
                 }
             }
@@ -118,7 +119,7 @@ impl Admin {
                             actor,
                             re,
                             &DeviceFound {
-                                device: self.listed_device(&record),
+                                device: self.listed_device(&record)?,
                                 capabilities: record.capabilities,
                                 assistants,
                             },
@@ -208,7 +209,7 @@ mod tests {
     use heem_protocol::permission::PermissionDenied;
     use heem_protocol::rooms::{ListRooms, RoomsListed};
     use heem_protocol::session::Capabilities;
-    use heem_protocol::signin::DeviceKind;
+    use heem_protocol::signin::{DeviceForm, DeviceKind};
 
     use super::*;
     use crate::admin::testing::Harness;
@@ -258,10 +259,16 @@ mod tests {
         assert_eq!(listed.devices.len(), 1);
         assert_eq!(listed.devices[0].device, DeviceId("d1".into()));
         assert!(listed.devices[0].connected);
+        // It never said what it is.
+        assert_eq!(listed.devices[0].form, None);
 
+        identity
+            .set_device_form(&DeviceId("d1".into()), DeviceForm::Phone)
+            .unwrap();
         harness.send(&admin, ListDevices {}).await;
         let listed: DevicesListed = harness.next().decode().unwrap().unwrap();
         assert_eq!(listed.devices.len(), 2);
+        assert_eq!(listed.devices[0].form, Some(DeviceForm::Phone));
 
         let rename = |device: &str| RenameDevice {
             device: DeviceId(device.into()),

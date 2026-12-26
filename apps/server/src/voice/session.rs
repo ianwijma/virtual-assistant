@@ -149,6 +149,19 @@ impl VoiceSession {
         });
     }
 
+    /// Cut the answer of one request, which was made for the wrong person. It goes with
+    /// the reports, so it does not wait for the microphone frames.
+    pub fn withdraw_answer(&self, request_id: String) {
+        let _ = self
+            .reports
+            .unbounded_send(LoopInput::WithdrawAnswer { request_id });
+    }
+
+    /// Say what the assistant has ready to announce, when the loop does nothing else.
+    pub fn announce(&self) {
+        let _ = self.reports.unbounded_send(LoopInput::Announce);
+    }
+
     /// The connection is closed: the loop ends once it has handled what is queued.
     pub fn close(&self) {
         self.inputs.lock().unwrap().close_channel();
@@ -191,7 +204,6 @@ impl DeviceSender {
         self.send_message(&VoiceState {
             state,
             muted: false,
-            winding_down: false,
             notification_arrived: false,
         });
     }
@@ -214,6 +226,8 @@ impl DeviceSender {
                     from: Speaker::Heard,
                     append: text,
                     done,
+                    // Named by the device's state sink, which knows who answers.
+                    assistant: None,
                 });
             }
             LoopOutput::AnswerText { append, done } => {
@@ -233,6 +247,8 @@ impl DeviceSender {
                     from: Speaker::Assistant,
                     append,
                     done,
+                    // Named by the device's state sink, which knows who answers.
+                    assistant: None,
                 });
             }
             LoopOutput::State(state) => self.send_state(match state {

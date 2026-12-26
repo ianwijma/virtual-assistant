@@ -3,12 +3,11 @@
 use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
-use heem_core::character::{StrippedPiece, TagOffer, TagStripper};
+use heem_core::character::{StrippedPiece, TagLogContext, TagOffer, TagStripper};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::character::TagMoment;
-use heem_voice::stream::{AnswerOutcome, AnswerStart, VoiceAssistant};
+use heem_voice::stream::{AnnouncementEnd, AnswerOutcome, AnswerStart, VoiceAssistant};
 
-use super::TagLogContext;
 use super::ledger::AnswerTags;
 use super::sink::TagSink;
 
@@ -133,15 +132,18 @@ impl VoiceAssistant for TaggedAssistant {
     async fn answer(&self, request_text: String) -> Result<AnswerStart, PortError> {
         let start = self.inner.answer(request_text).await?;
         self.ledger.lock().unwrap().reset();
-        // The answer's own offer, or the session's when it brings none.
-        let offer = start.tag_offer.map_or_else(|| self.offer.clone(), Arc::new);
+        // The answer's own offer and assistant, or the session's when it brings none.
+        let (offer, context) = match start.tag_offer {
+            Some((offer, context)) => (Arc::new(offer), context),
+            None => (self.offer.clone(), self.context.clone()),
+        };
         let cutting = Cutting {
             pieces: start.pieces,
             stripper: TagStripper::new(),
             ledger: self.ledger.clone(),
             offer,
             sink: self.sink.clone(),
-            context: self.context.clone(),
+            context,
             ended: false,
         };
         Ok(AnswerStart {
@@ -175,6 +177,7 @@ impl VoiceAssistant for TaggedAssistant {
         // The model's history keeps the tags of the clauses that were heard, and drops
         // those of clauses that were not played.
         let outcome = match outcome {
+            AnswerOutcome::NotSpoken => AnswerOutcome::NotSpoken,
             AnswerOutcome::Completed { answer_text } => {
                 let ledger = self.ledger.lock().unwrap();
                 // Clauses without sound are missing from `answer_text`, so match as the
@@ -203,6 +206,23 @@ impl VoiceAssistant for TaggedAssistant {
             }
         };
         self.inner.finish(outcome).await;
+    }
+
+    async fn start_announcement(&self) -> Option<AnswerStart> {
+        let start = self.inner.start_announcement().await?;
+        // Its text has no tags: a tag in it would come from what somebody sent.
+        self.ledger.lock().unwrap().reset();
+        let ledger = self.ledger.clone();
+        Some(AnswerStart {
+            pieces: boxed(start.pieces.inspect(move |piece| {
+                ledger.lock().unwrap().push_text(piece);
+            })),
+            ..start
+        })
+    }
+
+    async fn finish_announcement(&self, end: AnnouncementEnd) {
+        self.inner.finish_announcement(end).await;
     }
 }
 

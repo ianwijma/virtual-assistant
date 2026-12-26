@@ -9,6 +9,7 @@ import type {
   SettingValue,
 } from "@heem/bridge";
 import { ask } from "../assistants/ask";
+import { type CloudCompany, companyOfVoice } from "./cloudVoices";
 import { sameFavourite } from "./favourites";
 
 /** A choice in a list: what is stored, and what the admin reads. */
@@ -63,9 +64,13 @@ export type SpeechVoice = {
   downloadBytes?: number;
 };
 
+/** The voices an admin can choose, and the companies that offer cloud voices. */
+export type VoiceList = { voices: SpeechVoice[]; companies: CloudCompany[] };
+
 export interface SpeechApi {
-  /** The voices an admin can choose, from every text-to-speech provider. */
-  voices(): Promise<SpeechVoice[]>;
+  voiceList(): Promise<VoiceList>;
+  /** Keeps a company's key in the vault, in place of an earlier one. */
+  saveCompanyKey(company: CloudCompany, key: string): Promise<void>;
   /** The voices and models the person who asks has starred. */
   favourites(): Promise<Favourite[]>;
   /** Stars a voice or a model; resolves with every favourite. */
@@ -145,6 +150,8 @@ export function providerOfVoice(
   voiceId: string,
 ): string {
   return (
+    // A cloud voice names its company, also when it is not listed now.
+    companyOfVoice(voiceId) ??
     voices.find((one) => one.voiceId === voiceId)?.providerName ??
     DEFAULT_SETTINGS.textToSpeech
   );
@@ -183,12 +190,24 @@ async function playFrames(
 
 /** The speech settings on the real server, through the bridge. */
 export function createServerSpeechApi(bridge: Bridge): SpeechApi {
-  const listVoices = async () =>
-    (
-      await ask(bridge, "speech.list_voices", {}, "speech.voices_listed")
-    ).voices.map(toVoice);
+  const voiceList = async (): Promise<VoiceList> => {
+    const listed = await ask(
+      bridge,
+      "speech.list_voices",
+      {},
+      "speech.voices_listed",
+    );
+    return {
+      voices: listed.voices.map(toVoice),
+      companies: listed.cloud_providers.map((one) => ({
+        providerName: one.provider_name,
+        keySecretName: one.key_secret_name,
+        state: one.state,
+      })),
+    };
+  };
   const readHousehold = async (): Promise<SpeechSettings> => {
-    const [answer, voices] = await Promise.all([
+    const [answer, { voices }] = await Promise.all([
       ask(
         bridge,
         "settings.read",
@@ -198,7 +217,7 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
         },
         "settings.values",
       ),
-      listVoices(),
+      voiceList(),
     ]);
     const voice = textOf(answer.values, SETTING_KEYS.voice);
     // What the server holds: a provider or voice that is not set stays "".
@@ -229,7 +248,15 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
     }
   };
   return {
-    voices: listVoices,
+    voiceList,
+    async saveCompanyKey(company, key) {
+      await ask(
+        bridge,
+        "vault.set",
+        { secret_name: company.keySecretName, secret_value: key.trim() },
+        "vault.saved",
+      );
+    },
     favourites: async () =>
       (await ask(bridge, "favourites.list", {}, "favourites.listed"))
         .favourites,
@@ -246,14 +273,17 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
         )
       ).favourites,
     settings: readHousehold,
-    // Every listed voice runs on this server, so its provider is saved as `local`.
+    // A voice that runs on this server has the provider `local`; a cloud voice its company.
     async saveSettings(settings) {
       await write({ type: "household" }, [
         {
           setting_key: SETTING_KEYS.speechToText,
           value: settings.speechToText,
         },
-        { setting_key: SETTING_KEYS.textToSpeech, value: LOCAL_PROVIDER },
+        {
+          setting_key: SETTING_KEYS.textToSpeech,
+          value: companyOfVoice(settings.voice) ?? LOCAL_PROVIDER,
+        },
         { setting_key: SETTING_KEYS.language, value: settings.language },
         { setting_key: SETTING_KEYS.voice, value: settings.voice },
         {
@@ -334,13 +364,28 @@ const FAKE_VOICES: readonly SpeechVoice[] = [
   { voiceId: "amy", name: "Amy", providerName: "piper" },
   { voiceId: "heart", name: "Heart", providerName: "kokoro" },
   { voiceId: "michael", name: "Michael", providerName: "kokoro" },
-  { voiceId: "rachel", name: "Rachel", providerName: "elevenlabs" },
-  { voiceId: "sonic", name: "Sonic", providerName: "cartesia" },
+  {
+    voiceId: "elevenlabs:rachel",
+    name: "Rachel",
+    providerName: "elevenlabs",
+  },
+  { voiceId: "cartesia:sonic", name: "Sonic", providerName: "cartesia" },
 ].map((voice) => ({ ...voice, language: "en", installed: true }));
 
+/** Both companies, with the state each has. The fake starts with both set up. */
+const fakeCompanies = (state: CloudCompany["state"]): CloudCompany[] =>
+  ["elevenlabs", "cartesia"].map((providerName) => ({
+    providerName,
+    keySecretName: `${providerName}_api_key`,
+    state,
+  }));
+
 /** A fake that keeps the settings and favourites in memory. Defaults: `local` speech to text, Piper "en_US-ljspeech-medium", threshold 0.8. */
-export function createFakeSpeechApi(): SpeechApi {
+export function createFakeSpeechApi(
+  companies: CloudCompany[] = fakeCompanies("ready"),
+): SpeechApi {
   let saved: SpeechSettings = { ...DEFAULT_SETTINGS };
+  let listed = companies;
   let favourites: Favourite[] = [{ type: "voice", voice_id: "heart" }];
   const devices: DeviceSensitivity[] = [
     {
@@ -355,7 +400,23 @@ export function createFakeSpeechApi(): SpeechApi {
     },
   ];
   return {
-    voices: async () => FAKE_VOICES.map((voice) => ({ ...voice })),
+    voiceList: async () => ({
+      // A company that is not set up lists no voices.
+      voices: FAKE_VOICES.filter((voice) =>
+        listed.every(
+          (one) =>
+            one.providerName !== voice.providerName || one.state === "ready",
+        ),
+      ).map((voice) => ({ ...voice })),
+      companies: listed.map((one) => ({ ...one })),
+    }),
+    async saveCompanyKey(company) {
+      listed = listed.map((one) =>
+        one.providerName === company.providerName
+          ? { ...one, state: "ready" }
+          : one,
+      );
+    },
     favourites: async () => [...favourites],
     async addFavourite(favourite) {
       if (!favourites.some((one) => sameFavourite(one, favourite))) {

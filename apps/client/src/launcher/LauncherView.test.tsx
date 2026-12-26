@@ -91,6 +91,270 @@ test("an approval that is read back has Approve and Deny, no reply field", async
   await act(async () => root.unmount());
 });
 
+test("a chat message whose application takes a reply can be replied to", async () => {
+  const chat = (id: string, title: string, can_reply?: boolean) => ({
+    ...approval,
+    notification_id: id,
+    kind: "notification",
+    source_name: "Chat",
+    title,
+    needs_answer: false,
+    forwarded_from: {
+      device: "d1",
+      application: "Chat",
+      source_key: id,
+      ...(can_reply ? { can_reply } : {}),
+    },
+  });
+  const sent: unknown[] = [];
+  const bridge = {
+    send: (type: string, body: unknown) => sent.push({ type, body }),
+    request: async () => ({ type: "none", id: 1, body: {} }),
+    on: (type: string, listener: (body: unknown) => void) => {
+      if (type === "notifications.delivered") {
+        listener({ notification: chat("c1", "Sam", true) });
+        listener({ notification: chat("c2", "Build done") });
+      }
+      return () => {};
+    },
+    subscribe: () => () => {},
+  } as unknown as Bridge;
+  const page = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(page);
+  await act(async () =>
+    root.render(
+      <ReducedMotionProvider reduced>
+        <LauncherView
+          bridge={bridge}
+          usage={{ scores: async () => new Map(), used: async () => {} }}
+          active
+          signedIn
+          assistantName="Juno"
+          personName="Ada"
+          onOpenArea={() => {}}
+          onOpenSettings={() => {}}
+          onClose={() => {}}
+        />
+      </ReducedMotionProvider>,
+    ),
+  );
+  const press = async (words: string) => {
+    const found = [...page.querySelectorAll<HTMLElement>("*")].find(
+      (element) =>
+        element.children.length === 0 && element.textContent === words,
+    );
+    expect(found).toBeTruthy();
+    await act(async () => found?.click());
+  };
+  const key = (on: Element, name: string) =>
+    act(async () => {
+      on.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: name,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+  await press("Notifications");
+  // Its application takes no reply: no field.
+  await press("Build done");
+  expect(page.querySelector("[data-reply]")).toBeNull();
+  const line = page.querySelector("[data-launcher-head] input");
+  if (!line) throw new Error("no search line");
+  await key(line, "Escape");
+
+  await press("Sam");
+  const field = page.querySelector<HTMLTextAreaElement>(
+    "[data-reply] textarea",
+  );
+  if (!field) throw new Error("no reply field");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )?.set?.call(field, "On my way");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await key(field, "Enter");
+  expect(sent).toContainEqual({
+    type: "notifications.acted",
+    body: {
+      notification_id: "c1",
+      action: { type: "reply", text: "On my way" },
+    },
+  });
+  await act(async () => root.unmount());
+});
+
+test("a reply to an email is shown once more, and stays when it was not sent", async () => {
+  const email = {
+    ...approval,
+    notification_id: "e1",
+    kind: "notification",
+    source_name: "email",
+    title: "Carol",
+    body: "Lunch tomorrow",
+    needs_answer: false,
+  };
+  const sent: { type: string; body: unknown }[] = [];
+  const listeners = new Map<string, Set<(body: unknown) => void>>();
+  const bridge = {
+    send: (type: string, body: unknown) => sent.push({ type, body }),
+    request: async (type: string) =>
+      type === "email.get"
+        ? {
+            type: "email.email",
+            id: 1,
+            body: {
+              email: {
+                reply_address: "carol@example.com",
+                reply_subject: "Re: Lunch tomorrow",
+                mailbox_address: "ada@example.com",
+              },
+            },
+          }
+        : { type: "none", id: 1, body: {} },
+    on: (type: string, listener: (body: unknown) => void) => {
+      const all = listeners.get(type) ?? new Set();
+      listeners.set(type, all.add(listener));
+      if (type === "notifications.delivered") listener({ notification: email });
+      return () => all.delete(listener);
+    },
+    subscribe: () => () => {},
+  } as unknown as Bridge;
+  const page = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(page);
+  await act(async () =>
+    root.render(
+      <ReducedMotionProvider reduced>
+        <LauncherView
+          bridge={bridge}
+          usage={{ scores: async () => new Map(), used: async () => {} }}
+          active
+          signedIn
+          assistantName="Juno"
+          personId="p1"
+          personName="Ada"
+          onOpenArea={() => {}}
+          onOpenSettings={() => {}}
+          onClose={() => {}}
+        />
+      </ReducedMotionProvider>,
+    ),
+  );
+  const press = async (words: string) => {
+    const found = [...page.querySelectorAll<HTMLElement>("*")].find(
+      (element) =>
+        element.children.length === 0 && element.textContent === words,
+    );
+    expect(found).toBeTruthy();
+    await act(async () => found?.click());
+  };
+  const field = () =>
+    page.querySelector<HTMLTextAreaElement>("[data-reply] textarea");
+  const enter = () =>
+    act(async () => {
+      field()?.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+  const pressSend = () =>
+    act(async () =>
+      page.querySelector<HTMLButtonElement>("[data-send]")?.click(),
+    );
+  const replies = () =>
+    sent
+      .filter((one) => one.type === "email.reply_send")
+      .map((one) => one.body as { attempt_key: string; reply_text: string });
+  const tell = (type: string, body: unknown) =>
+    act(async () => {
+      for (const listener of listeners.get(type) ?? []) listener(body);
+    });
+  // What came of one press of Send: the last one, or another.
+  const result = (outcome: string, press = replies().length - 1) =>
+    tell("email.reply_result", {
+      notification_id: "e1",
+      attempt_key: replies()[press].attempt_key,
+      outcome,
+    });
+  const type = (words: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      )?.set?.call(field(), words);
+      field()?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+  await press("Notifications");
+  await press("Carol");
+  await type("Noon is fine");
+  // Enter shows it once more and sends nothing.
+  await enter();
+  expect(page.textContent).toContain("Send this email?");
+  expect(
+    page.querySelector('[aria-label="To carol@example.com"]'),
+  ).toBeTruthy();
+  expect(
+    page.querySelector('[aria-label="From ada@example.com"]'),
+  ).toBeTruthy();
+  expect(replies()).toHaveLength(0);
+  await pressSend();
+  expect(replies()).toEqual([
+    {
+      notification_id: "e1",
+      attempt_key: expect.any(String),
+      reply_address: "carol@example.com",
+      reply_text: "Noon is fine",
+    },
+  ]);
+
+  // It failed: the words are back in the field, and a line says why.
+  await result("mail_server_failed");
+  expect(field()?.value).toBe("Noon is fine");
+  expect(page.textContent).toContain("Not sent: the mail server");
+
+  // Again, and it is sent: back to the list.
+  await enter();
+  await pressSend();
+  expect(replies()).toHaveLength(2);
+  await result("sent");
+  expect(page.querySelector("[data-reply]")).toBeNull();
+
+  // The connection drops on the way, the person changes the words and sends
+  // those. Then the first text turns out to be sent: that is never said of the
+  // second one, which stays in the field.
+  await press("Carol");
+  await type("First text");
+  await enter();
+  await pressSend();
+  await tell("session.connect_failed", {});
+  expect(page.textContent).toContain("It is not known whether this was sent");
+  // The notification has an answer now, such as "Bob replied": known after all.
+  const change = (answer: object) =>
+    tell("notifications.changed", { notification: { ...email, ...answer } });
+  await change({ section: "settled", answer_text: "Bob replied" });
+  expect(page.textContent).toContain("This email has a reply now");
+  expect(page.textContent).not.toContain("It is not known whether");
+  await change({});
+  await type("Second text");
+  await enter();
+  await pressSend();
+  expect(replies()).toHaveLength(4);
+  await result("on_its_way");
+  await result("sent", 2);
+  expect(field()?.value).toBe("Second text");
+  expect(page.textContent).toContain("Your earlier text was sent after all");
+  // Never as a plain answer, which would reach nobody.
+  expect(sent.some((one) => one.type === "notifications.acted")).toBe(false);
+  await act(async () => root.unmount());
+});
+
 test("Ctrl K in the clipboard opens the item's actions and no other panel", async () => {
   const bridge = {
     send: () => 1,

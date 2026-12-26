@@ -8,6 +8,7 @@ import type {
 } from "@heem/bridge";
 import {
   AppLayout,
+  AppSideBar,
   AssistantScreen,
   CallScreen,
   ChatScreen,
@@ -40,6 +41,7 @@ import {
   useFeedbackReview,
   useListsCopy,
   useNotifications,
+  useRefusedChanges,
   useWidthClass,
 } from "@heem/screens";
 import {
@@ -50,6 +52,7 @@ import {
   CardHost,
   type CardHostParts,
   type ChatTextSize,
+  FoldedCall,
   type MediaPlayback,
   PlayingRow,
   type SideBarPerson,
@@ -58,7 +61,12 @@ import {
 } from "@heem/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useAdvancedHistory } from "../chat/useAdvancedHistory";
 import { unreachableWords, useCopyCode } from "../notifications/CopyCodeButton";
+import { refusedSettingWords } from "../settings/refusedSettingWords";
+import { sayMoreSetting } from "../settings/store";
+import { useHouseholdDevices } from "../settings/useHouseholdDevices";
 import { AssistantFigure } from "./AssistantFigure";
 import { EnrolmentCards } from "./EnrolmentCards";
 import {
@@ -71,6 +79,7 @@ import {
 import { usePeople } from "./usePeople";
 import { usePinnedAreas } from "./usePinnedAreas";
 import { useSession } from "./useSession";
+import { type ShownAssistant, useShownAssistant } from "./useShownAssistant";
 import { useTimerEntries } from "./useTimerEntries";
 
 export type DesktopScreensProps = {
@@ -102,10 +111,11 @@ export type DesktopScreensProps = {
    * the assistant opens on the stage with the transcript column, Mute and End.
    */
   conversationOpen?: boolean;
-  /** The assistant to show and call, when it is not the first assigned one. */
-  assistant?: { assistantId: string; name: string };
-  /** Called whenever a call that a button started begins or ends. */
-  onButtonCallChange?: (callOn: boolean) => void;
+  /**
+   * Called whenever a call that a button started begins, with the id of its
+   * `call.start`, or ends, with none.
+   */
+  onButtonCallChange?: (callStart: number | undefined) => void;
   /** The size of the text in the Chat area. Left out: medium. */
   chatTextSize?: ChatTextSize;
   /**
@@ -123,6 +133,15 @@ export type DesktopScreensProps = {
   onOpenPlayer: (playerId: string) => void;
   /** Another page, such as Settings, stands in front of these screens. */
   covered?: boolean;
+  /**
+   * The place on that page for the folded call, so that a call never runs
+   * without its Mute and End. The page makes it while `onLiveChange` says
+   * that a call or conversation is on.
+   */
+  coveredCallPlace?: HTMLElement | null;
+  onLiveChange?: (live: boolean) => void;
+  /** The call was unfolded on that page: the page makes way. */
+  onUncover?: () => void;
 };
 
 /** The four of a household tablet with none saved: the assistant, Lists, Timeline and Chat. */
@@ -172,7 +191,6 @@ export function DesktopScreens({
   wakeHintShown,
   householdDevice = false,
   conversationOpen = false,
-  assistant,
   onButtonCallChange,
   chatTextSize,
   onOpenYourVoice,
@@ -180,7 +198,10 @@ export function DesktopScreens({
   playback,
   onCard,
   onOpenPlayer,
-  covered,
+  covered = false,
+  coveredCallPlace,
+  onLiveChange,
+  onUncover,
 }: DesktopScreensProps) {
   // Made once for a bridge: a new one draws every card afresh.
   const drawnFromHome = useMemo<CardHostParts>(
@@ -246,17 +267,33 @@ export function DesktopScreens({
   const widthClass = useWidthClass();
 
   const session = useSession(bridge);
-  const assistantId = assistant?.assistantId ?? session.assistantId ?? "";
-  const assistantName = assistant?.name ?? session.assistantName ?? "Assistant";
+  const shown = useShownAssistant(bridge);
+  // A call keeps its assistant until it ends, also when that one is taken off
+  // the device meanwhile.
+  const [callAssistant, setCallAssistant] = useState<ShownAssistant>();
+  const { assistantId = "", name: assistantName = "Assistant" } =
+    callAssistant ?? shown;
   const notifications = useNotifications(bridge);
+  const refusedChanges = useRefusedChanges(bridge);
+  // Asked only for a card that names some of them.
+  const namedDevices = useHouseholdDevices(
+    bridge,
+    session.personId,
+    session.signedIn,
+    refusedChanges.changes.some(
+      (change) => change.setting_key === sayMoreSetting,
+    ),
+  );
   const copyCode = useCopyCode(bridge, session.signedIn);
   // Reports are reviewed on the desktop only (decision 2044).
   const review = useFeedbackReview(bridge, enrolmentApp === "desktop");
+  const advancedHistory = useAdvancedHistory(bridge, session.personId);
   const conversation = useConversation(
     bridge,
     assistantId,
     session.signedIn,
     onCard,
+    advancedHistory,
   );
   const emailWords = useEmailWords(bridge, assistantId, conversation.sendTyped);
   const { drop: dropEmail } = emailWords;
@@ -359,26 +396,47 @@ export function DesktopScreens({
     copyCode.notice
   );
   const timerEntries = useTimerEntries(bridge);
-  // The id of the `call.start` the server has not yet accepted or refused.
+  // The id of the last `call.start`: a refusal of it, or the `voice.closed`
+  // that ends its call, answers it.
   const startId = useRef<number | undefined>(undefined);
+  const [callStart, setCallStart] = useState<number>();
   const call = useCall({
     onStart: () => {
       startId.current = bridge.send("call.start", { assistant: assistantId });
+      setCallStart(startId.current);
     },
     onMute: (muted) => bridge.send("call.mute", { muted }),
     onEnd: () => bridge.send("call.end", {}),
   });
   const resetCall = call.reset;
-  const buttonCallOn = call.callOn;
+  const buttonCall = call.callOn ? callStart : undefined;
   useEffect(() => {
-    onButtonCallChange?.(buttonCallOn);
+    onButtonCallChange?.(buttonCall);
     // A screen that goes away takes no call with it that it still reports.
-    return () => onButtonCallChange?.(false);
-  }, [buttonCallOn, onButtonCallChange]);
+    return () => onButtonCallChange?.(undefined);
+  }, [buttonCall, onButtonCallChange]);
   // Mute, the transcript column and End of the call, or of a conversation
   // this screen did not start (a wake-word turn): the server takes the same
   // messages for both.
   const live = call.callOn || conversationOpen;
+  useEffect(() => {
+    if (!call.callOn) setCallAssistant(undefined);
+  }, [call.callOn]);
+  // Words were spoken, and the conversation has not closed since: by the wake
+  // phrase or the key, also where it does not open the stage.
+  const [spokenOpen, setSpokenOpen] = useState(false);
+  const talking = live || spokenOpen;
+  useEffect(() => {
+    onLiveChange?.(talking);
+    return () => onLiveChange?.(false);
+  }, [talking, onLiveChange]);
+  // To talk to another assistant a person ends the call first: the name has no
+  // menu while a call or a spoken conversation is on.
+  const assistantChoice = {
+    assistants: talking ? [] : shown.assistants,
+    assistantId,
+    onChooseAssistant: shown.pick,
+  };
   const muted = call.callOn ? call.muted : turnMuted;
   const chatOpen = call.callOn ? call.chatShown : turnChatShown;
   const toggleMute = () => {
@@ -396,6 +454,8 @@ export function DesktopScreens({
   const endConversation = () => {
     if (call.callOn) call.endCall();
     else bridge.send("call.end", {});
+    setSpokenOpen(false);
+    setTurnMuted(false);
   };
   // A conversation opens on the stage, unmuted, with its column shown.
   useEffect(() => {
@@ -407,16 +467,32 @@ export function DesktopScreens({
   // The server refused the start, or the call is gone with the session: drop
   // the local call too.
   useEffect(() => {
+    const ofThisCall = (re: number | undefined) =>
+      re !== undefined && re === startId.current;
     const stops = [
       bridge.on("permission.denied", (_, envelope) => {
-        if (envelope.re !== undefined && envelope.re === startId.current)
-          resetCall();
+        if (ofThisCall(envelope.re)) resetCall();
       }),
-      bridge.on("voice.closed", () => resetCall()),
+      // Any other `voice.closed` leaves the call on: a typed turn in it that
+      // ends, or the late end of an earlier call.
+      bridge.on("voice.closed", (_, envelope) => {
+        if (ofThisCall(envelope.re)) resetCall();
+        setSpokenOpen(false);
+        setTurnMuted(false);
+      }),
+      bridge.on("voice.text", (message) => {
+        if (message.from === "heard") setSpokenOpen(true);
+      }),
       // The connection dropped: the call is lost with it.
-      bridge.on("session.connect_failed", () => resetCall()),
+      bridge.on("session.connect_failed", () => {
+        resetCall();
+        setSpokenOpen(false);
+      }),
       // A new session (after a lost connection) starts with no call.
-      bridge.on("session.welcome", () => resetCall()),
+      bridge.on("session.welcome", () => {
+        resetCall();
+        setSpokenOpen(false);
+      }),
     ];
     return () => {
       for (const stop of stops) stop();
@@ -491,6 +567,7 @@ export function DesktopScreens({
   const time = call.startedAt ? callTimeLabel(now - call.startedAt) : undefined;
   const startCall = () => {
     if (assistantId === "" || !session.signedIn) return;
+    setCallAssistant({ assistantId, name: assistantName });
     call.startCall();
     setOpenKey("assistant");
   };
@@ -507,19 +584,41 @@ export function DesktopScreens({
     captionsOn,
     onToggleCaptions: () => setCaptionsOn((on) => !on),
   } as const;
-  const foldedCall = live
-    ? {
-        face: <div className="size-[44px] rounded-full bg-accent-soft" />,
-        name: assistantName,
-        state: callState,
-        onUnfold: () => setOpenKey("assistant"),
-        onMute: toggleMute,
-        onEnd: endConversation,
-      }
-    : undefined;
+  // While another area or page is open the call goes on, folded.
+  const foldedCall =
+    talking && (covered || openKey !== "assistant")
+      ? {
+          face: (
+            <AssistantFigure
+              bridge={bridge}
+              assistantId={assistantId}
+              faceSize={covered || widthClass === "narrow" ? 44 : 40}
+            />
+          ),
+          name: assistantName,
+          // Between two holds of the key the microphone is closed.
+          state:
+            !live && !muted && conversation.deviceState === "idle"
+              ? ("ready" as const)
+              : callState,
+          onUnfold: () => {
+            setOpenKey("assistant");
+            if (covered) onUncover?.();
+          },
+          onMute: toggleMute,
+          onEnd: endConversation,
+        }
+      : undefined;
 
   const open = screenAreas.find((area) => area.key === openKey);
   const stageOn = live && openKey === "assistant" && widthClass !== "narrow";
+  // On a narrow screen Chat has the folded call at its top.
+  const foldedInChat = widthClass === "narrow" && openKey === "chat";
+  const person = householdDevice ? undefined : sidePerson;
+  const coveredCall =
+    covered && foldedCall && coveredCallPlace
+      ? createPortal(<FoldedCall {...foldedCall} />, coveredCallPlace)
+      : null;
 
   const onOpen = (key: string) => {
     if (key === "settings" && onOpenSettings) {
@@ -537,12 +636,32 @@ export function DesktopScreens({
             {...callProps}
             onChat={toggleChat}
             chatShown={chatOpen}
+            sideBar={
+              // A household tablet has no side bar on the stage.
+              householdDevice
+                ? undefined
+                : (hide) => (
+                    <AppSideBar
+                      areas={areas}
+                      barKeys={barKeys}
+                      openKey={openKey}
+                      person={person}
+                      onOpen={(key) => {
+                        hide();
+                        onOpen(key);
+                      }}
+                    />
+                  )
+            }
             speakerChip={speakerChip}
             entries={conversation.entries}
             textSize={chatTextSize}
-            onSend={conversation.sendTyped}
+            onSend={emailWords.send}
+            draft={emailWords.draft}
+            onDraftChange={emailWords.setDraft}
           />
           {emailSheet}
+          {coveredCall}
         </CardHost>
       </QuietProvider>
     );
@@ -560,9 +679,14 @@ export function DesktopScreens({
       onSheetOpenChange={onSheetOpenChange}
       links={links}
       widthClass={widthClass}
-      dotKeys={hasUnseen(notifications, personId) ? ["overview"] : []}
-      person={householdDevice ? undefined : sidePerson}
+      dotKeys={
+        hasUnseen(notifications, personId) || refusedChanges.changes.length > 0
+          ? ["overview"]
+          : []
+      }
+      person={person}
       pinsChangeable={!householdDevice}
+      foldedCall={foldedInChat || covered ? undefined : foldedCall}
       playingRow={
         // An open call or conversation lies over it.
         musicPlayer && !(live && openKey === "assistant") ? (
@@ -583,6 +707,16 @@ export function DesktopScreens({
           personId={personId}
           now={now}
           settledShown={!householdDevice}
+          refused={{
+            changes: refusedChanges.changes,
+            nameOf: (id) => people.find((entry) => entry.personId === id)?.name,
+            settingWords: refusedSettingWords(
+              shown.assistants,
+              namedDevices.devices,
+            ),
+            onKeep: refusedChanges.keep,
+            onUseMine: refusedChanges.useMine,
+          }}
           onAcknowledge={(id) => sendActed(bridge, id, acknowledgeAction)}
           onSnooze={(id) => sendActed(bridge, id, snoozeAction)}
           onSettle={(id) => sendActed(bridge, id, settleAction)}
@@ -604,6 +738,11 @@ export function DesktopScreens({
           notice={
             <>
               {copyCode.notice}
+              {refusedChanges.failed ? (
+                <Banner kind="error" className="mb-3">
+                  Your change could not be made again.
+                </Banner>
+              ) : null}
               {mailNotice && !openedEmail ? (
                 <Banner kind="error" className="mb-3">
                   {mailNotice}
@@ -634,7 +773,7 @@ export function DesktopScreens({
         ) : (
           <AssistantScreen
             assistantName={assistantName}
-            assistantId={assistantId}
+            {...assistantChoice}
             // A household device has no person of its own.
             avatar={householdDevice ? undefined : avatar}
             figure={figure}
@@ -653,7 +792,10 @@ export function DesktopScreens({
             chatShown={assistantChat}
             onToggleChat={() => setAssistantChat((shown) => !shown)}
             entries={conversation.entries}
-            onSend={conversation.sendTyped}
+            onSend={emailWords.send}
+            draft={emailWords.draft}
+            onDraftChange={emailWords.setDraft}
+            onEnd={spokenOpen ? endConversation : undefined}
             speakerChip={speakerChip}
             wakeHintShown={wakeHintShown}
           />
@@ -661,7 +803,7 @@ export function DesktopScreens({
       ) : openKey === "chat" ? (
         <ChatScreen
           assistantName={assistantName}
-          assistantId={assistantId}
+          {...assistantChoice}
           entries={conversation.entries}
           widthClass={widthClass}
           conversations={[]}
@@ -673,7 +815,7 @@ export function DesktopScreens({
           onDraftChange={emailWords.setDraft}
           notice={chatNotice}
           onCall={session.signedIn ? startCall : undefined}
-          foldedCall={foldedCall}
+          foldedCall={foldedInChat && !covered ? foldedCall : undefined}
           textSize={chatTextSize}
         />
       ) : openKey === "lists" || listIdOfSlotKey(openKey) !== undefined ? (
@@ -704,6 +846,7 @@ export function DesktopScreens({
         {layout}
         {emailSheet}
         {review.sheet}
+        {coveredCall}
       </CardHost>
     </QuietProvider>
   );

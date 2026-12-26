@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useShownAccent } from "../accent/useShownAccent";
 import { openBridge } from "../bridge";
+import { useVoiceRecorded } from "../enrolment/useVoiceRecorded";
 import { createNotificationHub } from "../notificationHub";
 import { usePeople } from "../screens/usePeople";
 import { useSession } from "../screens/useSession";
-import { SettingsView } from "../settings";
+import { useShownAssistant } from "../screens/useShownAssistant";
+import { SettingsView, useHouseholdDevices } from "../settings";
 import { LauncherView } from "./LauncherView";
 import {
   type LauncherHost,
@@ -52,6 +54,8 @@ function wire(): Wiring {
 export function LauncherRoot() {
   const [{ hub, usage, host, settings }] = useState(wire);
   const session = useSession(hub.bridge);
+  const voiceRecorded = useVoiceRecorded(hub.bridge);
+  const shownAssistant = useShownAssistant(hub.bridge);
   const { householdAccent, accentWhenFollowing } = useShownAccent(
     hub.bridge,
     settings.deviceOwner,
@@ -70,6 +74,12 @@ export function LauncherRoot() {
 
   // The settings are a view of this window: it grows while they show.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const householdDevices = useHouseholdDevices(
+    hub.bridge,
+    session.personId,
+    session.signedIn,
+    active && settingsOpen,
+  );
   const [leaveRequest, setLeaveRequest] = useState(0);
   const settingsOpenNow = useRef(false);
   settingsOpenNow.current = settingsOpen;
@@ -159,7 +169,8 @@ export function LauncherRoot() {
           usage={usage}
           active={active && !settingsOpen}
           signedIn={session.signedIn}
-          assistantName={session.assistantName ?? "Assistant"}
+          assistantName={shownAssistant.name ?? "Assistant"}
+          personId={session.personId ?? ""}
           personName={me?.name ?? ""}
           personAccent={typeof me?.accent === "string" ? me.accent : undefined}
           onOpenArea={(key) =>
@@ -174,7 +185,10 @@ export function LauncherRoot() {
         <div className="h-full w-full bg-bg">
           <SettingsView
             store={settings.store}
+            householdDevices={householdDevices}
+            assistants={shownAssistant.assistants}
             listeningApi={settings.listeningApi}
+            voiceRecorded={voiceRecorded}
             accent={{ device: "desktop", householdAccent, accentWhenFollowing }}
             feedback={{ bridge: hub.bridge, deviceForm: "desktop" }}
             active={active}

@@ -60,14 +60,14 @@ pub enum SummoningReason {
     SpeakerResultIgnored,
     /// Speech came in the follow-up state after its window.
     FollowUpSpeechTooLate,
-    /// Speech came on an idle device, without the wake word.
-    SpeechWithoutWakeWord,
     /// An event came in a state it does not belong to.
     EventIgnored { event: &'static str },
-    /// The conversation is about to close.
-    WindingDown,
-    /// The conversation closed after a time without speech.
+    /// The conversation closed after the long silence.
     ConversationClosed,
+    /// The answer ended the conversation, for example after "goodbye".
+    ConversationEnded,
+    /// The conversation listened on, and only voices nobody recognises spoke for some turns.
+    UnknownVoicesOnly,
     /// The speaker match took too long, so the voice counts as unrecognised.
     SpeakerMatchTimedOut,
     /// The device's connection closed.
@@ -76,8 +76,9 @@ pub enum SummoningReason {
     CallEnded,
     /// A call was started from the device.
     CallStarted,
-    /// A call start came while the device was busy.
-    CallStartIgnoredBusy,
+    /// A call was started during an answer: the answer goes on, and the call listens
+    /// after it.
+    CallStartedDuringAnswer,
     /// A turn of a call ended: the call listens for the next request, with no wake word.
     CallListensAgain,
     /// The push-to-talk key went down: the device listens without the wake word.
@@ -90,6 +91,12 @@ pub enum SummoningReason {
     PushToTalkCancelled,
     /// The key was pressed during a call, which already listens.
     PushToTalkIgnoredInCall,
+    /// The recognised person was reported as the wrong one.
+    WrongMatchReported,
+    /// The answer made for the wrong person was cut.
+    AnswerWithdrawn,
+    /// The person of the conversation was removed from the household.
+    PersonRemoved,
 }
 
 impl SummoningReason {
@@ -122,21 +129,24 @@ impl SummoningReason {
             Self::TypedIgnoredBusy => "typed_ignored_busy",
             Self::SpeakerResultIgnored => "speaker_result_ignored",
             Self::FollowUpSpeechTooLate => "follow_up_speech_too_late",
-            Self::SpeechWithoutWakeWord => "speech_without_wake_word",
             Self::EventIgnored { .. } => "event_ignored",
-            Self::WindingDown => "winding_down",
             Self::ConversationClosed => "conversation_closed",
+            Self::ConversationEnded => "conversation_ended",
+            Self::UnknownVoicesOnly => "unknown_voices_only",
             Self::SpeakerMatchTimedOut => "speaker_match_timed_out",
             Self::ConnectionClosed => "connection_closed",
             Self::CallEnded => "call_ended",
             Self::CallStarted => "call_started",
-            Self::CallStartIgnoredBusy => "call_start_ignored_busy",
+            Self::CallStartedDuringAnswer => "call_started_during_answer",
             Self::CallListensAgain => "call_listens_again",
             Self::PushToTalkPressed => "push_to_talk_pressed",
             Self::PushToTalkListening => "push_to_talk_listening",
             Self::PushToTalkNothingSaid => "push_to_talk_nothing_said",
             Self::PushToTalkCancelled => "push_to_talk_cancelled",
             Self::PushToTalkIgnoredInCall => "push_to_talk_ignored_in_call",
+            Self::WrongMatchReported => "wrong_match_reported",
+            Self::AnswerWithdrawn => "answer_withdrawn",
+            Self::PersonRemoved => "person_removed",
         }
     }
 
@@ -165,6 +175,9 @@ impl SummoningReason {
             Self::FollowUpOpened(FollowUpReason::NotificationSpoken) => {
                 "follow-up opened, notification spoken".to_string()
             }
+            Self::FollowUpOpened(FollowUpReason::Continuous) => {
+                "the conversation listens on".to_string()
+            }
             Self::FollowUpSpoken => "spoken in follow-up".to_string(),
             Self::FollowUpTimedOut => "follow-up timed out".to_string(),
             Self::StopWord => "stop word".to_string(),
@@ -177,17 +190,19 @@ impl SummoningReason {
             Self::TypedIgnoredBusy => "typed request ignored, device busy".to_string(),
             Self::SpeakerResultIgnored => "speaker result ignored".to_string(),
             Self::FollowUpSpeechTooLate => "speech ignored, follow-up window over".to_string(),
-            Self::SpeechWithoutWakeWord => "speech ignored, no wake word".to_string(),
             Self::EventIgnored { event } => format!("{event} ignored, not its state"),
-            Self::WindingDown => "conversation winding down".to_string(),
             Self::ConversationClosed => "conversation closed after silence".to_string(),
+            Self::ConversationEnded => "the answer ended the conversation".to_string(),
+            Self::UnknownVoicesOnly => {
+                "conversation closed, only voices nobody recognises".to_string()
+            }
             Self::SpeakerMatchTimedOut => {
                 "speaker match took too long, counts as unrecognised".to_string()
             }
             Self::ConnectionClosed => "the device's connection closed".to_string(),
             Self::CallEnded => "the call was ended".to_string(),
             Self::CallStarted => "call started, listening".to_string(),
-            Self::CallStartIgnoredBusy => "call start ignored, device busy".to_string(),
+            Self::CallStartedDuringAnswer => "call started, listening after the answer".to_string(),
             Self::CallListensAgain => "the call listens for the next request".to_string(),
             Self::PushToTalkPressed => "push-to-talk key pressed, listening".to_string(),
             Self::PushToTalkListening => "push-to-talk key held, words heard".to_string(),
@@ -196,6 +211,11 @@ impl SummoningReason {
                 "push-to-talk cancelled, what was said is dropped".to_string()
             }
             Self::PushToTalkIgnoredInCall => "push-to-talk key ignored, in a call".to_string(),
+            Self::WrongMatchReported => {
+                "wrong person reported, the conversation is a guest's".to_string()
+            }
+            Self::AnswerWithdrawn => "answer for the wrong person cut".to_string(),
+            Self::PersonRemoved => "conversation closed, the person was removed".to_string(),
         }
     }
 }

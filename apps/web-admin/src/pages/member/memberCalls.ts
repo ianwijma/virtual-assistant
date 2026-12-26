@@ -3,12 +3,14 @@ import type {
   Bridge,
   Envelope,
   PermissionDenied,
+  PersonChanged,
   PersonFound,
   PersonRecord,
   SettingsValues,
   SettingsWritten,
   SettingValue,
 } from "@heem/bridge";
+import { askWithLimit } from "@heem/screens/waits";
 
 /** The calls of a member's own pages, without React. */
 
@@ -76,8 +78,7 @@ export async function writeOwnSettings(
   person: string,
   values: SettingValue[],
 ): Promise<string[]> {
-  const answer = await answerInTime(
-    bridge,
+  const answer = await answerInTime(bridge, () =>
     bridge.request("settings.write", {
       owner: { type: "person", person },
       values,
@@ -93,9 +94,10 @@ const ANSWER_WAIT_MS = 10_000;
 /** The answer, or a rejection with `NO_ANSWER` when the connection is lost or time runs out. */
 async function answerInTime(
   bridge: Bridge,
-  request: Promise<Envelope>,
+  ask: () => Promise<Envelope>,
   waitMs = ANSWER_WAIT_MS,
 ): Promise<Envelope> {
+  const { answer, giveUp } = askWithLimit(ask);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stop: (() => void) | undefined;
   const lost = new Promise<never>((_, reject) => {
@@ -109,14 +111,44 @@ async function answerInTime(
   });
   lost.catch(() => {});
   try {
-    return await Promise.race([request, lost]);
+    return await Promise.race([answer, lost]);
   } finally {
+    giveUp();
     clearTimeout(timer);
     stop?.();
   }
 }
 
-/** A name to show: the server keeps no name yet, so the email's local part stands in. */
-export function nameOf(record: Pick<PersonRecord, "email">): string {
-  return record.email.split("@")[0] || record.email;
+/** A name to show: with none set, the email's local part stands in. */
+export function nameOf(record: Pick<PersonRecord, "email" | "name">): string {
+  return record.name || record.email.split("@")[0] || record.email;
+}
+
+/**
+ * A person in a choice, where two may have the same name: the name that is set
+ * and the email, or the email alone.
+ */
+export function nameAndEmail(
+  person: Pick<PersonRecord, "email" | "name">,
+): string {
+  return person.name ? `${person.name} (${person.email})` : person.email;
+}
+
+/** Sets a person's name; a blank one clears it. Gives the person as they are now. */
+export async function setPersonName(
+  bridge: Bridge,
+  person: string,
+  name: string,
+): Promise<PersonRecord> {
+  const answer = await answerInTime(bridge, () =>
+    bridge.request("people.set_name", { person, name }),
+  );
+  if (
+    answer.type === "admin.refused" &&
+    (answer.body as Partial<AdminRefused>).reason === "invalid_value"
+  ) {
+    throw new Error("A name has at most 80 characters, on one line.");
+  }
+  expect(answer, "people.changed");
+  return (answer.body as PersonChanged).person;
 }

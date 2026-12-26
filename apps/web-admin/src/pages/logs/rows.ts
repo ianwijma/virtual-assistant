@@ -3,6 +3,7 @@ import type {
   LogFilter,
   LogPagePosition,
   RequestTimelineEntry,
+  RequestTimelineScreen,
   SettingChangeLogEntry,
   SummoningDecisionEntry,
 } from "@heem/bridge";
@@ -76,6 +77,40 @@ export function stepsOf(
 export function secondsLabel(milliseconds: number): string {
   return `${(milliseconds / 1000).toFixed(2)} s`;
 }
+
+/** "Composed a screen at 0.82 s, written 2 times". */
+export function screenLabel(screen: RequestTimelineScreen): string {
+  const shown = `Composed a screen at ${secondsLabel(screen.shown_at_ms)}`;
+  return screen.rounds_needed > 1
+    ? `${shown}, written ${screen.rounds_needed} times`
+    : shown;
+}
+
+/**
+ * The cards shown during each step, one list for each step. A card shown
+ * after the last step, as when speech failed, is with the last one.
+ */
+export function screensByStep(
+  steps: RequestStep[],
+  screens: RequestTimelineScreen[],
+): RequestTimelineScreen[][] {
+  return steps.map((step, place) => {
+    const next = steps[place + 1];
+    return screens.filter(
+      (one) =>
+        (place === 0 || one.shown_at_ms >= step.start) &&
+        (!next || one.shown_at_ms < next.start),
+    );
+  });
+}
+
+/** The kinds of thing a setting belongs to, as the server and the chip say. */
+export const SETTING_KINDS = [
+  { scope: "household", label: "Household" },
+  { scope: "person", label: "People" },
+  { scope: "device", label: "Devices" },
+] as const;
+export type SettingScope = (typeof SETTING_KINDS)[number]["scope"];
 
 export const TIME_RANGES = [
   "Any time",

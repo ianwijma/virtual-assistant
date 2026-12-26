@@ -57,6 +57,7 @@ impl ClauseAudio {
             clause: clause.id,
             frames: to_frames(&self.waiting),
             last: true,
+            restarts: false,
             timings: Some(timings),
         }
     }
@@ -68,6 +69,7 @@ pub(super) fn middle_chunk(clause: &Clause, frames: Vec<AudioFrame>) -> SpeechCh
         clause: clause.id,
         frames,
         last: false,
+        restarts: false,
         timings: None,
     }
 }
@@ -78,6 +80,7 @@ pub(super) fn silent_chunk(clause: &Clause) -> SpeechChunk {
         clause: clause.id,
         frames: Vec::new(),
         last: true,
+        restarts: false,
         timings: Some(no_timings(TimingSource::Voice)),
     }
 }

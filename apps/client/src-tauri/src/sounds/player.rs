@@ -19,6 +19,7 @@ const SPEAKER_RATE: u32 = 16_000;
 static NOTIFICATION_WAV: &[u8] =
     include_bytes!("../../../../../packages/assets/sounds/notification.wav");
 static LISTENING_WAV: &[u8] = include_bytes!("../../../../../packages/assets/sounds/listening.wav");
+static ALARM_WAV: &[u8] = include_bytes!("../../../../../packages/assets/sounds/alarm.wav");
 
 type Job = Box<dyn FnOnce() + Send>;
 
@@ -26,6 +27,7 @@ type Job = Box<dyn FnOnce() + Send>;
 struct Player {
     notification: Vec<i16>,
     listening: Vec<i16>,
+    alarm: Vec<i16>,
     /// Plays samples on the second speaker. The voice loop drops a
     /// notification while an earlier one is still heard.
     play: Box<dyn Fn(OwnSoundKind, Vec<i16>) + Send + Sync>,
@@ -61,6 +63,7 @@ impl Sounds {
             player: Arc::new(Player {
                 notification: decode(NOTIFICATION_WAV)?,
                 listening: decode(LISTENING_WAV)?,
+                alarm: decode(ALARM_WAV)?,
                 play: Box::new(play),
                 settings: Box::new(settings),
             }),
@@ -75,12 +78,12 @@ impl Sounds {
         let _ = self.jobs.send(Box::new(move || job(&player)));
     }
 
-    /// A delivery is shown for the first time. `silent` plays nothing;
-    /// `sound` and `spoken` play when other sounds are on (the desktop
-    /// speaks nothing yet). The voice drops one that arrives while the
+    /// A delivery is shown for the first time. `sound` plays when other sounds
+    /// are on. `silent` plays nothing, and neither does `spoken`: the server
+    /// speaks it (decision 1519). The voice drops one that arrives while the
     /// sound of an earlier one is still heard.
     pub fn notification(&self, arrival: Arrival) {
-        if arrival == Arrival::Silent {
+        if arrival != Arrival::Sound {
             return;
         }
         self.later(|player| {
@@ -106,6 +109,23 @@ impl Sounds {
                 }
             });
         }
+    }
+
+    /// Another device sent a clipboard item here: the notification sound, when
+    /// other sounds and the sound of a sent item are both on.
+    pub fn clipboard_arrival(&self) {
+        self.later(|player| {
+            let settings = (player.settings)();
+            if settings.other_sounds && settings.clipboard_arrival_sound {
+                (player.play)(OwnSoundKind::Notification, player.notification.clone());
+            }
+        });
+    }
+
+    /// The alarm sound of a ringing timer, once. No setting turns it off
+    /// (decision 558).
+    pub fn alarm(&self) {
+        self.later(|player| (player.play)(OwnSoundKind::Alarm, player.alarm.clone()));
     }
 
     /// Wait until what was handed over so far has been done.
@@ -142,6 +162,14 @@ pub fn notification_sound(arrival: Arrival, app: tauri::AppHandle) {
     // Without the state (the sounds could not be set up) nothing plays.
     if let Some(sounds) = tauri::Manager::try_state::<Arc<Sounds>>(&app) {
         sounds.notification(arrival);
+    }
+}
+
+/// The page shows the card of a sent clipboard item and asks for its sound.
+#[tauri::command]
+pub fn clipboard_arrival_sound(app: tauri::AppHandle) {
+    if let Some(sounds) = tauri::Manager::try_state::<Arc<Sounds>>(&app) {
+        sounds.clipboard_arrival();
     }
 }
 
@@ -187,7 +215,7 @@ mod tests {
         for (arrival, other_sounds, expected) in [
             (Arrival::Silent, true, 0),
             (Arrival::Sound, true, 1),
-            (Arrival::Spoken, true, 1),
+            (Arrival::Spoken, true, 0),
             (Arrival::Sound, false, 0),
             (Arrival::Spoken, false, 0),
         ] {
@@ -198,6 +226,25 @@ mod tests {
             sounds.notification(arrival);
             sounds.wait_idle();
             assert_eq!(played.load(Ordering::SeqCst), expected, "{arrival:?}");
+        }
+    }
+
+    #[test]
+    fn a_sent_item_needs_both_switches_and_the_alarm_needs_none() {
+        for (other_sounds, clipboard_arrival_sound, expected) in
+            [(true, true, 1), (true, false, 0), (false, true, 0)]
+        {
+            let (sounds, played) = sounds(AlertSettings {
+                other_sounds,
+                clipboard_arrival_sound,
+                ..AlertSettings::default()
+            });
+            sounds.clipboard_arrival();
+            sounds.wait_idle();
+            assert_eq!(played.load(Ordering::SeqCst), expected);
+            sounds.alarm();
+            sounds.wait_idle();
+            assert_eq!(played.load(Ordering::SeqCst), expected + 1);
         }
     }
 

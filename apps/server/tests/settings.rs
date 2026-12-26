@@ -20,6 +20,7 @@ fn save(change: &str, value: i64, based_on: Option<Version>) -> Push {
             log: LogId::Household,
             record_key: None,
             based_on,
+            creates_record: false,
             kind: SETTING_CHANGED.to_string(),
             data: json!({
                 "owner": "household",
@@ -47,6 +48,7 @@ fn pinned_save(change: &str, device: &str, value: Value) -> Push {
             log: LogId::Household,
             record_key: None,
             based_on: None,
+            creates_record: false,
             kind: SETTING_CHANGED.to_string(),
             data: json!({
                 "owner": { "device": device },
@@ -224,6 +226,7 @@ async fn a_saved_setting_reaches_a_second_device_a_stale_field_is_refused_and_un
             log: LogId::Household,
             record_key: None,
             based_on: None,
+            creates_record: false,
             kind: SETTING_CHANGED.to_string(),
             data: json!({
                 "owner": { "device": kitchen_granted.device.0 },

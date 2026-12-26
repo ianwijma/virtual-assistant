@@ -95,10 +95,21 @@ an approved screen counts as approved with it.
 - **"New timer" is a form sheet:** the fields Minutes and Seconds, an
   optional Name, a select "Rings on" that starts at this device, and
   Start as the primary button.
-- **"New alarm" is a form sheet:** a field Time, seven day chips under
-  "Repeats on", an optional Name, a select "Rings on", and Save.
+- **"New alarm" is a form sheet:** a field Time, a select Day, seven day
+  chips under "Repeats on", an optional Name, a select "Rings on", and
+  Save.
 - **"New reminder" is a form sheet:** the field "Remind me to", a select
   Day, a field Time, a select Repeats, and Save.
+- **Day is a list:** Today, Tomorrow, the five days after them by name and
+  date, and "Another date", which opens a date field under it. It starts
+  at today, or at tomorrow once the time has passed today. A time that has
+  passed on the chosen day says so under Time, and Save is off. Changing
+  an alarm or a reminder shows its day too. For one that repeats, the
+  select says "Starts on" (decision 2256).
+- **An alarm that rings once says its day in its second line,** such as
+  "07:00 · Friday 15 January", or "Tomorrow". More than 300 days ahead the
+  year is with it. One that repeats says its days, and "from" with the
+  first day while that is still ahead. One that has rung shows as off.
 - **An empty timers area says "No timers yet."** The New button stays.
 - **While home cannot be reached the area shows the banner.** A timer
   keeps running, a changed one carries "Waiting to send" as its second
@@ -111,7 +122,8 @@ an approved screen counts as approved with it.
   three sections as plain cards in one column of at most 640.
 - **In the desktop launcher the timers area is compact rows in the
   groups Timers, Alarms and Reminders.** A running timer shows the time
-  that is left and where it rings, on one line. The highlighted row shows the
+  that is left and where it rings, on one line. An alarm or a reminder more
+  than a day ahead shows its day and time instead. The highlighted row shows the
   Enter key, and an alarm that is off is dimmed with "Off". The foot
   shows Enter Open, Ctrl P Pause and Ctrl N New; Ctrl K Actions drops
   from its end where the window is too narrow.

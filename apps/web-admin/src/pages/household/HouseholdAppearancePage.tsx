@@ -1,14 +1,7 @@
 import { AccentChooser, isSameAccent, type StoredAccent } from "@heem/screens";
-import {
-  Banner,
-  PageHead,
-  SaveBar,
-  SaveDock,
-  SettingsGroup,
-  SettingsLine,
-  saveRoom,
-} from "@heem/ui";
+import { Banner, PageHead, SettingsGroup, SettingsLine } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { PageSaveBar } from "../../frame/PageSaveBar";
 import type { HouseholdAccentApi } from "./api";
 
 const problemOf = (error: unknown) =>
@@ -109,16 +102,17 @@ export function HouseholdAppearancePage(props: {
   }, [props.saveRequest]);
 
   return (
-    <div
-      className={`relative flex min-w-[0] flex-col gap-4 px-pad ${saveRoom}`}
-    >
+    <div className="flex min-w-[0] flex-col gap-4 px-pad">
       <PageHead
         path={["Appearance"]}
         title="Appearance"
         sentence="How every device looks, unless a device or a person has chosen their own."
       />
-      {problem ? <Banner kind="error">{problem}</Banner> : null}
-      {saved === undefined ? null : (
+      {saved === undefined ? (
+        problem ? (
+          <Banner kind="error">{problem}</Banner>
+        ) : null
+      ) : (
         <SettingsGroup
           heading="Accent"
           sentence="Used on every device unless a device or a person sets their own."
@@ -138,18 +132,17 @@ export function HouseholdAppearancePage(props: {
           </SettingsLine>
         </SettingsGroup>
       )}
-      <SaveDock>
-        <SaveBar
-          changeCount={changed ? 1 : 0}
-          saving={saving}
-          onDiscard={() => {
-            if (saved !== undefined) setDraft(saved);
-            setDiscards((count) => count + 1);
-            setProblem("");
-          }}
-          onSave={save}
-        />
-      </SaveDock>
+      <PageSaveBar
+        problem={saved === undefined ? "" : problem}
+        changeCount={changed ? 1 : 0}
+        saving={saving}
+        onDiscard={() => {
+          if (saved !== undefined) setDraft(saved);
+          setDiscards((count) => count + 1);
+          setProblem("");
+        }}
+        onSave={save}
+      />
     </div>
   );
 }

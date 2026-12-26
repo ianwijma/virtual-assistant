@@ -1,5 +1,6 @@
-import { Field, List, Row, SettingsGroup, Toggle } from "@heem/ui";
-import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
+import { Alarm, Bell, Timer } from "@heem/assets/icons";
+import { Avatar, EmptyLine, Icon, Row, SettingsGroup } from "@heem/ui";
+import { FeaturePage, type PageProps } from "./FeaturePage";
 import type {
   FeaturesInterface,
   HouseholdTimer,
@@ -7,120 +8,90 @@ import type {
 } from "./features";
 import { useDraft } from "./useDraft";
 
-/** The household's timers and alarms: switch an alarm on or off, rename it. */
-export function TimersView({
-  draft,
-  onChange,
-  saved,
-  readOnly = false,
-}: ViewProps<HouseholdTimers> & {
-  /** What the server holds: the accessible names use the saved labels. */
-  saved?: HouseholdTimers;
-  /** The server has no message to change them: show, do not edit. */
-  readOnly?: boolean;
-}) {
-  // A label being typed (or cleared) does not rename the controls.
-  const nameOf = (alarm: HouseholdTimer) =>
-    saved?.timers.find((one) => one.timerKey === alarm.timerKey)?.label ||
-    alarm.label ||
-    alarm.setFor;
-  const changeTimer = (timerKey: string, change: Partial<HouseholdTimer>) =>
-    onChange({
-      timers: draft.timers.map((timer) =>
-        timer.timerKey === timerKey ? { ...timer, ...change } : timer,
-      ),
-    });
-  const alarms = draft.timers.filter((timer) => timer.kind === "alarm");
-  const timers = draft.timers.filter((timer) => timer.kind === "timer");
+/** The kinds, in the order they are shown. */
+const KINDS = {
+  timer: { title: "Timer", icon: Timer },
+  alarm: { title: "Alarm", icon: Alarm },
+  reminder: { title: "Reminder", icon: Bell },
+};
+const KIND_ORDER = Object.keys(KINDS);
+
+/** Those of nobody in particular first, then by kind. */
+function inOrder(timers: HouseholdTimer[]): HouseholdTimer[] {
+  const place = (timer: HouseholdTimer) =>
+    (timer.personName === "" ? 0 : KIND_ORDER.length) +
+    KIND_ORDER.indexOf(timer.kind);
+  return [...timers].sort((a, b) => place(a) - place(b));
+}
+
+function reminderWords(count: number): string {
+  if (count === 0) return "No reminders";
+  return count === 1 ? "1 reminder" : `${count} reminders`;
+}
+
+/** What is set: timers and alarms by name, a person's reminders as a number. */
+export function TimersView({ household }: { household: HouseholdTimers }) {
   return (
     <>
       <SettingsGroup
-        heading="Alarms"
-        sentence={
-          readOnly
-            ? "The alarms that are set."
-            : "Switch an alarm off or rename it."
-        }
+        heading="Household"
+        sentence="Every timer and alarm, and the reminders of nobody in particular."
       >
-        {alarms.length === 0 ? (
-          <p className="type-body text-text-2">No alarms are set.</p>
+        {household.timers.length === 0 ? (
+          <EmptyLine>Nothing set</EmptyLine>
         ) : (
-          <List>
-            {alarms.map((alarm) => (
-              <Row
-                key={alarm.timerKey}
-                dimmed={!alarm.enabled}
-                title={
-                  readOnly ? (
-                    alarm.label || alarm.setFor
-                  ) : (
-                    <Field
-                      aria-label={`Name of the alarm ${nameOf(alarm)}`}
-                      value={alarm.label}
-                      onValueChange={(label) =>
-                        changeTimer(alarm.timerKey, { label })
-                      }
-                    />
-                  )
-                }
-                description={`${alarm.setFor}, ${alarm.personName} on ${alarm.deviceName}`}
-                end={
-                  readOnly ? undefined : (
-                    <Toggle
-                      aria-label={`Alarm ${nameOf(alarm)}`}
-                      checked={alarm.enabled}
-                      onCheckedChange={(enabled) =>
-                        changeTimer(alarm.timerKey, { enabled })
-                      }
-                    />
-                  )
-                }
-              />
-            ))}
-          </List>
-        )}
-      </SettingsGroup>
-      <SettingsGroup heading="Timers" sentence="Timers that are running now.">
-        {timers.length === 0 ? (
-          <p className="type-body text-text-2">No timers are running.</p>
-        ) : (
-          <List>
-            {timers.map((timer) => (
+          inOrder(household.timers).map((timer) => {
+            const { title, icon } = KINDS[timer.kind];
+            return (
               <Row
                 key={timer.timerKey}
-                title={timer.label}
-                description={`${timer.setFor}, ${timer.personName} on ${timer.deviceName}`}
+                leading={<Icon icon={icon} />}
+                title={timer.label || `${title} without a name`}
+                wrapTitle
+                description={timer.personName || undefined}
+                dimmed={!timer.switchedOn}
+                end={
+                  <span className="type-body text-text-2">
+                    {timer.switchedOn ? title : `${title}, off`}
+                  </span>
+                }
               />
-            ))}
-          </List>
+            );
+          })
         )}
+      </SettingsGroup>
+      <SettingsGroup heading="People">
+        {household.people.map((person) => (
+          <Row
+            key={person.personKey}
+            leading={
+              <Avatar name={person.personName}>
+                {person.personName.slice(0, 1).toUpperCase()}
+              </Avatar>
+            }
+            title={person.personName}
+            description={reminderWords(person.reminderCount)}
+          />
+        ))}
       </SettingsGroup>
     </>
   );
 }
 
-export function TimersPage(props: PageProps<FeaturesInterface>) {
-  const { features, onUnsavedChanges } = props;
+export function TimersPage({ features }: PageProps<FeaturesInterface>) {
+  // Nothing is changed here, so there is nothing to save.
   const state = useDraft(
     () => features.loadTimers(),
-    (timers) => features.saveTimers(timers),
+    async (household) => household,
   );
   return (
     <FeaturePage
-      path={["Timers and alarms"]}
-      title="Timers and alarms"
-      sentence="The timers and alarms of the household."
+      path={["Timers"]}
+      title="Timers"
+      sentence="What is set now. A person’s reminders are counted here, never shown."
       state={state}
-      onUnsavedChanges={onUnsavedChanges}
     >
-      {(draft, onChange) => (
-        <TimersView
-          draft={draft}
-          onChange={onChange}
-          saved={state.saved}
-          readOnly={!features.canEdit.timers}
-        />
-      )}
+      {(household) => <TimersView household={household} />}
     </FeaturePage>
   );
 }

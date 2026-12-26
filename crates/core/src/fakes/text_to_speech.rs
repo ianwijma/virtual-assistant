@@ -44,6 +44,7 @@ impl TextToSpeech for FakeTextToSpeech {
                 clause: clause.id,
                 frames: vec![AudioFrame::silence(); words.len()],
                 last: true,
+                restarts: false,
                 timings: Some(ClauseTimings {
                     words,
                     source: TimingSource::Voice,

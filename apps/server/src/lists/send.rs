@@ -72,6 +72,7 @@ pub async fn send_list(
         list_ref: Some(ListRef {
             list_id: list.id.clone(),
         }),
+        sent_by_assistant: None,
     };
     notifications.send(actor, request).await?;
     Ok(())

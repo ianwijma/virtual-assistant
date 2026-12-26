@@ -10,14 +10,19 @@ import {
 } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { AdminReach } from "./AdminReach";
+import { AdminReach, useRefreshCount } from "./AdminReach";
+import { AdminWaitLine } from "./AdminWaitLine";
 import { AwayFrame } from "./AwayFrame";
 import { fakeCore } from "./fakeCore";
 import { QuietProvider, useQuiet } from "./QuietProvider";
 import { QuietTop } from "./QuietTop";
+import { askInBackground, askWithLimit } from "./waits";
 import { onWelcome } from "./welcome";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 // jsdom has no matchMedia; the components ask for it.
 beforeAll(() => {
@@ -99,21 +104,25 @@ test("the household tablet has the bar outside the areas and no count", async ()
   expect(screen.getByLabelText("Draft")).toBe(draft);
 });
 
-test("the web admin says it, shows no panel and comes back with the draft", async () => {
+/** Longer than the web admin waits before it says that home is gone. */
+const waitForBanner = () => act(() => vi.advanceTimersByTimeAsync(20_100));
+
+test("the web admin says it, shows no panel and comes back with what was typed", async () => {
+  vi.useFakeTimers();
   const core = fakeCore();
   const reload = vi.fn();
   render(
     <AdminReach bridge={core.bridge} reload={reload}>
       <input aria-label="Draft" />
-      {/* The mark of a draft that is not saved. */}
-      <div data-save-bar="" />
     </AdminReach>,
   );
   await core.start();
-  fireEvent.change(screen.getByLabelText("Draft"), {
+  fireEvent.input(screen.getByLabelText("Draft"), {
     target: { value: "kept" },
   });
   await core.stop();
+  expect(screen.queryByText("Home cannot be reached.")).toBeNull();
+  await waitForBanner();
   expect(screen.getByText("Home cannot be reached.")).toBeTruthy();
   expect(screen.getByLabelText("Draft").closest("[hidden]")).not.toBeNull();
   await core.start();
@@ -128,6 +137,126 @@ test("the web admin says it, shows no panel and comes back with the draft", asyn
   await core.start(null);
   expect(reload).toHaveBeenCalledTimes(1);
   expect(draft.closest("[hidden]")).not.toBeNull();
+});
+
+test("a web admin that is seen again connects at once, and what was asked meanwhile goes out", async () => {
+  vi.useFakeTimers();
+  const asked = vi.fn(() => ({}));
+  const core = fakeCore({ "settings.write": asked });
+  const reload = vi.fn();
+  render(
+    <AdminReach bridge={core.bridge} reload={reload}>
+      <input aria-label="Draft" />
+    </AdminReach>,
+  );
+  // Not signed in: the set-up runs like this at first.
+  await core.start(null);
+  await core.stop();
+  const saved = core.bridge.request("settings.write", {} as never);
+  expect(asked).not.toHaveBeenCalled();
+  fireEvent(document, new Event("visibilitychange"));
+  const connects = () =>
+    core.sent.filter(([type]) => type === "session.connect").length;
+  expect(connects()).toBe(1);
+  await core.start(null);
+  await saved;
+  expect(asked).toHaveBeenCalledTimes(1);
+  await waitForBanner();
+  expect(screen.queryByText("Home cannot be reached.")).toBeNull();
+  expect(reload).not.toHaveBeenCalled();
+});
+
+test("a save whose caller may have given up is never sent later", async () => {
+  vi.useFakeTimers();
+  const asked = vi.fn(() => ({}));
+  const core = fakeCore({ "settings.write": asked });
+  render(
+    <AdminReach bridge={core.bridge}>
+      <div />
+    </AdminReach>,
+  );
+  const save = () =>
+    core.bridge.request("settings.write", {} as never).then(
+      () => "sent",
+      () => "failed",
+    );
+  await core.start();
+  await core.stop();
+  // Callers give up at the next failed try, or after ten seconds.
+  const beforeFailedTry = save();
+  await core.stop();
+  expect(await beforeFailedTry).toBe("failed");
+  const waitedLong = save();
+  await act(() => vi.advanceTimersByTimeAsync(5100));
+  expect(await waitedLong).toBe("failed");
+  await core.start();
+  expect(asked).not.toHaveBeenCalled();
+});
+
+test("what a start-up asks at the welcome goes out, also after home was given up", async () => {
+  vi.useFakeTimers();
+  const asked = vi.fn(() => ({}));
+  const core = fakeCore({ "health.ping": asked });
+  // As the start-up: its effect runs first, and it asks once per welcome.
+  function StartUp() {
+    useEffect(
+      () =>
+        onWelcome(core.bridge, () => {
+          core.bridge.request("health.ping", {}).catch(() => {});
+        }),
+      [],
+    );
+    return null;
+  }
+  render(
+    <AdminReach bridge={core.bridge} panelOpen={false}>
+      <StartUp />
+    </AdminReach>,
+  );
+  await core.stop();
+  await waitForBanner();
+  await core.start();
+  expect(asked).toHaveBeenCalledTimes(1);
+});
+
+test("a connection that died without a word is replaced when the web admin is seen again", async () => {
+  vi.useFakeTimers();
+  const core = fakeCore();
+  core.bridge.request = () => new Promise(() => {});
+  render(
+    <AdminReach bridge={core.bridge}>
+      <div />
+    </AdminReach>,
+  );
+  await core.start();
+  fireEvent(document, new Event("visibilitychange"));
+  expect(core.sent).toEqual([]);
+  await waitForBanner();
+  expect(core.sent).toEqual([
+    ["session.connect", { address: window.location.host }],
+  ]);
+});
+
+test("a web admin page nobody types in is read again when its reads were cut off", async () => {
+  const core = fakeCore();
+  core.bridge.request = () => new Promise(() => {});
+  function Page() {
+    return <output data-testid="refreshes">{useRefreshCount()}</output>;
+  }
+  render(
+    <AdminReach bridge={core.bridge}>
+      <Page />
+    </AdminReach>,
+  );
+  await core.start();
+  await core.stop();
+  await core.start();
+  // Nothing was cut off: the page stays as it is.
+  expect(screen.getByTestId("refreshes").textContent).toBe("0");
+  core.bridge.request("people.list", {}).catch(() => {});
+  await core.stop();
+  await core.start();
+  expect(screen.getByTestId("refreshes").textContent).toBe("1");
 });
 
 test("a change made during a read is read again after it", async () => {
@@ -254,6 +383,107 @@ test("an unanswered request of the web admin ends with the connection", async ()
   ).rejects.toThrow("Home cannot be reached.");
   await core.stop();
   await save;
+});
+
+test("the web admin's wait line shows until each answer, and never for good", async () => {
+  vi.useFakeTimers();
+  const answers: (() => void)[] = [];
+  const core = fakeCore();
+  core.bridge.request = () =>
+    new Promise((resolve) => {
+      answers.push(() => resolve({ type: "people", id: 1, body: {} }));
+    });
+  render(
+    <AdminReach bridge={core.bridge}>
+      <AdminWaitLine bridge={core.bridge} />
+    </AdminReach>,
+  );
+  await core.start();
+  const ask = (type: "people.list" | "health.ping") =>
+    act(async () => {
+      core.bridge.request(type, {}).catch(() => {});
+    });
+  const line = () => screen.queryByRole("progressbar");
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  // The panel's own sign of life is nobody's wait.
+  await ask("health.ping");
+  expect(line()).toBeNull();
+  await ask("people.list");
+  await ask("people.list");
+  expect(line()).not.toBeNull();
+  await act(async () => answers[1]?.());
+  await pass(200);
+  expect(line()).not.toBeNull();
+  await act(async () => answers[2]?.());
+  await pass(200);
+  expect(line()).toBeNull();
+  // The connection is lost: nothing is waited for any more.
+  await ask("people.list");
+  await core.stop();
+  await pass(200);
+  expect(line()).toBeNull();
+  await core.start();
+  // An answer that never comes.
+  await ask("people.list");
+  expect(line()).not.toBeNull();
+  await pass(60_200);
+  expect(line()).toBeNull();
+});
+
+test("requests in a row are one wait, and what nobody waits for is none", async () => {
+  vi.useFakeTimers();
+  const answers: (() => void)[] = [];
+  const core = fakeCore();
+  core.bridge.request = () =>
+    new Promise((resolve) => {
+      answers.push(() => resolve({ type: "people", id: 1, body: {} }));
+    });
+  render(
+    <AdminReach bridge={core.bridge}>
+      <AdminWaitLine bridge={core.bridge} />
+    </AdminReach>,
+  );
+  await core.start();
+  const list = () => core.bridge.request("people.list", {});
+  const line = () => screen.queryByRole("progressbar");
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  // Two of 0.4 seconds: the same line, so its half second runs on.
+  await act(async () => void list().then(list));
+  const first = line();
+  expect(first).not.toBeNull();
+  await pass(400);
+  await act(async () => answers[0]?.());
+  await pass(400);
+  expect(answers).toHaveLength(2);
+  expect(line()).toBe(first);
+  await act(async () => answers[1]?.());
+  await pass(200);
+  expect(line()).toBeNull();
+
+  // One of 0.4 seconds: gone before its half second is over.
+  await act(async () => void list());
+  await pass(400);
+  await act(async () => answers[2]?.());
+  await pass(100);
+  expect(line()).toBeNull();
+
+  // Asked on a timer: no wait, also inside a call with a limit.
+  await act(async () => {
+    askInBackground(list);
+    askInBackground(() => askWithLimit(list));
+  });
+  expect(line()).toBeNull();
+
+  // The page gives up: the wait is over, though no answer came.
+  let giveUp = () => {};
+  await act(async () => {
+    giveUp = askWithLimit(list).giveUp;
+  });
+  expect(line()).not.toBeNull();
+  await act(async () => giveUp());
+  await pass(200);
+  expect(line()).toBeNull();
 });
 
 test("Try again sends session.retry", async () => {

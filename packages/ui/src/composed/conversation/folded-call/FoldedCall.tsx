@@ -22,7 +22,7 @@ export type FoldedCallProps = Omit<
   /** What the call is doing. Muted rests the level and slashes the microphone. */
   state: Extract<
     CallState,
-    "listening" | "speaking" | "thinking" | "asking" | "muted"
+    "ready" | "listening" | "speaking" | "thinking" | "asking" | "muted"
   >;
   /** A touch on the header unfolds the call to the full figure. */
   onUnfold?: () => void;

@@ -6,6 +6,7 @@ pub mod admin_confirmation;
 pub mod admin_logs;
 pub mod assistants;
 pub mod audio;
+pub mod calendar_date;
 pub mod call;
 pub mod character;
 pub mod clipboard;

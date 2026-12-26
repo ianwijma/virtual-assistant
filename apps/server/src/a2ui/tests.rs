@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use heem_core::notifications::Directory;
 use heem_core::ports::ai::ChatRole;
@@ -11,13 +10,13 @@ use heem_protocol::session::Capabilities;
 use heem_protocol::signin::{DeviceForm, DeviceKind};
 use serde_json::{Value, json};
 
-use super::CardService;
 use super::catalogue::{BASIC_CATALOGUE, CARDS_CATALOGUE, Catalogues, example_text};
 use super::draft::{CardDraft, CardMistake, CheckedCard};
 use super::fill::Choosable;
 use super::open_cards::ShownCard;
 use super::request_cards::RequestCards;
 use super::type_check::KNOWN_KEYWORDS;
+use super::{CardRounds, CardService};
 use crate::bootstrap::notifications::TableDirectory;
 use crate::connection::Registry;
 use crate::conversation::store::{ConversationStore, NewEntry};
@@ -25,7 +24,7 @@ use crate::conversation::{ToolInputWatcher, WatchedTurn};
 use crate::db::Database;
 use crate::identity::{Identity, NewDevice, SystemClock};
 use crate::settings::SqliteSettingStore;
-use crate::voice::RequestScreen;
+use crate::voice::{RequestScreen, RequestScreens};
 
 fn catalogues() -> Arc<Catalogues> {
     Arc::new(Catalogues::load().expect("both catalogue files load"))
@@ -367,11 +366,7 @@ fn service() -> OneConversation {
     let clock = Arc::new(SystemClock::new());
     let history = ConversationStore::new(database.clone(), clock.clone());
     let conversation = history
-        .continue_or_start(
-            &AssistantId("one".to_string()),
-            None,
-            Duration::from_secs(60),
-        )
+        .continue_or_start(&AssistantId("one".to_string()), None, None)
         .unwrap();
     let service = CardService::new(Arc::new(Registry::new()), database.clone(), clock);
     OneConversation {
@@ -486,6 +481,66 @@ fn a_bound_value_counts_by_its_size_for_every_draw() {
     );
     let mistake = whole(&catalogues, &text).expect_err("refused");
     assert!(mistake.message.contains("too many"), "{}", mistake.message);
+}
+
+#[test]
+fn a_new_card_beside_a_wrong_one_is_no_new_try_of_it() {
+    // Both of one step are wrong, and both are right in the next.
+    let mut rounds = CardRounds::default();
+    rounds.step_started();
+    rounds.failed();
+    rounds.failed();
+    rounds.step_started();
+    assert_eq!([rounds.next_round(), rounds.next_round()], [2, 2]);
+
+    // One is wrong, and the right one beside it is shown after that is known.
+    let mut rounds = CardRounds::default();
+    rounds.step_started();
+    rounds.failed();
+    assert_eq!(rounds.next_round(), 1);
+    rounds.step_started();
+    rounds.failed();
+    rounds.step_started();
+    assert_eq!(rounds.next_round(), 3);
+}
+
+#[test]
+fn a_timeline_waits_for_the_card_still_being_sent() {
+    let service = service().service;
+    let device = DeviceId("device".to_string());
+    let context = ToolContext {
+        actor: Actor {
+            device: device.clone(),
+            person: None,
+            role: None,
+        },
+        assistant: AssistantId("one".to_string()),
+        capabilities: Capabilities::default(),
+    };
+    service.turn_started(WatchedTurn {
+        request_id: Some("request".to_string()),
+        ..running_turn("one", "conversation")
+    });
+    let showing = service.calling_turn(&context).expect("the turn runs");
+    // The request ends and its turn is stopped, with the card halfway.
+    service.turn_ended("one");
+    assert!(service.calling_turn(&context).is_none());
+    std::thread::scope(|scope| {
+        let taking = scope.spawn(|| service.take(&device, "request"));
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(!taking.is_finished());
+        service.request_cards.add(
+            &device,
+            RequestScreen {
+                request_id: "request".to_string(),
+                rounds_needed: 1,
+                shown_monotonic_ms: 10,
+            },
+        );
+        drop(showing);
+        assert_eq!(taking.join().unwrap().len(), 1);
+    });
+    assert!(service.turns().is_empty());
 }
 
 #[test]

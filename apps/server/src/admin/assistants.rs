@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 
 use heem_core::ports::permission::Actor;
 use heem_core::ports::{PortError, PortErrorKind};
+use heem_core::settings::{SPEECH_VOICE, SettingOwner};
 use heem_modules::AssistantModules;
 use heem_protocol::admin::{
     AdminRefusedReason, AssignAssistant, AssistantChanged, AssistantCreated, AssistantDraft,
@@ -25,6 +26,11 @@ use super::permit::{admin_only, admin_or_active_own_device};
 use crate::assistants::{
     Assistant, AssistantDevices, AssistantFigure, AssistantWakePhrase, Guarded, NewAssistant,
 };
+use crate::enrolment::{
+    HIGHEST_STRICTNESS_PERCENT, LOWEST_STRICTNESS_PERCENT, store_strictness_percent,
+    stored_strictness_percent,
+};
+use crate::voice::CloudCompany;
 
 fn owner_of(owner: &AssistantOwner) -> Option<PersonId> {
     match owner {
@@ -134,6 +140,7 @@ fn record_of(assistant: Assistant) -> AssistantRecord {
             },
         },
         listen_after_wake_ms: None,
+        strictness_percent: None,
     }
 }
 
@@ -201,8 +208,18 @@ fn merged_devices(
     }
 }
 
+/// The voice a member's write stores: only an admin chooses a cloud voice, as it
+/// spends the household's key (decision 2215). One an admin chose stays.
+fn members_voice(chosen: Option<String>, stored: Option<&String>) -> Option<String> {
+    let is_cloud = chosen
+        .as_deref()
+        .is_some_and(|voice_id| CloudCompany::of_voice(voice_id).is_some());
+    if is_cloud { stored.cloned() } else { chosen }
+}
+
 /// What a member's write stores, computed from the row read inside the write
-/// transaction: the protected fields (provider, model, owner, guest service)
+/// transaction: the protected fields (provider, model, owner, guest service,
+/// a cloud voice)
 /// and the hidden device assignments come from that row. `shown` is `None` for
 /// an admin, whose draft is stored as it is.
 fn merged_for_actor(
@@ -215,6 +232,7 @@ fn merged_for_actor(
         new.model_name = current.model_name.clone();
         new.owner = current.owner.clone();
         new.serves_guests = current.serves_guests;
+        new.voice_id = members_voice(new.voice_id, current.voice_id.as_ref());
     }
     new.devices = merged_devices(&current.devices, new.devices, shown);
     new
@@ -248,6 +266,22 @@ fn store_listening_window(
     .map(|_| ())
 }
 
+/// Store the settings of the assistant that have a table of their own, inside the
+/// transaction that writes it. The strictness decides who is recognised, so only an admin
+/// sets it; a member's draft, and a draft without one, keeps what is stored.
+fn store_own_settings(
+    transaction: &rusqlite::Transaction<'_>,
+    id: &AssistantId,
+    listen_after_wake_ms: Option<u32>,
+    admins_strictness_percent: Option<u8>,
+) -> rusqlite::Result<()> {
+    store_listening_window(transaction, id, listen_after_wake_ms)?;
+    match admins_strictness_percent {
+        Some(percent) => store_strictness_percent(transaction, id, percent),
+        None => Ok(()),
+    }
+}
+
 impl Admin {
     /// The stored listening time of the assistant, `None` when it uses the default.
     fn listening_window_of(&self, id: &AssistantId) -> Result<Option<u32>, PortError> {
@@ -264,11 +298,13 @@ impl Admin {
         Ok(stored.and_then(|milliseconds| u32::try_from(milliseconds).ok()))
     }
 
-    /// The record of an assistant, with its stored listening time.
+    /// The record of an assistant, with its stored listening time and strictness.
     fn record_with_window(&self, assistant: Assistant) -> Result<AssistantRecord, PortError> {
         let listen_after_wake_ms = self.listening_window_of(&assistant.id)?;
+        let strictness_percent = stored_strictness_percent(&self.database, &assistant.id)?;
         let mut record = record_of(assistant);
         record.listen_after_wake_ms = listen_after_wake_ms;
+        record.strictness_percent = strictness_percent;
         Ok(record)
     }
 
@@ -367,7 +403,22 @@ impl Admin {
                 ))
             })
             .collect::<Result<Vec<_>, PortError>>()?;
-        self.reply(actor, re, &AssistantsListed { assistants });
+        let household_voice = self
+            .settings
+            .values()
+            .value(&SettingOwner::Household, SPEECH_VOICE)?;
+        let household_voice_company = household_voice
+            .as_ref()
+            .and_then(|voice_id| CloudCompany::of_voice(voice_id.as_str()?))
+            .map(|(company, _)| company.provider_name().to_string());
+        self.reply(
+            actor,
+            re,
+            &AssistantsListed {
+                assistants,
+                household_voice_company,
+            },
+        );
         Ok(())
     }
 
@@ -422,8 +473,10 @@ impl Admin {
                 return Ok(());
             }
             (draft.provider_name, draft.model_name) = member_provider_of(None, &all);
+            draft.voice_id = members_voice(draft.voice_id, None);
         }
         let listen_after_wake_ms = draft.listen_after_wake_ms;
+        let strictness_percent = draft.strictness_percent.filter(|_| admin_only(actor));
         let Some(new) = self.checked(actor, re, draft)? else {
             return Ok(());
         };
@@ -436,7 +489,7 @@ impl Admin {
             return Ok(());
         }
         let created = self.assistants.create_with(new, |transaction, id| {
-            store_listening_window(transaction, id, listen_after_wake_ms)
+            store_own_settings(transaction, id, listen_after_wake_ms, strictness_percent)
         })?;
         self.note_assistant_access(
             actor,
@@ -492,6 +545,7 @@ impl Admin {
             return Ok(());
         }
         let listen_after_wake_ms = draft.listen_after_wake_ms;
+        let strictness_percent = draft.strictness_percent.filter(|_| admin_only(actor));
         let Some(new) = self.checked(actor, re, draft)? else {
             return Ok(());
         };
@@ -503,7 +557,9 @@ impl Admin {
             id,
             required_owner.as_ref(),
             |current| merged_for_actor(current, new, &shown),
-            |transaction, id| store_listening_window(transaction, id, listen_after_wake_ms),
+            |transaction, id| {
+                store_own_settings(transaction, id, listen_after_wake_ms, strictness_percent)
+            },
         )? {
             Guarded::Done(changed) => changed,
             Guarded::NotFound => {
@@ -720,7 +776,10 @@ impl Admin {
         let window_valid = draft
             .listen_after_wake_ms
             .is_none_or(|ms| (1_000..=60_000).contains(&ms));
-        let new = if modules_known && name_given && window_valid {
+        let strictness_valid = draft.strictness_percent.is_none_or(|percent| {
+            (LOWEST_STRICTNESS_PERCENT..=HIGHEST_STRICTNESS_PERCENT).contains(&percent)
+        });
+        let new = if modules_known && name_given && window_valid && strictness_valid {
             new_assistant(draft).ok()
         } else {
             None
@@ -929,6 +988,7 @@ mod tests {
             figure: None,
             devices,
             listen_after_wake_ms: None,
+            strictness_percent: None,
         }
     }
 
@@ -1002,6 +1062,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_strictness_of_an_assistant_is_an_admins_to_set() {
+        use crate::enrolment::{
+            DEFAULT_STRICTNESS, HIGHEST_STRICTNESS_PERCENT, LOWEST_STRICTNESS_PERCENT,
+            strictness_of,
+        };
+
+        let setup = setup();
+        seed_household_assistant(&setup).await;
+        let own = || draft(&setup.member, DeviceChoice::Chosen { devices: vec![] });
+        // A member's own draft does not set it, also not when it is made.
+        let mut loose = own();
+        loose.strictness_percent = Some(LOWEST_STRICTNESS_PERCENT);
+        let id = create(&setup, &setup.member, loose.clone()).await;
+        let database = &setup.harness.admin.database;
+        assert_eq!(strictness_of(database, &id), DEFAULT_STRICTNESS);
+        let change = |strictness_percent| {
+            let mut changed = own();
+            changed.strictness_percent = strictness_percent;
+            ChangeAssistant {
+                assistant: id.clone(),
+                draft: changed,
+            }
+        };
+        setup.harness.send(&setup.admin, change(Some(80))).await;
+        let reply = setup.harness.next();
+        assert_eq!(reply.kind, "assistants.changed", "{:?}", reply.body);
+        assert_eq!(reply.body["assistant"]["strictness_percent"], 80);
+        assert_eq!(strictness_of(database, &id), 0.8);
+        // A member's change, and an admin's change that does not name it, keep it.
+        let lowest = change(Some(LOWEST_STRICTNESS_PERCENT));
+        setup.harness.send(&setup.member, lowest).await;
+        assert_eq!(setup.harness.next().kind, "assistants.changed");
+        setup.harness.send(&setup.admin, change(None)).await;
+        assert_eq!(setup.harness.next().kind, "assistants.changed");
+        assert_eq!(strictness_of(database, &id), 0.8);
+        for refused in [
+            LOWEST_STRICTNESS_PERCENT - 1,
+            HIGHEST_STRICTNESS_PERCENT + 1,
+        ] {
+            setup
+                .harness
+                .send(&setup.admin, change(Some(refused)))
+                .await;
+            assert_eq!(setup.harness.next().kind, "admin.refused");
+        }
+        assert_eq!(strictness_of(database, &id), 0.8);
+    }
+
+    #[tokio::test]
     async fn a_member_cannot_change_another_persons_assistant() {
         let setup = setup();
         let id = create(
@@ -1062,6 +1171,7 @@ mod tests {
 
         // The member's draft names another provider: the household's is used.
         let mut own = draft(&setup.member, none());
+        own.voice_id = Some("elevenlabs:costly".into());
         own.provider_name = "chosen".into();
         own.model_name = "chosen".into();
         let own_id = create(&setup, &setup.member, own).await;
@@ -1074,6 +1184,8 @@ mod tests {
             .unwrap();
         assert_eq!(stored.provider_name, "household-provider");
         assert_eq!(stored.model_name, "household-model");
+        // Only an admin chooses a cloud voice.
+        assert_eq!(stored.voice_id, None);
 
         // A change by the member keeps it.
         let mut changed = draft(&setup.member, none());
@@ -1114,6 +1226,56 @@ mod tests {
             )
             .await;
         assert_eq!(setup.harness.next().kind, "permission.denied");
+    }
+
+    #[tokio::test]
+    async fn a_member_keeps_an_admins_cloud_voice_and_hears_where_the_words_go() {
+        use heem_core::settings::{SPEECH_VOICE, SettingOwner};
+
+        let setup = setup();
+        let none = || DeviceChoice::Chosen { devices: vec![] };
+        let with_voice = |voice_id: Option<&str>| AssistantDraft {
+            voice_id: voice_id.map(Into::into),
+            ..draft(&setup.member, none())
+        };
+        let id = create(&setup, &setup.admin, with_voice(Some("cartesia:daniel"))).await;
+        // What the member sends, and what is stored after it.
+        for (sent, stored) in [
+            (Some("elevenlabs:costly"), Some("cartesia:daniel")),
+            (Some("cartesia:daniel"), Some("cartesia:daniel")),
+            (Some("amy"), Some("amy")),
+            (Some("cartesia:daniel"), Some("amy")),
+            (None, None),
+        ] {
+            setup
+                .harness
+                .send(
+                    &setup.member,
+                    ChangeAssistant {
+                        assistant: id.clone(),
+                        draft: with_voice(sent),
+                    },
+                )
+                .await;
+            assert_eq!(setup.harness.next().kind, "assistants.changed");
+            let kept = setup.harness.admin.assistants.get(&id).unwrap().unwrap();
+            assert_eq!(kept.voice_id.as_deref(), stored);
+        }
+
+        for (household_voice, company) in [("amy", None), ("elevenlabs:sarah", Some("elevenlabs"))]
+        {
+            let owner = SettingOwner::Household;
+            let values = vec![(SPEECH_VOICE.to_string(), household_voice.into())];
+            setup
+                .harness
+                .admin
+                .save_over(&setup.admin, &owner, values)
+                .await
+                .unwrap();
+            setup.harness.send(&setup.member, ListAssistants {}).await;
+            let listed = setup.harness.next();
+            assert_eq!(listed.body["household_voice_company"].as_str(), company);
+        }
     }
 
     #[tokio::test]

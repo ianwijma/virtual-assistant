@@ -33,19 +33,22 @@ Status: draft.
      an admin must change: only an admin may approve. Such an approval is
      never shown or asked on a household device.
 
-  Nobody else approves, and not someone else at a household device for a
-  personal matter. The person a personal approval is for may answer it at
-  a household device only at the device it was asked on, in a
-  conversation with them. Otherwise they answer it only from their own
-  devices.
+  Nobody else approves. A personal approval is never answered on a
+  household device, also not by the person it is for while the device
+  recognises them: they answer it on a device of their own (decision
+  2200). The assistant says to approve it there. When the person has no
+  device of their own, it says at once that it cannot do this, and why,
+  and nothing is asked (decision 2208).
 
   A personal approval or question, also an admin's copy of an admin
   matter, never reaches someone who may not answer it (decision 1740). A
   routing rule that hands it to another person, or names another
   person's device, does not apply to it: it is not forwarded at all, not
   even as "an approval waits". When the rules leave none of the person's
-  own devices, it goes to their phone, as the fallback. When the server
-  cannot tell whose a device is, for example because the device list
+  own devices, it goes to their phone, as the fallback. Someone without
+  a phone gets it, with its sound, on every device of their own, such as
+  a tablet, unless a rule names one of them. When the server cannot tell
+  whose a device is, for example because the device list
   cannot be read, nothing of it goes to that device: the delivery waits
   and is tried again, so it still reaches its owner once the lookup
   works.
@@ -60,7 +63,10 @@ Status: draft.
   it touches devices, people, roles or server settings, whatever the
   tool says.
 - **Where it arrives depends on where it was asked.** An approval asked
-  inside a conversation arrives on the device the person is talking to.
+  inside a conversation arrives on the device the person is talking to. A
+  personal one asked on a household device arrives on the person's own
+  devices instead, and what comes of it goes back to the household device
+  only while that person's chip still shows there.
   One asked from background work, such as a scheduled task or anything
   that does not come from a conversation, arrives on the person's own
   devices: their desktop client and their phone. The background
@@ -118,9 +124,10 @@ Status: draft.
   settled section.
 - **A conversation counts as stopped two minutes after its last
   entry.** The two minutes are fixed, not a setting, and no longer tied
-  to how long the assistant remembers a conversation. From then on the
-  next request starts a new conversation. This is the moment its
-  unanswered approvals run out and the reminders stop.
+  to how long the assistant remembers a conversation. This is the moment
+  its unanswered approvals run out, also when the conversation was closed
+  before. A closed conversation gets no reminder: its approvals wait in
+  Notifications.
 - **A tool that needs an approval is not run until the approval is
   given.** The assistant asks first. The answer can come at once or
   later, and when it comes the assistant runs the tool.

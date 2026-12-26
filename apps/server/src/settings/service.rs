@@ -1,16 +1,17 @@
 //! The settings service: permission, the event log, the stored values and the audit log.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::{
-    ACCENT, COMFORT_KEYS, GLANCE_BAR_LISTS, SETTING_CHANGED, SettingChanged, SettingOwner,
-    definition, record_key,
+    ACCENT, COMFORT_KEYS, CONVERSATION_MODE, GLANCE_BAR_LISTS, HOUSEHOLD_DEVICES_THAT_SAY_MORE,
+    LAST_PICKED_ASSISTANT_ID, SETTING_CHANGED, SettingChanged, SettingOwner, definition,
+    record_key,
 };
-use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Version};
+use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Version};
 use serde_json::Value;
 use tokio::sync::watch;
 
@@ -135,7 +136,12 @@ pub struct SettingsService {
     /// How many times a household setting was written. It changes after each
     /// committed household write, so another part can follow it.
     household_settings_written: watch::Sender<u64>,
+    /// Told which person changed the household devices that may say more.
+    say_more_listener: OnceLock<SayMoreListener>,
 }
+
+/// Told the person whose household devices that may say more were written.
+type SayMoreListener = Box<dyn Fn(&PersonId) + Send + Sync>;
 
 impl SettingsService {
     /// A service over the database and the event log.
@@ -152,6 +158,31 @@ impl SettingsService {
             clock,
             device_owners,
             household_settings_written: watch::Sender::new(0),
+            say_more_listener: OnceLock::new(),
+        }
+    }
+
+    /// Say who is told when a person changed which household devices may say more, by
+    /// any path (a save, a device's sync, an undo). Set once.
+    pub fn on_say_more_written(&self, listener: impl Fn(&PersonId) + Send + Sync + 'static) {
+        if self.say_more_listener.set(Box::new(listener)).is_err() {
+            tracing::warn!("the listener for what household devices may say was already set");
+        }
+    }
+
+    fn note_say_more(&self, owner: &SettingOwner, setting_key: &str) {
+        if setting_key == HOUSEHOLD_DEVICES_THAT_SAY_MORE
+            && let SettingOwner::Person(person) = owner
+        {
+            self.tell_say_more(person);
+        }
+    }
+
+    /// Tell the listener that what household devices may say of a person is another now,
+    /// also without a write: the person was removed, or is back.
+    pub fn tell_say_more(&self, person: &PersonId) {
+        if let Some(listener) = self.say_more_listener.get() {
+            listener(person);
         }
     }
 
@@ -187,8 +218,9 @@ impl SettingsService {
     /// The log a value goes to, when the actor may change it.
     ///
     /// On a household device an admin may change everything. Anyone on the device itself
-    /// may change its comfort keys, and any identified person its glance bar lists. While
-    /// an admin's confirmation holds there (`admin_confirmed`), its accent too.
+    /// may change its comfort keys and pick its assistant, and any identified person its
+    /// glance bar lists. While an admin's confirmation holds there (`admin_confirmed`), its
+    /// accent too.
     fn log_if_allowed(
         &self,
         actor: &Actor,
@@ -208,18 +240,23 @@ impl SettingsService {
         }
         match owner {
             SettingOwner::Household => Self::is_admin(actor).then_some(LogId::Household),
-            SettingOwner::Person(person) => (Self::is_admin(actor)
+            // What a shared device may say of a person is theirs alone to allow.
+            SettingOwner::Person(person) => ((Self::is_admin(actor)
+                && setting_key != HOUSEHOLD_DEVICES_THAT_SAY_MORE)
                 || actor.person.as_ref() == Some(person))
             .then(|| LogId::Person(person.clone())),
             SettingOwner::Device(device) => match self.device_owners.log_of(device)? {
-                // A personal device: the person it belongs to, and an admin.
-                LogId::Person(person) => (Self::is_admin(actor)
+                // A personal device: the person it belongs to, and an admin. Whether it
+                // listens on without the wake word is for its person alone.
+                LogId::Person(person) => ((Self::is_admin(actor)
+                    && setting_key != CONVERSATION_MODE)
                     || actor.person.as_ref() == Some(&person))
                 .then_some(LogId::Person(person)),
                 // A household device: an admin, or the open keys below.
                 log => {
                     let at_the_device = &actor.device == device;
                     let open = (at_the_device && COMFORT_KEYS.contains(&setting_key))
+                        || (at_the_device && setting_key == LAST_PICKED_ASSISTANT_ID)
                         || (at_the_device && admin_confirmed && setting_key == ACCENT)
                         || (setting_key == GLANCE_BAR_LISTS && actor.person.is_some());
                     (Self::is_admin(actor) || open).then_some(log)
@@ -259,6 +296,7 @@ impl SettingsService {
             kind: SETTING_CHANGED.to_owned(),
             record_key: Some(record_key(owner, setting_key)),
             based_on: None,
+            creates_record: false,
             by: actor.person.clone(),
             data: serde_json::to_value(&data).unwrap_or(Value::Null),
         };
@@ -309,78 +347,144 @@ impl SettingsService {
                 outcome.denied.push(write.change);
                 continue;
             };
-            let cells = match definition(&write.setting_key) {
-                None => Err(format!("unknown setting {}", write.setting_key)),
-                Some(setting) => setting.cells(write.owner.scope(), &write.value),
-            };
-            let cells = match cells {
-                Ok(cells) => cells,
-                Err(reason) => {
-                    outcome.invalid.push(InvalidSetting {
-                        change: write.change,
-                        reason,
-                    });
-                    continue;
-                }
-            };
-            // Refuse before the append: a delete racing between this check and `put` is the
-            // only gap left, as the event log is a separate port with no shared transaction.
-            if let Some(reason) = self.values.missing_reference(&write.owner, &cells)? {
-                outcome.invalid.push(InvalidSetting {
-                    reason: format!("{}: {reason}", write.setting_key),
-                    change: write.change,
-                });
-                continue;
-            }
-            let data = SettingChanged {
-                owner: write.owner.clone(),
-                setting_key: write.setting_key.clone(),
-                value: write.value.clone(),
-            };
-            let event = NewEvent {
-                change: Some(write.change.clone()),
-                kind: SETTING_CHANGED.to_owned(),
-                record_key: Some(record_key(&write.owner, &write.setting_key)),
-                // A client that saw no value is based on version 0: refused when one exists.
-                based_on: write.based_on.or(Some(Version(0))),
-                by: actor.person.clone(),
-                data: serde_json::to_value(&data)
-                    .map_err(|error| PortError::other(format!("setting data: {error}")))?,
-            };
-            match self.event_log.append(&log, event).await? {
-                Appended::Stored(seq) => {
-                    let old = self.values.value(&write.owner, &write.setting_key)?;
-                    let has_earlier = old.is_some();
-                    self.values.put(&write.owner, &write.setting_key, &cells)?;
-                    self.note_written(&write.owner);
-                    self.audit.record(&SettingChangeEntry {
-                        setting_change_id: 0,
-                        change: write.change.clone(),
-                        changed_by: actor.person.clone(),
-                        changed_from_device: Some(actor.device.clone()),
-                        changed_at: self.clock.now(),
-                        owner: write.owner,
-                        setting_key: write.setting_key,
-                        old_value: old,
-                        new_value: write.value,
-                        undoable: has_earlier,
-                        not_undoable_reason: (!has_earlier)
-                            .then(|| "no earlier value to set it back to".to_owned()),
-                        undoes: None,
-                    })?;
-                    outcome.applied.push((write.change, seq));
-                }
-                Appended::Duplicate(seq) => outcome.applied.push((write.change, seq)),
-                Appended::Refused { current, version } => {
-                    outcome.refused.push(RefusedSetting {
-                        change: write.change,
-                        current,
-                        version,
-                    });
-                }
-            }
+            self.store_allowed(
+                actor.person.as_ref(),
+                Some(&actor.device),
+                &log,
+                write,
+                &mut outcome,
+            )
+            .await?;
         }
         Ok(outcome)
+    }
+
+    /// Save a household setting from the first-run set-up, over the value that is stored.
+    /// The caller has checked that the set-up is open to the sender. Early in it there is
+    /// no person or no device yet, so either may be absent. The value that is stored
+    /// already is not written again: a set-up that is started again adds no change.
+    pub async fn save_in_setup(
+        &self,
+        changed_by: Option<&PersonId>,
+        changed_from_device: Option<&DeviceId>,
+        setting_key: &str,
+        value: Value,
+    ) -> Result<(), PortError> {
+        let owner = SettingOwner::Household;
+        if self.values.value(&owner, setting_key)?.as_ref() == Some(&value) {
+            return Ok(());
+        }
+        let mut based_on = None;
+        loop {
+            let write = SettingWrite {
+                change: ChangeId(new_id()),
+                owner: owner.clone(),
+                setting_key: setting_key.to_owned(),
+                value: value.clone(),
+                based_on,
+            };
+            let mut outcome = SaveOutcome::default();
+            self.store_allowed(
+                changed_by,
+                changed_from_device,
+                &LogId::Household,
+                write,
+                &mut outcome,
+            )
+            .await?;
+            if let Some(invalid) = outcome.invalid.pop() {
+                return Err(PortError::other(invalid.reason));
+            }
+            match outcome.refused.pop() {
+                Some(stale) => based_on = Some(stale.version),
+                None => return Ok(()),
+            }
+        }
+    }
+
+    /// Check and store one write that its sender may make, and add what happened to
+    /// `outcome`.
+    async fn store_allowed(
+        &self,
+        changed_by: Option<&PersonId>,
+        changed_from_device: Option<&DeviceId>,
+        log: &LogId,
+        write: SettingWrite,
+        outcome: &mut SaveOutcome,
+    ) -> Result<(), PortError> {
+        let cells = match definition(&write.setting_key) {
+            None => Err(format!("unknown setting {}", write.setting_key)),
+            Some(setting) => setting.cells(write.owner.scope(), &write.value),
+        };
+        let cells = match cells {
+            Ok(cells) => cells,
+            Err(reason) => {
+                outcome.invalid.push(InvalidSetting {
+                    change: write.change,
+                    reason,
+                });
+                return Ok(());
+            }
+        };
+        // Refuse before the append: a delete racing between this check and `put` is the
+        // only gap left, as the event log is a separate port with no shared transaction.
+        if let Some(reason) = self.values.missing_reference(&write.owner, &cells)? {
+            outcome.invalid.push(InvalidSetting {
+                reason: format!("{}: {reason}", write.setting_key),
+                change: write.change,
+            });
+            return Ok(());
+        }
+        let data = SettingChanged {
+            owner: write.owner.clone(),
+            setting_key: write.setting_key.clone(),
+            value: write.value.clone(),
+        };
+        let event = NewEvent {
+            change: Some(write.change.clone()),
+            kind: SETTING_CHANGED.to_owned(),
+            record_key: Some(record_key(&write.owner, &write.setting_key)),
+            // A client that saw no value is based on version 0: refused when one exists.
+            based_on: write.based_on.or(Some(Version(0))),
+            creates_record: false,
+            by: changed_by.cloned(),
+            data: serde_json::to_value(&data)
+                .map_err(|error| PortError::other(format!("setting data: {error}")))?,
+        };
+        match self.event_log.append(log, event).await? {
+            Appended::Stored(seq) => {
+                let old = self.values.value(&write.owner, &write.setting_key)?;
+                let has_earlier = old.is_some();
+                self.values.put(&write.owner, &write.setting_key, &cells)?;
+                self.note_written(&write.owner);
+                self.note_say_more(&write.owner, &write.setting_key);
+                self.audit.record(&SettingChangeEntry {
+                    setting_change_id: 0,
+                    change: write.change.clone(),
+                    changed_by: changed_by.cloned(),
+                    changed_from_device: changed_from_device.cloned(),
+                    changed_at: self.clock.now(),
+                    owner: write.owner,
+                    setting_key: write.setting_key,
+                    old_value: old,
+                    new_value: write.value,
+                    undoable: has_earlier,
+                    not_undoable_reason: (!has_earlier)
+                        .then(|| "no earlier value to set it back to".to_owned()),
+                    undoes: None,
+                })?;
+                outcome.applied.push((write.change, seq));
+            }
+            Appended::Duplicate(seq) => outcome.applied.push((write.change, seq)),
+            Appended::Refused { current, version } => {
+                outcome.refused.push(RefusedSetting {
+                    change: write.change,
+                    current,
+                    version,
+                });
+            }
+        }
+        Ok(())
     }
 
     /// Set a setting back to the value it had before an audit entry's change.
@@ -442,6 +546,7 @@ impl SettingsService {
             record_key: Some(record_key(&entry.owner, &entry.setting_key)),
             // No record version check: the undo is never stale.
             based_on: None,
+            creates_record: false,
             by: actor.person.clone(),
             data: serde_json::to_value(&data)
                 .map_err(|error| PortError::other(format!("setting data: {error}")))?,
@@ -454,6 +559,7 @@ impl SettingsService {
         };
         self.values.put(&entry.owner, &entry.setting_key, &cells)?;
         self.note_written(&entry.owner);
+        self.note_say_more(&entry.owner, &entry.setting_key);
         let undo_id = self.audit.record(&SettingChangeEntry {
             setting_change_id: 0,
             change,

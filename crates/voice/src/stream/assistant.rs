@@ -1,4 +1,4 @@
-use heem_core::character::TagOffer;
+use heem_core::character::{TagLogContext, TagOffer};
 use heem_core::ports::text_to_speech::Voice;
 use heem_core::ports::{PortError, Stream};
 
@@ -15,6 +15,9 @@ pub enum AnswerOutcome {
         /// The whole clauses that were played before the stop.
         heard_text: String,
     },
+    /// No voice could speak it, not even the server's own: nothing was heard, and nobody
+    /// spoke over it.
+    NotSpoken,
 }
 
 /// The start of one answer: its text and who speaks it. Each answer carries
@@ -24,12 +27,25 @@ pub struct AnswerStart {
     pub pieces: Stream<'static, String>,
     /// The voice that speaks this answer.
     pub voice: Voice,
-    /// The reply tags this answer's assistant may use. `None` leaves the
-    /// choice to whatever wraps the assistant.
-    pub tag_offer: Option<TagOffer>,
+    /// The reply tags this answer's assistant may use, and who answers, for the
+    /// log of a removed tag. `None` leaves both to whatever wraps the assistant.
+    pub tag_offer: Option<(TagOffer, TagLogContext)>,
     /// The request's own id, when the answer can leave something that belongs
     /// to the request's timeline. It is put on that timeline.
     pub request_id: Option<String>,
+}
+
+/// How an announcement ended: something said without a request, such as a notification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AnnouncementEnd {
+    /// It was spoken to the end.
+    Spoken,
+    /// A part was heard, then it was cut: "stop" was said, or the device stopped it.
+    Cut,
+    /// Nothing of it was heard: there was no sound, or the device played none.
+    NotSpoken,
+    /// The loop does something else. It may be asked again later.
+    Busy,
 }
 
 /// What answers the person. The server joins it to the conversation.
@@ -40,4 +56,13 @@ pub trait VoiceAssistant: Send + Sync {
 
     /// The answer is over.
     async fn finish(&self, outcome: AnswerOutcome);
+
+    /// The loop is free for the announcement it was asked for (`LoopInput::Announce`).
+    /// `None` when it is no longer to be said.
+    async fn start_announcement(&self) -> Option<AnswerStart> {
+        None
+    }
+
+    /// The announcement is over, or could not start.
+    async fn finish_announcement(&self, _end: AnnouncementEnd) {}
 }

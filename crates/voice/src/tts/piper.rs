@@ -400,6 +400,7 @@ impl TextToSpeech for LocalTextToSpeech {
                         clause: clause.id,
                         frames,
                         last: true,
+                        restarts: false,
                         timings,
                     };
                     if chunks_tx.unbounded_send(chunk).is_err() {

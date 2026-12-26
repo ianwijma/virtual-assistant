@@ -5,7 +5,7 @@ use heem_core::notifications::{
     UnconfirmedMessage, UnconfirmedRecord,
 };
 use heem_core::ports::PortError;
-use heem_protocol::ids::{DeviceId, ListId, PersonId, TimerId, Timestamp};
+use heem_protocol::ids::{AssistantId, DeviceId, ListId, PersonId, TimerId, Timestamp};
 use heem_protocol::notifications::{
     ApprovalView, ApprovalViewRow, ApprovalViewValue, Arrival, DeliveryId, ForwardOrigin, ListRef,
     Notification, NotificationId, NotificationOwner, SourceActionRequested, TimerRingRef,
@@ -164,6 +164,25 @@ fn insert_notification(
             params![n.notification_id.0, answered_by, answered_at.0, answer_text],
         )?;
     }
+    if let Some(settled_at) = record.settled_at {
+        transaction.execute(
+            "INSERT INTO notification_settlements (notification_id, settled_at) VALUES (?1, ?2)",
+            params![n.notification_id.0, settled_at.0],
+        )?;
+    }
+    if record.may_hold_code {
+        transaction.execute(
+            "INSERT INTO notification_possible_code_marks (notification_id) VALUES (?1)",
+            [&n.notification_id.0],
+        )?;
+    }
+    if let Some(assistant) = &record.sent_by_assistant {
+        transaction.execute(
+            "INSERT INTO notification_sending_assistants (notification_id, assistant_id) \
+             VALUES (?1, ?2)",
+            params![n.notification_id.0, assistant.0],
+        )?;
+    }
     if let Some(until) = n.snoozed_until {
         transaction.execute(
             "INSERT INTO notification_snoozes (notification_id, snoozed_until) VALUES (?1, ?2)",
@@ -173,6 +192,12 @@ fn insert_notification(
     if n.has_login_code {
         transaction.execute(
             "INSERT INTO notification_login_code_marks (notification_id) VALUES (?1)",
+            [&n.notification_id.0],
+        )?;
+    }
+    if n.reply_may_have_gone_out {
+        transaction.execute(
+            "INSERT INTO notification_maybe_sent_reply_marks (notification_id) VALUES (?1)",
             [&n.notification_id.0],
         )?;
     }
@@ -247,6 +272,19 @@ fn insert_notification(
                 n.waiting_for_source,
             ],
         )?;
+        if origin.can_reply {
+            transaction.execute(
+                "INSERT INTO notification_reply_marks (notification_id) VALUES (?1)",
+                [&n.notification_id.0],
+            )?;
+        }
+        if let Some(reply) = &origin.undelivered_reply {
+            transaction.execute(
+                "INSERT INTO notification_undelivered_replies (notification_id, reply_text) \
+                 VALUES (?1, ?2)",
+                params![n.notification_id.0, reply],
+            )?;
+        }
     }
     for person in &n.seen_by {
         transaction.execute(
@@ -309,15 +347,104 @@ fn load_notifications(connection: &Connection) -> rusqlite::Result<Vec<Notificat
             approval_view: approval_view_of(connection, &id)?,
             list_ref: list_ref_of(connection, &id)?,
             feedback_report_key: feedback_report_of(connection, &id)?,
+            reply_may_have_gone_out: reply_may_have_gone_out(connection, &id)?,
         };
         records.push(NotificationRecord {
             notification,
             delivered_to: devices_of(connection, &id)?,
             reached_people: people_of(connection, "notification_reached_people", &id)?,
             answer,
+            settled_at: settled_at_of(connection, &id)?,
+            sent_by_assistant: sending_assistant_of(connection, &id)?,
+            may_hold_code: may_hold_code(connection, &id)?,
         });
     }
     Ok(records)
+}
+
+/// Delete a notification from the history, when it is there.
+pub(super) fn remove_from_history(
+    transaction: &Transaction<'_>,
+    id: &NotificationId,
+) -> rusqlite::Result<()> {
+    transaction
+        .execute(
+            "DELETE FROM past_notifications WHERE notification_id = ?1",
+            [&id.0],
+        )
+        .map(|_| ())
+}
+
+/// Keep settled notifications in the history, until their source removes them.
+pub(super) fn keep_in_history(
+    transaction: &Transaction<'_>,
+    records: &[NotificationRecord],
+) -> rusqlite::Result<()> {
+    let mut statement = transaction.prepare(
+        "INSERT OR REPLACE INTO past_notifications (notification_id, owner_person_id, \
+         notification_kind, source_name, title, body, arrived_at, settled_at, answer_text, \
+         answered_by_person_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+    )?;
+    for record in records {
+        let n = &record.notification;
+        let owner = match &n.owner {
+            NotificationOwner::Person { person } => Some(person.0.as_str()),
+            NotificationOwner::Household => None,
+        };
+        let answered_by = record
+            .answer
+            .as_ref()
+            .and_then(|answer| answer.answered_by.as_ref())
+            .map(|person| person.0.as_str());
+        statement.execute(params![
+            n.notification_id.0,
+            owner,
+            enum_text(&n.kind),
+            n.source_name,
+            n.title,
+            n.body,
+            n.arrived_at.0,
+            record.settled_at.unwrap_or(n.arrived_at).0,
+            n.answer_text,
+            answered_by,
+        ])?;
+    }
+    Ok(())
+}
+
+/// When a notification was settled, if it is.
+fn settled_at_of(connection: &Connection, id: &str) -> rusqlite::Result<Option<Timestamp>> {
+    connection
+        .query_row(
+            "SELECT settled_at FROM notification_settlements WHERE notification_id = ?1",
+            [id],
+            |row| Ok(Timestamp(row.get(0)?)),
+        )
+        .optional()
+}
+
+/// Whether the text of a new email's notification may hold a login code.
+fn may_hold_code(connection: &Connection, id: &str) -> rusqlite::Result<bool> {
+    connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM notification_possible_code_marks \
+         WHERE notification_id = ?1)",
+        [id],
+        |row| row.get(0),
+    )
+}
+
+/// The assistant that sent a notification, if one did.
+fn sending_assistant_of(
+    connection: &Connection,
+    id: &str,
+) -> rusqlite::Result<Option<AssistantId>> {
+    connection
+        .query_row(
+            "SELECT assistant_id FROM notification_sending_assistants WHERE notification_id = ?1",
+            [id],
+            |row| Ok(AssistantId(row.get(0)?)),
+        )
+        .optional()
 }
 
 /// The latest reply to a notification, if any.
@@ -358,6 +485,16 @@ fn snoozed_until_of(connection: &Connection, id: &str) -> rusqlite::Result<Optio
         )
         .optional()?;
     Ok(until.map(Timestamp))
+}
+
+/// Whether a reply to the email of this notification may have gone out.
+fn reply_may_have_gone_out(connection: &Connection, id: &str) -> rusqlite::Result<bool> {
+    connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM notification_maybe_sent_reply_marks \
+         WHERE notification_id = ?1)",
+        [id],
+        |row| row.get(0),
+    )
 }
 
 /// Whether a new email's notification is marked as holding a login code.
@@ -476,7 +613,10 @@ fn forwarded_source_of(
 ) -> rusqlite::Result<(Option<ForwardOrigin>, bool)> {
     let found = connection
         .query_row(
-            "SELECT origin_device_id, origin_application, origin_source_key, waiting_for_source \
+            "SELECT origin_device_id, origin_application, origin_source_key, waiting_for_source, \
+             EXISTS (SELECT 1 FROM notification_reply_marks WHERE notification_id = ?1), \
+             (SELECT reply_text FROM notification_undelivered_replies \
+              WHERE notification_id = ?1) \
              FROM notification_forwarded_sources WHERE notification_id = ?1",
             [id],
             |row| {
@@ -485,6 +625,8 @@ fn forwarded_source_of(
                         device: DeviceId(row.get(0)?),
                         application: row.get(1)?,
                         source_key: row.get(2)?,
+                        can_reply: row.get(4)?,
+                        undelivered_reply: row.get(5)?,
                     },
                     row.get::<_, bool>(3)?,
                 ))

@@ -303,7 +303,11 @@ sentences need none; use at most one in a sentence.
   device with a character. It sits in the fixed part of the prompt, so a
   provider that caches prompts can reuse it.
 - **The device decides what is offered,** as now: no character, no
-  character tags. The capability "Character" grows a detail: which view
+  character tags. A call that is folded to the face for a while keeps its
+  offer, and the character still plays every tag; see
+  [reply tags](reply-tags.md#the-offer-and-the-prompt-in-the-server). For
+  a device that can never show the whole figure, the
+  capability "Character" grows a detail: which view
   of the character the device shows (the whole figure on a stage, the
   figure without room to walk, or only the head), and which manifest
   format its app knows. Tags that need what the view cannot show
@@ -349,7 +353,9 @@ timings for every voice.
 - **A tag event can arrive after its moment,** because the times of the
   words come with the last speech chunk of a clause. The device then
   fires the tag at once, as long as its clause is still playing or has
-  only just ended. The sound is never held back for a tag.
+  only just ended. The sound is never held back for a tag. The one
+  exception is a pause between two words, which is silence in the sound
+  itself, see [reply tags](reply-tags.md#design).
 - **A tag before any words** takes effect when the first clause starts.
   A tag that stands before a clause's words takes effect when that
   clause starts. **A tag at the end** takes effect when the last clause has finished

@@ -1,8 +1,9 @@
-import { ChatCircle } from "@heem/assets/icons";
+import { ChatCircle, PhoneDisconnect } from "@heem/assets/icons";
 import {
   type ConversationEntry,
   Dot,
   RoundButton,
+  RoundButtonRow,
   StageColumn,
   TopBar,
   TopDock,
@@ -37,6 +38,11 @@ export type AssistantScreenProps = {
   onToggleChat: () => void;
   entries: ConversationEntry[];
   onSend: (text: string) => void;
+  /** The words in the chat bar, when the app keeps them for each assistant. */
+  draft?: string;
+  onDraftChange?: (draft: string) => void;
+  /** Present while a spoken conversation is open that is not a call: the End button. */
+  onEnd?: () => void;
   /** From 600: a chip beside the name, such as the person the voice matched. */
   speakerChip?: ReactNode;
   /** The written "Tap or say Hey" line. A household tablet shows none. Default true. */
@@ -98,6 +104,9 @@ export function AssistantScreen({
   onToggleChat,
   entries,
   onSend,
+  draft,
+  onDraftChange,
+  onEnd,
   speakerChip,
   wakeHintShown = true,
 }: AssistantScreenProps) {
@@ -114,6 +123,14 @@ export function AssistantScreen({
     </button>
   );
 
+  const endButton = onEnd ? (
+    <RoundButton
+      kind="end"
+      icon={<PhoneDisconnect />}
+      caption="End"
+      onClick={onEnd}
+    />
+  ) : null;
   const several = assistants.length > 1;
   const nameMenu = (className?: string) => (
     <AssistantNameMenu
@@ -157,6 +174,7 @@ export function AssistantScreen({
           unreachable={unreachable}
           wakeHintShown={wakeHintShown}
         />
+        {endButton}
         {belowFigure ? (
           <div className="w-full flex-none">{belowFigure}</div>
         ) : null}
@@ -192,18 +210,26 @@ export function AssistantScreen({
         {belowFigure ? (
           <div className="w-[380px] max-w-full flex-none">{belowFigure}</div>
         ) : null}
-        <RoundButton
-          icon={<ChatCircle />}
-          caption="Chat"
-          on={chatShown}
-          onClick={onToggleChat}
-        />
+        <RoundButtonRow>
+          <RoundButton
+            icon={<ChatCircle />}
+            caption="Chat"
+            on={chatShown}
+            onClick={onToggleChat}
+          />
+          {endButton}
+        </RoundButtonRow>
       </div>
       {chatShown ? (
         <StageColumn
           docked
           conversation={{ entries }}
-          chatBar={{ onSend, placeholder: `Message ${assistantName}` }}
+          chatBar={{
+            value: draft,
+            onValueChange: onDraftChange,
+            onSend,
+            placeholder: `Message ${assistantName}`,
+          }}
           unreachable={unreachable}
         />
       ) : null}

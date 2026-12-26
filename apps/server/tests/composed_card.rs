@@ -15,7 +15,6 @@ use heem_core::fakes::FakeTool;
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Risk;
 use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
-use heem_core::settings::{CONVERSATION_MEMORY_SECONDS, SettingOwner};
 use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, CardAnswerResult, ComposedCard};
 use heem_protocol::ids::{CardId, DeviceId};
 use heem_protocol::notifications::{NotificationActed, NotificationAction, NotificationId};
@@ -26,7 +25,6 @@ use heem_protocol::voice::{Closed, DeviceState, Speaker, Typed, VoiceState, Voic
 use heem_server::RunningServer;
 use heem_server::assistants::{Assistant, NewAssistant};
 use heem_server::conversation::TurnOrigin;
-use heem_server::settings::SqliteSettingStore;
 use heem_server::voice::VoiceTimelines;
 use heem_voice::stream::{RequestTimeline, TimelineStep};
 use serde_json::{Value, json};
@@ -287,6 +285,8 @@ async fn turn(setup: &mut Setup, held_replies: usize) -> Seen {
         if let Some(Ok(card)) = envelope.decode::<ComposedCard>() {
             seen.cards.push(card);
         } else if let Some(Ok(line)) = envelope.decode::<VoiceText>() {
+            // Every line names its assistant, also after a card is answered.
+            assert_eq!(line.assistant.as_ref(), Some(&setup.assistant.id));
             seen.lines.push((line.from, line.append));
         } else if envelope.decode::<Closed>().is_some() {
             seen.closed = true;
@@ -574,17 +574,14 @@ async fn an_answer_continues_the_cards_conversation_with_its_marks() {
         words_reply("No picture here."),
     ])
     .await;
-    SqliteSettingStore::new(setup.server.state.database.clone())
-        .put_value(
-            &SettingOwner::Household,
-            CONVERSATION_MEMORY_SECONDS,
-            &json!(1),
-        )
-        .unwrap();
     let (card_id, _) = ask_for_a_card(&mut setup, 1).await;
 
-    // The conversation leaves the memory, and a newer one starts.
-    tokio::time::sleep(Duration::from_millis(1200)).await;
+    // The conversation ends, and a newer one starts.
+    setup
+        .server
+        .state
+        .conversations
+        .ended_on_device(&setup.granted.device);
     setup
         .client
         .send(&Typed {

@@ -209,6 +209,11 @@ Bun.serve({
     }
     // The stand-in for GitHub: it keeps each issue it is sent. The server is
     // pointed here with HEEM_TEST_GITHUB_URL (debug builds only).
+    if (pathname === "/user")
+      return Response.json(
+        { login: "stand-in" },
+        { headers: { "x-oauth-scopes": "public_repo" } },
+      );
     if (pathname.startsWith("/repos/")) {
       const text = await request.text();
       if (process.env.STUB_ISSUES_FILE)

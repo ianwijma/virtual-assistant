@@ -3,6 +3,12 @@
 // an in-memory fake for a plain browser, and the key text helpers.
 import type { ListeningDraft } from "./listeningDraft";
 
+/**
+ * The command a person binds in the desktop's own keyboard settings (decision
+ * 1552). The flag is `TOGGLE_MICROPHONE_FLAG` of the desktop.
+ */
+export const toggleMicrophoneCommand = "heem-client --toggle-microphone";
+
 /** What the listening page shows. Mirrors `ListeningStatus` of the desktop. */
 export type ListeningStatus = {
   alwaysListeningOn: boolean;
@@ -13,6 +19,13 @@ export type ListeningStatus = {
   /** Key text to the key the system reports for it (Wayland), when it has one. */
   systemKeys: Record<string, string>;
   lockStateKnown: boolean;
+  /**
+   * The application that records from the microphone, while always listening
+   * waits for it. Null when none does, empty when it has no name.
+   */
+  pausedBy: string | null;
+  /** Whether the desktop can tell that another application records. */
+  recordersKnown: boolean;
   keyChoice: "inApp" | "systemDialog";
 };
 
@@ -79,6 +92,8 @@ export const firstStartStatus: ListeningStatus = {
   unregisteredKeys: [],
   systemKeys: {},
   lockStateKnown: true,
+  pausedBy: null,
+  recordersKnown: true,
   keyChoice: "inApp",
 };
 
@@ -131,7 +146,7 @@ export function fakeListeningApi(
 const CS = "Control+Shift+Space";
 
 /**
- * A browser preview state from `?listening=first|set|wayland|not-registered|lock-unknown`.
+ * A browser preview state from `?listening=first|set|wayland|not-registered|lock-unknown|paused`.
  * `set`, as on the design page: Ctrl Shift Space is saved, and F9 and always
  * listening on are an unsaved draft.
  */
@@ -162,6 +177,15 @@ export function previewFromUrl(search: string): {
           pushToTalkKeys: [CS],
           alwaysListeningOn: true,
           lockStateKnown: false,
+        },
+      };
+    case "paused":
+      return {
+        status: {
+          ...base,
+          pushToTalkKeys: [CS],
+          alwaysListeningOn: true,
+          pausedBy: "Firefox",
         },
       };
     default:

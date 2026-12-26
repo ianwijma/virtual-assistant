@@ -54,11 +54,16 @@ impl Message for SetupMailAccount {
     const TYPE: &'static str = "setup.mail_account";
 }
 
-/// Device to server: the name of the household.
+/// Device to server: the name of the household and the language chosen on the
+/// welcome.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct SetupHousehold {
     /// The name of the household.
     pub household_name: String,
+    /// The language of the welcome, a BCP 47 tag such as `en`. The server keeps
+    /// it as the household's interface language, and keeps English in place of a
+    /// language the interface does not have.
+    pub interface_language: String,
 }
 
 impl Message for SetupHousehold {
@@ -112,6 +117,8 @@ pub enum SetupRefusedReason {
     ApiKeyMissing,
     /// The vault could not be written.
     VaultFailed,
+    /// The assistant's name has no letter or digit, so it cannot be called by it.
+    AssistantNameNotValid,
 }
 
 /// Server to device: a set-up message was refused.

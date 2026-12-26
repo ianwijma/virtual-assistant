@@ -1,19 +1,24 @@
 //! The timers of the device store: one table for the timers and one for their repeat days.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{MutexGuard, PoisonError};
 
 use heem_core::notifications::schedule::Weekday;
 use heem_core::ports::PortError;
 use heem_core::timers::device::{DeviceRing, DeviceSnooze, DeviceTimer, DeviceTimerStore};
 use heem_core::timers::{TimerId, TimerKind, TimerState};
-use heem_protocol::ids::{DeviceId, LogId, PersonId, Seq, Timestamp, Version};
-use heem_protocol::sync::Change;
+use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Timestamp, Version};
+use heem_protocol::sync::{Change, LogEvent};
+use heem_protocol::timers::{TIMER_CANCELLED, TIMER_SET};
 use rusqlite::{Connection, OptionalExtension, params};
 
+use super::refused_changes::{history_in, settle_in};
 use super::signed_in_device::SignedInGeneration;
 use super::{
-    DeviceStore, from_sql_integer, insert_outbox_change, log_id_text, port_error, to_sql_integer,
+    DeviceStore, from_sql_integer, insert_outbox_change, log_id_text, parse_log_id, port_error,
+    to_sql_integer,
 };
+use crate::refused_values::Record;
 
 const WEEKDAYS: [Weekday; 7] = [
     Weekday::Monday,
@@ -61,6 +66,7 @@ struct TimerRow {
     snoozed_until: Option<i64>,
     ringing_due_at: Option<i64>,
     ringing_rang_at: Option<i64>,
+    due_date: Option<String>,
     version: i64,
 }
 
@@ -78,7 +84,15 @@ impl TimerRow {
             })
             .transpose()?;
         let duration_ms = self.duration_ms.map(from_sql_integer).transpose()?;
+        let due_date = self
+            .due_date
+            .map(|date| {
+                date.parse()
+                    .map_err(|_| PortError::other("device store: not a day of the calendar"))
+            })
+            .transpose()?;
         Ok(DeviceTimer {
+            due_date,
             timer_id: TimerId(self.timer_id),
             timer_kind,
             label: self.label,
@@ -145,7 +159,23 @@ impl DeviceStore {
     }
 
     fn load_timers_in(&self, with_pending_cancels: bool) -> Result<Vec<DeviceTimer>, PortError> {
-        let connection = self.lock()?;
+        load_timers_from(&*self.lock()?, with_pending_cancels)
+    }
+
+    /// Held while the timer rows are worked out from the events and written, so
+    /// a fold of new events and a rebuild after a refusal do not cross.
+    pub fn timer_fold(&self) -> MutexGuard<'_, ()> {
+        self.timer_folds
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn load_timers_from(
+    connection: &Connection,
+    with_pending_cancels: bool,
+) -> Result<Vec<DeviceTimer>, PortError> {
+    {
         let mut days_by_timer: HashMap<String, Vec<Weekday>> = HashMap::new();
         {
             let mut statement = connection
@@ -170,7 +200,8 @@ impl DeviceStore {
                         t.set_on_device_id, t.ring_on_device_id, t.duration_ms, t.minute_of_day,
                         t.started_at, t.next_due_at, t.timer_state, t.last_rang_due_at,
                         t.version, t.remaining_ms, t.finished_by_device_ring,
-                        s.due_at, s.snoozed_until, r.due_at, r.rang_at, t.switched_on
+                        s.due_at, s.snoozed_until, r.due_at, r.rang_at, t.switched_on,
+                        t.due_date
                  FROM timers t
                  LEFT JOIN timer_snoozes s ON s.timer_id = t.timer_id
                  LEFT JOIN timer_device_rings r ON r.timer_id = t.timer_id
@@ -201,6 +232,7 @@ impl DeviceStore {
                     ringing_due_at: row.get(17)?,
                     ringing_rang_at: row.get(18)?,
                     switched_on: row.get(19)?,
+                    due_date: row.get(20)?,
                 })
             })
             .map_err(port_error)?;
@@ -212,7 +244,121 @@ impl DeviceStore {
         }
         Ok(timers)
     }
+}
 
+/// The timers the refused changes with these ids are about, with their logs.
+/// Read while the changes are still in the outbox.
+pub(super) fn timers_of_changes(
+    connection: &Connection,
+    refused: &[ChangeId],
+) -> Result<BTreeSet<(String, String)>, PortError> {
+    let mut found = BTreeSet::new();
+    for change_id in refused {
+        let about: Option<(String, Option<String>)> = connection
+            .query_row(
+                "SELECT log_id, record_key FROM outbox_changes WHERE change_id = ?1",
+                params![change_id.0],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(port_error)?;
+        if let Some((log_id, Some(record_key))) = about
+            && let Some(timer_id) = record_key.strip_prefix("timer:")
+        {
+            found.insert((log_id, timer_id.to_owned()));
+        }
+    }
+    Ok(found)
+}
+
+/// Works a timer's row out again after the server refused a change to it: from
+/// the saved events, as a device that signs in does, with the changes that
+/// still wait on top. So the timer shows, and rings, as it stands. What this
+/// device rang already does not ring again.
+pub(super) fn rebuild_timer(
+    connection: &Connection,
+    log_id: &str,
+    timer_id: &str,
+    refused: &[ChangeId],
+) -> Result<(), PortError> {
+    let device: Option<String> = connection
+        .query_row(
+            "SELECT device_id FROM signed_in_device WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(port_error)?;
+    let Some(device) = device.map(DeviceId) else {
+        return Ok(());
+    };
+    let record = Record::Timer(timer_id.to_owned());
+    let history = history_in(connection, &parse_log_id(log_id)?, &record)?;
+    let cancelled = history
+        .events
+        .iter()
+        .any(|event| event.kind == TIMER_CANCELLED);
+    let mut events = history.events;
+    let mut set_refused = false;
+    {
+        let mut statement = connection
+            .prepare(
+                "SELECT change_id, event_kind, event_fields_json, made_at_ms FROM outbox_changes \
+                 WHERE log_id = ?1 AND record_key = ?2 ORDER BY outbox_position",
+            )
+            .map_err(port_error)?;
+        let rows = statement
+            .query_map(params![log_id, record.key()], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, i64>(3)?,
+                ))
+            })
+            .map_err(port_error)?;
+        for row in rows {
+            let (change_id, kind, fields, made_at) = row.map_err(port_error)?;
+            if refused.iter().any(|id| id.0 == change_id) {
+                set_refused |= kind == TIMER_SET;
+                continue;
+            }
+            // A cancel that waits only hides the row.
+            if kind == TIMER_CANCELLED {
+                continue;
+            }
+            events.push(LogEvent {
+                // It has no position in the log yet.
+                seq: Seq(0),
+                kind,
+                record_key: Some(record.key()),
+                by: None,
+                at: Timestamp(made_at),
+                data: serde_json::from_str(&fields).map_err(super::json_error)?,
+            });
+        }
+    }
+    let now = crate::timers::now();
+    let held = load_timers_from(connection, true)?
+        .into_iter()
+        .find(|timer| timer.timer_id.0 == timer_id);
+    match crate::timers::replayed(&device, &events, timer_id, now)? {
+        Some(mut timer) => {
+            if let Some(held) = held {
+                timer.keep_local_ring(&held, now);
+            }
+            save_timer_in(connection, &timer)
+        }
+        // Without the event that set it, the events do not tell of the timer yet:
+        // the server took this device's own `timer.set`, and its echo is on its way.
+        None if cancelled || set_refused => {
+            remove_timer_in(connection, &TimerId(timer_id.to_owned()))
+        }
+        None => Ok(()),
+    }
+}
+
+impl DeviceStore {
     /// The seq of the last event of `log` taken into the timer copy, if any.
     pub fn timer_applied_seq(&self, log: &LogId) -> Result<Option<Seq>, PortError> {
         let seq: Option<i64> = self
@@ -337,6 +483,23 @@ impl DeviceStore {
         change: &Change,
         generation: &SignedInGeneration,
     ) -> Result<bool, PortError> {
+        self.edit_locally(before, timer_after, change, generation, None)
+    }
+
+    /// Writes a local edit (pause, resume, extend, restart, change) in one
+    /// transaction: the timer as it is after the edit, and the edit in the
+    /// outbox. Writes nothing and returns false under the same guard as a stop:
+    /// the sign-in is the same, and the stored timer is still the `before` the
+    /// edit was worked out from. With `for_choice`, the edit takes the place of
+    /// that refused change, which goes in the same transaction.
+    pub fn edit_locally(
+        &self,
+        before: &DeviceTimer,
+        timer_after: &DeviceTimer,
+        change: &Change,
+        generation: &SignedInGeneration,
+        for_choice: Option<&ChangeId>,
+    ) -> Result<bool, PortError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
         if !still_signed_in_as(&transaction, generation)? {
@@ -362,6 +525,9 @@ impl DeviceStore {
         }
         save_timer_in(&transaction, timer_after)?;
         insert_outbox_change(&transaction, change)?;
+        if let Some(refused) = for_choice {
+            settle_in(&transaction, refused)?;
+        }
         transaction.commit().map_err(port_error)?;
         drop(connection);
         self.outbox_changed();
@@ -384,30 +550,17 @@ impl DeviceStore {
         self.stop_locally(before, timer_after, change, generation)
     }
 
-    /// Writes a local edit (pause, resume, extend, restart, change) in one
-    /// transaction: the timer as it is after the edit, and the edit in the
-    /// outbox. Writes nothing and returns false under the same guard as a stop:
-    /// the sign-in is the same, and the stored timer is still the `before` the
-    /// edit was worked out from.
-    pub fn edit_locally(
-        &self,
-        before: &DeviceTimer,
-        timer_after: &DeviceTimer,
-        change: &Change,
-        generation: &SignedInGeneration,
-    ) -> Result<bool, PortError> {
-        self.stop_locally(before, timer_after, change, generation)
-    }
-
     /// Writes a timer made on this device in one transaction: the new row with
     /// its repeat days, and `timer.set` in the outbox. Writes nothing and
     /// returns false when this store no longer holds the sign-in `generation`,
-    /// or already holds a timer with that id.
+    /// or already holds a timer with that id. With `for_choice`, the timer takes
+    /// the place of that refused change, which goes in the same transaction.
     pub fn set_locally(
         &self,
         timer_after: &DeviceTimer,
         change: &Change,
         generation: &SignedInGeneration,
+        for_choice: Option<&ChangeId>,
     ) -> Result<bool, PortError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
@@ -428,6 +581,9 @@ impl DeviceStore {
         }
         save_timer_in(&transaction, timer_after)?;
         insert_outbox_change(&transaction, change)?;
+        if let Some(refused) = for_choice {
+            settle_in(&transaction, refused)?;
+        }
         transaction.commit().map_err(port_error)?;
         drop(connection);
         self.outbox_changed();
@@ -550,8 +706,9 @@ fn save_timer_in(connection: &Connection, timer: &DeviceTimer) -> Result<(), Por
                                      set_on_device_id, ring_on_device_id, duration_ms,
                                      minute_of_day, started_at, next_due_at, timer_state,
                                      last_rang_due_at, version, remaining_ms,
-                                     finished_by_device_ring, switched_on)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+                                     finished_by_device_ring, switched_on, due_date)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
+                         ?17)
                  ON CONFLICT (timer_id) DO UPDATE SET
                     timer_kind = excluded.timer_kind,
                     label = excluded.label,
@@ -567,7 +724,8 @@ fn save_timer_in(connection: &Connection, timer: &DeviceTimer) -> Result<(), Por
                     version = excluded.version,
                     remaining_ms = excluded.remaining_ms,
                     finished_by_device_ring = excluded.finished_by_device_ring,
-                    switched_on = excluded.switched_on",
+                    switched_on = excluded.switched_on,
+                    due_date = excluded.due_date",
             params![
                 timer.timer_id.0,
                 timer.timer_kind.as_str(),
@@ -584,7 +742,8 @@ fn save_timer_in(connection: &Connection, timer: &DeviceTimer) -> Result<(), Por
                 version,
                 timer.remaining_ms.map(to_sql_integer).transpose()?,
                 timer.finished_by_device_ring,
-                timer.switched_on
+                timer.switched_on,
+                timer.due_date.map(|date| date.to_string())
             ],
         )
         .map_err(port_error)?;

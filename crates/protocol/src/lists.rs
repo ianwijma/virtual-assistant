@@ -260,6 +260,37 @@ impl Message for HouseholdLists {
     const TYPE: &'static str = "lists.household";
 }
 
+/// Admin to server: read the names of the household's own lists. No private
+/// list is read, and no line.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct HouseholdListNamesRead {}
+
+impl Message for HouseholdListNamesRead {
+    const TYPE: &'static str = "lists.household_names_read";
+}
+
+/// The name of one list of the household.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct HouseholdListName {
+    /// The list's id.
+    pub list_id: ListId,
+    /// Its name.
+    pub list_name: String,
+}
+
+/// Server to admin: the household's own lists by name. Answers
+/// `lists.household_names_read`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct HouseholdListNames {
+    /// The lists.
+    pub lists: Vec<HouseholdListName>,
+}
+
+impl Message for HouseholdListNames {
+    const TYPE: &'static str = "lists.household_names";
+}
+
 /// Page to server: read the devices a list can be sent to.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ListsSendTargetsRead {

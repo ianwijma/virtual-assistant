@@ -14,12 +14,11 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::lists::Lists;
 use heem_core::ports::permission::{Actor, Risk, Role};
 use heem_core::ports::tool::ToolSpec;
-use heem_core::settings::{CONVERSATION_MEMORY_SECONDS, SettingOwner};
 use heem_modules::{Gateway, base_tools};
 use heem_protocol::Envelope;
 use heem_protocol::ids::{DeviceId, ListId, PersonId, Timestamp};
 use heem_protocol::session::Capabilities;
-use heem_protocol::voice::{DeviceState, Speaker, Typed, VoiceState, VoiceText};
+use heem_protocol::voice::{DeviceState, Speaker, ToolsUsed, Typed, VoiceState, VoiceText};
 use serde_json::json;
 
 use super::*;
@@ -108,6 +107,7 @@ async fn a_guest_is_served_by_a_household_assistant_but_never_by_a_persons_assis
 enum Seen {
     State(DeviceState),
     Text(u32, Speaker, String, bool),
+    Tools(bool, Vec<String>),
 }
 
 fn seen(sink: &Collect) -> Vec<Seen> {
@@ -120,6 +120,8 @@ fn seen(sink: &Collect) -> Vec<Seen> {
                 Seen::Text(text.line, text.from, text.append, text.done)
             } else if let Some(Ok(state)) = envelope.decode::<VoiceState>() {
                 Seen::State(state.state)
+            } else if let Some(Ok(used)) = envelope.decode::<ToolsUsed>() {
+                Seen::Tools(used.screen_composed, used.tool_names)
             } else {
                 panic!("an unexpected envelope");
             }
@@ -246,6 +248,8 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
     );
     let conversations =
         Conversations::new(database, clock, assistants, providers, Arc::new(gateway));
+    // The person has the advanced mode on.
+    conversations.set_tools_told_check(Box::new(|actor| actor.person.is_some()));
 
     let actor = Actor {
         device: DeviceId("device-1".to_string()),
@@ -277,6 +281,7 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
             text(2, Speaker::Assistant, "I've added", false),
             text(2, Speaker::Assistant, " eggs to", false),
             text(2, Speaker::Assistant, " Shopping.", true),
+            Seen::Tools(false, vec!["lists.add_item".to_string()]),
             Seen::State(DeviceState::Idle),
         ]
     );
@@ -397,7 +402,9 @@ async fn a_failure_in_a_later_step_does_not_repeat_the_words_of_an_earlier_step(
     providers.insert("scripted", ai.clone());
     let conversations =
         Conversations::new(database, clock, assistants, providers, Arc::new(gateway));
-    for _ in 0..2 {
+    conversations.set_tools_told_check(Box::new(|_| true));
+    let sinks = [Arc::new(Collect::default()), Arc::new(Collect::default())];
+    for sink in &sinks {
         conversations
             .typed(
                 TurnOrigin {
@@ -413,10 +420,14 @@ async fn a_failure_in_a_later_step_does_not_repeat_the_words_of_an_earlier_step(
                     assistant: assistant.id.clone(),
                     text: "Add eggs".to_string(),
                 },
-                Arc::new(Collect::default()),
+                sink.clone(),
             )
             .await;
     }
+    // The tool did its work, so the failed answer names it. The next used none.
+    let names_the_tool = Seen::Tools(false, vec!["lists.add_item".to_string()]);
+    assert!(seen(&sinks[0]).contains(&names_the_tool));
+    assert!(!seen(&sinks[1]).contains(&names_the_tool));
     let requests = ai.requests();
     let repeats = requests[2]
         .messages
@@ -608,16 +619,13 @@ async fn a_tool_that_needs_an_approval_is_asked_and_the_turn_ends() {
 
 #[tokio::test]
 async fn an_approved_request_runs_the_tool_and_the_assistant_answers() {
-    let setup = approval_setup(vec![finished_with("Watered.")]);
+    // The tag is for a figure the device does not show: it is never shown as text.
+    let setup = approval_setup(vec![finished_with("[[nod]]Watered.")]);
     let person = PersonId("person-1".to_string());
     let conversation = setup
         .conversations
         .store
-        .continue_or_start(
-            &setup.assistant.id,
-            Some(&person),
-            DEFAULT_CONVERSATION_MEMORY,
-        )
+        .continue_or_start(&setup.assistant.id, Some(&person), None)
         .unwrap();
     let settled = SettledApproval {
         approval_id: "approval-1".to_string(),
@@ -644,9 +652,11 @@ async fn an_approved_request_runs_the_tool_and_the_assistant_answers() {
         settlement: Settlement::Approved,
     };
     let sink = Arc::new(Collect::default());
+    let mut origin = person_origin();
+    origin.capabilities.microphone = true;
     setup
         .conversations
-        .after_approval(person_origin(), settled, sink.clone())
+        .after_approval(origin, settled, sink.clone())
         .await;
 
     let calls = setup.tool.calls();
@@ -655,6 +665,10 @@ async fn an_approved_request_runs_the_tool_and_the_assistant_answers() {
     assert!(seen(&sink).contains(&text(1, Speaker::Assistant, "Watered.", true)));
     let requests = setup.ai.requests();
     assert_eq!(requests.len(), 1);
+    // The model is told which tags it may write.
+    let system = &requests[0].messages[0];
+    assert_eq!(system.role, ChatRole::System);
+    assert!(system.text.contains("[[listen]]"), "{}", system.text);
     assert!(
         requests[0].messages.iter().any(|message| {
             message.role == ChatRole::System && message.text.contains("approved")
@@ -665,27 +679,19 @@ async fn an_approved_request_runs_the_tool_and_the_assistant_answers() {
     }));
 }
 
-#[tokio::test]
-async fn the_turn_after_an_approval_takes_lines_of_its_own() {
-    let setup = approval_setup(vec![finished_with("Watered."), finished_with("Done.")]);
-    let person = PersonId("person-1".to_string());
-    let conversation = setup
-        .conversations
-        .store
-        .continue_or_start(
-            &setup.assistant.id,
-            Some(&person),
-            DEFAULT_CONVERSATION_MEMORY,
-        )
-        .unwrap();
-    let settled = SettledApproval {
+/// An approval the assistant asked person-1 for in this conversation on device-1, approved.
+fn settled_without_a_tool(
+    assistant: &crate::assistants::Assistant,
+    conversation: String,
+) -> SettledApproval {
+    SettledApproval {
         approval_id: "approval-1".to_string(),
         request: ApprovalRequest {
             kind: ApprovalKind::Personal,
             touches_admin_matters: false,
             form: ApprovalForm::Approval,
-            for_person: person,
-            asked_by_assistant: setup.assistant.id.clone(),
+            for_person: PersonId("person-1".to_string()),
+            asked_by_assistant: assistant.id.clone(),
             origin: ApprovalOrigin::Conversation {
                 conversation_id: conversation,
                 device: DeviceId("device-1".to_string()),
@@ -695,7 +701,80 @@ async fn the_turn_after_an_approval_takes_lines_of_its_own() {
             waiting_tool_call: None,
         },
         settlement: Settlement::Approved,
-    };
+    }
+}
+
+/// The answer after an approval ends its own conversation. The device is told only when it
+/// still shows that one, not when the person talks to another assistant there by now.
+#[tokio::test]
+async fn an_approvals_answer_does_not_close_another_conversation_on_the_device() {
+    for talks_to_mia in [false, true] {
+        let mut script = vec![finished_with("I have asked.")];
+        if talks_to_mia {
+            script.push(finished_with("Hello from Mia."));
+        }
+        script.push(finished_with("Watered.[[end]]"));
+        let setup = approval_setup(script);
+        let mia = setup
+            .conversations
+            .assistants
+            .create(NewAssistant::default_household(
+                "Mia",
+                "scripted",
+                "test-model",
+            ))
+            .unwrap();
+        let say_to = async |assistant: &AssistantId| {
+            let typed = Typed {
+                about_email: None,
+                assistant: assistant.clone(),
+                text: "Hello".to_string(),
+            };
+            let sink = Arc::new(Collect::default());
+            setup
+                .conversations
+                .typed(person_origin(), typed, sink)
+                .await;
+        };
+        say_to(&setup.assistant.id).await;
+        let person = PersonId("person-1".to_string());
+        let asked_in = setup
+            .conversations
+            .store
+            .latest_conversation(&setup.assistant.id, Some(&person))
+            .unwrap()
+            .unwrap();
+        if talks_to_mia {
+            say_to(&mia.id).await;
+        }
+        let sink = Arc::new(Collect::default());
+        let settled = settled_without_a_tool(&setup.assistant, asked_in.clone());
+        setup
+            .conversations
+            .after_approval(person_origin(), settled, sink.clone())
+            .await;
+
+        assert!(setup.conversations.store.was_ended(&asked_in).unwrap());
+        let closed = sink
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|envelope| envelope.decode::<heem_protocol::voice::Closed>().is_some());
+        assert_eq!(closed, !talks_to_mia);
+    }
+}
+
+#[tokio::test]
+async fn the_turn_after_an_approval_takes_lines_of_its_own() {
+    let setup = approval_setup(vec![finished_with("Watered."), finished_with("Done.")]);
+    let person = PersonId("person-1".to_string());
+    let conversation = setup
+        .conversations
+        .store
+        .continue_or_start(&setup.assistant.id, Some(&person), None)
+        .unwrap();
+    let settled = settled_without_a_tool(&setup.assistant, conversation);
     let sink = Arc::new(Collect::default());
     setup
         .conversations
@@ -827,11 +906,7 @@ async fn an_approved_call_in_a_marked_conversation_is_refused_by_the_tools_rule(
     let conversation = setup
         .conversations
         .store
-        .continue_or_start(
-            &setup.assistant.id,
-            Some(&person),
-            DEFAULT_CONVERSATION_MEMORY,
-        )
+        .continue_or_start(&setup.assistant.id, Some(&person), None)
         .unwrap();
     let settled = SettledApproval {
         approval_id: "approval-1".to_string(),
@@ -924,7 +999,7 @@ fn a_marked_entry_is_not_saved_without_somewhere_to_keep_the_mark() {
     let setup = approval_setup(Vec::new());
     let store = &setup.conversations.store;
     let conversation = store
-        .continue_or_start(&setup.assistant.id, None, DEFAULT_CONVERSATION_MEMORY)
+        .continue_or_start(&setup.assistant.id, None, None)
         .unwrap();
     let outside = turn::entry(&person_origin(), ChatRole::Tool, "mail".to_string());
     let saved = store.append_marked(&conversation, vec![outside], None, &[(0, None)]);
@@ -932,10 +1007,9 @@ fn a_marked_entry_is_not_saved_without_somewhere_to_keep_the_mark() {
     assert!(store.messages(&conversation).unwrap().is_empty());
 }
 
-/// Conversations with a household assistant, the settings tables and a clock to move.
+/// Conversations with a household assistant and a clock to move.
 struct MemorySetup {
-    conversations: Conversations,
-    settings: SqliteSettingStore,
+    conversations: Arc<Conversations>,
     clock: Arc<FakeClock>,
     assistant: crate::assistants::Assistant,
     _folder: tempfile::TempDir,
@@ -944,22 +1018,6 @@ struct MemorySetup {
 fn memory_setup() -> MemorySetup {
     let folder = tempfile::tempdir().unwrap();
     let database = Database::open(folder.path().join("test.db")).unwrap();
-    // The settings tables refer to a person and a device.
-    database
-        .with(|connection| {
-            connection.execute(
-                "INSERT INTO people (person_id, email, role, invited_at) \
-                 VALUES ('person-1', 'person-1@example.org', 'member', 0)",
-                [],
-            )?;
-            connection.execute(
-                "INSERT INTO devices (device_id, device_kind, person_id, device_name, \
-                 capabilities_json, credential_hash, registered_at) \
-                 VALUES ('device-1', 'household', NULL, 'device-1', '{}', 'device-1', 0)",
-                [],
-            )
-        })
-        .unwrap();
     let vault = Vault::open(folder.path().join("vault.json")).unwrap();
     let clock = Arc::new(FakeClock::new(Timestamp(1)));
     let gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
@@ -971,17 +1029,16 @@ fn memory_setup() -> MemorySetup {
         })
         .unwrap();
     let providers = AiProviders::new(vault);
-    let script = (0..4).map(|_| finished_with("Hello.")).collect();
+    let script = (0..5).map(|_| finished_with("Hello.")).collect();
     providers.insert("scripted", Arc::new(ScriptedAiProvider::new(script)));
     MemorySetup {
-        settings: SqliteSettingStore::new(database.clone()),
-        conversations: Conversations::new(
+        conversations: Arc::new(Conversations::new(
             database,
             clock.clone(),
             assistants,
             providers,
             Arc::new(gateway),
-        ),
+        )),
         clock,
         assistant,
         _folder: folder,
@@ -989,13 +1046,7 @@ fn memory_setup() -> MemorySetup {
 }
 
 impl MemorySetup {
-    fn set(&self, owner: SettingOwner, value: serde_json::Value) {
-        self.settings
-            .put_value(&owner, CONVERSATION_MEMORY_SECONDS, &value)
-            .unwrap();
-    }
-
-    /// The conversation the speaker would continue now, after a message was typed.
+    /// The conversation a typed message went into.
     async fn type_a_message(&self, origin: TurnOrigin) -> String {
         let typed = Typed {
             about_email: None,
@@ -1006,13 +1057,37 @@ impl MemorySetup {
         self.conversations
             .typed(origin, typed, Arc::new(Collect::default()))
             .await;
+        self.latest(person)
+    }
+
+    /// The conversation a spoken request went into, once its answer was heard.
+    async fn say(&self, origin: TurnOrigin) -> String {
+        use heem_voice::stream::AnswerOutcome;
+        let person = origin.actor.person.clone();
+        let turn = self
+            .conversations
+            .spoken(
+                origin,
+                self.assistant.id.clone(),
+                "Hi".to_string(),
+                String::new(),
+            )
+            .await
+            .unwrap();
+        let pieces: Vec<String> = futures::StreamExt::collect(turn.pieces).await;
+        turn.ending
+            .finish(AnswerOutcome::Completed {
+                answer_text: pieces.concat(),
+            })
+            .await;
+        self.latest(person)
+    }
+
+    fn latest(&self, person: Option<PersonId>) -> String {
         self.conversations
             .store
-            .continue_or_start(
-                &self.assistant.id,
-                person.as_ref(),
-                DEFAULT_CONVERSATION_MEMORY,
-            )
+            .latest_conversation(&self.assistant.id, person.as_ref())
+            .unwrap()
             .unwrap()
     }
 }
@@ -1029,76 +1104,93 @@ fn guest_origin() -> TurnOrigin {
 }
 
 #[tokio::test]
-async fn a_household_value_keeps_the_conversation_past_the_default() {
+async fn a_typed_conversation_stops_two_minutes_after_its_last_message() {
     let setup = memory_setup();
+    let device = DeviceId("device-1".to_string());
     let conversation = setup.type_a_message(person_origin()).await;
-    setup.clock.advance(3 * 60 * 1000);
+    setup.clock.advance(100_000);
+    assert_eq!(setup.type_a_message(person_origin()).await, conversation);
+    setup.clock.advance(119_999);
+    assert!(setup.conversations.take_stopped_typing().is_empty());
+    setup.clock.advance(2);
+    // The device is told once.
+    assert_eq!(setup.conversations.take_stopped_typing(), [device]);
+    assert!(setup.conversations.take_stopped_typing().is_empty());
     assert!(setup.conversations.has_stopped(&conversation).unwrap());
+    assert_ne!(setup.type_a_message(person_origin()).await, conversation);
+}
 
-    setup.set(SettingOwner::Household, json!(600));
+#[tokio::test]
+async fn a_spoken_conversation_lasts_as_long_as_the_device_has_it_open() {
+    let setup = memory_setup();
+    let device = DeviceId("device-1".to_string());
+    let conversation = setup.say(person_origin()).await;
+    // Longer than a typed one would last.
+    setup.clock.advance(10 * 60 * 1000);
+    assert_eq!(setup.say(person_origin()).await, conversation);
+    // A guest who speaks in between has a conversation of their own.
+    let guest = setup.say(guest_origin()).await;
+    assert_ne!(guest, conversation);
+
+    assert!(!setup.conversations.voice_conversation_closed(&device));
+    // Its approvals still have their two minutes.
     assert!(!setup.conversations.has_stopped(&conversation).unwrap());
-    let next = setup.type_a_message(person_origin()).await;
-    assert_eq!(next, conversation);
+    // Nothing of either is remembered, however soon the next request comes.
+    assert_ne!(setup.say(person_origin()).await, conversation);
+    assert_ne!(setup.say(guest_origin()).await, guest);
 }
 
 #[tokio::test]
-async fn the_persons_value_beats_the_households_and_a_guest_gets_the_households() {
+async fn a_conversation_that_goes_on_by_typing_outlives_the_spoken_one() {
     let setup = memory_setup();
-    let person = PersonId("person-1".to_string());
-    setup.set(SettingOwner::Person(person.clone()), json!(60));
-    setup.set(SettingOwner::Household, json!(600));
-    // A device has no value for it: saving one is refused.
-    assert!(
-        setup
-            .settings
-            .put_value(
-                &SettingOwner::Device(DeviceId("device-1".to_string())),
-                CONVERSATION_MEMORY_SECONDS,
-                &json!(1800),
-            )
-            .is_err()
-    );
-    assert_eq!(
-        setup.conversations.memory_for(Some(&person)).unwrap(),
-        Duration::from_secs(60)
-    );
-    assert_eq!(
-        setup.conversations.memory_for(None).unwrap(),
-        Duration::from_secs(600)
-    );
+    let device = DeviceId("device-1".to_string());
+    let conversation = setup.say(person_origin()).await;
+    assert_eq!(setup.type_a_message(person_origin()).await, conversation);
+    assert!(setup.conversations.voice_conversation_closed(&device));
+    assert_eq!(setup.type_a_message(person_origin()).await, conversation);
+    // End ends it, typed or not.
+    setup.conversations.ended_on_device(&device);
+    assert_ne!(setup.type_a_message(person_origin()).await, conversation);
+}
 
-    // The has-stopped check uses the conversation's person: 2 minutes is past
-    // the person's 60 seconds, but within the household's 600.
-    let known = setup.type_a_message(person_origin()).await;
-    let guest = setup.type_a_message(guest_origin()).await;
-    setup.clock.advance(2 * 60 * 1000);
-    assert!(setup.conversations.has_stopped(&known).unwrap());
-    assert!(!setup.conversations.has_stopped(&guest).unwrap());
+#[test]
+fn the_model_gets_the_newest_part_of_a_long_conversation_from_a_persons_words_on() {
+    let setup = memory_setup();
+    let store = &setup.conversations.store;
+    let conversation = store
+        .continue_or_start(&setup.assistant.id, None, None)
+        .unwrap();
+    let origin = guest_origin();
+    for number in 0..40 {
+        for role in [ChatRole::User, ChatRole::Assistant] {
+            let text = format!("{number} {}", "x".repeat(1_000));
+            store
+                .append(&conversation, turn::entry(&origin, role, text))
+                .unwrap();
+        }
+    }
+    let sent = store.messages_for_model(&conversation).unwrap();
+    assert_eq!(sent[0].role, ChatRole::User);
+    assert!(sent.last().unwrap().text.starts_with("39 "));
+    let size: usize = sent.iter().map(|message| message.text.len()).sum();
+    assert!(size <= 60_000 && size > 50_000, "{size}");
+    // Everything stays in the history, and one long turn is never cut.
+    assert_eq!(store.messages(&conversation).unwrap().len(), 80);
+    let long = turn::entry(&origin, ChatRole::User, "y".repeat(100_000));
+    store.append(&conversation, long).unwrap();
+    assert_eq!(store.messages_for_model(&conversation).unwrap().len(), 1);
 }
 
 #[tokio::test]
-async fn an_hour_counts_as_an_hour_and_zero_is_ignored() {
-    // The table keeps 0 to 3600, so a value above an hour cannot be stored.
+async fn a_guest_who_types_keeps_no_persons_conversation_on_the_screen() {
     let setup = memory_setup();
-    let person = PersonId("person-1".to_string());
-    setup.set(SettingOwner::Household, json!(3600));
-    assert_eq!(
-        setup.conversations.memory_for(Some(&person)).unwrap(),
-        Duration::from_secs(3600)
-    );
-
-    setup.set(SettingOwner::Household, json!(0));
-    assert_eq!(
-        setup.conversations.memory_for(Some(&person)).unwrap(),
-        DEFAULT_CONVERSATION_MEMORY
-    );
-    // A zero for the person falls to the next value in line.
-    setup.set(SettingOwner::Household, json!(300));
-    setup.set(SettingOwner::Person(person.clone()), json!(0));
-    assert_eq!(
-        setup.conversations.memory_for(Some(&person)).unwrap(),
-        Duration::from_secs(300)
-    );
+    let device = DeviceId("device-1".to_string());
+    setup.say(person_origin()).await;
+    setup.type_a_message(guest_origin()).await;
+    assert!(!setup.conversations.voice_conversation_closed(&device));
+    // The device was told: it is not told again for the typed one.
+    setup.clock.advance(10 * 60 * 1000);
+    assert!(setup.conversations.take_stopped_typing().is_empty());
 }
 
 #[tokio::test]
@@ -1160,11 +1252,7 @@ async fn a_spoken_turn_streams_pieces_and_keeps_only_what_was_heard() {
 
     let conversation = conversations
         .store
-        .continue_or_start(
-            &assistant.id,
-            origin.actor.person.as_ref(),
-            DEFAULT_CONVERSATION_MEMORY,
-        )
+        .continue_or_start(&assistant.id, origin.actor.person.as_ref(), None)
         .unwrap();
     let history: Vec<(ChatRole, String)> = conversations
         .store
@@ -1190,11 +1278,7 @@ fn history_of(
 ) -> Vec<(ChatRole, String)> {
     let conversation = conversations
         .store
-        .continue_or_start(
-            &assistant.id,
-            origin.actor.person.as_ref(),
-            DEFAULT_CONVERSATION_MEMORY,
-        )
+        .continue_or_start(&assistant.id, origin.actor.person.as_ref(), None)
         .unwrap();
     conversations
         .store
@@ -1465,7 +1549,7 @@ async fn a_typed_reply_shows_no_tags_and_sends_them_as_events() {
     let sink = Arc::new(Collect::default());
     let before = conversations
         .store
-        .continue_or_start(&assistant.id, None, Duration::from_secs(300))
+        .continue_or_start(&assistant.id, None, None)
         .unwrap();
     conversations
         .typed(
@@ -1479,7 +1563,7 @@ async fn a_typed_reply_shows_no_tags_and_sends_them_as_events() {
         )
         .await;
     // `[[end]]` ends the conversation.
-    assert!(conversations.has_stopped(&before).unwrap());
+    assert!(conversations.store.was_ended(&before).unwrap());
     let envelopes = sink.0.lock().unwrap();
     let shown: String = envelopes
         .iter()
@@ -1507,12 +1591,20 @@ async fn a_typed_reply_shows_no_tags_and_sends_them_as_events() {
     assert_eq!(closed, 1);
 }
 
+fn log_context() -> heem_core::character::TagLogContext {
+    heem_core::character::TagLogContext {
+        assistant: "test".into(),
+        figure: None,
+        model: "test".into(),
+    }
+}
+
 #[test]
 fn a_reply_of_only_an_end_tag_is_an_answer() {
     use heem_core::character::TagOffer;
     let sink = Arc::new(Collect::default());
     let mut out = output::Output::new(sink);
-    out.with_tags(TagOffer::new(false, None));
+    out.with_tags(TagOffer::new(false, None), log_context());
     out.piece("[[end]]".to_string());
     assert!(out.has_answered());
 }
@@ -1524,10 +1616,8 @@ fn a_typed_tag_fires_at_its_place_in_the_text() {
     let bee = include_str!("../../../../figures/bee/figure.toml");
     let sink = Arc::new(Collect::default());
     let mut out = output::Output::new(sink.clone());
-    out.with_tags(TagOffer::new(
-        false,
-        Some(figure_tags_from_manifest(bee, &[]).unwrap()),
-    ));
+    let bee_tags = figure_tags_from_manifest(bee, &[]).unwrap();
+    out.with_tags(TagOffer::new(false, Some(bee_tags)), log_context());
     out.piece("Héllo [[smile]]there. Bye[[wink]][[end]]".to_string());
     out.finish();
     let envelopes = sink.0.lock().unwrap();
@@ -1558,10 +1648,8 @@ fn a_typed_tag_is_sent_as_the_stream_reaches_it() {
     let bee = include_str!("../../../../figures/bee/figure.toml");
     let sink = Arc::new(Collect::default());
     let mut out = output::Output::new(sink.clone());
-    out.with_tags(TagOffer::new(
-        false,
-        Some(figure_tags_from_manifest(bee, &[]).unwrap()),
-    ));
+    let bee_tags = figure_tags_from_manifest(bee, &[]).unwrap();
+    out.with_tags(TagOffer::new(false, Some(bee_tags)), log_context());
     out.piece("Hi [[smile]]".to_string());
     out.piece("there and ".to_string());
     // Before the rest of the reply streams in, the tag has gone out.
@@ -1585,7 +1673,8 @@ fn a_typed_tag_is_sent_as_the_stream_reaches_it() {
     out.finish();
     assert_eq!(
         order(&sink),
-        ["text:Hi ", "tag:smile", "text:there and ", "text:more."]
+        // The space at the end of a piece comes with the next one.
+        ["text:Hi ", "tag:smile", "text:there and", "text: more."]
     );
 }
 
@@ -1594,7 +1683,7 @@ fn a_failure_sentence_is_not_swallowed_by_an_open_tag() {
     use heem_core::character::TagOffer;
     let sink = Arc::new(Collect::default());
     let mut out = output::Output::new(sink.clone());
-    out.with_tags(TagOffer::new(false, None));
+    out.with_tags(TagOffer::new(false, None), log_context());
     out.piece("Here is [[smi".to_string());
     out.fail("Sorry.");
     let envelopes = sink.0.lock().unwrap();

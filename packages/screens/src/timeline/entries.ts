@@ -2,6 +2,7 @@ import type { Icon } from "@heem/assets/icons";
 import type { Notification } from "@heem/bridge";
 import type { TimelineProps } from "@heem/ui";
 import type { ReactNode } from "react";
+import { approvalOutcome } from "../overview/ApprovalOutcome";
 import { kindIcons } from "../overview/kinds";
 
 // The ui package does not export the row types by name; they come from the props.
@@ -17,6 +18,8 @@ export type TimelineEntry = {
   icon: Icon;
   /** A change kept on the device until home is back. */
   waiting?: boolean;
+  /** How an approval was answered, such as "Approved". */
+  approvalOutcome?: string;
 };
 
 const dayLength = 24 * 60 * 60 * 1000;
@@ -109,5 +112,6 @@ export function timelineEntriesFromNotifications(
     title: notification.title,
     text: notification.body,
     icon: kindIcons[notification.kind],
+    approvalOutcome: approvalOutcome(notification),
   }));
 }

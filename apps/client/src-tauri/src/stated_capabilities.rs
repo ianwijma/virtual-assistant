@@ -6,6 +6,7 @@ use heem_bridge::relay::RelayCore;
 use heem_protocol::session::Capabilities;
 
 /// The capabilities of the hello, kept in the app's state.
+#[derive(Clone)]
 pub struct StatedCapabilities(Capabilities);
 
 impl StatedCapabilities {

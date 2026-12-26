@@ -2,17 +2,23 @@
 
 use std::sync::Arc;
 
-use heem_core::character::{OfferedTag, ReplyTag, StrippedPiece, SystemTag, TagOffer, TagStripper};
+use heem_core::character::{
+    OfferedTag, ReplyTag, StrippedPiece, SystemTag, TagLogContext, TagOffer, TagStripper,
+};
 use heem_protocol::character::{TagEvent, TagMoment};
-use heem_protocol::voice::{Closed, DeviceState, Speaker, VoiceState, VoiceText};
+use heem_protocol::ids::AssistantId;
+use heem_protocol::voice::{Closed, DeviceState, Speaker, ToolsUsed, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
 
 use super::ReplySink;
+use super::used_tools::UsedTools;
 
 /// The sending side of one turn. It numbers the assistant's line, holds one piece
 /// of text back so that the last piece can say `done`, and tracks the state.
 pub(super) struct Output {
     sink: Arc<dyn ReplySink>,
+    /// The assistant the turn is with, told with every line of it.
+    assistant: Option<AssistantId>,
     /// The line the assistant's words go on.
     assistant_line: u32,
     speaking: bool,
@@ -30,6 +36,8 @@ pub(super) struct Output {
     pub(super) request_id: Option<String>,
     /// The words of earlier steps, saved already with their tool calls.
     pub(super) saved_with_calls: String,
+    /// The tools the turn used so far.
+    pub(super) used_tools: Arc<UsedTools>,
     /// Cuts the reply tags out of the words, for a typed turn.
     tagging: Option<Tagging>,
 }
@@ -37,6 +45,8 @@ pub(super) struct Output {
 /// The reply tags of a typed turn: cut out of the text, sent when the message is complete.
 struct Tagging {
     offer: TagOffer,
+    /// Who answers, for the log.
+    context: TagLogContext,
     stripper: TagStripper,
     /// The good tags, held until the answer is complete.
     kept: Vec<KeptTag>,
@@ -93,7 +103,9 @@ impl Tagging {
                     self.kept.push(KeptTag {
                         after_answer: matches!(
                             offered,
-                            OfferedTag::System(SystemTag::Listen | SystemTag::End)
+                            OfferedTag::System(
+                                SystemTag::Listen | SystemTag::End | SystemTag::Converse
+                            )
                         ),
                         offset: placed.offset,
                         sent: false,
@@ -103,6 +115,9 @@ impl Tagging {
                 Err(refusal) => tracing::warn!(
                     tag = %placed.tag.name,
                     reason = ?refusal,
+                    assistant = %self.context.assistant,
+                    figure = ?self.context.figure,
+                    model = %self.context.model,
                     "a tag in the reply was removed"
                 ),
             }
@@ -116,6 +131,7 @@ impl Output {
     pub(super) fn new(sink: Arc<dyn ReplySink>) -> Self {
         Self {
             sink,
+            assistant: None,
             assistant_line: 2,
             speaking: false,
             held: None,
@@ -125,15 +141,23 @@ impl Output {
             skip_final_answer: false,
             request_id: None,
             saved_with_calls: String::new(),
+            used_tools: Arc::default(),
             tagging: None,
         }
     }
 
+    /// Name the assistant of the turn on every line.
+    pub(super) fn with_assistant(mut self, assistant: &AssistantId) -> Self {
+        self.assistant = Some(assistant.clone());
+        self
+    }
+
     /// Cut the reply tags out of the words and send them as `character.tag` when the
-    /// answer is complete.
-    pub(super) fn with_tags(&mut self, offer: TagOffer) {
+    /// answer is complete. A tag that is removed is logged with `context`.
+    pub(super) fn with_tags(&mut self, offer: TagOffer, context: TagLogContext) {
         self.tagging = Some(Tagging {
             offer,
+            context,
             stripper: TagStripper::new(),
             kept: Vec::new(),
             text: String::new(),
@@ -153,6 +177,16 @@ impl Output {
         }
     }
 
+    /// The assistant the turn is with.
+    pub(super) fn assistant(&self) -> Option<&AssistantId> {
+        self.assistant.as_ref()
+    }
+
+    /// Name the tools of the answer that was just sent.
+    pub(super) fn tools_used(&self, used: &ToolsUsed) {
+        self.send(used);
+    }
+
     /// Tell the device that stored events changed.
     pub(super) fn events_changed(&self) {
         self.sink.events_changed();
@@ -163,7 +197,6 @@ impl Output {
         self.send(&VoiceState {
             state,
             muted: false,
-            winding_down: false,
             notification_arrived: false,
         });
     }
@@ -176,6 +209,7 @@ impl Output {
             from: Speaker::Typed,
             append: text.to_string(),
             done: true,
+            assistant: self.assistant.clone(),
         });
     }
 
@@ -198,6 +232,7 @@ impl Output {
             from: Speaker::Assistant,
             append,
             done,
+            assistant: self.assistant.clone(),
         });
     }
 
@@ -361,6 +396,7 @@ impl Output {
             from: Speaker::Assistant,
             append: text.to_string(),
             done: true,
+            assistant: self.assistant.clone(),
         });
     }
 

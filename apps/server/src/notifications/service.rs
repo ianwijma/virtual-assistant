@@ -1,5 +1,6 @@
 //! The notification service: the hub, joined to the clock, the directory and the devices.
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use heem_core::notifications::{
@@ -13,15 +14,31 @@ use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     ApprovalView, Arrival, Notification, NotificationActed, NotificationAction,
     NotificationForwarded, NotificationId, NotificationKind, NotificationOwner,
+    NotificationReplyNotDelivered, NotificationSourceClosed, NotificationSourceStarted,
     NotificationsConfirmed, NotificationsReceived, Section,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
-use super::store::SqliteNotificationStore;
+use super::speech::SpeechQueues;
+use super::store::{SqliteNotificationStore, keep_in_history, remove_from_history};
 use crate::db::Database;
 use crate::enrolment::{WrongMatchReportId, delete_snippet};
 use crate::identity::secrets::new_id;
+
+/// After how many days a settled notification leaves Notifications, when the household has
+/// not set it: a month.
+pub const DEFAULT_SETTLED_KEPT_DAYS: u32 = 30;
+
+const DAY_MS: i64 = 24 * 60 * 60_000;
+
+/// The source of the notifications of new emails, also for the notification rules.
+pub const EMAIL_SOURCE: &str = "email";
+
+/// Whether it is the notification of an email that came to a mailbox here.
+fn is_of_an_email(notification: &Notification) -> bool {
+    notification.source_name == EMAIL_SOURCE && notification.forwarded_from.is_none()
+}
 
 const VOICE_MATCH_REPORT_PREFIX: &str = "voice-match-report:";
 
@@ -63,12 +80,16 @@ pub trait DeviceSender: Send + Sync {
 /// `device_connected` is called by the session, never under the registry lock.
 pub struct NotificationService {
     /// Held from building to sending, so messages to one device keep their order.
-    send_order: Mutex<()>,
-    hub: Mutex<NotificationHub>,
+    pub(super) send_order: Mutex<()>,
+    pub(super) hub: Mutex<NotificationHub>,
     store: SqliteNotificationStore,
-    clock: Arc<dyn Clock>,
-    directory: Arc<dyn Directory>,
-    calendar: Arc<dyn LocalCalendar>,
+    pub(super) clock: Arc<dyn Clock>,
+    pub(super) directory: Arc<dyn Directory>,
+    pub(super) calendar: Arc<dyn LocalCalendar>,
+    /// What waits to be spoken on the devices. Its locks are taken after the hub's.
+    pub(super) speech: SpeechQueues,
+    /// After how many days a settled notification leaves for the history.
+    settled_kept_days: AtomicU32,
     devices: Arc<dyn DeviceSender>,
     // One counter for every device: ids only need to be unique per connection.
     message_ids: Mutex<MessageIds>,
@@ -102,17 +123,28 @@ impl NotificationService {
         records.latest_now = clock.now();
         // Random ids: an id is never used twice, also not after a delete and a restart.
         let next_id = Box::new(new_id);
+        // The server may have stopped while a mail server took a reply: nobody was told
+        // yet. Nobody is connected, so this waits for each device.
+        let maybe_sent: Vec<NotificationId> = records
+            .notifications
+            .iter()
+            .map(|record| &record.notification)
+            .filter(|notification| notification.reply_may_have_gone_out)
+            .map(|notification| notification.notification_id.clone())
+            .collect();
+        let mut hub = NotificationHub::restore(directory.clone(), next_id, records);
+        for id in &maybe_sent {
+            hub.tell_changed(id);
+        }
         Ok(Self {
             send_order: Mutex::new(()),
-            hub: Mutex::new(NotificationHub::restore(
-                directory.clone(),
-                next_id,
-                records,
-            )),
+            hub: Mutex::new(hub),
             store,
             clock,
             directory,
             calendar,
+            speech: SpeechQueues::default(),
+            settled_kept_days: AtomicU32::new(DEFAULT_SETTLED_KEPT_DAYS),
             devices,
             message_ids: Mutex::new(MessageIds::new()),
             ring_siblings: OnceLock::new(),
@@ -121,7 +153,7 @@ impl NotificationService {
 
     /// Save the hub. Called with the hub locked, after a change. A failure is
     /// logged: the server goes on with what it has in memory.
-    fn save(&self, hub: &NotificationHub) {
+    pub(super) fn save(&self, hub: &NotificationHub) {
         if let Err(error) = self.save_checked(hub) {
             tracing::error!("cannot save the notifications: {error}");
         }
@@ -194,12 +226,64 @@ impl NotificationService {
             }
             return true;
         }
+        if let Some(decoded) = envelope.decode::<NotificationSourceStarted>() {
+            match decoded {
+                Ok(message) => self.take_in(|hub, now| {
+                    hub.source_started(&actor.device, &message.key_prefix, now)
+                }),
+                Err(error) => tracing::warn!("bad notifications.source_started: {error}"),
+            }
+            return true;
+        }
+        if let Some(decoded) = envelope.decode::<NotificationSourceClosed>() {
+            match decoded {
+                Ok(message) => self.take_in(|hub, now| {
+                    hub.source_closed(
+                        &actor.device,
+                        &message.source_key,
+                        message.was_replaced,
+                        now,
+                    )
+                }),
+                Err(error) => tracing::warn!("bad notifications.source_closed: {error}"),
+            }
+            return true;
+        }
+        if let Some(decoded) = envelope.decode::<NotificationReplyNotDelivered>() {
+            match decoded {
+                Ok(message) => self.take_in(|hub, now| {
+                    hub.reply_not_delivered(
+                        &actor.device,
+                        &message.notification_id,
+                        &message.source_key,
+                        now,
+                    )
+                }),
+                Err(error) => tracing::warn!("bad notifications.reply_not_delivered: {error}"),
+            }
+            return true;
+        }
         if let Some(decoded) = envelope.decode::<NotificationActed>() {
             match decoded {
                 Ok(message) => {
                     let now = self.clock.now();
                     let _order = self.send_order.lock().unwrap();
                     let mut hub = self.hub.lock().unwrap();
+                    // Words for an email go out with `email.reply_send`. Taken here they
+                    // would count as an answer that nobody gets.
+                    if matches!(message.action, NotificationAction::Reply { .. })
+                        && hub
+                            .notification(&message.notification_id)
+                            .is_some_and(is_of_an_email)
+                    {
+                        drop(hub);
+                        self.deny(
+                            &actor.device,
+                            envelope.id,
+                            "an email is replied to by email",
+                        );
+                        return true;
+                    }
                     let snoozes = matches!(message.action, NotificationAction::Snooze { .. });
                     // The snippet goes only with the notice of someone who is
                     // an admin now; a former admin removes only the notice.
@@ -225,6 +309,8 @@ impl NotificationService {
                             tracing::error!(
                                 "cannot remove the notice and snippet of report {report_key}: {error}"
                             );
+                            drop(hub);
+                            self.deny(&actor.device, envelope.id, "it could not be removed");
                             return true;
                         }
                     }
@@ -263,6 +349,24 @@ impl NotificationService {
             return true;
         }
         false
+    }
+
+    /// Take in what a source device said of what it forwarded. Nothing is saved when
+    /// `change` says with `None` that nothing changed.
+    fn take_in(
+        &self,
+        change: impl FnOnce(&mut NotificationHub, Timestamp) -> Option<Vec<Outgoing>>,
+    ) {
+        let now = self.clock.now();
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let Some(out) = change(&mut hub, now) else {
+            return;
+        };
+        let sends = self.envelopes(out);
+        self.save(&hub);
+        drop(hub);
+        self.send_envelopes(sends);
     }
 
     /// Save the removal of a wrong-match notice and of its report's snippet in
@@ -374,12 +478,17 @@ impl NotificationService {
         self.send_envelopes(sends);
     }
 
+    /// A person changed which household devices may say more: those devices get what
+    /// they show of this person again, with or without its text.
+    pub fn say_more_changed(&self, person: &PersonId) {
+        self.take_in(|hub, now| Some(hub.say_more_changed(person, now)));
+    }
+
     /// A device was revoked for good: drop what waits for it, so nothing is
-    /// kept for a device that can never connect again.
+    /// kept for a device that can never connect again, and tell the others
+    /// about a reply that waited for it.
     pub fn device_revoked(&self, device: &DeviceId) {
-        let mut hub = self.hub.lock().unwrap();
-        hub.forget_device(device);
-        self.save(&hub);
+        self.take_in(|hub, now| Some(hub.forget_device(device, now)));
     }
 
     /// A device disconnected. Called under the registry lock: takes only the
@@ -394,11 +503,43 @@ impl NotificationService {
         let at = self.calendar.local_time(now);
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
-        let out = hub.tick(now, at);
+        let mut out = hub.tick(now, at);
+        out.extend(self.move_to_history(&mut hub, now));
         let sends = self.envelopes(out);
         self.save(&hub);
         drop(hub);
         self.send_envelopes(sends);
+    }
+
+    /// Say after how many days a settled notification leaves for the history.
+    pub fn set_settled_kept_days(&self, days: u32) {
+        self.settled_kept_days.store(days, Ordering::Relaxed);
+    }
+
+    /// Move what was settled long enough ago to the history, in one transaction, and take it
+    /// off the devices. When the save fails everything stays, and the next tick tries again.
+    fn move_to_history(&self, hub: &mut NotificationHub, now: Timestamp) -> Vec<Outgoing> {
+        let days = i64::from(self.settled_kept_days.load(Ordering::Relaxed));
+        let past = hub.settled_until(Timestamp(now.0.saturating_sub(days * DAY_MS)));
+        if past.is_empty() {
+            return Vec::new();
+        }
+        // Made on a copy first: the hub changes only once the history is stored.
+        let mut after =
+            NotificationHub::restore(self.directory.clone(), Box::new(new_id), hub.export());
+        for record in &past {
+            after.withdraw(&record.notification.notification_id);
+        }
+        let saved = self.store.save_with(&after.export(), |transaction| {
+            keep_in_history(transaction, &past)
+        });
+        if let Err(error) = saved {
+            tracing::error!("cannot move settled notifications to the history: {error}");
+            return Vec::new();
+        }
+        past.iter()
+            .flat_map(|record| hub.remove_notification(&record.notification.notification_id))
+            .collect()
     }
 
     /// Bring back the snoozes that are due. The server calls this every
@@ -639,6 +780,8 @@ impl NotificationService {
     /// for its receipts in the saved records. When the save fails, the
     /// notification is withdrawn and nothing is sent: the retry posts it fresh.
     /// `has_login_code` says that the email holds a login code, without the code.
+    /// `may_hold_code` is set also when the shown text may hold one: a household
+    /// device never gets that text.
     /// `mark_posted` notes the post with the email, in the same transaction as
     /// the notification: a post is never stored without its note, so one the
     /// person deleted is not posted again.
@@ -651,6 +794,7 @@ impl NotificationService {
         title: &str,
         body: &str,
         has_login_code: bool,
+        may_hold_code: bool,
         mark_posted: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<()>,
     ) -> Result<(), PortError> {
         let now = self.clock.now();
@@ -674,6 +818,10 @@ impl NotificationService {
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
         let new_post = hub.notification(&id).is_none();
+        if may_hold_code {
+            // Before the post: the first delivery follows it.
+            hub.note_may_hold_code(&id);
+        }
         let (id, out) = hub.post_with_id(id, new, now, at);
         let sends = self.envelopes(out);
         let saved = self.store.save_with(&hub.export(), mark_posted);
@@ -692,7 +840,9 @@ impl NotificationService {
 
     /// Post an item that needs an answer (an approval or a question). With a
     /// `device` it goes to that device only, without the rules. An approval
-    /// whose tool has no read-back of its own carries `approval_view`.
+    /// whose tool has no read-back of its own carries `approval_view`. With
+    /// `also_to_desktops`, one that no rule matches reaches the owner's desktops too,
+    /// not their phone alone.
     pub fn post_answer_item(
         &self,
         owner: NotificationOwner,
@@ -700,6 +850,7 @@ impl NotificationService {
         title: &str,
         device: Option<DeviceId>,
         approval_view: Option<ApprovalView>,
+        also_to_desktops: bool,
     ) -> NotificationId {
         let now = self.clock.now();
         let at = self.calendar.local_time(now);
@@ -717,7 +868,7 @@ impl NotificationService {
             approval_view,
             list_ref: None,
             feedback_report_key: None,
-            also_to_desktops: false,
+            also_to_desktops,
         };
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
@@ -766,6 +917,11 @@ impl NotificationService {
         };
         let action = if remove {
             NotificationAction::Delete
+        } else if item.answer_text.is_some() {
+            // Answered before and back after a snooze: the first answer stands.
+            NotificationAction::Move {
+                section: Section::Settled,
+            }
         } else {
             NotificationAction::Reply {
                 text: outcome_text.to_owned(),
@@ -795,8 +951,69 @@ impl NotificationService {
         }
     }
 
-    /// Delete a notification, whatever its section and owner, and tell the
-    /// devices. One that is already gone is left alone. Returns the error of
+    /// A reply to the email of a notification is about to be handed to a mail server: store
+    /// that it may have gone out, so that is known also when this server stops halfway. No
+    /// device is told yet. Returns whether an earlier reply may have gone out already.
+    /// `note_email_reply` or `set_reply_may_have_gone_out` follows.
+    pub fn expect_email_reply(&self, id: &NotificationId) -> Result<bool, PortError> {
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let before = hub.set_reply_may_have_gone_out(id, true);
+        if let Err(error) = self.save_checked(&hub) {
+            hub.set_reply_may_have_gone_out(id, before);
+            return Err(error);
+        }
+        Ok(before)
+    }
+
+    /// Say on every device whether a reply to the email of a notification may have gone out.
+    pub fn set_reply_may_have_gone_out(&self, id: &NotificationId, may_have: bool) {
+        self.take_in(|hub, _| {
+            hub.set_reply_may_have_gone_out(id, may_have);
+            Some(hub.tell_changed(id))
+        });
+    }
+
+    /// Note that the mail server took this person's reply to the email of a notification:
+    /// it is answered and settled, also when somebody settled it meanwhile. One that is gone
+    /// is left alone. Without `words` it only says that they replied: for the household by
+    /// name, as others see it too.
+    pub fn note_email_reply(&self, actor: &Actor, id: &NotificationId, words: Option<&str>) {
+        let now = self.clock.now();
+        self.take_in(|hub, _| {
+            // It is known now, also when an earlier reply was the first answer.
+            hub.set_reply_may_have_gone_out(id, false);
+            let item = hub.notification(id)?;
+            let name = match &item.owner {
+                NotificationOwner::Person { .. } => None,
+                NotificationOwner::Household => actor
+                    .person
+                    .as_ref()
+                    .and_then(|person| self.directory.person_name(person)),
+            };
+            let text = match (words, name) {
+                (Some(words), _) => words.to_owned(),
+                (None, Some(name)) => format!("{name} replied"),
+                (None, None) => "Replied".to_owned(),
+            };
+            let answered = hub.act(
+                &actor.device,
+                actor.person.as_ref(),
+                id,
+                NotificationAction::Reply { text },
+                now,
+                self.calendar.as_ref(),
+            );
+            Some(match answered {
+                Ok(out) => out,
+                // Answered before: the first answer stands.
+                Err(_) => hub.tell_changed(id),
+            })
+        });
+    }
+
+    /// Delete a notification, whatever its section and owner, also from the
+    /// history, and tell the devices. One that is already gone is left alone. Returns the error of
     /// the save, so the caller keeps its owed removal until it is stored; a
     /// retry saves again.
     pub fn remove_notification(&self, id: &NotificationId) -> Result<(), PortError> {
@@ -804,7 +1021,10 @@ impl NotificationService {
         let mut hub = self.hub.lock().unwrap();
         let out = hub.remove_notification(id);
         let sends = self.envelopes(out);
-        let saved = self.save_checked(&hub);
+        // It may have left for the history already: its text goes there too.
+        let saved = self.store.save_with(&hub.export(), |transaction| {
+            remove_from_history(transaction, id)
+        });
         drop(hub);
         self.send_envelopes(sends);
         saved
@@ -844,10 +1064,19 @@ impl NotificationService {
         self.hub.lock().unwrap().notification(id).cloned()
     }
 
-    /// Build the envelopes for what the hub handed out. Does not send.
-    fn envelopes(&self, out: Vec<Outgoing>) -> Vec<(DeviceId, Envelope)> {
+    /// Build the envelopes for what the hub handed out. Does not send. A delivery that arrives
+    /// spoken is queued to be spoken; where that cannot be, it arrives with a sound.
+    pub(super) fn envelopes(&self, out: Vec<Outgoing>) -> Vec<(DeviceId, Envelope)> {
         let mut built = Vec::with_capacity(out.len());
-        for outgoing in out {
+        for mut outgoing in out {
+            if let OutgoingMessage::Delivered(delivered) = &mut outgoing.message
+                && delivered.arrival == Arrival::Spoken
+                && !self
+                    .speech
+                    .queue(&outgoing.device, &delivered.notification, self.clock.now())
+            {
+                delivered.arrival = Arrival::Sound;
+            }
             let id = self.message_ids.lock().unwrap().next();
             let envelope = match &outgoing.message {
                 OutgoingMessage::Delivered(message) => wrap(id, message),
@@ -863,8 +1092,15 @@ impl NotificationService {
         built
     }
 
-    /// Send built envelopes. Never call this with the hub locked.
+    /// Send built envelopes, then speak what is to be spoken. Called with `send_order` held,
+    /// and never with the hub locked.
     fn send_envelopes(&self, sends: Vec<(DeviceId, Envelope)>) {
+        self.send_built(sends);
+        self.speak_waiting_in_order();
+    }
+
+    /// Send built envelopes. Never call this with the hub locked.
+    pub(super) fn send_built(&self, sends: Vec<(DeviceId, Envelope)>) {
         for (device, envelope) in sends {
             self.devices.send(&device, envelope);
         }
@@ -953,6 +1189,9 @@ impl NotificationSender for NotificationService {
                 let _order = self.send_order.lock().unwrap();
                 let mut hub = self.hub.lock().unwrap();
                 let (id, out) = hub.post(new, now, at);
+                if let Some(assistant) = request.sent_by_assistant {
+                    hub.note_sending_assistant(&id, assistant);
+                }
                 let sends = self.envelopes(out);
                 self.save(&hub);
                 drop(hub);
@@ -979,6 +1218,9 @@ impl NotificationSender for NotificationService {
                 let _order = self.send_order.lock().unwrap();
                 let mut hub = self.hub.lock().unwrap();
                 let (id, out) = hub.post_to_device(new, device, arrival, now, at);
+                if let Some(assistant) = request.sent_by_assistant {
+                    hub.note_sending_assistant(&id, assistant);
+                }
                 let sends = self.envelopes(out);
                 self.save(&hub);
                 drop(hub);

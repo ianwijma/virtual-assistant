@@ -94,6 +94,7 @@ impl Tool for SendTool {
             kind: NotificationKind::Notification,
             timer_ring: None,
             list_ref: None,
+            sent_by_assistant: Some(ctx.assistant.clone()),
         };
         let id = self.sender.send(&ctx.actor, request).await?;
         Ok(json!({ "notification": id }))
@@ -151,6 +152,11 @@ mod tests {
         let requests = recording.requests.lock().unwrap();
         assert_eq!(requests[0].target, SendTarget::Person("Ian".to_string()));
         assert!(requests[0].announcement);
+        // Its voice speaks it.
+        assert_eq!(
+            requests[0].sent_by_assistant,
+            Some(AssistantId("assistant-1".to_string()))
+        );
         assert_eq!(requests[0].body, "");
 
         let send = tools

@@ -35,6 +35,12 @@ fn the_default_assistant_has_everything_and_the_chosen_language() {
     assert!(made.serves_guests && made.owner.is_none());
     assert_eq!(made.modules, AssistantModules::All);
     assert_eq!(made.devices, AssistantDevices::Every);
+    let phrases: Vec<_> = made
+        .wake_phrases
+        .iter()
+        .map(|one| one.spellings())
+        .collect();
+    assert_eq!(phrases, [["Hey Heem"]]);
     let figure_id = &made.figure.as_ref().unwrap().figure_id;
     assert_eq!(figure_id, "butterfly");
     // The server can hand that figure to a device.
@@ -53,6 +59,8 @@ fn a_second_save_changes_only_the_provider_and_the_model() {
     let first = make_default_assistant(&store, choice("en")).unwrap();
     let mut renamed = NewAssistant::from(first.clone());
     renamed.name = "Jeff".into();
+    // An admin's own phrase, or none at all, is left alone too.
+    renamed.wake_phrases[0].phrase = "Good morning Jeff".into();
     let renamed = store.update(&first.id, renamed).unwrap().unwrap();
     let second = make_default_assistant(
         &store,

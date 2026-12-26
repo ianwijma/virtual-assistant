@@ -69,6 +69,7 @@ async fn opens_after(behaviour: Behaviour, messages: Vec<Incoming>, wait: Durati
         Speech {
             machine: PlaybackMachine::new(),
             far_end: FarEnd::default(),
+            loudness: Default::default(),
             sound_out: Arc::new(FakeSoundOut::new(Arc::new(FakeClock::new(Timestamp(0))))),
             outbox: Arc::new(SharedOutbox::default()),
             heard_watcher: None,

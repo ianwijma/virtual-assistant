@@ -46,8 +46,10 @@ Three words work without the wake word, each only in its own situation:
 | "Snooze" | While an alarm rings on that device |
 
 A follow-up without the wake word is possible only when the assistant's
-reply asked for it, or just after a household device has spoken a
-notification. See [reply tags](reply-tags.md).
+reply asked for it, just after a household device has spoken a
+notification, or in a "Continuous" conversation. See
+[reply tags](reply-tags.md) and
+[how a conversation closes](#how-a-conversation-closes).
 
 Every decision to wake or to ignore is logged with its reason, stored in a
 table in the server's database, and shown in the [admin panel](../clients/web-admin.md).
@@ -96,7 +98,7 @@ the state and is the only thing that changes it.
 | Listening | The request is turned into text. At the same time the voice is compared with enrolled voices, using the wake word and the request together, so that identifying does not delay the answer. On a desktop that always listens, the owner's voice is checked on the wake word only | The person stops talking, or says nothing for 8 seconds after a lone wake word (a setting of the assistant), which is logged as a false wake. The same time ends Listening after talking over the answer with nothing said. A closed connection ends any state in Idle |
 | Thinking | The AI provider works and may call tools | An answer is ready, or it fails |
 | Speaking | The answer is spoken and any screen is shown | It finishes, or the person says "stop" or talks over it |
-| Follow-up | The device listens without the wake word for a short time. After "keep listening" anyone may answer, with the permissions of the person who started | Someone speaks, or the time runs out |
+| Follow-up | The device listens without the wake word: for a short time after "keep listening", when anyone may answer with the permissions of the person who started, or until the long silence in a "Continuous" conversation, when each voice has its own permissions | Someone speaks, or the time runs out |
 | Ringing | A timer or an alarm rings; only "stop" and "snooze" are heard | It is stopped or snoozed |
 
 ```text
@@ -110,7 +112,8 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 ```
 
 - **Follow-up** is entered after a reply with the "keep listening" tag,
-  and after a household device has spoken a notification.
+  after a household device has spoken a notification, and after every
+  turn of a "Continuous" conversation.
 - **The speaker may be known only after the request ends.** The request
   goes on to Thinking at once. An answer that is ready waits until the
   speaker is known, and an unrecognised voice that may not carry on as a
@@ -137,11 +140,14 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   the summoning design has a cancel event.
 - **The rows of the summoning log are kept for 1 year.**
 - **Nothing is stored about speech without a wake word** on an idle
-  device.
+  device, also not when the word is "stop" or "snooze".
 - **A device that is not picked** logs "another device answered".
 - **Talking over the assistant** stops the answer and starts a new turn.
   That turn keeps the permissions of the person who started, as in a
-  follow-up.
+  follow-up. When the wake word is in the words, the voice is matched
+  again, as after any wake word, and speaks for itself only (decision
+  2298). This does not hold in a call or with the push-to-talk key, where
+  the wake word has no part.
 
 ## How a conversation closes
 
@@ -149,28 +155,84 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   person ends it.** For the whole call the assistant listens without a
   wake word. The setting below does not apply to it: a button call
   always stays open until End. See [assistants](assistants.md).
-- **A conversation started by the wake word, or typed, ends** by a spoken
-  end ("stop", "goodbye", which the assistant answers with the `[[end]]`
-  tag), by a long silence with no reply, or with an End button where the
-  device has one. In "the assistant decides" mode it also ends after an
-  answer that carries no `[[listen]]` tag.
+- **A conversation started by the wake word ends** by a spoken end
+  ("goodbye", which the assistant answers with the `[[end]]` tag), by a
+  long silence with no reply, or with an End button where the device has
+  one.
+- **"Stop" said over an answer cuts only the answer.** Said while the
+  device listens without the wake word, it ends the conversation
+  (decision 2223).
 - **The long silence is a setting per household,** with an override per
   device, which overrides the household's value. Its default length is
-  30 seconds. Its key is `conversation_silence_seconds`, and the value of
-  a device is set on the device's page in the admin panel.
-- **How it goes on is a setting per household,** with an override per
-  device. It applies to wake-word and typed conversations only.
-  "Continuous": it stays open and listens without the wake word until a
-  long silence or a spoken end; anyone in the room may speak without the
-  wake word, as after "keep listening". "The assistant decides", the
-  default: after each answer the conversation ends, unless the reply
-  carries the keep-listening tag, `[[listen]]` (see [reply
-  tags](reply-tags.md#follow-up-without-the-wake-word)), as for a
-  knock-knock joke.
+  30 seconds, and it can be 5 seconds to 5 minutes (decision 2238). Its key is
+  `conversation_silence_seconds`, and the value of a device is set on the
+  device's page in the admin panel. A pressed card, and an answer that is
+  still worked on, are no silence. A voice that is refused does not start
+  the silence again. Nothing closes while somebody is speaking. Speech
+  without a pause is taken as a request after two minutes. Silence
+  while muted does not count: it starts again at the unmute, and the mute
+  ends with the conversation.
+- **How it goes on after an answer is a setting per household,** with an
+  override per device. Its key is `conversation_mode`. It applies to
+  conversations started by the wake word only.
+  - **"The assistant decides", the default:** the wake word is needed to
+    speak again, unless the reply carries the keep-listening tag,
+    `[[listen]]` (see [reply
+    tags](reply-tags.md#follow-up-without-the-wake-word)), as for a
+    knock-knock joke. The conversation itself stays open until the long
+    silence: the answer and its cards stay on the screen, and the
+    assistant remembers what was said (decision 2221).
+  - **"Continuous":** it listens on without the wake word until a long
+    silence or a spoken end. Anyone in the room may speak.
+- **A person can ask for one conversation that listens on.** On "let's
+  have a conversation" the assistant answers with the `[[converse]]` tag.
+  That conversation then goes on as in "Continuous" until it closes,
+  whatever is set (decision 2251). On a personal phone or computer this
+  works once the owner has recorded their voice, also with "Continuous"
+  off. Every voice is matched then, as below. The tag is not taken in a
+  conversation that holds text from outside the house, such as an email:
+  that text could ask for it.
+- **In "Continuous" every new voice is matched again.** It speaks with
+  its own permissions, an unknown voice is a guest under the usual rules,
+  and nothing of the person before is kept. A reported wrong match holds
+  until the conversation closes.
+- **A question of the assistant in "Continuous" (`[[listen]]`)** depends
+  on who started the conversation (decision 2236). When the person who is
+  asked also started it, whoever answers has their permissions, also a
+  visitor: a visitor's "yes" to "Shall I read your next email?" reads it.
+  When somebody else started it, the voice is matched again. The same
+  holds for talking over an answer. In a conversation that holds text
+  from outside the house the tag is no question: the voice is matched.
+- **Three turns in a row from voices nobody recognises end a "Continuous"
+  conversation** (decision 2237), so a television cannot keep it open. A
+  recognised voice starts the count again. An answer to a question counts
+  as the voice it is.
+- **A personal phone or computer is "Continuous" only when its owner turns
+  it on there** (decision 2235). It never follows the household, and an
+  admin cannot turn it on for somebody else. It works only once the owner
+  has recorded their voice. Every voice that speaks without the wake word
+  is matched then: the owner has their permissions, and any other voice,
+  also of another member, is a guest under the usual rules. How the turn
+  began decides this, not the setting as it is by then. With the held key
+  and in a call the voice is taken as the owner's. The wake word works
+  for the owner's voice only, see [ways to start talking on a
+  desktop](#ways-to-start-talking-on-a-desktop). Turning it off, or
+  removing the voice, ends the listening within a second.
+- **A wake word goes first, also while the device listens on.** The device
+  joins the choosing round, so another device that heard it better
+  answers, and another assistant can be called.
+- **A request with the push-to-talk key does not listen on,** since the
+  microphone closes with the key.
+- **A typed conversation stops two minutes after its last message**
+  (decision 2220). The two settings do not apply to it. Typing in a
+  conversation that was started by voice keeps it going in the same way,
+  except when somebody else spoke in it: then it closes with the voice.
 - **The server holds the state,** as it holds every state.
-- **Closing returns the device to its idle screen.** A question to approve that is still unanswered stays in
-  Notifications. See
-  [notifications and routing](../server/notifications-and-routing.md).
+- **The device is told every close with `voice.closed`** and goes back to
+  its idle screen. This is also sent after a wake word with nothing said,
+  and after a refusal. The next request starts a new conversation. A
+  question to approve that is still unanswered stays in Notifications.
+  See [notifications and routing](../server/notifications-and-routing.md).
 - **There is no close-time setting, no winding-down state and no
   two-minute memory after a close.** They were made for a
   conversation that closes after a fixed time of silence.
@@ -213,21 +275,53 @@ A shortcut also mutes the microphone for the assistant.
   after a "keep listening" tag may come from anyone, as on any device.
   Once the conversation ends, the wake word is needed again, and the
   owner's voice with it.
+- **Any other voice gets a short refusal** (decision 2261): "Sorry, I
+  don't recognise your voice.", spoken and in the conversation on the
+  screen. Nobody carries on as a guest there, also where guests are
+  allowed. An owner who is refused by mistake hears the same and says it
+  again. What is matched is what was said with the wake word in it, with
+  the strictness of the assistant that was called. A voice that cannot be
+  matched, for example because the speaker model is missing, is refused
+  too.
+- **A refused voice does not end a question that the assistant asked,** on
+  any device. It can be answered for the time it had left when that voice
+  began to speak. From then on every voice that answers it is matched and
+  speaks for itself only (decision 2299): the stranger is still in the
+  room. On a personal device only the owner is accepted.
+- **It can be turned on before the owner's voice is recorded**
+  (decision 2262). The wake word is refused until then: "Sorry, I don't
+  know your voice yet. Record it first, in Settings under Voice." The
+  Listening page shows a warning with "Record your voice". The same holds
+  when the voice is removed later.
+- **A personal phone or tablet checks the wake word only once its owner's
+  voice is recorded** (decision 2297). It hears the wake word all the
+  time, also with the screen off. Without a recorded voice it answers
+  everybody with the owner's permissions, so nobody is locked out. From
+  the recording on, the wake word works for the owner alone, as on a
+  computer. The pages where a voice is recorded say so.
 - **It listens only while the computer is unlocked.** Keeping an account
   unlocked only skips the passcode at unlock. It does not make the
   desktop listen while the computer is locked.
 - **It pauses while another application records from the microphone,**
-  such as a call. On Linux the client watches PipeWire for capture
-  streams. It is assumed that call applications mark themselves as
-  recording.
+  such as a call, however long that takes. The Listening page names the
+  application. The push-to-talk key, the bound command and a call with
+  Heem still work (decision 2263). How the client knows is in
+  [desktop](../clients/desktop.md#other-applications-that-record).
+- **When another application starts to record during a conversation,** Heem
+  stops listening at once (decision 2264). What was said until then is
+  still answered, an answer that is being given is spoken to its end, and
+  the conversation closes after the long silence.
 
 ### Push-to-talk with the message
 
 How a held key is handled, as the bullet above says.
 
 - **The assistant that answers** is the one of the open conversation,
-  otherwise the first assistant assigned to the device. The message names
-  no assistant (decision 1980).
+  otherwise the one the device's setting names: the last one picked on
+  the device, which is the default, or one chosen assistant. One that is
+  no longer on the device is passed over, and with none left to choose
+  the first assistant assigned to the device answers. The message names
+  no assistant (decisions 1980 and 2242).
 - **A hold that ends without a release is dropped.** This happens when
   the computer locks or the keys are changed. The message has a third
   value, "cancelled", for it (decision 1981).
@@ -259,6 +353,11 @@ How a held key is handled, as the bullet above says.
 
 ## Open questions
 
+- A reminder that an approval waits comes after 30 seconds of silence. A
+  spoken conversation closes after the same 30 seconds, so there the
+  reminder has no conversation left to come in, unless the household's
+  silence is longer. Does it come earlier in a spoken conversation, or is
+  the notification enough? See [approvals](../server/approvals.md).
 - Push-to-talk, the reply while the key is held (decision 1982).
   Reading: while the key is held, the reply stops for good at the first
   recognised words, without the 2 seconds of speech of decision 1100,

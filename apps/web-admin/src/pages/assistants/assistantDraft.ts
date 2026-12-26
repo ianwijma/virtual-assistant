@@ -20,8 +20,12 @@ export function newAssistantDraft(providers: AiProvider[]): NewAssistant {
     moduleNames: [],
     owner: { kind: "household" },
     devices: { kind: "all" },
+    strictnessPercent: null,
   };
 }
+
+/** The ends and the default of the server's `strictness_percent`. */
+export const STRICTNESS = { lowest: 40, highest: 100, usual: 60 } as const;
 
 /** A copy of the draft with the module given or taken away. */
 export function withModule<Draft extends NewAssistant>(
@@ -68,6 +72,7 @@ export function isDraftChanged(saved: NewAssistant, draft: NewAssistant) {
     saved.personality !== draft.personality ||
     saved.providerName !== draft.providerName ||
     saved.modelName !== draft.modelName ||
+    saved.strictnessPercent !== draft.strictnessPercent ||
     sorted(saved.moduleNames) !== sorted(draft.moduleNames) ||
     !sameOwner(saved.owner, draft.owner) ||
     !sameDevices(saved.devices, draft.devices)

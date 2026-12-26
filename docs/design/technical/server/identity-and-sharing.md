@@ -54,7 +54,8 @@ devices and assistants.
   `person_photos`. The person's record says whether a photo exists, so
   that a client knows to fetch it.
 - **The name** is set on the person's page, with `people.set_name`; a
-  blank name clears it. It is kept with the person, in the `people` table,
+  blank name clears it. It has at most 80 characters, on one line; the
+  server refuses another. It is kept with the person, in the `people` table,
   and the person's record carries it. It is the name in the chip of a
   household device. See
   [speaker identification](../voice/speaker-identification.md).
@@ -99,8 +100,11 @@ local thing.
   panel. A signed-in app never shows a code for another device.
 - **A code an admin issues** is valid for 10
   minutes, like an emailed code. A new code replaces a pending emailed
-  one for the same address, by the same rule. Like an emailed code, it is
-  accepted only after `signin.email` on the same connection.
+  one for the same address, by the same rule.
+- **A code works on a new connection too,** an emailed one and one an
+  admin issues. A phone may drop the connection while its person reads
+  the mail. The 10 minutes and the five wrong tries belong to the code,
+  whatever connection it is entered on.
 
 ## Devices
 
@@ -230,10 +234,14 @@ See [assistants](../voice/assistants.md).
 
 Removing a person is a soft deletion: their data is marked as removed. It
 is never erased, and the person can always be restored. An admin has no
-way to erase it from inside the system.
+way to erase it from inside the system. Their voice is kept too, and is
+not used while they are removed. See
+[speaker identification](../voice/speaker-identification.md).
 
 The open connections of the person's devices are closed at once, as for
-a removed device.
+a removed device. A spoken conversation of theirs on a household device
+closes at once too. That device's connection is closed as well, which cuts
+an answer that still runs, and it connects again by itself.
 
 ## Admin access
 

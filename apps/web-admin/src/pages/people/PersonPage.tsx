@@ -19,8 +19,10 @@ import {
   useRef,
   useState,
 } from "react";
+import { keptTyped } from "../../typed/keptTyped";
 import type { IssuedCode, PeopleApi, PersonDetail } from "./api";
-import { PersonAccentPage } from "./PersonAccentPage";
+import { ACCENT_FORMS, PersonAccentPage } from "./PersonAccentPage";
+import { PersonNameLine } from "./PersonNameLine";
 
 /** What the open sheet is for. */
 type Open = { kind: "remove" } | { kind: "code"; issued: IssuedCode };
@@ -53,7 +55,7 @@ export type PersonPageProps = {
   person: string;
   /** The photo address, when the person has one. */
   photo?: string;
-  /** Called after a role, removal or restore, so the list can be read again. */
+  /** Called after a name, role, removal or restore, so the list can be read again. */
   onChanged: () => void;
   /** Called after a photo was uploaded, so the photo can be fetched again. */
   onPhotoUploaded: (person: string) => void;
@@ -97,7 +99,8 @@ export function PersonPage(props: PersonPageProps) {
     setAccentRead(false);
     setAccentFailed(false);
     setAssistants([]);
-    setEditingAccent(false);
+    // After a reload an accent that is not saved is open again.
+    setEditingAccent(keptTyped(ACCENT_FORMS + person) !== undefined);
     setProblem("");
     setOpen(undefined);
     load();
@@ -244,7 +247,18 @@ export function PersonPage(props: PersonPageProps) {
         heading="Person"
         sentence="A person is marked by a ring in their accent, with their photo or their initial."
       >
-        <Row title="Name" description={name} />
+        <PersonNameLine
+          person={person}
+          savedName={detail.savedName}
+          standIn={detail.email.split("@")[0] ?? ""}
+          readOnly={removed}
+          onSave={async (next) => {
+            await api.setName(person, next);
+            onChanged();
+            const found = await api.getPerson(person);
+            if (mounted.current) setDetail(found);
+          }}
+        />
         <Row
           title="Photo"
           description={photo ? "Set" : "None, the initial is shown"}

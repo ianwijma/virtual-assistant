@@ -4,10 +4,14 @@
 //! it every message from a signed-in device.
 
 mod service;
+mod speech;
 mod store;
 
 #[cfg(test)]
 mod tests;
 
-pub use service::{DeviceSender, NotificationService, RingSiblings};
+pub use service::{
+    DEFAULT_SETTLED_KEPT_DAYS, DeviceSender, EMAIL_SOURCE, NotificationService, RingSiblings,
+};
+pub use speech::{SpeechPath, SpokenNotice};
 pub use store::SqliteNotificationStore;

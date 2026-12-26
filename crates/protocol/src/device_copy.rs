@@ -8,8 +8,10 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::admin::SettingOwner;
+use crate::calendar_date::CalendarDate;
 use crate::enrolment::EnrolmentState;
 use crate::envelope::Message;
+use crate::figure_files::FigurePackageRef;
 use crate::ids::{
     AssistantId, ChangeId, DeviceId, GalleryId, ListId, PersonId, PictureId, TimerId, Timestamp,
     Version,
@@ -266,6 +268,11 @@ pub struct DeviceTimerSet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub minute_of_day: Option<u16>,
+    /// The day an alarm or reminder is due, or the first day a repeating one may
+    /// ring. Absent: the next time of day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub due_date: Option<CalendarDate>,
     /// The weekdays it repeats on. Empty: it does not repeat.
     #[serde(default)]
     pub repeat_days: Vec<Weekday>,
@@ -273,10 +280,6 @@ pub struct DeviceTimerSet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub ring_on: Option<DeviceId>,
-    /// The time of a one-off reminder on a chosen day.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub due_at: Option<Timestamp>,
 }
 
 impl Message for DeviceTimerSet {
@@ -361,6 +364,10 @@ pub struct DeviceTimerChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub minute_of_day: Option<u16>,
+    /// The new day of an alarm or reminder, when it changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub due_date: Option<CalendarDate>,
     /// The new repeat days, when they change. Empty: it does not repeat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -495,10 +502,173 @@ pub struct DeviceSyncState {
     pub copy_up_to_date_at: Option<Timestamp>,
     /// Every change that waits to be sent, oldest first.
     pub waiting_changes: Vec<DeviceWaitingChange>,
+    /// The changes the server refused that wait for the person's choice, one per
+    /// record, the newest first.
+    pub refused_changes: Vec<DeviceRefusedChange>,
 }
 
 impl Message for DeviceSyncState {
     const TYPE: &'static str = "device_copy.sync_state";
+}
+
+/// Why the server refused a change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceChangeRefusal {
+    /// Someone else changed or removed the record first.
+    ChangedFirst,
+    /// The person may not make this change. The value that stands is not told.
+    NotAllowed,
+    /// The change does not fit any more, such as an item for a list that is gone.
+    NotPossible,
+}
+
+/// What a refused change is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceRefusedRecordKind {
+    /// A list.
+    List,
+    /// A line of a list.
+    ListItem,
+    /// A timer, alarm or reminder.
+    Timer,
+    /// A setting.
+    Setting,
+}
+
+/// The parts of a timer a refused change is about. The others are absent.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceTimerValue {
+    /// What it is called.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub label: Option<String>,
+    /// How long a timer counts down, in milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub duration_ms: Option<u64>,
+    /// The local time of an alarm or reminder, in minutes since midnight.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub minute_of_day: Option<u16>,
+    /// The day of an alarm or reminder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub due_date: Option<CalendarDate>,
+    /// The weekdays it repeats on. Empty: it does not repeat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub repeat_days: Option<Vec<Weekday>>,
+}
+
+/// One of the two values of a refused change.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum DeviceChangeValue {
+    /// The text of a line.
+    Text {
+        /// The text.
+        text: String,
+    },
+    /// Parts of a list. A part the change was not about is absent.
+    List {
+        /// What it is called.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        list_name: Option<String>,
+        /// `checklist` or `note`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        list_kind: Option<String>,
+    },
+    /// Parts of a timer.
+    Timer {
+        /// The parts.
+        timer: DeviceTimerValue,
+    },
+    /// The value of a setting.
+    Setting {
+        /// The value, as the setting stores it.
+        #[ts(type = "unknown")]
+        setting_value: serde_json::Value,
+    },
+    /// The record is removed.
+    Removed,
+}
+
+/// A change of this device the server refused. It waits for the person's choice.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceRefusedChange {
+    /// The change.
+    pub change_id: ChangeId,
+    /// When the device heard that it was refused.
+    pub refused_at: Timestamp,
+    /// What the change is about.
+    pub record_kind: DeviceRefusedRecordKind,
+    /// The name of the record as the person knew it when they changed it. Absent
+    /// for a setting, and when the device does not hold it any more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub record_name: Option<String>,
+    /// Whose setting it is. Only for a setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub setting_owner: Option<SettingOwner>,
+    /// Which setting it is. Only for a setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub setting_key: Option<String>,
+    /// Why it was refused.
+    pub refusal: DeviceChangeRefusal,
+    /// The person's own value.
+    pub yours: DeviceChangeValue,
+    /// The value that stands. Only for a record that was changed first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub stands: Option<DeviceChangeValue>,
+    /// Who changed it first, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub changed_first_by: Option<PersonId>,
+    /// "Use mine" can be offered. Otherwise the change can only be dismissed.
+    pub can_use_mine: bool,
+}
+
+/// Page to core: make a refused change again, on top of the value that stands.
+/// Answered by `device_copy.refused_change_settled`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceRefusedChangeUseMine {
+    /// The refused change.
+    pub change_id: ChangeId,
+}
+
+impl Message for DeviceRefusedChangeUseMine {
+    const TYPE: &'static str = "device_copy.refused_change_use_mine";
+}
+
+/// Page to core: keep what stands, and forget the refused change. Answered by
+/// `device_copy.refused_change_settled`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceRefusedChangeDismiss {
+    /// The refused change.
+    pub change_id: ChangeId,
+}
+
+impl Message for DeviceRefusedChangeDismiss {
+    const TYPE: &'static str = "device_copy.refused_change_dismiss";
+}
+
+/// Core to page: whether the choice was carried out. When not, the refused
+/// change is still there. One that was gone already counts as carried out.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DeviceRefusedChangeSettled {
+    /// The choice was carried out.
+    pub settled: bool,
+}
+
+impl Message for DeviceRefusedChangeSettled {
+    const TYPE: &'static str = "device_copy.refused_change_settled";
 }
 
 /// Core to page: a change was added to or left the outbox, or the connection
@@ -850,10 +1020,11 @@ impl Message for DeviceFigurePackageRead {
 pub struct DeviceFigurePackage {
     /// The assistant.
     pub assistant_id: AssistantId,
-    /// The hash of the package. Absent when no package is kept.
+    /// Which figure it is, with the choices made for its options. Absent when no package is
+    /// kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub package_hash: Option<String>,
+    pub figure: Option<FigurePackageRef>,
     /// The bytes of the package (a zip), in base64. Absent when no package is kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -1148,6 +1319,7 @@ mod tests {
                     ring_on: Some(DeviceId("d1".into())),
                     duration_ms: None,
                     minute_of_day: Some(420),
+                    due_date: None,
                     repeat_days: vec![Weekday::Monday],
                     started_at: None,
                     next_due_at: Some(Timestamp(9)),
@@ -1188,6 +1360,7 @@ mod tests {
                 approval_view: None,
                 list_ref: None,
                 feedback_report_key: None,
+                reply_may_have_gone_out: false,
             }],
         });
         round_trip(DeviceNotifications {
@@ -1281,12 +1454,17 @@ mod tests {
         });
         round_trip(DeviceFigurePackage {
             assistant_id: AssistantId("a1".into()),
-            package_hash: Some("abc".into()),
+            figure: Some(FigurePackageRef {
+                figure_id: "bee".into(),
+                figure_version: "1".into(),
+                package_hash: "abc".into(),
+                choices: [("kind".to_string(), "bumble".to_string())].into(),
+            }),
             package_base64: Some("AAEC".into()),
         });
         let none: DeviceFigurePackage =
             serde_json::from_str(r#"{"assistant_id":"a1","extra":1}"#).unwrap();
-        assert_eq!(none.package_hash, None);
+        assert_eq!(none.figure, None);
         assert_eq!(none.package_base64, None);
     }
 
@@ -1323,9 +1501,9 @@ mod tests {
             label: "Bins".into(),
             duration_ms: None,
             minute_of_day: Some(480),
+            due_date: "2027-01-15".parse().ok(),
             repeat_days: vec![Weekday::Monday],
             ring_on: None,
-            due_at: Some(Timestamp(9)),
         });
         round_trip(DeviceTimerExtend {
             timer_id: TimerId("t1".into()),

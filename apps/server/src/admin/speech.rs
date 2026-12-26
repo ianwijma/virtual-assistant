@@ -11,9 +11,7 @@ use heem_core::ports::permission::Actor;
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::text_to_speech::{Clause, TextToSpeech, Voice};
 use heem_core::ports::{PortError, boxed};
-use heem_core::settings::{
-    LOCAL_SPEECH_PROVIDER, SPEECH_VOICE, SettingOwner, TEXT_TO_SPEECH_PROVIDER,
-};
+use heem_core::settings::{SPEECH_VOICE, SettingOwner, TEXT_TO_SPEECH_PROVIDER};
 use heem_protocol::Envelope;
 use heem_protocol::admin::{
     AdminRefusedReason, ListVoices, ListedVoice, TestTranscription, TestVoice, TranscriptionTested,
@@ -24,6 +22,7 @@ use heem_protocol::favourites::Favourite;
 
 use super::Admin;
 use super::permit::admin_only;
+use crate::voice::CloudCompany;
 
 /// The engines the speech tests run through. A side without a provider has
 /// no engine.
@@ -94,13 +93,22 @@ impl Admin {
         if envelope.kind == "speech.list_voices" {
             if self.decode::<ListVoices>(envelope).is_some() {
                 let mut voices = self.voices.lock().unwrap().clone();
+                let (cloud_voices, cloud_providers) = self.cloud_voices.list();
+                voices.extend(cloud_voices);
                 let favourites = self.favourites_of_actor(actor)?;
                 for voice in &mut voices {
                     voice.favourite = favourites.contains(&Favourite::Voice {
                         voice_id: voice.voice_id.clone(),
                     });
                 }
-                self.reply(actor, re, &VoicesListed { voices });
+                self.reply(
+                    actor,
+                    re,
+                    &VoicesListed {
+                        voices,
+                        cloud_providers,
+                    },
+                );
             }
             return Ok(true);
         }
@@ -120,7 +128,17 @@ impl Admin {
                 };
                 let engines = engines.unwrap_or_default();
                 let loader = self.voice_loader.lock().unwrap().clone();
+                let is_cloud = CloudCompany::of_voice(&message.voice_id).is_some();
                 let engine = match loader {
+                    // The engine that is loaded speaks with another voice when the cloud
+                    // fails, and a test must say so instead.
+                    Some(loader) if is_cloud => match loader(message.voice_id.clone()).await {
+                        Ok(engine) => engine,
+                        Err(reason) => {
+                            self.refuse(actor, re, AdminRefusedReason::ServiceFailed, Some(reason));
+                            return Ok(true);
+                        }
+                    },
                     Some(loader)
                         if !message.voice_id.is_empty()
                             && (engines.text_to_speech.is_none()
@@ -135,7 +153,7 @@ impl Admin {
                             .values()
                             .value(&SettingOwner::Household, TEXT_TO_SPEECH_PROVIDER)?
                             .and_then(|value| value.as_str().map(str::to_string));
-                        if provider.as_deref() != Some(LOCAL_SPEECH_PROVIDER) {
+                        if provider.is_none() {
                             refuse_no_engines();
                             return Ok(true);
                         }
@@ -301,7 +319,24 @@ mod tests {
         assert_eq!(harness.next().kind, "permission.denied");
 
         harness.send(&harness.as_admin, ListVoices {}).await;
-        assert_eq!(harness.next().body, json!({ "voices": [] }));
+        assert_eq!(
+            harness.next().body,
+            json!({
+                "voices": [],
+                "cloud_providers": [
+                    {
+                        "provider_name": "elevenlabs",
+                        "key_secret_name": "elevenlabs_api_key",
+                        "state": "not_set_up",
+                    },
+                    {
+                        "provider_name": "cartesia",
+                        "key_secret_name": "cartesia_api_key",
+                        "state": "not_set_up",
+                    },
+                ],
+            })
+        );
 
         harness.admin.set_voices(vec![ListedVoice {
             voice_id: "ljspeech".into(),

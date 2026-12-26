@@ -87,6 +87,7 @@ fn timer_changed_wire_shape() {
         label: Some("tea".into()),
         duration_ms: None,
         minute_of_day: None,
+        due_date: None,
         repeat_days: Some(vec![Weekday::Monday]),
         ring_on: Some(TimerRingPlace::Device {
             device_id: DeviceId("d".into()),

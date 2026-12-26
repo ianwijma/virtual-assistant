@@ -4,6 +4,7 @@
 //! The source is `docs/design/technical/server/settings.md`, "The columns". The
 //! server's tables are built to match. Pure logic: no input or output.
 
+use heem_protocol::ids::DeviceId;
 use heem_protocol::pinned_areas::{PINNED_AREA_PLACES, PinnedArea};
 use serde_json::{Number, Value};
 
@@ -17,7 +18,7 @@ pub enum ColumnType {
     Switch,
     /// A JSON string, one of these.
     Choice(&'static [&'static str]),
-    /// A JSON string, free: an id, an IANA zone, a BCP 47 tag, a repository.
+    /// A JSON string, free: an id, an IANA zone, a repository.
     Text,
     /// A JSON string `HH:MM`, from 00:00 to 23:59.
     TimeOfDay,
@@ -73,6 +74,9 @@ pub enum SettingShape {
     RoutingRules,
     /// A weekly schedule: a row per weekday a window holds. Person and device scope.
     QuietHours,
+    /// The household devices that may say more of a person's notifications: a row per device
+    /// in `person_devices_that_say_more`. Person scope only.
+    DevicesThatSayMore,
 }
 
 /// One setting: its wire key, where it is kept and how.
@@ -112,6 +116,8 @@ pub enum SettingCells {
     RoutingRules(Vec<RoutingRule>),
     /// A weekly schedule. No windows clears it.
     QuietHours(WeeklySchedule),
+    /// Devices, by id. Empty clears them.
+    Devices(Vec<DeviceId>),
 }
 
 const HOUSEHOLD: &[SettingScope] = &[SettingScope::Household];
@@ -123,7 +129,6 @@ const HOUSEHOLD_PERSON_DEVICE: &[SettingScope] = &[
     SettingScope::Person,
     SettingScope::Device,
 ];
-const HOUSEHOLD_PERSON: &[SettingScope] = &[SettingScope::Household, SettingScope::Person];
 const PERSON_DEVICE: &[SettingScope] = &[SettingScope::Person, SettingScope::Device];
 
 const ACCENTS: &[&str] = &[
@@ -142,11 +147,18 @@ const LIGHT_AND_DARK: &[&str] = &[
 ];
 const NIGHT_SCREENS: &[&str] = &["clock", "figure_asleep"];
 const DENSITIES: &[&str] = &["compact", "roomy"];
-/// Only the local engines exist; a cloud provider's name is refused until its
-/// engine does.
-const SPEECH_PROVIDERS: &[&str] = &[super::LOCAL_SPEECH_PROVIDER];
+/// Only the local engine can be chosen; a cloud provider's name is refused
+/// until it can.
+const SPEECH_TO_TEXT_PROVIDERS: &[&str] = &[super::LOCAL_SPEECH_PROVIDER];
+const TEXT_TO_SPEECH_PROVIDERS: &[&str] = &[super::LOCAL_SPEECH_PROVIDER, "elevenlabs", "cartesia"];
+/// The languages the interface can be shown in: English only, until there are
+/// translations.
+pub const INTERFACE_LANGUAGES: &[&str] = &[super::ENGLISH];
 const GLASS_LEVELS: &[&str] = &["clear", "thicker", "solid"];
 const VIBRATIONS: &[&str] = &["on", "off_in_conversation", "off"];
+/// What a click on the desktop's card of a ringing timer does.
+const TIMER_CARD_CLICKS: &[&str] = &["stop", "open_timers"];
+const CONVERSATION_MODES: &[&str] = &["assistant_decides", super::CONTINUOUS_CONVERSATION];
 const TEXT_SIZES: &[&str] = &["small", "medium", "large"];
 /// The screens the phone can open on: the four of a new person's bar.
 const OPENING_SCREENS: &[&str] = &["overview", "assistant", "timeline", "chat"];
@@ -224,6 +236,18 @@ pub const SETTINGS: &[SettingDefinition] = &[
     ),
     single!("other_sounds", DEVICE, "other_sounds", ColumnType::Switch),
     single!(
+        "clipboard_arrival_sound",
+        DEVICE,
+        "clipboard_arrival_sound",
+        ColumnType::Switch
+    ),
+    single!(
+        "timer_card_click",
+        DEVICE,
+        "timer_card_click",
+        ColumnType::Choice(TIMER_CARD_CLICKS)
+    ),
+    single!(
         "vibration",
         DEVICE,
         "vibration",
@@ -254,11 +278,30 @@ pub const SETTINGS: &[SettingDefinition] = &[
         ColumnType::Choice(OPENING_SCREENS)
     ),
     single!(
+        "last_picked_assistant_id",
+        DEVICE,
+        "last_picked_assistant_id",
+        ColumnType::Text
+    ),
+    single!(
+        "starting_assistant_id",
+        DEVICE,
+        "starting_assistant_id",
+        ColumnType::Text
+    ),
+    single!(
+        "push_to_talk_assistant_id",
+        DEVICE,
+        "push_to_talk_assistant_id",
+        ColumnType::Text
+    ),
+    single!(
         "sync_password_manager_copies",
         DEVICE,
         "sync_password_manager_copies",
         ColumnType::Switch
     ),
+    single!("kiosk_mode", DEVICE, "kiosk_mode", ColumnType::Switch),
     single!(
         "card_large_seconds",
         HOUSEHOLD_DEVICE,
@@ -272,18 +315,18 @@ pub const SETTINGS: &[SettingDefinition] = &[
         ColumnType::Switch
     ),
     single!(
-        "conversation_close_seconds",
+        "conversation_mode",
         HOUSEHOLD_DEVICE,
-        "conversation_close_seconds",
-        COUNT
+        "conversation_mode",
+        ColumnType::Choice(CONVERSATION_MODES)
     ),
     single!(
-        "conversation_memory_seconds",
-        HOUSEHOLD_PERSON,
-        "conversation_memory_seconds",
+        "conversation_silence_seconds",
+        HOUSEHOLD_DEVICE,
+        "conversation_silence_seconds",
         ColumnType::Integer {
-            min: 0,
-            max: Some(3600)
+            min: 5,
+            max: Some(300)
         }
     ),
     SettingDefinition {
@@ -394,6 +437,11 @@ pub const SETTINGS: &[SettingDefinition] = &[
         scopes: PERSON_DEVICE,
         shape: SettingShape::QuietHours,
     },
+    SettingDefinition {
+        key: super::HOUSEHOLD_DEVICES_THAT_SAY_MORE,
+        scopes: PERSON,
+        shape: SettingShape::DevicesThatSayMore,
+    },
     single!(
         "chat_history_advanced_mode",
         PERSON,
@@ -419,13 +467,13 @@ pub const SETTINGS: &[SettingDefinition] = &[
         "speech_to_text_provider",
         HOUSEHOLD,
         "speech_to_text_provider",
-        ColumnType::Choice(SPEECH_PROVIDERS)
+        ColumnType::Choice(SPEECH_TO_TEXT_PROVIDERS)
     ),
     single!(
         "text_to_speech_provider",
         HOUSEHOLD,
         "text_to_speech_provider",
-        ColumnType::Choice(SPEECH_PROVIDERS)
+        ColumnType::Choice(TEXT_TO_SPEECH_PROVIDERS)
     ),
     single!(
         "speech_language",
@@ -438,7 +486,7 @@ pub const SETTINGS: &[SettingDefinition] = &[
         "interface_language",
         HOUSEHOLD_DEVICE,
         "interface_language",
-        ColumnType::Text
+        ColumnType::Choice(INTERFACE_LANGUAGES)
     ),
     single!(
         "settled_notifications_kept_days",
@@ -787,6 +835,16 @@ impl SettingDefinition {
                 check_schedule(self.key, &schedule, true)?;
                 Ok(SettingCells::QuietHours(schedule))
             }
+            SettingShape::DevicesThatSayMore => {
+                if value.is_null() {
+                    return Ok(SettingCells::Devices(Vec::new()));
+                }
+                let mut devices: Vec<DeviceId> = serde_json::from_value(value.clone())
+                    .map_err(|error| format!("{} is not a list of devices: {error}", self.key))?;
+                devices.sort();
+                devices.dedup();
+                Ok(SettingCells::Devices(devices))
+            }
         }
     }
 
@@ -838,6 +896,13 @@ impl SettingDefinition {
                     None
                 } else {
                     serde_json::to_value(schedule).ok()
+                }
+            }
+            (SettingShape::DevicesThatSayMore, SettingCells::Devices(devices)) => {
+                if devices.is_empty() {
+                    None
+                } else {
+                    serde_json::to_value(devices).ok()
                 }
             }
             _ => None,

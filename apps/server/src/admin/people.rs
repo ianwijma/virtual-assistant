@@ -2,7 +2,8 @@
 //! the rest is for admins. Removing a person marks them removed and closes
 //! their devices' open connections. Their devices are not revoked, and a
 //! removed person's devices are refused while removed (see
-//! `identity/devices.rs`), so a restore brings everything back.
+//! `identity/devices.rs`), so a restore brings everything back, except the
+//! GitHub token of an admin: that is deleted with the removal, or with the role.
 
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
@@ -13,10 +14,11 @@ use heem_protocol::admin::{
 };
 use heem_protocol::admin_logs::AdminAccessKind;
 use heem_protocol::ids::PersonId;
+use heem_protocol::people::Role;
 
 use super::Admin;
 use super::permit::{admin_only, admin_or_self};
-use crate::identity::{Person, PersonChange};
+use crate::identity::{LONGEST_NAME, Person, PersonChange, name_fits};
 
 impl Admin {
     fn person_record(&self, person: Person) -> Result<PersonRecord, PortError> {
@@ -41,6 +43,7 @@ impl Admin {
         match change {
             PersonChange::Changed(person) => {
                 let changed_person = person.id.clone();
+                let is_admin = person.role == Role::Admin && !person.removed;
                 let person = self.person_record(person)?;
                 self.access_log.note(
                     actor,
@@ -48,6 +51,18 @@ impl Admin {
                     AdminAccessKind::Change,
                     &envelope.kind,
                 );
+                // Only an admin has a GitHub token here, and nobody else could
+                // remove it. The change itself is made, so a failure is told.
+                if !is_admin && let Err(error) = self.feedback.forget_github_token(&changed_person)
+                {
+                    self.refuse(
+                        actor,
+                        envelope.id,
+                        AdminRefusedReason::ServiceFailed,
+                        Some(format!("their GitHub token is still stored: {error}")),
+                    );
+                    return Ok(());
+                }
                 self.reply(actor, envelope.id, &PersonChanged { person });
             }
             PersonChange::NotFound => {
@@ -133,6 +148,17 @@ impl Admin {
                     self.deny(actor, re, "you may only change your own name");
                     return Ok(true);
                 }
+                if !name_fits(&message.name) {
+                    self.refuse(
+                        actor,
+                        re,
+                        AdminRefusedReason::InvalidValue,
+                        Some(format!(
+                            "a name has at most {LONGEST_NAME} characters, on one line"
+                        )),
+                    );
+                    return Ok(true);
+                }
                 let change = self
                     .identity
                     .set_person_name(&message.person, &message.name)?;
@@ -150,6 +176,9 @@ impl Admin {
                     }
                     let change = self.identity.remove_person(&message.person)?;
                     if matches!(change, PersonChange::Changed(_)) {
+                        self.end_conversations_of(&message.person);
+                        // Household devices lose the text they still show of them.
+                        self.settings.tell_say_more(&message.person);
                         self.close_devices_of(&message.person)?;
                     }
                     self.reply_person_change(actor, envelope, change)?;
@@ -162,12 +191,27 @@ impl Admin {
                 }
                 if let Some(message) = self.decode::<RestorePerson>(envelope) {
                     let change = self.identity.restore_person(&message.person)?;
+                    if matches!(change, PersonChange::Changed(_)) {
+                        self.settings.tell_say_more(&message.person);
+                    }
                     self.reply_person_change(actor, envelope, change)?;
                 }
             }
             _ => return Ok(false),
         }
         Ok(true)
+    }
+
+    /// End every spoken conversation of a person, also on the devices of the household.
+    /// Such a device connects again by itself, with nothing of the person.
+    fn end_conversations_of(&self, person: &PersonId) {
+        let Some(summoner) = self.summoner.get() else {
+            return;
+        };
+        let devices = summoner.lock().unwrap().on_person_removed(person);
+        for device in devices {
+            self.registry.close_device(&device);
+        }
     }
 
     /// End the open connections of every device of a person.
@@ -181,11 +225,12 @@ impl Admin {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
     use axum::http::StatusCode;
     use heem_core::ports::permission::{Actor, Role as CoreRole};
     use heem_protocol::admin::AdminRefused;
-    use heem_protocol::ids::DeviceId;
-    use heem_protocol::people::Role;
+    use heem_protocol::ids::{AssistantId, DeviceId};
     use heem_protocol::permission::PermissionDenied;
     use heem_protocol::session::Capabilities;
     use heem_protocol::signin::DeviceKind;
@@ -194,6 +239,9 @@ mod tests {
     use crate::admin::testing::Harness;
     use crate::connection::Command;
     use crate::identity::NewDevice;
+    use crate::summoning::{
+        HeardBest, Speaker, Summoner, SummoningLog, SummoningLogEntry, SummoningSettings,
+    };
 
     struct World {
         harness: Harness,
@@ -243,6 +291,12 @@ mod tests {
     async fn remove_closes_and_blocks_and_restore_brings_back() {
         let w = world();
         let admin = actor_of(&w.ann, CoreRole::Admin);
+        let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let heard = told.clone();
+        w.harness
+            .admin
+            .settings
+            .on_say_more_written(move |person| heard.lock().unwrap().push(person.clone()));
         w.harness
             .send(
                 &admin,
@@ -251,6 +305,8 @@ mod tests {
                 },
             )
             .await;
+        // What household devices show of Bob is looked at again.
+        assert_eq!(*told.lock().unwrap(), std::slice::from_ref(&w.bob.id));
         // The device's connection was told to close, then the reply came.
         assert!(matches!(w.harness.next_command(), Command::Close));
         let changed: PersonChanged = w.harness.next().decode().unwrap().unwrap();
@@ -287,6 +343,89 @@ mod tests {
         );
     }
 
+    /// Writes nothing.
+    struct NoLog;
+
+    impl SummoningLog for NoLog {
+        fn record(&self, _entry: SummoningLogEntry) {}
+    }
+
+    #[tokio::test]
+    async fn removing_a_person_closes_the_household_device_they_speak_on() {
+        let w = world();
+        let admin = &w.harness.admin;
+        let tablet = DeviceId("tablet".into());
+        let (commands, mut told) = tokio::sync::mpsc::unbounded_channel();
+        let connection = admin.registry.register(commands);
+        admin.registry.set_device(connection, tablet.clone());
+        let summoner = Arc::new(Mutex::new(Summoner::new(
+            SummoningSettings::default(),
+            admin.clock.clone(),
+            Arc::new(NoLog),
+            Box::new(HeardBest),
+        )));
+        admin.set_summoner(summoner.clone());
+        let bob = w.bob.id.clone();
+        summoner.lock().unwrap().on_typed(
+            &tablet,
+            AssistantId("heem".into()),
+            Speaker::Person(bob.clone()),
+        );
+
+        let ann = actor_of(&w.ann, CoreRole::Admin);
+        w.harness.send(&ann, RemovePerson { person: bob }).await;
+        assert!(matches!(told.try_recv(), Ok(Command::Close)));
+        assert_eq!(summoner.lock().unwrap().speaker(&tablet), None);
+    }
+
+    /// Bob, an admin with a GitHub token.
+    fn bob_with_a_token(w: &World) -> String {
+        w.harness
+            .admin
+            .identity
+            .set_person_role(&w.bob.id, Role::Admin)
+            .unwrap();
+        let name = crate::feedback::github_token_secret_name(&w.bob.id.0);
+        w.harness.admin.vault.set(&name, "ghp_bob").unwrap();
+        name
+    }
+
+    #[tokio::test]
+    async fn an_admin_who_becomes_a_member_loses_their_github_token() {
+        let w = world();
+        let ann = actor_of(&w.ann, CoreRole::Admin);
+        let token_name = bob_with_a_token(&w);
+        let role = |role| SetPersonRole {
+            person: w.bob.id.clone(),
+            role,
+        };
+        let vault = &w.harness.admin.vault;
+        w.harness.send(&ann, role(Role::Admin)).await;
+        assert_eq!(w.harness.next().kind, "people.changed");
+        assert!(vault.get(&token_name).is_some());
+        w.harness.send(&ann, role(Role::Member)).await;
+        assert_eq!(w.harness.next().kind, "people.changed");
+        assert_eq!(vault.get(&token_name), None);
+
+        // A save that was still waiting for GitHub stores nothing any more.
+        let late = actor_of(&w.bob, CoreRole::Admin);
+        let saved = w.harness.admin.feedback.set_github_token(&late, "ghp_late");
+        assert!(saved.await.is_err());
+        assert_eq!(vault.get(&token_name), None);
+    }
+
+    #[tokio::test]
+    async fn a_removed_admin_loses_their_github_token() {
+        let w = world();
+        let ann = actor_of(&w.ann, CoreRole::Admin);
+        let token_name = bob_with_a_token(&w);
+        let person = w.bob.id.clone();
+        w.harness.send(&ann, RemovePerson { person }).await;
+        assert!(matches!(w.harness.next_command(), Command::Close));
+        assert_eq!(w.harness.next().kind, "people.changed");
+        assert_eq!(w.harness.admin.vault.get(&token_name), None);
+    }
+
     #[tokio::test]
     async fn an_admin_sets_a_name_and_a_blank_name_clears_it() {
         let w = world();
@@ -319,6 +458,33 @@ mod tests {
         let changed: PersonChanged = w.harness.next().decode().unwrap().unwrap();
         assert_eq!(changed.person.name, None);
         assert_eq!(identity.person_name(&w.bob.id).unwrap(), None);
+
+        // The longest name fits, letters counted; more, or a second line, is refused.
+        for (name, fits) in [
+            ("é".repeat(80), true),
+            ("a".repeat(81), false),
+            ("Bob\nAdmin".to_string(), false),
+        ] {
+            w.harness
+                .send(
+                    &admin,
+                    SetPersonName {
+                        person: w.bob.id.clone(),
+                        name: name.clone(),
+                    },
+                )
+                .await;
+            let answer = w.harness.next();
+            assert_eq!(answer.kind == "people.changed", fits, "{name}");
+            if !fits {
+                let refused: AdminRefused = answer.decode().unwrap().unwrap();
+                assert_eq!(refused.reason, AdminRefusedReason::InvalidValue);
+            }
+        }
+        assert_eq!(
+            identity.person_name(&w.bob.id).unwrap(),
+            Some("é".repeat(80))
+        );
     }
 
     #[tokio::test]

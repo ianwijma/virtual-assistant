@@ -8,6 +8,7 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
+use heem_core::character::{OfferedTag, SystemTag};
 use heem_core::ports::text_to_speech::{
     Clause, ClauseTimings, SpeechChunk, TextToSpeech, TimingSource, Voice,
 };
@@ -16,7 +17,24 @@ use heem_protocol::audio::SAMPLE_RATE;
 use heem_protocol::character::TagMoment;
 
 use super::ledger::AnswerTags;
+use super::pause::{self, Pause};
 use super::sink::TagSink;
+
+/// The clause the voice is making.
+struct CurrentClause {
+    /// Where its sound starts, with a pause before its words.
+    start_sample: u64,
+    /// The voice's own samples, without pauses.
+    samples: Vec<i16>,
+    /// Where in `samples` the clause was started again by another voice, or 0.
+    restarted_at: usize,
+    /// The sound that was held back and dropped at a restart.
+    dropped_ms: u32,
+    /// The pauses before its words, until they are given out with the first sound.
+    lead: Vec<Pause>,
+    /// The pauses between its words. With one, its sound is held until it is complete.
+    inner: Vec<Pause>,
+}
 
 /// What the stream of chunks carries along.
 struct Watching {
@@ -26,72 +44,168 @@ struct Watching {
     ledger: Arc<Mutex<AnswerTags>>,
     /// The device.
     sink: Arc<TagSink>,
-    /// Samples in all chunks so far.
+    /// Samples given out so far, with the pauses.
     samples_so_far: u64,
-    /// Where the clause being made starts, when one is under way.
-    clause_start_sample: Option<u64>,
-    /// The samples of the clause being made.
-    clause_samples: Vec<i16>,
+    /// The clause being made, when one is under way.
+    current: Option<CurrentClause>,
 }
 
 impl Watching {
-    /// Take note of a chunk. On a clause's last chunk, its tags are timed and sent.
-    fn watch(&mut self, chunk: &SpeechChunk) {
-        let start_sample = *self.clause_start_sample.get_or_insert(self.samples_so_far);
+    /// The clause under way, or the one that starts now.
+    fn take_current(&mut self, clause: u32) -> CurrentClause {
+        self.current.take().unwrap_or_else(|| {
+            let (lead, inner) = self
+                .ledger
+                .lock()
+                .unwrap()
+                .pauses_in(clause)
+                .into_iter()
+                .map(|(place, ms)| Pause::new(place, ms))
+                .partition(|pause| pause.place == 0);
+            CurrentClause {
+                start_sample: self.samples_so_far,
+                samples: Vec::new(),
+                restarted_at: 0,
+                dropped_ms: 0,
+                lead,
+                inner,
+            }
+        })
+    }
+
+    /// Take note of a chunk and put the pauses in. On a clause's last chunk, its tags are
+    /// timed and sent.
+    fn watch(&mut self, mut chunk: SpeechChunk) -> SpeechChunk {
+        let mut current = self.take_current(chunk.clause);
+        if std::mem::take(&mut chunk.restarts) {
+            if current.inner.is_empty() {
+                current.restarted_at = current.samples.len();
+            } else {
+                // Held back, so nobody heard it: only the new voice is given out.
+                current.dropped_ms = length_ms(&current.samples);
+                current.samples.clear();
+            }
+        }
+        for word in chunk
+            .timings
+            .iter_mut()
+            .flat_map(|timings| &mut timings.words)
+        {
+            word.start_ms = word.start_ms.saturating_sub(current.dropped_ms);
+        }
+        for frame in &chunk.frames {
+            current.samples.extend_from_slice(&frame.samples);
+        }
+        let voice_timings = chunk.timings.clone();
+        if !current.inner.is_empty() {
+            chunk.frames = Vec::new();
+            if chunk.last && !current.samples.is_empty() {
+                let text = self
+                    .ledger
+                    .lock()
+                    .unwrap()
+                    .clause_text(chunk.clause)
+                    .unwrap_or_default();
+                chunk.frames =
+                    pause::put_in(&current.inner, &text, &current.samples, &mut chunk.timings);
+            }
+        }
+        // The word times come with the last chunk, so the length is kept until then.
+        let lead_frames: usize = current.lead.iter().map(|pause| pause.frame_count).sum();
+        let is_first_sound = self.samples_so_far == current.start_sample;
+        if is_first_sound && lead_frames > 0 && !chunk.frames.is_empty() {
+            chunk.frames.splice(0..0, pause::silence(lead_frames));
+        }
+        if let Some(timings) = &mut chunk.timings {
+            let lead_ms: u32 = current.lead.iter().map(|pause| pause.length_ms()).sum();
+            for word in &mut timings.words {
+                word.start_ms += lead_ms;
+            }
+        }
         for frame in &chunk.frames {
             self.samples_so_far += frame.samples.len() as u64;
-            self.clause_samples.extend_from_slice(&frame.samples);
         }
-        if !chunk.last {
-            return;
+        if chunk.last {
+            self.send_tags(chunk.clause, &current, voice_timings.as_ref());
+        } else {
+            self.current = Some(current);
         }
-        self.clause_start_sample = None;
-        let samples = std::mem::take(&mut self.clause_samples);
+        chunk
+    }
+
+    /// Time the tags of a complete clause and send them. `timings` are the voice's own,
+    /// without the pauses.
+    fn send_tags(&mut self, clause: u32, current: &CurrentClause, timings: Option<&ClauseTimings>) {
+        let samples = &current.samples;
         let Some((span, taken)) = self
             .ledger
             .lock()
             .unwrap()
-            .finish_clause(chunk.clause, samples.is_empty())
+            .finish_clause(clause, samples.is_empty())
         else {
             return;
         };
         for tag in &taken.over_limit {
             tracing::warn!(
                 tag = %tag.placed.tag.name,
-                clause = chunk.clause,
+                clause,
                 "a tag was removed: too many character tags in one clause"
             );
         }
+        // The silence of the pauses that stand before the tag.
+        let mut paused_ms = 0;
         for tag in taken.fire {
             let place = tag.placed.offset.saturating_sub(span.start);
+            // A pause is in the sound itself: the device is not told.
+            if let OfferedTag::System(SystemTag::Pause { ms }) = tag.offered {
+                paused_ms += Pause::new(place, ms).length_ms();
+                continue;
+            }
             // A tag before the clause's words takes effect when the clause starts.
             let at_ms = if place == 0 {
                 0
             } else {
-                chunk
-                    .timings
-                    .as_ref()
+                timings
                     .and_then(|timings| voice_time_ms(timings, &span.text, place))
-                    .unwrap_or_else(|| estimate_tag_ms(&span.text, place, &samples))
+                    .unwrap_or_else(|| {
+                        let (before, whole) = samples.split_at(current.restarted_at);
+                        length_ms(before) + estimate_tag_ms(&span.text, place, whole)
+                    })
             };
             self.sink.send_tag(
                 &tag.placed.tag,
                 TagMoment::InClause {
-                    clause: chunk.clause,
-                    clause_start_sample: start_sample,
-                    at_ms,
+                    clause,
+                    clause_start_sample: current.start_sample,
+                    at_ms: at_ms + paused_ms,
                 },
             );
         }
     }
 
-    /// The voice is done: tags that stand after the last clause fire after the answer.
+    /// The voice is done: tags that stand after the last clause fire after the answer. A
+    /// pause there has nothing after it, so it does nothing.
     fn end(&mut self) {
-        let leftover = self.ledger.lock().unwrap().take_after_speech();
+        let (leftover, dropped) = {
+            let mut ledger = self.ledger.lock().unwrap();
+            (ledger.take_after_speech(), ledger.take_never_placed())
+        };
         for tag in leftover {
-            self.sink.send_tag(&tag.placed.tag, TagMoment::AfterAnswer);
+            if !matches!(tag.offered, OfferedTag::System(SystemTag::Pause { .. })) {
+                self.sink.send_tag(&tag.placed.tag, TagMoment::AfterAnswer);
+            }
+        }
+        for tag in dropped {
+            tracing::warn!(
+                tag = %tag.placed.tag.name,
+                "a tag was dropped: its clause was not found or not spoken"
+            );
         }
     }
+}
+
+fn length_ms(samples: &[i16]) -> u32 {
+    (samples.len() as u64 * 1000 / u64::from(SAMPLE_RATE)) as u32
 }
 
 /// Audio quieter than this (of full scale) counts as silence, as in the voice's own estimate.
@@ -100,7 +214,7 @@ const SILENCE_AMPLITUDE: f32 = 0.01;
 /// The time of a tag at byte `place` of the clause text, when the voice gave no usable
 /// timings: the tag's share of the clause's characters, over the clause's audio with the
 /// silence at its start and end left out.
-fn estimate_tag_ms(text: &str, place: usize, samples: &[i16]) -> u32 {
+pub(super) fn estimate_tag_ms(text: &str, place: usize, samples: &[i16]) -> u32 {
     let loud = |sample: &i16| f32::from(*sample).abs() / 32768.0 >= SILENCE_AMPLITUDE;
     let first = samples.iter().position(loud).unwrap_or(0);
     let last = samples.iter().rposition(loud).map_or(0, |index| index + 1);
@@ -121,7 +235,7 @@ fn estimate_tag_ms(text: &str, place: usize, samples: &[i16]) -> u32 {
 /// start of the word the tag stands in or before. `None` when the times are themselves an
 /// estimate, or the voice has no time for that word (they failed to line up with the text):
 /// then the time is estimated from the tag's own place.
-fn voice_time_ms(timings: &ClauseTimings, text: &str, place: usize) -> Option<u32> {
+pub(super) fn voice_time_ms(timings: &ClauseTimings, text: &str, place: usize) -> Option<u32> {
     if timings.source != TimingSource::Voice {
         return None;
     }
@@ -136,21 +250,28 @@ fn voice_time_ms(timings: &ClauseTimings, text: &str, place: usize) -> Option<u3
 /// The word of `text` that holds byte `place`, or else the first word after it, without the
 /// punctuation around it. A provider may leave the punctuation out of its spans.
 fn word_at(text: &str, place: usize) -> Option<Range<usize>> {
-    let word = text
-        .split_whitespace()
-        .map(|word| {
-            let start = word.as_ptr() as usize - text.as_ptr() as usize;
-            start..start + word.len()
-        })
-        .find(|word| place < word.end)?;
-    let letters = |letter: char| !letter.is_alphanumeric();
+    let word = words_of(text).find(|word| place < word.end)?;
+    Some(word_core(text, word))
+}
+
+/// Where the words of a text stand, with the punctuation around them.
+pub(super) fn words_of(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+    text.split_whitespace().map(|word| {
+        let start = word.as_ptr() as usize - text.as_ptr() as usize;
+        start..start + word.len()
+    })
+}
+
+/// A word without the punctuation around it. One of only punctuation stays whole.
+pub(super) fn word_core(text: &str, word: Range<usize>) -> Range<usize> {
+    let punctuation = |letter: char| !letter.is_alphanumeric();
     let whole = &text[word.clone()];
-    let core = whole.trim_matches(letters);
+    let core = whole.trim_matches(punctuation);
     if core.is_empty() {
-        return Some(word);
+        return word;
     }
-    let start = word.start + (whole.len() - whole.trim_start_matches(letters).len());
-    Some(start..start + core.len())
+    let start = word.start + (whole.len() - whole.trim_start_matches(punctuation).len());
+    start..start + core.len()
 }
 
 /// Wraps the voice: clauses and sound pass through, and the tags are timed on the way.
@@ -195,15 +316,14 @@ impl TextToSpeech for TaggedSpeech {
             ledger: self.ledger.clone(),
             sink: self.sink.clone(),
             samples_so_far: 0,
-            clause_start_sample: None,
-            clause_samples: Vec::new(),
+            current: None,
         };
         Ok(boxed(futures::stream::unfold(
             watching,
             |mut watching| async move {
                 match watching.chunks.next().await {
                     Some(chunk) => {
-                        watching.watch(&chunk);
+                        let chunk = watching.watch(chunk);
                         Some((chunk, watching))
                     }
                     None => {

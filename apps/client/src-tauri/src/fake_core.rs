@@ -205,7 +205,6 @@ impl FakeCore {
                 steps.push(ReplyStep::State(VoiceState {
                     state,
                     muted: false,
-                    winding_down: false,
                     notification_arrived: false,
                 }));
             }
@@ -219,6 +218,7 @@ impl FakeCore {
                 from: Speaker::Typed,
                 append: typed.text.clone(),
                 done: true,
+                assistant: None,
             },
         );
         for step in steps {

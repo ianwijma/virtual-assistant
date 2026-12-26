@@ -405,29 +405,52 @@ test("the features pages show and save on a real server", async ({
     // Notifications: change quiet hours and add a rule, then save.
     await openPage(page, "Notifications");
     await expect(page.getByText("Quiet hours", { exact: true })).toBeVisible();
-    await page.getByRole("combobox", { name: "From" }).click();
-    await page.getByRole("option", { name: "22:00" }).click();
-    await page.getByRole("combobox", { name: "To" }).click();
-    await page
-      .getByRole("option", { name: "07:00", exact: true })
-      .last()
-      .click();
-    await page.getByRole("button", { name: "Add a rule" }).click();
+    const sheet = page.getByRole("dialog");
+    const done = async () => {
+      await sheet.getByRole("button", { name: "Done" }).click();
+      await expect(sheet).toBeHidden();
+    };
+    // Every night, and all of Sunday.
+    await page.getByRole("button", { name: "Add quiet hours" }).click();
+    await done();
+    await page.getByRole("button", { name: "Add quiet hours" }).click();
+    for (const day of [
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+    ]) {
+      await sheet.getByRole("button", { name: day }).click();
+    }
+    await sheet.getByRole("switch", { name: "All day" }).click();
+    await done();
+    // The admin has no phone, so the rule asks where it goes.
+    const addRule = async () => {
+      await page.getByRole("button", { name: "Add a rule" }).click();
+      await sheet.locator("button[aria-pressed=false]").first().click();
+      await sheet.getByRole("radio", { name: "At set times" }).click();
+      await done();
+    };
+    await addRule();
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
     await page.reload();
-    await expect(page.getByRole("combobox", { name: "From" })).toContainText(
-      "22:00",
-    );
-    await expect(page.getByRole("combobox", { name: "To" })).toContainText(
-      "07:00",
-    );
     await expect(
-      page.getByRole("button", { name: "Remove the rule for Everything" }),
+      page.getByRole("button", { name: /^Every day.*22:00 to 07:00/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^Sunday.*All day/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", {
+        name: /^Everything → .*Monday to Friday, 09:00 to 17:00/,
+      }),
     ).toBeVisible();
     await shot(page, "routing");
     await phoneShot(page, "routing", "Quiet hours", async () => {
-      await page.getByRole("button", { name: "Add a rule" }).click();
+      await addRule();
       await expect(page.getByRole("button", { name: "Save" })).toBeVisible();
     });
 
@@ -667,6 +690,7 @@ test("the features pages show and save on a real server", async ({
     await openPage(page, "Timers");
     await expect(page.getByText("tea", { exact: true })).toBeVisible();
     await expect(page.getByText("wake up").first()).toBeVisible();
+    await expect(page.getByText("No reminders").first()).toBeVisible();
     await shot(page, "timers");
 
     // Lists: the Shopping list with its two entries.
@@ -755,8 +779,10 @@ test("the features pages show and save on a real server", async ({
       await page.getByLabel("Email address").fill(address);
       await page.getByLabel("Login name").fill(address);
       await page.getByLabel("App password", { exact: true }).fill("abcd efgh");
-      await page.getByLabel("Server").first().fill("imap.home.example");
-      await page.getByLabel("Server").last().fill("smtp.home.example");
+      // Exact: the wait line is called "Waiting for the server".
+      const servers = page.getByLabel("Server", { exact: true });
+      await servers.first().fill("imap.home.example");
+      await servers.last().fill("smtp.home.example");
     };
     const keptFor = page.getByRole("combobox", { name: "Keep emails for" });
     await fillMailbox("bills@home.example");

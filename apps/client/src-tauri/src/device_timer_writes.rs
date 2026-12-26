@@ -19,13 +19,14 @@ use heem_protocol::device_copy::{
     DeviceTimerCancel, DeviceTimerChange, DeviceTimerExtend, DeviceTimerPause, DeviceTimerRestart,
     DeviceTimerResume, DeviceTimerSaved, DeviceTimerSet, DeviceTimerSnooze, DeviceTimerStop,
 };
-use heem_protocol::ids::{ChangeId, PersonId, Timestamp};
+use heem_protocol::ids::{ChangeId, PersonId, Timestamp, Version};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::device_copy::TimersNotice;
 use crate::storage::DeviceStore;
-use crate::timers::{now, snooze_timer, stop_timer, system_calendar};
+use crate::system_calendar::system_calendar;
+use crate::timers::{now, snooze_timer, stop_timer};
 
 /// Answer a `device_copy.timer_*` write. None: the message is not one.
 pub fn answer(
@@ -56,7 +57,7 @@ fn write(
 ) -> Option<(heem_protocol::ids::TimerId, Result<bool, PortError>)> {
     if let Some(Ok(set)) = message.decode::<DeviceTimerSet>() {
         let timer_id = TimerId(uuid::Uuid::new_v4().to_string());
-        let written = set_timer(store, own_person, &timer_id, set);
+        let written = set_timer(store, own_person, &timer_id, set, None);
         return Some((wire_id(&timer_id), written));
     }
     if let Some(Ok(pause)) = message.decode::<DeviceTimerPause>() {
@@ -99,7 +100,7 @@ fn write(
         return Some((timer_id, written));
     }
     if let Some(Ok(cancel)) = message.decode::<DeviceTimerCancel>() {
-        let written = cancel_timer(store, &core_id(&cancel.timer_id));
+        let written = cancel_timer(store, &core_id(&cancel.timer_id), None);
         return Some((cancel.timer_id, written));
     }
     if let Some(Ok(stop)) = message.decode::<DeviceTimerStop>() {
@@ -114,12 +115,14 @@ fn write(
     None
 }
 
-/// Make a timer, alarm or reminder on this device.
+/// Make a timer, alarm or reminder on this device. With `for_choice` it takes the
+/// place of that refused change.
 fn set_timer(
     store: &Arc<DeviceStore>,
     own_person: Option<PersonId>,
     timer_id: &TimerId,
     set: DeviceTimerSet,
+    for_choice: Option<&ChangeId>,
 ) -> Result<bool, PortError> {
     let Some(generation) = store.signed_in_generation()? else {
         return Ok(false);
@@ -138,17 +141,17 @@ fn set_timer(
             label: set.label,
             duration_ms: set.duration_ms,
             minute_of_day: set.minute_of_day,
+            due_date: set.due_date,
             repeat_days,
             ring_on: set.ring_on,
         },
-        due_at: set.due_at,
     };
     let timers = DeviceTimers::new(store.clone(), generation.device.clone());
     let planned = timers.plan_local_set(&request, now(), new_change_id(), &system_calendar());
     let Some(plan) = settled(planned)? else {
         return Ok(false);
     };
-    store.set_locally(&plan.timer_after, &plan.change, &generation)
+    store.set_locally(&plan.timer_after, &plan.change, &generation, for_choice)
 }
 
 /// Edit a timer the device holds: pause, resume, extend, restart or change.
@@ -156,6 +159,16 @@ fn edit(
     store: &Arc<DeviceStore>,
     timer_id: &TimerId,
     plan: impl FnOnce(&DeviceTimers, Timestamp, ChangeId) -> Result<LocalEdit, PortError>,
+) -> Result<bool, PortError> {
+    edit_for_choice(store, timer_id, plan, None)
+}
+
+/// The same. With `for_choice` it takes the place of that refused change.
+fn edit_for_choice(
+    store: &Arc<DeviceStore>,
+    timer_id: &TimerId,
+    plan: impl FnOnce(&DeviceTimers, Timestamp, ChangeId) -> Result<LocalEdit, PortError>,
+    for_choice: Option<&ChangeId>,
 ) -> Result<bool, PortError> {
     let Some(generation) = store.signed_in_generation()? else {
         return Ok(false);
@@ -171,11 +184,21 @@ fn edit(
     let Some(plan) = settled(plan(&timers, now(), new_change_id()))? else {
         return Ok(false);
     };
-    store.edit_locally(&before, &plan.timer_after, &plan.change, &generation)
+    store.edit_locally(
+        &before,
+        &plan.timer_after,
+        &plan.change,
+        &generation,
+        for_choice,
+    )
 }
 
 /// Cancel a timer the device holds.
-fn cancel_timer(store: &Arc<DeviceStore>, timer_id: &TimerId) -> Result<bool, PortError> {
+fn cancel_timer(
+    store: &Arc<DeviceStore>,
+    timer_id: &TimerId,
+    based_on: Option<Version>,
+) -> Result<bool, PortError> {
     let Some(generation) = store.signed_in_generation()? else {
         return Ok(false);
     };
@@ -187,10 +210,69 @@ fn cancel_timer(store: &Arc<DeviceStore>, timer_id: &TimerId) -> Result<bool, Po
         return Ok(false);
     };
     let timers = DeviceTimers::new(store.clone(), generation.device.clone());
-    let Some(plan) = settled(timers.plan_local_cancel(timer_id, new_change_id()))? else {
+    let Some(mut plan) = settled(timers.plan_local_cancel(timer_id, new_change_id()))? else {
         return Ok(false);
     };
+    plan.change.based_on = based_on.or(plan.change.based_on);
     store.cancel_locally(&before, &plan.change, &generation)
+}
+
+/// Whether this edit can be made on the timer as it is now: a countdown that is done
+/// takes none, and a time that has passed cannot be chosen.
+pub(crate) fn can_change(
+    store: &Arc<DeviceStore>,
+    change: DeviceTimerChange,
+) -> Result<bool, PortError> {
+    let id = core_id(&change.timer_id);
+    let (Some(generation), Some(timer_edit)) = (store.signed_in_generation()?, timer_edit(change))
+    else {
+        return Ok(false);
+    };
+    let timers = DeviceTimers::new(store.clone(), generation.device);
+    let calendar = system_calendar();
+    let planned = timers.plan_local_change(&id, &timer_edit, now(), new_change_id(), &calendar);
+    Ok(settled(planned)?.is_some())
+}
+
+/// Make this refused edit again, based on this version, or on the one the device holds.
+pub(crate) fn change_again(
+    store: &Arc<DeviceStore>,
+    change: DeviceTimerChange,
+    based_on: Option<Version>,
+    refused: &ChangeId,
+) -> Result<bool, PortError> {
+    let id = core_id(&change.timer_id);
+    let Some(timer_edit) = timer_edit(change) else {
+        return Ok(false);
+    };
+    let plan = |timers: &DeviceTimers, now, change_id| {
+        let mut plan =
+            timers.plan_local_change(&id, &timer_edit, now, change_id, &system_calendar())?;
+        plan.change.based_on = based_on.or(plan.change.based_on);
+        Ok(plan)
+    };
+    edit_for_choice(store, &id, plan, Some(refused))
+}
+
+/// Make a refused cancel again, based on this version, or on the one the device holds.
+pub(crate) fn cancel_again(
+    store: &Arc<DeviceStore>,
+    timer_id: &heem_protocol::ids::TimerId,
+    based_on: Option<Version>,
+) -> Result<bool, PortError> {
+    cancel_timer(store, &core_id(timer_id), based_on)
+}
+
+/// Set a timer again that is cancelled or done, in the place of this refused change.
+/// It is a new timer.
+pub(crate) fn set_again(
+    store: &Arc<DeviceStore>,
+    own_person: Option<PersonId>,
+    set: DeviceTimerSet,
+    refused: &ChangeId,
+) -> Result<bool, PortError> {
+    let timer_id = TimerId(uuid::Uuid::new_v4().to_string());
+    set_timer(store, own_person, &timer_id, set, Some(refused))
 }
 
 /// A refusal of the rules, or a timer that is not here, is a write that was not
@@ -212,6 +294,7 @@ fn timer_edit(change: DeviceTimerChange) -> Option<TimerEdit> {
         ring_on: change.ring_on.map(Some),
         duration_ms: change.duration_ms,
         minute_of_day: change.minute_of_day,
+        due_date: change.due_date,
         repeat_days: match change.repeat_days {
             Some(days) => Some(converted(&days)?),
             None => None,

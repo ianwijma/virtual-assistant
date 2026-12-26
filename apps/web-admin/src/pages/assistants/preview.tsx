@@ -1,17 +1,23 @@
 // Dev only: the assistants section full screen against the fakes.
-// ?state=heem (default) | new | juno
+// ?state=heem (default) | new | juno | member (a member's own page)
+// ?household_voice=elevenlabs: the household's voice runs at that company.
 import { HeemIconProvider } from "@heem/assets/icons";
 import { Backdrop, ReducedMotionProvider } from "@heem/ui";
 import "@heem/ui/styles.css";
 import { createRoot } from "react-dom/client";
 import { createFakeAiProvidersApi } from "../ai/api";
 import { createFakeSpeechApi } from "../speech/api";
+import { AssistantPage } from "./AssistantPage";
 import { AssistantsSection } from "./AssistantsSection";
 import { createFakeAssistantsApi } from "./api";
 import { newAssistantDraft, withModule } from "./assistantDraft";
 
-const state = new URLSearchParams(window.location.search).get("state");
-const assistantsApi = createFakeAssistantsApi();
+const query = new URLSearchParams(window.location.search);
+const state = query.get("state");
+const assistantsApi = createFakeAssistantsApi(
+  query.get("household_voice") ?? undefined,
+);
+const [heem] = await assistantsApi.list();
 const aiProvidersApi = createFakeAiProvidersApi();
 const speechApi = createFakeSpeechApi();
 
@@ -45,13 +51,25 @@ if (root) {
       <ReducedMotionProvider reduced={false}>
         <HeemIconProvider>
           <Backdrop className="h-screen overflow-y-auto p-3">
-            <AssistantsSection
-              assistantsApi={assistantsApi}
-              aiProvidersApi={aiProvidersApi}
-              speechApi={speechApi}
-              initialChosenId={initialChosenId}
-              initialAdding={state === "new"}
-            />
+            {state === "member" ? (
+              <AssistantPage
+                assistantsApi={assistantsApi}
+                aiProvidersApi={aiProvidersApi}
+                speechApi={speechApi}
+                assistant={heem ?? null}
+                onSaved={() => {}}
+                onRemoved={() => {}}
+                member
+              />
+            ) : (
+              <AssistantsSection
+                assistantsApi={assistantsApi}
+                aiProvidersApi={aiProvidersApi}
+                speechApi={speechApi}
+                initialChosenId={initialChosenId}
+                initialAdding={state === "new"}
+              />
+            )}
           </Backdrop>
         </HeemIconProvider>
       </ReducedMotionProvider>

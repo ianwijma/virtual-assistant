@@ -155,7 +155,9 @@ with four fields:
   piece of text to add, and a mark when the line is complete. The
   numbers count on within one conversation: the first typed line is 1,
   the assistant's answer 2, the next turn 3 and 4. A new conversation
-  starts at 1 again.
+  starts at 1 again. Every line names its assistant (`assistant`): the
+  one that speaks, or that was spoken or typed to. A device that shows
+  another one leaves the line out.
 - **A typed turn that fails** shows as one fixed short sentence from the
   assistant as its line, "Sorry, something went wrong.", and the device
   goes back to idle. This holds when the assistant is unknown or not on
@@ -172,11 +174,20 @@ with four fields:
   comes back the same way, so that every device shows it.
 - `voice.state` carries the state of the device with the flags muted,
   and a notification arrived.
-- `voice.closed` says the conversation has closed.
+- `voice.closed` says the conversation has closed. It is sent however the
+  conversation closes: by a long silence, by a goodbye, two minutes after
+  the last message of a typed one, or with End.
 - **A call has three messages from the device:** `call.start`, which names
   the assistant, `call.mute`, with `muted` true or false, and `call.end`.
   The server answers with `voice.state`, `voice.text` and `voice.closed`.
-  `call.end` sends `voice.closed`.
+  `call.end` sends `voice.closed`. The `voice.closed` that ends a call
+  answers (`re`) the `call.start` of that call, so the device knows which
+  call is over. One without it ends no call, as when a typed conversation
+  ends during the call. A `call.start` on a server that has no voice is
+  answered with `permission.denied`.
+- **A call takes over a held push-to-talk key.** Letting go during the
+  call changes nothing. A key still held when the call ends counts as
+  pressed again.
 - **Push-to-talk has one message from the device:** `voice.push_to_talk`,
   with `change` set to `pressed`, `released` or `cancelled`. It is sent in
   order with the microphone frames, on the same connection, so the
@@ -186,8 +197,18 @@ with four fields:
   a time.
 - A device is not told that a tool is called: it sees the reply, and the
   tool's effect through sync. A person who has the advanced mode on is
-  the exception: the server sends the names of the tools that were used
-  to that person's device, for the advanced line of the conversation.
+  the exception: the server names the tools that were used, for the
+  advanced line of the conversation.
+- **`voice.tools_used` names them.** It follows the last words of an
+  answer and belongs to the assistant's newest line. It carries
+  `screen_composed` and `tool_names`: the exact names of the other tools
+  that did their work, such as `timers.set_timer`, each once, also when
+  the answer then failed. It goes to the person's own devices, and to a
+  household device while it recognises that person. A guest never gets
+  it. An answer that used no tool has none. The names are
+  not kept: a device holds them as long as it holds the words. When the
+  mode is switched off, the person's own devices take the lines away at
+  once.
 
 ### Playback position and stopping speech
 
@@ -251,13 +272,27 @@ messages:
   first set-up returns to the set-up.
 - `setup.mail_account`: the set-up sends the mail account the server
   sends its codes from. Encryption is on unless the message turns it off.
-- `setup.household`: the set-up sends the household's name and the
-  language chosen on the welcome. The server keeps the language as the
-  household's interface language.
+- `setup.household`: the set-up sends the household's name
+  (`household_name`) and the language chosen on the welcome
+  (`interface_language`, such as `en`). The server keeps the language as
+  the household's interface language, a
+  [setting](settings.md#the-settings) like the others, and keeps
+  English in place of a language the interface does not have. Sent again,
+  the last one counts.
 - `setup.saved`: the server's answer when it kept what was sent.
-- `setup.refused`: the server's answer when it did not. The reasons are
-  `already_set_up` (the server has an admin already, and the sender is
-  none) and `mail_failed` (the mail account did not work).
+- `setup.refused`: the server's answer when it did not. The reasons are:
+  - `already_set_up`: the server has an admin already, and the sender is
+    none;
+  - `mail_failed`: the mail account did not work;
+  - `admin_not_signed_in`: the first admin has not confirmed their email
+    on this connection yet;
+  - `provider_not_supported`: the server cannot run this AI or speech
+    provider;
+  - `api_key_missing`: the provider needs an API key, and neither the
+    message nor the vault has one;
+  - `vault_failed`: the vault could not be written;
+  - `assistant_name_not_valid`: the assistant's name has no letter or
+    digit, so it cannot be called by it.
 - **The first admin** is the first person who confirms an emailed code
   with the ordinary sign-in messages while the server has no admin.
   After that only an admin may send the `setup.*` messages.

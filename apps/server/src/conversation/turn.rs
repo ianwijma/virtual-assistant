@@ -18,6 +18,7 @@ use heem_protocol::voice::DeviceState;
 use serde_json::json;
 use tokio::task::JoinHandle;
 
+use super::on_device::TypedTurnGuard;
 use super::output::Output;
 use super::store::NewEntry;
 use super::{
@@ -25,7 +26,7 @@ use super::{
     ReplySink, STEP_LIMIT, SavedAnswer, ToolInputWatcher, TurnOrigin, WatchedTurn,
 };
 use crate::assistants::Assistant;
-use crate::harness::instructions::instructions;
+use crate::harness::instructions::{instructions, time_note};
 use crate::identity::secrets::new_id;
 
 fn chat(role: ChatRole, text: &str) -> ChatMessage {
@@ -129,7 +130,8 @@ impl Conversations {
         words: &PersonsWords,
         sink: Arc<dyn ReplySink>,
     ) {
-        let mut out = Output::new(sink);
+        let _typed = self.typed_turn(&from.actor.device);
+        let mut out = Output::new(sink).with_assistant(assistant_id);
         let tag_section = self.offer_tags(from, assistant_id, &mut out);
         // Set once the typed entry is saved, so a failed turn can be saved whole.
         let mut conversation = None;
@@ -159,13 +161,28 @@ impl Conversations {
         let Ok(Some(assistant)) = self.assistants.get(assistant_id) else {
             return String::new();
         };
-        let offer = crate::bootstrap::voice_session::tag_offer_for_device(
+        let mut offer = crate::bootstrap::voice_session::tag_offer_for(
             assistant.figure.as_ref(),
             &from.capabilities,
+            from.capabilities.speaker,
         );
+        if !from.capabilities.microphone {
+            offer = offer.without_listen();
+        }
         let section = offer.prompt_section();
-        out.with_tags(offer);
+        out.with_tags(offer, crate::tags::log_context(&assistant));
         section
+    }
+
+    /// A turn that follows a press runs. In the device's open voice conversation it is
+    /// part of that one and ends with it. Otherwise it counts as typed.
+    fn turn_beside_voice(
+        &self,
+        from: &TurnOrigin,
+        conversation: &str,
+    ) -> Option<TypedTurnGuard<'_>> {
+        let device = &from.actor.device;
+        (!self.is_open_by_voice(device, conversation)).then(|| self.typed_turn(device))
     }
 
     /// Run the turn that follows a saved card answer, in the card's conversation.
@@ -175,7 +192,9 @@ impl Conversations {
         saved: SavedAnswer,
         sink: Arc<dyn ReplySink>,
     ) {
-        let mut out = Output::new(sink);
+        let _typed = self.turn_beside_voice(from, &saved.conversation);
+        self.now_shown(&from.actor.device, &saved.conversation);
+        let mut out = Output::new(sink).with_assistant(&saved.assistant);
         let tag_section = self.offer_tags(from, &saved.assistant, &mut out);
         // The device numbers lines per conversation: going back to another one
         // than the latest, its lines must not join those it shows.
@@ -217,7 +236,7 @@ impl Conversations {
             system.push_str(tag_section);
         }
         let mut messages = vec![chat(ChatRole::System, &system)];
-        messages.extend(self.store.messages(&saved.conversation)?);
+        messages.extend(self.store.messages_for_model(&saved.conversation)?);
         // The saved answer, the last entry, is what this turn adds.
         let fresh = (messages.len() - 1, saved.earlier_saved_until);
         self.run_steps(
@@ -240,12 +259,19 @@ impl Conversations {
         conversation: &str,
         sink: Arc<dyn ReplySink>,
     ) {
+        let _typed = self.turn_beside_voice(from, conversation);
+        self.shown_if_nothing_else(&from.actor.device, conversation);
         let mut out = Output::new(sink);
+        if let Ok(Some((assistant, _))) = self.store.speaker(conversation) {
+            out = out.with_assistant(&assistant);
+        }
+        let tag_section = self.offer_tags(from, &settled.request.asked_by_assistant, &mut out);
         let mut saved_in = None;
         let outcome = AssertUnwindSafe(self.converse_after_approval(
             from,
             settled,
             conversation,
+            &tag_section,
             &mut out,
             &mut saved_in,
         ))
@@ -284,8 +310,12 @@ impl Conversations {
                 true
             }
         };
+        if !failed {
+            self.tell_tools_used(from, &out);
+        }
         if failed {
             let shown = out.fail(FAILED_SENTENCE);
+            self.tell_tools_used(from, &out);
             if let Some(conversation) = &conversation {
                 self.save_said(from, conversation, &shown);
                 // An approval stored before the failure still waits: count from here.
@@ -314,13 +344,29 @@ impl Conversations {
             && let Some(conversation) = &conversation
         {
             match self.store.end(conversation) {
-                // The next line is numbered from 1 again: the device is told.
-                Ok(_) => out.closed(),
+                // The next line is numbered from 1 again: the device is told. Not when it
+                // shows another conversation by now, which would close in its place.
+                Ok(()) if self.is_shown(&from.actor.device, conversation) => out.closed(),
+                Ok(()) => {}
                 Err(error) => tracing::warn!("the conversation was not ended: {error}"),
             }
         }
         out.state(DeviceState::Idle);
         spoken_reminder
+    }
+
+    /// Name the tools under the answer's line, for who may be told. An answer
+    /// without words has no line, and a spoken one is told by its caller, once
+    /// it was heard.
+    fn tell_tools_used(&self, from: &TurnOrigin, out: &Output) {
+        if out.skip_final_answer || !out.has_said() {
+            return;
+        }
+        if let Some(used) = out.used_tools.message(out.assistant())
+            && self.may_be_told_tools(&from.actor)
+        {
+            out.tools_used(&used);
+        }
     }
 
     /// Save a fixed sentence as the assistant's entry of the turn, so the next
@@ -365,11 +411,15 @@ impl Conversations {
         }
 
         // The conversation to continue, and the line numbers that follow from it.
+        let device = &from.actor.device;
+        let speaker = (assistant.id.clone(), from.actor.person.clone());
         let conversation = self.store.continue_or_start(
             &assistant.id,
             from.actor.person.as_ref(),
-            self.memory_for(from.actor.person.as_ref())?,
+            self.open_voice_conversation(device, &speaker).as_deref(),
         )?;
+        // Only a spoken turn leaves its last answer to the caller.
+        self.note_turn(device, speaker, &conversation, out.skip_final_answer);
         if let Some(hook) = self.reminder_hook.get() {
             hook.person_spoke(&conversation);
         }
@@ -377,7 +427,7 @@ impl Conversations {
         open_lines(out, line, words);
         out.state(DeviceState::Thinking);
 
-        let remembered = self.store.messages(&conversation)?;
+        let remembered = self.store.messages_for_model(&conversation)?;
         let earlier_saved_until = self.store.last_entry_at(&conversation)?;
         let mut entries = vec![entry(from, ChatRole::User, words.told_text.clone())];
         // The calls and results that follow the person's words.
@@ -456,6 +506,7 @@ impl Conversations {
         from: &TurnOrigin,
         settled: &SettledApproval,
         conversation: &str,
+        tag_section: &str,
         out: &mut Output,
         saved_in: &mut Option<String>,
     ) -> Result<(), PortError> {
@@ -467,12 +518,14 @@ impl Conversations {
         out.state(DeviceState::Thinking);
         *saved_in = Some(conversation.to_string());
 
-        let remembered = self.store.messages(conversation)?;
+        let remembered = self.store.messages_for_model(conversation)?;
         let earlier_saved_until = self.store.last_entry_at(conversation)?;
-        let mut messages = vec![chat(
-            ChatRole::System,
-            &instructions(&assistant, &from.capabilities),
-        )];
+        let mut system = instructions(&assistant, &from.capabilities);
+        if !tag_section.is_empty() {
+            system.push_str("\n\n");
+            system.push_str(tag_section);
+        }
+        let mut messages = vec![chat(ChatRole::System, &system)];
         messages.extend(remembered);
         let fresh_from = messages.len();
         // The note is not kept in the conversation: only this turn tells the model.
@@ -492,6 +545,9 @@ impl Conversations {
             caller.turn_read_outside = self.conversation_is_marked(conversation)?;
             let outcome = self.gateway.call_approved(&caller, &call).await;
             let mut outside: Vec<(usize, Option<String>)> = Vec::new();
+            if matches!(outcome, ToolOutcome::Done(_)) {
+                out.used_tools.note(&call.name);
+            }
             if let ToolOutcome::Done(value) = &outcome
                 && self.gateway.result_comes_from_outside(&call.name)
             {
@@ -545,7 +601,7 @@ impl Conversations {
 
     /// Whether an entry of the conversation is marked: it holds text from
     /// outside the house.
-    fn conversation_is_marked(&self, conversation: &str) -> Result<bool, PortError> {
+    pub(super) fn conversation_is_marked(&self, conversation: &str) -> Result<bool, PortError> {
         Ok(match self.entry_marks.get() {
             Some(marks) => marks.any_marked(conversation, &self.store.entry_numbers(conversation)?),
             None => false,
@@ -568,6 +624,13 @@ impl Conversations {
         read_outside: bool,
         out: &mut Output,
     ) -> Result<(), PortError> {
+        // Right before what this turn adds: all before it is the same in the next
+        // turn, so the provider can keep it ready, and the person's words stay the
+        // last message, as many models need. The note is never saved.
+        if let Some(calendar) = self.calendar.get() {
+            let note = time_note(calendar.as_ref(), self.clock.now());
+            messages.insert(fresh_from, chat(ChatRole::System, &note));
+        }
         let mut caller = caller_for(from, assistant);
         // A turn starts marked when an entry it loads is marked.
         caller.turn_read_outside = read_outside || self.conversation_is_marked(conversation)?;
@@ -594,6 +657,7 @@ impl Conversations {
         if let Some(vendor) = self.vendor_turns.get()
             && vendor.handles(&assistant.provider_name)
         {
+            self.vendor_used_tools.follow(conversation, &out.used_tools);
             return self
                 .run_vendor_turn(
                     vendor.as_ref(),
@@ -626,6 +690,9 @@ impl Conversations {
             // The last request gets no tools, so the model must answer in words.
             let last = step == STEP_LIMIT || tools_off;
             out.begin_step();
+            if let Some(watched) = &watched {
+                watched.watcher.step_started(&watched.turn_id);
+            }
             let mut stream = provider
                 .stream(AiRequest {
                     model: assistant.model_name.clone(),
@@ -774,6 +841,9 @@ impl Conversations {
             let mut outside: Vec<(usize, Option<String>)> = Vec::new();
             for running_call in running {
                 let outcome = finished(running_call.state).await;
+                if matches!(outcome, ToolOutcome::Done(_)) {
+                    out.used_tools.note(&running_call.call.name);
+                }
                 if matches!(
                     outcome,
                     ToolOutcome::Failed { .. } | ToolOutcome::Refused { .. }
@@ -805,10 +875,10 @@ impl Conversations {
                             )
                             .await;
                         match asked {
-                            Ok(()) => {
+                            Ok(told) => {
                                 tools_off = true;
                                 out.asked_approval = true;
-                                outcome.for_model()
+                                told
                             }
                             Err(reason) => json!({ "error": reason }),
                         }
@@ -858,7 +928,8 @@ impl Conversations {
         Ok(())
     }
 
-    /// Ask for the approval a call needs. The error is the reason, for the model.
+    /// Ask for the approval a call needs. Gives what the model is told; the error is the
+    /// reason, for the model too.
     async fn ask_approval(
         &self,
         from: &TurnOrigin,
@@ -867,7 +938,7 @@ impl Conversations {
         call: &ToolCall,
         kind: ApprovalKind,
         touches_admin_matters: bool,
-    ) -> Result<(), String> {
+    ) -> Result<serde_json::Value, String> {
         let Some(asker) = self.approval_asker.get() else {
             return Err("approvals are not available".to_string());
         };
@@ -908,11 +979,20 @@ impl Conversations {
                 asking_assistant_name: assistant.name.clone(),
             }),
         };
-        asker
-            .ask(request)
-            .await
-            .map(|_| ())
-            .map_err(|error| format!("the approval could not be asked: {}", error.message))
+        let could_not_ask =
+            |error: PortError| format!("the approval could not be asked: {}", error.message);
+        let on_own_device = asker
+            .answered_on_own_device(&request)
+            .map_err(could_not_ask)?;
+        asker.ask(request).await.map_err(could_not_ask)?;
+        Ok(if on_own_device {
+            json!({
+                "approval": "asked",
+                "answer_it_on": "the person's own phone or computer, not on this device",
+            })
+        } else {
+            json!({ "approval": "asked" })
+        })
     }
 }
 
@@ -989,14 +1069,17 @@ fn caller_for(from: &TurnOrigin, assistant: &Assistant) -> Caller {
 }
 
 /// Let the started tool calls end, so none is left running in the background.
-/// When any ran, devices are told that stored events may have changed.
+/// When any ran, devices are told that stored events may have changed. Those that did
+/// their work are named, though the answer fails.
 async fn wait_for(running: Vec<RunningCall>, out: &Output) {
     let any = running
         .iter()
         .any(|call| matches!(call.state, CallState::Started(_)));
-    for call in running {
-        if matches!(call.state, CallState::Started(_)) {
-            finished(call.state).await;
+    for RunningCall { call, state } in running {
+        if !matches!(state, CallState::Held)
+            && matches!(finished(state).await, ToolOutcome::Done(_))
+        {
+            out.used_tools.note(&call.name);
         }
     }
     if any {

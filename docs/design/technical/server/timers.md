@@ -20,6 +20,38 @@ Status: draft. Only the outline is decided.
 - Alarms and reminders can repeat, such as on every weekday.
 - **A repeat is weekdays plus a time of day.** It is stored as one table
   row per weekday.
+- **An alarm or a reminder has a day** (`due_date`, such as 2027-01-15),
+  and can be set for any day ahead, by hand and by an assistant. One that
+  rings once always has one: set without a day, it gets the day of its
+  next time. For one that repeats, a day is the first day it may ring. A
+  day and time that have passed are refused, and so is a day that does not
+  exist, such as 29 February 2027. The household's calendar decides which
+  moment it is, not the server's own time zone. When the household's time
+  zone changes, those that wait keep their day and time on the wall, also
+  when the server was off in between: the table `timer_time_zone` holds the
+  zone their due times were worked out in. A device that was offline then
+  rings once more at the time it had, and the server takes that ring over.
+- **An edit or the switch keeps the day while its time is ahead.** An old
+  alarm that is switched on again rings at its next time. A new day or
+  time on an alarm or a reminder that has rung sets it again, and settles
+  what still waited of its ring. A new name alone does not.
+- **When the clock changes, an alarm keeps its time on the wall,** and
+  rings once on every day. A time that is skipped when summer time starts
+  is an hour later: 02:30 becomes 03:30. A time that comes twice when it
+  ends rings the first time.
+- **When a day can mean two days, the assistant picks one and says the
+  date,** so the person can correct it. "Friday" is the first Friday to
+  come. "Next Friday" said on a Friday is a week later (decision 2259).
+- **A finished timer, alarm or reminder is deleted after 7 days.** An
+  alarm that rang once shows as off until then, and can be switched on
+  again. One with a ring that nobody answered yet, such as a due reminder
+  that still waits or an alarm a device rang and nobody stopped, is not
+  deleted. The server looks once an hour and logs
+  `timer.cancelled`, so every device removes it too. The settled rings of
+  one that repeats go after 7 days as well (decision 2258).
+- **A repeat that was missed for days rings once,** when the server or the
+  device is back, and then at its next time. The days in between are
+  skipped.
 - **A ring reaches a device as a notification with its own kind** (timer
   or reminder). A kind is added to the notification send request, in a
   small pull request of its own.
@@ -139,10 +171,16 @@ Status: draft. Only the outline is decided.
   new length.** It starts counting when it is resumed.
 - **An admin's read of the household's timers** is the message
   `timers.household_read`, answered with `timers.household`. The reply
-  holds names and counts only, never what a person's timer or reminder
-  says (decision 1673). When it counts another person's private
-  reminders, the read writes one access-log entry for that person
-  (decision 1376). See
+  holds names and counts only: every timer and alarm with its name, its
+  kind, who set it and whether it is on, the same for a reminder set when
+  nobody was recognised, and for each person how many reminders they have.
+  It never holds what a person's reminder says, nor a time or a device. A
+  finished timer or reminder is left out; a due reminder that nobody has
+  answered, and a timer that a device still rings, are not finished. An
+  alarm that is switched off or rang once is in it, as one that is off.
+  The reminders of a removed person are not counted. When it counts
+  another person's private reminders, the read writes one access-log entry
+  for that person (decision 1376). See
   [the admin panel](../clients/web-admin.md).
 - **An offline ring is settled by `timer.rang_on_device`** and the
   `settled_at` of the server's ring of that occurrence.
@@ -217,18 +255,19 @@ Status: draft. Only the outline is decided.
   once, not at the next reconnect (decision 1399). See
   [work packages](../../../implementation-packages.md).
 - **A timer that rings on the desktop while the window is hidden, or
-  while another area is open,** shows a system notification with the
-  alarm sound, and nothing more. See
+  while another area is open,** shows a notification card with the alarm
+  sound, and nothing more. A click on the card stops the ring, or opens
+  Timers when the device is set so. See
   [the desktop client](../clients/desktop.md#notifications).
 
 ## Open questions
 
-- The Timers admin page is not designed. A page built on a reading stays
-  in pull request #168 as a read-only placeholder (decision 1459):
-  household alarms and running timers are shown, nothing is written.
-  Changing alarms waits for the approved design. That design
-  shows names and counts only (decision 1673), unlike the placeholder.
-  Feedback (owner, 2026-12-09): design it before implementing, using
-  existing components and existing views as examples. The page is
-  reworked after the design is approved. This is design work for a design
-  thread the owner starts.
+- How does the Timers admin page say that an alarm is off, now that every
+  alarm is in it by name (decisions 2316 and 2318)?
+  Reading: on the alarm's own row, which is dimmed and says "Alarm, off".
+  The row of a person counts only their reminders. (To confirm.)
+- Does the access log name a person whose timer or alarm an admin sees by
+  name on the Timers page (decision 2316)?
+  Reading: no, only a person whose reminders are counted. Timers and
+  alarms are household things, which decision 1376 does not log. (To
+  confirm.)

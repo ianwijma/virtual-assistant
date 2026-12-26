@@ -70,17 +70,7 @@ reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
-1. When more than one assistant is assigned to a desktop device, which
-   one does the desktop show? Today it shows only the oldest assigned one
-   (`apps/client/src/screens/useSession.ts:69`).
-   Reading: the desktop supports several assigned assistants the same
-   way the phone does, instead of showing only one. The phone's way is
-   in [the phone design](design/visual/phone.md) (with several
-   assistants, the name in the top bar opens a menu of them) and
-   [the talking screens](design/visual/talking-screens.md). Building it
-   is work for the desktop thread, not this pull request.
-   (from the M2 joined screens run) [desktop]
-2. What does decision 727 mean by "until then GNOME shows the system's
+1. What does decision 727 mean by "until then GNOME shows the system's
    notifications"? On GNOME the app also needs to be the notification
    service.
    Reading: with our GNOME extension enabled, the app is the notification
@@ -96,21 +86,21 @@ the owner.
    GNOME before 45 is tested in a real older shell, not only
    syntax-checked.
    (from 2. Next) [desktop]
-3. In the package "Claude Code and Codex": what can an admin do with an
+2. In the package "Claude Code and Codex": what can an admin do with an
    installed tool besides install, sign in and update? (The owner decided
    that updating to the new fixed version is built in this package, and
    said nothing about signing out and removing.)
    Reading: sign out and remove come later, in small pull requests of
    their own.
    [admin panel] [ai providers]
-4. In the package "Claude Code and Codex": how is a test of Claude Code
+3. In the package "Claude Code and Codex": how is a test of Claude Code
    or Codex made, as they have no key and a chat call would use the
    person's subscription? (Decision 1809 says "set up" means installed
    and signed in, and says nothing about the test.)
    Reading: for Claude Code and Codex the test is the tool's own check
    (installed version and signed in), not a chat call.
    (from decision 1809) [ai providers]
-5. In the package "Cloud speech": what does the ElevenLabs link show
+4. In the package "Cloud speech": what does the ElevenLabs link show
    until the owner has a referral address? The owner (19 December 2026,
    dictated): "No, leave it for now. Just have it linked to the websites
    for now until we update the actual referral links."
@@ -120,7 +110,7 @@ the owner.
    to it; they show as soon as the address is a referral address. With
    the plain address the two pull requests (#565, #566) may be merged.
    (from 3. Later) [licensing] [admin panel]
-6. Push-to-talk: what does pressing do while the reply plays? The owner
+5. Push-to-talk: what does pressing do while the reply plays? The owner
    chose "Stops when you speak: the reply plays on until you really say
    something, then it stops" (decision 1982).
    Reading: while the key is held, the reply stops for good at the first
@@ -131,13 +121,13 @@ the owner.
    its end. Words said from the press on belong to the request, also
    those said before the reply stopped. The reply's own sound does not
    count as words. (from decision 1982) [summoning]
-7. Push-to-talk: what does pressing do while the assistant is still
+6. Push-to-talk: what does pressing do while the assistant is still
    thinking? The owner approved that the new request replaces the one
    being worked on (decision 1983).
    Reading: the request being worked on is replaced only once words are
    said in the hold. A tap while thinking changes nothing.
    (from decision 1983) [summoning]
-8. Push-to-talk: what does pressing do during a call started with a
+7. Push-to-talk: what does pressing do during a call started with a
    button (`call.start`)?
    Reading: the press is ignored, since a call listens without a wake
    word until End. The call still answers at each pause.
@@ -145,7 +135,7 @@ the owner.
 
 ### Cards an assistant composes
 
-9. An assistant may use all of A2UI's basic catalogue (decision 2046).
+8. An assistant may use all of A2UI's basic catalogue (decision 2046).
    What then protects against untrusted content?
    Reading: the rule under "Untrusted content" still holds. Text always
    shows as plain characters, never as markdown. The server refuses a
@@ -157,14 +147,14 @@ the owner.
    assistant gives them only an id, never an address. For a YouTube item,
    Heem itself makes the address of YouTube's player from the video's id.
    (from decision 2046) [a2ui]
-10. How does "Open in mail" on the desktop use the default mail opener
+9.  How does "Open in mail" on the desktop use the default mail opener
     (decision 2050)?
     Reading: the desktop looks up the system's default handler for mail.
     An application is asked to open that exact message by its
     Message-ID, through a `mid:` link; when the handler is a browser, the
     message is opened in Gmail by a search on its Message-ID. When nothing can open it, one
     line says so. (from decision 2050) [email]
-11. Where does a sender's address that is too long for its line start
+10. Where does a sender's address that is too long for its line start
     (decision 2059)?
     Reading: at its end, as the domain that counts stands there. An edge
     where the line goes on is faded. Otherwise a long address could look
@@ -173,7 +163,7 @@ the owner.
 
 ### Updates and backups
 
-12. In the package "Updates and backups": where are the ignored version
+11. In the package "Updates and backups": where are the ignored version
     and the removal period of the database copies kept? (The design says
     "a version that an admin has ignored is a setting", and the settings
     catalogue lists neither.)
@@ -182,7 +172,7 @@ the owner.
     settings catalogue. An admin changes them through the update
     messages.
     (from the Updates and backups run) [server]
-13. In the package "Updates and backups": which icon and word does the
+12. In the package "Updates and backups": which icon and word does the
     update notice get in the list of notifications? The design does not
     say.
     Reading: the icon of two arrows in a circle (`ArrowsClockwise`) and
@@ -192,7 +182,7 @@ the owner.
 
 ### Accents of the household and a device
 
-14. A device's own accent is shown also when the signed-in person has an
+13. A device's own accent is shown also when the signed-in person has an
     accent of their own (decision 2101). Does that hold on a household
     tablet too, when it recognises a person's voice?
     Reading: no. Nobody is signed in on a household tablet, so the
@@ -202,30 +192,30 @@ the owner.
 
 ### Admin pages: features of milestone 3
 
-15. How does an admin get from an open mailbox back to the page with the
+14. How does an admin get from an open mailbox back to the page with the
     household's choices, on a wide screen?
     Reading: by pressing "Email" in the side bar again.
     (from the Admin pages: features of milestone 3 run) [admin panel]
-16. What does the page say when the model for background work belongs to
+15. What does the page say when the model for background work belongs to
     a provider that is no longer set up?
     Reading: "<Provider> is not set up. No email text goes to an AI."
     (from the Admin pages: features of milestone 3 run) [admin panel]
-17. What does the leave sheet call a changed model for background work?
+16. What does the leave sheet call a changed model for background work?
     Reading: "This provider", as for the other changes of the AI
     providers page.
     (from the Admin pages: features of milestone 3 run) [admin panel]
-18. Two admins put the same pictures of a gallery in another order. Which
+17. Two admins put the same pictures of a gallery in another order. Which
     order holds (decision 2091 covers added and removed pictures only)?
     Reading: the one of the last admin to save.
     (from the Admin pages: features of milestone 3 run) [wallpapers]
-19. Which providers does the selector of the model for background work
+18. Which providers does the selector of the model for background work
     list (decision 2087 says those that are set up)? The server can use
     only OpenRouter and Ollama for background work, and refuses Claude and
     Codex.
     Reading: only those that are set up and that the server can use for
     background work, so not Claude and Codex.
     (from the Admin pages: features of milestone 3 run) [admin panel]
-20. When Save stops because somebody else changed the gallery (decision
+19. When Save stops because somebody else changed the gallery (decision
     2091), what happens to the page's other unsaved changes?
     Reading: only the new order is dropped. Other changes stay on the
     page, unsaved, also a picture added or removed in that gallery.
@@ -233,13 +223,13 @@ the owner.
 
 ### Signed packages
 
-21. What does an unsigned first release (decision 2163) mean for updates
+20. What does an unsigned first release (decision 2163) mean for updates
     from the admin panel?
     Reading: the server keeps accepting only signed updates, so it does
     not look for updates in the first release. An admin replaces the
     program by hand until a release is signed.
     (from the Signed packages run) [server]
-22. Which key signs the APK of the first release? The owner said "For
+21. Which key signs the APK of the first release? The owner said "For
     now, Android apps are unsigned." Android does not install an APK
     without any signature.
     Reading: there is no secret key for now. The APK keeps the public
@@ -248,7 +238,7 @@ the owner.
 
 ### Household mode on any device
 
-23. Esc takes a household desktop out of full screen (decision 2188). How
+22. Esc takes a household desktop out of full screen (decision 2188). How
     does it get back?
     Reading: F11 switches full screen on and off, and the app is full
     screen again each time it starts. Esc closes an open sheet or menu
@@ -256,31 +246,147 @@ the owner.
     (from decision 2188)
     [household device](design/technical/clients/household-tablet.md)
 
+### Feedback token
+
+23. Does the vault page still show the admins' GitHub tokens, now that
+    another admin may not remove one? The owner (26 December 2026):
+    "Allow replacing it."
+    Reading: the page lists them, and any admin may replace one, also
+    another admin's. Nobody removes one there: each admin removes their own
+    on the Feedback page.
+    (from decision 2219) [vault](design/technical/server/vault.md)
+
+### Replying from the launcher
+
+24. Does a settled notification of a chat program still offer Reply?
+    Reading: no, unless it needs an answer. A reply that is being typed
+    keeps its field.
+    (from the review of #823) [notifications]
+25. A chat program puts a new message in the place of an older one. What
+    happens to the older one in Notifications?
+    Reading: it is settled, and the new one stands for it. A program that
+    replaces the same one again and again, such as a music player or a
+    progress bar, leaves a settled notification each time.
+    (from the review of #823) [notifications]
+
+### A desktop that always listens
+
+26. What if the computer cannot tell whether another application records?
+    Reading: always listening stays off and the page says so, as when the
+    lock state cannot be read.
+    (from issue #619) [desktop]
+
+### Sharing
+
+27. Does a share end when its list moves to the household? It matters once
+    there is a screen for sharing.
+    Suggested answer: yes. Otherwise, when the list is made private again
+    later, the other person sees it anew.
+    (from the review of #845) [data]
+28. Can others still read a shared record while its owner is a removed
+    person? It matters once there is a screen for sharing.
+    Suggested answer: no, the share pauses while the person is removed.
+    Removing a person puts what is theirs out of sight, and brings it back
+    when they return.
+    (from the review of #845) [data]
+
+### The folded call
+
+29. The character still waves in a folded call, which shows only its face
+    (decision 2301). What do its other tags do there, such as a hand under
+    its chin or a swish of its tail?
+    Reading: the same. They play as on the whole figure, also when little
+    or nothing of them is in view. (from decision 2301) [reply tags]
+
+### Removing a person
+
+30. Bob starts a conversation on a shared device, and Ana talks on in it.
+    Bob is removed while Ana gets an answer. Does the conversation close?
+    Reading: yes, it closes, and the device's connection with it. Ana's
+    answer is cut, and Ana starts a new conversation.
+    (from the review of #848) [identity]
+
+### Refused changes
+
+31. "Use mine" on a countdown that is done starts a new timer (decision
+    2310). Does it do so when the person had only changed the name?
+    Reading: no. Then the card shows the name, with Dismiss. A new timer
+    starts only for a length the person chose.
+    (from decision 2310) [data]
+
+### The advanced mode of the chat
+
+32. The advanced line gives the exact names of the tools, and those are not
+    in one style: `timers.set_timer` and `lists.add_item`, but `email_read`
+    and `control_window`. Are they renamed to one style?
+    Reading: not here. The line shows the names as they are. Renaming the
+    tools is separate work.
+    (from the review of #849) [protocol](design/technical/server/protocol.md)
+
+### The Timers page of the admin panel
+
+33. How does the Timers admin page say that an alarm is off, now that
+    every alarm is in it by name (decisions 2316 and 2318)?
+    Reading: on the alarm's own row, which is dimmed and says "Alarm,
+    off". The row of a person counts only their reminders.
+    (from 2. Next) [timers] [admin panel]
+34. Does the access log name a person whose timer or alarm an admin sees
+    by name on the Timers page (decision 2316)?
+    Reading: no, only a person whose reminders are counted. Timers and
+    alarms are household things, which decision 1376 does not log.
+    (from the review of #855) [timers] [admin panel]
+
+### What a household device may say
+
+35. A person switches a household device off while it speaks one of their
+    notifications in full. Does it stop at once?
+    Reading: no, it finishes that sentence. Everything after it follows the
+    new choice.
+    (from the review of #856) [notifications]
+
 ### Shared tables
 
-The research is in [shared tables](reference/shared-tables.html).
+The research is in [shared tables](reference/shared-tables.html). The owner
+(26 December 2026) wants the same sync in a web page too, for a household
+device or a personal device in a browser. It keeps its data in IndexedDB
+there, and "it needs to be functionally the same".
 
-24. Do the server and the devices use the same tables, kept equal by one
+36. Do the server and the devices use the same tables, kept equal by one
     row sync, in place of the event log that each feature folds into
     tables of its own?
     Suggested answer: yes. Changed rows go from the server to every
     device that may see them. A device keeps sending what the person did,
-    not rows, and the first change stands as it does now. Lists are built
-    first, as the test.
-    (from 1. Now) [data and sync]
-25. Is the row sync built before or after the first release?
+    not rows, and the first change stands as it does now. The sync is one
+    piece of Rust for the apps and the browser. Only the place that keeps
+    the rows differs: a file in an app, IndexedDB in a web page. Lists are
+    built first, on both, as the test.
+    (from 1. Now) [data]
+37. Is the row sync built before or after the first release?
     Suggested answer: the sync part and Lists before it, since nothing has
     to stay compatible yet. The other data is decided after Lists.
-    (from 1. Now) [data and sync]
-26. Do the pages of the admin panel update by themselves through the same
+    (from 1. Now) [data]
+38. Do the pages of the admin panel update by themselves through the same
     row sync?
     Suggested answer: yes. A page follows the tables it shows and keeps
     the rows in memory. Nothing is stored in the browser.
-    (from 2. Next) [data and sync]
-27. Does the event log go once all data has moved to the row sync?
+    (from 2. Next) [data]
+39. Does the event log go once all data has moved to the row sync?
     Suggested answer: yes. The audit log and the history of settings have
     their own tables and stay.
-    (from 3. Later) [data and sync]
+    (from 3. Later) [data]
+40. What may the web page of a household or personal device keep in the
+    browser?
+    Suggested answer: the same tables as the app. A household page keeps
+    only household data. A personal page keeps what that person may see,
+    with only the newest part of a long clipboard history. Signing out or
+    resetting the page deletes it all.
+    (from 1. Now) [data]
+41. Does the web page for household and personal devices come before the
+    first release? Decision 749 puts the voice page after it. The owner
+    (26 December 2026) speaks of the "very, very near future".
+    Reading: it stays after the first release. Only the sync is made for
+    the browser from the start.
+    (from 1. Now) [data] [voice page]
 
 ## 1. Now
 
@@ -288,27 +394,17 @@ The research is in [shared tables](reference/shared-tables.html).
 
 ### Summoning
 
-1. For the Summoning / Voice loop thread: build how a wake-word or typed
-   conversation goes on and ends (decisions 1498 to 1504). The code still
-   closes them after 30 seconds and still has the winding-down state, the
-   close-time setting and the two-minute memory. Button calls
-   (`call.start`) are built in package Call messages and stay open until
-   End. [summoning]
+1. A reminder that an approval waits comes after 30 seconds of silence
+   (`approval_reminder_on_silence`). A spoken conversation closes after
+   the same 30 seconds, so there the reminder has no conversation left to
+   come in, unless the household's silence is longer. Does it come
+   earlier in a spoken conversation, or is the notification enough?
+   [summoning] [approvals]
 
 ### Described screens
 
 ### Clients
 
-2. The Timers admin page is not designed. A page built on a reading
-   stays in pull request #168 as a read-only placeholder (decision 1459):
-   household alarms and running timers are shown, nothing is written.
-   Changing alarms waits for the approved design. That design
-   shows names and counts only (decision 1673), unlike the placeholder.
-   Feedback (owner, 2026-12-09): design it before implementing, using
-   existing components and existing views as examples. The page is
-   reworked after the design is approved. This is design work for a
-   design thread the owner starts.
-   [timers] [admin panel]
 3. The Lists admin page is not designed. A page built on a reading
    stays in pull request #168 as a read-only placeholder (decision 1459):
    household lists only (private lists are not shown), nothing is

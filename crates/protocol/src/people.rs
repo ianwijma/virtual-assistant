@@ -56,6 +56,10 @@ pub struct ListedPerson {
     pub person: PersonId,
     /// The email address of the person.
     pub email: String,
+    /// The name of the person. Absent when no name is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub name: Option<String>,
     /// What the person may do.
     pub role: Role,
 }

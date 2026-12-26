@@ -8,7 +8,7 @@ use heem_core::approvals::{
 };
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
-use heem_protocol::ids::DeviceId;
+use heem_protocol::ids::{DeviceId, Timestamp};
 
 use super::store::{FollowUp, SqliteApprovalStore, StoredApproval};
 use crate::db::Database;
@@ -98,13 +98,7 @@ impl ApprovalService {
                 .await?;
             return Err(PortError::refused("the approval has expired"));
         }
-        if !may_answer(
-            stored.request.kind,
-            &stored.request.for_person,
-            &stored.request.origin,
-            answerer,
-            device,
-        ) {
+        if !may_answer(stored.request.kind, &stored.request.for_person, answerer) {
             return Err(PortError::refused("this person may not answer it"));
         }
         if !answer_fits_form(stored.request.form, &answer) {
@@ -147,6 +141,11 @@ impl ApprovalService {
     pub fn is_pending(&self, approval_id: &str) -> Result<bool, PortError> {
         Ok(self.store.get(approval_id)?.is_some()
             && self.store.settlement_of(approval_id)?.is_none())
+    }
+
+    /// When an approval was asked, pending or settled. None when it is unknown.
+    pub fn asked_at(&self, approval_id: &str) -> Result<Option<Timestamp>, PortError> {
+        Ok(self.store.get(approval_id)?.map(|stored| stored.asked_at))
     }
 
     /// The approvals that wait for an answer.

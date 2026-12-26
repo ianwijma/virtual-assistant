@@ -6,6 +6,22 @@ use ts_rs::TS;
 use crate::envelope::Message;
 use crate::ids::{ChangeId, LogId, PersonId, Seq, Timestamp, Version};
 
+/// The kind prefix of the events about shares. Only the server writes them.
+pub const SHARE_EVENT_PREFIX: &str = "share.";
+
+/// The kind of the event that ends a share. It is in the log of the person the
+/// share was with, and its data is [`ShareEnded`].
+pub const SHARE_ENDED: &str = "share.ended";
+
+/// The data of `share.ended`: the device drops its copy of this record's events.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShareEnded {
+    /// The person whose log holds the record.
+    pub owner: PersonId,
+    /// The key of the record that is no longer shared.
+    pub record_key: String,
+}
+
 /// One change from a device's outbox.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct Change {
@@ -21,6 +37,11 @@ pub struct Change {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub based_on: Option<Version>,
+    /// The change makes the record. It is refused, with the value that stands,
+    /// when the record is already there. Absent means false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub creates_record: bool,
     /// The kind of event, for example `list.item_added`.
     pub kind: String,
     /// The event's own data.
@@ -47,6 +68,10 @@ pub struct Accepted {
     /// The position it got in its log.
     pub seq: Seq,
 }
+
+/// The reason of a change its sender may not make. Such an answer never holds the
+/// value that stands.
+pub const NOT_ALLOWED: &str = "you may not change this";
 
 /// A change the server refused because the record is newer.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]

@@ -21,6 +21,16 @@ pub fn person_name_in(database: &Database, person: &PersonId) -> Result<Option<S
     })
 }
 
+/// The most characters a name has.
+pub const LONGEST_NAME: usize = 80;
+
+/// Whether a name can be set: not too long, and on one line without control
+/// characters. The spaces around it do not count.
+pub fn name_fits(name: &str) -> bool {
+    let name = name.trim();
+    name.chars().count() <= LONGEST_NAME && !name.chars().any(char::is_control)
+}
+
 impl Identity {
     /// The name of a person, when one is set.
     pub fn person_name(&self, id: &PersonId) -> Result<Option<String>, PortError> {

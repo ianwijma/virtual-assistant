@@ -134,6 +134,7 @@ impl Edit {
             }
             Edit::Changed(changed) => {
                 let mut changed = changed.clone();
+                changed.due_date = after.due_date;
                 match after.state {
                     TimerState::Running | TimerState::Ringing => {
                         changed.next_due_at = after.next_due_at;
@@ -143,7 +144,11 @@ impl Edit {
                         changed.next_due_at = None;
                         changed.remaining_ms = after.remaining_ms;
                     }
-                    TimerState::Done => {}
+                    // Over: it waits for nothing.
+                    TimerState::Done => {
+                        changed.next_due_at = None;
+                        changed.remaining_ms = None;
+                    }
                 }
                 serde_json::to_value(changed).ok()
             }

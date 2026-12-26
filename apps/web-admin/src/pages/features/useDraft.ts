@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { keepTyped, keptTyped, unsavedFields } from "../../typed/keptTyped";
 
 /** What `useDraft` gives a page. `saved` and `draft` are undefined until the load is done. */
 export type DraftState<T> = {
@@ -13,6 +14,8 @@ export type DraftState<T> = {
   saving: boolean;
   /** A sentence about what went wrong, or an empty string. */
   problem: string;
+  /** A password was typed before the browser loaded the page again: it is asked for again. */
+  secretLost: boolean;
   /** Resolves with true when the server stored the draft. */
   save: () => Promise<boolean>;
   /** `save`, after the save that already runs. True when stored and no change is left. */
@@ -80,6 +83,26 @@ export function countChanges(saved: object, draft: object): number {
   return count;
 }
 
+/** The field that is never kept for the tab: a password is typed again. */
+const SECRET_FIELD = "newAppPassword";
+
+/**
+ * What is kept of a draft: its unsaved fields, and whether a password was one.
+ * `base`: what those fields were changed from, for a page that asks for it.
+ */
+type KeptDraft<T> = {
+  fields: Partial<T>;
+  secretTyped: boolean;
+  base?: Partial<T>;
+};
+
+function keptPartOf<T extends object>(saved: T, draft: T): KeptDraft<T> {
+  const fields: Record<string, unknown> = { ...unsavedFields(saved, draft) };
+  const secretTyped = SECRET_FIELD in fields;
+  delete fields[SECRET_FIELD];
+  return { fields: fields as Partial<T>, secretTyped };
+}
+
 /**
  * A save that stored only a part of the draft. `stored` is what the server
  * holds now: it becomes the saved value, and the draft keeps the rest pending.
@@ -93,6 +116,43 @@ export class PartialSaveError<T> extends Error {
     this.stored = stored;
     this.draft = draft;
   }
+}
+
+/**
+ * What was edited between `from` and `now`, put on `onto`: per field, and in a
+ * list per record. A record that only `onto` has stays: someone else added it.
+ */
+function withEdits<T extends object>(from: T, now: T, onto: T): T {
+  const same = (first: unknown, second: unknown) =>
+    JSON.stringify(first) === JSON.stringify(second);
+  const before = from as Record<string, unknown>;
+  const result = structuredClone(onto) as Record<string, unknown>;
+  for (const [field, value] of Object.entries(now)) {
+    const was = before[field];
+    const target = result[field];
+    if (same(was, value)) continue;
+    if (
+      !Array.isArray(was) ||
+      !Array.isArray(value) ||
+      !Array.isArray(target)
+    ) {
+      result[field] = value;
+      continue;
+    }
+    const byKey = (records: unknown[]) =>
+      new Map(records.map((record, at) => [recordKey(record, at), record]));
+    const old = byKey(was);
+    const edited = byKey(value);
+    const next = byKey(target);
+    for (const [key, record] of edited) {
+      if (!same(old.get(key), record)) next.set(key, record);
+    }
+    for (const key of old.keys()) {
+      if (!edited.has(key)) next.delete(key);
+    }
+    result[field] = [...next.values()];
+  }
+  return result as T;
 }
 
 function wordsOf(error: unknown): string {
@@ -120,6 +180,14 @@ export function createDraftController<T extends object>(
   load: () => Promise<T>,
   /** Also given the saved value the draft was made from. */
   save: (draft: T, saved: T) => Promise<T>,
+  /** The name under which the unsaved fields are kept for the tab. */
+  formName?: string,
+  /**
+   * For a save that merges with what others stored: keep what the unsaved
+   * fields were changed from too, put edits made during a save on what it
+   * stored, and load again on Discard after a save that failed.
+   */
+  keepsBase = false,
 ) {
   let snapshot: DraftSnapshot<T> = {
     saved: undefined,
@@ -127,8 +195,11 @@ export function createDraftController<T extends object>(
     changeCount: 0,
     saving: false,
     problem: "",
+    secretLost: false,
   };
   const listeners = new Set<() => void>();
+  // The page is gone: what a late save says is not kept any more.
+  let closed = false;
 
   const set = (next: Partial<Omit<DraftSnapshot<T>, "changeCount">>): void => {
     const merged = { ...snapshot, ...next };
@@ -139,9 +210,46 @@ export function createDraftController<T extends object>(
           ? 0
           : countChanges(merged.saved, merged.draft),
     };
+    if (formName !== undefined && !closed && merged.saved && merged.draft) {
+      const kept = keptPartOf(merged.saved, merged.draft);
+      // Typed again: it is not lost any more.
+      if (kept.secretTyped) snapshot.secretLost = false;
+      kept.secretTyped ||= snapshot.secretLost;
+      if (keepsBase) {
+        kept.base = Object.fromEntries(
+          Object.entries(merged.saved).filter(
+            ([field]) => field in kept.fields,
+          ),
+        ) as Partial<T>;
+      }
+      const nothing =
+        !kept.secretTyped && Object.keys(kept.fields).length === 0;
+      keepTyped(formName, nothing ? undefined : kept);
+    }
     for (const listener of listeners) listener();
   };
 
+  // What the server held when a kept draft was put back on its older base:
+  // Discard goes to this.
+  let newest: T | undefined;
+  // The last save failed: the server may have stored it all the same.
+  let uncertain = false;
+  /** After Discard of an uncertain save: shows what the server really holds. */
+  const loadAgain = async (shown: T) => {
+    const lastSave = running;
+    try {
+      const loaded = await load();
+      // A save that started meanwhile says itself what is stored.
+      if (running !== lastSave) return;
+      uncertain = false;
+      set({
+        saved: loaded,
+        draft: withEdits(shown, snapshot.draft ?? shown, loaded),
+      });
+    } catch (error) {
+      if (running === lastSave) set({ problem: wordsOf(error) });
+    }
+  };
   // The save that was started last.
   let running = Promise.resolve(false);
   // Goes up with each choice to save or drop on leaving: only the last counts.
@@ -155,10 +263,26 @@ export function createDraftController<T extends object>(
         listeners.delete(listener);
       };
     },
+    /** The page closes: it has saved or dropped its draft. */
+    close(): void {
+      closed = true;
+      if (formName !== undefined) keepTyped(formName, undefined);
+    },
     async load(): Promise<void> {
+      closed = false;
       try {
         const loaded = await load();
-        set({ saved: loaded, draft: structuredClone(loaded) });
+        // Edits the browser threw away with the page are put back.
+        const kept =
+          formName === undefined || closed
+            ? undefined
+            : keptTyped<KeptDraft<T>>(formName);
+        newest = kept?.base === undefined ? undefined : loaded;
+        set({
+          saved: { ...loaded, ...kept?.base },
+          draft: { ...structuredClone(loaded), ...kept?.fields },
+          secretLost: kept?.secretTyped ?? false,
+        });
       } catch (error) {
         set({ problem: wordsOf(error) });
       }
@@ -177,14 +301,23 @@ export function createDraftController<T extends object>(
       set({ saving: true, problem: "" });
       try {
         const stored = await save(sent, base);
+        newest = undefined;
+        uncertain = false;
         // An edit made while the save was pending stays in the draft.
         const untouched =
           snapshot.draft !== undefined &&
           JSON.stringify(snapshot.draft) === sentSnapshot;
+        // What was stored may hold changes of another admin: a draft without
+        // them would take them away with the next save.
+        const touched =
+          keepsBase && snapshot.draft !== undefined
+            ? withEdits(sent, snapshot.draft, stored)
+            : snapshot.draft;
         set({
           saved: stored,
-          draft: untouched ? structuredClone(stored) : snapshot.draft,
+          draft: untouched ? structuredClone(stored) : touched,
           saving: false,
+          secretLost: false,
         });
         settle(true);
         return true;
@@ -192,15 +325,23 @@ export function createDraftController<T extends object>(
         const untouched =
           snapshot.draft !== undefined &&
           JSON.stringify(snapshot.draft) === sentSnapshot;
+        uncertain = keepsBase;
+        let partly: Partial<Pick<DraftSnapshot<T>, "saved" | "draft">> = {};
+        if (error instanceof PartialSaveError) {
+          newest = undefined;
+          partly = { saved: error.stored as T };
+          if (untouched && error.draft !== undefined) {
+            partly.draft = error.draft as T;
+          } else if (keepsBase && snapshot.draft !== undefined) {
+            partly.draft = withEdits(
+              sent,
+              snapshot.draft,
+              (error.draft ?? error.stored) as T,
+            );
+          }
+        }
         set({
-          ...(error instanceof PartialSaveError
-            ? {
-                saved: error.stored as T,
-                ...(untouched && error.draft !== undefined
-                  ? { draft: error.draft as T }
-                  : {}),
-              }
-            : {}),
+          ...partly,
           problem: wordsOf(error),
           saving: false,
         });
@@ -226,8 +367,16 @@ export function createDraftController<T extends object>(
     },
     discard(): void {
       leaving += 1;
-      if (snapshot.saved !== undefined) {
-        set({ draft: structuredClone(snapshot.saved), problem: "" });
+      const held = newest ?? snapshot.saved;
+      if (held !== undefined) {
+        newest = undefined;
+        set({
+          saved: held,
+          draft: structuredClone(held),
+          problem: "",
+          secretLost: false,
+        });
+        if (uncertain && !snapshot.saving) void loadAgain(held);
       } else {
         set({ problem: "" });
       }
@@ -255,11 +404,21 @@ export function createDraftController<T extends object>(
  * resolves when the server has stored it; the stored value then becomes the
  * saved one. A new `reloadKey` drops the draft and loads again: guard that
  * with `useLeaveGuard` when there are changes.
+ *
+ * With a `formName`, such as `features/routing/`, the unsaved fields are kept
+ * for the tab, so they are there when a phone's browser loads the page again.
+ * The `reloadKey` is added to it: `keptFormAfter` gives it back, to open the
+ * same person or mailbox again. Not for a page whose draft holds files, or
+ * large parts of the household's data. A page whose save merges its changes with
+ * those of another admin sets `keepsBase`: after a reload it still knows which
+ * of the differences are its own.
  */
 export function useDraft<T extends object>(
   load: () => Promise<T>,
   save: (draft: T, saved: T) => Promise<T>,
   reloadKey = "",
+  formName?: string,
+  keepsBase = false,
 ): DraftState<T> {
   // The functions of the page are new on every render: the latest are kept here.
   const latest = useRef({ load, save });
@@ -269,11 +428,14 @@ export function useDraft<T extends object>(
       createDraftController<T>(
         () => latest.current.load(),
         (draft, saved) => latest.current.save(draft, saved),
+        formName === undefined ? undefined : formName + reloadKey,
+        keepsBase,
       ),
-    [reloadKey],
+    [reloadKey, formName, keepsBase],
   );
   useEffect(() => {
     void controller.load();
+    return () => controller.close();
   }, [controller]);
   const snapshot = useSyncExternalStore(
     controller.subscribe,

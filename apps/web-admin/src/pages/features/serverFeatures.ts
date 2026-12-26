@@ -1,12 +1,13 @@
 import type {
+  AdminRefused,
   Bridge,
   ClipboardRetention,
   CopyRemoval,
   DatabaseCopies,
-  DevicesListed,
   Envelope,
-  ListedDevice,
+  GithubTokenState,
   ReportPreviewed,
+  ReportSent,
   ReportsListed,
   WallpaperGalleries as ServerGalleries,
   HouseholdLists as ServerLists,
@@ -15,7 +16,6 @@ import type {
   SettingsWritten,
   WallpaperGallerySaved,
   WallpaperPictureAdded,
-  Weekday,
 } from "@heem/bridge";
 import { CONNECTION_LOST, unlessLost } from "../../models/modelStates";
 import { listPeopleOnServer } from "../../setup/firstRun";
@@ -25,21 +25,20 @@ import { ask } from "./ask";
 import {
   type BackupCopies,
   type ClipboardHistory,
+  type ConversationSettings,
+  DEFAULT_CONVERSATIONS,
   type FeaturesInterface,
   type FeedbackReport,
   type FeedbackReports,
+  type FeedbackSent,
+  type GithubToken,
   type HouseholdList,
-  type HouseholdTimer,
   isNewKey,
-  type PersonRouting,
-  type RoutingHow,
-  type RoutingPerson,
-  type RoutingRule,
-  type RoutingTarget,
   type WallpaperGalleries,
   type WallpaperGallery,
 } from "./features";
 import { createMailboxes } from "./serverMailboxes";
+import { createRouting } from "./serverRouting";
 import { PartialSaveError } from "./useDraft";
 import {
   hasOtherPictures,
@@ -47,367 +46,9 @@ import {
   withPicturesNow,
 } from "./wallpaperEdits";
 
-// The real-server features interface for routing, feedback, wallpapers, backups,
-// timers, lists and the clipboard. Email is in `serverMailboxes.ts`.
-
-// Routing.
-
-type ServerTarget = { device: string } | { person: string };
-type ServerRule = {
-  rule_id: string;
-  owner: { type: "household" } | { type: "person"; person: string };
-  what: "everything" | { source: { source_name: string } };
-  when: "always" | { schedule: unknown };
-  targets: ServerTarget[];
-  arrival: "silent" | "sound" | "spoken";
-};
-type Window = {
-  weekdays: Weekday[];
-  start_minute: number;
-  end_minute: number;
-};
-
-const RULES_KEY = "notification_routing_rules";
-const QUIET_KEY = "quiet_hours";
-const ALL_DAYS: Weekday[] = [
-  "monday",
-  "tuesday",
-  "wednesday",
-  "thursday",
-  "friday",
-  "saturday",
-  "sunday",
-];
-const HOW_OF_ARRIVAL: Record<ServerRule["arrival"], RoutingHow> = {
-  silent: "silently",
-  sound: "sound",
-  spoken: "spoken",
-};
-const ARRIVAL_OF_HOW: Record<RoutingHow, ServerRule["arrival"]> = {
-  silently: "silent",
-  sound: "sound",
-  spoken: "spoken",
-};
-
-/** Minutes since midnight as "HH:MM". */
-export function timeOfMinute(minute: number): string {
-  const wrapped = ((minute % 1440) + 1440) % 1440;
-  const hours = String(Math.floor(wrapped / 60)).padStart(2, "0");
-  const minutes = String(wrapped % 60).padStart(2, "0");
-  return `${hours}:${minutes}`;
-}
-
-function minuteOfTime(time: string): number {
-  const [hours = "0", minutes = "0"] = time.split(":");
-  return Number(hours) * 60 + Number(minutes);
-}
-
-/** The server rule as the page shows it. Rules of other owners are not shown. */
-export function routingRuleOf(
-  rule: ServerRule,
-  deviceById: Map<string, ListedDevice>,
-  nameOfPerson: (personId: string) => string,
-  ownerId: string,
-): RoutingRule {
-  const where: RoutingTarget[] = rule.targets.map((target) => {
-    if ("person" in target) {
-      return {
-        targetKind: "person",
-        targetName: nameOfPerson(target.person),
-      };
-    }
-    const device = deviceById.get(target.device);
-    return {
-      targetKind:
-        device?.kind === "personal" && device.person === ownerId
-          ? "own-devices"
-          : "household-devices",
-      targetName: device?.name ?? target.device,
-    };
-  });
-  return {
-    ruleKey: rule.rule_id,
-    what:
-      rule.what === "everything" ? "Everything" : rule.what.source.source_name,
-    when: rule.when === "always" ? "Always" : "On a schedule",
-    where,
-    how: HOW_OF_ARRIVAL[rule.arrival],
-  };
-}
-
-async function readSetting(
-  bridge: Bridge,
-  owner: object,
-  settingKey: string,
-): Promise<unknown> {
-  const body = (await ask(
-    bridge,
-    "settings.read",
-    { owner, setting_keys: [settingKey] } as never,
-    "settings.values",
-  )) as SettingsValues;
-  return body.values.find((one) => one.setting_key === settingKey)?.value;
-}
-
-async function writeSetting(
-  bridge: Bridge,
-  owner: object,
-  settingKey: string,
-  value: unknown,
-): Promise<void> {
-  const body = (await ask(
-    bridge,
-    "settings.write",
-    { owner, values: [{ setting_key: settingKey, value }] } as never,
-    "settings.written",
-  )) as SettingsWritten;
-  if (body.denied.length > 0) {
-    throw new Error(`The server did not accept: ${body.denied.join(", ")}.`);
-  }
-}
-
-async function listDevices(bridge: Bridge): Promise<ListedDevice[]> {
-  const body = (await ask(
-    bridge,
-    "devices.list",
-    {},
-    "devices.listed",
-  )) as DevicesListed;
-  return body.devices;
-}
-
-type WindowsValue = { windows?: Window[] } | null | undefined;
-
-function quietOf(value: unknown): { quietFrom: string; quietTo: string } {
-  const first = (value as WindowsValue)?.windows?.[0];
-  return {
-    quietFrom: timeOfMinute(first?.start_minute ?? 0),
-    quietTo: timeOfMinute(first?.end_minute ?? 0),
-  };
-}
-
-function createRouting(bridge: Bridge) {
-  // What the page last showed for each person: the base of a save.
-  const bases = new Map<string, PersonRouting>();
-  async function context(personEmail: string) {
-    const people = (await listPeopleOnServer(bridge)).flatMap((one) =>
-      one.id === undefined
-        ? []
-        : [{ id: one.id, name: one.name, email: one.email }],
-    );
-    const person = people.find((one) => one.email === personEmail);
-    if (!person) throw new Error("The server does not know this person.");
-    const devices = await listDevices(bridge);
-    return { people, person, devices };
-  }
-  const allRules = async () =>
-    ((await readSetting(bridge, { type: "household" }, RULES_KEY)) ??
-      []) as ServerRule[];
-  const ownedBy = (rule: ServerRule, personId: string) =>
-    rule.owner.type === "person" && rule.owner.person === personId;
-
-  async function load(personEmail: string): Promise<PersonRouting> {
-    const { people, person, devices } = await context(personEmail);
-    const deviceById = new Map(devices.map((one) => [one.device, one]));
-    const nameOfPerson = (id: string) =>
-      people.find((one) => one.id === id)?.name ?? id;
-    const rules = (await allRules())
-      .filter((rule) => ownedBy(rule, person.id))
-      .map((rule) => routingRuleOf(rule, deviceById, nameOfPerson, person.id));
-    const quiet = quietOf(
-      await readSetting(
-        bridge,
-        { type: "person", person: person.id },
-        QUIET_KEY,
-      ),
-    );
-    const loaded: PersonRouting = {
-      personName: person.name,
-      fallbackDeviceName:
-        devices.find((one) => one.person === person.id && !one.revoked)?.name ??
-        "",
-      ...quiet,
-      rules,
-    };
-    bases.set(personEmail, loaded);
-    return loaded;
-  }
-
-  /** A new rule from the page: its names become device and person ids. */
-  function newRule(
-    rule: RoutingRule,
-    person: { id: string },
-    people: { id: string; name: string }[],
-    devices: ListedDevice[],
-    taken: Set<string>,
-  ): ServerRule {
-    const targets = rule.where.flatMap((target): ServerTarget[] => {
-      if (target.targetKind === "person") {
-        const found = people.find((one) => one.name === target.targetName);
-        if (!found) throw new Error(`No person called ${target.targetName}.`);
-        return [{ person: found.id }];
-      }
-      // Names are not unique: an own device is looked for among this person's
-      // devices only, and a household device among the shared ones, so a
-      // rule never reaches another person's device of the same name.
-      // A removed (revoked) device is never a target.
-      const active = devices.filter((one) => !one.revoked);
-      const own = active.filter((one) => one.person === person.id);
-      const named =
-        target.targetKind === "own-devices"
-          ? own.find((one) => one.name === target.targetName)
-          : active.find(
-              (one) =>
-                one.kind !== "personal" && one.name === target.targetName,
-            );
-      if (named) return [{ device: named.device }];
-      if (target.targetKind === "own-devices" && own.length > 0) {
-        return own.map((one) => ({ device: one.device }));
-      }
-      throw new Error(`No device called ${target.targetName}.`);
-    });
-    let ruleId = `${person.id}:${rule.ruleKey}`;
-    while (taken.has(ruleId)) ruleId += "x";
-    taken.add(ruleId);
-    return {
-      rule_id: ruleId,
-      owner: { type: "person", person: person.id },
-      what:
-        rule.what === "Everything"
-          ? "everything"
-          : { source: { source_name: rule.what } },
-      when: "always",
-      targets,
-      arrival: ARRIVAL_OF_HOW[rule.how],
-    };
-  }
-
-  async function save(
-    personEmail: string,
-    routing: PersonRouting,
-  ): Promise<PersonRouting> {
-    const { people, person, devices } = await context(personEmail);
-    // The draft is applied to what the server holds now, as a change from the
-    // snapshot the page showed, so another session's edits are not undone.
-    const base = bases.get(personEmail) ?? (await load(personEmail));
-    const fresh = await allRules();
-    const taken = new Set(fresh.map((rule) => rule.rule_id));
-    const owned = fresh.filter((rule) => ownedBy(rule, person.id));
-    const baseHow = new Map(base.rules.map((rule) => [rule.ruleKey, rule.how]));
-    const draftKeys = new Set(routing.rules.map((rule) => rule.ruleKey));
-    const nextOwned: ServerRule[] = [];
-    for (const raw of owned) {
-      const was = baseHow.get(raw.rule_id);
-      if (was !== undefined && !draftKeys.has(raw.rule_id)) continue; // removed
-      const rule = routing.rules.find((one) => one.ruleKey === raw.rule_id);
-      if (rule === undefined || rule.how === was) {
-        nextOwned.push(raw); // not edited here (or added by another session)
-      } else if (was !== undefined && raw.arrival !== ARRIVAL_OF_HOW[was]) {
-        throw new Error(
-          "A rule was changed in another session. Reload to see it.",
-        );
-      } else {
-        nextOwned.push({ ...raw, arrival: ARRIVAL_OF_HOW[rule.how] });
-      }
-    }
-    for (const rule of routing.rules) {
-      if (
-        !baseHow.has(rule.ruleKey) &&
-        !owned.some((one) => one.rule_id === rule.ruleKey)
-      ) {
-        nextOwned.push(newRule(rule, person, people, devices, taken));
-      }
-    }
-    const personOwner = { type: "person", person: person.id };
-    const storedQuiet = await readSetting(bridge, personOwner, QUIET_KEY);
-    const quiet = quietOf(storedQuiet);
-    const quietEdited =
-      routing.quietFrom !== base.quietFrom || routing.quietTo !== base.quietTo;
-    if (
-      quietEdited &&
-      (quiet.quietFrom !== base.quietFrom || quiet.quietTo !== base.quietTo) &&
-      (quiet.quietFrom !== routing.quietFrom ||
-        quiet.quietTo !== routing.quietTo)
-    ) {
-      throw new Error(
-        "The quiet hours were changed in another session. Reload to see them.",
-      );
-    }
-    let rulesWritten = false;
-    if (JSON.stringify(nextOwned) !== JSON.stringify(owned)) {
-      const others = fresh.filter((rule) => !ownedBy(rule, person.id));
-      await writeSetting(bridge, { type: "household" }, RULES_KEY, [
-        ...others,
-        ...nextOwned,
-      ]);
-      rulesWritten = true;
-    }
-    try {
-      await saveQuiet();
-    } catch (error) {
-      if (!rulesWritten) throw error;
-      // The rules are stored: what was written is what the page shows as
-      // saved now, with the permanent rule keys, and only the quiet hours
-      // stay pending. No reload is needed, so a lost link cannot hide it.
-      const message = error instanceof Error ? error.message : String(error);
-      const deviceById = new Map(devices.map((one) => [one.device, one]));
-      const nameOfPerson = (id: string) =>
-        people.find((one) => one.id === id)?.name ?? id;
-      const stored: PersonRouting = {
-        ...base,
-        rules: nextOwned.map((rule) =>
-          routingRuleOf(rule, deviceById, nameOfPerson, person.id),
-        ),
-      };
-      bases.set(personEmail, stored);
-      throw new PartialSaveError(message, stored, {
-        ...stored,
-        quietFrom: routing.quietFrom,
-        quietTo: routing.quietTo,
-      });
-    }
-    return load(personEmail);
-
-    async function saveQuiet(): Promise<void> {
-      if (
-        !quietEdited ||
-        (quiet.quietFrom === routing.quietFrom &&
-          quiet.quietTo === routing.quietTo)
-      ) {
-        return;
-      }
-      // The page edits only the first window: the others stay as stored.
-      const [first, ...otherWindows] =
-        (storedQuiet as WindowsValue)?.windows ?? [];
-      const start = minuteOfTime(routing.quietFrom);
-      const end = minuteOfTime(routing.quietTo) % 1440;
-      await writeSetting(bridge, personOwner, QUIET_KEY, {
-        windows:
-          start === end
-            ? otherWindows
-            : [
-                {
-                  weekdays: first?.weekdays ?? ALL_DAYS,
-                  start_minute: start,
-                  end_minute: end,
-                },
-                ...otherWindows,
-              ],
-      });
-    }
-  }
-
-  return {
-    async listRoutingPeople(): Promise<RoutingPerson[]> {
-      return (await listPeopleOnServer(bridge)).map((one) => ({
-        personEmail: one.email,
-        personName: one.name,
-      }));
-    },
-    loadRouting: load,
-    saveRouting: save,
-  };
-}
+// The real-server features interface for feedback, wallpapers, backups, timers,
+// lists and the clipboard. Email is in `serverMailboxes.ts`, routing in
+// `serverRouting.ts`.
 
 // Feedback.
 
@@ -435,45 +76,117 @@ function createFeedback(bridge: Bridge) {
     )) as ReportsListed;
     const open = listed.reports.filter((one) => one.status !== "sent");
     const reports = await Promise.all(
-      open.map(async (one): Promise<FeedbackReport> => {
-        const preview = (await ask(
-          bridge,
-          "feedback.preview",
-          { report_key: one.report_key },
-          "feedback.previewed",
-        )) as ReportPreviewed;
-        // The panel lists only what is still in the issue.
-        const kept = preview.report_attachments.filter(
-          (attachment) => !attachment.is_removed,
-        );
-        const report: FeedbackReport = {
-          shownRevision: Number(preview.review_revision),
-          reportKey: one.report_key,
-          kind: one.kind === "bug_report" ? "bug" : "idea",
-          senderName: one.filed_by_name,
-          title: preview.title,
-          sentOn: dayOf(one.filed_at),
-          words: preview.words,
-          attachedFacts: kept
-            .filter((attachment) => attachment.attachment_kind === "fact")
-            .map((fact) => ({
-              factKey: `fact-${fact.position}`,
-              label: fact.label ?? "",
-              value: fact.attachment_text,
-            })),
-          logLines: kept
-            .filter((attachment) => attachment.attachment_kind === "log_line")
-            .map((line) => ({
-              lineKey: `line-${line.position}`,
-              text: line.attachment_text,
-            })),
-        };
-        shown.set(shownKey(report), report);
-        return report;
-      }),
+      open.map(async (one) => reportOf(one, await previewOf(one.report_key))),
     );
-    // The server has no read for the token: Send is not offered yet.
-    return { reports, githubTokenSet: false };
+    return { reports };
+  }
+
+  async function previewOf(reportKey: string): Promise<ReportPreviewed> {
+    return (await ask(
+      bridge,
+      "feedback.preview",
+      { report_key: reportKey },
+      "feedback.previewed",
+    )) as ReportPreviewed;
+  }
+
+  /** The report as the page shows it, and remembered as what it showed. */
+  function reportOf(
+    one: { report_key: string; kind: string; filed_by_name: string } & {
+      filed_at: number;
+    },
+    preview: ReportPreviewed,
+  ): FeedbackReport {
+    // The panel lists only what is still in the issue.
+    const kept = preview.report_attachments.filter(
+      (attachment) => !attachment.is_removed,
+    );
+    const report: FeedbackReport = {
+      shownRevision: Number(preview.review_revision),
+      reportKey: one.report_key,
+      kind: one.kind === "bug_report" ? "bug" : "idea",
+      senderName: one.filed_by_name,
+      title: preview.title,
+      sentOn: dayOf(one.filed_at),
+      words: preview.words,
+      attachedFacts: kept
+        .filter((attachment) => attachment.attachment_kind === "fact")
+        .map((fact) => ({
+          factKey: `fact-${fact.position}`,
+          label: fact.label ?? "",
+          value: fact.attachment_text,
+        })),
+      logLines: kept
+        .filter((attachment) => attachment.attachment_kind === "log_line")
+        .map((line) => ({
+          lineKey: `line-${line.position}`,
+          text: line.attachment_text,
+        })),
+      repository: preview.repository,
+      newIssueLink: preview.new_issue_link,
+      sendState: preview.is_send_uncertain
+        ? "uncertain"
+        : preview.report_status === "sending"
+          ? "sending"
+          : "waiting",
+    };
+    shown.set(shownKey(report), report);
+    return report;
+  }
+
+  async function send(report: FeedbackReport): Promise<FeedbackSent> {
+    const answer = await bridge.request("feedback.send", {
+      report_key: report.reportKey,
+      // The generated type has a bigint here; the wire has a number.
+      review_revision: (report.shownRevision ?? 0) as never,
+      previewed_repository: report.repository,
+    });
+    if (answer.type === "feedback.sent") {
+      return { sent: true, issueLink: (answer.body as ReportSent).issue_url };
+    }
+    const { reason, detail } = (answer.body ?? {}) as Partial<AdminRefused>;
+    // What the server holds now says whether it can be sent again.
+    const now = await previewOf(report.reportKey);
+    if (now.report_status === "sent") {
+      return { sent: true, issueLink: now.issue_url };
+    }
+    return {
+      sent: false,
+      report: reportOf(
+        {
+          report_key: report.reportKey,
+          kind: now.report_kind,
+          filed_by_name: now.filed_by_name,
+          filed_at: now.filed_at,
+        },
+        now,
+      ),
+      problem: now.is_send_uncertain
+        ? "GitHub gave no answer."
+        : reason === "report_changed"
+          ? "The report changed. Read it again before you send it."
+          : reason === "no_git_hub_token"
+            ? "You have no GitHub token any more. Add one first."
+            : detail
+              ? `${detail.charAt(0).toUpperCase()}${detail.slice(1)}.`
+              : (refusalLine(answer) ?? "The report was not sent."),
+    };
+  }
+
+  async function markReported(reportKey: string): Promise<void> {
+    const answer = await bridge.request("feedback.mark_reported", {
+      report_key: reportKey,
+    });
+    if (answer.type === "feedback.edited") return;
+    if (
+      answer.type === "admin.refused" &&
+      (answer.body as AdminRefused).reason === "already_sent"
+    ) {
+      throw new Error("This report is being sent, or was sent already.");
+    }
+    throw new Error(
+      refusalLine(answer) ?? "The server did not answer as expected.",
+    );
   }
 
   const positionOfKey = (key: string) => Number(key.split("-")[1]);
@@ -592,62 +305,85 @@ function createFeedback(bridge: Bridge) {
     }
   }
 
-  return { loadFeedback: load, saveFeedback: save };
+  return {
+    loadFeedback: load,
+    saveFeedback: save,
+    sendFeedback: send,
+    markFeedbackReported: markReported,
+  };
+}
+
+// The admin's own GitHub token. It goes in and is gone: no answer holds it.
+
+const TOKEN_REFUSED: Partial<Record<AdminRefused["reason"], string>> = {
+  token_not_accepted:
+    "GitHub does not know this token. Copy it again, or make a new one.",
+  token_lacks_right:
+    "This token may not create issues. Make a new one with public_repo ticked.",
+};
+
+function createGithubToken(bridge: Bridge) {
+  const stateOf = (answer: Envelope): GithubToken => {
+    if (answer.type !== "feedback.token_state") {
+      const { reason } = (answer.body ?? {}) as Partial<AdminRefused>;
+      throw new Error(
+        (reason && TOKEN_REFUSED[reason]) ??
+          refusalLine(answer) ??
+          "The server did not answer as expected.",
+      );
+    }
+    const state = answer.body as GithubTokenState;
+    return {
+      check: state.token_check,
+      login: state.github_login,
+      repository: state.repository,
+    };
+  };
+  return {
+    readGithubToken: async () =>
+      stateOf(await bridge.request("feedback.read_token", {})),
+    saveGithubToken: async (token: string) =>
+      stateOf(
+        await bridge.request("feedback.set_token", { github_token: token }),
+      ),
+    removeGithubToken: async () =>
+      stateOf(await bridge.request("feedback.remove_token", {})),
+  };
 }
 
 // Timers and lists.
 
-function weekdayWords(days: Weekday[]): string {
-  const names = days.map((day) => day[0]?.toUpperCase() + day.slice(1));
-  return names.length === 0 ? "" : ` on ${names.join(", ")}`;
-}
-
-function minutesWords(milliseconds: number): string {
-  const minutes = Math.max(1, Math.round(milliseconds / 60_000));
-  return minutes === 1 ? "1 minute" : `${minutes} minutes`;
-}
-
 function createHousehold(bridge: Bridge) {
   return {
     async loadTimers() {
-      const people = await listPeopleOnServer(bridge);
-      const devices = new Map(
-        (await listDevices(bridge)).map((one) => [one.device, one.name]),
-      );
-      const body = (await ask(
-        bridge,
-        "timers.household_read",
-        {},
-        "timers.household",
-      )) as ServerTimers;
-      const timers: HouseholdTimer[] = body.timers.flatMap(
-        ({ timer, state, remaining_ms }) => {
-          // The page has timers and alarms only: reminders are not shown.
-          if (timer.kind === "reminder") return [];
-          // A finished or cancelled countdown is not running any more.
-          if (timer.kind === "timer" && state === "done") return [];
-          const setFor =
-            timer.kind === "alarm"
-              ? `${timeOfMinute(timer.minute_of_day ?? 0)}${weekdayWords(timer.repeat_days)}`
-              : state === "paused"
-                ? `${minutesWords(remaining_ms ?? 0)} left, paused`
-                : minutesWords(timer.duration_ms ?? 0);
-          const deviceId = timer.ring_on ?? timer.set_on;
-          return [
-            {
-              timerKey: timer.timer_id,
-              kind: timer.kind,
-              label: timer.label,
-              personName:
-                people.find((one) => one.id === timer.set_by)?.name ?? "",
-              deviceName: devices.get(deviceId) ?? deviceId,
-              setFor,
-              enabled: state !== "done",
-            },
-          ];
-        },
-      );
-      return { timers };
+      const [people, body] = await Promise.all([
+        listPeopleOnServer(bridge),
+        ask(
+          bridge,
+          "timers.household_read",
+          {},
+          "timers.household",
+        ) as Promise<ServerTimers>,
+      ]);
+      const nameOf = (person: string) =>
+        // The people list leaves out who was removed. Their alarms still ring.
+        people.find((one) => one.id === person)?.name ?? "A removed person";
+      return {
+        timers: body.timers.map((timer) => ({
+          timerKey: timer.timer_id,
+          kind: timer.kind,
+          label: timer.label,
+          personName: timer.set_by === undefined ? "" : nameOf(timer.set_by),
+          switchedOn: timer.switched_on,
+        })),
+        people: people.map((person) => ({
+          personKey: person.id ?? person.email,
+          personName: person.name,
+          reminderCount:
+            body.reminder_counts.find((one) => one.person === person.id)
+              ?.reminder_count ?? 0,
+        })),
+      };
     },
     async loadLists() {
       const body = (await ask(
@@ -1287,6 +1023,61 @@ function createClipboard(bridge: Bridge) {
   };
 }
 
+// Conversations.
+
+const MODE_KEY = "conversation_mode";
+const SILENCE_KEY = "conversation_silence_seconds";
+
+function createConversations(bridge: Bridge) {
+  const owner = { type: "household" } as const;
+  const loadConversations = async (): Promise<ConversationSettings> => {
+    const { values } = (await ask(
+      bridge,
+      "settings.read",
+      { owner, setting_keys: [MODE_KEY, SILENCE_KEY] } as never,
+      "settings.values",
+    )) as SettingsValues;
+    const stored = (key: string) =>
+      values.find((one) => one.setting_key === key)?.value;
+    const silence = stored(SILENCE_KEY);
+    return {
+      mode:
+        stored(MODE_KEY) === "continuous"
+          ? "continuous"
+          : DEFAULT_CONVERSATIONS.mode,
+      silenceSeconds:
+        typeof silence === "number"
+          ? String(silence)
+          : DEFAULT_CONVERSATIONS.silenceSeconds,
+    };
+  };
+  return {
+    loadConversations,
+    async saveConversations({ mode, silenceSeconds }: ConversationSettings) {
+      const { denied } = (await ask(
+        bridge,
+        "settings.write",
+        {
+          owner,
+          values: [
+            { setting_key: MODE_KEY, value: mode },
+            { setting_key: SILENCE_KEY, value: Number(silenceSeconds) },
+          ],
+        } as never,
+        "settings.written",
+      )) as SettingsWritten;
+      const now = await loadConversations();
+      if (denied.length > 0) {
+        throw new PartialSaveError(
+          "The server did not save every change.",
+          now,
+        );
+      }
+      return now;
+    },
+  };
+}
+
 const NO_WRITE = "The server has no message to change this yet.";
 
 /** A lost change: the server may have stored it before the connection went. */
@@ -1313,7 +1104,7 @@ function changing<Args extends unknown[], T>(
 
 /**
  * The features of the real server: routing, feedback, wallpapers, backups,
- * timers, lists, email and the clipboard. Timers and lists are read-only: the
+ * timers, lists, email, the clipboard and conversations. Timers and lists are read-only: the
  * server has no admin write message for them.
  */
 export function createServerFeaturesInterface(
@@ -1323,21 +1114,28 @@ export function createServerFeaturesInterface(
   const bridge: Bridge = {
     ...connection,
     request: (type, body) =>
-      unlessLost(connection, connection.request(type, body)),
+      unlessLost(connection, () => connection.request(type, body)),
   };
   const household = createHousehold(bridge);
   const routing = createRouting(bridge);
   const feedback = createFeedback(bridge);
+  const githubToken = createGithubToken(bridge);
   const wallpapers = createWallpapers(bridge);
   const backups = createBackups(bridge);
   const mailboxes = createMailboxes(bridge);
   const clipboard = createClipboard(bridge);
+  const conversations = createConversations(bridge);
   return {
-    canEdit: { timers: false, lists: false },
+    canEdit: { lists: false },
     ...routing,
     saveRouting: changing(routing.saveRouting),
     ...feedback,
     saveFeedback: changing(feedback.saveFeedback),
+    sendFeedback: changing(feedback.sendFeedback),
+    markFeedbackReported: changing(feedback.markFeedbackReported),
+    readGithubToken: githubToken.readGithubToken,
+    saveGithubToken: changing(githubToken.saveGithubToken),
+    removeGithubToken: changing(githubToken.removeGithubToken),
     ...wallpapers,
     saveWallpapers: changing(wallpapers.saveWallpapers),
     removeWallpaperGallery: changing(wallpapers.removeWallpaperGallery),
@@ -1351,9 +1149,8 @@ export function createServerFeaturesInterface(
     removeMailbox: changing(mailboxes.removeMailbox),
     ...clipboard,
     saveClipboard: changing(clipboard.saveClipboard),
-    async saveTimers() {
-      throw new Error(NO_WRITE);
-    },
+    ...conversations,
+    saveConversations: changing(conversations.saveConversations),
     async saveLists() {
       throw new Error(NO_WRITE);
     },

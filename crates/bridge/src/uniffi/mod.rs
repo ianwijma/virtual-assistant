@@ -20,18 +20,19 @@ use futures::future::{BoxFuture, Either, select};
 use futures_timer::Delay;
 use heem_echo::EchoCanceller;
 use heem_protocol::Envelope;
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
 use heem_protocol::notifications::{
     Arrival, DeliveryId, NotificationChanged, NotificationDelivered, NotificationRemoved,
     NotificationsConfirmed, NotificationsReceived, Section,
 };
-use heem_protocol::voice::{DeviceState, Played, VoiceState};
+use heem_protocol::voice::{DeviceState, Played, SpeechLoudness, VoiceState};
 use tokio::sync::Notify;
 
 use crate::enrolment_run::{
     EnrolmentCommand, EnrolmentEvents, EnrolmentRun, FailedReason, MicrophoneWanted,
 };
 use crate::relay::{RelayCore, SessionSender};
+use crate::spoken_loudness::SpokenLoudness;
 
 /// Bytes in one frame on the wire: 320 samples of 16-bit sound.
 const FRAME_BYTES: usize = FRAME_SAMPLES * 2;
@@ -97,6 +98,11 @@ pub trait VoiceListener: Send + Sync {
     /// track, without reporting (the server's session is gone). Start a new
     /// track generation (`voice_speech_reset`).
     fn voice_session_ended(&self);
+
+    /// The server no longer knows this phone's sign-in, such as after an
+    /// admin removed it. Without the screens, stop the voice service: there
+    /// is nothing left to listen for. Must return quickly.
+    fn sign_in_refused(&self);
 
     /// A connection to the server became ready (`true`) or ended (`false`).
     /// Also told once, with the current state, when the listener is
@@ -449,6 +455,9 @@ struct SpeechTrack {
     ready: VecDeque<AudioFrame>,
     /// The track generation Kotlin last started.
     generation: u64,
+    /// How loud the speech is that this generation accepted, for the figure's
+    /// mouth.
+    loudness: SpokenLoudness,
 }
 
 impl SpeechTrack {
@@ -459,11 +468,21 @@ impl SpeechTrack {
             return;
         }
         let (pairs, _) = pcm.as_chunks::<2>();
-        self.written
-            .extend(pairs.iter().map(|pair| i16::from_le_bytes(*pair)));
+        let samples = pairs.iter().map(|pair| i16::from_le_bytes(*pair));
+        self.written.extend(samples.clone());
+        self.loudness.written(samples);
         while self.written.len() > MAX_WRITTEN_SAMPLES {
             self.written.pop_front();
         }
+    }
+
+    /// How loud the speech is from where `played` says it is heard. The report
+    /// comes on the thread that writes the speech, so its delay is what this
+    /// generation was given and has not played, to a millisecond.
+    fn loudness_ahead(&mut self, played: &Played) -> SpeechLoudness {
+        let waiting = u64::from(played.output_delay_ms) * u64::from(SAMPLE_RATE) / 1000;
+        let heard = self.loudness.written_samples().saturating_sub(waiting);
+        self.loudness.ahead(heard, played.samples_played)
     }
 
     /// A new track generation starts: nothing of the old one is left.
@@ -539,7 +558,13 @@ struct Hub {
     stored: Mutex<VecDeque<String>>,
     /// The enrolment recorder. None until the app gives it its events.
     enrolment: Mutex<Option<EnrolmentRun>>,
+    /// Also hears how far the speaker has played.
+    heard_watcher: Mutex<Option<HeardWatcher>>,
 }
+
+/// Hears each report of how much speech was heard, the same `Played` that goes
+/// to the server, and how loud the speech is from there on (nothing for a stop).
+type HeardWatcher = Arc<dyn Fn(&Played, Option<&SpeechLoudness>) + Send + Sync>;
 
 /// The most written deliveries waiting for their receipt. One pushed out is
 /// not confirmed: the server sends it again, and it is written and confirmed
@@ -867,6 +892,18 @@ impl Hub {
     }
 
     fn playback_report(&self, played: Played) {
+        let loudness = if played.playback_stopped {
+            None
+        } else {
+            lock(&self.attached)
+                .as_mut()
+                .map(|attached| attached.track.loudness_ahead(&played))
+        };
+        // Called outside the lock.
+        let watcher = lock(&self.heard_watcher).clone();
+        if let Some(watcher) = watcher {
+            watcher(&played, loudness.as_ref());
+        }
         if let Some(attached) = lock(&self.attached).as_ref() {
             attached.outbox.push_report(played);
         }
@@ -1051,10 +1088,27 @@ pub fn session_ended() {
     hub().session_ended();
 }
 
+/// The server no longer knows this phone's sign-in. Chain it into the relay's
+/// refused sign-in observer. Must not block.
+pub fn sign_in_refused() {
+    if let Some(listener) = hub().listener() {
+        listener.sign_in_refused();
+    }
+}
+
 /// Tell where the enrolment recorder's events go. Call it once at start. The
 /// recorder does nothing before.
 pub fn set_enrolment_events(events: EnrolmentEvents) {
     hub().set_enrolment_events(events);
+}
+
+/// Also hand every report of how much speech was heard to `watcher`. The page
+/// uses these to time the figure's tags (the audio clock), and the loudness of
+/// the speech from there on to move its mouth. It must not block.
+pub fn set_heard_watcher(
+    watcher: impl Fn(&Played, Option<&SpeechLoudness>) + Send + Sync + 'static,
+) {
+    *lock(&hub().heard_watcher) = Some(Arc::new(watcher));
 }
 
 /// A command of the enrolment screens. A run start or end is told to the
@@ -1260,6 +1314,10 @@ mod tests {
             self.states.send("session_ended".into()).unwrap();
         }
 
+        fn sign_in_refused(&self) {
+            self.states.send("sign_in_refused".into()).unwrap();
+        }
+
         fn show_notification(
             &self,
             notification_id: String,
@@ -1367,6 +1425,7 @@ mod tests {
                 approval_view: None,
                 list_ref: None,
                 feedback_report_key: None,
+                reply_may_have_gone_out: false,
             },
             delivery_id: DeliveryId(format!("d-{id}")),
             arrival: Arrival::Sound,
@@ -1376,6 +1435,24 @@ mod tests {
             .unwrap()
             .to_json()
             .unwrap()
+    }
+
+    #[test]
+    fn the_page_hears_how_much_was_played_also_without_a_connection() {
+        let hub = Hub::default();
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let sink = heard.clone();
+        *lock(&hub.heard_watcher) = Some(Arc::new(
+            move |played: &Played, _: Option<&SpeechLoudness>| {
+                lock(&sink).push(played.samples_played);
+            },
+        ));
+        hub.playback_report(Played {
+            samples_played: 320,
+            output_delay_ms: 0,
+            playback_stopped: false,
+        });
+        assert_eq!(*lock(&heard), [320]);
     }
 
     #[test]
@@ -1413,7 +1490,6 @@ mod tests {
             &VoiceState {
                 state: DeviceState::Speaking,
                 muted: false,
-                winding_down: false,
                 notification_arrived: false,
             },
         )
@@ -1726,6 +1802,28 @@ mod tests {
             panic!("no sound");
         };
         assert_eq!(bytes, vec![4]);
+    }
+
+    #[test]
+    fn the_loudness_is_that_of_the_speech_at_the_reported_place() {
+        let mut track = SpeechTrack::default();
+        let quiet = [0_u8; FRAME_BYTES];
+        let loud: Vec<u8> = [16_384_i16; FRAME_SAMPLES]
+            .iter()
+            .flat_map(|sample| sample.to_le_bytes())
+            .collect();
+        for pcm in [&quiet[..], &quiet[..], &loud[..], &loud[..]] {
+            track.written(pcm, 0);
+        }
+        // 80 ms written, 40 ms of it not played, in an answer that went on
+        // from 32000.
+        let ahead = track.loudness_ahead(&Played {
+            samples_played: 32_640,
+            output_delay_ms: 40,
+            playback_stopped: false,
+        });
+        assert_eq!(ahead.from_sample, 32_320);
+        assert_eq!(ahead.loudness, [0.0, 0.5, 0.5]);
     }
 
     #[test]

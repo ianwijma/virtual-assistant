@@ -30,7 +30,7 @@ use heem_core::ports::{PortError, Stream};
 use heem_protocol::Envelope;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::push_to_talk::{PushToTalk, PushToTalkChange};
-use heem_protocol::voice::{DeviceState, Played, VoiceState};
+use heem_protocol::voice::{DeviceState, Played, SpeechLoudness, VoiceState};
 use heem_voice::echo::EchoCanceller;
 
 mod far_end;
@@ -52,6 +52,7 @@ use heem_bridge::enrolment_run::{
     CaptureGeneration, EnrolmentCommand, EnrolmentEvents, EnrolmentRun, FailedReason,
     MicrophoneWanted,
 };
+use heem_bridge::spoken_loudness::SpokenLoudness;
 use outbox::{SharedOutbox, send_outgoing};
 pub use own_sounds::OwnSoundKind;
 use own_sounds::{OwnSpeaker, mixed};
@@ -62,6 +63,10 @@ const FRAME_BYTES: usize = FRAME_SAMPLES * 2;
 
 /// The voice's own clock: how often it checks how much was heard.
 const TICK: Duration = Duration::from_millis(20);
+
+/// The silence sent when listening pauses: 0.8 s, more than the 0.6 s after
+/// which the server takes a turn as ended.
+const PAUSE_SILENCE_FRAMES: usize = 40;
 
 /// What the device sends to the server, on the connection a session number
 /// names. An item for another connection is refused.
@@ -113,6 +118,8 @@ enum Incoming {
     Session(SessionEvent),
     /// The microphone is switched on or off.
     Listening(bool),
+    /// The microphone is switched off while somebody may be speaking.
+    Pause,
     /// The computer is known to be unlocked (true) or not (false). Sent
     /// apart from `Listening`, which stays off when nobody asked for listening.
     Unlocked(bool),
@@ -157,6 +164,12 @@ impl ListeningSwitch {
     /// is captured and nothing is sent. The speaker is not touched.
     pub fn set(&self, on: bool) {
         let _ = self.incoming.unbounded_send(Incoming::Listening(on));
+    }
+
+    /// Close the microphone in the middle of listening, because another
+    /// application records. What was said before is ended as by a silence.
+    pub fn pause(&self) {
+        let _ = self.incoming.unbounded_send(Incoming::Pause);
     }
 
     /// Tell whether the computer is known to be unlocked. A recording is
@@ -226,9 +239,10 @@ impl VoiceInbox {
     }
 }
 
-/// Called with every report of how much speech was heard, as it is made.
-/// The page uses these to time the figure's tags (the audio clock).
-pub type HeardWatcher = Arc<dyn Fn(&Played) + Send + Sync>;
+/// Called with every report of how much speech was heard, as it is made, and
+/// how loud the speech is from there on (nothing for a stop). The page uses
+/// these to time the figure's tags (the audio clock) and to move its mouth.
+pub type HeardWatcher = Arc<dyn Fn(&Played, Option<&SpeechLoudness>) + Send + Sync>;
 
 /// The desktop's microphone and speaker, ready to run.
 pub struct DesktopVoice {
@@ -295,9 +309,12 @@ fn encode_frame(frame: &AudioFrame) -> Vec<u8> {
 
 impl DesktopVoice {
     /// Also hand every report of how much speech was heard to `watcher`, the
-    /// same `Played` that goes to the server. The page uses these to time the
-    /// figure's tags (the audio clock).
-    pub fn with_heard_watcher(self, watcher: impl Fn(&Played) + Send + Sync + 'static) -> Self {
+    /// same `Played` that goes to the server, with the loudness of the speech
+    /// from there on. See [`HeardWatcher`].
+    pub fn with_heard_watcher(
+        self,
+        watcher: impl Fn(&Played, Option<&SpeechLoudness>) + Send + Sync + 'static,
+    ) -> Self {
         Self {
             heard_watcher: Some(Arc::new(watcher)),
             ..self
@@ -352,6 +369,7 @@ impl DesktopVoice {
         let speech = Speech {
             machine: PlaybackMachine::new(),
             far_end: FarEnd::default(),
+            loudness: SpokenLoudness::default(),
             sound_out,
             outbox: outbox.clone(),
             heard_watcher,
@@ -454,6 +472,8 @@ enum Wake {
 struct Speech {
     machine: PlaybackMachine,
     far_end: FarEnd,
+    /// How loud the speech in the speaker is, for the figure's mouth.
+    loudness: SpokenLoudness,
     sound_out: Arc<dyn SoundOut>,
     outbox: Arc<SharedOutbox>,
     heard_watcher: Option<HeardWatcher>,
@@ -473,9 +493,9 @@ impl Speech {
     }
 
     /// Queue a report for the server, and show it to the watcher.
-    fn report(&self, played: Played, must_keep: bool) {
+    fn report(&self, played: Played, loudness: Option<&SpeechLoudness>, must_keep: bool) {
         if let Some(watcher) = &self.heard_watcher {
-            watcher(&played);
+            watcher(&played, loudness);
         }
         self.outbox.push_report(played, must_keep);
     }
@@ -489,7 +509,10 @@ impl Speech {
                     let Some(frame) = frame.take() else { continue };
                     let samples = frame.samples.clone();
                     match self.sound_out.play(vec![frame]).await {
-                        Ok(()) => self.far_end.queued(&samples),
+                        Ok(()) => {
+                            self.far_end.queued(&samples);
+                            self.loudness.written(samples);
+                        }
                         Err(error) => {
                             eprintln!("heem: could not play speech: {error}");
                             self.machine.on_play_failed(samples.len());
@@ -501,6 +524,7 @@ impl Speech {
                     // the report names the position the stop returned.
                     let heard = self.sound_out.stop().await.samples_played;
                     self.far_end.reset();
+                    self.loudness.reset();
                     let samples_played = self.machine.on_stopped(heard, held);
                     self.report(
                         Played {
@@ -508,24 +532,31 @@ impl Speech {
                             output_delay_ms: 0,
                             playback_stopped: true,
                         },
+                        None,
                         true,
                     );
                 }
                 Command::StopSpeaker => {
                     self.sound_out.stop().await;
                     self.far_end.reset();
+                    self.loudness.reset();
                 }
                 Command::Report {
                     samples_played,
                     must_keep,
-                } => self.report(
-                    Played {
-                        samples_played,
-                        output_delay_ms: 0,
-                        playback_stopped: false,
-                    },
-                    must_keep,
-                ),
+                } => {
+                    let heard = samples_played.saturating_sub(self.machine.carried());
+                    let loudness = self.loudness.ahead(heard, samples_played);
+                    self.report(
+                        Played {
+                            samples_played,
+                            output_delay_ms: 0,
+                            playback_stopped: false,
+                        },
+                        Some(&loudness),
+                        must_keep,
+                    );
+                }
             }
         }
     }
@@ -778,8 +809,19 @@ async fn voice_loop(
                     recovery.open_failed(&error, listening_on);
                 }
             }
-            Wake::Event(Some(Incoming::Listening(false))) => {
+            Wake::Event(Some(event @ (Incoming::Listening(false) | Incoming::Pause))) => {
                 listening_on = false;
+                // The server ends what was said at a silence. Without one it would
+                // join it to what is said after the pause, hours later perhaps.
+                let recording = enrolment.as_ref().is_some_and(|run| run.muted());
+                if matches!(event, Incoming::Pause) && !recording {
+                    let silence = AudioFrame {
+                        samples: vec![0; FRAME_SAMPLES],
+                    };
+                    for _ in 0..PAUSE_SILENCE_FRAMES {
+                        speech.outbox.push_mic(encode_frame(&silence));
+                    }
+                }
                 // A running enrolment keeps the microphone until it ends.
                 if !enrolment.as_ref().is_some_and(|run| run.muted()) {
                     microphone = None;

@@ -159,6 +159,22 @@ impl AccessLog {
             Ok(split_page(entries, page_size))
         })
     }
+
+    /// Remove at most `most_rows` entries from before `limit`. Returns how many went.
+    pub fn remove_older_than(
+        &self,
+        limit: Timestamp,
+        most_rows: usize,
+    ) -> Result<usize, PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "DELETE FROM admin_access_entries WHERE admin_access_entry_id IN \
+                 (SELECT admin_access_entry_id FROM admin_access_entries \
+                  WHERE accessed_at < ?1 LIMIT ?2)",
+                params![limit.0, most_rows as i64],
+            )
+        })
+    }
 }
 
 /// Insert one entry on a connection or a transaction.

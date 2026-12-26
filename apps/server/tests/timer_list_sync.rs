@@ -1,6 +1,6 @@
 //! Timers and lists over real connections: a timer and a list item reach a second
 //! device and a device that was cut off, a cut-off device that rang its own timer
-//! is not rung again, and the admin reads everything, private reminders included.
+//! is not rung again, and the admin reads what is set.
 
 mod common;
 
@@ -20,7 +20,9 @@ use heem_core::timers::{
     DeviceTimers, NewLocalTimer, NewTimer, TimerId, TimerKind as CoreKind, Timers,
 };
 use heem_protocol::ids::{ChangeId, DeviceId, ListId, LogId, PersonId, Seq, Timestamp, Version};
-use heem_protocol::lists::{HouseholdLists, HouseholdListsRead};
+use heem_protocol::lists::{
+    HouseholdListNames, HouseholdListNamesRead, HouseholdLists, HouseholdListsRead,
+};
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationChanged, NotificationDelivered,
     NotificationKind, Section,
@@ -102,6 +104,7 @@ fn timer_set(id: &str, set_by: Option<PersonId>, device: &DeviceId, duration_ms:
         ring_on: Some(device.clone()),
         duration_ms: Some(duration_ms),
         minute_of_day: None,
+        due_date: None,
         repeat_days: Vec::new(),
         started_at: Some(now()),
         next_due_at: None,
@@ -613,6 +616,7 @@ async fn an_admin_reads_the_household_timers_and_lists() {
                 label: "call the dentist".to_string(),
                 duration_ms: None,
                 minute_of_day: Some(600),
+                due_date: None,
                 repeat_days: Vec::new(),
                 ring_on: None,
             },
@@ -633,14 +637,16 @@ async fn an_admin_reads_the_household_timers_and_lists() {
         .await
         .unwrap();
 
+    // The timer comes by name. The member's reminder is only counted.
     let timers: HouseholdTimers = admin.ask(&HouseholdTimersRead {}).await;
-    let ids: Vec<&str> = timers
-        .timers
-        .iter()
-        .map(|timer| timer.timer.timer_id.0.as_str())
-        .collect();
-    assert!(ids.contains(&set.timer_id.0.as_str()), "{ids:?}");
-    assert!(ids.contains(&reminder.id.0.as_str()), "{ids:?}");
+    assert_eq!(timers.timers.len(), 1, "{timers:?}");
+    assert_eq!(timers.timers[0].timer_id, set.timer_id);
+    assert_eq!(timers.timers[0].set_by, granted.person);
+    assert_eq!(timers.reminder_counts.len(), 1);
+    assert_eq!(timers.reminder_counts[0].person, member_id);
+    assert_eq!(timers.reminder_counts[0].reminder_count, 1);
+    let told = serde_json::to_string(&timers).unwrap();
+    assert!(!told.contains(&reminder.label), "{told}");
 
     let lists: HouseholdLists = admin.ask(&HouseholdListsRead {}).await;
     let shopping = lists
@@ -651,6 +657,16 @@ async fn an_admin_reads_the_household_timers_and_lists() {
     assert_eq!(shopping.lines.len(), 1);
     assert_eq!(shopping.lines[0].item_text, "milk");
     assert!(lists.lists.iter().any(|list| list.list_name == "Gifts"));
+
+    // The names are of the household's own lists only, and write no entry.
+    let names: HouseholdListNames = admin.ask(&HouseholdListNamesRead {}).await;
+    let names: Vec<&str> = names
+        .lists
+        .iter()
+        .map(|list| list.list_name.as_str())
+        .collect();
+    assert!(names.contains(&"Shopping"), "{names:?}");
+    assert!(!names.contains(&"Gifts"), "{names:?}");
 
     // Each read of the member's private items wrote one access entry.
     let access: heem_protocol::admin_logs::AdminAccessListed = admin
@@ -668,6 +684,12 @@ async fn an_admin_reads_the_household_timers_and_lists() {
         assert_eq!(rows.len(), 1, "{request_type}: {rows:?}");
         assert_eq!(rows[0].accessed_person, member_id);
     }
+    assert!(
+        access
+            .entries
+            .iter()
+            .all(|entry| entry.request_type != "lists.household_names_read")
+    );
 
     server.shutdown().await;
 }
@@ -1052,6 +1074,7 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
                 label: "tea".to_string(),
                 duration_ms: Some(1000),
                 minute_of_day: None,
+                due_date: None,
                 repeat_days: Vec::new(),
                 ring_on: None,
             },
@@ -1126,6 +1149,7 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
             log: LogId::Household,
             record_key: Some(format!("timer:{}", timer.id.0)),
             based_on: None,
+            creates_record: false,
             kind: "timer.stopped".to_string(),
             data: serde_json::to_value(&stopped).unwrap(),
         },
@@ -1180,10 +1204,10 @@ async fn a_timer_set_paused_and_extended_offline_lands_in_one_push_and_applies_o
                     label: "tea".to_string(),
                     duration_ms: Some(600_000),
                     minute_of_day: None,
+                    due_date: None,
                     repeat_days: Vec::new(),
                     ring_on: None,
                 },
-                due_at: None,
             },
             started,
             ChangeId("d-set".into()),
@@ -1448,6 +1472,7 @@ async fn a_stop_from_another_device_ends_a_ring_a_device_rings_from_its_own_copy
             log: LogId::Household,
             record_key: Some(format!("timer:{}", set.timer_id.0)),
             based_on: Some(Version(version.0)),
+            creates_record: false,
             kind: "timer.stopped".to_string(),
             data: serde_json::to_value(&stopped).unwrap(),
         },

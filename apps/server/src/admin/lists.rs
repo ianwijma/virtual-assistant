@@ -1,5 +1,6 @@
 //! The admin's read of every list with its lines. Admins only. Private lists
-//! are included (decision 1393).
+//! are included (decision 1393). And the read of the names of the household's
+//! own lists, which leaves the private ones alone.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -8,8 +9,11 @@ use heem_core::ports::PortError;
 use heem_core::ports::permission::{Actor, Owner};
 use heem_protocol::admin::AdminRefusedReason;
 use heem_protocol::admin_logs::AdminAccessKind;
-use heem_protocol::lists::{HouseholdList, HouseholdListLine, HouseholdLists, HouseholdListsRead};
-use heem_protocol::{Envelope, ids::PersonId};
+use heem_protocol::lists::{
+    HouseholdList, HouseholdListLine, HouseholdListName, HouseholdListNames,
+    HouseholdListNamesRead, HouseholdLists, HouseholdListsRead,
+};
+use heem_protocol::{Envelope, Message, ids::PersonId};
 
 use super::Admin;
 use super::permit::admin_only;
@@ -22,6 +26,12 @@ impl Admin {
     ) -> Result<bool, PortError> {
         if !admin_only(actor) {
             self.deny(actor, envelope.id, "only an admin may read every list");
+            return Ok(true);
+        }
+        if envelope.kind == HouseholdListNamesRead::TYPE {
+            if self.decode::<HouseholdListNamesRead>(envelope).is_some() {
+                self.reply_list_names(actor, envelope);
+            }
             return Ok(true);
         }
         if self.decode::<HouseholdListsRead>(envelope).is_none() {
@@ -61,6 +71,32 @@ impl Admin {
             }
         }
         Ok(true)
+    }
+
+    /// The names of the household's own lists. Nobody's private list is read,
+    /// so no access entry is written.
+    fn reply_list_names(&self, actor: &Actor, envelope: &Envelope) {
+        match self.list_store.visible_lists(None) {
+            Ok(lists) => {
+                let lists = lists
+                    .into_iter()
+                    .map(|list| HouseholdListName {
+                        list_id: list.id,
+                        list_name: list.name,
+                    })
+                    .collect();
+                self.reply(actor, envelope.id, &HouseholdListNames { lists });
+            }
+            Err(error) => {
+                tracing::warn!("cannot read the names of the lists: {error}");
+                self.refuse(
+                    actor,
+                    envelope.id,
+                    AdminRefusedReason::ServiceFailed,
+                    Some("the lists cannot be read".to_string()),
+                );
+            }
+        }
     }
 
     /// Every list with its lines.

@@ -1,7 +1,8 @@
 //! When the desktop's microphone is open. The person chooses ways to listen:
 //! always (off at first), push-to-talk on one or more global shortcuts (none
 //! at first), which hold the microphone open while one is pressed, and a
-//! command line flag that opens or closes it each time it is used. The
+//! command line flag that opens or closes it each time it is used. A call
+//! ([`call`]) holds it open too, for as long as the call lasts. The
 //! microphone is open only while the computer is known to be unlocked and one
 //! of these asks for it. A lock state that is not known counts as locked.
 //!
@@ -14,6 +15,10 @@
 //! dropped. Listening always is not a hold: it neither sends a message nor is
 //! affected by one.
 //!
+//! Listening always pauses while another application records from the
+//! microphone ([`recorder_check`]), on a person's own computer. A held key, the
+//! toggle and a call are asked for at that moment, so they work on.
+//!
 //! The setting is kept in the device store ([`store`]). The controller here is
 //! free of devices: the lock check ([`lock_check`]) and the global shortcut
 //! ([`shortcut`]) tell it what happened, and it switches the voice's
@@ -21,11 +26,13 @@
 //! it through [`commands`] and hears of every change through a notifier, which
 //! the app turns into the `heem-listening:status` event.
 
+pub mod call;
 pub mod commands;
 pub mod desktop_file;
 mod lock_check;
 #[cfg(target_os = "linux")]
 pub(crate) mod portal;
+mod recorder_check;
 mod shortcut;
 mod store;
 #[cfg(test)]
@@ -40,6 +47,8 @@ use heem_protocol::push_to_talk::PushToTalkChange;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+pub use lock_check::watch_lock;
+use recorder_check::OtherRecorder;
 pub use store::ListeningSetting;
 
 use crate::storage::DeviceStore;
@@ -71,6 +80,11 @@ pub struct ListeningStatus {
     pub system_keys: BTreeMap<String, String>,
     /// Whether the lock state could be read.
     pub lock_state_known: bool,
+    /// The other application that records while always listening waits for it.
+    /// Empty when it has no name.
+    pub paused_by: Option<String>,
+    /// Whether the desktop can tell that another application records.
+    pub recorders_known: bool,
     pub key_choice: KeyChoice,
 }
 
@@ -90,6 +104,10 @@ pub enum SystemKeyReport {
 /// Told of every change of the status.
 type Notifier = Arc<dyn Fn(ListeningStatus) + Send + Sync>;
 
+/// Ends the call that is on, for the server and the page too. It runs under
+/// the control's lock: it must not block, nor call the control.
+type CallEnder = Arc<dyn Fn() + Send + Sync>;
+
 /// What decides whether the microphone is open.
 struct ListeningState {
     /// The person's setting: listen always.
@@ -105,6 +123,13 @@ struct ListeningState {
     /// Whether the microphone was opened by the toggle command and not yet
     /// closed by it.
     toggled_open: bool,
+    /// Whether a call is on. Not a hold: the server listens for the whole
+    /// call by itself.
+    call_on: bool,
+    call_ender: Option<CallEnder>,
+    /// What is known of the other applications that record. None when always
+    /// listening does not wait for them (a household computer).
+    other_recorder: Option<OtherRecorder>,
     /// Whether the computer is known to be unlocked. False until the lock
     /// check says so.
     unlocked: bool,
@@ -139,7 +164,32 @@ impl ListeningState {
             unregistered_keys: self.unregistered_keys.clone(),
             system_keys: self.system_keys.clone(),
             lock_state_known: self.lock_state_known,
+            paused_by: match &self.other_recorder {
+                Some(OtherRecorder::Application(name)) => Some(name.clone()),
+                _ => None,
+            },
+            recorders_known: self.other_recorder != Some(OtherRecorder::Unreadable),
             key_choice: self.key_choice,
+        }
+    }
+
+    /// Always listening is on and waits: another application records, or it is
+    /// not known that none does.
+    fn waits_for_recorder(&self) -> bool {
+        self.always_listening_on
+            && !matches!(self.other_recorder, None | Some(OtherRecorder::Nobody))
+    }
+
+    /// End the call when the computer is known to be locked. A lock state
+    /// that is not known closes the microphone, but ends no call.
+    fn end_call_if_locked(&mut self) {
+        let locked = self.lock_state_known && !self.unlocked;
+        if !locked || !self.call_on {
+            return;
+        }
+        self.call_on = false;
+        if let Some(end_call) = &self.call_ender {
+            end_call();
         }
     }
 }
@@ -188,6 +238,9 @@ impl ListeningControl {
                 system_keys: setting.system_keys,
                 held_keys: HashSet::new(),
                 toggled_open: false,
+                call_on: false,
+                call_ender: None,
+                other_recorder: None,
                 unlocked: false,
                 lock_state_known: false,
                 lock_read: false,
@@ -237,8 +290,23 @@ impl ListeningControl {
         if !household {
             state.toggled_open = false;
             state.pending_toggle = false;
+            state.call_on = false;
         }
         self.apply(&mut state, PushToTalkChange::Released);
+    }
+
+    /// A call started or is over. The microphone is open during the call, and
+    /// afterwards only when something else asks for it. A call that starts just
+    /// as the computer locks is ended.
+    pub fn set_call(&self, on: bool) {
+        let mut state = self.state();
+        state.call_on = on;
+        state.end_call_if_locked();
+        self.apply(&mut state, PushToTalkChange::Released);
+    }
+
+    fn set_call_ender(&self, call_ender: CallEnder) {
+        self.state().call_ender = Some(call_ender);
     }
 
     fn set_key_choice(&self, key_choice: KeyChoice) {
@@ -252,8 +320,43 @@ impl ListeningControl {
         store::write_always_listening(&self.store, on, now_ms())?;
         let mut state = self.state();
         state.always_listening_on = on;
+        // Nobody is asked while it is off, so what was read is old.
+        if !on && state.other_recorder.is_some() {
+            state.other_recorder = Some(OtherRecorder::NotRead);
+        }
         self.apply(&mut state, PushToTalkChange::Released);
         Ok(())
+    }
+
+    /// From now on always listening waits until no other application is known
+    /// to record from the microphone.
+    fn wait_for_recorders(&self) {
+        let mut state = self.state();
+        state.other_recorder = Some(OtherRecorder::NotRead);
+        self.apply(&mut state, PushToTalkChange::Released);
+    }
+
+    /// Whether it matters now if another application records.
+    #[cfg(any(test, target_os = "linux"))]
+    fn asks_for_recorders(&self) -> bool {
+        let state = self.state();
+        state.always_listening_on && state.other_recorder.is_some()
+    }
+
+    /// What was read of the other applications that record. One that comes
+    /// after always listening was turned off is dropped.
+    #[cfg(any(test, target_os = "linux"))]
+    fn on_other_recorder(&self, recorder: OtherRecorder) {
+        let mut state = self.state();
+        if state.always_listening_on
+            && state
+                .other_recorder
+                .as_ref()
+                .is_some_and(|known| *known != recorder)
+        {
+            state.other_recorder = Some(recorder);
+            self.apply(&mut state, PushToTalkChange::Released);
+        }
     }
 
     /// Keep the push-to-talk keys and start a new registration (see
@@ -382,7 +485,8 @@ impl ListeningControl {
     }
 
     /// The computer was locked or unlocked. Locking drops the toggle and the
-    /// keys held, so the microphone does not open again at unlock.
+    /// keys held and ends a call, so the microphone does not open again at
+    /// unlock.
     pub fn on_lock_changed(&self, locked: bool) {
         let mut state = self.state();
         state.unlocked = !locked;
@@ -395,6 +499,7 @@ impl ListeningControl {
         } else if pending_toggle {
             state.toggled_open = !state.toggled_open;
         }
+        state.end_call_if_locked();
         // A lock drops a hold: what was said is not a request.
         self.apply(&mut state, PushToTalkChange::Cancelled);
     }
@@ -428,10 +533,16 @@ impl ListeningControl {
                 end
             });
         }
-        let wanted = talking || (state.unlocked && state.always_listening_on);
+        let waits = state.waits_for_recorder();
+        let always = state.always_listening_on && !waits;
+        let wanted = talking || (state.unlocked && (always || state.call_on));
         if wanted != state.microphone_on {
             state.microphone_on = wanted;
-            self.switch.set(wanted);
+            if !wanted && waits && state.unlocked {
+                self.switch.pause();
+            } else {
+                self.switch.set(wanted);
+            }
         }
         // The enrolment recorder needs the lock state also while listening is off.
         if state.unlocked != state.unlocked_told {
@@ -524,6 +635,11 @@ pub fn start_in_app(
     // The portal knows the app by its desktop file, so it is there first.
     #[cfg(target_os = "linux")]
     desktop_file::write_in_app();
+    // Before the lock check, whose first reading can open the microphone.
+    if !household {
+        control.wait_for_recorders();
+        recorder_check::start_recorder_check(control.clone());
+    }
     lock_check::start_lock_check(control.clone());
     app.manage(control.clone());
     // The keys are kept before the stored keys are taken: the portal's

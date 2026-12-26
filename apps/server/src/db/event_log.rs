@@ -27,6 +27,39 @@ impl SqliteEventLog {
         Self { db, devices, clock }
     }
 
+    /// Where a change of this person was stored before, in the household's log or
+    /// their own. A device whose answer was lost sends a change again, also after
+    /// the person lost the right to make it: it stands all the same.
+    pub fn stored_before(
+        &self,
+        person: Option<&PersonId>,
+        change: &ChangeId,
+    ) -> Result<Option<Seq>, PortError> {
+        let own = person.map(|person| log_key(&LogId::Person(person.clone())));
+        let seq: Option<i64> = self.db.with(|c| {
+            c.query_row(
+                "SELECT seq FROM events WHERE log IN (?1, ?2) AND change_id = ?3 AND by_person IS ?4",
+                params![
+                    log_key(&LogId::Household),
+                    own,
+                    change.0,
+                    person.map(|person| &person.0)
+                ],
+                |row| row.get(0),
+            )
+            .optional()
+        })?;
+        Ok(seq.map(|seq| Seq(seq as u64)))
+    }
+
+    pub(super) fn db(&self) -> &Database {
+        &self.db
+    }
+
+    pub(super) fn devices(&self) -> &dyn Devices {
+        &*self.devices
+    }
+
     fn logs_for_access(&self, access: Option<DeviceAccess>) -> Result<Vec<LogId>, PortError> {
         match access {
             None => Ok(Vec::new()),
@@ -46,11 +79,11 @@ impl SqliteEventLog {
     }
 }
 
-fn to_i64(value: u64) -> i64 {
+pub(super) fn to_i64(value: u64) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
 }
 
-fn row_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<LogEvent> {
+pub(super) fn row_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<LogEvent> {
     let event_json: String = row.get(5)?;
     Ok(LogEvent {
         seq: Seq(row.get::<_, i64>(0)? as u64),
@@ -85,7 +118,9 @@ pub fn append_in(
             return Ok(Appended::Duplicate(Seq(seq as u64)));
         }
     }
-    if let (Some(record_key), Some(Version(based_on))) = (&event.record_key, event.based_on) {
+    if let Some(record_key) = &event.record_key
+        && (event.creates_record || event.based_on.is_some())
+    {
         let version: Option<i64> = tx
             .query_row(
                 "SELECT version FROM record_versions WHERE log = ?1 AND record_key = ?2",
@@ -94,7 +129,10 @@ pub fn append_in(
             )
             .optional()?;
         if let Some(version) = version
-            && version as u64 > based_on
+            && (event.creates_record
+                || event
+                    .based_on
+                    .is_some_and(|Version(based_on)| version as u64 > based_on))
         {
             let current: Option<String> = tx
                 .query_row(
@@ -274,6 +312,7 @@ mod tests {
             kind: "test.event".to_string(),
             record_key: record_key.map(str::to_string),
             based_on: based_on.map(Version),
+            creates_record: false,
             by: None,
             data: json!({ "n": n }),
         }
@@ -334,6 +373,61 @@ mod tests {
     }
 
     #[test]
+    fn making_a_record_that_exists_is_refused() {
+        let s = setup();
+        let log = LogId::Household;
+        let made = |change: &str, n| NewEvent {
+            creates_record: true,
+            ..event(Some(change), Some("t"), None, n)
+        };
+        assert_eq!(
+            block_on(s.log.append(&log, made("a", 1))).unwrap(),
+            Appended::Stored(Seq(1))
+        );
+        // Another device made the same record: the first stands.
+        assert_eq!(
+            block_on(s.log.append(&log, made("b", 2))).unwrap(),
+            Appended::Refused {
+                current: Some(json!({ "n": 1 })),
+                version: Version(1),
+            }
+        );
+        // The same change sent twice is no conflict.
+        assert_eq!(
+            block_on(s.log.append(&log, made("a", 1))).unwrap(),
+            Appended::Duplicate(Seq(1))
+        );
+        // A change that only adds to the record is always applied.
+        assert_eq!(
+            block_on(s.log.append(&log, event(None, Some("t"), None, 3))).unwrap(),
+            Appended::Stored(Seq(2))
+        );
+    }
+
+    #[test]
+    fn a_change_stored_before_is_found_for_the_person_who_made_it_only() {
+        let s = setup();
+        let (a, b) = (person("a"), person("b"));
+        let made = |change: &str| NewEvent {
+            by: Some(person("a")),
+            ..event(Some(change), None, None, 1)
+        };
+        block_on(s.log.append(&LogId::Household, made("home"))).unwrap();
+        block_on(s.log.append(&LogId::Person(a.clone()), made("own"))).unwrap();
+        for change in ["home", "own"] {
+            let change = ChangeId(change.to_string());
+            assert_eq!(
+                s.log.stored_before(Some(&a), &change).unwrap(),
+                Some(Seq(1))
+            );
+            assert_eq!(s.log.stored_before(Some(&b), &change).unwrap(), None);
+            assert_eq!(s.log.stored_before(None, &change).unwrap(), None);
+        }
+        let other = ChangeId("other".to_string());
+        assert_eq!(s.log.stored_before(Some(&a), &other).unwrap(), None);
+    }
+
+    #[test]
     fn devices_only_get_their_logs() {
         let s = setup();
         s.devices.set(device("home"), Some(DeviceAccess::Household));
@@ -371,7 +465,7 @@ mod tests {
             vec![Seq(1), Seq(3)]
         );
 
-        s.db.end_share(&person("a"), "shared", &person("b"))
+        s.db.end_share(&person("a"), "shared", &person("b"), Timestamp(2000))
             .unwrap();
         assert!(block_on(s.log.read(&device("b-phone"), &a, Seq(0), 10)).is_err());
     }

@@ -225,11 +225,18 @@ pub(super) fn parse_message(text: &str) -> ServerMessage {
     }
 }
 
+/// A turn that had no words for 5 seconds was a noise: it ends with no text.
+const WORDLESS_FRAMES_TO_END: u32 = 5_000 / FRAME_MS;
+
 /// Turns Deepgram's messages and the frames sent into the recogniser's events.
 pub(super) struct DeepgramTurn {
     /// Frames of silence after an early end that end the turn.
     frames_to_end: u32,
     in_turn: bool,
+    /// The turn has had words, also ones that are not final yet.
+    words_heard: bool,
+    /// Frames sent in a turn that has had no words.
+    wordless_frames: u32,
     committed: String,
     early_end_reported: bool,
     frames_since_early_end: u32,
@@ -240,6 +247,8 @@ impl DeepgramTurn {
         Self {
             frames_to_end: (end_ms.saturating_sub(early_end_ms) / FRAME_MS).max(1),
             in_turn: false,
+            words_heard: false,
+            wordless_frames: 0,
             committed: String::new(),
             early_end_reported: false,
             frames_since_early_end: 0,
@@ -260,6 +269,7 @@ impl DeepgramTurn {
                 speech_final,
             } => {
                 if !transcript.is_empty() {
+                    self.words_heard = true;
                     self.start_turn(&mut events);
                     self.resume_turn(&mut events);
                     if *is_final {
@@ -289,6 +299,14 @@ impl DeepgramTurn {
 
     /// One frame of audio was sent.
     pub(super) fn on_frame_sent(&mut self) -> Vec<SttEvent> {
+        if self.in_turn && !self.words_heard {
+            self.wordless_frames += 1;
+            if self.wordless_frames >= WORDLESS_FRAMES_TO_END {
+                self.end_turn();
+                let text = String::new();
+                return vec![SttEvent::EndOfTurn { text }];
+            }
+        }
         if !self.early_end_reported {
             return Vec::new();
         }
@@ -325,6 +343,8 @@ impl DeepgramTurn {
     fn end_turn(&mut self) -> Option<SttEvent> {
         let text = std::mem::take(&mut self.committed);
         self.in_turn = false;
+        self.words_heard = false;
+        self.wordless_frames = 0;
         self.early_end_reported = false;
         self.frames_since_early_end = 0;
         (!text.is_empty()).then_some(SttEvent::EndOfTurn { text })

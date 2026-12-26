@@ -71,7 +71,8 @@ mod browser {
             #[allow(clippy::arc_with_non_send_sync)]
             let relay = Arc::new(
                 RelayCore::new(Arc::new(BrowserNetwork), format!("wss://{host}/connection"))
-                    .with_stores(tab.clone(), tab),
+                    .with_stores(tab.clone(), tab)
+                    .retrying_start_address(),
             );
             let bridge = WasmBridge::with_core(relay.clone(), on_message);
             let ui = bridge.bridge.ui();

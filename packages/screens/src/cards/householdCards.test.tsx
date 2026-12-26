@@ -229,6 +229,169 @@ test("an edited line that was deleted meanwhile comes back", async () => {
   ]);
 });
 
+test("a note turned into a checklist: ticks, pasted lines and a new item are saved", async () => {
+  const sent = show("Note", { list_id: "n1" });
+  await screen.findByText("Saturday plans");
+  press("Edit");
+  await screen.findByLabelText("Text");
+  fireEvent.click(screen.getByRole("radio", { name: "Checklist" }));
+  fireEvent.click(await screen.findByLabelText("Done: Lunch"));
+  // Two pasted lines: the item gets the first, the other is a new one.
+  fireEvent.change(screen.getByLabelText("Item 3"), {
+    target: { value: "Bins out\nCard for Dad" },
+  });
+  // Typed, and Save pressed without Enter.
+  fireEvent.change(screen.getByLabelText("Add an item"), {
+    target: { value: "Call Sam" },
+  });
+  press("Save");
+  await waitFor(() => expect(sent).toHaveLength(4));
+  expect([...sent]).toEqual([
+    [
+      "device_copy.list_item_change",
+      { list_id: "n1", item_id: "i2", ticked: true },
+    ],
+    ["device_copy.list_item_add", { list_id: "n1", item_text: "Card for Dad" }],
+    ["device_copy.list_item_add", { list_id: "n1", item_text: "Call Sam" }],
+    ["device_copy.list_kind_change", { list_id: "n1", list_kind: "checklist" }],
+  ]);
+});
+
+const turnInto = (name: string) =>
+  fireEvent.click(screen.getByRole("radio", { name }));
+
+/** The items of the open editor, a ticked one with an x before it. */
+const shownItems = () =>
+  screen.getAllByLabelText<HTMLTextAreaElement>(/^Item /).map((field) => {
+    const done = screen.getByLabelText<HTMLInputElement>(
+      `Done: ${field.value}`,
+    );
+    return `${done.checked ? "x " : ""}${field.value}`;
+  });
+
+test("ticks go with their words when the checklist is a note again", async () => {
+  const sent = show("Note", { list_id: "n1" });
+  await screen.findByText("Saturday plans");
+  press("Edit");
+  await screen.findByLabelText("Text");
+  turnInto("Checklist");
+  fireEvent.click(await screen.findByLabelText("Done: Swimming"));
+  turnInto("Note");
+  expect(screen.getByText(/The ticks are kept/)).toBeTruthy();
+  const write = (value: string) => {
+    fireEvent.change(screen.getByLabelText("Text"), { target: { value } });
+    turnInto("Checklist");
+  };
+  // Another order, a reworded line, and a new one above.
+  write("Lunch\nBins out\nSwimming");
+  expect(shownItems()).toEqual(["Lunch", "Bins out", "x Swimming"]);
+  turnInto("Note");
+  write("Lunch\nBins out\nSwimming at 10");
+  expect(shownItems()).toEqual(["Lunch", "Bins out", "x Swimming at 10"]);
+  turnInto("Note");
+  write("Swimming at 10\nMilk\nLunch\nBins out");
+  expect(shownItems()).toEqual([
+    "x Swimming at 10",
+    "Milk",
+    "Lunch",
+    "Bins out",
+  ]);
+  turnInto("Note");
+  write("Milk\nSwimming at 10\nLunch\nBins out");
+  press("Save");
+  await waitFor(() =>
+    expect(sent.at(-1)?.[0]).toBe("device_copy.list_kind_change"),
+  );
+  // The words moved on to another line, and the tick with them.
+  expect(sent).toContainEqual([
+    "device_copy.list_item_change",
+    {
+      list_id: "n1",
+      item_id: "i3",
+      item_text: "Swimming at 10",
+      ticked: true,
+    },
+  ]);
+});
+
+test("no word is lost to a line break, and a held Backspace stops at its item", async () => {
+  show("Note", { list_id: "n1" });
+  await screen.findByText("Saturday plans");
+  press("Edit");
+  await screen.findByLabelText("Text");
+  turnInto("Checklist");
+  const item = (place: number) => screen.getByLabelText(`Item ${place}`);
+  const type = (place: number, value: string) =>
+    fireEvent.change(item(place), { target: { value } });
+  type(2, "ab");
+  // Enter as some phones tell it, also within the word.
+  type(2, "a\nb");
+  expect(shownItems()).toEqual(["Swimming", "ab", "Bins out"]);
+  // The keyboard corrects the word in the same event.
+  type(2, "abc\n");
+  expect(shownItems()).toEqual(["Swimming", "abc", "Bins out"]);
+  // One character longer, and pasted over all of the words.
+  type(2, "x\nyz");
+  expect(shownItems()).toEqual(["Swimming", "x", "Bins out", "yz"]);
+  // Words that wait in the last row stay there when lines are pasted above.
+  const adds = screen.getByLabelText<HTMLTextAreaElement>("Add an item");
+  fireEvent.change(adds, { target: { value: "Milk" } });
+  type(1, "Swimming\nTowel");
+  expect(adds.value).toBe("Milk");
+  fireEvent.keyDown(adds, { key: "Enter" });
+  expect(adds.value).toBe("");
+  expect(shownItems().slice(3)).toEqual(["yz", "Towel", "Milk"]);
+
+  type(2, "");
+  fireEvent.keyDown(item(2), { key: "Backspace", repeat: true });
+  expect(screen.getAllByLabelText(/^Item /)).toHaveLength(6);
+  fireEvent.keyDown(item(2), { key: "Backspace" });
+  expect(shownItems().slice(0, 2)).toEqual(["Swimming", "Bins out"]);
+  // Still held: the key takes nothing of the row it comes to.
+  for (const row of [item(1), adds])
+    expect(fireEvent.keyDown(row, { key: "Backspace", repeat: true })).toBe(
+      false,
+    );
+});
+
+test("a tick made elsewhere meanwhile goes with its words", async () => {
+  const sent = show("Note", { list_id: "n1" });
+  await screen.findByText("Saturday plans");
+  press("Edit");
+  const field = await screen.findByLabelText("Text");
+  const [swimming, ...others] = note.lines;
+  sent.core.lists = [
+    { ...note, lines: [{ ...swimming, ticked: true }, ...others] } as never,
+  ];
+  await act(async () => sent.core.changed());
+  // A new line above, and the ticked one reworded.
+  fireEvent.change(field, {
+    target: { value: "Milk\nSwimming at 10\nLunch\nBins out" },
+  });
+  press("Save");
+  await waitFor(() => expect(sent).toHaveLength(4));
+  expect([...sent]).toEqual([
+    [
+      "device_copy.list_item_change",
+      { list_id: "n1", item_id: "i1", item_text: "Milk", ticked: false },
+    ],
+    [
+      "device_copy.list_item_change",
+      {
+        list_id: "n1",
+        item_id: "i2",
+        item_text: "Swimming at 10",
+        ticked: true,
+      },
+    ],
+    [
+      "device_copy.list_item_change",
+      { list_id: "n1", item_id: "i3", item_text: "Lunch" },
+    ],
+    ["device_copy.list_item_add", { list_id: "n1", item_text: "Bins out" }],
+  ]);
+});
+
 test("a save stops at a write that fails and keeps what was typed", async () => {
   const sent = show("Note", { list_id: "n1" });
   sent.core.refuses = "device_copy.list_item_change";

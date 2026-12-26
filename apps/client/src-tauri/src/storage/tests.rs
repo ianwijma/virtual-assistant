@@ -39,6 +39,7 @@ fn a_timer_round_trips_with_its_repeat_days() {
         ring_on_device_id: None,
         duration_ms: None,
         minute_of_day: Some(7 * 60 + 30),
+        due_date: "2027-01-15".parse().ok(),
         repeat_days: vec![Weekday::Monday, Weekday::Friday],
         started_at: None,
         next_due_at: Some(Timestamp(1_700_000_000_000)),
@@ -99,6 +100,7 @@ fn forgetting_the_sign_in_removes_saved_timers() {
         ring_on_device_id: None,
         duration_ms: None,
         minute_of_day: Some(7 * 60),
+        due_date: None,
         repeat_days: vec![Weekday::Monday],
         started_at: None,
         next_due_at: Some(Timestamp(1_700_000_000_000)),
@@ -199,6 +201,7 @@ fn notification(
         approval_view: None,
         list_ref: None,
         feedback_report_key: None,
+        reply_may_have_gone_out: false,
     }
 }
 
@@ -315,6 +318,7 @@ fn change(id: &str) -> Change {
         log: LogId::Household,
         record_key: None,
         based_on: None,
+        creates_record: false,
         kind: "list.item_added".to_string(),
         data: json!({ "id": id }),
     }
@@ -667,6 +671,7 @@ fn outbox_keeps_order_and_removes_by_id() {
         let full = Change {
             record_key: Some("r1".to_string()),
             based_on: Some(Version(4)),
+            creates_record: true,
             log: LogId::Person(person()),
             ..change("c2")
         };

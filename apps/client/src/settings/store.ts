@@ -10,11 +10,49 @@ import { accentName, builtInAccents } from "@heem/ui";
 /** An accent of one's own colours, the one setting that is more than a word. */
 export type OwnAccent = { kind: "own_accent"; colours: OwnColours };
 
+/** Some of the household's devices, by id, in a fixed order. */
+export type DeviceList = { kind: "device_list"; device_ids: string[] };
+
+/** A list of devices, always in the same order, so two can be compared. */
+export function deviceList(deviceIds: Iterable<string>): DeviceList {
+  return { kind: "device_list", device_ids: [...new Set(deviceIds)].sort() };
+}
+
+/**
+ * The switches that differ between two lists, set the same way on a third. Every
+ * other device stays as it is there, so none comes on that nobody touched.
+ */
+export function switchesAgain(
+  from: DeviceList,
+  to: DeviceList,
+  onto: DeviceList,
+): DeviceList {
+  const before = new Set(from.device_ids);
+  const after = new Set(to.device_ids);
+  return deviceList([
+    ...onto.device_ids.filter((id) => after.has(id) || !before.has(id)),
+    ...to.device_ids.filter((id) => !before.has(id)),
+  ]);
+}
+
 /**
  * A setting's value: a switch is a boolean, a choice is the word chosen. The
- * accent may also be own colours.
+ * accent may also be own colours, and one setting is a list of devices.
  */
-export type SettingValue = boolean | string | OwnAccent;
+export type SettingValue = boolean | string | OwnAccent | DeviceList;
+
+/** The ids in a list of devices; none for a value that is no list. */
+export function idsOf(value: SettingValue | undefined): string[] {
+  return typeof value === "object" && value.kind === "device_list"
+    ? value.device_ids
+    : [];
+}
+
+/**
+ * The household devices that may show and say the text of this person's
+ * notifications. The one setting here that is the person's, not the device's.
+ */
+export const sayMoreSetting = "household_devices_that_say_more";
 
 /** A value as it is saved, with the version the server holds. */
 export type SavedSetting = {
@@ -38,6 +76,8 @@ export type SettingChange = {
 export type RefusedSetting = {
   /** The id of the change that was refused. */
   change: string;
+  /** What is left of it to choose, when that is not all that was sent. */
+  yours?: SettingValue;
   /** What the setting is now. Absent when it has no value. */
   current?: SettingValue;
   /** The version now. */
@@ -84,6 +124,11 @@ export interface SettingsStore {
   waiting?(): string[];
   /** Called when changes kept on the device are settled. Returns a stop function. */
   onSettled?(listener: (settled: SettledSettings) => void): () => void;
+  /**
+   * The person dismissed the refused change of this setting here. The device
+   * keeps it for the Overview too, where it then goes as well.
+   */
+  dismissRefused?(settingKey: string): void;
 }
 
 /** How a setting is shown: a toggle, or a segmented choice. */
@@ -108,6 +153,8 @@ export const settingsGroups: SettingsGroupDefinition[] = [
   // The Voice group has a page of its own (ListeningPage), no definitions.
   { group_id: "voice", label: "Voice" },
   { group_id: "sound", label: "Sound" },
+  // Shown to a person, where the household has devices of its own.
+  { group_id: "household_devices", label: "Household devices" },
   // The Feedback group has rows of its own (FeedbackSettings), no definitions.
   { group_id: "feedback", label: "Feedback" },
   // The About group is its own page (the Licences screen), no definitions.
@@ -119,8 +166,63 @@ export const settingsGroups: SettingsGroupDefinition[] = [
 /** The word for "no accent of its own" in the draft; on the wire it is null. */
 export const followHousehold = "follow_household";
 
+/** The word for "the last one picked" in the draft; on the wire it is null. */
+export const lastPicked = "last_picked";
+
+/** The two settings that name an assistant: their choices grow with the assistants. */
+export const assistantSettings = [
+  "starting_assistant_id",
+  "push_to_talk_assistant_id",
+];
+
+const lastPickedChoice = { value: lastPicked, label: "Last one picked" };
+
+/**
+ * The definition with the assistants of this device added to its choices. A
+ * chosen one that is no longer here stays in the list, so the row says so.
+ */
+export function withAssistants(
+  definition: SettingDefinition,
+  assistants: { assistantId: string; name: string }[],
+  value?: SettingValue,
+): SettingDefinition {
+  if (!assistantSettings.includes(definition.setting_key)) return definition;
+  const choices = [
+    lastPickedChoice,
+    ...assistants.map((entry) => ({
+      value: entry.assistantId,
+      label: entry.name,
+    })),
+  ];
+  if (
+    typeof value === "string" &&
+    !choices.some((choice) => choice.value === value)
+  )
+    choices.push({ value, label: "Not on this device" });
+  return { ...definition, choices };
+}
+
 /** The desktop settings of the device table in settings.md. */
 export const settingDefinitions: SettingDefinition[] = [
+  {
+    // The view shows a switch per device (HouseholdDevicesRows).
+    setting_key: sayMoreSetting,
+    label: "Household devices",
+    description:
+      "Which ones may show and say your notifications in full. Only you can change this.",
+    group_id: "household_devices",
+    starts_as: deviceList([]),
+  },
+  {
+    // A row of the Listening page (the desktop), with several assistants.
+    setting_key: "push_to_talk_assistant_id",
+    label: "Talks to",
+    description: "The assistant that hears you when you hold the key.",
+    group_id: "voice",
+    choices: [lastPickedChoice],
+    menu: true,
+    starts_as: lastPicked,
+  },
   {
     // The view shows this one as a row that opens a page (DeviceAccentPage).
     setting_key: "accent",
@@ -193,6 +295,27 @@ export const settingDefinitions: SettingDefinition[] = [
     starts_as: true,
   },
   {
+    // A desktop only (desktopOnlySettings).
+    setting_key: "clipboard_arrival_sound",
+    label: "Sound of a sent item",
+    description:
+      "When another device sends you a clipboard item. Needs Other sounds.",
+    group_id: "sound",
+    starts_as: true,
+  },
+  {
+    // A desktop only (desktopOnlySettings).
+    setting_key: "timer_card_click",
+    label: "Click on a ringing timer",
+    description: "What a click on its card does.",
+    group_id: "sound",
+    choices: [
+      { value: "stop", label: "Stop it" },
+      { value: "open_timers", label: "Open Timers" },
+    ],
+    starts_as: "stop",
+  },
+  {
     // A phone only: the view hides this row unless `showVibration` is set.
     // The three words are those of the admin panel (deviceSettings.ts).
     setting_key: "vibration",
@@ -228,6 +351,16 @@ export const settingDefinitions: SettingDefinition[] = [
     starts_as: "medium",
   },
   {
+    // Shown when the device has several assistants.
+    setting_key: "starting_assistant_id",
+    label: "Assistant at start",
+    description: "The assistant the app starts with.",
+    group_id: "look",
+    choices: [lastPickedChoice],
+    menu: true,
+    starts_as: lastPicked,
+  },
+  {
     // The phone only: the view hides this row unless `showOpeningScreen` is set.
     // The words are the names the tab bar shows (screenAreas in @heem/screens).
     setting_key: "opening_screen",
@@ -243,6 +376,13 @@ export const settingDefinitions: SettingDefinition[] = [
     starts_as: "overview",
   },
 ];
+
+/** The settings of something only a desktop has: the view hides them on a phone. */
+export const desktopOnlySettings: ReadonlySet<string> = new Set([
+  "see_through_launcher",
+  "clipboard_arrival_sound",
+  "timer_card_click",
+]);
 
 export function startingSettings(): SavedSetting[] {
   return settingDefinitions.map((definition) => ({

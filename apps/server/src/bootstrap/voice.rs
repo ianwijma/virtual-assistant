@@ -22,10 +22,6 @@ pub const WAKE_WORD_SENSITIVITY_SETTING: &str = "wake_word_threshold";
 // has no stored value. 0.8 holds until a test in a real room.
 const WAKE_SENSITIVITY_HOUSEHOLD_DEFAULT: f32 = 0.8;
 
-// Interim value (decision 1280 in docs/decisions.md): how long before the
-// close the character winds down. 5 seconds holds until it is seen on a device.
-const WINDING_DOWN_BEFORE_MS: u64 = 5_000;
-
 /// Time passes for the summoner this often.
 const SUMMONING_TICK: Duration = Duration::from_millis(50);
 
@@ -33,7 +29,7 @@ const SUMMONING_TICK: Duration = Duration::from_millis(50);
 /// count is answered from that table (`false_wake_count_since`).
 pub fn build_summoner(clock: Arc<dyn Clock>, log: Arc<SqliteSummoningLog>) -> Summoner {
     Summoner::new(
-        SummoningSettings::new(WINDING_DOWN_BEFORE_MS),
+        SummoningSettings::default(),
         clock,
         log,
         Box::new(HeardBest),
@@ -82,13 +78,14 @@ fn stored_wake_sensitivity(settings: &SqliteSettingStore, owner: &SettingOwner) 
     }
 }
 
-/// Let time pass for the summoner, every 50 ms.
+/// Let time pass for the summoner, every 50 ms, and tell the devices whose conversation
+/// closed.
 pub fn spawn_summoning_ticks(state: AppState) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(SUMMONING_TICK);
         loop {
             interval.tick().await;
-            state.summoner.lock().unwrap().tick();
+            state.voice.tick_conversations(&state.connections);
         }
     })
 }

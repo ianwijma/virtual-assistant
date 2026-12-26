@@ -22,3 +22,11 @@ export function enterKiosk(): void {
 export function leaveKiosk(): Promise<void> {
   return invoke("leave_kiosk");
 }
+
+/**
+ * Asks the app to let the tablet leave because an admin switched kiosk mode
+ * off. The app looks that up itself, and does nothing when it is on.
+ */
+export function leaveKioskIfSwitchedOff(): Promise<void> {
+  return invoke("leave_kiosk_if_switched_off");
+}

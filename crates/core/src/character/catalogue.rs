@@ -6,9 +6,10 @@ use serde::Deserialize;
 
 use super::stripper::ReplyTag;
 
-/// The tags of the system. `listen` and `end` are always offered; `pause` only when the
-/// device speaks.
-pub const SYSTEM_TAGS: [&str; 3] = ["listen", "end", "pause"];
+/// The tags of the system. `end` is always offered; `listen` only when the device can
+/// listen, `pause` only when it speaks, and `converse` only where a conversation may
+/// listen on.
+pub const SYSTEM_TAGS: [&str; 4] = ["listen", "end", "pause", "converse"];
 
 /// The common tags of a figure. A figure uses these names when it has the tag.
 pub const COMMON_TAGS: [&str; 9] = [
@@ -130,6 +131,8 @@ pub enum SystemTag {
     Listen,
     /// End the conversation.
     End,
+    /// Listen on after every answer, until the conversation ends.
+    Converse,
     /// A silence.
     Pause {
         /// The length of the silence, in milliseconds.
@@ -155,11 +158,26 @@ pub enum TagRefusal {
     BadValue,
 }
 
+/// Who answers, named in the log of a tag that was removed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TagLogContext {
+    /// The assistant's name or id.
+    pub assistant: String,
+    /// The id of the assistant's figure, when it has one.
+    pub figure: Option<String>,
+    /// The model that writes the reply.
+    pub model: String,
+}
+
 /// The tags offered to the model in one request.
 #[derive(Clone, Debug)]
 pub struct TagOffer {
+    /// The device can listen, so `listen` is offered.
+    device_listens: bool,
     /// The device speaks, so `pause` is offered.
     device_speaks: bool,
+    /// The conversation may listen on without the wake word, so `converse` is offered.
+    may_listen_on: bool,
     /// The tags of the figure.
     figure_tags: Option<Vec<FigureTag>>,
 }
@@ -170,9 +188,25 @@ impl TagOffer {
     #[must_use]
     pub fn new(device_speaks: bool, figure_tags: Option<Vec<FigureTag>>) -> Self {
         Self {
+            device_listens: true,
             device_speaks,
+            may_listen_on: false,
             figure_tags: figure_tags.filter(|tags| !tags.is_empty()),
         }
+    }
+
+    /// Do not offer `listen`: the device has no microphone.
+    #[must_use]
+    pub fn without_listen(mut self) -> Self {
+        self.device_listens = false;
+        self
+    }
+
+    /// Offer `converse` too: the person can ask for a conversation that listens on.
+    #[must_use]
+    pub fn with_converse(mut self) -> Self {
+        self.may_listen_on = true;
+        self
     }
 
     /// Check a tag from the reply against the offer.
@@ -184,8 +218,13 @@ impl TagOffer {
     pub fn check(&self, tag: &ReplyTag) -> Result<OfferedTag, TagRefusal> {
         let value = tag.value.as_deref();
         match tag.name.as_str() {
-            "listen" => no_value(value).map(|()| OfferedTag::System(SystemTag::Listen)),
+            "listen" if self.device_listens => {
+                no_value(value).map(|()| OfferedTag::System(SystemTag::Listen))
+            }
             "end" => no_value(value).map(|()| OfferedTag::System(SystemTag::End)),
+            "converse" if self.may_listen_on => {
+                no_value(value).map(|()| OfferedTag::System(SystemTag::Converse))
+            }
             "pause" if self.device_speaks => value
                 .and_then(|text| text.parse::<u32>().ok())
                 .filter(|ms| *ms <= MAX_PAUSE_MS)
@@ -207,11 +246,23 @@ impl TagOffer {
     /// The tag section of the system prompt.
     #[must_use]
     pub fn prompt_section(&self) -> String {
-        let mut section = String::from(
-            "You can put these tags in your reply. They are never spoken.\n\
-             [[listen]] keep listening for an answer. Use it when you expect the person to answer.\n\
-             [[end]] end the conversation and stop listening, such as after the person says goodbye.\n",
+        let mut section =
+            String::from("You can put these tags in your reply. They are never spoken.\n");
+        if self.device_listens {
+            section.push_str(
+                "[[listen]] keep listening for an answer. Use it when you expect the person to answer.\n",
+            );
+        }
+        section.push_str(
+            "[[end]] end the conversation and stop listening, such as after the person says goodbye.\n",
         );
+        if self.may_listen_on {
+            section.push_str(
+                "[[converse]] go on listening after every answer, without the wake word, until \
+                 the conversation ends. Use it only when the person asks to have a conversation \
+                 or to keep talking.\n",
+            );
+        }
         if self.device_speaks {
             section.push_str("[[pause:ms]] a silence of that many milliseconds.\n");
         }
@@ -336,5 +387,32 @@ mod tests {
         let plain = TagOffer::new(false, None).prompt_section();
         assert!(plain.contains("[[listen]]"));
         assert!(!plain.contains("small character"));
+    }
+
+    #[test]
+    fn a_device_that_cannot_listen_is_not_offered_to_keep_listening() {
+        let offer = TagOffer::new(false, None).without_listen();
+        assert!(!offer.prompt_section().contains("[[listen]]"));
+        assert!(offer.prompt_section().contains("[[end]]"));
+        assert_eq!(
+            offer.check(&tag("listen", None)),
+            Err(TagRefusal::NotOffered)
+        );
+    }
+
+    #[test]
+    fn a_conversation_that_listens_on_is_offered_only_where_it_may() {
+        let plain = TagOffer::new(true, None);
+        assert!(!plain.prompt_section().contains("[[converse]]"));
+        assert_eq!(
+            plain.check(&tag("converse", None)),
+            Err(TagRefusal::NotOffered)
+        );
+        let offer = plain.with_converse();
+        assert!(offer.prompt_section().contains("[[converse]]"));
+        assert_eq!(
+            offer.check(&tag("converse", None)),
+            Ok(OfferedTag::System(SystemTag::Converse))
+        );
     }
 }

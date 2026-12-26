@@ -8,6 +8,7 @@ import {
   SnoozedLine,
 } from "@heem/ui";
 import type { ReactNode } from "react";
+import { ApprovalOutcome, approvalOutcome } from "./ApprovalOutcome";
 import { kindIcons, kindWords } from "./kinds";
 import { isSnoozed } from "./sections";
 
@@ -15,6 +16,15 @@ import { isSnoozed } from "./sections";
 const emailSource = "email";
 /** The source name of a report's notification. */
 const feedbackSource = "Feedback";
+
+/** Nobody knows whether a reply to its email went out: every device says so. */
+export function maybeReplied(notification: Notification): boolean {
+  return (
+    notification.reply_may_have_gone_out === true &&
+    notification.answer_text === undefined
+  );
+}
+export const maybeRepliedWords = "A reply may already have been sent";
 
 /**
  * The icon at the start of a row. The server's heading of a report's
@@ -111,11 +121,20 @@ export function NotificationRow({
             kind={kindWords[notification.kind]}
             until={clock(notification.snoozed_until)}
           />
+        ) : maybeReplied(notification) ? (
+          maybeRepliedWords
         ) : (
           notification.body
         )
       }
-      end={buttons ?? <RowTime>{clock(notification.arrived_at)}</RowTime>}
+      end={
+        buttons ??
+        (approvalOutcome(notification) ? (
+          <ApprovalOutcome outcome={approvalOutcome(notification)} />
+        ) : (
+          <RowTime>{clock(notification.arrived_at)}</RowTime>
+        ))
+      }
     />
   );
 }

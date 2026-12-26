@@ -75,6 +75,7 @@ async fn counts(admin: &mut TestClient, filter: &LogFilter) -> [usize; 4] {
         .ask(&ListSettingChanges {
             before: None,
             filter: filter.clone(),
+            setting_scope: None,
             setting_key: None,
         })
         .await;
@@ -114,9 +115,20 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
     let mut timeline = RequestTimeline::new();
     timeline.push(TimelineStep::SpeechStarted, 100);
     timeline.push(TimelineStep::Finished, 350);
-    VoiceTimelines::new(state.database.clone(), state.clock.clone())
+    let timeline_id = VoiceTimelines::new(state.database.clone(), state.clock.clone())
         .with_origin(admin_device.clone(), Some(admin_person.clone()))
         .record(&timeline)
+        .unwrap();
+    state
+        .database
+        .with(|connection| {
+            connection.execute(
+                "INSERT INTO request_timeline_screens \
+                 (request_timeline_id, screen_number, rounds_needed, shown_at_ms) \
+                 VALUES (?1, 2, 1, 240), (?1, 1, 3, 200)",
+                [timeline_id],
+            )
+        })
         .unwrap();
     state.summoning_log.record(SummoningLogEntry {
         at: state.clock.now(),
@@ -162,6 +174,18 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
         .map(|step| (step.step_kind.as_str(), step.at_ms))
         .collect();
     assert_eq!(steps, [("speech_started", 0), ("finished", 250)]);
+    let screens: Vec<(u32, u32, u64)> = entry
+        .screens
+        .iter()
+        .map(|screen| {
+            (
+                screen.screen_number,
+                screen.rounds_needed,
+                screen.shown_at_ms,
+            )
+        })
+        .collect();
+    assert_eq!(screens, [(1, 3, 200), (2, 1, 240)]);
 
     let decisions: SummoningDecisionsListed = admin
         .ask(&ListSummoningDecisions {
@@ -177,6 +201,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
         .ask(&ListSettingChanges {
             before: None,
             filter: matching.clone(),
+            setting_scope: None,
             setting_key: Some("speech_language".to_owned()),
         })
         .await;
@@ -199,6 +224,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
         .ask(&ListSettingChanges {
             before: None,
             filter: matching.clone(),
+            setting_scope: None,
             setting_key: Some("morning_time".to_owned()),
         })
         .await;
@@ -214,15 +240,15 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
     // The member writes a setting of their own, a change they could undo,
     // and still may not undo it through the logs.
     // Twice, so the second has an old value to go back to.
-    for seconds in [120, 240] {
+    for minute in [420, 480] {
         let written: SettingsWritten = member
             .ask(&WriteSettings {
                 owner: SettingOwner::Person {
                     person: member_id.clone(),
                 },
                 values: vec![SettingValue {
-                    setting_key: "conversation_memory_seconds".to_owned(),
-                    value: json!(seconds),
+                    setting_key: "morning_time".to_owned(),
+                    value: json!(minute),
                 }],
             })
             .await;
@@ -234,10 +260,27 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
                 person: Some(member_id.clone()),
                 ..LogFilter::default()
             },
-            setting_key: Some("conversation_memory_seconds".to_owned()),
+            setting_scope: Some("person".to_owned()),
+            setting_key: Some("morning_time".to_owned()),
             before: None,
         })
         .await;
+    // The kind narrows together with the person: none of these is a device's,
+    // and a kind the server does not know has no changes.
+    for setting_scope in ["household", "device", "assistant"] {
+        let other_kind: SettingChangesListed = admin
+            .ask(&ListSettingChanges {
+                filter: LogFilter {
+                    person: Some(member_id.clone()),
+                    ..LogFilter::default()
+                },
+                setting_scope: Some(setting_scope.to_owned()),
+                setting_key: Some("morning_time".to_owned()),
+                before: None,
+            })
+            .await;
+        assert!(other_kind.changes.is_empty(), "{setting_scope}");
+    }
     assert_eq!(own.changes.len(), 2);
     // Newest first.
     let member_change_id = own.changes[0].setting_change_id;
@@ -307,6 +350,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
         .ask(&ListSettingChanges {
             before: None,
             filter: LogFilter::default(),
+            setting_scope: None,
             setting_key: None,
         })
         .await;
@@ -345,6 +389,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
         &ListSettingChanges {
             before: None,
             filter: LogFilter::default(),
+            setting_scope: None,
             setting_key: None,
         },
     )

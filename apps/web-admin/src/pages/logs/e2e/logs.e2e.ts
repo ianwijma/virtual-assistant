@@ -73,6 +73,12 @@ function seedVoiceLogs(server: TestServer, ada: string) {
       kinds.forEach((kind, place) => {
         step.run(lastInsertRowid, place, kind, place * 400);
       });
+      // Ada's request showed a card, right at the second try.
+      if (person) {
+        db.prepare(
+          "INSERT INTO request_timeline_screens (request_timeline_id, screen_number, rounds_needed, shown_at_ms) VALUES (?, 1, 2, 900)",
+        ).run(lastInsertRowid);
+      }
     }
     const decision = db.prepare(
       "INSERT INTO summoning_decisions (decided_at, device_id, person_id, from_state, to_state, reason_code, reason_text) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -131,9 +137,10 @@ async function open(page: Page, destination: string) {
   await expect(page.locator("button[aria-current]")).toHaveCount(1);
 }
 
-async function filterByPerson(page: Page, name: string) {
+/** Nobody has a name set, so the choice shows their email. */
+async function filterByPerson(page: Page, email: string) {
   await page.getByRole("button", { name: "Person", exact: true }).click();
-  await page.getByRole("option", { name, exact: true }).click();
+  await page.getByRole("option", { name: email, exact: true }).click();
 }
 
 /** A local day as the date input writes it, "yyyy-mm-dd". */
@@ -202,7 +209,7 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
     await expect(admin.getByText("e2e-kitchen").first()).toBeVisible();
     await expect(admin.getByText("e2e-hall").first()).toBeVisible();
     await shot(admin, "requests");
-    await filterByPerson(admin, "ada");
+    await filterByPerson(admin, ADMIN);
     await expect(admin.getByText("e2e-hall")).toBeHidden();
     await expect(admin.getByText("e2e-kitchen").first()).toBeVisible();
     await clearFilter(admin);
@@ -210,6 +217,9 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
     // The row of ada opens the page of that one request, with its steps.
     await admin.getByText("e2e-kitchen").first().click();
     await expect(admin.getByText("Speech started").first()).toBeVisible();
+    await expect(
+      admin.getByText("Composed a screen at 0.90 s, written 2 times"),
+    ).toBeVisible();
     await shot(admin, "request-detail");
     await admin.getByRole("button", { name: "Back", exact: true }).click();
     await expect(admin.getByText("e2e-hall").first()).toBeVisible();
@@ -232,7 +242,7 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
       admin.getByText("Nothing was said after the wake word."),
     ).toBeVisible();
     await shot(admin, "summoning");
-    await filterByPerson(admin, "ada");
+    await filterByPerson(admin, ADMIN);
     await expect(
       admin.getByText("Nothing was said after the wake word."),
     ).toBeHidden();
@@ -256,7 +266,7 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
     const access = admin.getByText("ada read grace's things").first();
     await expect(access).toBeVisible();
     await shot(admin, "admin-access");
-    await filterByPerson(admin, "grace");
+    await filterByPerson(admin, MEMBER);
     await expect(access).toBeVisible();
     await clearFilter(admin);
 
@@ -264,7 +274,22 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
     await open(admin, "Audit");
     await expect(admin.getByText(`${SETTING} of grace`).first()).toBeVisible();
     await shot(admin, "audit");
-    await filterByPerson(admin, "grace");
+    await filterByPerson(admin, MEMBER);
+    await expect(admin.getByText(`${SETTING} of grace`).first()).toBeVisible();
+    // Together with the kind: hers are of a person, none is of a device.
+    const pickKind = async (now: string, next: string) => {
+      // The last: the side bar has a Devices too.
+      await admin
+        .getByRole("button", { name: now, exact: true })
+        .last()
+        .click();
+      await admin.getByRole("option", { name: next, exact: true }).click();
+    };
+    await pickKind("Kind of thing", "Devices");
+    await expect(
+      admin.getByText("Nothing matches these filters."),
+    ).toBeVisible();
+    await pickKind("Devices", "People");
     await expect(admin.getByText(`${SETTING} of grace`).first()).toBeVisible();
     await clearFilter(admin);
     await admin.getByRole("button", { name: "Undo" }).click();

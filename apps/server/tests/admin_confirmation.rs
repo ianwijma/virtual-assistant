@@ -23,7 +23,7 @@ use heem_protocol::signin::{
     CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
     SignInCode, SignInEmail, WaitingForApproval,
 };
-use heem_protocol::sync::{Change, Push, PushResult};
+use heem_protocol::sync::{Change, NOT_ALLOWED, Push, PushResult};
 use heem_server::RunningServer;
 use serde_json::json;
 
@@ -234,6 +234,7 @@ async fn push_accent(client: &mut TestClient, device: &DeviceId, change: &str) -
                 log: LogId::Household,
                 record_key: None,
                 based_on: None,
+                creates_record: false,
                 kind: SETTING_CHANGED.to_string(),
                 data: json!({
                     "owner": { "device": device.0 },
@@ -247,10 +248,7 @@ async fn push_accent(client: &mut TestClient, device: &DeviceId, change: &str) -
 
 fn assert_accent_refused(result: &PushResult) {
     assert!(result.accepted.is_empty());
-    assert_eq!(
-        result.refused[0].reason.as_deref(),
-        Some("you may not change this setting")
-    );
+    assert_eq!(result.refused[0].reason.as_deref(), Some(NOT_ALLOWED));
 }
 
 #[tokio::test]

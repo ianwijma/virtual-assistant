@@ -4,6 +4,7 @@
 //! household's local time ([`LocalTime`]) and hands that in, through a
 //! [`LocalCalendar`] where it also needs calendar days.
 
+use heem_protocol::calendar_date::CalendarDate;
 use heem_protocol::ids::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -30,6 +31,20 @@ pub enum Weekday {
 }
 
 impl Weekday {
+    /// The weekday of a day of the calendar.
+    pub fn of(date: CalendarDate) -> Weekday {
+        // 1 January 1970 was a Thursday.
+        match (date.days_since_1970() + 3).rem_euclid(7) {
+            0 => Weekday::Monday,
+            1 => Weekday::Tuesday,
+            2 => Weekday::Wednesday,
+            3 => Weekday::Thursday,
+            4 => Weekday::Friday,
+            5 => Weekday::Saturday,
+            _ => Weekday::Sunday,
+        }
+    }
+
     /// The day before this one.
     fn previous(self) -> Weekday {
         match self {
@@ -58,9 +73,20 @@ pub struct LocalTime {
 pub trait LocalCalendar: SendOutsideWasm + SyncOutsideWasm {
     /// The local weekday and minute of a moment.
     fn local_time(&self, at: Timestamp) -> LocalTime;
+    /// The local calendar day of a moment.
+    fn local_date(&self, at: Timestamp) -> CalendarDate;
+    /// The moment the clock on the wall reads `minute_of_day` on `date`, with
+    /// seconds 00.
+    ///
+    /// A time that the clock skips on that day, when summer time starts, is that
+    /// much later: 02:30 becomes 03:30. A time that comes twice, when summer
+    /// time ends, is the first of the two.
+    fn moment_at(&self, date: CalendarDate, minute_of_day: u16) -> Timestamp;
     /// The next local calendar day after `after`, at the wall-clock minute
     /// `minute_of_day`, with seconds 00.
-    fn next_day_at(&self, after: Timestamp, minute_of_day: u16) -> Timestamp;
+    fn next_day_at(&self, after: Timestamp, minute_of_day: u16) -> Timestamp {
+        self.moment_at(self.local_date(after).next_day(), minute_of_day)
+    }
 }
 
 /// A [`LocalCalendar`] with a fixed offset from UTC and no daylight saving time.
@@ -83,27 +109,19 @@ impl FixedOffsetCalendar {
 
 impl LocalCalendar for FixedOffsetCalendar {
     fn local_time(&self, at: Timestamp) -> LocalTime {
-        let local = self.local_ms(at);
-        // 1 January 1970 was a Thursday.
-        let weekday = match (local.div_euclid(DAY_MS) + 3).rem_euclid(7) {
-            0 => Weekday::Monday,
-            1 => Weekday::Tuesday,
-            2 => Weekday::Wednesday,
-            3 => Weekday::Thursday,
-            4 => Weekday::Friday,
-            5 => Weekday::Saturday,
-            _ => Weekday::Sunday,
-        };
         LocalTime {
-            weekday,
-            minute_of_day: (local.rem_euclid(DAY_MS) / MINUTE_MS) as u16,
+            weekday: Weekday::of(self.local_date(at)),
+            minute_of_day: (self.local_ms(at).rem_euclid(DAY_MS) / MINUTE_MS) as u16,
         }
     }
 
-    fn next_day_at(&self, after: Timestamp, minute_of_day: u16) -> Timestamp {
-        let next_midnight = (self.local_ms(after).div_euclid(DAY_MS) + 1) * DAY_MS;
+    fn local_date(&self, at: Timestamp) -> CalendarDate {
+        CalendarDate::from_days_since_1970(self.local_ms(at).div_euclid(DAY_MS))
+    }
+
+    fn moment_at(&self, date: CalendarDate, minute_of_day: u16) -> Timestamp {
         Timestamp(
-            next_midnight + i64::from(minute_of_day) * MINUTE_MS
+            date.days_since_1970() * DAY_MS + i64::from(minute_of_day) * MINUTE_MS
                 - i64::from(self.offset_minutes) * MINUTE_MS,
         )
     }

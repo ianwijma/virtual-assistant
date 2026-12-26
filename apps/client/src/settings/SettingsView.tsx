@@ -48,6 +48,7 @@ import type { FollowedAccent } from "../accent/useShownAccent";
 import { AccentRow } from "./AccentRow";
 import { DraftAccentPage } from "./DraftAccentPage";
 import type { SettingsDraft } from "./draft";
+import { HouseholdDevicesRows } from "./HouseholdDevicesRows";
 import { ListeningPage } from "./ListeningPage";
 import type { ListeningApi } from "./listening";
 import type { ListeningDraft } from "./listeningDraft";
@@ -55,12 +56,17 @@ import { MicrophoneSetting } from "./MicrophoneSetting";
 import type { MicrophoneApi } from "./microphone";
 import { SettingNotices } from "./SettingNotices";
 import {
+  assistantSettings,
+  desktopOnlySettings,
   type SettingDefinition,
   type SettingsStore,
   type SettingValue,
+  sayMoreSetting,
   settingDefinitions,
   settingsGroups,
+  withAssistants,
 } from "./store";
+import type { KnownHouseholdDevices } from "./useHouseholdDevices";
 import { useListening } from "./useListening";
 import { useSettingsDraft } from "./useSettingsDraft";
 import {
@@ -83,6 +89,8 @@ export type SettingsLeaveGate = {
 
 export type SettingsViewProps = {
   store: SettingsStore;
+  /** The assistants of this device. With several, a person chooses among them. */
+  assistants?: { assistantId: string; name: string }[];
   /** Filled with the leave gate while the view is mounted. */
   leaveGate?: Ref<SettingsLeaveGate>;
   /** The desktop's microphone choice, shown in the Sound group. Without it no Microphone row. */
@@ -97,6 +105,11 @@ export type SettingsViewProps = {
    * shell's close event uses it to ask Save, Discard or Stay.
    */
   onUnsavedChanges?: (hasUnsavedChanges: boolean) => void;
+  /**
+   * The household's devices, for the switches of what they may say of this
+   * person. None, or no person: there is no such group.
+   */
+  householdDevices?: KnownHouseholdDevices;
   /** A draft to start with, for a preview. */
   initialDraft?: SettingsDraft;
   /** When false, the view ignores keys (it is hidden, or the card list is open). */
@@ -126,6 +139,8 @@ export type SettingsViewProps = {
    * page (the launcher's settings leave it out).
    */
   yourVoice?: YourVoiceSetup;
+  /** Whether the person's voice is recorded, for always listening. */
+  voiceRecorded?: boolean;
   /**
    * A count that goes up when something else asks for the page "Your voice"
    * (the cards in the assistant's area): the view then shows that page.
@@ -137,7 +152,7 @@ export type SettingsViewProps = {
   showVibration?: boolean;
   /** Leave out settings for a desktop only (the phone has no launcher). */
   hideDesktopOnly?: boolean;
-  /** The small row of what plays, under the page and in a place of its own. */
+  /** The small rows of what plays and of a call, under the page and in a place of their own. */
   playingRow?: ReactNode;
   /**
    * The group "Feedback", to report a bug or suggest a feature. Without it
@@ -182,6 +197,9 @@ const inertListeningApi: ListeningApi = {
 // The About page holds the long licence list: its code and data load when it opens.
 const AboutPage = lazy(() => import("./AboutPage"));
 
+const noAssistants: { assistantId: string; name: string }[] = [];
+const noDevices: KnownHouseholdDevices = { devices: [], notLoaded: false };
+
 const matches = (text: string, search: string) =>
   text.toLowerCase().includes(search.trim().toLowerCase());
 
@@ -192,6 +210,7 @@ const matches = (text: string, search: string) =>
  */
 export function SettingsView({
   store,
+  assistants = noAssistants,
   playingRow,
   leaveGate,
   onUnsavedChanges,
@@ -210,9 +229,11 @@ export function SettingsView({
   microphoneApi,
   accent,
   yourVoice,
+  voiceRecorded,
   openYourVoiceRequest = 0,
   feedback,
   dangerous,
+  householdDevices = noDevices,
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft, active);
   const listening = useListening(
@@ -398,23 +419,50 @@ export function SettingsView({
     dangerSearchTexts(dangerous).some((text) => matches(text, search));
   const dangerShown = search.trim() ? dangerFound : chosenGroupId === "danger";
 
+  const severalAssistants = assistants.length > 1;
   // A search filters on the label and the sentence of a setting.
   const found = useMemo(
     () =>
       settingDefinitions.filter(
         (definition) =>
           (!!accent || definition.setting_key !== "accent") &&
+          (householdDevices.devices.length > 0 ||
+            householdDevices.notLoaded ||
+            definition.setting_key !== sayMoreSetting) &&
+          (severalAssistants ||
+            !assistantSettings.includes(definition.setting_key)) &&
           (showOpeningScreen || definition.setting_key !== "opening_screen") &&
           (showVibration || definition.setting_key !== "vibration") &&
           !(
-            hideDesktopOnly && definition.setting_key === "see_through_launcher"
+            hideDesktopOnly && desktopOnlySettings.has(definition.setting_key)
           ) &&
           (!search.trim() ||
             matches(definition.label, search) ||
             matches(definition.description, search)),
       ),
-    [search, accent, showOpeningScreen, showVibration, hideDesktopOnly],
+    [
+      search,
+      accent,
+      severalAssistants,
+      showOpeningScreen,
+      showVibration,
+      hideDesktopOnly,
+      householdDevices,
+    ],
   );
+  const talksTo = severalAssistants
+    ? found.find(
+        (definition) => definition.setting_key === "push_to_talk_assistant_id",
+      )
+    : undefined;
+  const notices = (
+    <SettingNotices
+      settings={settings}
+      assistants={assistants}
+      householdDevices={householdDevices.devices}
+    />
+  );
+  const allChangeCount = settings.changeCount + listening.changeCount;
   // The Microphone row is local to the desktop, so it is not in the
   // catalogue; the same search filters it.
   const microphoneFound =
@@ -451,8 +499,9 @@ export function SettingsView({
     );
   };
 
-  const line = (definition: SettingDefinition) => {
-    const value = shownValue(definition.setting_key);
+  const line = (listed: SettingDefinition) => {
+    const value = shownValue(listed.setting_key);
+    const definition = withAssistants(listed, assistants, value);
     const changed = definition.setting_key in settings.draft;
     if (definition.setting_key === "accent" && accent) {
       return (
@@ -634,13 +683,24 @@ export function SettingsView({
             {/* Third column: the page. */}
             {!hideListening && voicePage === "listening" ? (
               <div className="relative flex min-w-[0] flex-1 flex-col">
-                <ListeningPage listening={listening} />
+                <ListeningPage
+                  listening={listening}
+                  notices={notices}
+                  talksTo={talksTo ? line(talksTo) : undefined}
+                  changeCount={allChangeCount}
+                  voiceRecorded={voiceRecorded}
+                  onRecordVoice={
+                    yourVoice
+                      ? () => setChosenVoicePage("your_voice")
+                      : undefined
+                  }
+                />
                 <SaveDock className={saveDockClear}>
                   <SaveBar
-                    changeCount={listening.changeCount}
-                    saving={listening.saving}
-                    onSave={() => void listening.save()}
-                    onDiscard={listening.discard}
+                    changeCount={allChangeCount}
+                    saving={saving}
+                    onSave={() => void saveAll()}
+                    onDiscard={discardAll}
                   />
                 </SaveDock>
               </div>
@@ -753,10 +813,14 @@ export function SettingsView({
           ) : reportPage && feedback?.deviceForm === "desktop" ? null : (
             <PageHead
               title="Settings"
-              sentence="The settings of this device."
+              sentence={
+                !search.trim() && chosenGroupId === "household_devices"
+                  ? "Yours, the same on all your devices."
+                  : "The settings of this device."
+              }
             />
           )}
-          <SettingNotices settings={settings} />
+          {notices}
           {accentShown && accent ? (
             <DraftAccentPage
               key={discards}
@@ -772,20 +836,37 @@ export function SettingsView({
                 (group) =>
                   group.group_id !== "feedback" && group.group_id !== "danger",
               )
-              .map((group) => (
-                <SettingsGroup key={group.group_id} heading={group.label}>
-                  {found
-                    .filter(
-                      (definition) => definition.group_id === group.group_id,
-                    )
-                    .map(line)}
-                  {group.group_id === "sound" &&
-                  microphoneApi &&
-                  microphoneFound ? (
-                    <MicrophoneSetting api={microphoneApi} />
-                  ) : null}
-                </SettingsGroup>
-              ))
+              .map((group) =>
+                group.group_id === "household_devices" ? (
+                  householdDevices.devices.length > 0 ||
+                  householdDevices.notLoaded ? (
+                    <HouseholdDevicesRows
+                      key={group.group_id}
+                      known={householdDevices}
+                      saved={
+                        settings.saved.find(
+                          (setting) => setting.setting_key === sayMoreSetting,
+                        )?.value
+                      }
+                      value={shownValue(sayMoreSetting)}
+                      onChange={(next) => settings.change(sayMoreSetting, next)}
+                    />
+                  ) : null
+                ) : (
+                  <SettingsGroup key={group.group_id} heading={group.label}>
+                    {found
+                      .filter(
+                        (definition) => definition.group_id === group.group_id,
+                      )
+                      .map(line)}
+                    {group.group_id === "sound" &&
+                    microphoneApi &&
+                    microphoneFound ? (
+                      <MicrophoneSetting api={microphoneApi} />
+                    ) : null}
+                  </SettingsGroup>
+                ),
+              )
           )}
           {/* Stays mounted, so typed words stay while the settings are open. */}
           {feedback ? (

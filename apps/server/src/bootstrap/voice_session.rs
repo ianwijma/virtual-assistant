@@ -2,41 +2,54 @@
 //! through the conversation, and the check that says whether heard speech is for the assistant.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 
-use heem_core::character::{TagOffer, figure_tags_from_manifest};
+use heem_core::character::{TagLogContext, TagOffer, figure_tags_from_manifest};
+use heem_core::notifications::Directory;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher};
 use heem_core::ports::speech_to_text::{SpeechToText, SttSettings};
 use heem_core::ports::text_to_speech::{TextToSpeech, Voice};
 use heem_core::ports::wake_word::{WakeDetection, WakePhrase};
 use heem_core::ports::{PortError, boxed};
-use heem_core::settings::{GUESTS_ALLOWED, SPEECH_LANGUAGE, SPEECH_VOICE, SettingOwner};
+use heem_core::settings::{
+    CONTINUOUS_CONVERSATION, CONVERSATION_MODE, CONVERSATION_SILENCE_SECONDS, GUESTS_ALLOWED,
+    LAST_PICKED_ASSISTANT_ID, PUSH_TO_TALK_ASSISTANT_ID, SPEECH_LANGUAGE, SPEECH_VOICE,
+    SettingOwner,
+};
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::character::TagEvent;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
+use heem_protocol::session::{Capabilities, CharacterView};
+use heem_protocol::signin::{DeviceForm, DeviceKind};
 use heem_protocol::speaker::{SpeakerGuest, SpeakerRecognised};
-use heem_protocol::voice::{Closed, DeviceState, VoiceState};
+use heem_protocol::voice::{Closed, DeviceState, Speaker as LineSpeaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
 use heem_voice::stream::{
-    AnswerOutcome, AnswerStart, InterruptionSettings, SpeechGate, SummonCheck, SummonVerdict,
-    VoiceAssistant,
+    AnnouncementEnd, AnswerOutcome, AnswerStart, InterruptionSettings, SpeechGate, SummonCheck,
+    SummonVerdict, VoiceAssistant,
 };
-use heem_voice::wake::{WakeSensitivity, best_match};
+use heem_voice::wake::{WakeMatch, WakeSensitivity, best_match};
 use rusqlite::OptionalExtension;
 
 use super::lone_wake::{self, LoneWakeWait, WaitAction};
+use super::notifications::TableDirectory;
+use super::spoken_notifications::Announcing;
 use crate::assistants::{Assistant, AssistantFigure, AssistantStore};
-use crate::connection::ConnectionId;
+use crate::connection::{ConnectionId, Registry};
 use crate::conversation::{Conversations, GUESTS_REFUSED_SENTENCE, SpokenEnding, TurnOrigin};
 use crate::db::Database;
 use crate::enrolment::speaker::{TurnSpeaker, TurnSpeakers, speaker_message};
-use crate::enrolment::{DEFAULT_STRICTNESS, DatabaseVoiceStore, Enrolment};
+use crate::enrolment::{DatabaseVoiceStore, Enrolment, VoiceStore, strictness_of};
+use crate::identity::{Identity, form_of_device};
+use crate::notifications::SpokenNotice;
 use crate::settings::SqliteSettingStore;
-use crate::summoning::{GuestPolicy, Speaker, Summoner, SummoningState};
-use crate::tags::{TagLogContext, attach};
+use crate::summoning::{
+    ConversationMode, ConversationRules, GuestPolicy, Speaker, Summoner, SummoningState,
+};
+use crate::tags::{attach, log_context};
 use crate::voice::{RequestScreens, VoiceParts, VoiceSession, VoiceSink, VoiceTimelines};
 
 /// The language heard when the household has not set one. The same as the admin speech test.
@@ -44,6 +57,13 @@ const DEFAULT_SPEECH_LANGUAGE: &str = "en";
 
 /// The voice used when neither the assistant nor the household names one.
 const DEFAULT_SPEECH_VOICE: &str = "amy";
+
+/// What is said on a device of one person when the voice that woke it is not theirs.
+const VOICE_NOT_RECOGNISED_SENTENCE: &str = "Sorry, I don't recognise your voice.";
+
+/// The same when no voice of that person is recorded: there is nothing to recognise.
+const VOICE_NOT_RECORDED_SENTENCE: &str =
+    "Sorry, I don't know your voice yet. Record it first, in Settings under Voice.";
 
 /// Pause after which an early end of turn is reported. The same as the admin speech test.
 const EARLY_END_MS: u32 = 300;
@@ -79,6 +99,8 @@ pub struct VoiceWiring {
     slot: Mutex<VoiceSlot>,
     database: Database,
     clock: Arc<dyn Clock>,
+    /// Says what a recognised person may do.
+    identity: Identity,
     assistants: Arc<AssistantStore>,
     conversations: Arc<Conversations>,
     summoner: Arc<Mutex<Summoner>>,
@@ -92,7 +114,12 @@ pub struct VoiceWiring {
     sessions: Mutex<HashMap<DeviceId, (ConnectionId, Arc<SessionLink>)>>,
     /// Who knows the cards shown in the requests, for their timelines.
     request_screens: OnceLock<Arc<dyn RequestScreens>>,
+    /// Counts the ticks, so the settings are not read at each of them.
+    ticks: AtomicU64,
 }
+
+/// The settings of a device that listens on are read every second: the ticks are 50 ms.
+const RULES_READ_EVERY_TICKS: u64 = 20;
 
 impl VoiceWiring {
     /// Where the cards of a request come from. Set once; a second call changes
@@ -106,6 +133,7 @@ impl VoiceWiring {
     pub fn new(
         database: Database,
         clock: Arc<dyn Clock>,
+        identity: Identity,
         assistants: Arc<AssistantStore>,
         conversations: Arc<Conversations>,
         summoner: Arc<Mutex<Summoner>>,
@@ -121,6 +149,7 @@ impl VoiceWiring {
             settings: SqliteSettingStore::new(database.clone()),
             database,
             clock,
+            identity,
             assistants,
             conversations,
             summoner,
@@ -129,6 +158,7 @@ impl VoiceWiring {
             wake_sensitivity,
             sessions: Mutex::new(HashMap::new()),
             request_screens: OnceLock::new(),
+            ticks: AtomicU64::new(0),
         }
     }
 
@@ -151,8 +181,102 @@ impl VoiceWiring {
         };
         if let Some(link) = link {
             link.close();
-            self.summoner.lock().unwrap().on_connection_closed(device);
+            self.forget_connection(device);
         }
+    }
+
+    /// The summoner has the device Idle after its connection went. A call closed with it,
+    /// and so did what the assistant remembers of it.
+    fn forget_connection(&self, device: &DeviceId) {
+        let still_open = {
+            let mut summoner = self.summoner.lock().unwrap();
+            summoner.on_connection_closed(device);
+            summoner.conversation_open(device)
+        };
+        if !still_open {
+            self.conversations.voice_conversation_closed(device);
+        }
+    }
+
+    /// Time passes: conversations that were silent for long close, and each device whose
+    /// conversation closed is told with `voice.closed`. What was said in it is not
+    /// remembered after that.
+    pub fn tick_conversations(&self, connections: &Registry) {
+        if self
+            .ticks
+            .fetch_add(1, Ordering::Relaxed)
+            .is_multiple_of(RULES_READ_EVERY_TICKS)
+        {
+            self.stop_listening_on_where_turned_off();
+        }
+        let (closed, timed_out) = {
+            let mut summoner = self.summoner.lock().unwrap();
+            summoner.tick();
+            (summoner.take_closed(), summoner.take_timed_out())
+        };
+        for device in timed_out {
+            if let Some(link) = self.current_link(&device) {
+                link.take_mute_of_summoner();
+                link.state_sink.refresh();
+            }
+        }
+        for device in closed {
+            // The mute went with the conversation: the device hears the wake word again.
+            if let Some(link) = self.current_link(&device) {
+                link.take_mute_of_summoner();
+            }
+            if !self.conversations.voice_conversation_closed(&device) {
+                self.tell_closed(&device, connections);
+            } else if let Some(link) = self.current_link(&device) {
+                // The conversation goes on by typing: only the listening is over.
+                link.state_sink.refresh();
+            }
+        }
+        for device in self.conversations.take_stopped_typing() {
+            // While it is also spoken to, its close comes with the voice's.
+            let spoken_to = {
+                let summoner = self.summoner.lock().unwrap();
+                summoner.conversation_open(&device)
+                    || summoner.state(&device) != SummoningState::Idle
+            };
+            if !spoken_to {
+                self.tell_closed(&device, connections);
+            }
+        }
+    }
+
+    /// A device that listens on now stops when that was turned off, or when the voice of
+    /// its owner was removed.
+    fn stop_listening_on_where_turned_off(&self) {
+        let links: Vec<Arc<SessionLink>> = {
+            let sessions = self.sessions.lock().unwrap();
+            sessions.values().map(|(_, link)| link.clone()).collect()
+        };
+        for link in links {
+            let listens_on = {
+                let summoner = self.summoner.lock().unwrap();
+                summoner.state(&link.device) == SummoningState::FollowUp
+                    && summoner.listens_on(&link.device)
+            };
+            if listens_on {
+                link.read_conversation_rules();
+            }
+        }
+    }
+
+    /// Send `voice.closed`: in order with the voice loop's messages when there is one.
+    fn tell_closed(&self, device: &DeviceId, connections: &Registry) {
+        if let Some(link) = self.current_link(device) {
+            link.state_sink.tell_conversation_closed();
+        } else if let Ok(envelope) = Envelope::new(MessageId(0), &Closed {}) {
+            connections.send_to_device(device, envelope);
+        }
+    }
+
+    /// The running session of the device, whichever connection owns it.
+    fn current_link(&self, device: &DeviceId) -> Option<Arc<SessionLink>> {
+        let sessions = self.sessions.lock().unwrap();
+        sessions.get(device).map(|(_, link)| link.clone())
     }
 
     /// Give the server its speech engines. They are kept in memory only.
@@ -242,7 +366,7 @@ impl VoiceWiring {
             sink,
             self.summoner.clone(),
         ));
-        let offer = tag_offer_for(record.figure.as_ref());
+        let offer = tag_offer_for(record.figure.as_ref(), &origin.capabilities, true);
         let summon_check = SummonerCheck::new(
             device.clone(),
             assistant.clone(),
@@ -277,10 +401,12 @@ impl VoiceWiring {
             // The old connection's own end and its turn's finish now do nothing, so the
             // summoner is reset here, as for a closed connection.
             earlier.close();
-            self.summoner.lock().unwrap().on_connection_closed(&device);
+            self.forget_connection(&device);
         }
+        link.read_conversation_rules();
         let voice_assistant = Arc::new(ConversationVoiceAssistant::new(
             self.conversations.clone(),
+            self.identity.clone(),
             origin,
             assistant.clone(),
             self.summoner.clone(),
@@ -312,14 +438,7 @@ impl VoiceWiring {
                 }
             },
         };
-        let context = TagLogContext {
-            assistant: record.name.clone(),
-            figure: record
-                .figure
-                .as_ref()
-                .map(|figure| figure.figure_id.clone()),
-            model: record.model_name.clone(),
-        };
+        let context = log_context(&record);
         // The tags send their messages through the state sink, which hears `listen` and
         // turns the loop's `Listening` into the summoner's state.
         let (parts, tagged_sink) = attach(parts, state_sink.clone(), offer, context);
@@ -331,7 +450,8 @@ impl VoiceWiring {
     /// Start a call on the device: it listens at once and the next speech is the request,
     /// with no wake word, and the device is told. `person` is the person of a personal
     /// device, who then speaks the whole call; a household device identifies the voice as
-    /// after a wake word. `false` when the device has no voice session.
+    /// after a wake word. During an answer the call listens once that is done. `false` when
+    /// the device has no voice session.
     pub fn start_call(
         &self,
         device: &DeviceId,
@@ -356,14 +476,45 @@ impl VoiceWiring {
         true
     }
 
-    /// End the device's call: the conversation closes, mute is cleared, speech stops and
-    /// the device is sent `voice.closed`. `false` when the connection has no voice
+    /// The device says again what it can do, such as when it no longer shows the
+    /// character. Its next spoken answer follows it. Nothing without a voice session: a
+    /// new one starts with what the connection knows.
+    pub fn set_capabilities(
+        &self,
+        device: &DeviceId,
+        connection: ConnectionId,
+        capabilities: &Capabilities,
+    ) {
+        if let Some(link) = self.link_of(device, connection) {
+            *link.changed_capabilities.lock().unwrap() = Some(capabilities.clone());
+        }
+    }
+
+    /// End the device's call, or its other conversation: it closes, mute is cleared, speech
+    /// stops and the device is sent `voice.closed`, as the answer to `call_start` when a
+    /// call ends. A typed conversation ends too. `false` when the connection has no voice
     /// session, so nothing could be sent.
-    pub fn end_call(&self, device: &DeviceId, connection: ConnectionId) -> bool {
+    pub fn end_call(
+        &self,
+        device: &DeviceId,
+        connection: ConnectionId,
+        call_start: Option<MessageId>,
+    ) -> bool {
+        let newer_owner = self
+            .sessions
+            .lock()
+            .unwrap()
+            .get(device)
+            .is_some_and(|(owner, _)| *owner != connection);
+        if newer_owner {
+            // The late End of an older connection: the conversation is not its own.
+            return false;
+        }
+        self.conversations.ended_on_device(device);
         let Some(link) = self.link_of(device, connection) else {
             return false;
         };
-        link.end_call();
+        link.end_call(call_start);
         // The closed link is no longer the device's session: further call controls find
         // none. A newer session's entry stays.
         let mut sessions = self.sessions.lock().unwrap();
@@ -373,6 +524,100 @@ impl VoiceWiring {
             sessions.remove(device);
         }
         true
+    }
+
+    /// A report that the recognised person is the wrong one was accepted: the device is
+    /// told that a guest speaks from here on. Gives the request whose answer still runs
+    /// with that person's permissions, for the caller to withdraw from the voice loop.
+    pub fn wrong_match_accepted(
+        &self,
+        device: &DeviceId,
+        connection: ConnectionId,
+    ) -> Option<String> {
+        let link = self.link_of(device, connection)?;
+        link.state_sink.send_message(&SpeakerGuest {});
+        link.take_matched_answer()
+    }
+
+    /// The person recognised in the open conversation of a household device, whose chip
+    /// the device shows. `None` once the match is reported or the conversation closed.
+    pub fn recognised_person(
+        &self,
+        device: &DeviceId,
+        connection: ConnectionId,
+    ) -> Option<PersonId> {
+        let mut summoner = self.summoner.lock().unwrap();
+        // A conversation that is due to close does not count as open.
+        summoner.tick();
+        let serial = summoner.open_conversation_serial(device)?;
+        self.turn_speakers.person(device, connection, serial)
+    }
+
+    /// Whether the device may be sent what belongs to this person now: always on a
+    /// personal device, and on a household device only while it shows the person's chip.
+    /// A device that is gone or cannot be read may not.
+    pub fn may_show_person(&self, device: &DeviceId, person: &PersonId) -> bool {
+        match self.identity.device_record(device) {
+            Ok(Some(record)) if record.kind != DeviceKind::Household => true,
+            Ok(Some(_)) => {
+                let owner = self
+                    .sessions
+                    .lock()
+                    .unwrap()
+                    .get(device)
+                    .map(|(connection, _)| *connection);
+                owner.and_then(|connection| self.recognised_person(device, connection))
+                    == Some(person.clone())
+            }
+            Ok(None) => false,
+            Err(error) => {
+                tracing::warn!(%error, "cannot read whose a device is");
+                false
+            }
+        }
+    }
+
+    /// A card of the device's open conversation was pressed, or its answer is still
+    /// worked on.
+    pub fn card_in_use(&self, device: &DeviceId) {
+        self.summoner.lock().unwrap().on_card_in_use(device);
+    }
+
+    /// Whether a notification can be spoken on the device: the server has its engines, and
+    /// the device has a voice loop or one may be started for it.
+    pub fn can_announce(&self, device: &DeviceId, may_start: bool) -> bool {
+        let has_engines = self.slot.lock().unwrap().engines.is_some();
+        has_engines && (may_start || self.sessions.lock().unwrap().contains_key(device))
+    }
+
+    /// Whether the device is in no turn, call or open conversation.
+    pub fn is_free(&self, device: &DeviceId) -> bool {
+        is_free(&mut self.summoner.lock().unwrap(), device)
+    }
+
+    /// Hand the device's voice session a notification to say next. `false` when the
+    /// connection has no voice session: the notification is dropped, and so not spoken.
+    pub fn hand_announcement(
+        &self,
+        device: &DeviceId,
+        connection: ConnectionId,
+        notice: SpokenNotice,
+    ) -> bool {
+        let Some(link) = self.link_of(device, connection) else {
+            return false;
+        };
+        link.announcing.hand_over(notice);
+        true
+    }
+
+    /// Where the device is now, for a turn that is stopped before it could say so.
+    pub fn state_message(&self, device: &DeviceId) -> VoiceState {
+        let summoner = self.summoner.lock().unwrap();
+        VoiceState {
+            state: shown_state(summoner.state(device)),
+            muted: summoner.muted(device),
+            notification_arrived: false,
+        }
     }
 
     /// The session of the device, when `connection` is the one that owns it: a late
@@ -397,6 +642,15 @@ impl VoiceWiring {
     }
 }
 
+/// Whether the device is in no turn, call or open conversation.
+fn is_free(summoner: &mut Summoner, device: &DeviceId) -> bool {
+    // A conversation that is due to close does not count as open.
+    summoner.tick();
+    summoner.state(device) == SummoningState::Idle
+        && !summoner.in_call(device)
+        && !summoner.conversation_open(device)
+}
+
 /// Guests are allowed for this owner (the household or a device), unless its setting says
 /// no. A setting that is not set or cannot be read counts as yes.
 pub(crate) fn guests_allowed_by(settings: &SqliteSettingStore, owner: &SettingOwner) -> bool {
@@ -407,6 +661,45 @@ pub(crate) fn guests_allowed_by(settings: &SqliteSettingStore, owner: &SettingOw
             tracing::warn!(%error, "cannot read the guest setting");
             true
         }
+    }
+}
+
+/// How a conversation goes on and ends on the device, as the settings say now: the device's
+/// own value, else the household's, else the default. One that cannot be read counts as not
+/// set. A device of one person listens on only when that person turned it on there or asks
+/// for it, never because the household does, and only when their voice can be told from others:
+/// `owner_voice_known` says so, and is `None` on a household device.
+fn conversation_rules_of(
+    settings: &SqliteSettingStore,
+    device: &DeviceId,
+    owner_voice_known: Option<bool>,
+) -> ConversationRules {
+    let stored_at = |owner: SettingOwner, setting_key: &str| {
+        settings.value(&owner, setting_key).unwrap_or_else(|error| {
+            tracing::warn!(%error, setting_key, "cannot read a conversation setting");
+            None
+        })
+    };
+    let at_device =
+        |setting_key: &str| stored_at(SettingOwner::Device(device.clone()), setting_key);
+    let at_household = |setting_key: &str| stored_at(SettingOwner::Household, setting_key);
+    let mode = match owner_voice_known {
+        None => at_device(CONVERSATION_MODE).or_else(|| at_household(CONVERSATION_MODE)),
+        Some(true) => at_device(CONVERSATION_MODE),
+        Some(false) => None,
+    };
+    let default = ConversationRules::default();
+    ConversationRules {
+        mode: match mode {
+            Some(mode) if mode == CONTINUOUS_CONVERSATION => ConversationMode::Continuous,
+            Some(_) => ConversationMode::AssistantDecides,
+            None => default.mode,
+        },
+        silence_ms: at_device(CONVERSATION_SILENCE_SECONDS)
+            .or_else(|| at_household(CONVERSATION_SILENCE_SECONDS))
+            .and_then(|seconds| seconds.as_u64())
+            .map_or(default.silence_ms, |seconds| seconds.saturating_mul(1000)),
+        may_listen_on: owner_voice_known.unwrap_or(true),
     }
 }
 
@@ -510,22 +803,19 @@ const FIGURE_MANIFESTS: [(&str, &str); 3] = [
 /// The tags an assistant may write: the system tags, and the tags of its stored figure.
 /// An assistant with no figure, or a figure whose manifest is not known, gets the system
 /// tags only.
-pub(crate) fn tag_offer_for(figure: Option<&AssistantFigure>) -> TagOffer {
-    tag_offer(figure, true)
-}
-
-/// The tags offered to a device: `pause` only when it has a speaker, and the figure's
-/// tags only when it shows a character.
-pub(crate) fn tag_offer_for_device(
+///
+/// The figure's tags are offered only where the device shows a live character: a still
+/// picture cannot act. No part counts as hidden: a call that is folded to the face still
+/// plays every tag, and the prompt stays the same.
+///
+/// `device_speaks` offers `pause`: always for a spoken answer.
+pub(crate) fn tag_offer_for(
     figure: Option<&AssistantFigure>,
-    capabilities: &heem_protocol::session::Capabilities,
+    capabilities: &Capabilities,
+    device_speaks: bool,
 ) -> TagOffer {
-    let figure = figure.filter(|_| capabilities.character.is_some());
-    tag_offer(figure, capabilities.speaker)
-}
-
-fn tag_offer(figure: Option<&AssistantFigure>, device_speaks: bool) -> TagOffer {
     let tags = figure
+        .filter(|_| capabilities.character == Some(CharacterView::Live))
         .and_then(|figure| {
             FIGURE_MANIFESTS
                 .iter()
@@ -547,6 +837,9 @@ fn tag_offer(figure: Option<&AssistantFigure>, device_speaks: bool) -> TagOffer 
 /// answer ended.
 struct ConversationVoiceAssistant {
     conversations: Arc<Conversations>,
+    /// Says what the recognised person may do, read for each answer.
+    identity: Identity,
+    /// The device and, on a personal one, its person. A recognised speaker acts instead.
     origin: TurnOrigin,
     assistant: AssistantId,
     summoner: Arc<Mutex<Summoner>>,
@@ -556,6 +849,8 @@ struct ConversationVoiceAssistant {
     state_sink: Arc<DeviceStateSink>,
     /// The spoken turn that waits to be finished.
     pending: Mutex<Option<SpokenEnding>>,
+    /// The model was told in this turn what a notification said.
+    told_of_notification: AtomicBool,
     /// Where the answering assistant's voice and figure are read, for each answer.
     assistants: Arc<AssistantStore>,
     /// Holds the household's speech settings, the voice of an assistant with none of its own.
@@ -568,6 +863,7 @@ impl ConversationVoiceAssistant {
     #[allow(clippy::too_many_arguments)]
     fn new(
         conversations: Arc<Conversations>,
+        identity: Identity,
         origin: TurnOrigin,
         assistant: AssistantId,
         summoner: Arc<Mutex<Summoner>>,
@@ -579,16 +875,62 @@ impl ConversationVoiceAssistant {
     ) -> Self {
         Self {
             conversations,
+            identity,
             origin,
             assistant,
             summoner,
             policy,
             state_sink,
             pending: Mutex::new(None),
+            told_of_notification: AtomicBool::new(false),
             assistants,
             settings: SqliteSettingStore::new(database),
             link,
         }
+    }
+
+    /// Who the answer acts for: the person the summoner knows, with their role as it is
+    /// now, and otherwise the device's own origin (a guest on a household device). A
+    /// person who is gone, or cannot be read, gets no answer.
+    fn origin_of(&self, speaker: Option<&Speaker>) -> Result<TurnOrigin, PortError> {
+        let person = match speaker {
+            Some(Speaker::Person(person)) => Some(person),
+            // Also on a device of one person: a voice that is not theirs has nothing of them.
+            Some(Speaker::Guest) => None,
+            None => {
+                return Ok(TurnOrigin {
+                    actor: self.origin.actor.clone(),
+                    capabilities: self.capabilities(),
+                });
+            }
+        };
+        let actor = self.identity.actor(&self.origin.actor.device, person)?;
+        if person.is_some() && actor.person.is_none() {
+            return Err(PortError::refused("the recognised person is gone"));
+        }
+        Ok(TurnOrigin {
+            actor,
+            capabilities: self.capabilities(),
+        })
+    }
+
+    /// What the device can do now: it may have said so again since the session started.
+    fn capabilities(&self) -> Capabilities {
+        let changed = self.link.changed_capabilities.lock().unwrap().clone();
+        changed.unwrap_or_else(|| self.origin.capabilities.clone())
+    }
+
+    /// The answer could not start: the turn is over and the device is told.
+    fn answer_failed(&self) {
+        {
+            let mut summoner = self.summoner.lock().unwrap();
+            // A closed session no longer owns the device: the summoner is not touched.
+            if self.link.is_closed() {
+                return;
+            }
+            summoner.on_answer_failed(&self.origin.actor.device);
+        }
+        self.state_sink.refresh();
     }
 
     /// While the answer waits for the speaker match, nothing else moves the summoner on:
@@ -609,6 +951,26 @@ impl ConversationVoiceAssistant {
     }
 }
 
+/// What the answer asked for with its tags, once it is spoken to the end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AfterAnswer {
+    /// No tag: the conversation goes on as the settings say.
+    AsSet,
+    /// `[[listen]]`: the person is asked something.
+    KeepListening,
+    /// `[[end]]`: the person said goodbye.
+    EndConversation,
+}
+
+/// Tell the summoner that the answer was spoken to the end.
+fn speaking_done(summoner: &mut Summoner, device: &DeviceId, after: AfterAnswer) {
+    match after {
+        AfterAnswer::AsSet => summoner.on_speaking_done(device, false),
+        AfterAnswer::KeepListening => summoner.on_speaking_done(device, true),
+        AfterAnswer::EndConversation => summoner.on_conversation_ended(device),
+    }
+}
+
 /// How the summoner learns that an answer ended, and how the device is told.
 /// `refusal_answer` says the answer that ended is the fixed refusal itself: only its own
 /// cut ends a refusal, not the late end of an earlier answer.
@@ -616,7 +978,7 @@ fn end_turn_in_summoner(
     summoner: &Mutex<Summoner>,
     device: &DeviceId,
     outcome: &AnswerOutcome,
-    keep_listening: bool,
+    after: AfterAnswer,
     refusal_answer: bool,
 ) {
     let mut summoner = summoner.lock().unwrap();
@@ -630,7 +992,12 @@ fn end_turn_in_summoner(
                 summoner.on_refusal_spoken(device);
             }
         }
-        AnswerOutcome::Completed { .. } => summoner.on_speaking_done(device, keep_listening),
+        AnswerOutcome::Completed { .. } => speaking_done(&mut summoner, device, after),
+        // No voice could speak it: the turn is over, and nobody spoke over it.
+        AnswerOutcome::NotSpoken if state == SummoningState::Refusing => {
+            summoner.on_refusal_spoken(device);
+        }
+        AnswerOutcome::NotSpoken => summoner.on_answer_failed(device),
         // Cut before it was spoken: nothing was heard, the turn is over.
         AnswerOutcome::Interrupted { .. } if state == SummoningState::Thinking => {
             summoner.on_answer_failed(device);
@@ -656,8 +1023,9 @@ impl VoiceAssistant for ConversationVoiceAssistant {
                 })
                 .await;
         }
-        // A `listen` tag left from an earlier answer does not count for this one.
-        self.state_sink.take_listen_heard();
+        // A tag left from an earlier answer does not count for this one.
+        self.state_sink.take_after_answer();
+        self.state_sink.take_converse_heard();
         self.link.take_stopped_while_thinking();
         if self.link.is_closed() {
             // The call ended: its late request is not answered.
@@ -672,6 +1040,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             .assistant(device)
             .cloned()
             .unwrap_or_else(|| self.assistant.clone());
+        self.state_sink.begin_answer_of(&assistant);
         // Each assistant answers as itself: its voice and its figure's tags (decision 1436).
         let record = match self.assistants.get(&assistant) {
             Ok(record) => record,
@@ -689,17 +1058,31 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         };
         // A refused voice never reaches the model: the fixed refusal is the answer, and
         // the answer side of the loop speaks it. No conversation turn is stored.
-        let state = self.summoner.lock().unwrap().state(device);
+        let (state, speaker, notification_note) = {
+            let summoner = self.summoner.lock().unwrap();
+            let serial = summoner.open_conversation_serial(device);
+            (
+                summoner.state(device),
+                summoner.speaker(device).cloned(),
+                self.link.announcing.prompt_note(serial),
+            )
+        };
         if state == SummoningState::Refusing {
             self.state_sink.begin_refusal_answer();
             return Ok(AnswerStart {
-                pieces: boxed(futures::stream::iter([GUESTS_REFUSED_SENTENCE.to_string()])),
+                pieces: boxed(futures::stream::iter([self
+                    .link
+                    .refusal_sentence()
+                    .to_string()])),
                 voice,
                 tag_offer: None,
                 request_id: None,
             });
         }
         self.state_sink.end_refusal_answer();
+        // The model is given what a notification said, which can be an email's subject.
+        self.told_of_notification
+            .store(notification_note.is_some(), Ordering::SeqCst);
         // Only a request the summoner is thinking about reaches the model: a refusal that
         // ended early, or any other state, answers nothing.
         if state != SummoningState::Thinking {
@@ -713,50 +1096,71 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             device,
             self.policy,
         );
-        let offer = tag_offer_for(record.as_ref().and_then(|record| record.figure.as_ref()));
+        let origin = match self.origin_of(speaker.as_ref()) {
+            Ok(origin) => origin,
+            Err(error) => {
+                tracing::warn!(%error, "cannot tell what the speaker may do");
+                self.answer_failed();
+                return Err(error);
+            }
+        };
+        let figure = record.as_ref().and_then(|record| record.figure.as_ref());
+        let mut offer = tag_offer_for(figure, &origin.capabilities, true);
+        // On a device of one person only once their voice can be told from others.
+        if self.summoner.lock().unwrap().may_listen_on(device) {
+            offer = offer.with_converse();
+        }
+        let context = match &record {
+            Some(record) => log_context(record),
+            None => TagLogContext {
+                assistant: assistant.0.clone(),
+                figure: None,
+                model: "unknown".to_string(),
+            },
+        };
         let turn = match self
             .conversations
             // The tag section comes from the answering assistant's tag offer (decision 1430).
             .spoken(
-                self.origin.clone(),
+                origin,
                 assistant,
                 request_text,
-                offer.prompt_section(),
+                offer.prompt_section() + &notification_note.unwrap_or_default(),
             )
             .await
         {
             Ok(turn) => turn,
             Err(error) => {
-                // A closed session no longer owns the device: the summoner is not touched.
-                {
-                    let mut summoner = self.summoner.lock().unwrap();
-                    if self.link.is_closed() {
-                        return Err(error);
-                    }
-                    summoner.on_answer_failed(device);
-                }
-                self.state_sink.refresh();
+                self.answer_failed();
                 return Err(error);
             }
         };
         // Read under the summoner lock, where the end of the call sets it: a reply that
-        // comes after the end or a reconnect must not move a later call's turn.
+        // comes after the end or a reconnect must not move a later call's turn. A wrong
+        // match that was reported meanwhile took the person away under the same lock: the
+        // turn with their permissions is dropped.
+        let matched = matches!(speaker, Some(Speaker::Person(_)));
         let still_thinking = {
             let mut summoner = self.summoner.lock().unwrap();
-            if self.link.is_closed() {
+            if self.link.is_closed() || (matched && summoner.speaker(device) != speaker.as_ref()) {
                 None
             } else {
+                if matched {
+                    self.link.set_matched_answer(&turn.request_id);
+                }
                 summoner.on_answer_ready(device, &policy);
                 Some(summoner.state(device) == SummoningState::Thinking)
             }
         };
         let Some(still_thinking) = still_thinking else {
+            // Dropping the text first cancels the turn; its end is then not waited for.
+            drop(turn.pieces);
             turn.ending
                 .finish(AnswerOutcome::Interrupted {
                     heard_text: String::new(),
                 })
                 .await;
-            return Err(PortError::unavailable("the voice session is closed"));
+            return Err(PortError::unavailable("the request is no longer answered"));
         };
         *self.pending.lock().unwrap() = Some(turn.ending);
         if still_thinking {
@@ -765,18 +1169,44 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         Ok(AnswerStart {
             pieces: boxed(turn.pieces),
             voice,
-            tag_offer: Some(offer),
+            tag_offer: Some((offer, context)),
             request_id: Some(turn.request_id),
         })
     }
 
     async fn finish(&self, outcome: AnswerOutcome) {
         let device = &self.origin.actor.device;
-        // The tags send `listen` before the loop calls `finish`.
-        let keep_listening = self.state_sink.take_listen_heard();
+        self.link.take_matched_answer();
+        let ending = self.pending.lock().unwrap().take();
+        // The answer's words went out before this, on the same connection. Before anything
+        // here closes the conversation, as the person is known only until then.
+        if let Some(used) = ending.as_ref().and_then(|it| it.tools_used(&outcome))
+            && let Ok(envelope) = Envelope::new(MessageId(0), &used)
+        {
+            self.state_sink.send(envelope);
+        }
+        // The tags send `listen` and `end` before the loop calls `finish`.
+        let mut after = self.state_sink.take_after_answer();
+        let asked_to_converse = self.state_sink.take_converse_heard();
         // Whether the answer that ends is the refusal itself. It no longer waits for its end.
         let refusal_answer = self.state_sink.take_refusal_answer();
         let interrupted = matches!(outcome, AnswerOutcome::Interrupted { .. });
+        let told_of_notification = self.told_of_notification.swap(false, Ordering::SeqCst);
+        let has_outside_text =
+            || told_of_notification || self.conversations.voice_conversation_read_outside(device);
+        // An email or a web page may hold the tag for the model to repeat: it never opens
+        // the microphone.
+        if asked_to_converse && !self.link.is_closed_locked() && !has_outside_text() {
+            self.summoner.lock().unwrap().on_conversation_asked(device);
+        }
+        // The same for `listen`, where the device listens on anyway: it is no question to
+        // the person then, so the next voice does not get their permissions.
+        if after == AfterAnswer::KeepListening
+            && self.summoner.lock().unwrap().listens_on(device)
+            && has_outside_text()
+        {
+            after = AfterAnswer::AsSet;
+        }
         let thinking = self.summoner.lock().unwrap().state(device) == SummoningState::Thinking;
         if self.link.is_closed_locked() {
             // The call or the connection ended: the summoner is Idle or belongs to a later
@@ -787,22 +1217,14 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         } else if thinking {
             // The answer waits for the speaker match: end the turn when it has moved on.
             let link = self.link.clone();
-            tokio::spawn(
-                async move { link.end_turn_when_ready(interrupted, keep_listening).await },
-            );
+            tokio::spawn(async move { link.end_turn_when_ready(interrupted, after).await });
         } else {
             // A stop word that came while Thinking: the summoner speaks by now, so it
             // takes the stop word before the end, and the device ends Idle.
             if self.link.take_stopped_while_thinking() && interrupted {
                 self.summoner.lock().unwrap().on_stop_word(device);
             }
-            end_turn_in_summoner(
-                &self.summoner,
-                device,
-                &outcome,
-                keep_listening,
-                refusal_answer,
-            );
+            end_turn_in_summoner(&self.summoner, device, &outcome, after, refusal_answer);
             if interrupted {
                 if self.summoner.lock().unwrap().state(device) == SummoningState::Listening {
                     // Nothing may follow the talk-over: the time to listen is limited.
@@ -812,9 +1234,73 @@ impl VoiceAssistant for ConversationVoiceAssistant {
                 self.state_sink.refresh();
             }
         }
-        let ending = self.pending.lock().unwrap().take();
         if let Some(ending) = ending {
             ending.finish(outcome).await;
+        }
+    }
+
+    async fn start_announcement(&self) -> Option<AnswerStart> {
+        let announcing = &self.link.announcing;
+        let notice = announcing.take_ready()?;
+        // The assistant that sent it speaks, else the device's own.
+        let sender = notice
+            .sent_by_assistant
+            .as_ref()
+            .and_then(|sender| self.assistants.get(sender).ok().flatten());
+        let speaker = match sender {
+            Some(sender) => Some(sender),
+            None => self.assistants.get(&self.assistant).ok().flatten(),
+        };
+        let Some(speaker) = speaker else {
+            notice.end(AnnouncementEnd::NotSpoken);
+            return None;
+        };
+        let device = &self.origin.actor.device;
+        let on_device = self
+            .assistants
+            .assigned_to(device)
+            .is_ok_and(|assigned| assigned.iter().any(|one| one.assistant == speaker.id));
+        let voice = voice_for(&self.settings, &speaker);
+        self.state_sink.begin_answer_of(&speaker.id);
+        let follow_up_assistant = if on_device {
+            speaker.id
+        } else {
+            self.assistant.clone()
+        };
+        let text = {
+            let mut summoner = self.summoner.lock().unwrap();
+            if self.link.is_closed() || !is_free(&mut summoner, device) {
+                drop(summoner);
+                notice.end(AnnouncementEnd::Busy);
+                return None;
+            }
+            announcing.begin(notice, follow_up_assistant)
+        };
+        Some(AnswerStart {
+            pieces: boxed(futures::stream::iter([text])),
+            voice,
+            tag_offer: None,
+            request_id: None,
+        })
+    }
+
+    async fn finish_announcement(&self, end: AnnouncementEnd) {
+        let said = self.link.announcing.end(end);
+        // A household device listens for a moment for a question about it.
+        if self.origin.actor.person.is_some() {
+            return;
+        }
+        let Some((said, assistant)) = said else {
+            return;
+        };
+        let device = &self.origin.actor.device;
+        let mut summoner = self.summoner.lock().unwrap();
+        if self.link.is_closed() || !is_free(&mut summoner, device) {
+            return;
+        }
+        summoner.on_notification_spoken(device, assistant);
+        if let Some(serial) = summoner.open_conversation_serial(device) {
+            self.link.announcing.note_said(serial, said);
         }
     }
 }
@@ -838,6 +1324,8 @@ pub struct SessionLink {
     database: Database,
     /// The assistant of the session, whose time counts when the summoner names none.
     session_assistant: AssistantId,
+    /// The person the device belongs to. `None` on a household device.
+    owner: Option<PersonId>,
     /// The wait after a lone wake word, decided under this one lock. Never held while the
     /// summoner is locked.
     lone_wake: Mutex<LoneWakeWait>,
@@ -854,7 +1342,7 @@ pub struct SessionLink {
     /// the summoner holds the state itself.
     muted: Arc<AtomicBool>,
     /// The utterance of a lone wake phrase, matched together with the request that
-    /// follows.
+    /// follows, and on its own on a device of one person.
     wake_utterance: Mutex<Vec<AudioFrame>>,
     /// Some while the push-to-talk key is held: the assistant of the hold. A reply that
     /// ends during the hold clears the summoner's, so the hold keeps its own. While it is
@@ -863,6 +1351,14 @@ pub struct SessionLink {
     /// The chips of the household devices, and the connection that owns this session's
     /// chips. The device's chip is forgotten when the session closes.
     turns: OnceLock<(Arc<TurnSpeakers>, ConnectionId)>,
+    /// The request whose answer runs with a known person's permissions, until it ends. A
+    /// reported wrong match withdraws it. Set under the summoner lock, where the report
+    /// takes the person away.
+    matched_answer: Mutex<Option<String>>,
+    /// The notification the session says.
+    announcing: Announcing,
+    /// What the device can do, once it said so again during the session.
+    changed_capabilities: Mutex<Option<Capabilities>>,
 }
 
 impl SessionLink {
@@ -872,6 +1368,7 @@ impl SessionLink {
         state_sink: Arc<DeviceStateSink>,
         database: Database,
         session_assistant: AssistantId,
+        owner: Option<PersonId>,
     ) -> Self {
         Self {
             device,
@@ -879,6 +1376,7 @@ impl SessionLink {
             state_sink,
             database,
             session_assistant,
+            owner,
             lone_wake: Mutex::new(LoneWakeWait::new()),
             wait_clock: std::time::Instant::now(),
             closed: AtomicBool::new(false),
@@ -888,7 +1386,19 @@ impl SessionLink {
             wake_utterance: Mutex::new(Vec::new()),
             push_to_talk_assistant: Mutex::new(None),
             turns: OnceLock::new(),
+            matched_answer: Mutex::new(None),
+            announcing: Announcing::default(),
+            changed_capabilities: Mutex::new(None),
         }
+    }
+
+    fn set_matched_answer(&self, request_id: &str) {
+        *self.matched_answer.lock().unwrap() = Some(request_id.to_string());
+    }
+
+    /// The request whose answer runs with a known person's permissions. Forgets it.
+    fn take_matched_answer(&self) -> Option<String> {
+        self.matched_answer.lock().unwrap().take()
     }
 
     /// Keep the utterance of a lone wake phrase for the request that follows.
@@ -903,32 +1413,40 @@ impl SessionLink {
 
     /// Start a call: the summoner listens at once, so the next speech goes to
     /// `take_request`, the way it does after a wake phrase alone. No listen timer runs: a
-    /// call never ends for silence.
+    /// call never ends for silence. During an answer the device is not told to listen: that
+    /// would stop the answer. It is told when the answer is done.
     fn start_call(&self, assistant: AssistantId, person: Option<PersonId>) {
-        // A busy summoner ignores the start: its own listen timer must keep running.
-        let started = self.summoner.lock().unwrap().on_call_started(
+        let listens = self.summoner.lock().unwrap().on_call_started(
             &self.device,
             assistant,
             person.map(Speaker::Person),
         );
-        if started {
-            self.cancel_listen_timer();
+        self.cancel_listen_timer();
+        if listens {
+            self.state_sink.refresh();
         }
-        self.state_sink.refresh();
     }
 
     /// Mute or unmute the conversation and tell the device. A turn in progress keeps the
     /// state the device was told: only the mute changes.
     fn set_muted(&self, muted: bool) {
         self.summoner.lock().unwrap().set_muted(&self.device, muted);
-        self.muted.store(muted, Ordering::SeqCst);
+        self.take_mute_of_summoner();
         self.state_sink.refresh_muted();
+    }
+
+    /// Drop the device's sound only while the summoner has its conversation muted.
+    fn take_mute_of_summoner(&self) {
+        // Stored under the summoner lock, so a mute pressed just now is not lost.
+        let summoner = self.summoner.lock().unwrap();
+        self.muted
+            .store(summoner.muted(&self.device), Ordering::SeqCst);
     }
 
     /// End the call: the summoner closes the conversation and clears mute. Going Idle is
     /// what stops speech on the device; the close follows it, and nothing of this session
     /// is sent after it. The session is closed: the caller starts a fresh one.
-    fn end_call(&self) {
+    fn end_call(&self, call_start: Option<MessageId>) {
         self.cancel_listen_timer();
         {
             let mut summoner = self.summoner.lock().unwrap();
@@ -938,7 +1456,7 @@ impl SessionLink {
         }
         self.muted.store(false, Ordering::SeqCst);
         self.state_sink.refresh();
-        self.state_sink.send_closed();
+        self.state_sink.send_closed(call_start);
         self.close();
     }
 
@@ -1013,10 +1531,70 @@ impl SessionLink {
         self.lone_wake.lock().unwrap().stop();
     }
 
-    /// The recogniser heard speech start while the device listens.
+    /// The recogniser heard speech start.
     fn speech_started(&self) {
         let now = self.wait_now_ms();
         self.lone_wake.lock().unwrap().speech_started(now);
+        let mut summoner = self.summoner.lock().unwrap();
+        if !self.is_closed() {
+            summoner.on_speech_began(&self.device);
+        }
+    }
+
+    /// How a conversation goes on and ends on this device, read now so a change of the
+    /// settings counts at once.
+    fn read_conversation_rules(&self) {
+        let owner_voice_known = self.owner.as_ref().map(|owner| {
+            // Without a matcher (then there are no chips either) no voice can be told.
+            self.turns.get().is_some() && matches!(self.voice_recorded(owner), Ok(true))
+        });
+        let settings = SqliteSettingStore::new(self.database.clone());
+        let rules = conversation_rules_of(&settings, &self.device, owner_voice_known);
+        self.summoner
+            .lock()
+            .unwrap()
+            .set_conversation_rules(&self.device, rules);
+    }
+
+    /// Whether a voice of the person is recorded, so that it can be matched.
+    fn voice_recorded(&self, person: &PersonId) -> Result<bool, PortError> {
+        let voices = DatabaseVoiceStore::new(self.database.clone());
+        Ok(voices.voiceprint(person)?.is_some())
+    }
+
+    /// Whether the wake word of this person's own device works for their voice only: always
+    /// on a computer. A phone or a tablet hears the wake word all the time without being
+    /// asked to, so there it holds once the voice is recorded (decision 2297). What cannot
+    /// be read counts as a computer with a recorded voice.
+    fn wake_is_for_owner_only(&self, owner: &PersonId) -> bool {
+        let form = form_of_device(&self.database, &self.device).unwrap_or_else(|error| {
+            tracing::warn!(%error, "cannot read the form of a device");
+            None
+        });
+        match form {
+            Some(DeviceForm::Phone | DeviceForm::Tablet) => {
+                !matches!(self.voice_recorded(owner), Ok(false))
+            }
+            Some(DeviceForm::Desktop) | None => true,
+        }
+    }
+
+    /// What a refused voice is told. On a device of one person it may well be its owner, who
+    /// was not recognised or has no voice recorded yet.
+    fn refusal_sentence(&self) -> &'static str {
+        let Some(owner) = &self.owner else {
+            return GUESTS_REFUSED_SENTENCE;
+        };
+        let woken = self
+            .summoner
+            .lock()
+            .unwrap()
+            .began_by_wake_word(&self.device);
+        match self.voice_recorded(owner) {
+            _ if !woken => GUESTS_REFUSED_SENTENCE,
+            Ok(false) => VOICE_NOT_RECORDED_SENTENCE,
+            _ => VOICE_NOT_RECOGNISED_SENTENCE,
+        }
     }
 
     /// A turn ended with no request: no words, or a stop word said while the device
@@ -1098,7 +1676,7 @@ impl SessionLink {
 
     /// An answer ended while the summoner still waited for the speaker match. Wait until it
     /// has moved on, then end the turn the way the answer's end says.
-    async fn end_turn_when_ready(self: &Arc<Self>, interrupted: bool, keep_listening: bool) {
+    async fn end_turn_when_ready(self: &Arc<Self>, interrupted: bool, after: AfterAnswer) {
         for _ in 0..THINKING_POLLS {
             tokio::time::sleep(THINKING_POLL_EVERY).await;
             let mut summoner = self.summoner.lock().unwrap();
@@ -1127,7 +1705,7 @@ impl SessionLink {
                     true
                 }
                 SummoningState::Speaking => {
-                    summoner.on_speaking_done(&self.device, keep_listening);
+                    speaking_done(&mut summoner, &self.device, after);
                     false
                 }
                 SummoningState::Refusing => {
@@ -1217,6 +1795,7 @@ impl SummonerCheck {
             state_sink.clone(),
             database,
             assistant.clone(),
+            speaker.owner.clone(),
         ));
         Self {
             settings,
@@ -1237,19 +1816,38 @@ impl SummonerCheck {
         self.link.clone()
     }
 
-    /// The assistant of a held key when no turn is open: the first one assigned to the
-    /// device, else the session's own.
-    fn first_assistant_of_device(&self) -> AssistantId {
-        match self.assistants.for_device(&self.device) {
-            Ok(records) => records
-                .into_iter()
-                .next()
-                .map_or_else(|| self.assistant.clone(), |record| record.id),
+    /// The assistant of a held key when no turn is open: the one the device's setting
+    /// names, else the last picked one, else the first one assigned to the device, else the
+    /// session's own. One that is no longer on the device is passed over.
+    fn assistant_of_held_key(&self) -> AssistantId {
+        let records = match self.assistants.for_device(&self.device) {
+            Ok(records) => records,
             Err(error) => {
                 tracing::warn!(%error, "cannot read the assistants of the device");
-                self.assistant.clone()
+                return self.assistant.clone();
+            }
+        };
+        let owner = SettingOwner::Device(self.device.clone());
+        for setting_key in [PUSH_TO_TALK_ASSISTANT_ID, LAST_PICKED_ASSISTANT_ID] {
+            match self.settings.value(&owner, setting_key) {
+                Ok(value) => {
+                    let named = value.as_ref().and_then(|value| value.as_str());
+                    if let Some(record) = records
+                        .iter()
+                        .find(|record| Some(record.id.0.as_str()) == named)
+                    {
+                        return record.id.clone();
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(%error, setting_key, "cannot read the chosen assistant");
+                }
             }
         }
+        records
+            .into_iter()
+            .next()
+            .map_or_else(|| self.assistant.clone(), |record| record.id)
     }
 
     /// The summoner's state for the device, after it has done what is due.
@@ -1276,9 +1874,28 @@ impl SummonerCheck {
     async fn take_request(&self, request_text: String, utterance: &[AudioFrame]) -> SummonVerdict {
         // A request ends the wait of a lone wake word or of a talk-over.
         self.link.cancel_listen_timer();
-        // A lone wake phrase before the request is matched and reported with it.
+        // How the turn began says whose voice it can be, not the settings as they are now:
+        // it is asked before those are read.
+        let (voice_is_checked, began_by_wake_word) = {
+            let summoner = self.summoner.lock().unwrap();
+            (
+                summoner.voice_is_checked(&self.device),
+                summoner.began_by_wake_word(&self.device),
+            )
+        };
+        let owner_must_wake = began_by_wake_word
+            && self
+                .speaker
+                .owner
+                .as_ref()
+                .is_some_and(|owner| self.link.wake_is_for_owner_only(owner));
+        self.link.read_conversation_rules();
+        // A lone wake phrase before the request is matched and reported with it. On a device
+        // of one person only the wake word is matched (decision 754).
         let mut frames = self.link.take_wake_utterance();
-        frames.extend_from_slice(utterance);
+        if frames.is_empty() || !owner_must_wake {
+            frames.extend_from_slice(utterance);
+        }
         // The guest switches of this request, read now, for the assistant of the turn.
         let turn_assistant = self
             .summoner
@@ -1287,27 +1904,48 @@ impl SummonerCheck {
             .assistant(&self.device)
             .cloned()
             .unwrap_or_else(|| self.assistant.clone());
-        let policy = current_guest_policy(
+        let mut policy = current_guest_policy(
             &self.settings,
             &self.assistants,
             &turn_assistant,
             &self.device,
             self.speaker.policy,
         );
+        // Only its owner wakes a device of one person: nobody else goes on as a guest.
+        policy.guest_assistant &= !owner_must_wake;
         // A household device tells who spoke by the voice, before the summoner is locked.
         // Without the engines the summoner's time-out decides.
-        let household_match = match (&self.speaker.owner, &self.household) {
-            (None, Some(household)) => Some(
-                household
-                    .enrolment
-                    .identify(&frames, DEFAULT_STRICTNESS)
-                    .await,
-            ),
-            _ => None,
+        // On a device of one person the voice is taken as theirs with the key and in a call.
+        // Otherwise anyone in the room can be the one who speaks, also after the wake word
+        // (decision 724). A voice that cannot be matched is not taken as the owner's.
+        let owner_is_checked = self.speaker.owner.is_some()
+            && voice_is_checked
+            && (owner_must_wake || !began_by_wake_word);
+        let voice_match = match (&self.speaker.owner, &self.household) {
+            (Some(_), _) if !owner_is_checked => None,
+            (owner, Some(household)) => {
+                // The strictness of the assistant of the turn, read now.
+                let strictness = strictness_of(&household.database, &turn_assistant);
+                let matched = household.enrolment.identify(&frames, strictness).await;
+                // Another member is no better known on somebody's own device than a guest.
+                Some(match (owner, matched) {
+                    (Some(owner), SpeakerMatch::Person(person)) if person != *owner => {
+                        SpeakerMatch::Unrecognised
+                    }
+                    (_, matched) => matched,
+                })
+            }
+            (Some(_), None) => Some(SpeakerMatch::Unrecognised),
+            (None, None) => None,
         };
+        // The chips are for the devices of the household.
+        let chips = self
+            .household
+            .as_ref()
+            .filter(|_| self.speaker.owner.is_none());
         // A recognised person gets a chip and its message, made before the lock: the
         // message reads the database. It is sent only if the match is accepted.
-        let prepared = match (&household_match, &self.household) {
+        let prepared = match (&voice_match, chips) {
             (Some(SpeakerMatch::Person(person)), Some(household)) => {
                 let chip = household.turns.next_chip();
                 let message = speaker_message(
@@ -1328,7 +1966,7 @@ impl SummonerCheck {
             if self.link.is_closed() {
                 return SummonVerdict::NotForAssistant;
             }
-            if let Some(owner) = &self.speaker.owner {
+            if let Some(owner) = self.speaker.owner.as_ref().filter(|_| !owner_is_checked) {
                 summoner.on_speaker(&self.device, SpeakerMatch::Person(owner.clone()), &policy);
             }
             summoner.on_request_end(&self.device, true);
@@ -1337,11 +1975,25 @@ impl SummonerCheck {
             // The voice of a household device is judged once the request is Thinking, so a
             // refused voice is refused as at the speaker time-out: the answer that follows
             // speaks the refusal, not a stuck device.
-            if let Some(matched) = household_match {
+            if let Some(matched) = voice_match {
                 summoner.on_speaker(&self.device, matched, &policy);
             }
+            // The person may have been removed since their voice was matched. A removal is
+            // stored before the summoner is told of it, so one of the two sees it.
+            let is_removed = matches!(
+                summoner.speaker(&self.device),
+                Some(Speaker::Person(person))
+                    if TableDirectory::new(self.link.database.clone()).person_is_removed(person)
+            );
+            if is_removed {
+                summoner.close_for_removed_person(&self.device);
+                if let Some(household) = chips {
+                    household.turns.forget(&self.device, household.connection);
+                }
+                return SummonVerdict::NotForAssistant;
+            }
             let refused = summoner.state(&self.device) == SummoningState::Refusing;
-            if let Some(household) = &self.household {
+            if let Some(household) = chips {
                 if refused {
                     // A refused voice gets no speaker message, and nothing to report.
                     household.turns.forget(&self.device, household.connection);
@@ -1395,19 +2047,39 @@ impl SummonerCheck {
         }
     }
 
-    /// The wake phrase is in the text: wake the device and see whether it answers.
-    async fn wake(&self, heard_text: &str, utterance: &[AudioFrame]) -> SummonVerdict {
-        let phrases = self.wake_phrases();
+    /// The wake phrase in the text, when there is one.
+    fn wake_phrase_in(&self, heard_text: &str) -> Option<WakeMatch> {
         let sensitivity = self
             .wake_sensitivity
             .read()
             .unwrap()
             .for_device(&self.device);
-        let Some(found) =
-            best_match(heard_text, &phrases).filter(|found| found.score >= sensitivity)
-        else {
-            return SummonVerdict::NotForAssistant;
-        };
+        best_match(heard_text, &self.wake_phrases()).filter(|found| found.score >= sensitivity)
+    }
+
+    /// Words over an answer speak for the person who started, but not when the wake phrase is
+    /// in them: that voice is matched, as after any wake word (decision 2298).
+    /// Words of a held key are its holder's, also when the press came before the summoner
+    /// heard that the answer was cut.
+    fn match_wake_word_over_answer(&self, heard_text: &str) {
+        if self.link.push_to_talk_assistant.lock().unwrap().is_some() {
+            return;
+        }
+        if let Some(found) = self.wake_phrase_in(heard_text) {
+            self.summoner
+                .lock()
+                .unwrap()
+                .on_wake_word_over_answer(&self.device, found.score);
+        }
+    }
+
+    /// The wake phrase is in the text: wake the device and see whether it answers.
+    async fn wake(
+        &self,
+        found: WakeMatch,
+        heard_text: &str,
+        utterance: &[AudioFrame],
+    ) -> SummonVerdict {
         let request_text = strip_wake_phrase(heard_text, &found.spelling);
         // A new wake drops what an earlier lone wake phrase left.
         self.link.take_wake_utterance();
@@ -1492,12 +2164,16 @@ impl SummonCheck for SummonerCheck {
     }
 
     async fn on_turn_without_words(&self) {
+        self.summoner
+            .lock()
+            .unwrap()
+            .on_speech_without_words(&self.device);
         self.link.turn_ended_without_request();
     }
 
     async fn on_push_to_talk_pressed(&self) -> bool {
-        // The open turn's assistant, else the open conversation's, else the first assigned
-        // to the device, else the session's (decision 1980).
+        // The open turn's assistant, else the open conversation's, else the one the device
+        // chose (decisions 1980 and 2242).
         let open = {
             let mut summoner = self.summoner.lock().unwrap();
             // A conversation that is due to close does not count as open.
@@ -1507,7 +2183,7 @@ impl SummonCheck for SummonerCheck {
                 .or_else(|| summoner.open_conversation_assistant(&self.device))
                 .cloned()
         };
-        let assistant = open.unwrap_or_else(|| self.first_assistant_of_device());
+        let assistant = open.unwrap_or_else(|| self.assistant_of_held_key());
         {
             let mut summoner = self.summoner.lock().unwrap();
             // Read under the summoner lock, where the close sets it.
@@ -1543,16 +2219,16 @@ impl SummonCheck for SummonerCheck {
 
     async fn on_push_to_talk_ended(&self, cancelled: bool) {
         *self.link.push_to_talk_assistant.lock().unwrap() = None;
-        let went_idle = {
+        let stopped_listening = {
             let mut summoner = self.summoner.lock().unwrap();
             if self.link.is_closed() {
                 return;
             }
             let was_listening = summoner.state(&self.device) == SummoningState::Listening;
             summoner.on_push_to_talk_ended(&self.device, cancelled);
-            was_listening && summoner.state(&self.device) == SummoningState::Idle
+            was_listening && summoner.state(&self.device) != SummoningState::Listening
         };
-        if went_idle {
+        if stopped_listening {
             self.link.take_wake_utterance();
         }
     }
@@ -1577,10 +2253,20 @@ impl SummonCheck for SummonerCheck {
         }
         match self.state_now() {
             // Nobody called the device: only the wake phrase makes the speech a request.
-            SummoningState::Idle => self.wake(heard_text, utterance).await,
+            // In a follow-up it goes first too: the person may mean another assistant, or
+            // another device that heard it better.
+            SummoningState::Idle | SummoningState::FollowUp
+                if let Some(found) = self.wake_phrase_in(heard_text) =>
+            {
+                self.wake(found, heard_text, utterance).await
+            }
+            SummoningState::Idle => SummonVerdict::NotForAssistant,
             // The wake phrase came alone, or the person talked over the answer: the
             // whole text is the request.
-            SummoningState::Listening => self.take_request(heard_text.to_string(), utterance).await,
+            SummoningState::Listening => {
+                self.match_wake_word_over_answer(heard_text);
+                self.take_request(heard_text.to_string(), utterance).await
+            }
             // Speech in a follow-up window is a request without the wake phrase.
             SummoningState::FollowUp => {
                 self.summoner.lock().unwrap().on_speech(&self.device);
@@ -1595,6 +2281,7 @@ impl SummonCheck for SummonerCheck {
             SummoningState::Speaking => {
                 self.summoner.lock().unwrap().on_talked_over(&self.device);
                 self.link.mark_talked_over_early();
+                self.match_wake_word_over_answer(heard_text);
                 self.take_request(heard_text.to_string(), utterance).await
             }
             // Busy with another turn, or choosing, refusing or ringing.
@@ -1626,10 +2313,19 @@ pub struct DeviceStateSink {
     device: DeviceId,
     inner: Arc<dyn VoiceSink>,
     summoner: Arc<Mutex<Summoner>>,
-    /// What the device was last told: the state and whether it winds down.
-    last_sent: Mutex<(DeviceState, bool, bool)>,
+    /// What the device was last told: the state and whether it is muted.
+    last_sent: Mutex<(DeviceState, bool)>,
+    /// The assistant that speaks the answer or announcement started last.
+    answering: Mutex<Option<AssistantId>>,
+    /// The line of the assistant's words sent last, and whose words they are: what is still
+    /// to come of a cut answer keeps its name when the next answer has started.
+    named_line: Mutex<Option<(u32, Option<AssistantId>)>>,
     /// The answer carried the `listen` tag.
     listen_heard: AtomicBool,
+    /// The answer carried the `end` tag.
+    end_heard: AtomicBool,
+    /// The answer carried the `converse` tag.
+    converse_heard: AtomicBool,
     /// The answer in the loop is the fixed refusal. The loop does not finish an answer
     /// when its speech fails, but it does go back to listening: that ends the refusal.
     refusal_answering: AtomicBool,
@@ -1651,11 +2347,37 @@ impl DeviceStateSink {
             device,
             inner,
             summoner,
-            last_sent: Mutex::new((DeviceState::Idle, false, false)),
+            last_sent: Mutex::new((DeviceState::Idle, false)),
+            answering: Mutex::new(None),
+            named_line: Mutex::new(None),
             listen_heard: AtomicBool::new(false),
+            end_heard: AtomicBool::new(false),
+            converse_heard: AtomicBool::new(false),
             refusal_answering: AtomicBool::new(false),
             closed: Mutex::new(false),
             upper: OnceLock::new(),
+        }
+    }
+
+    /// The words that follow are this assistant's.
+    fn begin_answer_of(&self, assistant: &AssistantId) {
+        *self.answering.lock().unwrap() = Some(assistant.clone());
+    }
+
+    /// The assistant a spoken line belongs to: the one that was spoken to, or that speaks.
+    fn assistant_of_line(&self, text: &VoiceText) -> Option<AssistantId> {
+        if text.from != LineSpeaker::Assistant {
+            let summoner = self.summoner.lock().unwrap();
+            return summoner.assistant(&self.device).cloned();
+        }
+        let mut named = self.named_line.lock().unwrap();
+        match &*named {
+            Some((line, assistant)) if *line == text.line => assistant.clone(),
+            _ => {
+                let assistant = self.answering.lock().unwrap().clone();
+                *named = Some((text.line, assistant.clone()));
+                assistant
+            }
         }
     }
 
@@ -1678,9 +2400,22 @@ impl DeviceStateSink {
         let _ = self.upper.set(upper);
     }
 
-    /// Whether the answer asked to keep listening. Forgets it.
-    fn take_listen_heard(&self) -> bool {
-        self.listen_heard.swap(false, Ordering::SeqCst)
+    /// What the answer asked for with its tags. Forgets it. An answer that ends the
+    /// conversation asks nothing.
+    fn take_after_answer(&self) -> AfterAnswer {
+        let listen = self.listen_heard.swap(false, Ordering::SeqCst);
+        if self.end_heard.swap(false, Ordering::SeqCst) {
+            AfterAnswer::EndConversation
+        } else if listen {
+            AfterAnswer::KeepListening
+        } else {
+            AfterAnswer::AsSet
+        }
+    }
+
+    /// Whether the person asked for a conversation that listens on. Forgets it.
+    fn take_converse_heard(&self) -> bool {
+        self.converse_heard.swap(false, Ordering::SeqCst)
     }
 
     /// Tell the device the summoner's state, when the device does not have it yet.
@@ -1691,7 +2426,6 @@ impl DeviceStateSink {
         let message = VoiceState {
             state: DeviceState::Listening,
             muted: false, // the real flag is set in `send`
-            winding_down: false,
             notification_arrived: false,
         };
         // The id is given by the sink the tags made.
@@ -1711,16 +2445,15 @@ impl DeviceStateSink {
         }
     }
 
-    /// Tell the device the mute, with the state and wind-down it was last told.
+    /// Tell the device the mute, with the state it was last told.
     fn refresh_muted(&self) {
         let Some(upper) = self.upper.get() else {
             return;
         };
-        let (state, winding_down, _) = *self.last_sent.lock().unwrap();
+        let (state, _) = *self.last_sent.lock().unwrap();
         let message = VoiceState {
             state,
             muted: false, // the real flag is set in `send`
-            winding_down,
             notification_arrived: false,
         };
         if let Ok(envelope) = Envelope::new(MessageId(0), &message) {
@@ -1728,33 +2461,56 @@ impl DeviceStateSink {
         }
     }
 
-    /// Tell the device the conversation has closed. Nothing is sent after it, by this
-    /// session's loop or by anything else.
-    fn send_closed(&self) {
+    /// Tell the device the conversation has closed. The session goes on: it listens for the
+    /// next wake word. A device that was woken meanwhile is told so again after it.
+    fn tell_conversation_closed(&self) {
+        self.refresh();
+        {
+            let closed = self.closed.lock().unwrap();
+            if *closed {
+                return;
+            }
+            if let Ok(envelope) = Envelope::new(MessageId(0), &Closed {}) {
+                self.inner.send(envelope);
+            }
+        }
+        if self.device_state() != DeviceState::Idle {
+            self.last_sent.lock().unwrap().0 = DeviceState::Idle;
+            self.refresh();
+        }
+    }
+
+    /// Tell the device the call was ended. Nothing is sent after it, by this
+    /// session's loop or by anything else. It answers the `call.start` of a call it ends.
+    fn send_closed(&self, call_start: Option<MessageId>) {
         let mut closed = self.closed.lock().unwrap();
         if *closed {
             return;
         }
-        if let Ok(envelope) = Envelope::new(MessageId(0), &Closed {}) {
+        if let Ok(mut envelope) = Envelope::new(MessageId(0), &Closed {}) {
+            envelope.re = call_start;
             self.inner.send(envelope);
         }
         *closed = true;
     }
 
     /// The state the device shows for the summoner's state.
-    fn device_state(&self) -> (DeviceState, bool) {
-        let summoner = self.summoner.lock().unwrap();
-        let state = match summoner.state(&self.device) {
-            // Before the round ends the device is not yet called.
-            SummoningState::Idle | SummoningState::ChoosingDevice => DeviceState::Idle,
-            SummoningState::Listening => DeviceState::Listening,
-            SummoningState::Refusing => DeviceState::Refusing,
-            SummoningState::Thinking => DeviceState::Thinking,
-            SummoningState::Speaking => DeviceState::Speaking,
-            SummoningState::FollowUp => DeviceState::FollowUp,
-            SummoningState::Ringing => DeviceState::Ringing,
-        };
-        (state, summoner.winding_down(&self.device))
+    fn device_state(&self) -> DeviceState {
+        shown_state(self.summoner.lock().unwrap().state(&self.device))
+    }
+}
+
+/// The state a device shows for a state of the summoner.
+fn shown_state(state: SummoningState) -> DeviceState {
+    match state {
+        // Before the round ends the device is not yet called.
+        SummoningState::Idle | SummoningState::ChoosingDevice => DeviceState::Idle,
+        SummoningState::Listening => DeviceState::Listening,
+        SummoningState::Refusing => DeviceState::Refusing,
+        SummoningState::Thinking => DeviceState::Thinking,
+        SummoningState::Speaking => DeviceState::Speaking,
+        SummoningState::FollowUp => DeviceState::FollowUp,
+        SummoningState::Ringing => DeviceState::Ringing,
     }
 }
 
@@ -1773,10 +2529,20 @@ impl VoiceSink for DeviceStateSink {
             return;
         }
         if envelope.kind == TagEvent::TYPE {
-            if let Some(Ok(event)) = envelope.decode::<TagEvent>()
-                && event.tag == "listen"
-            {
-                self.listen_heard.store(true, Ordering::SeqCst);
+            if let Some(Ok(event)) = envelope.decode::<TagEvent>() {
+                match event.tag.as_str() {
+                    "listen" => self.listen_heard.store(true, Ordering::SeqCst),
+                    "end" => self.end_heard.store(true, Ordering::SeqCst),
+                    "converse" => self.converse_heard.store(true, Ordering::SeqCst),
+                    _ => {}
+                }
+            }
+        } else if envelope.kind == VoiceText::TYPE
+            && let Some(Ok(mut text)) = envelope.decode::<VoiceText>()
+        {
+            text.assistant = self.assistant_of_line(&text);
+            if let Ok(body) = serde_json::to_value(&text) {
+                envelope.body = body;
             }
         } else if envelope.kind == VoiceState::TYPE
             && let Some(Ok(mut message)) = envelope.decode::<VoiceState>()
@@ -1790,19 +2556,17 @@ impl VoiceSink for DeviceStateSink {
                     let mut summoner = self.summoner.lock().unwrap();
                     summoner.on_refusal_spoken(&self.device);
                 }
-                let (state, winding_down) = self.device_state();
                 // Speaking or Thinking here is only the summoner being behind: the loop
                 // stops the speech (a talk-over) and the summoner learns it later. The
                 // device must hear Listening, which is how it is told to stop speaking.
-                message.state = match state {
+                message.state = match self.device_state() {
                     DeviceState::Speaking | DeviceState::Thinking => DeviceState::Listening,
                     other => other,
                 };
-                message.winding_down = winding_down;
             }
             message.muted = self.summoner.lock().unwrap().muted(&self.device);
             let mut last_sent = self.last_sent.lock().unwrap();
-            let now = (message.state, message.winding_down, message.muted);
+            let now = (message.state, message.muted);
             if *last_sent == now {
                 return;
             }
@@ -1924,7 +2688,6 @@ mod tests {
             &VoiceState {
                 state,
                 muted: false,
-                winding_down: false,
                 notification_arrived: false,
             },
         )
@@ -1941,7 +2704,32 @@ mod tests {
         Arc<DeviceStateSink>,
         Arc<Sent>,
     ) {
-        rig_with_owner(Some(PersonId("ian".into())))
+        rig_with_log(Arc::new(NoLog))
+    }
+
+    /// The check of Ian's own device, which recognises every voice as Ian's.
+    fn rig_with_log(
+        log: Arc<dyn SummoningLog>,
+    ) -> (
+        SummonerCheck,
+        Arc<Mutex<Summoner>>,
+        Arc<DeviceStateSink>,
+        Arc<Sent>,
+    ) {
+        let (check, summoner, state_sink, sent) =
+            rig_without_voices(Some(PersonId("ian".into())), log);
+        enrol_voiceprint(&check, "ian");
+        let database = check.link().database.clone();
+        let check = check.with_household_speakers(HouseholdSpeakers {
+            enrolment: Enrolment::new(
+                Arc::new(DatabaseVoiceStore::new(database.clone())),
+                Arc::new(heem_core::fakes::FakeSpeakerMatcher::of_first_enrolled()),
+            ),
+            turns: Arc::new(TurnSpeakers::new()),
+            connection: CONNECTION,
+            database,
+        });
+        (check, summoner, state_sink, sent)
     }
 
     fn check_for_assistant_with_wake_phrase() -> (SummonerCheck, Arc<Mutex<Summoner>>) {
@@ -1957,10 +2745,10 @@ mod tests {
         Arc<DeviceStateSink>,
         Arc<Sent>,
     ) {
-        rig_with_log(owner, Arc::new(NoLog))
+        rig_without_voices(owner, Arc::new(NoLog))
     }
 
-    fn rig_with_log(
+    fn rig_without_voices(
         owner: Option<PersonId>,
         log: Arc<dyn SummoningLog>,
     ) -> (
@@ -1979,7 +2767,7 @@ mod tests {
         });
         let made = assistants.create(new).unwrap();
         let summoner = Arc::new(Mutex::new(Summoner::new(
-            SummoningSettings::new(5_000),
+            SummoningSettings::default(),
             clock,
             log,
             Box::new(HeardBest),
@@ -2034,7 +2822,12 @@ mod tests {
     }
 
     fn end_turn(summoner: &Mutex<Summoner>, outcome: AnswerOutcome, keep_listening: bool) {
-        end_turn_in_summoner(summoner, &kitchen(), &outcome, keep_listening, false);
+        let after = if keep_listening {
+            AfterAnswer::KeepListening
+        } else {
+            AfterAnswer::AsSet
+        };
+        end_turn_in_summoner(summoner, &kitchen(), &outcome, after, false);
     }
 
     fn completed() -> AnswerOutcome {
@@ -2147,8 +2940,8 @@ mod tests {
         )
         .unwrap();
         state_sink.send(listen);
-        assert!(state_sink.take_listen_heard());
-        assert!(!state_sink.take_listen_heard());
+        assert_eq!(state_sink.take_after_answer(), AfterAnswer::KeepListening);
+        assert_eq!(state_sink.take_after_answer(), AfterAnswer::AsSet);
     }
 
     #[tokio::test]
@@ -2181,23 +2974,39 @@ mod tests {
     }
 
     #[test]
-    fn a_stored_figure_gives_its_tags_to_the_offer() {
+    fn a_stored_figure_gives_its_tags_where_the_device_shows_it_live() {
         let figure = AssistantFigure {
             figure_id: "bee".into(),
             choices: Default::default(),
         };
-        let with_figure = tag_offer_for(Some(&figure)).prompt_section();
-        assert!(with_figure.contains("[[buzz]]"));
-        assert!(with_figure.contains("[[listen]]"));
-        let without = tag_offer_for(None).prompt_section();
-        assert!(!without.contains("[[buzz]]"));
-        assert!(without.contains("[[listen]]"));
+        let section = |figure: Option<&AssistantFigure>, character: Option<CharacterView>| {
+            let capabilities = Capabilities {
+                character,
+                ..Capabilities::default()
+            };
+            tag_offer_for(figure, &capabilities, true).prompt_section()
+        };
+        let live = section(Some(&figure), Some(CharacterView::Live));
+        assert!(live.contains("[[buzz]]"));
+        assert!(live.contains("small character"));
+        // No figure, no character on the device, or a picture that cannot act: only the
+        // tags that work without a figure.
+        for without in [
+            section(None, Some(CharacterView::Live)),
+            section(Some(&figure), None),
+            section(Some(&figure), Some(CharacterView::Still)),
+        ] {
+            assert!(!without.contains("[[buzz]]"));
+            assert!(!without.contains("small character"));
+            assert!(without.contains("[[listen]]"));
+            assert!(without.contains("[[pause:ms]]"));
+        }
     }
 
     #[tokio::test]
     async fn a_lone_wake_word_ends_idle_with_a_false_wake() {
         let log = Arc::new(RecordingLog::default());
-        let (check, summoner, _, sent) = rig_with_log(Some(PersonId("ian".into())), log.clone());
+        let (check, summoner, _, sent) = rig_with_log(log.clone());
         set_listening_window(&check, 30);
         assert_eq!(
             check.check("Hey Jeff", &[]).await,
@@ -2219,7 +3028,7 @@ mod tests {
     #[tokio::test]
     async fn a_stop_word_while_listening_still_ends_the_lone_wake() {
         let log = Arc::new(RecordingLog::default());
-        let (check, summoner, _, _) = rig_with_log(Some(PersonId("ian".into())), log.clone());
+        let (check, summoner, _, _) = rig_with_log(log.clone());
         set_listening_window(&check, 30);
         check.check("Hey Jeff", &[]).await;
         assert_eq!(state_of(&summoner), SummoningState::Listening);
@@ -2241,7 +3050,7 @@ mod tests {
     #[tokio::test]
     async fn a_request_still_being_said_outlives_the_listen_time() {
         let log = Arc::new(RecordingLog::default());
-        let (check, summoner, _, _) = rig_with_log(Some(PersonId("ian".into())), log.clone());
+        let (check, summoner, _, _) = rig_with_log(log.clone());
         set_listening_window(&check, 30);
         assert_eq!(
             check.check("Hey Jeff", &[]).await,
@@ -2268,7 +3077,7 @@ mod tests {
     #[tokio::test]
     async fn a_breath_after_the_listen_time_ends_as_a_false_wake() {
         let log = Arc::new(RecordingLog::default());
-        let (check, summoner, _, _) = rig_with_log(Some(PersonId("ian".into())), log.clone());
+        let (check, summoner, _, _) = rig_with_log(log.clone());
         set_listening_window(&check, 30);
         check.check("Hey Jeff", &[]).await;
         check.on_speech_started().await;
@@ -2288,7 +3097,7 @@ mod tests {
     #[tokio::test]
     async fn endless_noise_after_a_lone_wake_ends_after_the_longest_utterance() {
         let log = Arc::new(RecordingLog::default());
-        let (check, summoner, _, _) = rig_with_log(Some(PersonId("ian".into())), log.clone());
+        let (check, summoner, _, _) = rig_with_log(log.clone());
         set_listening_window(&check, 30);
         // The rig runs on real time, so the 30 s cap is shortened for the test.
         check
@@ -2384,7 +3193,10 @@ mod tests {
         answer_ready(&summoner);
         assert_eq!(state_of(&summoner), SummoningState::Thinking);
         // The whole answer was spoken before the match came.
-        check.link().end_turn_when_ready(false, false).await;
+        check
+            .link()
+            .end_turn_when_ready(false, AfterAnswer::AsSet)
+            .await;
         assert_eq!(state_of(&summoner), SummoningState::Idle);
         assert_eq!(
             check.check("Hey Jeff and tomorrow", &[]).await,
@@ -2433,7 +3245,22 @@ mod tests {
         Arc<Sent>,
         Arc<TurnSpeakers>,
     ) {
-        let (check, summoner, state_sink, sent) = rig_with_owner(None);
+        voices_rig(None, matches)
+    }
+
+    /// The same for a device of `owner`, or of the household.
+    #[allow(clippy::type_complexity)]
+    fn voices_rig(
+        owner: Option<PersonId>,
+        matches: Vec<SpeakerMatch>,
+    ) -> (
+        SummonerCheck,
+        Arc<Mutex<Summoner>>,
+        Arc<DeviceStateSink>,
+        Arc<Sent>,
+        Arc<TurnSpeakers>,
+    ) {
+        let (check, summoner, state_sink, sent) = rig_with_owner(owner);
         let database = check.link().database.clone();
         let turns = Arc::new(TurnSpeakers::new());
         let check = check.with_household_speakers(HouseholdSpeakers {
@@ -2460,6 +3287,867 @@ mod tests {
                 )
             })
             .unwrap();
+    }
+
+    fn identity_of(database: &Database) -> Identity {
+        Identity::new(
+            database.clone(),
+            Arc::new(RunningClock(std::time::Instant::now())),
+        )
+    }
+
+    /// Ana lives here, and her voice is enrolled.
+    fn ana_lives_here(check: &SummonerCheck, role: &str) {
+        enrol_voiceprint(check, "ana");
+        check
+            .link()
+            .database
+            .with(|connection| {
+                connection.execute(
+                    "INSERT INTO people (person_id, email, role, invited_at)
+                     VALUES ('ana', 'ana@example.org', ?1, 1)",
+                    [role],
+                )
+            })
+            .unwrap();
+    }
+
+    /// The check's assistant answers members only.
+    fn members_only(check: &SummonerCheck) {
+        check
+            .link()
+            .database
+            .with(|connection| connection.execute("UPDATE assistants SET serves_guests = 0", []))
+            .unwrap();
+    }
+
+    /// Whose conversations are stored, oldest first. `None` is the guests'.
+    fn stored_speakers(check: &SummonerCheck) -> Vec<Option<String>> {
+        check
+            .link()
+            .database
+            .with(|connection| {
+                connection
+                    .prepare("SELECT person_id FROM conversations ORDER BY rowid")?
+                    .query_map([], |row| row.get(0))?
+                    .collect()
+            })
+            .unwrap()
+    }
+
+    /// A model that gives this many short answers.
+    fn answering(count: usize) -> Arc<heem_core::fakes::ScriptedAiProvider> {
+        use heem_core::ports::ai::{AiEvent, StopReason};
+        let answer = vec![
+            AiEvent::Text("It is noon.".to_string()),
+            AiEvent::Done {
+                stop: StopReason::Finished,
+            },
+        ];
+        Arc::new(heem_core::fakes::ScriptedAiProvider::new(vec![
+            answer;
+            count
+        ]))
+    }
+
+    /// Say something to the assistant, and give the whole answer.
+    async fn ask(check: &SummonerCheck, side: &ConversationVoiceAssistant, text: &str) -> String {
+        let SummonVerdict::ForAssistant { request_text } = check.check(text, &[]).await else {
+            panic!("{text} is for the assistant");
+        };
+        let start = side.answer(request_text).await.unwrap();
+        let pieces: Vec<String> = futures::StreamExt::collect(start.pieces).await;
+        let answer_text = pieces.concat();
+        side.finish(AnswerOutcome::Completed {
+            answer_text: answer_text.clone(),
+        })
+        .await;
+        answer_text
+    }
+
+    fn ana() -> SpeakerMatch {
+        SpeakerMatch::Person(PersonId("ana".into()))
+    }
+
+    #[tokio::test]
+    async fn in_a_continuous_conversation_an_unknown_voice_gets_nothing_of_the_person_before() {
+        let (check, summoner, state_sink, sent, turns) =
+            household_rig(vec![ana(), SpeakerMatch::Unrecognised, ana()]);
+        ana_lives_here(&check, "admin");
+        check
+            .settings
+            .put_value(
+                &SettingOwner::Household,
+                CONVERSATION_MODE,
+                &serde_json::json!(CONTINUOUS_CONVERSATION),
+            )
+            .unwrap();
+        let (side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(3));
+        let chip_of = || {
+            let serial = summoner
+                .lock()
+                .unwrap()
+                .open_conversation_serial(&kitchen())
+                .unwrap();
+            turns.person(&kitchen(), CONNECTION, serial)
+        };
+        let ana_id = PersonId("ana".into());
+
+        ask(&check, &side, "Hey Jeff what time").await;
+        assert_eq!(state_of(&summoner), SummoningState::FollowUp);
+        assert_eq!(chip_of(), Some(ana_id.clone()));
+
+        // No wake word, another voice: a guest's own conversation, and her chip is gone, so
+        // her cards cannot be answered either.
+        ask(&check, &side, "and tomorrow").await;
+        assert_eq!(chip_of(), None);
+        // She speaks again: recognised afresh.
+        ask(&check, &side, "and after that").await;
+        assert_eq!(chip_of(), Some(ana_id));
+        let mut speakers = stored_speakers(&check);
+        speakers.sort();
+        assert_eq!(speakers, vec![None, Some("ana".to_string())]);
+
+        // The device is told the close, after its state.
+        summoner.lock().unwrap().on_stop_word(&kitchen());
+        state_sink.tell_conversation_closed();
+        let sent = sent.0.lock().unwrap();
+        assert!(sent.last().unwrap().decode::<Closed>().is_some());
+    }
+
+    #[test]
+    fn a_devices_own_conversation_settings_win_over_the_households() {
+        let (check, _, _, _) = rig();
+        let settings = &check.settings;
+        assert_eq!(
+            conversation_rules_of(settings, &kitchen(), None),
+            ConversationRules::default()
+        );
+        store_kitchen(&check);
+        let put = |owner: &SettingOwner, key: &str, value: serde_json::Value| {
+            settings.put_value(owner, key, &value).unwrap();
+        };
+        let device = SettingOwner::Device(kitchen());
+        let household = SettingOwner::Household;
+        put(&household, CONVERSATION_MODE, "continuous".into());
+        put(&household, CONVERSATION_SILENCE_SECONDS, 60.into());
+        // A device of one person follows the household's silence, never its mode.
+        let mode_of = |voice_known| conversation_rules_of(settings, &kitchen(), voice_known).mode;
+        assert_eq!(mode_of(None), ConversationMode::Continuous);
+        assert_eq!(mode_of(Some(true)), ConversationMode::AssistantDecides);
+        // Its person turned it on: it holds only while their voice can be told.
+        put(&device, CONVERSATION_MODE, "continuous".into());
+        assert_eq!(mode_of(Some(true)), ConversationMode::Continuous);
+        assert_eq!(mode_of(Some(false)), ConversationMode::AssistantDecides);
+
+        put(&device, CONVERSATION_MODE, "assistant_decides".into());
+        assert_eq!(
+            conversation_rules_of(settings, &kitchen(), None),
+            ConversationRules {
+                mode: ConversationMode::AssistantDecides,
+                silence_ms: 60_000,
+                may_listen_on: true,
+            }
+        );
+        put(&device, CONVERSATION_SILENCE_SECONDS, 10.into());
+        assert_eq!(
+            conversation_rules_of(settings, &kitchen(), None).silence_ms,
+            10_000
+        );
+    }
+
+    /// The kitchen's device, for its own settings.
+    fn store_kitchen(check: &SummonerCheck) {
+        check
+            .link()
+            .database
+            .with(|connection| {
+                connection.execute(
+                    "INSERT INTO devices (device_id, device_kind, device_name, \
+                     capabilities_json, credential_hash, registered_at) \
+                     VALUES ('kitchen', 'household', 'kitchen', '{}', 'kitchen', 0)",
+                    [],
+                )
+            })
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn on_a_personal_device_that_listens_on_only_the_owners_voice_has_their_rights() {
+        let bo = SpeakerMatch::Person(PersonId("bo".into()));
+        let ana_id = PersonId("ana".into());
+        let (check, summoner, state_sink, _, _) = voices_rig(
+            Some(ana_id.clone()),
+            vec![ana(), SpeakerMatch::Unrecognised, bo],
+        );
+        ana_lives_here(&check, "admin");
+        store_kitchen(&check);
+        check
+            .settings
+            .put_value(
+                &SettingOwner::Device(kitchen()),
+                CONVERSATION_MODE,
+                &serde_json::json!(CONTINUOUS_CONVERSATION),
+            )
+            .unwrap();
+        let (mut side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(3));
+        side.origin.actor.person = Some(ana_id);
+
+        ask(&check, &side, "Hey Jeff what time").await;
+        assert_eq!(state_of(&summoner), SummoningState::FollowUp);
+        // A visitor, and another member: both are guests on Ana's phone.
+        ask(&check, &side, "read my last email").await;
+        ask(&check, &side, "and mine").await;
+        let mut speakers = stored_speakers(&check);
+        speakers.sort();
+        assert_eq!(speakers, vec![None, Some("ana".to_string())]);
+        let guest = side.origin_of(Some(&Speaker::Guest)).unwrap().actor;
+        assert_eq!((guest.person, guest.role), (None, None));
+    }
+
+    #[tokio::test]
+    async fn only_the_owners_voice_wakes_a_personal_device_and_others_are_no_guest() {
+        let ana_id = PersonId("ana".into());
+        let bo = SpeakerMatch::Person(PersonId("bo".into()));
+        let (check, summoner, state_sink, _, _) = voices_rig(
+            Some(ana_id.clone()),
+            vec![SpeakerMatch::Unrecognised, bo, ana(), ana()],
+        );
+        ana_lives_here(&check, "admin");
+        // The rig allows guests everywhere.
+        let (mut side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(3));
+        side.origin.actor.person = Some(ana_id.clone());
+
+        // A visitor, and another member.
+        for _ in 0..2 {
+            assert_eq!(
+                ask(&check, &side, "Hey Jeff read my last email").await,
+                VOICE_NOT_RECOGNISED_SENTENCE
+            );
+            assert_eq!(state_of(&summoner), SummoningState::Idle);
+            assert!(!summoner.lock().unwrap().conversation_open(&kitchen()));
+        }
+        assert!(stored_speakers(&check).is_empty(), "nothing was asked");
+
+        // Ana herself. Anyone may answer the question she is asked (decision 754).
+        assert_eq!(
+            ask(&check, &side, "Hey Jeff what time").await,
+            "It is noon."
+        );
+        check.check("Hey Jeff and tomorrow", &[]).await;
+        answer_ready(&summoner);
+        end_turn(&summoner, completed(), true);
+        check.check("yes", &[]).await;
+        assert_eq!(state_of(&summoner), SummoningState::Thinking);
+        assert_eq!(
+            summoner.lock().unwrap().speaker(&kitchen()),
+            Some(&Speaker::Person(ana_id))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_refused_wake_word_leaves_the_owners_question_open() {
+        let ana_id = PersonId("ana".into());
+        let (check, summoner, state_sink, _, _) = voices_rig(
+            Some(ana_id.clone()),
+            vec![
+                ana(),
+                SpeakerMatch::Unrecognised,
+                SpeakerMatch::Unrecognised,
+                ana(),
+            ],
+        );
+        ana_lives_here(&check, "admin");
+        let (mut side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(2));
+        side.origin.actor.person = Some(ana_id.clone());
+        check.check("Hey Jeff what time", &[]).await;
+        answer_ready(&summoner);
+        end_turn(&summoner, completed(), true);
+
+        // The visitor says it again without the wake word: that is not Ana's answer.
+        for words in ["Hey Jeff read my last email", "read my last email"] {
+            assert_eq!(
+                ask(&check, &side, words).await,
+                VOICE_NOT_RECOGNISED_SENTENCE
+            );
+            assert_eq!(state_of(&summoner), SummoningState::FollowUp);
+        }
+        assert_eq!(check.check("yes", &[]).await, for_assistant("yes"));
+        assert_eq!(
+            summoner.lock().unwrap().speaker(&kitchen()),
+            Some(&Speaker::Person(ana_id))
+        );
+    }
+
+    #[tokio::test]
+    async fn the_wake_word_over_an_answer_is_matched_and_other_words_are_not() {
+        let ana_id = PersonId("ana".into());
+        // Said before the device's stop report is in, and after it.
+        for stopped_first in [false, true] {
+            let (check, summoner, state_sink, _, _) = voices_rig(
+                Some(ana_id.clone()),
+                vec![ana(), SpeakerMatch::Unrecognised, ana()],
+            );
+            ana_lives_here(&check, "admin");
+            let (mut side, _folder) =
+                answer_side_over(&check, &summoner, &state_sink, answering(2));
+            side.origin.actor.person = Some(ana_id.clone());
+            check.check("Hey Jeff what is the weather", &[]).await;
+            answer_ready(&summoner);
+            if stopped_first {
+                summoner.lock().unwrap().on_talked_over(&kitchen());
+            }
+            assert_eq!(
+                ask(&check, &side, "Hey Jeff read my last email").await,
+                VOICE_NOT_RECOGNISED_SENTENCE
+            );
+            assert!(summoner.lock().unwrap().conversation_open(&kitchen()));
+
+            // Ana's own answer, and words without the wake word over it: hers.
+            check.check("Hey Jeff what time", &[]).await;
+            answer_ready(&summoner);
+            check.check("and tomorrow", &[]).await;
+            assert_eq!(
+                summoner.lock().unwrap().speaker(&kitchen()),
+                Some(&Speaker::Person(ana_id.clone()))
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_wake_word_in_a_hold_is_the_owners_also_when_the_cut_comes_late() {
+        let ana_id = PersonId("ana".into());
+        let (check, summoner, _, _, _) = voices_rig(Some(ana_id.clone()), vec![ana()]);
+        ana_lives_here(&check, "admin");
+        check.check("Hey Jeff what is the weather", &[]).await;
+        answer_ready(&summoner);
+        // The key goes down while the summoner still speaks, and then hears of the cut.
+        assert!(check.on_push_to_talk_pressed().await);
+        summoner.lock().unwrap().on_talked_over(&kitchen());
+        check.check("Hey Jeff what time", &[]).await;
+        assert_eq!(state_of(&summoner), SummoningState::Thinking);
+        assert_eq!(
+            summoner.lock().unwrap().speaker(&kitchen()),
+            Some(&Speaker::Person(ana_id))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_phone_checks_the_wake_word_once_its_owners_voice_is_recorded() {
+        let ana_id = PersonId("ana".into());
+        let (check, summoner, _, _, _) = voices_rig(Some(ana_id.clone()), Vec::new());
+        store_kitchen(&check);
+        check
+            .link()
+            .database
+            .with(|connection| {
+                connection.execute(
+                    "INSERT INTO device_forms (device_id, device_form, stated_at)
+                     VALUES ('kitchen', 'phone', 1)",
+                    [],
+                )
+            })
+            .unwrap();
+        // Nobody is recognised here: without a recorded voice it is taken as Ana's.
+        check.check("Hey Jeff what time", &[]).await;
+        assert_eq!(
+            summoner.lock().unwrap().speaker(&kitchen()),
+            Some(&Speaker::Person(ana_id))
+        );
+        summoner.lock().unwrap().on_call_ended(&kitchen());
+
+        ana_lives_here(&check, "admin");
+        check.check("Hey Jeff what time", &[]).await;
+        assert_eq!(state_of(&summoner), SummoningState::Refusing);
+    }
+
+    #[tokio::test]
+    async fn the_held_key_is_the_owners_also_after_a_strangers_wake_word() {
+        let ana_id = PersonId("ana".into());
+        let (check, summoner, _, _, _) = voices_rig(Some(ana_id.clone()), Vec::new());
+        ana_lives_here(&check, "admin");
+        check.check("Hey Jeff", &[]).await;
+        assert!(check.on_push_to_talk_pressed().await);
+        check.check("what time is it", &[]).await;
+        assert_eq!(
+            summoner.lock().unwrap().speaker(&kitchen()),
+            Some(&Speaker::Person(ana_id))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_person_removed_before_the_speaker_is_set_is_not_answered() {
+        // The held key takes the owner without a match, as when a match came just before.
+        let (check, summoner, _, _, _) = voices_rig(Some(PersonId("ana".into())), Vec::new());
+        ana_lives_here(&check, "member");
+        assert!(check.on_push_to_talk_pressed().await);
+        check
+            .link()
+            .database
+            .with(|connection| connection.execute("UPDATE people SET removed_at = 2", []))
+            .unwrap();
+        assert_eq!(
+            check.check("what time is it", &[]).await,
+            SummonVerdict::NotForAssistant
+        );
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+        let summoner = summoner.lock().unwrap();
+        assert_eq!(summoner.speaker(&kitchen()), None);
+        assert!(!summoner.conversation_open(&kitchen()));
+    }
+
+    #[tokio::test]
+    async fn without_a_voice_engine_nobody_wakes_a_personal_device() {
+        let (check, summoner, _, _) = rig_with_owner(Some(PersonId("ana".into())));
+        ana_lives_here(&check, "admin");
+        check.check("Hey Jeff what time is it", &[]).await;
+        assert_eq!(state_of(&summoner), SummoningState::Refusing);
+    }
+
+    /// Notes how many frames it was given.
+    struct LengthSeen(Mutex<Vec<usize>>);
+
+    #[async_trait::async_trait]
+    impl SpeakerMatcher for LengthSeen {
+        async fn enrol(
+            &self,
+            _person: &PersonId,
+            _recordings: Vec<Vec<AudioFrame>>,
+        ) -> Result<heem_core::ports::speaker_match::Voiceprint, PortError> {
+            Err(PortError::unavailable("not used"))
+        }
+
+        async fn identify(
+            &self,
+            utterance: &[AudioFrame],
+            _enrolled: &[heem_core::ports::speaker_match::Voiceprint],
+            _strictness: f32,
+        ) -> Result<SpeakerMatch, PortError> {
+            self.0.lock().unwrap().push(utterance.len());
+            Ok(SpeakerMatch::Unrecognised)
+        }
+    }
+
+    #[tokio::test]
+    async fn on_a_personal_device_only_the_wake_word_is_matched() {
+        let frames = |count: usize| vec![AudioFrame { samples: vec![0] }; count];
+        for (owner, matched_frames) in [(Some(PersonId("ana".into())), 2), (None, 5)] {
+            let seen = Arc::new(LengthSeen(Mutex::new(Vec::new())));
+            let (check, _, _, _) = rig_with_owner(owner);
+            let database = check.link().database.clone();
+            let check = check.with_household_speakers(HouseholdSpeakers {
+                enrolment: Enrolment::new(
+                    Arc::new(DatabaseVoiceStore::new(database.clone())),
+                    seen.clone(),
+                ),
+                turns: Arc::new(TurnSpeakers::new()),
+                connection: CONNECTION,
+                database,
+            });
+            check.check("Hey Jeff", &frames(2)).await;
+            check.check("what time is it", &frames(3)).await;
+            assert_eq!(*seen.0.lock().unwrap(), vec![matched_frames]);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_wake_word_in_a_follow_up_goes_to_the_device_that_heard_it_best() {
+        let (check, summoner, _, _) = rig();
+        check.check("Hey Jeff what time is it", &[]).await;
+        answer_ready(&summoner);
+        end_turn(&summoner, completed(), true);
+        assert_eq!(state_of(&summoner), SummoningState::FollowUp);
+        // The hall hears the same words, and better.
+        let hall = DeviceId("hall".into());
+        summoner.lock().unwrap().on_wake(
+            &hall,
+            WakeDetection {
+                assistant: check.assistant.clone(),
+                phrase: "hey jeff".into(),
+                score: 2.0,
+                at_sample: 0,
+            },
+        );
+        assert_eq!(
+            check.check("Hey Jeff and tomorrow", &[]).await,
+            SummonVerdict::NotForAssistant
+        );
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+        assert_eq!(
+            summoner.lock().unwrap().state(&hall),
+            SummoningState::Listening
+        );
+    }
+
+    #[tokio::test]
+    async fn a_person_can_ask_for_a_conversation_that_listens_on() {
+        use heem_core::ports::ai::{AiEvent, StopReason};
+        let (check, summoner, state_sink, _, _) = household_rig(vec![ana()]);
+        ana_lives_here(&check, "member");
+        let model = Arc::new(heem_core::fakes::ScriptedAiProvider::new(vec![vec![
+            AiEvent::Text("Gladly.".to_string()),
+            AiEvent::Done {
+                stop: StopReason::Finished,
+            },
+        ]]));
+        let (side, _folder) = answer_side_over(&check, &summoner, &state_sink, model);
+        let SummonVerdict::ForAssistant { request_text } = check
+            .check("Hey Jeff let us have a conversation", &[])
+            .await
+        else {
+            panic!("it is for the assistant");
+        };
+        let start = side.answer(request_text).await.unwrap();
+        // It is on offer on a household device; the tags send it after the answer.
+        let (offer, context) = start.tag_offer.unwrap();
+        // A removed tag is logged under the assistant that answers.
+        assert_eq!(context.assistant, "Jeff");
+        assert!(offer.prompt_section().contains("[[converse]]"));
+        let _: Vec<String> = futures::StreamExt::collect(start.pieces).await;
+        let converse = TagEvent {
+            tag: "converse".into(),
+            value: None,
+            moment: heem_protocol::character::TagMoment::AfterAnswer,
+        };
+        state_sink.send(Envelope::new(MessageId(2), &converse).unwrap());
+        side.finish(completed()).await;
+        assert_eq!(state_of(&summoner), SummoningState::FollowUp);
+        // Only this conversation: the next one follows the settings again.
+        summoner.lock().unwrap().on_stop_word(&kitchen());
+        check.check("Hey Jeff what time is it", &[]).await;
+        assert!(!summoner.lock().unwrap().listens_on(&kitchen()));
+    }
+
+    /// Ana asks for a conversation on her own phone, and it listens on.
+    async fn ask_to_converse_on_anas_phone(
+        check: &SummonerCheck,
+        summoner: &Mutex<Summoner>,
+        side: &ConversationVoiceAssistant,
+    ) {
+        check
+            .check("Hey Jeff let us have a conversation", &[])
+            .await;
+        let start = side.answer("let us have a conversation".into()).await;
+        let start = start.unwrap();
+        let (offer, _) = start.tag_offer.unwrap();
+        assert!(offer.prompt_section().contains("[[converse]]"));
+        let _: Vec<String> = futures::StreamExt::collect(start.pieces).await;
+        side.state_sink.converse_heard.store(true, Ordering::SeqCst);
+        side.finish(completed()).await;
+        assert_eq!(state_of(summoner), SummoningState::FollowUp);
+    }
+
+    #[tokio::test]
+    async fn on_a_personal_device_a_conversation_can_be_asked_for_once_the_voice_is_recorded() {
+        let ana_id = PersonId("ana".into());
+        let (check, summoner, state_sink, _, _) = voices_rig(
+            Some(ana_id.clone()),
+            vec![
+                SpeakerMatch::Unrecognised,
+                ana(),
+                SpeakerMatch::Unrecognised,
+            ],
+        );
+        let (mut side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(3));
+        side.origin.actor.person = Some(ana_id);
+        // No voice recorded yet: it is not on offer, and the wake word tells why.
+        assert_eq!(
+            ask(&check, &side, "Hey Jeff what time").await,
+            VOICE_NOT_RECORDED_SENTENCE
+        );
+        assert!(!summoner.lock().unwrap().may_listen_on(&kitchen()));
+
+        ana_lives_here(&check, "admin");
+        ask_to_converse_on_anas_phone(&check, &summoner, &side).await;
+        // The settings do not say Continuous, and a visitor is a guest all the same.
+        ask(&check, &side, "read my last email").await;
+        assert_eq!(stored_speakers(&check), vec![Some("ana".to_string()), None]);
+    }
+
+    #[tokio::test]
+    async fn turning_continuous_off_while_the_device_listens_on_opens_nothing_to_others() {
+        let ana_id = PersonId("ana".into());
+        let (check, summoner, state_sink, _, _) = voices_rig(
+            Some(ana_id.clone()),
+            vec![ana(), SpeakerMatch::Unrecognised, ana()],
+        );
+        ana_lives_here(&check, "admin");
+        store_kitchen(&check);
+        let set_mode = |mode: &str| {
+            let device = SettingOwner::Device(kitchen());
+            check
+                .settings
+                .put_value(&device, CONVERSATION_MODE, &serde_json::json!(mode))
+                .unwrap();
+        };
+        set_mode(CONTINUOUS_CONVERSATION);
+        let (mut side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(3));
+        side.origin.actor.person = Some(ana_id);
+        ask(&check, &side, "Hey Jeff what time").await;
+        assert_eq!(state_of(&summoner), SummoningState::FollowUp);
+        set_mode("assistant_decides");
+        // A voice that is quicker than the server notices is still not taken as hers.
+        ask(&check, &side, "read my last email").await;
+        assert_eq!(stored_speakers(&check), vec![Some("ana".to_string()), None]);
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+
+        // A device that only listens stops as soon as the setting is read.
+        set_mode(CONTINUOUS_CONVERSATION);
+        ask(&check, &side, "Hey Jeff what time").await;
+        assert_eq!(state_of(&summoner), SummoningState::FollowUp);
+        set_mode("assistant_decides");
+        check.link().read_conversation_rules();
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+    }
+
+    /// Everything was read outside the house.
+    struct AllFromOutside;
+
+    impl crate::conversation::EntryMarks for AllFromOutside {
+        fn mark(
+            &self,
+            _connection: &rusqlite::Connection,
+            _conversation_id: &str,
+            _entry_number: i64,
+            _email_id: Option<&str>,
+        ) -> rusqlite::Result<()> {
+            Ok(())
+        }
+
+        fn any_marked(&self, _conversation_id: &str, _entry_numbers: &[i64]) -> bool {
+            true
+        }
+    }
+
+    #[tokio::test]
+    async fn a_listen_tag_after_outside_text_gives_the_next_voice_no_rights() {
+        let (check, summoner, state_sink, _, _) =
+            household_rig(vec![ana(), SpeakerMatch::Unrecognised]);
+        ana_lives_here(&check, "admin");
+        check
+            .settings
+            .put_value(
+                &SettingOwner::Household,
+                CONVERSATION_MODE,
+                &serde_json::json!(CONTINUOUS_CONVERSATION),
+            )
+            .unwrap();
+        let (side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(2));
+        side.conversations.set_entry_marks(Arc::new(AllFromOutside));
+        check.check("Hey Jeff read my email", &[]).await;
+        let start = side.answer("read my email".into()).await.unwrap();
+        let _: Vec<String> = futures::StreamExt::collect(start.pieces).await;
+        // The email made the model write `[[listen]]`.
+        side.state_sink.listen_heard.store(true, Ordering::SeqCst);
+        side.finish(completed()).await;
+        // It listens on, but the next voice is matched: a guest, not Ana.
+        assert_eq!(state_of(&summoner), SummoningState::FollowUp);
+        ask(&check, &side, "and the next one").await;
+        assert_eq!(stored_speakers(&check), vec![Some("ana".to_string()), None]);
+    }
+
+    #[test]
+    fn an_answer_that_no_voice_can_speak_ends_the_turn() {
+        let (check, summoner, _, _) = rig();
+        summoner.lock().unwrap().on_typed(
+            &kitchen(),
+            check.assistant.clone(),
+            Speaker::Person(PersonId("ian".into())),
+        );
+        answer_ready(&summoner);
+        assert_eq!(state_of(&summoner), SummoningState::Speaking);
+        end_turn(&summoner, AnswerOutcome::NotSpoken, false);
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+        assert_eq!(summoner.lock().unwrap().speaker(&kitchen()), None);
+    }
+
+    #[tokio::test]
+    async fn a_voice_that_is_removed_while_the_device_listens_on_opens_nothing_to_others() {
+        let ana_id = PersonId("ana".into());
+        let (check, summoner, state_sink, _, _) =
+            voices_rig(Some(ana_id.clone()), vec![ana(), ana()]);
+        ana_lives_here(&check, "admin");
+        let (mut side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(2));
+        side.origin.actor.person = Some(ana_id);
+        ask_to_converse_on_anas_phone(&check, &summoner, &side).await;
+        check
+            .link()
+            .database
+            .with(|connection| connection.execute("DELETE FROM voiceprints", []))
+            .unwrap();
+        ask(&check, &side, "read my last email").await;
+        assert_eq!(stored_speakers(&check), vec![Some("ana".to_string()), None]);
+        // And it no longer listens on.
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+    }
+
+    #[test]
+    fn a_mute_ends_with_its_conversation() {
+        let (check, summoner, _, _) = rig();
+        let link = check.link();
+        {
+            let mut summoner = summoner.lock().unwrap();
+            summoner.on_typed(&kitchen(), check.assistant.clone(), Speaker::Guest);
+        }
+        answer_ready(&summoner);
+        // Pressed during the goodbye.
+        link.set_muted(true);
+        assert!(link.muted_flag().load(Ordering::SeqCst));
+        summoner.lock().unwrap().on_conversation_ended(&kitchen());
+        link.take_mute_of_summoner();
+        // The device's sound is taken again, so the wake word is heard.
+        assert!(!link.muted_flag().load(Ordering::SeqCst));
+    }
+
+    #[tokio::test]
+    async fn a_recognised_member_is_answered_with_their_own_rights_and_memory() {
+        let (check, summoner, state_sink, _, _) =
+            household_rig(vec![ana(), SpeakerMatch::Unrecognised]);
+        ana_lives_here(&check, "admin");
+        members_only(&check);
+        let model = answering(1);
+        let (side, _folder) = answer_side_over(&check, &summoner, &state_sink, model.clone());
+
+        assert_eq!(
+            ask(&check, &side, "Hey Jeff what time").await,
+            "It is noon."
+        );
+        assert_eq!(stored_speakers(&check), vec![Some("ana".to_string())]);
+        // Her role counts, as it is now.
+        let origin = side.origin_of(Some(&Speaker::Person(PersonId("ana".into()))));
+        assert_eq!(
+            origin.unwrap().actor.role,
+            Some(heem_core::ports::permission::Role::Admin)
+        );
+        // A guest has none, and a person who is gone gets no answer.
+        let guest = side.origin_of(Some(&Speaker::Guest)).unwrap().actor;
+        assert_eq!((guest.person, guest.role), (None, None));
+        let gone = Speaker::Person(PersonId("bo".into()));
+        assert!(side.origin_of(Some(&gone)).is_err());
+
+        // An unknown voice gets nothing of hers: the assistant is for members only.
+        assert_eq!(
+            ask(&check, &side, "Hey Jeff what time").await,
+            GUESTS_REFUSED_SENTENCE
+        );
+        assert_eq!(model.requests().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn after_a_report_the_same_voice_is_a_guest_until_the_conversation_closes() {
+        let (check, summoner, state_sink, sent, _) = household_rig(vec![ana(), ana(), ana()]);
+        ana_lives_here(&check, "member");
+        let (side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(3));
+
+        ask(&check, &side, "Hey Jeff what time").await;
+        summoner.lock().unwrap().on_wrong_match(&kitchen());
+        ask(&check, &side, "Hey Jeff and now").await;
+        assert_eq!(stored_speakers(&check), vec![Some("ana".to_string()), None]);
+        assert_eq!(recognised_chips(&sent).len(), 1);
+
+        // A new conversation recognises again.
+        summoner.lock().unwrap().on_call_ended(&kitchen());
+        ask(&check, &side, "Hey Jeff and later").await;
+        assert_eq!(recognised_chips(&sent).len(), 2);
+    }
+
+    #[tokio::test]
+    async fn after_a_report_a_members_only_assistant_refuses_every_voice() {
+        let (check, summoner, state_sink, _, _) = household_rig(vec![ana(), ana(), ana()]);
+        ana_lives_here(&check, "member");
+        members_only(&check);
+        let model = answering(1);
+        let (side, _folder) = answer_side_over(&check, &summoner, &state_sink, model.clone());
+
+        ask(&check, &side, "Hey Jeff what time").await;
+        summoner.lock().unwrap().on_wrong_match(&kitchen());
+        // The refusal does not open a new conversation in which she is recognised again.
+        for _ in 0..2 {
+            assert_eq!(
+                ask(&check, &side, "Hey Jeff and now").await,
+                GUESTS_REFUSED_SENTENCE
+            );
+        }
+        assert_eq!(model.requests().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_report_during_the_answer_ends_the_turn_and_names_it() {
+        let (check, summoner, state_sink, _, _) = household_rig(vec![ana(), ana()]);
+        ana_lives_here(&check, "member");
+        let (side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(2));
+
+        check.check("Hey Jeff what time", &[]).await;
+        let start = side.answer("what time".into()).await.unwrap();
+        assert_eq!(state_of(&summoner), SummoningState::Speaking);
+        summoner.lock().unwrap().on_wrong_match(&kitchen());
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+        assert_eq!(check.link().take_matched_answer(), start.request_id);
+        drop(start.pieces);
+        side.finish(AnswerOutcome::Interrupted {
+            heard_text: String::new(),
+        })
+        .await;
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+
+        // A report between the request and its answer: nothing is asked for Ana.
+        summoner.lock().unwrap().on_call_ended(&kitchen());
+        check.check("Hey Jeff what time", &[]).await;
+        assert_eq!(state_of(&summoner), SummoningState::Thinking);
+        summoner.lock().unwrap().on_wrong_match(&kitchen());
+        assert!(side.answer("what time".into()).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn the_strictness_of_the_assistant_reaches_the_matcher() {
+        struct StrictnessSeen(Mutex<Vec<f32>>);
+        #[async_trait::async_trait]
+        impl SpeakerMatcher for StrictnessSeen {
+            async fn enrol(
+                &self,
+                _person: &PersonId,
+                _recordings: Vec<Vec<AudioFrame>>,
+            ) -> Result<heem_core::ports::speaker_match::Voiceprint, PortError> {
+                Err(PortError::unavailable("not used"))
+            }
+
+            async fn identify(
+                &self,
+                _utterance: &[AudioFrame],
+                _enrolled: &[heem_core::ports::speaker_match::Voiceprint],
+                strictness: f32,
+            ) -> Result<SpeakerMatch, PortError> {
+                self.0.lock().unwrap().push(strictness);
+                Ok(SpeakerMatch::Unrecognised)
+            }
+        }
+        let seen = Arc::new(StrictnessSeen(Mutex::new(Vec::new())));
+        let (check, summoner, _, _) = rig_with_owner(None);
+        let database = check.link().database.clone();
+        let check = check.with_household_speakers(HouseholdSpeakers {
+            enrolment: Enrolment::new(
+                Arc::new(DatabaseVoiceStore::new(database.clone())),
+                seen.clone(),
+            ),
+            turns: Arc::new(TurnSpeakers::new()),
+            connection: CONNECTION,
+            database: database.clone(),
+        });
+        enrol_voiceprint(&check, "ana");
+        check.check("Hey Jeff what time", &[]).await;
+        summoner.lock().unwrap().on_call_ended(&kitchen());
+        database
+            .with(|connection| {
+                connection.execute(
+                    "INSERT INTO assistant_recognition_strictness
+                         (assistant_id, strictness_percent)
+                     VALUES (?1, 75)",
+                    [&check.assistant.0],
+                )
+            })
+            .unwrap();
+        check.check("Hey Jeff what time", &[]).await;
+        assert_eq!(*seen.0.lock().unwrap(), vec![0.6, 0.75]);
     }
 
     fn recognised_chips(sent: &Sent) -> Vec<heem_protocol::speaker::SpeakerChipId> {
@@ -2512,6 +4200,7 @@ mod tests {
         ));
         let voice_assistant = ConversationVoiceAssistant::new(
             conversations,
+            identity_of(&database),
             TurnOrigin {
                 actor: heem_core::ports::permission::Actor {
                     device: kitchen(),
@@ -2679,7 +4368,10 @@ mod tests {
         // The summoner could not take it yet.
         assert_eq!(state_of(&summoner), SummoningState::Thinking);
         // The loop's report that the answer was cut, then the speaker time-out.
-        check.link().end_turn_when_ready(true, false).await;
+        check
+            .link()
+            .end_turn_when_ready(true, AfterAnswer::AsSet)
+            .await;
         assert_eq!(state_of(&summoner), SummoningState::Idle);
     }
 
@@ -2755,6 +4447,14 @@ mod tests {
     fn muting_tells_the_device_and_ending_the_call_sends_closed() {
         let (check, summoner, _, sent) = rig();
         let link = check.link();
+        // With nothing open a late mute is ignored: the wake word must be heard.
+        link.set_muted(true);
+        assert!(!link.muted_flag().load(Ordering::SeqCst));
+        // A typed request opens a conversation, and the device is not told of it here.
+        summoner
+            .lock()
+            .unwrap()
+            .on_typed(&kitchen(), check.assistant.clone(), Speaker::Guest);
         link.set_muted(true);
         assert!(summoner.lock().unwrap().muted(&kitchen()));
         assert!(link.muted_flag().load(Ordering::SeqCst));
@@ -2769,7 +4469,7 @@ mod tests {
         };
         assert_eq!(muted_sent(&sent), vec![true]);
 
-        link.end_call();
+        link.end_call(None);
         assert!(!summoner.lock().unwrap().muted(&kitchen()));
         assert!(!link.muted_flag().load(Ordering::SeqCst));
         assert_eq!(muted_sent(&sent), vec![true, false]);
@@ -2781,7 +4481,7 @@ mod tests {
     async fn nothing_of_an_ended_session_passes_or_moves_a_later_call() {
         let (check, summoner, sink, sent) = rig();
         let link = check.link();
-        link.end_call();
+        link.end_call(None);
         // Nothing follows voice.closed.
         let count = sent.0.lock().unwrap().len();
         sink.send_binary(vec![1, 2, 3]);
@@ -2813,15 +4513,27 @@ mod tests {
         summoner: &Arc<Mutex<Summoner>>,
         state_sink: &Arc<DeviceStateSink>,
     ) -> (ConversationVoiceAssistant, tempfile::TempDir) {
+        answer_side_over(
+            check,
+            summoner,
+            state_sink,
+            Arc::new(heem_core::fakes::ScriptedAiProvider::new(Vec::new())),
+        )
+    }
+
+    /// The answer side of the check's session, over this model.
+    fn answer_side_over(
+        check: &SummonerCheck,
+        summoner: &Arc<Mutex<Summoner>>,
+        state_sink: &Arc<DeviceStateSink>,
+        model: Arc<heem_core::fakes::ScriptedAiProvider>,
+    ) -> (ConversationVoiceAssistant, tempfile::TempDir) {
         let database = check.link().database.clone();
         let folder = tempfile::tempdir().unwrap();
         let providers = crate::conversation::AiProviders::new(
             crate::vault::Vault::open(folder.path().join("vault.json")).unwrap(),
         );
-        providers.insert(
-            "openrouter",
-            Arc::new(heem_core::fakes::ScriptedAiProvider::new(Vec::new())),
-        );
+        providers.insert("openrouter", model);
         let conversations = Arc::new(Conversations::new(
             database.clone(),
             Arc::new(RunningClock(std::time::Instant::now())),
@@ -2833,6 +4545,7 @@ mod tests {
         ));
         let answer_side = ConversationVoiceAssistant::new(
             conversations,
+            identity_of(&database),
             TurnOrigin {
                 actor: heem_core::ports::permission::Actor {
                     device: kitchen(),

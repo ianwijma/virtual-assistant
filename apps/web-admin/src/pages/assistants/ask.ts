@@ -20,6 +20,8 @@ const REFUSALS: Record<AdminRefusedReason, string> = {
   report_changed: "The report changed in the meantime.",
   gallery_changed: "The gallery changed in the meantime.",
   no_git_hub_token: "No GitHub token is set up.",
+  token_not_accepted: "GitHub does not accept this token.",
+  token_lacks_right: "This token may not create issues.",
   service_failed: "The server could not do that now.",
   link_not_valid: "The link is not valid.",
 };

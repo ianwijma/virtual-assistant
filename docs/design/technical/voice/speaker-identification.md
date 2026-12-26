@@ -41,6 +41,13 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   blobs in database tables, so that one file holds everything to back up
   and a person's deletion is one transaction. A person can delete
   their own at any time, and they are then no longer recognised.
+- **The voice of a removed person is kept but not used.** They are not
+  recognised from the moment they are removed. When they are restored,
+  their voice works again without a new recording.
+- **A deleted voice stays in older database copies.** The copies made
+  before an update are left as they are. The voice goes with them when
+  they are removed, after 90 days by default. An admin can remove a copy
+  sooner.
 - An unknown or uncertain voice is treated as unrecognised. There is no
   "probably this person" level. If recognition is not good enough, it is
   improved; it is kept as a part that can be replaced.
@@ -53,9 +60,12 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   replayed. It chooses whose calendar to read, but it is never the only
   check on a sensitive action. See
   [identity and sharing](../server/identity-and-sharing.md).
-- It is not needed on a personal device, where the owner is known. The
-  exception is a desktop set to always listen, which answers only its
-  owner. The voice is checked on the wake word, not on a follow-up. See [summoning](summoning.md#ways-to-start-talking-on-a-desktop).
+- On a personal device it is not needed with the push-to-talk key, in a
+  call started with a button and for typing: there the owner is known. It
+  is needed for the wake word, which works for the owner's voice only (on
+  a phone or a tablet once that voice is recorded), and for speech
+  without the wake word in a conversation that listens on. See
+  [summoning](summoning.md#ways-to-start-talking-on-a-desktop).
 
 ## The model
 
@@ -76,8 +86,8 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
     voiceprint. The closest one wins, but only when it is closer than
     the strictness allows. Otherwise the voice is unrecognised.
   - What is compared is set in [summoning](summoning.md): the wake word
-    and the request together, and the wake word only on a desktop that
-    always listens.
+    and the request together, and on a personal device only what was said
+    with the wake word in it.
 - **Licence.** The code and the weights are under Apache-2.0, see
   [the model's page](https://www.modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced).
   The publisher does not name the data it was trained on. This is
@@ -206,6 +216,24 @@ Members missed in noise:
   guests, and the report is logged. It has no link to a
   [summoning](summoning.md) decision for now. A report is found by its
   device, assistant and time.
+- **What a recognised person says runs as that person,** with their role as
+  it is at that moment, and their memory. A card an assistant made for
+  them may be tapped by anyone at that device while their chip shows, and
+  not after it (decision 2200). A personal approval is not answered on a
+  household device: it goes to the person's own devices. See
+  [approvals](../server/approvals.md).
+- **Text typed on a household device always has a guest's rights,** also
+  while a recognised person's chip shows (decision 2197).
+- **An accepted report takes effect at once.** The server sends the device
+  `speaker.guest`. An answer that still runs with that person's permissions
+  is stopped, with its tools. Until the conversation closes nobody is
+  recognised in it again: each later voice is a guest, or is refused where
+  guests are not allowed. A stale report changes nothing, and nothing is
+  sent back.
+- **What was said and asked before the report stays the person's**
+  (decision 2196): the lines stay in their conversation, and a waiting
+  approval stays theirs to answer. What comes of that approval goes to
+  their own conversation, never to the device that reported them.
 - **A report starts a separate flow.** Every report sends a notice to
   the admins only, as an item in
   [Notifications](../server/notifications-and-routing.md). The notice
@@ -393,6 +421,19 @@ The defaults of the enrolment recorder are not; they are in
   -1 to 1. The value was chosen by the owner and not measured at the
   1-in-1,000 point of the research. It is replaced after a test in a
   real room.
+- **Where the strictness is kept.** The settings table holds only
+  household, person and device values, so the strictness has a table of its
+  own, `assistant_recognition_strictness`, as the listening time has: one
+  row per assistant, `assistant_id` (the key) and `strictness_percent`, the
+  similarity in hundredths. An assistant with no row uses the default. The
+  assistant messages of the admin panel carry it as `strictness_percent`.
+  It is read for each request, for the assistant that was woken.
+- **Only an admin changes the strictness,** also for a person's own
+  assistant (decision 2198). It goes from 40 to 100, with 60 as the
+  default; the server refuses anything else (decision 2199). On the
+  assistant's page it is a slider in a group "Recognising voices", with a
+  line on what too low and too high do. A member does not see it
+  (decision 2217).
 
 ## Open questions
 

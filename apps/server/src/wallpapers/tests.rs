@@ -714,6 +714,7 @@ fn a_gallery_event_pushed_by_a_device_is_refused() {
             kind: kind.to_string(),
             record_key: key.map(str::to_string),
             based_on: None,
+            creates_record: false,
             by: None,
             data: serde_json::json!({}),
         };

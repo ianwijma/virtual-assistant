@@ -10,11 +10,12 @@ pub mod port;
 pub mod records;
 pub mod routing;
 pub mod schedule;
+pub mod spoken;
 
 pub use directory::{Directory, MemoryDirectory};
 pub use hub::{
     DEFAULT_MORNING_MINUTE, NewNotification, NotificationError, NotificationHub, Outgoing,
-    OutgoingMessage,
+    OutgoingMessage, ToSpeak,
 };
 pub use port::{NotificationSender, SendRequest, SendTarget};
 pub use records::{
@@ -25,3 +26,4 @@ pub use routing::{RoutingRule, RuleTarget, RuleWhat, RuleWhen, route};
 pub use schedule::{
     FixedOffsetCalendar, LocalCalendar, LocalTime, Weekday, WeeklySchedule, WeeklyWindow,
 };
+pub use spoken::{SPOKEN_WITHIN_MS, SpokenDetail, spoken_text, who_it_is_for};

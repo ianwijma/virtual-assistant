@@ -23,7 +23,7 @@ mod wipe;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use futures::future::{Either, select};
@@ -58,44 +58,85 @@ struct StartFailed {
     choices_not_kept: bool,
 }
 
+/// The data folder, held by this process and with no wipe left to do: the
+/// device store may be opened.
+pub struct ReadyFolder {
+    lock: DataFolderLock,
+    token: Option<PageStorageToken>,
+}
+
+/// Why the device store may not be opened.
+pub struct NotReady {
+    /// The page that says so.
+    page: &'static str,
+    /// The folder is held all the same, when only the wipe failed.
+    lock: Option<DataFolderLock>,
+}
+
 /// What has to happen before anything opens the device store: this process
-/// takes the data folder, then finishes a wipe left to do. On an error, gives
-/// the page that says so, and nothing else may start.
-pub fn before_the_store(app: &tauri::App, data_dir: &Path) -> Result<(), &'static str> {
-    let failed = |page| {
-        app.manage(StartFailed {
-            choices_not_kept: page == SIGN_OUT_PAGE,
-        });
-        Err(page)
-    };
-    match lock::lock_data_folder(data_dir, LOCK_WAIT) {
-        Ok(lock) => {
-            app.manage(lock);
-        }
-        Err(error) => {
-            eprintln!("heem: could not lock the data folder: {error}");
-            return failed(if error.kind() == io::ErrorKind::WouldBlock {
+/// takes the data folder, then finishes a wipe left to do. On an error nothing
+/// else may start.
+pub fn ready_folder(data_dir: &Path) -> Result<ReadyFolder, NotReady> {
+    let lock = lock::lock_data_folder(data_dir, LOCK_WAIT).map_err(|error| {
+        eprintln!("heem: could not lock the data folder: {error}");
+        NotReady {
+            page: if error.kind() == io::ErrorKind::WouldBlock {
                 STILL_RUNNING_PAGE
             } else {
                 FAILED_PAGE
-            });
+            },
+            lock: None,
         }
-    }
+    })?;
     match finish_pending(data_dir) {
-        Ok(token) => {
-            if let Some(token) = token {
-                app.manage(token);
-            }
-            Ok(())
-        }
+        Ok(token) => Ok(ReadyFolder { lock, token }),
         // Old data is still there.
         Err(error) => {
             eprintln!("heem: could not finish the reset: {error}");
-            failed(match error {
-                WipeError::KeepChoices(_) => SIGN_OUT_PAGE,
-                WipeError::Other(_) => FAILED_PAGE,
+            Err(NotReady {
+                page: match error {
+                    WipeError::KeepChoices(_) => SIGN_OUT_PAGE,
+                    WipeError::Other(_) => FAILED_PAGE,
+                },
+                lock: Some(lock),
             })
         }
+    }
+}
+
+impl ReadyFolder {
+    /// The app holds the folder from now on.
+    pub fn hand_to(self, app: &tauri::App) {
+        app.manage(self.lock);
+        if let Some(token) = self.token {
+            app.manage(token);
+        }
+    }
+}
+
+impl NotReady {
+    /// The app shows this page and does nothing else.
+    pub fn hand_to(self, app: &tauri::App) -> &'static str {
+        if let Some(lock) = self.lock {
+            app.manage(lock);
+        }
+        app.manage(StartFailed {
+            choices_not_kept: self.page == SIGN_OUT_PAGE,
+        });
+        self.page
+    }
+}
+
+/// [`ready_folder`] for an app that starts now. On an error, gives the page
+/// that says so.
+#[cfg_attr(target_os = "android", allow(dead_code))]
+pub fn before_the_store(app: &tauri::App, data_dir: &Path) -> Result<(), &'static str> {
+    match ready_folder(data_dir) {
+        Ok(ready) => {
+            ready.hand_to(app);
+            Ok(())
+        }
+        Err(not_ready) => Err(not_ready.hand_to(app)),
     }
 }
 
@@ -154,6 +195,12 @@ struct Removal {
 }
 
 impl ServerRemoval {
+    /// The one of this process: a phone's relay may run before the app does.
+    pub fn of_process() -> Self {
+        static OF_PROCESS: LazyLock<ServerRemoval> = LazyLock::new(ServerRemoval::default);
+        OF_PROCESS.clone()
+    }
+
     pub fn set(&self, answer: OwnRemoval) {
         self.lock().answer = answer;
     }

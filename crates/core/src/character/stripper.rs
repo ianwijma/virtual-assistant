@@ -35,9 +35,17 @@ pub struct StrippedPiece {
 ///
 /// Anything between `[[` and `]]` that is not a valid tag, and a `[[` with no `]]` within
 /// 64 bytes, is plain text. A possible tag at the end of a piece is held back until it
-/// resolves. When a tag has white space on both sides, one of the two is dropped.
+/// resolves. When a tag has white space on both sides, one of the two is dropped. When
+/// punctuation follows a tag, the space before the tag is dropped too: `funny [[smile]].`
+/// is `funny.`. For that, a space at the end of a piece is held back until more text
+/// comes, with the tags after it. After punctuation it is not held, so that a finished
+/// clause is spoken at once.
 #[derive(Debug, Default)]
 pub struct TagStripper {
+    /// A space is held back: it comes after the text given out so far.
+    held_space: bool,
+    /// The tags cut out right after the held space.
+    waiting: Vec<ReplyTag>,
     /// Text held back: a possible start of a tag.
     held: String,
     /// Bytes of stripped text given out so far, in all pushes.
@@ -83,10 +91,14 @@ impl TagStripper {
             match inside.find("]]") {
                 Some(length) if length <= MAX_TAG_BYTES => {
                     if let Some(tag) = parse_tag(&inside[..length]) {
-                        result.tags.push(PlacedTag {
-                            offset: self.emitted,
-                            tag,
-                        });
+                        if self.held_space {
+                            self.waiting.push(tag);
+                        } else {
+                            result.tags.push(PlacedTag {
+                                offset: self.emitted,
+                                tag,
+                            });
+                        }
                         self.skip_next_space = self.last_was_space;
                         at = start + 2 + length + 2;
                     } else {
@@ -114,7 +126,22 @@ impl TagStripper {
         if !held.starts_with("[[") {
             self.emit(&held, &mut result);
         }
+        self.settle_space(true, &mut result);
         result
+    }
+
+    /// Give out the held space, or drop it, and then the tags that waited for it.
+    fn settle_space(&mut self, keep: bool, result: &mut StrippedPiece) {
+        if std::mem::take(&mut self.held_space) && keep {
+            self.emitted += 1;
+            result.text.push(' ');
+        }
+        for tag in self.waiting.drain(..) {
+            result.tags.push(PlacedTag {
+                offset: self.emitted,
+                tag,
+            });
+        }
     }
 
     /// Give out text, keeping count.
@@ -131,12 +158,26 @@ impl TagStripper {
         {
             text = &text[first.len_utf8()..];
         }
-        if let Some(last) = text.chars().last() {
-            self.last_was_space = last.is_whitespace();
-            self.emitted += text.len();
-            result.text.push_str(text);
+        let (Some(first), Some(last)) = (text.chars().next(), text.chars().last()) else {
+            return;
+        };
+        let after_tag = !self.waiting.is_empty();
+        self.settle_space(!(after_tag && is_closing_mark(first)), result);
+        self.last_was_space = last.is_whitespace();
+        if let Some(words) = text.strip_suffix(' ')
+            && !words.ends_with(is_closing_mark)
+        {
+            self.held_space = true;
+            text = words;
         }
+        self.emitted += text.len();
+        result.text.push_str(text);
     }
+}
+
+/// A mark that stands right against the word before it.
+fn is_closing_mark(mark: char) -> bool {
+    matches!(mark, '.' | ',' | '!' | '?' | ';' | ':' | '…')
 }
 
 /// Cut the tags out of a whole text, such as a typed reply.
@@ -187,6 +228,29 @@ mod tests {
         assert_eq!(tags[0].offset, 3);
         assert_eq!(tags[0].tag.name, "smile");
         assert_eq!(&text[tags[0].offset..], "there");
+    }
+
+    #[test]
+    fn no_space_is_left_before_punctuation_after_a_tag() {
+        for pieces in [
+            vec!["That is funny [[smile]]. Bye"],
+            vec!["That is funny ", "[[smi", "le]]", ". ", "Bye"],
+        ] {
+            let mut stripper = TagStripper::new();
+            let mut text = String::new();
+            let mut tags = Vec::new();
+            for piece in pieces {
+                let step = stripper.push(piece);
+                text.push_str(&step.text);
+                tags.extend(step.tags);
+            }
+            text.push_str(&stripper.finish().text);
+            assert_eq!(text, "That is funny. Bye");
+            assert_eq!(tags.len(), 1);
+            assert_eq!(&text[tags[0].offset..], ". Bye");
+        }
+        // Without a tag, a space before punctuation is the writer's own.
+        assert_eq!(strip_tags("so ... yes").0, "so ... yes");
     }
 
     #[test]

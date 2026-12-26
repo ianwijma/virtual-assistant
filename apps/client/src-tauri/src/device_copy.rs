@@ -44,7 +44,7 @@ use futures_timer::Delay;
 use heem_bridge::relay::{DeviceCopyHost, DeviceCopyReply, SessionEvent, SessionSender};
 use heem_core::figures::port::{AssistantFigureStore, FigurePackageStore};
 use heem_core::layouts::Layouts;
-use heem_core::lists::events::LIST_EVENT_PREFIX;
+use heem_core::lists::events::{LIST_EVENT_PREFIX, LIST_MOVED_OUT};
 use heem_core::ports::PortError;
 use heem_core::ports::storage::{OutboxStore, ReadPositionStore};
 use heem_core::settings::{self, SETTING_CHANGED, SettingChanged};
@@ -58,7 +58,8 @@ use heem_protocol::device_copy::{
     DeviceCopyReadFailed, DeviceFigurePackage, DeviceFigurePackageRead, DeviceIdentity,
     DeviceIdentityRead, DeviceLayout, DeviceLayoutRead, DeviceListsRead, DeviceNotifications,
     DeviceNotificationsRead, DevicePeople, DevicePeopleRead, DevicePerson, DevicePersonPhoto,
-    DevicePersonPhotoRead, DeviceRoomLightReadingSave, DeviceRoomLightReadings,
+    DevicePersonPhotoRead, DeviceRefusedChangeDismiss, DeviceRefusedChangeSettled,
+    DeviceRefusedChangeUseMine, DeviceRoomLightReadingSave, DeviceRoomLightReadings,
     DeviceRoomLightReadingsRead, DeviceSettingChange, DeviceSettingResult,
     DeviceSettingSaveOutcome, DeviceSettingValue, DeviceSettings, DeviceSettingsRead,
     DeviceSettingsSave, DeviceSettingsSaved, DeviceSyncState, DeviceSyncStateRead, DeviceTimers,
@@ -77,13 +78,16 @@ use heem_protocol::notifications::{
 use heem_protocol::people::{HouseholdMember, HouseholdPeople, HouseholdPeopleRead};
 use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
-use heem_protocol::sync::{Change, Events, LogEvent, PushResult, RefusedChange};
+use heem_protocol::sync::{
+    Change, Events, LogEvent, NOT_ALLOWED, PushResult, RefusedChange, SHARE_ENDED,
+};
 use heem_protocol::timers::{HouseholdTimer, TimerSet};
 use heem_protocol::{Envelope, Message, MessageId};
 
 use crate::device_clipboard;
 use crate::device_list_writes;
 use crate::device_lists;
+use crate::device_refused_changes;
 use crate::device_timer_writes;
 use crate::figures::{ConnectionSource, SnapshotFetcher};
 use crate::storage::DeviceStore;
@@ -129,10 +133,7 @@ struct PeopleWaiting {
 }
 
 /// What a change id of a setting starts with.
-const SETTING_CHANGE_PREFIX: &str = "setting-";
-
-/// The reason the server gives a setting change the person may not make.
-const NOT_ALLOWED: &str = "you may not change this setting";
+pub(crate) const SETTING_CHANGE_PREFIX: &str = "setting-";
 
 /// Tells the page that the timers changed. The host sets what it does once the
 /// page's way in exists; until then a notice goes nowhere.
@@ -265,6 +266,8 @@ pub struct DeviceCopy {
     wallpaper_wanted: Arc<Mutex<WallpaperWanted>>,
     /// An item another device sent here: the item, and the device it came from.
     clipboard_notice: Arc<Notice<(ClipboardItemId, DeviceId)>>,
+    /// Held while the person's choice for a refused change is carried out.
+    refused_choice: futures::lock::Mutex<()>,
 }
 
 impl DeviceCopy {
@@ -303,6 +306,7 @@ impl DeviceCopy {
             wallpaper_notice: Arc::new(Notice::default()),
             wallpaper_wanted: Arc::default(),
             clipboard_notice: Arc::new(Notice::default()),
+            refused_choice: futures::lock::Mutex::new(()),
         }
     }
 
@@ -416,7 +420,36 @@ impl DeviceCopy {
         Ok(DeviceSyncState {
             copy_up_to_date_at,
             waiting_changes,
+            refused_changes: device_refused_changes::read(&self.store)?,
         })
+    }
+
+    /// The person chose their own value of a refused change (`use_mine`), or the one
+    /// that stands. The pages read what changed again. One choice at a time: a second
+    /// press finds the card gone, and does nothing.
+    async fn settle_refused(
+        &self,
+        change_id: &ChangeId,
+        use_mine: bool,
+    ) -> Option<DeviceCopyReply> {
+        let _choice = self.refused_choice.lock().await;
+        let settled = if use_mine {
+            let person = self.person_now();
+            device_refused_changes::use_mine(&self.store, &self.sync, person, change_id).await
+        } else {
+            self.store.forget_refused_change(change_id).map(|()| true)
+        };
+        let settled = settled.unwrap_or_else(|error| {
+            eprintln!("heem: could not settle a refused change: {error}");
+            false
+        });
+        if settled && use_mine {
+            self.lists_notice.fire(());
+            self.timers_notice.fire();
+            self.settings_notice.fire(Vec::new());
+        }
+        self.sync_state_notice.fire(());
+        DeviceCopyReply::of(&DeviceRefusedChangeSettled { settled })
     }
 
     /// Look at a message from the server: a sign-in sets the own person, and
@@ -849,6 +882,7 @@ impl DeviceCopy {
             log: self.log_of(&save.owner).await?,
             record_key: Some(settings::record_key(&owner, &save.setting_key)),
             based_on: save.based_on_version,
+            creates_record: false,
             kind: SETTING_CHANGED.to_owned(),
             data: serde_json::to_value(&data)
                 .map_err(|e| PortError::other(format!("setting data: {e}")))?,
@@ -1382,6 +1416,12 @@ impl DeviceCopyHost for DeviceCopy {
                 Err(error) => read_failed(&error),
             };
         }
+        if let Some(Ok(choice)) = message.decode::<DeviceRefusedChangeUseMine>() {
+            return self.settle_refused(&choice.change_id, true).await;
+        }
+        if let Some(Ok(choice)) = message.decode::<DeviceRefusedChangeDismiss>() {
+            return self.settle_refused(&choice.change_id, false).await;
+        }
         if message.is::<DeviceRoomLightReadingsRead>() {
             return room_light_answer(&self.store, None);
         }
@@ -1499,7 +1539,15 @@ impl DeviceCopyHost for DeviceCopy {
 
     async fn sync_handled(&self, message: &Envelope, refused: &[(Change, RefusedChange)]) {
         self.keep_waiting_person();
-        if let Some(Ok(result)) = message.decode::<PushResult>() {
+        if let Some(Ok(mut result)) = message.decode::<PushResult>() {
+            // A newer value of the person's own that is sent again is not refused.
+            if !result.refused.is_empty()
+                && let Ok(waiting) = self.sync.waiting().await
+            {
+                result
+                    .refused
+                    .retain(|answer| waiting.iter().all(|change| change.change != answer.change));
+            }
             // A timer cancelled here that the server refused came back when its cancel
             // left the outbox (one transaction); the pages are told.
             if !result.refused.is_empty() {
@@ -1542,7 +1590,8 @@ impl DeviceCopyHost for DeviceCopy {
             if saved
                 .events
                 .iter()
-                .any(|event| event.kind.starts_with(LIST_EVENT_PREFIX))
+                // The end of a share dropped its events: a shared list goes too.
+                .any(|event| event.kind.starts_with(LIST_EVENT_PREFIX) || event.kind == SHARE_ENDED)
             {
                 match device_lists::fold_saved(&self.store, &self.sync).await {
                     Ok(true) => self.lists_notice.fire(()),
@@ -1559,6 +1608,19 @@ impl DeviceCopyHost for DeviceCopy {
                 eprintln!("heem: could not fold the clipboard: {error}");
             }
             self.tell_arrivals(&saved.events);
+            // A list that was made private takes its values off the cards.
+            if saved
+                .events
+                .iter()
+                .any(|event| event.kind == LIST_MOVED_OUT)
+                && let Err(error) = self.store.withdraw_values_out_of_sight()
+            {
+                eprintln!("heem: could not take a value off a refused change: {error}");
+            }
+            // The event that stands tells who was first: a refused change shows it.
+            if self.store.has_refused_changes().unwrap_or(false) {
+                self.sync_state_notice.fire(());
+            }
         }
     }
 }
@@ -1593,9 +1655,10 @@ impl DeviceCopy {
         }
     }
 
-    /// The figure package kept for an assistant: the hash the assistant is told
-    /// to show, and the zip kept under it. Both are absent when the assistant
-    /// shows the sound wave or its package is not kept.
+    /// The figure package kept for an assistant: the figure the assistant is
+    /// told to show, with the choices made, and the zip kept under its hash.
+    /// Both are absent when the assistant shows the sound wave or its package is
+    /// not kept.
     fn figure_package(&self, assistant_id: AssistantId) -> DeviceFigurePackage {
         let found = self
             .store
@@ -1605,15 +1668,12 @@ impl DeviceCopy {
             .and_then(|figure| figure.figure)
             .and_then(|figure| {
                 let bytes = self.store.stored(&figure.package_hash)?;
-                Some((figure.package_hash, bytes))
+                Some((figure, STANDARD.encode(bytes)))
             });
-        let (package_hash, package_base64) = match found {
-            Some((hash, bytes)) => (Some(hash), Some(STANDARD.encode(bytes))),
-            None => (None, None),
-        };
+        let (figure, package_base64) = found.unzip();
         DeviceFigurePackage {
             assistant_id,
-            package_hash,
+            figure,
             package_base64,
         }
     }
@@ -1673,7 +1733,7 @@ fn setting_of(change: &Change) -> Option<(SettingOwner, String)> {
     Some((owner_for_page(&changed.owner), changed.setting_key))
 }
 
-fn owner_for_page(owner: &settings::SettingOwner) -> SettingOwner {
+pub(crate) fn owner_for_page(owner: &settings::SettingOwner) -> SettingOwner {
     match owner {
         settings::SettingOwner::Household => SettingOwner::Household,
         settings::SettingOwner::Person(person) => SettingOwner::Person {
@@ -1713,6 +1773,12 @@ fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
         }
         _ => None,
     };
+    // An alarm that rang once and is over shows as off: it does not ring again.
+    // Its switch turns it on for the next time of day.
+    let over = timer.timer_state == heem_core::timers::TimerState::Done
+        && ringing.is_none()
+        && rung_elsewhere.is_none()
+        && timer.snoozed.is_none();
     Some(HouseholdTimer {
         timer: TimerSet {
             timer_id: heem_protocol::ids::TimerId(timer.timer_id.0.clone()),
@@ -1723,6 +1789,7 @@ fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
             ring_on: timer.ring_on_device_id.clone(),
             duration_ms: timer.duration_ms,
             minute_of_day: timer.minute_of_day,
+            due_date: timer.due_date,
             repeat_days: timer
                 .repeat_days
                 .iter()
@@ -1741,7 +1808,8 @@ fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
         remaining_ms: timer.remaining_ms,
         rang_due_at: ringing.map(|ring| ring.due_at).or(rung_elsewhere),
         snoozed_until: timer.snoozed.map(|snooze| snooze.snoozed_until),
-        switched_on: timer.switched_on,
+        switched_on: timer.switched_on
+            && !(over && timer.timer_kind == heem_core::timers::TimerKind::Alarm),
     })
 }
 
@@ -1769,6 +1837,7 @@ mod tests {
 
     mod feedback_waits;
     mod list_moves;
+    mod refused_changes;
 
     struct Silent;
 
@@ -1847,7 +1916,7 @@ mod tests {
                     figure_id: "axolotl".into(),
                     figure_version: "1".into(),
                     package_hash: hash.clone(),
-                    choices: Default::default(),
+                    choices: [("colour".to_owned(), "gold".to_owned())].into(),
                 }),
             },
             AssistantFigure {
@@ -1864,9 +1933,10 @@ mod tests {
             let reply = copy.answer(&envelope).await.unwrap();
             assert_eq!(reply.kind, "device_copy.figure_package");
             let package: DeviceFigurePackage = serde_json::from_value(reply.body).unwrap();
-            assert_eq!(package.package_hash.is_some(), found);
-            if found {
-                assert_eq!(package.package_hash.as_deref(), Some("ab12"));
+            assert_eq!(package.figure.is_some(), found);
+            if let Some(figure) = package.figure {
+                assert_eq!(figure.package_hash, "ab12");
+                assert_eq!(figure.choices["colour"], "gold");
                 assert_eq!(package.package_base64.as_deref(), Some("AAEC"));
             } else {
                 assert_eq!(package.package_base64, None);
@@ -2120,6 +2190,7 @@ mod tests {
             log: LogId::Household,
             record_key: None,
             based_on: None,
+            creates_record: false,
             kind: SETTING_CHANGED.to_owned(),
             data: serde_json::to_value(SettingChanged {
                 owner: settings::SettingOwner::Household,
@@ -2327,6 +2398,7 @@ mod tests {
             approval_view: None,
             list_ref: None,
             feedback_report_key: None,
+            reply_may_have_gone_out: false,
         };
         copy.on_server_text(&text_of(&NotificationDelivered {
             notification: notification("n1", "first"),
@@ -2403,6 +2475,7 @@ mod tests {
                 approval_view: None,
                 list_ref: None,
                 feedback_report_key: None,
+                reply_may_have_gone_out: false,
             },
             delivery_id: DeliveryId("d-late".to_owned()),
             arrival: Arrival::Silent,
@@ -2654,7 +2727,7 @@ mod tests {
                 "device_copy.settings_save",
                 json!({ "changes": [{
                     "owner": { "type": "household" },
-                    "setting_key": "interface_language",
+                    "setting_key": "speech_language",
                     "value": "en",
                 }] }),
             )
@@ -2671,7 +2744,7 @@ mod tests {
             |s: &DeviceSettings| !s.settings.is_empty(),
         )
         .await;
-        assert_eq!(settings.settings[0].setting_key, "interface_language");
+        assert_eq!(settings.settings[0].setting_key, "speech_language");
         assert_eq!(settings.settings[0].value, json!("en"));
         assert_eq!(settings.settings[0].version, version);
 
@@ -2682,7 +2755,7 @@ mod tests {
                 "device_copy.settings_save",
                 json!({ "changes": [{
                     "owner": { "type": "household" },
-                    "setting_key": "interface_language",
+                    "setting_key": "speech_language",
                     "value": "nl",
                     "based_on_version": 0,
                 }] }),
@@ -2710,6 +2783,7 @@ mod tests {
             ring_on: None,
             duration_ms: Some(3_600_000),
             minute_of_day: None,
+            due_date: None,
             repeat_days: Vec::new(),
             started_at: Some(now()),
             next_due_at: None,
@@ -2721,6 +2795,7 @@ mod tests {
                 log: LogId::Household,
                 record_key: Some(format!("timer:{timer_id}")),
                 based_on: None,
+                creates_record: false,
                 kind: TIMER_SET.into(),
                 data: serde_json::to_value(&set).unwrap(),
             })
@@ -2836,6 +2911,7 @@ mod tests {
             ring_on: None,
             duration_ms: Some(3_600_000),
             minute_of_day: None,
+            due_date: None,
             repeat_days: Vec::new(),
             started_at: Some(now()),
             next_due_at: None,
@@ -2846,6 +2922,7 @@ mod tests {
                 log: LogId::Household,
                 record_key: Some(format!("timer:{timer_id}")),
                 based_on: None,
+                creates_record: false,
                 kind: TIMER_SET.into(),
                 data: serde_json::to_value(&set).unwrap(),
             })
@@ -3099,6 +3176,7 @@ mod tests {
                     label: label.to_owned(),
                     duration_ms: Some(1000),
                     minute_of_day: None,
+                    due_date: None,
                     repeat_days: Vec::new(),
                     ring_on: None,
                 },
@@ -3765,18 +3843,13 @@ mod tests {
                 "device_copy.timer_set",
                 json!({
                     "timer_kind": "alarm", "label": "wake",
-                    "minute_of_day": 600, "repeat_days": [],
-                    "due_at": now().0 + 3_000,
+                    "minute_of_day": 600, "due_date": "2100-01-15", "repeat_days": [],
                 }),
             )
             .await;
         assert!(alarm.saved);
         assert!(wait(&|| held(&alarm.timer_id.0).is_some()).await);
         for on in [false, true] {
-            if on {
-                // Switched on after the time it was due while it was off.
-                tokio::time::sleep(Duration::from_millis(3_500)).await;
-            }
             let switched: DeviceTimerSaved = one
                 .ui
                 .ask(
@@ -3790,14 +3863,26 @@ mod tests {
                 "the switch to {on} was not accepted"
             );
         }
-        assert!(
-            OutboxStore::waiting(&*one.store)
+        // Off and on again, it still rings on the day that was chosen.
+        assert_eq!(
+            held(&alarm.timer_id.0).unwrap().due_date,
+            "2100-01-15".parse().ok()
+        );
+        // The server has the change before its answer reaches the device, so the
+        // outbox is asked for a moment too.
+        let mut left_waiting = true;
+        for _ in 0..100 {
+            left_waiting = OutboxStore::waiting(&*one.store)
                 .await
                 .unwrap()
                 .iter()
-                .all(|change| !change.kind.starts_with("timer.")),
-            "no timer change is left waiting"
-        );
+                .any(|change| change.kind.starts_with("timer."));
+            if !left_waiting {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(!left_waiting, "a timer change is left waiting");
         server.shutdown().await;
     }
 
@@ -3832,6 +3917,7 @@ mod tests {
                 ring_on_device_id: None,
                 duration_ms: Some(3_600_000),
                 minute_of_day: None,
+                due_date: None,
                 repeat_days: vec![],
                 started_at: Some(Timestamp(0)),
                 next_due_at: Some(Timestamp(3_600_000)),
@@ -3957,6 +4043,53 @@ mod tests {
         lock(&wanted).gallery_id = "g2".into();
         run(vec!["pic9".into()], Arc::new(Mutex::new(false))).await;
         assert_eq!(store.kept_wallpaper_picture("pic9").unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn an_ended_share_takes_the_shared_list_off_the_device() {
+        use heem_core::ports::storage::SavedEventStore;
+
+        let (copy, store, _dir) = offline_copy();
+        let theirs = LogId::Person(PersonId("sam".into()));
+        let handle = async |log: &LogId, record_key: Option<&str>, kind: &str, data| {
+            let events = Events {
+                log: log.clone(),
+                events: vec![LogEvent {
+                    seq: Seq(1),
+                    kind: kind.to_owned(),
+                    record_key: record_key.map(str::to_owned),
+                    by: Some(PersonId("sam".into())),
+                    at: heem_protocol::ids::Timestamp(0),
+                    data,
+                }],
+            };
+            let envelope = Envelope::new(MessageId(1), &events).unwrap();
+            copy.sync.on_events(events).await.unwrap();
+            copy.sync_handled(&envelope, &[]).await;
+        };
+        handle(
+            &theirs,
+            Some("list:l1"),
+            "list.created",
+            json!({ "list_id": "l1", "list_name": "Plan", "list_kind": "note" }),
+        )
+        .await;
+        assert_eq!(store.stored_lists().unwrap().len(), 1);
+
+        handle(
+            &LogId::Person(PersonId("p1".into())),
+            None,
+            SHARE_ENDED,
+            json!({ "owner": "sam", "record_key": "list:l1" }),
+        )
+        .await;
+        assert!(store.stored_lists().unwrap().is_empty());
+        assert!(
+            SavedEventStore::after(&*store, &theirs, Seq(0))
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[tokio::test]

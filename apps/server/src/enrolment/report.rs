@@ -106,6 +106,24 @@ impl DatabaseWrongMatchLog {
     }
 }
 
+/// Whether this device reported a wrong match of this person at `since` or later.
+pub fn wrong_match_reported_since(
+    database: &Database,
+    device: &DeviceId,
+    person: &PersonId,
+    since: Timestamp,
+) -> Result<bool, PortError> {
+    database.with(|connection| {
+        connection.query_row(
+            "SELECT EXISTS (SELECT 1 FROM wrong_match_reports
+                            WHERE device_id = ?1 AND matched_person_id = ?2
+                              AND reported_at >= ?3)",
+            params![device.0, person.0, since.0],
+            |row| row.get(0),
+        )
+    })
+}
+
 /// Remove a report's snippet, when its notice is removed. It takes a
 /// connection, so it can share the transaction that removes the notice.
 pub(crate) fn delete_snippet(

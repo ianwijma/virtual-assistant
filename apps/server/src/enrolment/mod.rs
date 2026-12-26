@@ -9,6 +9,7 @@ mod queue;
 mod report;
 pub mod speaker;
 mod store;
+mod strictness;
 mod voice_state;
 
 #[cfg(test)]
@@ -28,9 +29,13 @@ pub(crate) use report::delete_snippet;
 pub use report::{
     AdminNotices, DatabaseWrongMatchLog, RecordingAdminNotices, ReportedBy,
     SNIPPET_KEEP_MILLISECONDS, WrongMatchLog, WrongMatchLogEntry, WrongMatchNotice,
-    WrongMatchReport, WrongMatchReportId,
+    WrongMatchReport, WrongMatchReportId, wrong_match_reported_since,
 };
 pub use store::{DatabaseVoiceStore, EnrolmentRecording, RecordedVoice, RecordingKind, VoiceStore};
+pub use strictness::{
+    HIGHEST_STRICTNESS_PERCENT, LOWEST_STRICTNESS_PERCENT, store_strictness_percent,
+    stored_strictness_percent, strictness_of,
+};
 pub use voice_state::{
     AssistantWakeWords, phrases_to_record, send_voice_state_to_connected_people,
     send_voice_state_to_connection, send_voice_state_to_person, voice_state, wake_words_of_person,
@@ -39,7 +44,8 @@ pub use voice_state::{
 /// The default strictness of the speaker match: the lowest cosine similarity
 /// that counts as a match. An interim value, replaced after a test in a real
 /// room. The strictness is a setting of each assistant; this is its default,
-/// and [`Enrolment::identify`] takes the value the setting holds.
+/// and [`Enrolment::identify`] takes the value the setting holds, read with
+/// [`strictness_of`].
 pub const DEFAULT_STRICTNESS: f32 = 0.6;
 
 /// The sentences a person reads when enrolling, in English, by their stable id

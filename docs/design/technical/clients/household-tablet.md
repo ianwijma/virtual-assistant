@@ -56,8 +56,13 @@ tablet.
   Try again." The message and its handling are work for the pairing and
   server area. In the admin panel, the device page of the tablet has a
   "Kiosk mode" switch: switched off, the server tells the tablet and it
-  leaves kiosk mode. The switch and the server message are work for the
-  admin area (the admin panel and the server).
+  leaves kiosk mode; switched on, it is held again. The switch is the
+  device setting `kiosk_mode`, which reaches the tablet with the sync like
+  its other settings, so a tablet that was offline follows when it is
+  back. The app leaves only on what the server sent, not because the page
+  asks. An admin who left with a code is not held again by a change of
+  another setting, only when the app starts again or the switch is put off
+  and on. With the switch off, the swipe from the top edge does nothing.
 - **iPad:** the app listens while it is open in the foreground, so it runs
   as a kiosk.
 - **A household computer has no kiosk mode: its household screen is full
@@ -190,6 +195,18 @@ A device's settings hold:
   everything is black except a dim clock. With "Figure asleep" the photo
   is dimmed, the figure sleeps and the shelf fades, never fully black. The
   change at the start and end of the hours is a smooth fade.
+- **The figure sleeps at the night step,** the step before the darkest, and
+  not when the room is only a little dark. It holds its asleep pose, with
+  its eyes closed, and breathes slowly at 5 frames a second. At the darkest
+  step it cannot be seen, and it is not drawn at all. When the screen gets
+  lighter it wakes. A figure without an asleep pose stays in its idle pose.
+- **On a tablet that is always dark the figure is awake by day.** With
+  "Light and dark" set to Dark the screen stays dark, and the figure sleeps
+  only when it is night: by the light in the room, or by the night hours
+  without a light sensor.
+- **A timer or alarm that rings wakes the sleeping figure.** It is awake for
+  as long as the ringing bar shows on the shelf, and then sleeps again. The
+  screen stays as dim as it was.
 
 In the admin panel, the device page of a household tablet holds, in
 Display, "Night screen" (Clock / Figure asleep) and, when "Light and dark"
@@ -219,15 +236,12 @@ Mute, Chat, End and the field to type. See
 [the clients](README.md).
 
 - **The conversation closes** when the person ends it with End, by a
-  spoken end, or, for a wake-word or typed conversation, by a long
-  silence or after an answer with no `[[listen]]` in "the assistant
-  decides" mode. The idle screen then returns. The server sends
-  `voice.closed` whenever a conversation closes, also by silence, and the
-  tablet goes back to the idle screen on it. Until the server does so
-  (work for the summoning area), the tablet goes back to the idle screen
-  35 seconds after the voice goes idle (the household's 30-second close
-  plus a margin), and that wait is removed then. A call started with a
-  button closes only with End. See
+  spoken end, or by a long silence. Every answer stays on the screen
+  until then, with its cards, in both modes (decision 2221). The server
+  sends `voice.closed` whenever a conversation closes, and the tablet
+  goes back to the idle screen on it; the tablet keeps no time of its
+  own. A typed conversation closes two minutes after its last message. A
+  call started with a button closes only with End. See
   [summoning](../voice/summoning.md#how-a-conversation-closes).
 - **No countdown is shown,** and the character does not wind down.
 - **The column is empty until something is said,** with one quiet line.
@@ -274,9 +288,25 @@ Mute, Chat, End and the field to type. See
   [approvals](../server/approvals.md).
 - **Comfort settings can be changed by anyone at the tablet,** without
   signing in: volume, brightness, the size of the chat's text, and how
-  dark it gets. They are saved for the device. On a household computer,
-  volume and brightness control the computer's own. Until that is built,
-  both rows are hidden there.
+  dark it gets. They are saved for the device, except the volume and
+  brightness of a household computer.
+- **On a household computer, Volume and Brightness are the computer's
+  own.** The rows show what the computer has now, also when it was changed
+  outside Heem. Heem changes them only when somebody does so in Heem: it
+  keeps no copy of them, and leaves them as they are when it starts.
+  - Volume is that of the sound output in use, such as a headset that was
+    just plugged in. A muted output shows as 0%, and is heard again when
+    the slider is moved up. When another output takes over during a drag,
+    the rest of that drag does nothing, so that a headset never gets the
+    volume of the speakers. Without a sound output the slider is off, with
+    the line "Heem finds no sound output on this computer."
+  - Brightness is that of the computer's built-in screen, while Heem is on
+    that screen. At 0% the screen is at its dimmest, not off. On a
+    separate monitor the slider is off, with the line "Heem cannot set this
+    screen. Use the buttons on the screen." On any other screen Heem cannot
+    set, the line is "Heem cannot set the brightness of this screen."
+  - This is built for Linux. On Windows and macOS both rows are hidden
+    until it is built there.
 - **Everything else is for an admin,** and is changed in the admin panel
   only, except the lists on the glance bars, which a recognised
   household member may also change, by voice or in the tablet's

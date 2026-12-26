@@ -53,6 +53,33 @@ an app that is killed. It is emptied together with the sync state.
 `outbox_changes.made_at_ms INTEGER NOT NULL`. Rows from before the column
 are dropped.
 
+**A refused change moves from the outbox to a table of its own,**
+`refused_changes`, in one transaction, with one row per record. It holds
+the name the person knew, the newest own value of each part they wrote or
+chose, such as the name and the kind of a list, and, only when the record
+changed first, the value and version that stand. A part goes when the
+person gives it a new value, and the row when they choose, and with the
+sign-in.
+
+**"Use mine" makes the change again, with every part, in one
+transaction with the end of the card.** It is based on the newest version
+the device holds. When someone else changed what the card showed since,
+it is based on the version of the card, so that the server refuses it
+again and nothing is overwritten unseen. When the list moved to another
+log since and holds another value there, the card shows that value first.
+A change the record cannot take any more, such as a new name for a
+countdown that is done, is only shown, with Dismiss.
+
+**A newer value of the person's own stands above an older one.** An older
+refused value gives way to a newer one that still waits or was stored.
+When two values of one setting waited and the older is stored first, the
+newer is sent again on top of it, and is no conflict.
+
+**A timer shows, and rings, as it stands after a refusal.** Its row is
+worked out again from the saved events, with the changes that still wait
+on top, in the transaction that takes the refused change out of the
+outbox. An occurrence this device rang already does not ring again.
+
 On the Tauri clients the saved copy, the outbox and the read positions are
 kept in the device store (SQLite, `apps/client/src-tauri/src/storage`),
 which the app opens in its data folder at start. The app builds its core
@@ -118,13 +145,36 @@ bridge and the admin panel stay.
   when the change arrives, the change is refused. Otherwise it is
   applied and the record gets a new version.
 - **A refused change is not applied and is not merged.** The device drops
-  its "Waiting to send" mark and shows the error. When the change had
-  waited and the device reconnects, the refusal is also an item in
-  Notifications under needs attention, with the person's own value and
-  the one that stands. See
-  [notifications and routing](notifications-and-routing.md). A bug report
-  or a suggestion that waits is not a change to a record: when it is
-  refused it keeps waiting. See [feedback](feedback.md).
+  its "Waiting to send" mark and keeps the person's own value, in a table
+  of its own, until the person chooses. It is a card in Notifications
+  under needs attention, with the person's own value and the one that
+  stands. The card is the same for a change that waited and for one that
+  is refused at once. See
+  [notifications and routing](notifications-and-routing.md).
+- **Two refused changes to one record are one card,** with the person's
+  newest value of each part.
+- **A change refused because the person may not make it** shows the
+  person's own value and Dismiss. The value that stands is not shown and
+  is not kept on the device. A change that was stored before, and whose
+  answer was lost, is accepted all the same.
+- **When nobody changed the record,** such as a timer that rang, the card
+  says "It changed before yours arrived." and "Keep what stands".
+- **A record that was removed by the other person** stands as "Removed".
+  "Use mine" adds it again with the person's value.
+- **A refused line of a list that someone deleted** shows only what the
+  person wrote, with Dismiss. Changing one line does not undo the delete:
+  "Use mine" on the list's own card does.
+- **A refused length of a countdown that is done by now:** "Use mine"
+  starts a new timer of the person's length, counted from the press.
+- **When a list is made private while a card about it waits,** the card
+  shows only the person's own value from then on, with Dismiss. The other
+  person's value goes from the card and from the device.
+- **A refused button press, such as Pause on a timer, gets no card.** The
+  record shows as it stands. A card is for a value the person wrote or
+  chose, and for a removal.
+- **A bug report or a suggestion that waits** is not a change to a
+  record: when it is refused it keeps waiting. See
+  [feedback](feedback.md).
 - **One refused change does not stop the others of a batch.** The rest
   are applied and the refused one is reported. See
   [settings](settings.md).
@@ -190,6 +240,9 @@ assistant.
   starts, the server sends the whole history of the shared record once,
   in a `sync.events` message for the owner's log. A device stores
   events by their position, so one that comes twice does no harm.
+  A long history takes several messages. The server remembers per device
+  that the history arrived, so one lost with a connection is sent again,
+  and sharing again after an end brings it anew.
 - **A device follows several logs,** each with its own position:
 
   | Device | Follows |
@@ -248,7 +301,8 @@ Sync uses these messages, in the envelope of
   each log it holds.
 - The server decides which logs a device may follow, and sends
   `sync.events`, the new events of one log in order.
-- The device answers `sync.read_to` when it has stored them.
+- The device answers each `sync.events` with one `sync.read_to` when it
+  has stored them, in the order they came.
 - A change from the outbox travels in `sync.push`. Each change carries:
   - a random id the device made (a UUID), so that a change sent twice is
     applied once;
@@ -256,7 +310,8 @@ Sync uses these messages, in the envelope of
   - the kind of event as a name, such as `list.item_added`;
   - its data as free JSON;
   - when it changes something that exists, a record key that names the
-    record and the version it was based on.
+    record and the version it was based on;
+  - `creates_record`, when it makes the record that its key names.
 - A record's key starts with the same word as the kind of its events, as
   lists do: `list:…` with `list.item_added`. The server refuses a change
   whose key and kind name different subjects. The permission area comes
@@ -287,23 +342,49 @@ own. See [timers](timers.md).
 
 ## Open questions
 
-The research is in
-[shared tables](../../../reference/shared-tables.html).
+- Does a share end when its list moves to the household? It matters once
+  there is a screen for sharing.
+  Suggested answer: yes. Otherwise, when the list is made private again
+  later, the other person sees it anew.
+- Can others still read a shared record while its owner is a removed
+  person? It matters once there is a screen for sharing.
+  Suggested answer: no, the share pauses while the person is removed.
+  Removing a person puts what is theirs out of sight, and brings it back
+  when they return.
 
-1. Do the server and the devices use the same tables, kept equal by one
-   row sync, in place of the event log that each feature folds into tables
-   of its own?
-   Suggested answer: yes. Changed rows go from the server to every device
-   that may see them. A device keeps sending what the person did, not
-   rows, and the first change stands as it does now. Lists are built
-   first, as the test.
-2. Is the row sync built before or after the first release?
-   Suggested answer: the sync part and Lists before it, since nothing has
-   to stay compatible yet. The other data is decided after Lists.
-3. Do the pages of the admin panel update by themselves through the same
-   row sync?
-   Suggested answer: yes. A page follows the tables it shows and keeps the
-   rows in memory. Nothing is stored in the browser.
-4. Does the event log go once all data has moved to the row sync?
-   Suggested answer: yes. The audit log and the history of settings have
-   their own tables and stay.
+The questions below come from the research in
+[shared tables](../../../reference/shared-tables.html). The owner (26
+December 2026) wants the same sync in a web page too, for a household
+device or a personal device in a browser. It keeps its data in IndexedDB
+there, and "it needs to be functionally the same".
+
+- Do the server and the devices use the same tables, kept equal by one row
+  sync, in place of the event log that each feature folds into tables of
+  its own?
+  Suggested answer: yes. Changed rows go from the server to every device
+  that may see them. A device keeps sending what the person did, not rows,
+  and the first change stands as it does now. The sync is one piece of
+  Rust for the apps and the browser. Only the place that keeps the rows
+  differs: a file in an app, IndexedDB in a web page. Lists are built
+  first, on both, as the test.
+- Is the row sync built before or after the first release?
+  Suggested answer: the sync part and Lists before it, since nothing has
+  to stay compatible yet. The other data is decided after Lists.
+- Do the pages of the admin panel update by themselves through the same
+  row sync?
+  Suggested answer: yes. A page follows the tables it shows and keeps the
+  rows in memory. Nothing is stored in the browser.
+- Does the event log go once all data has moved to the row sync?
+  Suggested answer: yes. The audit log and the history of settings have
+  their own tables and stay.
+- What may the web page of a household or personal device keep in the
+  browser?
+  Suggested answer: the same tables as the app. A household page keeps
+  only household data. A personal page keeps what that person may see,
+  with only the newest part of a long clipboard history. Signing out or
+  resetting the page deletes it all.
+- Does the web page for household and personal devices come before the
+  first release? Decision 749 puts the voice page after it. The owner (26
+  December 2026) speaks of the "very, very near future".
+  Reading: it stays after the first release. Only the sync is made for the
+  browser from the start.

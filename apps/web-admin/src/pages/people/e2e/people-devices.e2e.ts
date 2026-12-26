@@ -205,9 +205,10 @@ test("people and devices on a real server", async ({ browser }) => {
     // A household device uses the invite and waits.
     await openDeviceCore(admin, "tablet");
     await waitFor(admin, "tablet", "session.welcome");
-    // The server stays silent on a good invite (`signin.accepted` is not
-    // built yet), so the register that follows shows it was taken.
-    await deviceSend(admin, "tablet", "signin.invite", { code });
+    const accepted = await deviceAsk(admin, "tablet", "signin.invite", {
+      code,
+    });
+    expect(accepted.type).toBe("signin.accepted");
     const registered = await deviceAsk(admin, "tablet", "signin.register", {
       kind: "household",
       form: "tablet",
@@ -274,12 +275,15 @@ test("people and devices on a real server", async ({ browser }) => {
     await expect(admin.getByText("Dark from")).toBeVisible();
     await expect(admin.getByText("Light from")).toBeVisible();
     await admin.getByRole("radio", { name: "Figure asleep" }).click();
-    await expect(admin.getByText("Conversation closes after")).toBeVisible();
+    await expect(admin.getByText("Closes after a silence of")).toBeVisible();
     await shot(admin, "tablet-settings", true);
     const saveTablet = admin.getByRole("button", {
       name: "Save",
       exact: true,
     });
+    // Save floats at the foot of the screen, also with the page at its top.
+    await admin.locator("main").evaluate((page) => page.scrollTo(0, 0));
+    await expect(saveTablet).toBeInViewport({ ratio: 1 });
     await saveTablet.click();
     await expect(saveTablet).toBeHidden();
     expect(await admin.getByRole("alert").allTextContents()).toEqual([]);

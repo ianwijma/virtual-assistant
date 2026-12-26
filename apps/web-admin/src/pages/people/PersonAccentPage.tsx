@@ -1,7 +1,13 @@
 import { AccentChooser, isSameAccent, type StoredAccent } from "@heem/screens";
-import { Banner, Button, PageHead, SaveBar, SettingsGroup } from "@heem/ui";
+import { Button, PageHead, SettingsGroup } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { PageSaveBar } from "../../frame/PageSaveBar";
+import { keptTyped } from "../../typed/keptTyped";
+import { useKeptWhileOpen } from "../../typed/useTyped";
 import type { PeopleApi } from "./api";
+
+/** Before a person's id: the name of their unsaved accent, kept for the tab. */
+export const ACCENT_FORMS = "panel/people/accent/";
 
 const BUILT_IN_FALLBACK: StoredAccent = { name: "tide" };
 
@@ -18,8 +24,16 @@ export function PersonAccentPage(props: {
   onBack: () => void;
 }) {
   const { api, person, name, current, onSaved, onBack } = props;
-  const [following, setFollowing] = useState(current === undefined);
-  const [value, setValue] = useState(current ?? BUILT_IN_FALLBACK);
+  const formName = ACCENT_FORMS + person;
+  const [kept] = useState(() =>
+    keptTyped<{ following: boolean; value: StoredAccent }>(formName),
+  );
+  const [following, setFollowing] = useState(
+    kept?.following ?? current === undefined,
+  );
+  const [value, setValue] = useState(
+    kept?.value ?? current ?? BUILT_IN_FALLBACK,
+  );
   const [household, setHousehold] = useState(BUILT_IN_FALLBACK);
   // Raised by Discard, so the chooser starts again from what is saved.
   const [discards, setDiscards] = useState(0);
@@ -45,6 +59,7 @@ export function PersonAccentPage(props: {
   const changed =
     following !== (current === undefined) ||
     (!following && !isSameAccent(value, current ?? BUILT_IN_FALLBACK));
+  useKeptWhileOpen(formName, changed ? { following, value } : undefined);
 
   const save = () => {
     const next = following ? undefined : value;
@@ -73,7 +88,6 @@ export function PersonAccentPage(props: {
         title="Accent"
         sentence="Only this person. Their own accent shows on any device that recognises them."
       />
-      {problem ? <Banner kind="error">{problem}</Banner> : null}
       <div>
         <Button kind="quiet" onClick={onBack}>
           Back to {name}
@@ -93,8 +107,8 @@ export function PersonAccentPage(props: {
           previewDevices={[]}
         />
       </SettingsGroup>
-      <SaveBar
-        className="sticky bottom-0 z-[2]"
+      <PageSaveBar
+        problem={problem}
         changeCount={changed ? 1 : 0}
         saving={saving}
         onDiscard={() => {

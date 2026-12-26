@@ -12,15 +12,18 @@ use common::client::{Received, TestClient};
 use common::{SmtpSink, start_server};
 use futures::StreamExt;
 use heem_core::fakes::{FakeSpeakerMatcher, FakeTextToSpeech, ScriptedAiProvider};
+use heem_core::notifications::{NotificationSender, SendRequest, SendTarget};
 use heem_core::ports::ai::{AiEvent, StopReason};
-use heem_core::ports::speaker_match::SpeakerMatch;
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, Stream, boxed};
+use heem_core::settings::SettingOwner;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::character::TagEvent;
 use heem_protocol::enrolment::{Done, EnrolmentRecording, EnrolmentRefused, RecordingKind, Submit};
-use heem_protocol::ids::Credential;
+use heem_protocol::ids::{Credential, DeviceId};
+use heem_protocol::notifications::{Arrival, NotificationDelivered, NotificationKind};
+use heem_protocol::session::{Capabilities, CapabilitiesChanged, CharacterView};
 use heem_protocol::voice::{DeviceState, Played, Speaker, VoiceState, VoiceText};
 use heem_server::RunningServer;
 use heem_server::assistants::{AssistantFigure, AssistantWakePhrase, NewAssistant};
@@ -108,6 +111,7 @@ struct Setup {
     client: TestClient,
     /// The device's credential, to connect again as the same device.
     credential: Credential,
+    device: DeviceId,
     _folder: tempfile::TempDir,
     _sink: SmtpSink,
 }
@@ -121,7 +125,25 @@ async fn setup(heard: Vec<&'static str>) -> Setup {
     let mut client = TestClient::connect(&server).await;
     client.hello(None).await;
     client.set_mail_account(&sink).await;
-    let granted = client.sign_in_personal(&sink, "admin@example.org").await;
+    let shows_the_character = Capabilities {
+        character: Some(CharacterView::Live),
+        ..Capabilities::default()
+    };
+    let granted = client
+        .sign_in_personal_with(&sink, "admin@example.org", shows_the_character)
+        .await;
+    // The wake word of a personal device needs its owner's recorded voice.
+    let person = granted.person.clone().expect("a personal device");
+    server
+        .state
+        .database
+        .with(|connection| {
+            connection.execute(
+                "INSERT INTO voiceprints (person_id, voiceprint_bytes) VALUES (?1, x'01')",
+                [&person.0],
+            )
+        })
+        .unwrap();
     server
         .state
         .assistants
@@ -167,13 +189,14 @@ async fn setup(heard: Vec<&'static str>) -> Setup {
     server.state.voice.set_engines(VoiceEngines {
         speech_to_text: Arc::new(ScriptedStt::new(heard)),
         text_to_speech: Arc::new(FakeTextToSpeech::new()),
-        speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+        speaker_matcher: Arc::new(FakeSpeakerMatcher::of_first_enrolled()),
         speech_gate: Arc::new(|| Box::new(LoudnessGate)),
     });
     Setup {
         server,
         client,
         credential: granted.credential,
+        device: granted.device,
         _folder: folder,
         _sink: sink,
     }
@@ -263,13 +286,15 @@ async fn wake_word_speech_gets_a_spoken_reply() {
     let mut setup = setup(vec!["Hey Jeff, what time is it", ""]).await;
     say(&mut setup.client, 6, 4).await;
     let mut heard = Heard::default();
+    // The voice makes one frame of 20 ms for each of the 31 words, and `[[pause:500]]` is
+    // 25 frames of silence.
+    let whole_answer = 31 + 25;
     collect(
         &mut setup.client,
         &mut heard,
         Duration::from_secs(5),
         |heard| {
-            heard.binaries > 0
-                && heard.tags.iter().any(|tag| tag.tag == "pause")
+            heard.binaries >= whole_answer
                 && heard.tags.iter().any(|tag| tag.tag == "smile")
                 && heard
                     .texts
@@ -285,13 +310,108 @@ async fn wake_word_speech_gets_a_spoken_reply() {
     assert!(!answer.contains("[["), "no tag text in the lines: {answer}");
     assert!(heard.states.contains(&DeviceState::Thinking));
     assert!(heard.states.contains(&DeviceState::Speaking));
-    assert!(heard.binaries > 0, "speech frames arrive");
-    assert!(heard.tags.iter().any(|tag| tag.tag == "pause"));
+    assert_eq!(heard.binaries, whole_answer, "the words and the pause");
+    // The pause is in the sound, so the device is not told of it.
+    assert!(!heard.tags.iter().any(|tag| tag.tag == "pause"));
     // The figure's own tag arrives too: the offer was built from the bee's manifest.
     assert!(
         heard.tags.iter().any(|tag| tag.tag == "smile"),
         "{:?}",
         heard.tags
+    );
+    setup.server.shutdown().await;
+}
+
+/// Announce "Dinner is ready" on the device of the test's client.
+async fn announce(setup: &Setup) {
+    let request = SendRequest {
+        target: SendTarget::Device(setup.device.0.clone()),
+        title: "Dinner is ready".to_string(),
+        body: String::new(),
+        announcement: true,
+        kind: NotificationKind::Notification,
+        timer_ring: None,
+        list_ref: None,
+        sent_by_assistant: None,
+    };
+    let actor = setup.server.state.identity.actor(&setup.device, None);
+    let service = &setup.server.state.notifications;
+    service.send(&actor.unwrap(), request).await.unwrap();
+}
+
+/// How the next notification arrives, and the speech frames that come until `limit`.
+async fn arrival_and_speech(client: &mut TestClient, limit: Duration) -> (Vec<Arrival>, usize) {
+    let until = Instant::now() + limit;
+    let (mut arrivals, mut frames) = (Vec::new(), 0);
+    while let Some(left) = until.checked_duration_since(Instant::now()) {
+        match client.next_frame(left).await {
+            Received::Envelope(envelope) => {
+                if let Some(Ok(delivered)) = envelope.decode::<NotificationDelivered>() {
+                    arrivals.push(delivered.arrival);
+                }
+            }
+            Received::Binary(_) => frames += 1,
+            Received::Quiet | Received::Closed => break,
+        }
+    }
+    (arrivals, frames)
+}
+
+#[tokio::test]
+async fn an_announcement_is_spoken_over_the_voice_path() {
+    let mut setup = setup(vec![""]).await;
+    // A device without a speaker is not spoken to: it makes its normal sound.
+    announce(&setup).await;
+    let short = Duration::from_millis(500);
+    assert_eq!(
+        arrival_and_speech(&mut setup.client, short).await,
+        (vec![Arrival::Sound], 0)
+    );
+
+    // The desktop has a speaker, and its microphone is closed: it is spoken to all the same.
+    setup
+        .server
+        .state
+        .database
+        .with(|connection| {
+            connection.execute(
+                "UPDATE devices SET capabilities_json = '{\"speaker\":true}'",
+                [],
+            )
+        })
+        .unwrap();
+    announce(&setup).await;
+    // The fake voice makes a frame for each of the three words.
+    assert_eq!(
+        arrival_and_speech(&mut setup.client, short).await,
+        (vec![Arrival::Spoken], 3)
+    );
+    let state = setup.server.state.clone();
+    setup
+        .client
+        .send(&Played {
+            samples_played: 3 * FRAME_SAMPLES as u64,
+            output_delay_ms: 0,
+            playback_stopped: true,
+        })
+        .await;
+    // Spoken to the end: it does not come again with a sound.
+    assert_eq!(
+        arrival_and_speech(&mut setup.client, Duration::from_millis(1500)).await,
+        (vec![], 0)
+    );
+
+    // With its sounds off the device is quiet.
+    let owner = SettingOwner::Device(setup.device.clone());
+    state
+        .settings
+        .values()
+        .put_value(&owner, "other_sounds", &serde_json::json!(false))
+        .unwrap();
+    announce(&setup).await;
+    assert_eq!(
+        arrival_and_speech(&mut setup.client, short).await,
+        (vec![Arrival::Sound], 0)
     );
     setup.server.shutdown().await;
 }
@@ -675,7 +795,7 @@ async fn each_assistant_answers_with_its_own_voice_and_tags() {
             "Hey Mia, what time is it",
         ])),
         text_to_speech: Arc::new(MarkedSpeech(FakeTextToSpeech::new())),
-        speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+        speaker_matcher: Arc::new(FakeSpeakerMatcher::of_first_enrolled()),
         speech_gate: Arc::new(|| Box::new(LoudnessGate)),
     });
 
@@ -756,6 +876,57 @@ async fn each_assistant_answers_with_its_own_voice_and_tags() {
     setup.server.shutdown().await;
 }
 
+// The device says during its voice session that it no longer shows the character: the next
+// answer is not offered the figure's tags, and one the model writes anyway is removed.
+#[tokio::test]
+async fn a_device_that_stops_showing_the_character_gets_no_figure_tags() {
+    let mut setup = setup(vec!["Hey Jeff, what time is it"]).await;
+    let model = Arc::new(ScriptedAiProvider::new(vec![vec![
+        AiEvent::Text("It is [[smile]]half past three.[[listen]]".to_string()),
+        AiEvent::Done {
+            stop: StopReason::Finished,
+        },
+    ]]));
+    setup
+        .server
+        .state
+        .conversations
+        .providers()
+        .insert("scripted", model.clone());
+    // The first frame starts the voice session, while the character is still shown.
+    say(&mut setup.client, 0, 1).await;
+    setup
+        .client
+        .send(&CapabilitiesChanged {
+            capabilities: Capabilities::default(),
+        })
+        .await;
+    say(&mut setup.client, 6, 4).await;
+    let mut heard = Heard::default();
+    collect(
+        &mut setup.client,
+        &mut heard,
+        Duration::from_secs(5),
+        |heard| {
+            heard.tags.iter().any(|tag| tag.tag == "listen")
+                && heard
+                    .texts
+                    .iter()
+                    .any(|text| text.from == Speaker::Assistant && text.done)
+        },
+    )
+    .await;
+
+    assert_eq!(heard.assistant_text(), "It is half past three.");
+    let tags: Vec<&str> = heard.tags.iter().map(|tag| tag.tag.as_str()).collect();
+    assert_eq!(tags, ["listen"]);
+    let system = &model.requests()[0].messages[0].text;
+    assert!(!system.contains("[[smile]]"), "{system}");
+    assert!(system.contains("[[listen]]"), "{system}");
+    assert!(system.contains("[[pause:ms]]"), "{system}");
+    setup.server.shutdown().await;
+}
+
 // A voice slot that changed marks the running loop stale: once the device is idle, the next
 // frame closes it and starts a new one on the engines now held.
 #[tokio::test]
@@ -796,7 +967,7 @@ async fn a_stale_loop_is_recycled_at_the_next_frame_when_idle() {
     setup.server.state.voice.set_engines(VoiceEngines {
         speech_to_text: Arc::new(ScriptedStt::new(vec!["Hey Jeff, new engine"])),
         text_to_speech: Arc::new(FakeTextToSpeech::new()),
-        speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+        speaker_matcher: Arc::new(FakeSpeakerMatcher::of_first_enrolled()),
         speech_gate: Arc::new(|| Box::new(LoudnessGate)),
     });
     say(&mut setup.client, 6, 4).await;
@@ -928,7 +1099,7 @@ fn fake_engines() -> VoiceEngines {
     VoiceEngines {
         speech_to_text: Arc::new(ScriptedStt::new(vec![""])),
         text_to_speech: Arc::new(FakeTextToSpeech::new()),
-        speaker_matcher: Arc::new(FakeSpeakerMatcher::new(SpeakerMatch::Unrecognised)),
+        speaker_matcher: Arc::new(FakeSpeakerMatcher::of_first_enrolled()),
         speech_gate: Arc::new(|| Box::new(LoudnessGate)),
     }
 }

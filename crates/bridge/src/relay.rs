@@ -28,8 +28,10 @@ use heem_protocol::admin_confirmation::{
     AdminConfirmationAccepted, AdminConfirmationCheckCode, AdminConfirmationNeeded,
     AdminConfirmationRequestCode,
 };
+use heem_protocol::call::{EndCall, StartCall};
 use heem_protocol::device_copy::{DeviceEnrolment, DeviceEnrolmentChanged, DeviceEnrolmentRead};
 use heem_protocol::devices::{DeviceDone, RevokeDevice};
+use heem_protocol::email::{EmailReplyOutcome, EmailReplyResult, EmailReplySend};
 use heem_protocol::enrolment::EnrolmentState;
 use heem_protocol::ids::{ChangeId, Credential, DeviceId};
 use heem_protocol::notifications::{
@@ -42,6 +44,7 @@ use heem_protocol::session::{
 };
 use heem_protocol::signin::{Granted, WaitingForApproval};
 use heem_protocol::sync::{Change, Events, Push, PushResult, RefusedChange};
+use heem_protocol::voice::Closed;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
 use crate::{Core, Ui};
@@ -53,6 +56,10 @@ impl<T: Fn(&Connect) + SendOutsideWasm + SyncOutsideWasm + 'static> ConnectHook 
 /// Told every credential the server grants.
 pub trait CredentialHook: Fn(&Credential) + SendOutsideWasm + SyncOutsideWasm + 'static {}
 impl<T: Fn(&Credential) + SendOutsideWasm + SyncOutsideWasm + 'static> CredentialHook for T {}
+
+/// Told when a call of this app starts (true) and when it is over (false).
+pub trait CallHook: Fn(bool) + SendOutsideWasm + SyncOutsideWasm + 'static {}
+impl<T: Fn(bool) + SendOutsideWasm + SyncOutsideWasm + 'static> CallHook for T {}
 
 /// Gives the verified key fingerprint of the connection the network made last.
 pub trait KeyHook: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 'static {}
@@ -179,8 +186,10 @@ struct State {
     /// How many session numbers were issued: the next one is this plus one.
     sessions_issued: u64,
     /// The server signed this device in since `run` last looked: it resets
-    /// the reconnect wait. A server that only accepts the hello does not.
-    was_signed_in: bool,
+    /// the reconnect wait. A server that only accepts the hello does not. With
+    /// `retries_start_address` a welcome is enough: the set-up runs before any
+    /// sign-in.
+    resets_wait: bool,
     /// Envelopes from the UI that wait for the connection of the newest
     /// attempt (`attempt`). They are kept only while a connection is being
     /// made (`connecting`) and dropped when it fails. Each `session.connect`
@@ -216,6 +225,13 @@ struct State {
     /// The wire id of the newest `admin_confirmation.check_code` of this
     /// connection that waits for its answer. Forgotten with the connection.
     own_code_check: Option<MessageId>,
+    /// The wire id of the `call.start` of the call that is on. None: no call.
+    own_call: Option<MessageId>,
+    /// The `call.start` has its number but may not have gone out yet.
+    call_start_going_out: bool,
+    /// The host ended the call meanwhile: its `call.end` follows the start.
+    end_call_after_start: bool,
+    on_call: Option<Arc<dyn CallHook>>,
 }
 
 /// The kept voice state is changed and read only under the `state` lock, and
@@ -228,6 +244,26 @@ impl State {
         self.own_device = None;
         self.own_revoke = None;
         self.own_code_check = None;
+    }
+
+    /// A `call.start` goes out with this wire id. The host is told under the
+    /// lock, so a start and an end keep their order.
+    fn call_started(&mut self, wire: MessageId) {
+        self.call_start_going_out = true;
+        self.end_call_after_start = false;
+        let was_on = self.own_call.replace(wire).is_some();
+        if !was_on && let Some(hook) = &self.on_call {
+            hook(true);
+        }
+    }
+
+    /// The call is over, whoever ended it. False when there was none.
+    fn call_over(&mut self) -> bool {
+        let was_on = self.own_call.take().is_some();
+        if was_on && let Some(hook) = &self.on_call {
+            hook(false);
+        }
+        was_on
     }
 
     /// Keep a newer voice state, queue its frame and the notice.
@@ -295,6 +331,8 @@ pub struct RelayCore {
     network: Arc<dyn Network>,
     /// The `wss` URL to connect to. None: wait for `session.connect`.
     address: Option<String>,
+    /// Try `address` again also when it has not signed this device in.
+    retries_start_address: bool,
     state: Arc<Mutex<State>>,
     /// Where the sign-in is kept, when the host gives a store.
     sign_in_store: Option<Arc<dyn SignInStore>>,
@@ -317,6 +355,7 @@ pub struct RelayCore {
     removal_observer: Option<RemovalObserver>,
     /// Told whether the device the server signed in has a person.
     sign_in_observer: Option<SignInObserver>,
+    refused_sign_in_observer: Option<RefusedSignInObserver>,
     /// Told of this app's checks of an admin's code and of an accepted one.
     code_check_observer: Option<CodeCheckObserver>,
     /// Told each time a pause before the next try begins.
@@ -352,6 +391,9 @@ type RemovalObserver = Arc<dyn Fn(OwnRemoval) + Send + Sync>;
 
 /// What the host does with whether a signed-in device has a person.
 type SignInObserver = Arc<dyn Fn(bool) + Send + Sync>;
+
+/// What the host does when the server no longer knows this device's sign-in.
+type RefusedSignInObserver = Arc<dyn Fn() + Send + Sync>;
 
 /// What the host does with this app's checks of an admin's code.
 type CodeCheckObserver = Arc<dyn Fn(OwnCodeCheck) + Send + Sync>;
@@ -568,6 +610,7 @@ impl RelayCore {
         Self {
             network,
             address,
+            retries_start_address: false,
             state: Arc::new(Mutex::new(State {
                 connecting: true,
                 ..State::default()
@@ -582,6 +625,7 @@ impl RelayCore {
             session_observer: None,
             removal_observer: None,
             sign_in_observer: None,
+            refused_sign_in_observer: None,
             code_check_observer: None,
             pause_observer: None,
             pause_told: Mutex::new(()),
@@ -684,6 +728,19 @@ impl RelayCore {
         observer: impl Fn(bool) + Send + Sync + 'static,
     ) -> Self {
         self.sign_in_observer = Some(Arc::new(observer));
+        self
+    }
+
+    /// Call `observer` when the server answers a hello that carried this
+    /// device's credential with a welcome that names no device: it looked the
+    /// credential up and does not know it, such as after an admin removed the
+    /// device. A welcome to a hello without a credential says nothing. It must
+    /// not block.
+    pub fn with_refused_sign_in_observer(
+        mut self,
+        observer: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
+        self.refused_sign_in_observer = Some(Arc::new(observer));
         self
     }
 
@@ -800,8 +857,12 @@ impl RelayCore {
         }
     }
 
-    /// Tell the host what happened to a connection.
+    /// Tell the host what happened to a connection. A call ends with its
+    /// connection.
     fn tell_host(&self, event: SessionEvent) {
+        if matches!(event, SessionEvent::Ended(_)) {
+            lock(&self.state).call_over();
+        }
         if let Some(observer) = &self.session_observer {
             observer(event);
         }
@@ -888,6 +949,20 @@ impl RelayCore {
         }
     }
 
+    /// Try the start address again after a lost connection also when it has not
+    /// signed this device in. For the web admin: its page has one server, and
+    /// the first set-up and the sign-in run before any sign-in.
+    pub fn retrying_start_address(mut self) -> Self {
+        self.retries_start_address = true;
+        self
+    }
+
+    /// The server to try again after a lost connection, if any.
+    fn url_to_retry(&self, state: &State) -> Option<String> {
+        let start = || self.address.clone().filter(|_| self.retries_start_address);
+        state.retry_url.clone().or_else(start)
+    }
+
     /// Load the kept sign-in into the credentials, and give the kept page location.
     async fn load_kept(&self) -> Option<String> {
         if let Some(store) = &self.sign_in_store
@@ -941,6 +1016,47 @@ impl RelayCore {
         lock(&self.state).on_credential = Some(Arc::new(hook));
     }
 
+    /// Call `hook` with true when a call the UI starts goes out, and with
+    /// false when it is over: ended here, closed or refused by the server, or
+    /// lost with its connection. It runs under the relay's lock: it must not
+    /// block, nor call the relay.
+    pub fn on_call(&self, hook: impl CallHook) {
+        lock(&self.state).on_call = Some(Arc::new(hook));
+    }
+
+    /// End the call that is on, for a host whose page went away or that was
+    /// locked. Nothing is sent without one. The hook hears of the end before
+    /// the server does, and the server's `voice.closed` tells the UI.
+    pub async fn end_call(&self) {
+        let session = {
+            let mut state = lock(&self.state);
+            if !state.call_over() {
+                return;
+            }
+            if state.call_start_going_out {
+                state.end_call_after_start = true;
+                return;
+            }
+            state.session
+        };
+        if let Some(session) = session {
+            self.send_message_in(session, &EndCall {}).await;
+        }
+    }
+
+    /// The `call.start` went out on `connection`: an end that waited for it
+    /// follows.
+    async fn call_start_sent(&self, connection: &dyn Connection) {
+        let end = {
+            let mut state = lock(&self.state);
+            state.call_start_going_out = false;
+            std::mem::take(&mut state.end_call_after_start)
+        };
+        if end {
+            self.send_new(connection, &EndCall {}).await;
+        }
+    }
+
     /// Tell the host about a `session.connect` and give the server to use.
     fn accept(&self, (id, connect, attempt): Request) -> Target {
         let hook = lock(&self.state).on_connect.clone();
@@ -964,6 +1080,8 @@ impl RelayCore {
             state.session = None;
             state.signed_in = false;
             state.forget_own_device();
+            // Also for an attempt that was dropped before it had a session.
+            state.call_over();
             state.connecting = false;
             state.waiting.clear();
             state.ui_ids.clear();
@@ -987,7 +1105,8 @@ impl RelayCore {
     /// 30 s, again from 1 s after the server signed the device in). A new
     /// `session.connect` replaces that server and ends the wait, and a
     /// `session.retry` ends it and tries the same server at once. A server
-    /// that never signed in is not tried again.
+    /// that never signed in is not tried again, except the start address after
+    /// [`retrying_start_address`](Self::retrying_start_address).
     pub async fn run(&self, ui: Ui) {
         let Some(mut inbox) = lock(&self.connect_inbox).take() else {
             return;
@@ -1023,14 +1142,14 @@ impl RelayCore {
             if next.is_none() {
                 // The connection ended. Go to the server the UI has asked
                 // for, else try the last signed-in server again after a wait.
-                if std::mem::take(&mut lock(&self.state).was_signed_in) {
+                if std::mem::take(&mut lock(&self.state).resets_wait) {
                     wait = RECONNECT_FIRST_WAIT;
                 }
                 if let Ok(request) = inbox.try_recv() {
                     next = Some(self.accept(request));
                     continue;
                 }
-                if lock(&self.state).retry_url.is_none() {
+                if self.url_to_retry(&lock(&self.state)).is_none() {
                     continue;
                 }
                 let (retry_now, retry_asked) = oneshot::channel();
@@ -1052,7 +1171,7 @@ impl RelayCore {
                         }
                         let mut state = lock(&self.state);
                         // A `session.connect` may have cleared it meanwhile.
-                        if let Some(url) = state.retry_url.clone() {
+                        if let Some(url) = self.url_to_retry(&state) {
                             state.connecting = true;
                             next = Some((url, None, state.attempt));
                         }
@@ -1108,23 +1227,26 @@ impl RelayCore {
             None => self.capabilities.clone(),
         };
         let mut hello_generation = 0;
+        let mut hello_had_credential = false;
         let hello = {
             let mut state = lock(&self.state);
             if state.attempt == attempt {
                 let id = state.wire_ids.next();
                 // The generation of the credential the hello carries.
                 hello_generation = state.sign_in_generation;
+                // Only the credential of this very server and key.
+                let credential = state
+                    .credentials
+                    .get(url)
+                    .filter(|(pin, _)| *pin == key)
+                    .map(|(_, credential)| credential.clone());
+                hello_had_credential = credential.is_some();
                 Some(Envelope::new(
                     id,
                     &Hello {
                         version: PROTOCOL_VERSION,
                         app_version: crate::APP_VERSION.to_owned(),
-                        // Only the credential of this very server and key.
-                        credential: state
-                            .credentials
-                            .get(url)
-                            .filter(|(pin, _)| *pin == key)
-                            .map(|(_, credential)| credential.clone()),
+                        credential,
                         capabilities,
                     },
                 ))
@@ -1195,6 +1317,7 @@ impl RelayCore {
             {
                 break;
             }
+            self.call_start_sent(&*connection).await;
         }
 
         if became_ready {
@@ -1264,9 +1387,17 @@ impl RelayCore {
                                 .is_some_and(|ready| Arc::ptr_eq(ready, &connection));
                         if open {
                             state.clear_enrolment(ui);
+                            state.resets_wait |= self.retries_start_address;
                         }
                     }
                     ui.flush();
+                }
+                if hello_had_credential
+                    && matches!(envelope.decode::<Welcome>(), Some(Ok(welcome)) if welcome.device.is_none())
+                    && lock(&self.state).attempt == attempt
+                    && let Some(observer) = &self.refused_sign_in_observer
+                {
+                    observer();
                 }
                 if let Some(device) = signed_in_device(&envelope) {
                     let (open, first) = {
@@ -1281,7 +1412,7 @@ impl RelayCore {
                         if open {
                             state.signed_in = true;
                             state.retry_url = Some(url.to_owned());
-                            state.was_signed_in = true;
+                            state.resets_wait = true;
                             state.own_device = Some(device);
                             state.own_revoke = None;
                             state.own_code_check = None;
@@ -1364,6 +1495,17 @@ impl RelayCore {
                     // Before the UI hears the answer and acts on it.
                     if let Some(answer) = answer {
                         self.tell_removal(answer);
+                    }
+                }
+                if wire_re.is_some()
+                    && (envelope.is::<PermissionDenied>() || envelope.is::<Closed>())
+                {
+                    // The server refused the call that is on, or closed it. Any
+                    // other `voice.closed` is of a typed conversation or of an
+                    // earlier call.
+                    let mut state = lock(&self.state);
+                    if state.attempt == attempt && wire_re == state.own_call {
+                        state.call_over();
                     }
                 }
                 if let Some(Ok(enrolment)) = envelope.decode::<EnrolmentState>() {
@@ -1635,6 +1777,11 @@ impl RelayCore {
             state.own_code_check = Some(wire);
             self.tell_code_check(OwnCodeCheck::Sent);
         }
+        if envelope.is::<StartCall>() {
+            state.call_started(wire);
+        } else if envelope.is::<EndCall>() {
+            state.call_over();
+        }
         envelope.id = wire;
         // A UI reply to a server message keeps its `re`: it is a server id.
         (envelope.to_json().ok(), own_removal)
@@ -1730,6 +1877,7 @@ impl Core for RelayCore {
                 let mut state = lock(&self.state);
                 state.credentials.clear();
                 state.retry_url = None;
+                state.call_over();
                 state.sign_in_generation += 1;
                 // Queued now, handed over with the reply below.
                 state.clear_enrolment(ui);
@@ -1764,6 +1912,7 @@ impl Core for RelayCore {
                     state.session = None;
                     state.signed_in = false;
                     state.forget_own_device();
+                    state.call_over();
                     state.retry_url = None;
                     state.connecting = true;
                     state.attempt += 1;
@@ -1799,17 +1948,22 @@ impl Core for RelayCore {
         // sheet was closed.
         let admin_code = envelope.is::<AdminConfirmationRequestCode>()
             || envelope.is::<AdminConfirmationCheckCode>();
+        // A person's reply to an email goes out now or not at all too: one that
+        // waited could leave long after they gave up on it.
+        let email_reply = envelope.decode::<EmailReplySend>().and_then(Result::ok);
+        let only_signed_in = admin_code || email_reply.is_some();
         let asked = envelope.id;
+        let starts_call = envelope.is::<StartCall>();
         let outgoing = {
             let mut state = lock(&self.state);
             match state.ready.clone() {
-                Some(connection) if !admin_code || state.signed_in => {
+                Some(connection) if !only_signed_in || state.signed_in => {
                     Some((connection, self.number(&mut state, envelope)))
                 }
                 Some(_) => None,
                 None => {
                     // With no connection and none under way, answer nothing and drop it.
-                    if state.connecting && !approval_answer && !admin_code {
+                    if state.connecting && !approval_answer && !only_signed_in {
                         state.waiting.push(envelope);
                     }
                     None
@@ -1825,6 +1979,9 @@ impl Core for RelayCore {
                     self.tell_removal(OwnRemoval::Unanswered);
                 }
                 let _ = connection.send(Frame::Text(text)).await;
+                if starts_call {
+                    self.call_start_sent(&*connection).await;
+                }
                 false
             }
             _ => true,
@@ -1833,6 +1990,19 @@ impl Core for RelayCore {
             let id = lock(&self.state).wire_ids.next();
             if let Ok(refusal) = Envelope::reply(id, asked, &NotificationAnswerNotSent {}) {
                 let _ = ui.forward(&refusal);
+            }
+        }
+        if let Some(reply) = email_reply
+            && nothing_left
+        {
+            let id = lock(&self.state).wire_ids.next();
+            let result = EmailReplyResult {
+                notification_id: reply.notification_id,
+                attempt_key: reply.attempt_key,
+                outcome: EmailReplyOutcome::NoConnection,
+            };
+            if let Ok(result) = Envelope::reply(id, asked, &result) {
+                let _ = ui.forward(&result);
             }
         }
     }
@@ -2127,6 +2297,45 @@ mod tests {
         let read = got.iter().find(|e| e.is::<DeviceEnrolment>()).unwrap();
         let read = read.decode::<DeviceEnrolment>().unwrap().unwrap();
         assert!(read.state.is_none());
+    }
+
+    #[test]
+    fn only_a_welcome_to_a_credential_can_refuse_the_sign_in() {
+        let unknown = r#"{"type":"session.welcome","id":1,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h"}}"#;
+        let known = r#"{"type":"session.welcome","id":1,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h","device":"d"}}"#;
+        for (with_credential, welcome, refused) in [
+            (true, unknown, 1),
+            (true, known, 0),
+            // Not signed in yet: the set-up gets this welcome too.
+            (false, unknown, 0),
+        ] {
+            let address = "wss://example/connection";
+            let network = Arc::new(FakeNetwork::new());
+            let count = Arc::new(Mutex::new(0));
+            let counted = count.clone();
+            let mut relay = RelayCore::new(network.clone(), address)
+                .with_refused_sign_in_observer(move || *counted.lock().unwrap() += 1);
+            if with_credential {
+                relay = relay.with_credential(address, None, Credential("kept".into()));
+            }
+            let relay = Arc::new(relay);
+            let bridge = Bridge::new(relay.clone());
+            let got = collect(&bridge);
+            block_on(async {
+                let script = async {
+                    let mut server = network.take_server_end().unwrap();
+                    server.recv().await.expect("a hello");
+                    server.send(Frame::Text(welcome.to_owned())).unwrap();
+                    wait_until(|| count_of(&got, Welcome::TYPE) == 1).await;
+                };
+                run_until_done(relay.run(bridge.ui()), script).await;
+            });
+            assert_eq!(
+                *count.lock().unwrap(),
+                refused,
+                "{with_credential} {welcome}"
+            );
+        }
     }
 
     #[test]
@@ -2717,6 +2926,85 @@ mod tests {
     }
 
     #[test]
+    fn the_call_hook_hears_a_start_and_every_way_a_call_ends() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&heard);
+        relay.on_call(move |on| sink.lock().unwrap().push(on));
+        let bridge = Bridge::new(relay.clone());
+        let heard_so_far = || std::mem::take(&mut *heard.lock().unwrap());
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                text(server.recv().await);
+                server.send(Frame::Text(granted_json())).unwrap();
+                wait_until(|| lock(&relay.state).signed_in).await;
+                let start = async |server: &mut ServerEnd| {
+                    let start = r#"{"type":"call.start","id":7,"body":{"assistant":"a"}}"#;
+                    bridge.send(start).await.unwrap();
+                    text(server.recv().await).id
+                };
+                let end = r#"{"type":"call.end","id":8,"body":{}}"#;
+                let denied = |wire| {
+                    let denied = PermissionDenied {
+                        reason: "no".to_owned(),
+                    };
+                    let denied = Envelope::reply(MessageId(2), wire, &denied).unwrap();
+                    Frame::Text(denied.to_json().unwrap())
+                };
+
+                // The person ends it. An end without a call is no news.
+                let earlier = start(&mut server).await;
+                bridge.send(end).await.unwrap();
+                bridge.send(end).await.unwrap();
+                assert_eq!(heard_so_far(), [true, false], "End");
+                text(server.recv().await);
+                text(server.recv().await);
+
+                // The server closes it. The late close of the earlier call and
+                // the close of a typed conversation leave it on.
+                let wire = start(&mut server).await;
+                let closed = |re| {
+                    let mut closed = Envelope::new(MessageId(3), &Closed {}).unwrap();
+                    closed.re = re;
+                    Frame::Text(closed.to_json().unwrap())
+                };
+                server.send(closed(Some(earlier))).unwrap();
+                server.send(closed(None)).unwrap();
+                turns(20).await;
+                assert_eq!(heard_so_far(), [true], "another close");
+                server.send(closed(Some(wire))).unwrap();
+                wait_until(|| !heard.lock().unwrap().is_empty()).await;
+                assert_eq!(heard_so_far(), [false], "voice.closed");
+
+                // The server refuses it. A refusal of something else is not one.
+                let wire = start(&mut server).await;
+                server.send(denied(MessageId(9999))).unwrap();
+                turns(20).await;
+                assert_eq!(heard_so_far(), [true], "another refusal");
+                server.send(denied(wire)).unwrap();
+                wait_until(|| !heard.lock().unwrap().is_empty()).await;
+                assert_eq!(heard_so_far(), [false], "refused");
+
+                // The page went away: the server is told too.
+                start(&mut server).await;
+                relay.end_call().await;
+                assert_eq!(heard_so_far(), [true, false], "page gone");
+                assert_eq!(text(server.recv().await).kind, "call.end");
+
+                // The connection is lost.
+                start(&mut server).await;
+                network.cut();
+                wait_until(|| heard.lock().unwrap().len() == 2).await;
+                assert_eq!(heard_so_far(), [true, false], "connection lost");
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    #[test]
     fn a_lost_signed_in_connection_is_tried_again() {
         let network = Arc::new(FakeNetwork::new());
         let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
@@ -2846,6 +3134,47 @@ mod tests {
                 // Longer than the first wait to reconnect.
                 Delay::new(RECONNECT_FIRST_WAIT * 3 / 2).await;
                 assert!(network.take_server_end().is_none());
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    #[test]
+    fn the_web_admins_server_is_tried_again_before_a_sign_in() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection").retrying_start_address(),
+        );
+        let bridge = Bridge::new(relay.clone());
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                text(server.recv().await);
+                wait_until(|| lock(&relay.state).ready.is_some()).await;
+                // The page asks for a new connection: the old one is replaced.
+                bridge.send(&connect_json(1, "example")).await.unwrap();
+                let mut second = loop {
+                    if let Some(server) = network.take_server_end() {
+                        break server;
+                    }
+                    turns(1).await;
+                };
+                text(second.recv().await);
+                // A welcome, without a sign-in, is enough to start the wait anew.
+                assert!(!lock(&relay.state).resets_wait);
+                let welcome = r#"{"type":"session.welcome","id":2,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h"}}"#;
+                second.send(Frame::Text(welcome.to_owned())).unwrap();
+                wait_until(|| lock(&relay.state).resets_wait).await;
+                // That one is lost: it is tried again by itself.
+                network.cut();
+                let mut third = loop {
+                    if let Some(server) = network.take_server_end() {
+                        break server;
+                    }
+                    turns(1).await;
+                };
+                assert_eq!(text(third.recv().await).kind, "session.hello");
             };
             run_until_done(relay.run(bridge.ui()), script).await;
         });
@@ -3283,6 +3612,28 @@ mod tests {
     }
 
     #[test]
+    fn an_email_reply_never_waits_for_a_connection() {
+        let relay = Arc::new(RelayCore::waiting(Arc::new(DownNetwork)));
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            bridge.send(&connect_json(4, "one:1")).await.unwrap();
+            bridge
+                .send(r#"{"type":"email.reply_send","id":5,"body":{"notification_id":"n","attempt_key":"k","reply_address":"a@example.org","reply_text":"Yes"}}"#)
+                .await
+                .unwrap();
+        });
+
+        let got = got.lock().unwrap();
+        assert_eq!(got[0].kind, EmailReplyResult::TYPE);
+        assert_eq!(got[0].re, Some(MessageId(5)));
+        assert_eq!(got[0].body["outcome"], "no_connection");
+        assert_eq!(got[0].body["attempt_key"], "k");
+        assert!(lock(&relay.state).waiting.is_empty());
+    }
+
+    #[test]
     fn an_admins_code_never_waits_for_a_connection() {
         let network = Arc::new(FakeNetwork::new());
         let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
@@ -3487,6 +3838,7 @@ mod tests {
             log: LogId::Household,
             record_key: None,
             based_on: None,
+            creates_record: false,
             kind: "list.item_added".to_owned(),
             data: serde_json::json!({}),
         };
@@ -3572,6 +3924,7 @@ mod tests {
             log: LogId::Household,
             record_key: None,
             based_on: None,
+            creates_record: false,
             kind: "timer.rang_on_device".to_owned(),
             data: serde_json::json!({}),
         };
@@ -3686,6 +4039,7 @@ mod tests {
                 log: LogId::Household,
                 record_key: None,
                 based_on: None,
+                creates_record: false,
                 kind: "timer.rang_on_device".to_owned(),
                 data: serde_json::json!({}),
             })

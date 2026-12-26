@@ -1,5 +1,6 @@
-import type { Bridge, DeviceSettings } from "@heem/bridge";
+import type { Bridge } from "@heem/bridge";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readOwnDeviceSettings } from "../screens/ownDeviceSettings";
 import {
   readDeviceSetting,
   type SavedSetting,
@@ -28,13 +29,9 @@ export function useOpeningScreen(bridge: Bridge): {
 
   useEffect(() => {
     let live = true;
-    bridge
-      .request("device_copy.settings_read", {})
-      .then((reply) => {
-        const read = readDeviceSetting(
-          reply.body as DeviceSettings,
-          SETTING_KEY,
-        );
+    readOwnDeviceSettings(bridge)
+      .then((own) => {
+        const read = readDeviceSetting(own, SETTING_KEY);
         saved.current = read.saved;
         if (live) setScreen(resolveOpeningScreen(read.value));
       })

@@ -75,12 +75,31 @@ Status: draft. Only the outline is decided.
 - **A tool does not guess between lists that share a name,** such as a
   private "Shopping" next to the household "Shopping" that the speaker
   can both see. The assistant asks which one is meant.
+- **The assistant can remove an item and rename a list.** A guest may
+  remove an item from a household list, but only a recognised person may
+  rename a list. Another person's private list stays closed.
+- **The assistant removes only the item that was named.** When no item
+  has exactly that text but a similar one exists, such as "oat milk" for
+  "milk", it asks first and removes nothing until the person says yes.
+  Upper and lower case and spaces around the text make no difference. When
+  two items fit, it asks which one.
+- **A removal by the assistant is undone with "put it back",** in the
+  same conversation. It removes at once and says what it removed. The
+  item comes back at the end of the list, with its tick. It shows the
+  person who asked to put it back as the one who added it, not the person
+  who added it first (decision 2265).
+- **The assistant does not rename a list to a name that another list the
+  person can see already has.** It says so and asks for another name.
 - **An admin's read of the household's lists** is the message
   `lists.household_read`, answered with `lists.household`. The reply
   holds names and counts only (decision 1673). When it counts another
   person's private lists, the read writes one access-log entry for that
   person (decision 1376). See
   [the admin panel](../clients/web-admin.md).
+- **The names of the household's own lists** are the message
+  `lists.household_names_read`, answered with `lists.household_names`: an
+  id and a name each. It is for a choice in the admin panel, such as the
+  pinned areas. It reads no private list, so it writes no access entry.
 - **On a feature page an admin sees names and counts only:** for each
   person how many lists and entries they have, without a title, and for
   each household list its name and the number of entries, never an

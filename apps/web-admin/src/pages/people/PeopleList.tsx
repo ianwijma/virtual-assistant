@@ -46,7 +46,7 @@ export function PeopleList(props: PeopleListProps) {
         {people.length === 0 ? (
           <EmptyLine>No people yet.</EmptyLine>
         ) : (
-          <List>
+          <List className="flex-none">
             {people.map((entry) => (
               <PersonRow
                 key={entry.id}

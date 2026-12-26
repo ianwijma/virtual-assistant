@@ -2,17 +2,20 @@ import type {
   AssistantsListed,
   Bridge,
   Envelope,
+  PeopleListed,
   PersonRecord,
   Role,
 } from "@heem/bridge";
 import { accentFromWire, accentToWire, type StoredAccent } from "@heem/screens";
-import { nameOf } from "../member/memberCalls";
+import { nameOf, setPersonName } from "../member/memberCalls";
 
 /** A person of the household, as the people list and the person page show them. */
 export type PersonEntry = {
   id: string;
-  /** The server keeps no name yet: the email's local part stands in. */
+  /** The name to show: with none set, the email's local part stands in. */
   name: string;
+  /** The name that is set; "" when none is. */
+  savedName: string;
   email: string;
   role: Role;
   removed: boolean;
@@ -41,6 +44,8 @@ export type PeopleApi = {
   listRemoved(): Promise<PersonEntry[]>;
   getPerson(person: string): Promise<PersonDetail>;
   setRole(person: string, role: Role): Promise<void>;
+  /** A blank name clears it. */
+  setName(person: string, name: string): Promise<void>;
   remove(person: string): Promise<void>;
   restore(person: string): Promise<void>;
   /** Gives the id of the invited person. */
@@ -97,12 +102,14 @@ function refusal(answer: Envelope): Error {
 function entryOf(record: {
   person: string;
   email: string;
+  name?: string;
   role: Role;
   removed?: boolean;
 }): PersonEntry {
   return {
     id: record.person,
     name: nameOf(record),
+    savedName: record.name ?? "",
     email: record.email,
     role: record.role,
     removed: record.removed ?? false,
@@ -151,10 +158,7 @@ export function createPeopleApi(
     async listPeople() {
       const answer = await bridge.request("people.list", {});
       if (answer.type !== "people.listed") throw refusal(answer);
-      const { people } = answer.body as {
-        people: { person: string; email: string; role: Role }[];
-      };
-      return people.map(entryOf);
+      return (answer.body as PeopleListed).people.map(entryOf);
     },
     async listRemoved() {
       const answer = await bridge.request("people.list_removed", {});
@@ -168,6 +172,9 @@ export function createPeopleApi(
       return detailOf((answer.body as { person: PersonRecord }).person);
     },
     setRole: (person, role) => change("people.set_role", { person, role }),
+    async setName(person, name) {
+      await setPersonName(bridge, person, name);
+    },
     remove: (person) => change("people.remove", { person }),
     restore: (person) => change("people.restore", { person }),
     async invite(email, role) {

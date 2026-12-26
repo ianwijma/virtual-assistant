@@ -93,15 +93,27 @@ Status: agreed.
 - **The page of a household tablet also holds** in Display a "Night
   screen" choice (Clock / Figure asleep) and, when "Light and dark" is "By
   time", two time fields "Dark from" and "Light from" (with no hours
-  stored, the page starts with dark from 21:00 and light from 07:00); in "Cards and
-  figure" a row "Conversation closes after" in seconds (30 by default,
-  following the household); a "Kiosk mode" switch, which when switched
-  off makes the tablet leave kiosk mode (work for the admin area); and "Pinned areas" as drawn in the agreed
-  mockup ([admin.html](mockups/admin.html), Kitchen tablet). The wallpaper
-  gallery is set by the wallpapers package.
+  stored, the page starts with dark from 21:00 and light from 07:00); "Pinned areas" as drawn in the agreed
+  mockup ([admin.html](mockups/admin.html), Kitchen tablet); and a group
+  "Kiosk mode" with a switch, which when switched off makes the tablet
+  leave kiosk mode. The wallpaper gallery is set by the wallpapers
+  package. A household phone has all of this and vibration too. A
+  household computer has all of it but the "Kiosk mode" switch.
+- **"Pinned areas" has "Its four" and "Pick from".** Taking one off the bar
+  leaves its place empty, and the next one picked goes there. It is saved
+  only with four. "Pick from" holds the areas, Clipboard included, and
+  each household list, such as Shopping. A private list is not shown.
+- **A device's row and page say what it is,** with its icon: "Household
+  tablet", "Household phone", "Personal computer". One that never said it
+  is a "device".
 - **The page of a person holds** their name, photo, email address, role,
   accent, devices and assistants. "Invite a person" opens a sheet for an
   email address and a role.
+- **A person is shown by name everywhere in the panel.** With no name set,
+  the first part of the email address stands in. Where a person is chosen,
+  the email address is shown too, as two people may have the same name.
+  The name is a field on
+  the person's page, and on a member's own page, saved with the Save bar.
 - **An admin removes and restores a person on the person's page.**
   "Remove this person" is in the danger section at the foot of the page,
   and asks first in a sheet "Remove <name>?" with Cancel and Remove.
@@ -171,7 +183,8 @@ Status: agreed.
   later. "Remove" asks first, in a sheet "Remove <name>?" that says
   "Anything that uses this secret stops working until it is set again.",
   with Cancel and Remove. "Add a secret" with a name that is already
-  stored replaces the value without a warning.
+  stored replaces the value without a warning. An admin's GitHub token has
+  only "Replace" there.
 - **Undo is offered for a changed setting, accent, pinned areas and a
   renamed thing.** It is not offered for removing a person or a device,
   for an approval, for anything that was sent, or for deleted data. The
@@ -195,8 +208,16 @@ Status: agreed.
   reaches the end of the list and older entries exist, the next 200 are
   loaded and added below, and a small line "Loading older entries…" shows
   at the end while they load. This holds for all four logs.
-- **The Audit log has no "Kind of thing" filter chip** until the backend
-  can filter by kind. All four logs filter by person, device and time.
+- **All four logs filter by person, device and time.** The Audit log also
+  has the chip "Kind of thing": Anything, Household, People or Devices,
+  which is whose setting was changed.
+- **The thin wait line shows at the top of the page column** while the
+  server has not answered a read or a save. On a phone, and in a narrow
+  window that shows no page, it is at the top of the screen. It moves
+  nothing, shows also for what is meant to take long, such as a test of a
+  provider, and goes after 60 seconds at most, or when the page says that
+  no answer came. Several requests in a row are one wait. What the panel
+  reads again by itself shows no line.
 - **The four logs sit flat in the side bar after Vault** for now. The
   "Logs" group heading comes with the frame's own work.
 - **The gallery of pictures is a grid with an add tile at its end;** the
@@ -254,17 +275,33 @@ Status: agreed.
   and it cannot be undone. Below it stand the number of items and the
   size of the text kept, for everyone together. No one's history is
   shown.
+- **The Timers page names what is set at home and counts each person's
+  reminders.** It has two groups:
+  - "Household" has a row for every timer and alarm, and for the reminders
+    set when nobody was recognised: the icon of its kind, its name, who
+    set it as the second line, and its kind at the end. Those of nobody in
+    particular come first; each part goes timers, alarms, reminders. An
+    alarm that is off is dimmed and says "Alarm, off". One without a name
+    says so, such as "Timer without a name".
+  - "People" has a row for each person with their avatar and how many
+    reminders they have, or "No reminders". What a reminder says is never
+    shown.
+
+  An admin only looks: nothing on it can be pressed. With nothing set the
+  first group says "Nothing set". One set by a person who was removed says
+  "A removed person". The Lists page can follow the same shape.
 - **Leaving a page with unsaved changes asks first.** A page tells the
   frame of its unsaved changes through its `onUnsavedChanges` prop. The
   frame (S6 Admin panel) shows the leave sheet before it switches to
   another destination in the side bar.
 - **The page of an assistant has the character card beside its
-  settings,** which stays in view while they scroll.
+  settings,** which stays in view while they scroll. On a narrow screen it
+  stands above them and scrolls away with them.
 - **The page of an assistant has a group "Assigned to"** in place of a
   "Scope" group. It holds a "Belongs to" select (Household, or one
-  person, shown by email address) and a "Devices" choice with the
-  labels "All" and "Chosen", with a toggle for each device when Chosen is
-  picked. It is saved with the Save bar, like the other fields.
+  person, shown by name and email address, or by the whole email address
+  when no name is set) and a "Devices" choice with the labels "All" and
+  "Chosen", with a toggle for each device when Chosen is picked. It is saved with the Save bar, like the other fields.
 - **The list of assistants may show a still picture of each figure.**
   The rule of one character on a screen is about live characters.
 - **At the width of a phone the destinations are a plain list under the
@@ -309,7 +346,8 @@ Status: agreed.
 - **A table for logs is not needed for now.** Requests and the audit log
   are rows.
 - **A request that composed a screen carries a small sparkle in the accent
-  after its name,** and a line with a link on its page. A failed request
+  after its name,** and a line on its page that says when it was shown and
+  how many times it was written, without a name or a link. A failed request
   shows the word Failed in the danger colour.
 - **A change that was undone stays in the audit log,** dimmed, with the
   word Undone, and a new entry says "Alex undid: ...". An undo is itself a
@@ -318,10 +356,13 @@ Status: agreed.
   set-up pane and the accent picker** are in
   [components](components.md#the-composed-components).
 
-- **The fields for the conversation settings** (how a wake-word or typed
-  conversation goes on, and the long silence that ends it, per household
-  with an override per device) are not placed yet, except the long
-  silence of a device, which is set on the device's page.
+- **The Conversations page holds the household's two conversation
+  settings** (decision 2222): "After an answer" (The assistant decides /
+  Continuous) and "Closes after a silence of" in seconds. It is a
+  side-bar destination of its own. The page of a household device has the
+  same two fields in a group "Spoken conversations", following the
+  household. On a personal device only its owner sees "After an answer",
+  and it does not follow the household (decision 2235).
 
 ## Open questions
 

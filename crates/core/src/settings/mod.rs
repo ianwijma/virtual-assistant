@@ -10,8 +10,8 @@ use serde_json::Value;
 mod catalogue;
 
 pub use catalogue::{
-    Cell, ColumnType, SETTINGS, SettingCells, SettingColumn, SettingDefinition, SettingShape,
-    definition,
+    Cell, ColumnType, INTERFACE_LANGUAGES, SETTINGS, SettingCells, SettingColumn,
+    SettingDefinition, SettingShape, definition,
 };
 
 /// The kind of event that carries a changed setting.
@@ -26,9 +26,24 @@ pub const ACCENT: &str = "accent";
 /// The main action of a notification: a device's value wins over the person's.
 pub const NOTIFICATION_MAIN_ACTION: &str = "notification_main_action";
 
-/// How long a conversation is remembered, in whole seconds. The person's value wins over the
-/// household's. A device has no value for it.
-pub const CONVERSATION_MEMORY_SECONDS: &str = "conversation_memory_seconds";
+/// How a conversation started by the wake word goes on after an answer. A device's value
+/// wins over the household's.
+pub const CONVERSATION_MODE: &str = "conversation_mode";
+
+/// The value of [`CONVERSATION_MODE`] with which the device listens on. The other one,
+/// `assistant_decides`, is the default.
+pub const CONTINUOUS_CONVERSATION: &str = "continuous";
+
+/// The long silence that ends a conversation, in whole seconds. A device's value wins over
+/// the household's.
+pub const CONVERSATION_SILENCE_SECONDS: &str = "conversation_silence_seconds";
+
+/// The household devices a person allows to show and say what their notifications hold.
+/// Only the person themselves may change it.
+pub const HOUSEHOLD_DEVICES_THAT_SAY_MORE: &str = "household_devices_that_say_more";
+
+/// Whether a person's chat says which tools an answer used, and that a card was composed.
+pub const CHAT_HISTORY_ADVANCED_MODE: &str = "chat_history_advanced_mode";
 
 /// Comfort setting of a household device: the volume.
 pub const VOLUME: &str = "volume";
@@ -45,6 +60,12 @@ pub const NIGHT_SCREEN: &str = "night_screen";
 /// The comfort settings of a household device. Open to anyone at the device itself.
 pub const COMFORT_KEYS: [&str; 4] = [VOLUME, BRIGHTNESS, CHAT_TEXT_SIZE, NIGHT_SCREEN];
 
+/// The assistant last picked on a device. Open to anyone at a household device itself.
+pub const LAST_PICKED_ASSISTANT_ID: &str = "last_picked_assistant_id";
+
+/// The assistant the push-to-talk key of a device talks to. Not set: the last picked one.
+pub const PUSH_TO_TALK_ASSISTANT_ID: &str = "push_to_talk_assistant_id";
+
 /// The lists on a household device's glance bars. Open to any recognised household member.
 pub const GLANCE_BAR_LISTS: &str = "glance_bar_lists";
 
@@ -60,6 +81,13 @@ pub const TEXT_TO_SPEECH_PROVIDER: &str = "text_to_speech_provider";
 /// The speech provider that runs on the server itself: Moonshine for speech
 /// to text, Piper or Kokoro for text to speech.
 pub const LOCAL_SPEECH_PROVIDER: &str = "local";
+
+/// The language of the interface, a BCP 47 tag. The household's is the start for
+/// every device; a device's own wins on it.
+pub const INTERFACE_LANGUAGE: &str = "interface_language";
+
+/// The language tag of English, the interface's first language.
+pub const ENGLISH: &str = "en";
 
 /// The household's speech language, a BCP 47 tag.
 pub const SPEECH_LANGUAGE: &str = "speech_language";
@@ -124,13 +152,11 @@ pub struct SettingChanged {
 
 /// The value that applies, from what is kept at each scope.
 ///
-/// The most specific wins: person, then device, then household. Four keys
+/// The most specific wins: person, then device, then household. Three keys
 /// differ: [`GUESTS_ALLOWED`] (a refusal at the household or the device
-/// wins), [`ACCENT`] (device, person, household),
+/// wins), [`ACCENT`] (device, person, household) and
 /// [`NOTIFICATION_MAIN_ACTION`] (device, then person; it has no
-/// household value, so that scope is never looked at) and
-/// [`CONVERSATION_MEMORY_SECONDS`] (person, household; a device value is
-/// never used).
+/// household value, so that scope is never looked at).
 pub fn resolve(
     setting_key: &str,
     household: Option<&Value>,
@@ -150,7 +176,6 @@ pub fn resolve(
         }
         ACCENT => device.or(person).or(household).cloned(),
         NOTIFICATION_MAIN_ACTION => device.or(person).cloned(),
-        CONVERSATION_MEMORY_SECONDS => person.or(household).cloned(),
         _ => person.or(device).or(household).cloned(),
     }
 }
@@ -199,20 +224,5 @@ mod tests {
             resolve(NOTIFICATION_MAIN_ACTION, None, None, Some(&open)),
             Some(open)
         );
-    }
-
-    #[test]
-    fn the_person_wins_over_the_household_for_conversation_memory_and_a_device_is_ignored() {
-        let (device, person, household) = (json!(600), json!(300), json!(120));
-        let key = CONVERSATION_MEMORY_SECONDS;
-        assert_eq!(
-            resolve(key, Some(&household), Some(&device), Some(&person)),
-            Some(person)
-        );
-        assert_eq!(
-            resolve(key, Some(&household), Some(&device), None),
-            Some(household)
-        );
-        assert_eq!(resolve(key, None, Some(&device), None), None);
     }
 }

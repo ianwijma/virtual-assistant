@@ -2,6 +2,7 @@ import { EnvelopeSimple } from "@heem/assets/icons";
 import type { Bridge, MailSecurity } from "@heem/bridge";
 import { Button, Field, Link, Select } from "@heem/ui";
 import type { ReactNode } from "react";
+import type { useTypedSecret } from "../typed/useTyped";
 import { SETUP_STEP_NAMES, saveMailAccount } from "./firstRun";
 import { SetupPane } from "./Pane";
 import { useAction } from "./useAction";
@@ -36,13 +37,12 @@ const HINTS = {
   },
 };
 
-/** What is typed in the mail account pane. */
+/** What is typed in the mail account pane, without the password. */
 export type MailDraft = {
   host: string;
   port: string;
   security: MailSecurity;
   username: string;
-  password: string;
   fromAddress: string;
   /** The steps for Gmail are open. */
   gmailHelp: boolean;
@@ -53,7 +53,6 @@ export const EMPTY_MAIL_DRAFT: MailDraft = {
   port: "465",
   security: "tls",
   username: "",
-  password: "",
   fromAddress: "",
   gmailHelp: false,
 };
@@ -74,12 +73,17 @@ export function MailPane(props: {
   bridge: Bridge;
   draft: MailDraft;
   onDraftChange: (draft: MailDraft) => void;
+  password: ReturnType<typeof useTypedSecret>;
   onBack?: () => void;
   onContinue: () => void;
 }) {
   const { draft } = props;
-  const { host, port, security, username, password, fromAddress, gmailHelp } =
-    draft;
+  const { host, port, security, username, fromAddress, gmailHelp } = draft;
+  const {
+    secret: password,
+    setSecret: setPassword,
+    typeAgain,
+  } = props.password;
   const change = (patch: Partial<MailDraft>) =>
     props.onDraftChange({ ...draft, ...patch });
   const action = useAction();
@@ -175,7 +179,8 @@ export function MailPane(props: {
         type="password"
         hint={hints.password}
         value={password}
-        onValueChange={(value) => change({ password: value })}
+        onValueChange={setPassword}
+        message={typeAgain ? "Type the password again." : undefined}
       />
       <Field
         label="From address"

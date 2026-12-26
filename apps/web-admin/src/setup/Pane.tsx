@@ -40,7 +40,7 @@ export function SetupPane(props: {
     </Button>
   );
   return (
-    <Backdrop className="flex min-h-screen flex-col">
+    <Backdrop className="flex min-h-[var(--screen-h)] flex-col pt-[var(--safe-top)] pr-[var(--safe-right)] pb-[var(--safe-bottom)] pl-[var(--safe-left)]">
       <div className="grid min-h-control-sm grid-cols-[1fr_auto_1fr] items-center px-2 pt-3">
         <div className="justify-self-start">
           {props.onBack ? (

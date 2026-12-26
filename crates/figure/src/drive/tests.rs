@@ -48,7 +48,6 @@ fn voice_state(state: DeviceState) -> VoiceState {
     VoiceState {
         state,
         muted: false,
-        winding_down: false,
         notification_arrived: false,
     }
 }
@@ -466,6 +465,88 @@ fn stop_wins_when_the_server_goes_idle_first() {
     assert_eq!(figure.status().expression.as_deref(), Some("smile"));
     figure.speech_playback_stopped();
     assert_eq!(figure.status().expression, None);
+}
+
+/// The shipped axolotl, which has the asleep state the fixture lacks.
+fn shipped_axolotl() -> FigureDriver {
+    let zip = include_bytes!("../../../../figures/axolotl/package/axolotl.zip");
+    FigureDriver::from_zip(zip, 7).unwrap()
+}
+
+fn run(figure: &mut FigureDriver, seconds: f64) -> Pose {
+    let mut pose = figure.step(DT, None);
+    for _ in 1..(seconds / f64::from(DT)).round() as usize {
+        pose = figure.step(DT, None);
+    }
+    pose
+}
+
+#[test]
+fn a_sleeping_figure_closes_its_eyes_and_wakes_again() {
+    let mut figure = shipped_axolotl();
+    figure.set_asleep(true);
+    assert_eq!(figure.status().figure_state, "asleep");
+    // Long past the first blinks: the eyes stay closed.
+    run(&mut figure, 3.0);
+    assert!(figure.sleeps_soundly());
+    for _ in 0..90 {
+        assert!(weight(&figure.step(DT, None), "blink") > 0.9);
+    }
+    figure.set_asleep(false);
+    assert!(!figure.sleeps_soundly());
+    assert_eq!(figure.status().figure_state, "idle");
+    // Open again, whether or not it blinks at some moment of this half second.
+    run(&mut figure, 1.0);
+    let open = (0..15).any(|_| weight(&figure.step(DT, None), "blink") < 0.01);
+    assert!(open);
+}
+
+#[test]
+fn a_sleeping_figure_is_awake_while_the_device_does_something() {
+    let mut figure = shipped_axolotl();
+    figure.set_asleep(true);
+    for (state, shown) in [
+        (DeviceState::Ringing, "idle"),
+        (DeviceState::Idle, "asleep"),
+        (DeviceState::Speaking, "speaking"),
+        (DeviceState::Idle, "asleep"),
+    ] {
+        figure.set_voice_state(&voice_state(state));
+        assert_eq!(figure.status().figure_state, shown);
+    }
+    // A muted microphone does not wake it.
+    figure.set_voice_state(&VoiceState {
+        muted: true,
+        ..voice_state(DeviceState::Idle)
+    });
+    assert_eq!(figure.status().figure_state, "asleep");
+    figure.set_asleep(false);
+    assert_eq!(figure.status().figure_state, "muted");
+}
+
+#[test]
+fn a_figure_without_an_asleep_state_stays_as_it_is() {
+    let mut figure = driver();
+    figure.set_asleep(true);
+    assert_eq!(figure.status().figure_state, "idle");
+    run(&mut figure, 3.0);
+    assert!(!figure.sleeps_soundly());
+}
+
+#[test]
+fn the_mouth_follows_the_loudness_the_device_tells() {
+    let mut figure = driver();
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    figure.set_heard_loudness(0.2);
+    assert!(weight(&run(&mut figure, 0.5), "aa") > 0.9);
+    // A pause inside the sentence.
+    figure.set_heard_loudness(0.0);
+    assert!(weight(&run(&mut figure, 0.5), "aa") < 0.01);
+    // The answer is cut off while it is loud.
+    figure.set_heard_loudness(0.2);
+    run(&mut figure, 0.5);
+    figure.clear_speech();
+    assert!(weight(&run(&mut figure, 0.5), "aa") < 0.01);
 }
 
 #[test]

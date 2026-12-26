@@ -1,4 +1,6 @@
 import type { Bridge, MailSecurity, Role, SetupNeeded } from "@heem/bridge";
+import { askWithLimit } from "@heem/screens/waits";
+import { nameOf } from "../pages/member/memberCalls";
 import type { AssistantInterface, MadeAssistant } from "./assistants";
 
 /** The calls of the first-run set-up, without React. */
@@ -186,11 +188,11 @@ export async function signOut(
     armed = true;
   });
   lost.catch(() => {});
+  const revoke = askWithLimit(() =>
+    bridge.request("devices.revoke", { device }),
+  );
   try {
-    const answer = await Promise.race([
-      bridge.request("devices.revoke", { device }),
-      lost,
-    ]);
+    const answer = await Promise.race([revoke.answer, lost]);
     if (answer.type !== "devices.done") throw failure;
     // The server closes this connection once the device is gone: that is not
     // a failure any more, only the time limit still counts.
@@ -199,6 +201,7 @@ export async function signOut(
   } catch {
     throw failure;
   } finally {
+    revoke.giveUp();
     clearTimeout(timer);
     stop?.();
   }
@@ -235,11 +238,12 @@ export async function listPeopleOnServer(bridge: Bridge): Promise<Person[]> {
     throw new Error("The server did not list the people.");
   }
   const body = answer.body as {
-    people?: { person: string; email: string; role: string }[];
+    people?: { person: string; email: string; name?: string; role: string }[];
   };
   return (body.people ?? []).map((one) => ({
     id: one.person,
-    name: one.email.split("@")[0] ?? one.email,
+    name: nameOf(one),
+    savedName: one.name,
     email: one.email,
     role: one.role === "admin" ? "Admin" : "Member",
   }));
@@ -270,10 +274,18 @@ export function trackAssignedAssistants(bridge: Bridge) {
   return { count: () => count, stop };
 }
 
-/** Saves the household's name. */
-export async function saveHousehold(bridge: Bridge, householdName: string) {
+/**
+ * Saves the household's name, with the language chosen on the welcome as the
+ * household's interface language.
+ */
+export async function saveHousehold(
+  bridge: Bridge,
+  householdName: string,
+  language: string,
+) {
   const answer = await bridge.request("setup.household", {
     household_name: householdName,
+    interface_language: language,
   });
   if (answer.type === "setup.refused") {
     throw new Error("The household is already set up.");
@@ -321,6 +333,7 @@ const PROVIDER_REFUSED_LINES: Record<string, string> = {
   admin_not_signed_in: "Confirm your email first.",
   api_key_missing: "Enter the API key.",
   vault_failed: "The server could not save the key. Try again.",
+  assistant_name_not_valid: "Give the assistant a name you can say.",
 };
 
 /**
@@ -391,7 +404,10 @@ export async function saveSpeech(bridge: Bridge, language: string) {
 export type Person = {
   /** The server's id of the person; absent on the mock. */
   id?: string;
+  /** The name to show: with none set, the email's local part stands in. */
   name: string;
+  /** The name that is set, if any. */
+  savedName?: string;
   email: string;
   role: "Admin" | "Member";
   /** Only known right after the set-up; the server does not list it. */

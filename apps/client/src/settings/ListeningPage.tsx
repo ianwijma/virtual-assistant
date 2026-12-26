@@ -1,6 +1,7 @@
 import {
   Banner,
   Button,
+  Field,
   Keys,
   PageHead,
   Setting,
@@ -9,13 +10,20 @@ import {
   saveRoom,
   Toggle,
 } from "@heem/ui";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   chordShown,
   chordWords,
   heldKeys,
   keysShown,
   keyTextOf,
+  toggleMicrophoneCommand,
 } from "./listening";
 import type { useListening } from "./useListening";
 
@@ -83,7 +91,29 @@ function KeyCapture({
 }
 
 /** The Listening page of the Voice group. */
-export function ListeningPage({ listening }: { listening: ListeningState }) {
+export function ListeningPage({
+  listening,
+  notices,
+  talksTo,
+  changeCount = listening.changeCount,
+  voiceRecorded,
+  onRecordVoice,
+}: {
+  listening: ListeningState;
+  /**
+   * Whether this person's voice is recorded. Always listening answers only that
+   * voice, so without one the page warns. Undefined while not known.
+   */
+  voiceRecorded?: boolean;
+  /** Opens the page "Your voice". The launcher's settings have none: no button. */
+  onRecordVoice?: () => void;
+  /** What a save of the device's settings left behind. */
+  notices?: ReactNode;
+  /** The row that says which assistant the key talks to. */
+  talksTo?: ReactNode;
+  /** The unsaved changes the Save bar counts. Left out: those of listening. */
+  changeCount?: number;
+}) {
   const [choosing, setChoosing] = useState(false);
   const { saved, shown } = listening;
   if (!saved || !shown) return null;
@@ -123,10 +153,38 @@ export function ListeningPage({ listening }: { listening: ListeningState }) {
           Always listening stays off.
         </Banner>
       )}
+      {/* Also before Save, so a person sees it as they turn it on. */}
+      {shown.alwaysListeningOn && voiceRecorded === false ? (
+        <Banner
+          kind="warning"
+          action={
+            onRecordVoice ? (
+              <Button size="small" onClick={onRecordVoice}>
+                Record your voice
+              </Button>
+            ) : null
+          }
+        >
+          Your voice is not recorded, so the wake word does not work here.
+        </Banner>
+      ) : null}
+      {saved.alwaysListeningOn && saved.pausedBy !== null ? (
+        <Banner>
+          Always listening is paused: {saved.pausedBy || "another app"} uses the
+          microphone.
+        </Banner>
+      ) : null}
+      {saved.alwaysListeningOn && !saved.recordersKnown ? (
+        <Banner kind="warning">
+          This computer cannot tell whether another app uses the microphone.
+          Always listening stays off.
+        </Banner>
+      ) : null}
       {listening.error ? <Banner kind="error">{listening.error}</Banner> : null}
+      {notices}
       <div
         className={`flex min-h-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
-          listening.changeCount > 0 ? saveRoom : ""
+          changeCount > 0 ? saveRoom : ""
         }`}
       >
         <PageHead
@@ -199,11 +257,21 @@ export function ListeningPage({ listening }: { listening: ListeningState }) {
               </Button>
             </SettingsLine>
           ) : null}
+          {talksTo}
+          <SettingsLine>
+            <Field
+              label="Command"
+              value={toggleMicrophoneCommand}
+              hint="Add this command as a shortcut in your desktop’s keyboard settings. Each press turns the microphone on or off."
+              readOnly
+              copyable
+            />
+          </SettingsLine>
         </SettingsGroup>
         <SettingsGroup heading="Always listening">
           <Setting
             title="Listen for my voice"
-            description="Off until you turn it on. It only listens while this computer is unlocked."
+            description="The wake word works for your voice only. It listens while this computer is unlocked, and pauses while another app uses the microphone."
             changed={listening.draft.alwaysListeningOn !== undefined}
           >
             <Toggle

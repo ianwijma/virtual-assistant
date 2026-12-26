@@ -24,9 +24,34 @@ pub enum CreateIssueError {
     Unknown(PortError),
 }
 
+/// The rights of a classic token that let it create issues in a public repository.
+const RIGHTS_FOR_ISSUES: [&str; 2] = ["public_repo", "repo"];
+
+/// How long GitHub may take to say what a token is. A person waits for it.
+const TOKEN_ANSWER_WAIT: Duration = Duration::from_secs(8);
+
+/// What GitHub says of a token. The token itself is never in it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TokenCheck {
+    /// It may create issues in public repositories, as this account.
+    Works { login: String },
+    /// It belongs to this account. GitHub does not tell what a token for chosen
+    /// repositories may do.
+    RightsUnknown { login: String },
+    /// It belongs to this account, and may not create issues.
+    LacksRight { login: String },
+    /// GitHub does not take it.
+    NotAccepted,
+    /// GitHub could not be asked.
+    NotChecked,
+}
+
 /// Where an issue is created. A fake in tests.
 #[async_trait::async_trait]
 pub trait IssueTracker: Send + Sync {
+    /// Ask what a token is and may do.
+    async fn check_token(&self, token: &str) -> TokenCheck;
+
     /// Create an issue under the account the token belongs to.
     async fn create_issue(
         &self,
@@ -106,7 +131,8 @@ impl GitHubIssues {
 
     fn headers(request: RequestBuilder, token: &str) -> RequestBuilder {
         request
-            .header("Authorization", format!("Bearer {token}"))
+            // Marks the header as sensitive, so no log of the client shows it.
+            .bearer_auth(token)
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
             .header("User-Agent", "heem-server")
@@ -162,6 +188,42 @@ impl GitHubIssues {
 
 #[async_trait::async_trait]
 impl IssueTracker for GitHubIssues {
+    async fn check_token(&self, token: &str) -> TokenCheck {
+        #[cfg(debug_assertions)]
+        let token = self.token_in_place.unwrap_or(token);
+        let request = Self::headers(self.client.get(format!("{}/user", self.base_url)), token)
+            .timeout(TOKEN_ANSWER_WAIT);
+        let Ok(response) = request.send().await else {
+            return TokenCheck::NotChecked;
+        };
+        if response.status() == StatusCode::UNAUTHORIZED {
+            return TokenCheck::NotAccepted;
+        }
+        if !response.status().is_success() {
+            return TokenCheck::NotChecked;
+        }
+        // Only a classic token has this header; it names every right it has.
+        let rights = response
+            .headers()
+            .get("X-OAuth-Scopes")
+            .map(|rights| rights.to_str().unwrap_or_default().to_string());
+        let value: Value = response.json().await.unwrap_or(Value::Null);
+        let Some(login) = value["login"].as_str().map(str::to_string) else {
+            return TokenCheck::NotChecked;
+        };
+        match rights {
+            None => TokenCheck::RightsUnknown { login },
+            Some(rights)
+                if rights
+                    .split(',')
+                    .any(|right| RIGHTS_FOR_ISSUES.contains(&right.trim())) =>
+            {
+                TokenCheck::Works { login }
+            }
+            Some(_) => TokenCheck::LacksRight { login },
+        }
+    }
+
     async fn create_issue(
         &self,
         repository: &str,
@@ -213,5 +275,52 @@ mod tests {
         let github = GitHubIssues::new("http://127.0.0.1:1");
         let result = github.create_issue("a/b", "token", "title", "body").await;
         assert!(matches!(result, Err(CreateIssueError::NotCreated(_))));
+        assert_eq!(github.check_token("token").await, TokenCheck::NotChecked);
+    }
+
+    /// A stand-in for GitHub that knows a few tokens.
+    async fn fake_github() -> String {
+        use axum::http::HeaderMap;
+        use axum::response::IntoResponse;
+
+        let user = |headers: HeaderMap| async move {
+            let rights = match headers["authorization"].to_str().unwrap() {
+                "Bearer classic" => Some("gist, public_repo"),
+                "Bearer no-rights" => Some(""),
+                "Bearer chosen-repositories" => None,
+                "Bearer too-many-calls" => return StatusCode::FORBIDDEN.into_response(),
+                _ => return StatusCode::UNAUTHORIZED.into_response(),
+            };
+            let mut answer = json!({ "login": "sam" }).to_string().into_response();
+            if let Some(rights) = rights {
+                answer
+                    .headers_mut()
+                    .insert("x-oauth-scopes", rights.parse().unwrap());
+            }
+            answer
+        };
+        let app = axum::Router::new().route("/user", axum::routing::get(user));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        format!("http://{address}")
+    }
+
+    #[tokio::test]
+    async fn a_token_is_told_apart_by_what_github_says() {
+        let github = GitHubIssues::new(&fake_github().await);
+        let login = || "sam".to_string();
+        for (token, expected) in [
+            ("classic", TokenCheck::Works { login: login() }),
+            ("no-rights", TokenCheck::LacksRight { login: login() }),
+            (
+                "chosen-repositories",
+                TokenCheck::RightsUnknown { login: login() },
+            ),
+            ("too-many-calls", TokenCheck::NotChecked),
+            ("expired", TokenCheck::NotAccepted),
+        ] {
+            assert_eq!(github.check_token(token).await, expected, "{token}");
+        }
     }
 }

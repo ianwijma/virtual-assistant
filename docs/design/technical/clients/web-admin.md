@@ -38,6 +38,8 @@ fulfils "a screen for every setting".
   that uses this secret stops working until it is set again.", with
   Cancel and Remove. "Add a secret" with a name that is already stored
   replaces the value without a warning, as the server's `vault.set` does.
+  An admin's GitHub token has only "Replace": its owner removes it on the
+  [Feedback](../server/feedback.md) page (decision 2219).
 
 The feature pages land in two steps (decision 1202): routing, feedback,
 timers and lists in milestone 2; wallpapers, the backup overview, email
@@ -49,8 +51,9 @@ and clipboard in milestone 3, once their backends are merged.
   [the visual design](../../visual/admin-panel.md).
 - **The timers and lists pages finish read-only in "Admin pages:
   features".** The real server has only the admin reads
-  `timers.household_read` and `lists.household_read`. Admin writes for
-  them, if any, come with the design of those pages. "Save a change" with
+  `timers.household_read` and `lists.household_read`. On the Timers page
+  an admin only looks. Admin writes for lists, if any, come with the
+  design of that page. "Save a change" with
   the save bar holds for the routing and feedback pages (decision 1459).
 
 ## What it keeps in the browser
@@ -70,8 +73,37 @@ state of the screen, and every visit loads from the server.
   panel's credential, and where the page was, for example the step of the
   first set-up. The server keeps nothing extra for this: no cookie and no
   set-up progress.
-- **No household data and no setting of the system is stored in the
-  browser.**
+- **What a person typed and has not saved is kept in the same temporary
+  storage,** because a phone may throw a page away while another app is in
+  front. It is cleared when it is saved or dropped, when the set-up is
+  done, and at sign-out. The set-up, the sign-in, and the People, Devices,
+  Assistants, AI providers, Email, Notifications, Clipboard and Backups
+  pages do this. The other pages follow.
+- **Passwords and keys are never kept.** After the browser loaded the page
+  again a form asks for them again, with a line such as "Type the password
+  again." or "Enter the API key again." under the field.
+- **Nothing else of the household's data and no setting of the system is
+  stored in the browser.**
+
+### A lost connection
+
+A phone drops the connection while another app is in front. That never
+costs what was typed.
+
+- **The connection comes back by itself, without loading the page
+  again,** also before a sign-in. When the page is seen again, or the
+  device is back online, it is tried at once. The page then also asks the
+  server for a sign of life, since a phone may close a connection without
+  a word.
+- **"Home cannot be reached" is said after 20 seconds.** Until then the
+  page stays as it is. What is asked of the server waits up to five
+  seconds, until the next try to connect has failed at the latest: then it
+  is reported as failed and never sent later. After the 20 seconds the
+  panel is hidden, with all that was typed still in it.
+- **The page is loaded again only** when the welcome is for someone else,
+  or when the server was updated and nothing is being typed.
+- **A page nobody types in is read again** when its reads were cut off, or
+  after more than a minute without a connection.
 
 ### Signing in and out
 
@@ -207,7 +239,13 @@ are a plain list under the search field.
 - **Settings pages are made by hand,** so that they belong together. A page
   generated from a feature's description is allowed where making one by
   hand is not worth it. See [A2UI](../a2ui.md).
-- **Changes are saved with the Save bar,** as in every client.
+- **Changes are saved with the Save bar,** as in every client. It floats at
+  the bottom of the screen on every page, wherever the page is scrolled to.
+  While the on-screen keyboard is open it sits right above the keyboard.
+- **The panel is exactly as high as the part of the screen that is
+  visible.** A phone's address bar, its own bar at the bottom and the
+  on-screen keyboard do not cover it. Each column scrolls inside itself, so
+  a long list or page never makes the panel taller.
 - **It shows the accent of the person signed in,** and the household's
   before anyone is signed in. It uses the compact density.
 - **Choosing an accent shows a preview.** The household's accent is
@@ -282,8 +320,9 @@ are a plain list under the search field.
   (chosen with that selector), the sensitivity of the wake word, and a
   button to test each. The page saves speech to text in
   `speech_to_text_provider` and text to speech in
-  `text_to_speech_provider` (the provider of the chosen voice); the voice
-  no longer implies the provider. An advanced part of the page, folded
+  `text_to_speech_provider` (the provider of the chosen voice). The keys
+  of the cloud voice companies are given there too, see
+  [cloud voices](../voice/text-to-speech.md#cloud-voices). An advanced part of the page, folded
   at first, holds the interruption numbers (2000 ms, 500 ms and
   4000 ms), which an admin sets there. See
   [speech to text](../voice/speech-to-text.md) and
@@ -329,11 +368,19 @@ a person said.
   in time. Each step is recorded with its start and its end, so that steps
   that run at the same time overlap.
 - **A screen that an assistant composed** is recorded in it, one row per
-  card and no card text. See [A2UI](../a2ui.md).
+  card and no card text. See [A2UI](../a2ui.md). The row of the request has
+  a sparkle, and its page says under the step when the card was shown and,
+  when it took more than one try, how many times it was written. There is
+  no name and no link, so an admin never sees what is on another person's
+  card.
+- **Only spoken requests have a timeline.** A typed request has none for
+  now.
 - **Clicking a row of the Requests log opens the page of that request,**
   with its bars. It is part of "Admin pages: logs".
-- **The Audit log has no "Kind of thing" filter chip** until the backend
-  can filter by kind. All four logs filter by person, device and time.
+- **All four logs filter by person, device and time.** The Audit log has
+  one chip more, "Kind of thing". It is whose setting was changed:
+  Household, People or Devices. The server filters on it
+  (`setting_scope`), together with the other filters and on every page.
   The time filter offers Any time, Today, Last 7 days, Last 30 days and a
   custom range. The four logs sit flat in the side bar after Vault. See
   [the admin panel](../../visual/admin-panel.md).
@@ -543,7 +590,7 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   stays fixed, and the device page only shows it, read-only.
 - **An assistant's page assigns it in a group "Assigned to",** in place of
   a "Scope" group. A "Belongs to" select holds Household or one person,
-  shown by email address, and a "Devices" choice has the labels "All" and
+  shown by name and email address, and a "Devices" choice has the labels "All" and
   "Chosen", with a toggle for each device when Chosen is picked. It is
   saved with the Save bar, like the other fields. See
   [the visual design](../../visual/admin-panel.md).
@@ -560,7 +607,11 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 - **On a feature page an admin sees names and counts only.** For each
   person it shows how many lists and entries they have, without a title,
   and for each household list its name and the number of entries, never
-  an entry. The same rule holds for timers, email and the clipboard.
+  an entry. The same rule holds for timers, email and the clipboard. Of
+  timers, every timer and alarm has its name there, also one a person set,
+  as everyone at home can see those; a person's reminders are only
+  counted. How the Timers page looks is in
+  [the visual design](../../visual/admin-panel.md).
 - **Each admin read of timers and lists that returns another person's
   reminders or lists writes one access-log entry for each such
   person,** with the
@@ -574,15 +625,6 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   to the silence timings of each assistant (250 ms and 600 ms, set per
   assistant, see
   [assistants](../voice/assistants.md#settings-of-an-assistant))?
-- The Timers admin page is not designed. A page built without a design
-  stays in pull request #168 as a read-only placeholder (decision 1459):
-  household alarms and running timers are shown, nothing is written.
-  Changing alarms waits for the approved design. That design
-  shows names and counts only (decision 1673), unlike the placeholder.
-  Feedback (owner, 2026-12-09): design it before implementing, using
-  existing components and existing views as examples. The page is
-  reworked after the design is approved. This is design work for a design
-  thread the owner starts.
 - In the package "Claude Code and Codex": what can an admin do with an
   installed tool besides install, sign in and update? The owner decided
   that updating to the new fixed version is built in the package, and

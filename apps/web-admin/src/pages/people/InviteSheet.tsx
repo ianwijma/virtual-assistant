@@ -9,7 +9,12 @@ import {
   SheetLayer,
 } from "@heem/ui";
 import { useState } from "react";
+import { keptTyped } from "../../typed/keptTyped";
+import { useKeptWhileOpen } from "../../typed/useTyped";
 import type { PeopleApi } from "./api";
+
+/** The name of what is typed here, kept for the tab. */
+export const INVITE_FORM = "panel/people/invite";
 
 /** The sheet that invites a person by email. */
 export function InviteSheet(props: {
@@ -19,8 +24,12 @@ export function InviteSheet(props: {
   onInvited: (person: string) => void;
 }) {
   const { api, onClose, onInvited } = props;
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<Role>("member");
+  const [kept] = useState(() =>
+    keptTyped<{ email: string; role: Role }>(INVITE_FORM),
+  );
+  const [email, setEmail] = useState(kept?.email ?? "");
+  const [role, setRole] = useState<Role>(kept?.role ?? "member");
+  useKeptWhileOpen(INVITE_FORM, email === "" ? undefined : { email, role });
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState("");
 

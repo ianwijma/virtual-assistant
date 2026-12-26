@@ -6,8 +6,8 @@ use futures::executor::block_on;
 use heem_core::fakes::{FakeClock, memory_sync_stores};
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::{
-    ColumnType, SETTING_CHANGED, SETTINGS, SettingDefinition, SettingOwner, SettingScope,
-    SettingShape, definition,
+    ColumnType, HOUSEHOLD_DEVICES_THAT_SAY_MORE, SETTING_CHANGED, SETTINGS, SettingDefinition,
+    SettingOwner, SettingScope, SettingShape, definition,
 };
 use heem_core::sync::{SyncClient, SyncSession};
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Timestamp, Version};
@@ -109,6 +109,7 @@ fn sample_setting(setting: &SettingDefinition) -> Value {
             "when": {"schedule": schedule}, "targets": [{"device": "a"}], "arrival": "sound"
         }]),
         SettingShape::QuietHours => schedule,
+        SettingShape::DevicesThatSayMore => json!(["a"]),
     }
 }
 
@@ -353,6 +354,15 @@ fn household_device_settings_follow_the_comfort_and_glance_bar_rules() {
             .await
             .unwrap();
         assert_eq!(foreign.denied.len(), 1);
+        // Anyone at the tablet picks its assistant.
+        let picked = service
+            .save(
+                &guest_at_tablet,
+                vec![on_tablet("last_picked_assistant_id", "p1")],
+            )
+            .await
+            .unwrap();
+        assert_eq!(picked.applied.len(), 1);
         // A member saves the glance bar lists.
         let lists = service
             .save(&member_elsewhere, vec![on_tablet("glance_bar_lists", "c3")])
@@ -404,6 +414,46 @@ fn household_device_settings_follow_the_comfort_and_glance_bar_rules() {
             .await
             .unwrap();
         assert_eq!(denied.denied.len(), 3);
+    });
+}
+
+#[test]
+fn only_its_owner_makes_a_personal_device_listen_on() {
+    block_on(async {
+        let db = Database::open_in_memory().unwrap();
+        let devices = Arc::new(MemoryDevices::new());
+        let phone = DeviceId("phone".to_string());
+        let member = PersonId("member".to_string());
+        devices.set(phone.clone(), Some(DeviceAccess::Personal(member.clone())));
+        add_device(&db, "phone");
+        add_person(&db, "member");
+        let clock = Arc::new(FakeClock::new(Timestamp(1000)));
+        let log = Arc::new(SqliteEventLog::new(
+            db.clone(),
+            devices.clone(),
+            clock.clone(),
+        ));
+        let service =
+            SettingsService::new(db, log, clock, Arc::new(DeviceAccessOwners::new(devices)));
+        let actor = |id: &str, role: Role| Actor {
+            device: phone.clone(),
+            person: Some(PersonId(id.to_string())),
+            role: Some(role),
+        };
+        let listen_on = |id: &str| SettingWrite {
+            owner: SettingOwner::Device(phone.clone()),
+            ..write(id, "conversation_mode", json!("continuous"), None)
+        };
+        let by_admin = service
+            .save(&actor("admin", Role::Admin), vec![listen_on("c1")])
+            .await
+            .unwrap();
+        assert_eq!(by_admin.denied.len(), 1);
+        let by_owner = service
+            .save(&actor("member", Role::Member), vec![listen_on("c2")])
+            .await
+            .unwrap();
+        assert_eq!(by_owner.applied.len(), 1);
     });
 }
 
@@ -567,16 +617,20 @@ fn every_catalogue_setting_saves_and_reads_back_at_each_of_its_scopes() {
                 };
                 let value = sample_setting(setting);
                 let change = format!("{}-{scope:?}", setting.key);
-                let outcome = service
-                    .save(
-                        &actor,
-                        vec![SettingWrite {
-                            owner: owner.clone(),
-                            ..write(&change, setting.key, value.clone(), None)
-                        }],
-                    )
-                    .await
-                    .unwrap();
+                let writes = || {
+                    vec![SettingWrite {
+                        owner: owner.clone(),
+                        ..write(&change, setting.key, value.clone(), None)
+                    }]
+                };
+                let mut saver = actor.clone();
+                if setting.key == HOUSEHOLD_DEVICES_THAT_SAY_MORE {
+                    // Only the person themselves allows it, not an admin.
+                    let refused = service.save(&actor, writes()).await.unwrap();
+                    assert_eq!(refused.denied.len(), 1, "{change}: {refused:?}");
+                    saver.person = Some(PersonId("p".to_string()));
+                }
+                let outcome = service.save(&saver, writes()).await.unwrap();
                 assert_eq!(outcome.applied.len(), 1, "{change}: {outcome:?}");
                 assert_eq!(
                     service.values().value(&owner, setting.key).unwrap(),
@@ -585,6 +639,44 @@ fn every_catalogue_setting_saves_and_reads_back_at_each_of_its_scopes() {
                 );
             }
         }
+    });
+}
+
+#[test]
+fn what_household_devices_may_say_is_told_after_each_write_that_was_stored() {
+    block_on(async {
+        let (service, _db, admin) = admin_service();
+        let told = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let heard = told.clone();
+        service.on_say_more_written(move |person| heard.lock().unwrap().push(person.clone()));
+        let person = PersonId("p".to_string());
+        let writes = |change: &str, key: &str, value: Value, based_on| {
+            vec![SettingWrite {
+                owner: SettingOwner::Person(person.clone()),
+                ..write(change, key, value, based_on)
+            }]
+        };
+        let key = HOUSEHOLD_DEVICES_THAT_SAY_MORE;
+        let mut themselves = admin.clone();
+        themselves.person = Some(person.clone());
+
+        // Refused, and another setting: nobody is told.
+        let refused = writes("1", key, json!(["a"]), None);
+        service.save(&admin, refused).await.unwrap();
+        let other = writes("2", "chat_history_advanced_mode", json!(true), None);
+        service.save(&themselves, other).await.unwrap();
+        assert!(told.lock().unwrap().is_empty());
+
+        let on = writes("3", key, json!(["a"]), None);
+        let on = service.save(&themselves, on).await.unwrap();
+        let version = on.applied[0].1.0;
+        // Every device switched off again.
+        let off = writes("4", key, json!([]), Some(version));
+        let off = service.save(&themselves, off).await.unwrap();
+        assert_eq!(off.applied.len(), 1, "{off:?}");
+        let owner = SettingOwner::Person(person.clone());
+        assert_eq!(service.values().value(&owner, key).unwrap(), None);
+        assert_eq!(*told.lock().unwrap(), [person.clone(), person]);
     });
 }
 
@@ -729,7 +821,7 @@ fn a_committed_household_write_is_noticed_and_an_invalid_one_is_not() {
         let first = service
             .save(
                 &actor,
-                vec![write("w2", "interface_language", json!("nl"), None)],
+                vec![write("w2", "speech_language", json!("nl"), None)],
             )
             .await
             .unwrap();
@@ -741,7 +833,7 @@ fn a_committed_household_write_is_noticed_and_an_invalid_one_is_not() {
                 &actor,
                 vec![write(
                     "w3",
-                    "interface_language",
+                    "speech_language",
                     json!("en"),
                     Some(first.applied[0].1.0),
                 )],
@@ -752,7 +844,7 @@ fn a_committed_household_write_is_noticed_and_an_invalid_one_is_not() {
         let entries = service
             .audit()
             .list(&AuditFilter {
-                setting_key: Some("interface_language".to_string()),
+                setting_key: Some("speech_language".to_string()),
                 ..AuditFilter::default()
             })
             .unwrap();

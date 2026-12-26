@@ -11,9 +11,10 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { keepTyped } from "../../typed/keptTyped";
 import { createFakeSpeechApi } from "../speech/api";
-import { AiProvidersPage } from "./AiProvidersPage";
-import { createServerAiProvidersApi } from "./api";
+import { AI_PROVIDERS_FORM, AiProvidersPage } from "./AiProvidersPage";
+import { createFakeAiProvidersApi, createServerAiProvidersApi } from "./api";
 
 // jsdom has no matchMedia and no ResizeObserver; the selector asks.
 beforeAll(() => {
@@ -31,7 +32,10 @@ beforeAll(() => {
     }) as unknown as MediaQueryList;
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+});
 
 /** A server with the `ready` providers. It refuses the model `refused`. */
 function server({
@@ -83,6 +87,37 @@ function show(api: ReturnType<typeof server>["api"]) {
   );
   return userEvent.setup();
 }
+
+it("does not keep an Ollama address that was not edited", async () => {
+  const model = { providerName: "ollama", modelName: "qwen3:8b" };
+  const fake = createFakeAiProvidersApi();
+  await fake.saveAddress("ollama", "http://old:11434");
+  const user = show(fake);
+  await user.click(await screen.findByRole("button", { name: /^Ollama/ }));
+  await user.type(screen.getByLabelText("Address"), "x");
+  const kept = () => sessionStorage.getItem("heem.typed");
+  expect(kept()).toContain("http://old:11434x");
+  await user.type(screen.getByLabelText("Address"), "{Backspace}");
+  expect(kept()).toBeNull();
+  cleanup();
+
+  // Only the model was changed when the browser threw the page away. Another
+  // admin sets a new address before it is loaded again.
+  keepTyped(AI_PROVIDERS_FORM, {
+    openedName: "ollama",
+    keyTyped: false,
+    modelEdit: model,
+  });
+  await fake.saveAddress("ollama", "http://new:11434");
+  show(fake);
+  await waitFor(() =>
+    expect((screen.getByLabelText("Address") as HTMLInputElement).value).toBe(
+      "http://new:11434",
+    ),
+  );
+  expect(kept()).not.toContain("http");
+  await screen.findByText("1 change");
+});
 
 it("offers only the providers the server can use for background work", async () => {
   const user = show(

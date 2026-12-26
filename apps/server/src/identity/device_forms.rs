@@ -6,6 +6,7 @@ use heem_protocol::signin::DeviceForm;
 use rusqlite::{OptionalExtension, params};
 
 use super::Identity;
+use crate::db::Database;
 
 fn form_text(form: DeviceForm) -> &'static str {
     match form {
@@ -30,18 +31,28 @@ impl Identity {
         })
     }
 
-    /// The form a device said it has, in the words of `DeviceForm`. None when
-    /// it never said.
-    pub fn device_form(&self, device: &DeviceId) -> Result<Option<String>, PortError> {
-        self.db.with(|c| {
-            c.query_row(
-                "SELECT device_form FROM device_forms WHERE device_id = ?1",
-                [&device.0],
-                |row| row.get(0),
-            )
-            .optional()
-        })
+    /// The form a device said it has. None when it never said.
+    pub fn device_form(&self, device: &DeviceId) -> Result<Option<DeviceForm>, PortError> {
+        form_of_device(&self.db, device)
     }
+}
+
+/// The form a device said it has. None when it never said.
+pub(crate) fn form_of_device(
+    database: &Database,
+    device: &DeviceId,
+) -> Result<Option<DeviceForm>, PortError> {
+    let text: Option<String> = database.with(|c| {
+        c.query_row(
+            "SELECT device_form FROM device_forms WHERE device_id = ?1",
+            [&device.0],
+            |row| row.get(0),
+        )
+        .optional()
+    })?;
+    Ok([DeviceForm::Phone, DeviceForm::Tablet, DeviceForm::Desktop]
+        .into_iter()
+        .find(|form| text.as_deref() == Some(form_text(*form))))
 }
 
 /// The phone of a person, read on a connection: their personal device that is not revoked and

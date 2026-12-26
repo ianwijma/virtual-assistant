@@ -59,6 +59,8 @@ impl ViewTimer {
         if let Some(minute) = changed.minute_of_day {
             self.set.minute_of_day = Some(minute);
         }
+        // The event always says which day it has after the edit.
+        self.set.due_date = changed.due_date;
         let repeat_cleared = changed.repeat_days.as_ref().is_some_and(Vec::is_empty);
         if let Some(days) = changed.repeat_days {
             self.set.repeat_days = days;
@@ -107,8 +109,9 @@ impl ViewTimer {
             }
             TimerState::Done => {
                 // A finished one-shot alarm switched on again waits for the next
-                // occurrence the server counted.
-                if changed.switched_on == Some(true)
+                // occurrence the server counted. A finished reminder has no
+                // switch: a new day or time sets it again.
+                if (changed.switched_on == Some(true) || self.set.kind == TimerKind::Reminder)
                     && let Some(due) = changed.next_due_at
                 {
                     self.run_until(due);
@@ -381,6 +384,7 @@ pub fn set_timer_change(change: ChangeId, log: LogId, set: &TimerSet) -> Change 
         log,
         record_key: Some(timer_key(&TimerId(set.timer_id.0.clone()))),
         based_on: None,
+        creates_record: true,
         kind: TIMER_SET.to_string(),
         data: serde_json::to_value(set).unwrap_or_default(),
     }
@@ -401,6 +405,7 @@ pub fn cancel_timer_change(
         log,
         record_key: Some(timer_key(id)),
         based_on: Some(based_on),
+        creates_record: false,
         kind: TIMER_CANCELLED.to_string(),
         data: serde_json::to_value(cancelled).unwrap_or_default(),
     }
@@ -421,6 +426,7 @@ fn edit_change(
         log,
         record_key: Some(timer_key(&TimerId(id.0.clone()))),
         based_on: Some(based_on),
+        creates_record: false,
         kind: kind.to_string(),
         data,
     }
@@ -537,6 +543,7 @@ pub fn rang_on_device_change(change: ChangeId, log: LogId, rang: &TimerRangOnDev
         log,
         record_key: Some(timer_key(&TimerId(rang.timer_id.0.clone()))),
         based_on: None,
+        creates_record: false,
         kind: TIMER_RANG_ON_DEVICE.to_string(),
         data: serde_json::to_value(rang).unwrap_or_default(),
     }
@@ -554,6 +561,7 @@ pub fn snoozed_on_device_change(
         log,
         record_key: Some(timer_key(&TimerId(snoozed.timer_id.0.clone()))),
         based_on: None,
+        creates_record: false,
         kind: TIMER_SNOOZED_ON_DEVICE.to_string(),
         data: serde_json::to_value(snoozed).unwrap_or_default(),
     }
@@ -579,6 +587,7 @@ mod tests {
             ring_on: None,
             duration_ms: Some(60_000),
             minute_of_day: None,
+            due_date: None,
             repeat_days: Vec::new(),
             started_at: Some(Timestamp(0)),
             next_due_at: Some(Timestamp(60_000)),

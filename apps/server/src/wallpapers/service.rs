@@ -10,13 +10,14 @@ use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::SettingOwner;
 use heem_protocol::admin::{AdminRefused, AdminRefusedReason};
 use heem_protocol::admin_logs::AdminAccessKind;
+use heem_protocol::devices::HouseholdDeviceName;
 use heem_protocol::ids::{ChangeId, DeviceId, GalleryId, PersonId, PictureId};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::signin::DeviceKind;
 use heem_protocol::wallpapers::{
     GALLERY_PICTURE_ADDED, GALLERY_PICTURE_REMOVED, GALLERY_PICTURES_REORDERED, GALLERY_REMOVED,
     GALLERY_SAVED, GalleryPictureAddedEvent, GalleryPictureRemovedEvent,
-    GalleryPicturesReorderedEvent, GalleryRemovedEvent, GallerySavedEvent, HouseholdDeviceName,
+    GalleryPicturesReorderedEvent, GalleryRemovedEvent, GallerySavedEvent,
     WALLPAPER_CHANGE_STEPS_MINUTES, WALLPAPER_PICTURE_MAX_BYTES, WallpaperAssign,
     WallpaperAssigned, WallpaperGalleries, WallpaperGalleriesRead, WallpaperGallery,
     WallpaperGalleryRemove, WallpaperGalleryRemoved, WallpaperGallerySave, WallpaperGallerySaved,
@@ -320,6 +321,7 @@ impl WallpaperService {
             kind: kind.to_string(),
             record_key: Some(record_key),
             based_on: None,
+            creates_record: false,
             by,
             data: serde_json::to_value(payload).unwrap_or(Value::Null),
         }

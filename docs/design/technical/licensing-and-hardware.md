@@ -135,12 +135,9 @@ A badge is not used. Until the project has its referral address, the link
 goes to the ElevenLabs website without the mark; the mark shows once the
 address is a referral address.
 
-The real server lists only the installed local voices, so no ElevenLabs
-voice can be chosen on the Speech page there yet. For now the Speech page
-link is shown on the admin panel's own preview of the page, and the
-set-up pane against the real server. Bringing the cloud voices into the
-server's list of voices is not part of Cloud speech. The Speech page link
-shows on the real server from then on.
+The Speech page also shows the link in the opened ElevenLabs row of
+"Cloud voices" while it has no key. See
+[text to speech](voice/text-to-speech.md#cloud-voices).
 
 ## Verified and assumed
 

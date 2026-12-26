@@ -86,6 +86,7 @@ fn draft(wake_phrases: &[&str]) -> AssistantDraft {
         figure: None,
         devices: DeviceChoice::All,
         listen_after_wake_ms: None,
+        strictness_percent: None,
     }
 }
 

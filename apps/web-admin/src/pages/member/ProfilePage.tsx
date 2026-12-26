@@ -1,13 +1,15 @@
 import type { Bridge, PersonRecord } from "@heem/bridge";
-import { Avatar, Banner, List, Path, Row } from "@heem/ui";
+import { Avatar, Banner, Path, Row, SettingsGroup } from "@heem/ui";
 import { useEffect, useState } from "react";
+import { PersonNameLine } from "../people/PersonNameLine";
 import { PROFILE } from "./destinations";
-import { getOwnPerson, nameOf } from "./memberCalls";
+import { getOwnPerson, nameOf, setPersonName } from "./memberCalls";
 
 /**
  * A member's own page: the person page an admin sees, for themselves only,
- * read with `people.get`. The role is shown read-only. The photo is not
- * fetched yet: its address needs the sign-in, which only the core holds.
+ * read with `people.get`. They set their own name; the role is shown
+ * read-only. The photo is not fetched yet: its address needs the sign-in,
+ * which only the core holds.
  */
 export function ProfilePage(props: { bridge: Bridge; person: string }) {
   const { bridge, person } = props;
@@ -37,13 +39,21 @@ export function ProfilePage(props: { bridge: Bridge; person: string }) {
         </Avatar>
         <h1 className="type-title">{name}</h1>
       </div>
-      <List kind="inset">
+      <SettingsGroup heading="Person">
+        <PersonNameLine
+          person={person}
+          savedName={record.name ?? ""}
+          standIn={record.email.split("@")[0] ?? ""}
+          onSave={async (next) =>
+            setRecord(await setPersonName(bridge, person, next))
+          }
+        />
         <Row title="Email" description={record.email} />
         <Row
           title="Role"
           description={record.role === "admin" ? "Admin" : "Member"}
         />
-      </List>
+      </SettingsGroup>
     </>
   );
 }

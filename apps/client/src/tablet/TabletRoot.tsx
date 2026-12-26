@@ -4,9 +4,8 @@ import type { MediaPlayback } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AssistantFigure } from "../screens/AssistantFigure";
 import { DesktopScreens } from "../screens/DesktopScreens";
-import { useSession } from "../screens/useSession";
+import { useShownAssistant } from "../screens/useShownAssistant";
 import { deviceForm } from "../setup/device-form";
-import { enterKiosk } from "./kiosk";
 import { LeaveKioskSheet } from "./LeaveKioskSheet";
 import type { TabletAccent } from "./TabletAccentPage";
 import type { TabletReset } from "./TabletAdminSection";
@@ -15,6 +14,7 @@ import { TabletSpeakerChip } from "./TabletSpeakerChip";
 import { useComfortSettings } from "./useComfortSettings";
 import { useFullScreen } from "./useFullScreen";
 import { useGlanceBars } from "./useGlanceBars";
+import { useKioskMode } from "./useKioskMode";
 import { useNightSettings } from "./useNightSettings";
 import {
   accentNameOf,
@@ -36,15 +36,6 @@ export const AREAS_RETURN_TO_IDLE_MS = 60_000;
  * the mail and read it. As long as the mailed code works.
  */
 export const ADMIN_SHEET_RETURN_TO_IDLE_MS = 10 * 60_000;
-
-/**
- * How long a conversation stays idle before the idle screen returns, when the
- * server has not sent `voice.closed`. Just over the server's default close
- * after silence (30 s). A workaround: it waits for the "To confirm" question
- * on `voice.closed` after silence (docs/open-questions.md), and goes when the
- * server sends `voice.closed` then.
- */
-export const CONVERSATION_QUIET_RETURN_MS = 35_000;
 
 /** The idle screen, or the areas after a touch. */
 type TabletMode = "idle" | "areas";
@@ -76,73 +67,65 @@ export function TabletRoot({
   const [conversationOpen, setConversationOpen] = useState(false);
   const conversationOpenRef = useRef(false);
   conversationOpenRef.current = conversationOpen;
-  // Whether a call that a button started is on. It lives here, not in the
-  // areas, which are unmounted while the idle screen shows.
-  const buttonCall = useRef(false);
-  const setButtonCall = useCallback((on: boolean) => {
-    buttonCall.current = on;
+  // The id of the `call.start` of the call that a button started, while it is
+  // on. It lives here, not in the areas, which are unmounted while the idle
+  // screen shows.
+  const buttonCall = useRef<number | undefined>(undefined);
+  const setButtonCall = useCallback((callStart: number | undefined) => {
+    buttonCall.current = callStart;
   }, []);
   // The tablet's own settings, over the areas.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The place in the settings for the folded call.
+  const [callPlace, setCallPlace] = useState<HTMLElement | null>(null);
   // The small playing row was touched: back to the player's card in Chat.
   const [areaRequest, setAreaRequest] = useState<{ key: string; at: number }>();
   const openPlayer = (playerId: string) => {
     playback.showCard(playerId);
     setAreaRequest({ key: "chat", at: Date.now() });
   };
-  useEffect(() => enterKiosk(), []);
   // A household computer is full screen, and has no kiosk mode to leave.
   const computer = deviceForm() === "desktop";
   useFullScreen(computer);
+  const kioskMode = useKioskMode(bridge, !computer);
   // A swipe down from the top edge asks an admin to confirm leaving kiosk mode.
   const [leaving, setLeaving] = useState(false);
   const openLeaving = useCallback(() => setLeaving(true), []);
-  useTopEdgeSwipe(computer ? undefined : openLeaving);
+  useTopEdgeSwipe(computer || !kioskMode ? undefined : openLeaving);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(timer);
   }, []);
 
-  // A conversation opens with the voice and closes with `voice.closed`. The
-  // server does not send `voice.closed` when the conversation closes after its
-  // silence (only for End and for a closing answer), so a conversation that
-  // stays idle for a little longer than that silence (30 s by default) is taken
-  // as closed: the idle screen returns.
+  // A conversation opens with the voice and closes with `voice.closed`, which
+  // the server sends however it ends. An answer stays on the screen until then,
+  // also while the voice is idle.
   useEffect(() => {
-    let quiet: number | undefined;
     const stops = [
       bridge.on("voice.state", (body) => {
-        window.clearTimeout(quiet);
-        // A call a button started stays open, quiet or not: it ends with End
-        // or `voice.closed`. A typed turn in it also sends `idle`.
-        if (body.state === "idle" && buttonCall.current) {
-          setConversationOpen(true);
-        } else if (body.state === "idle" && conversationOpenRef.current) {
-          // Only a conversation that is open goes quiet: an `idle` with none
-          // open (the state at connect) must not send the areas, or the
-          // settings, back to the idle screen.
-          quiet = window.setTimeout(() => {
-            setConversationOpen(false);
-            setMode("idle");
-          }, CONVERSATION_QUIET_RETURN_MS);
-        } else if (body.state !== "ringing") {
-          setConversationOpen(true);
-        }
+        // An `idle` opens nothing: it is also the state at connect. A typed
+        // turn in a call a button started sends it too, and the call is on.
+        if (body.state === "idle" && buttonCall.current === undefined) return;
+        if (body.state !== "ringing") setConversationOpen(true);
       }),
-      bridge.on("voice.closed", () => {
-        window.clearTimeout(quiet);
+      bridge.on("voice.closed", (_, envelope) => {
+        // Not of the call that is on: a typed turn in it, or an earlier call.
+        if (
+          buttonCall.current !== undefined &&
+          envelope.re !== buttonCall.current
+        )
+          return;
+        // With no conversation on the screen there is nothing to leave: the
+        // areas, or the settings, that somebody uses stay.
+        if (!conversationOpenRef.current) return;
         setConversationOpen(false);
         setMode("idle");
       }),
       // The session is lost: the conversation is lost with it.
-      bridge.on("session.connect_failed", () => {
-        window.clearTimeout(quiet);
-        setConversationOpen(false);
-      }),
+      bridge.on("session.connect_failed", () => setConversationOpen(false)),
     ];
     return () => {
-      window.clearTimeout(quiet);
       for (const stop of stops) stop();
     };
   }, [bridge]);
@@ -172,14 +155,13 @@ export function TabletRoot({
     return () => window.clearTimeout(returnTimer.current);
   }, [mode, armReturn]);
 
-  const session = useSession(bridge);
   const glanceBars = useGlanceBars(bridge, now);
   const night = useNightSettings(bridge, now);
   const comfort = useComfortSettings(bridge);
   const wallpaper = useWallpaper(bridge);
   const { chip, reportWrongMatch, clearChip } = useSpeakerChip(bridge);
   // The chip belongs to one conversation. It goes when the conversation ends
-  // by any way: `voice.closed`, the 35 s fallback or the loss of the session.
+  // by any way: `voice.closed` or the loss of the session.
   // A refused later voice does not end it, so the chip stays through that.
   useEffect(() => {
     if (!conversationOpen) clearChip();
@@ -192,35 +174,34 @@ export function TabletRoot({
     setSettingsOpen(false);
     setAreaRequest(undefined);
   }, [screenShown]);
-  // The figure on the idle screen: the one picked by a touch on the dots, and
-  // kept as the last used until another is picked. The figure does not change
-  // by itself: no setting for that exists on the client yet.
-  const assistants = session.assistants ?? [];
-  const [pickedAssistantId, setPickedAssistantId] = useState<string>();
+  // The figure on the idle screen: the one picked last, by a touch on the dots
+  // or from the menu on the name, also after a restart. The figure does not
+  // change by itself: no setting for that exists on the client yet.
+  const { assistantId, assistants, pick } = useShownAssistant(bridge);
   const activeIndex = Math.max(
     0,
-    assistants.findIndex((entry) => entry.assistantId === pickedAssistantId),
+    assistants.findIndex((entry) => entry.assistantId === assistantId),
   );
-  const activeAssistant = assistants[activeIndex];
   const screen = !screenShown ? (
     <IdleScreen
       wallpaperUrl={wallpaper.url}
       now={now}
       bars={glanceBars}
-      figure={
+      figure={(rest) => (
         <AssistantFigure
           bridge={bridge}
-          assistantId={
-            activeAssistant?.assistantId ?? session.assistantId ?? ""
-          }
+          assistantId={assistantId ?? ""}
+          rest={rest}
         />
-      }
+      )}
       assistants={assistants.map((entry) => ({ name: entry.name }))}
       activeAssistant={activeIndex}
-      onSelectAssistant={(index) =>
-        setPickedAssistantId(assistants[index]?.assistantId)
-      }
+      onSelectAssistant={(index) => {
+        const picked = assistants[index];
+        if (picked) pick(picked.assistantId);
+      }}
       darkness={night.darkness}
+      night={night.isNight}
       nightScreen={night.nightScreen}
       onTouch={() => setMode("areas")}
     />
@@ -241,13 +222,14 @@ export function TabletRoot({
         onButtonCallChange={setButtonCall}
         chatTextSize={comfort.chatTextSize}
         conversationOpen={conversationOpen}
-        assistant={activeAssistant}
         onOpenSettings={() => setSettingsOpen(true)}
         enrolmentApp="phone"
         playback={playback}
         onCard={onCard}
         onOpenPlayer={openPlayer}
         covered={settingsOpen}
+        coveredCallPlace={callPlace}
+        onUncover={() => setSettingsOpen(false)}
         areaRequest={areaRequest}
         startArea={conversationOpen ? "assistant" : "overview"}
         speakerChip={
@@ -280,20 +262,25 @@ export function TabletRoot({
           <div
             // The settings are as high as the window by themselves: here they
             // take the room under the bar, inside the system bars and cutouts.
-            className="absolute inset-[0] z-20 bg-bg pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[var(--safe-bottom,0px)] pl-[var(--safe-left,0px)] text-text [&>*]:h-full!"
+            className="absolute inset-[0] z-20 flex flex-col bg-bg pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[var(--safe-bottom,0px)] pl-[var(--safe-left,0px)] text-text"
             onPointerDownCapture={armReturn}
             onChangeCapture={armReturn}
             onInputCapture={armReturn}
             onFocusCapture={armReturn}
             onKeyDownCapture={armReturn}
           >
-            <TabletSettings
-              bridge={bridge}
-              reset={reset}
-              accent={accent}
-              onAdminSheetOpenChange={onAdminSheetOpenChange}
-              onClose={() => setSettingsOpen(false)}
-            />
+            <div className="min-h-[0] flex-1 [&>*]:h-full!">
+              <TabletSettings
+                bridge={bridge}
+                reset={reset}
+                accent={accent}
+                onAdminSheetOpenChange={onAdminSheetOpenChange}
+                onClose={() => setSettingsOpen(false)}
+              />
+            </div>
+            {conversationOpen ? (
+              <div ref={setCallPlace} className="flex-none p-3" />
+            ) : null}
           </div>
         ) : null}
         {computer ? null : (

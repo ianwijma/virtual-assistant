@@ -21,10 +21,14 @@ const ID_KEY = "heem-bridge:last-id";
 /** The window the first page lives in; its ids start at 0. */
 const MAIN_WINDOW = "main";
 /**
- * Where the ids of every other window start. Answers are sent to every page,
- * so two windows must not give out the same ids.
+ * Where the ids of every other window start. An answer goes to the window
+ * that sent the id it answers, so two windows must not give out the same ids.
  */
-const OTHER_WINDOW_FIRST_ID = 1_000_000_000;
+const FIRST_IDS: Record<string, number> = {
+  launcher: 1_000_000_000,
+  cards: 2_000_000_000,
+};
+const OTHER_WINDOW_FIRST_ID = 3_000_000_000;
 
 function windowLabel(): string {
   try {
@@ -47,7 +51,9 @@ function sessionIdsFor(label: string): IdStore {
       } catch {
         // No storage: ids start again after a reload.
       }
-      return label === MAIN_WINDOW ? undefined : OTHER_WINDOW_FIRST_ID;
+      return label === MAIN_WINDOW
+        ? undefined
+        : (FIRST_IDS[label] ?? OTHER_WINDOW_FIRST_ID);
     },
     save(id) {
       try {

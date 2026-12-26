@@ -133,14 +133,19 @@ stored, at which scope and what it starts as.
 | Line of text on the call | Device | Off | Switched on from the call screen and kept on the device |
 | The four pinned areas | Device | A new person: Overview, the assistant, Timeline and Chat. A household tablet: the assistant, Lists, Timeline and Chat | See [the four areas](#the-four-pinned-areas) |
 | The screen the app opens on | Device | | Chosen in the app's settings on the phone |
+| The assistant last picked | Device | None: the oldest assistant on the device | Saved when a person picks one from the menu on the name, or with the dots of a tablet. It has no row of its own in the settings |
+| The assistant the app starts with | Device | The last one picked | Or one chosen assistant. See [desktop](../clients/desktop.md#the-set-up-and-chat-window) |
+| The assistant the push-to-talk key talks to | Device, on a desktop | The last one picked | Or one chosen assistant. See [summoning](../voice/summoning.md#push-to-talk-with-the-message) |
 | Sync copies from a password manager | Device, on a desktop | Off | A copy a password manager marks stays on the device unless this is on. See [clipboard](clipboard.md) |
+| Kiosk mode | Device, on a household tablet or phone | On | Set by an admin on the device's page. Off lets the device leave kiosk mode. See [household tablet](../clients/household-tablet.md#what-it-is) |
 | How long a card that was asked for stays large | Household, device | 10 seconds | |
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
-| The long silence that ends a wake-word or typed conversation | Household, device | 30 seconds | One setting for the whole household, and each device can differ from it. A call started with a button has none. Key `conversation_silence_seconds`; a device's value is set on the device's page in the admin panel. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
+| How a conversation started by the wake word goes on after an answer | Household, device | The assistant decides | The other choice is Continuous. Each household device can differ from the household. A personal device never follows it: only its owner turns it on there. A call started with a button, and a typed conversation, have none. Key `conversation_mode`. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
+| The long silence that ends a conversation started by the wake word | Household, device | 30 seconds | One setting for the whole household, and each device can differ from it: 5 seconds to 5 minutes. A call started with a button, and a typed conversation, have none. Key `conversation_silence_seconds`; a device's value is set on the device's page in the admin panel. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
 | Archive old conversations | Household | Off | Only an admin can switch it on, and it holds for the whole household. A conversation not touched for a month, or for a time that can be set, is archived first and deleted later. See [assistants](../voice/assistants.md) |
 | A reminder that an approval is waiting, at the end of an answer | Person | On | Key `approval_reminder_after_answers`, true or false. Starts from the end of every third answer; the number is settled while building. See [approvals](approvals.md) |
 | A reminder that an approval is waiting, after silence | Person | On | Key `approval_reminder_on_silence`, true or false. Starts from 30 seconds of silence; the number is settled while building. See [approvals](approvals.md) |
-| Volume and brightness of a tablet | Device | | Part of a tablet's comfort settings |
+| Volume and brightness of a tablet | Device | | Part of a tablet's comfort settings. A household computer keeps its own, and nothing is saved here for it. See [household tablet](../clients/household-tablet.md#areas-and-settings) |
 | Guests allowed | Household, device | Allowed | Either switch refuses guests. See [identity and sharing](identity-and-sharing.md) |
 | Any browser may reach the guest assistant | Household | Off | A voice page is set up before use, until an admin allows any browser. See [pairing](pairing.md) |
 | A household device's wallpaper gallery | One household device, or all of them | None | A device shows one gallery. One assigned to the device wins over one assigned to all household devices. See [wallpapers](wallpapers.md) |
@@ -155,7 +160,7 @@ stored, at which scope and what it starts as.
 | The advanced mode of the chat's history | Person | Off | Shows that a screen was composed and which tools were used. See [A2UI](../a2ui.md) |
 | Wake word sensitivity | Household, device | 0.8, interim | Stored as `wake_word_threshold`, a number from 0 to 1: the lowest match score that wakes. The 0.8 is this threshold; the slider shows one minus it, so 0.2. Kept for the household and per device. On the Speech page of the admin panel. One per device, since rooms differ, with a household default. See [wake word](../voice/wake-word.md) |
 | Interruption numbers | Household | 2000 ms, 500 ms, 4000 ms | In an advanced, folded part of the Speech page. Changed by an admin only. The speech pauses after 2000 ms of the person's speech, a silence longer than 500 ms resets that count, and once paused 4000 ms without words makes the answer go on. The server reads them when a voice session starts. See [the core](../harness/core.md#interrupting) |
-| Interface language | Household, device | English | Chosen on the welcome of the setup. The first-run setup sets the household's, which is the start for every device, and also the default assistant's language. A later device's setup sets that device's only. A household tablet's welcome has no language choice: it takes the household's |
+| Interface language | Household, device | English | Chosen on the welcome of the setup. The first-run setup sets the household's, which is the start for every device, and also the default assistant's language. A later device's setup sets that device's only. A household tablet's welcome has no language choice: it takes the household's. English is the only language until there are translations, so the value is kept and changes nothing a person sees yet. When the first-run setup sends a language the interface does not have, the server keeps English and the setup goes on |
 | The feedback repository | Household | The project's feedback repository | Where feedback reports become issues. With the advanced settings, with a warning before it is changed. See [feedback](feedback.md) |
 
 The Speech page of the admin panel sets the provider of each side, one
@@ -251,16 +256,21 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | See-through launcher | device | `see_through_launcher` | switch |
 | Sounds of a conversation | device | `conversation_sounds` | switch |
 | Other sounds | device | `other_sounds` | switch |
+| The sound of a clipboard item sent to a desktop (on when not set) | device | `clipboard_arrival_sound` | switch |
+| What a click on a desktop's card of a ringing timer does (stop when not set) | device | `timer_card_click` | `TEXT`: `stop`, `open_timers` |
 | Vibration | device | `vibration` | `TEXT`: `on`, `off_in_conversation`, `off` |
 | Reduced motion | device | `reduced_motion` | switch |
 | Chat text size | device | `chat_text_size` | `TEXT`: `small`, `medium`, `large` |
 | Line of text on the call | device | `call_text_line` | switch |
 | The four pinned areas (wire key `pinned_areas`: a list of `{ pin_position, pinned_kind, pinned_key }`) | `device_pinned_areas`, a row each | `device_id`, `pin_position`, `pinned_kind`, `pinned_key` | `TEXT`; `INTEGER` 1 to 4; `TEXT`: `area`, `list`, `module_screen`; `TEXT` |
 | The screen the app opens on | device | `opening_screen` | `TEXT`, one of `overview`, `assistant`, `timeline` or `chat` |
+| The assistant last picked, at the start, and of the push-to-talk key | device | `last_picked_assistant_id`; `starting_assistant_id`; `push_to_talk_assistant_id` | `TEXT` each, the id of an assistant; not set in the last two: the last picked one. An id that is not on the device is passed over |
 | Sync copies from a password manager (off when not set) | device | `sync_password_manager_copies` | switch |
+| Kiosk mode (on when not set) | device | `kiosk_mode` | switch |
 | How long a card that was asked for stays large | household, device | `card_large_seconds` | `INTEGER` |
 | Whether the idle figure changes by itself | household, device | `idle_figure_changes` | switch |
-| The long silence that ends a wake-word or typed conversation | household, device | `conversation_silence_seconds` | `INTEGER` |
+| How a conversation started by the wake word goes on after an answer | household, device | `conversation_mode` | `TEXT`: `assistant_decides`, `continuous` |
+| The long silence that ends a conversation started by the wake word | household, device | `conversation_silence_seconds` | `INTEGER` 5 to 300 |
 | Archive old conversations | household | `archive_old_conversations`; `archive_after_days`, `delete_archived_after_days` | switch; `INTEGER` each |
 | A reminder that an approval is waiting, at the end of every third answer | person | `approval_reminder_after_answers` | switch, on by default |
 | A reminder that an approval is waiting, after silence | person | `approval_reminder_on_silence` | switch, on by default |
@@ -273,6 +283,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | The chosen lists of the glance bars | `device_glance_bar_lists`, a row each, two at most | `device_id`, `list_position`, `list_id` | `TEXT`; `INTEGER`; `TEXT` |
 | Keeping the snippets of wrong voice matches | household | `keep_wrong_match_snippets` | switch |
 | The main action of a notification | person, device | `notification_main_action` | `TEXT`: `open`, `acknowledge` |
+| The household devices that may say more of a person's notifications (key `household_devices_that_say_more`). Only the person themselves changes it | `person_devices_that_say_more`, a row per device | `person_id`, `device_id` | `TEXT` each |
 | The household time zone | household | `household_time_zone` | `TEXT`, an IANA name; empty or unknown is UTC |
 | A person's morning time | person | `morning_minute` | `INTEGER`, a minute of the day |
 | The notification routing rules | `notification_routing_rules`, a row per rule; `notification_routing_rule_targets`, a row per target; `notification_routing_rule_windows`, a row per weekday a window holds | rules: `rule_id`, `rule_position`, `owner_person_id`, `source_name`, `arrival`; targets: `rule_id`, `target_position`, `target_device_id`, `target_person_id`; windows: `rule_id`, `weekday`, `start_minute`, `end_minute` | rules: `TEXT` key, `INTEGER`, `TEXT` (empty for the household's), `TEXT` (empty for everything), `TEXT`: `silent`, `sound`, `spoken`; targets: `TEXT`, `INTEGER`, `TEXT`, `TEXT`, exactly one of the two set; windows: `TEXT`, weekday, minute, minute. A rule with no windows holds always |
@@ -293,8 +304,10 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
   admin can set them for a household device. A person's second device
   starts with the default four, not with those of the first.
 - **On a personal device the person chooses them,** on that device.
-- **On a household tablet an admin sets them,** from the admin panel. A
-  tablet starts with the assistant, Lists, Timeline and Chat. The
+- **On a household device an admin sets them,** from the admin panel: a
+  tablet, a phone and a computer alike. It
+  starts with the assistant, Lists, Timeline and Chat, and a change shows
+  on it at once. The
   tablet shows no sign that they were set by an admin and no pencil to
   change them.
 - Anything can be pinned: an area, a single list such as Shopping, and
@@ -308,6 +321,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | A person | That person. What an admin may change for someone else is in [identity and sharing](identity-and-sharing.md) |
 | A personal device | The person it belongs to, and an admin. See [identity and sharing](identity-and-sharing.md) |
 | A household device: its comfort settings (`volume`, `brightness`, `chat_text_size`, `night_screen`) | Anyone at the tablet |
+| A household device: the assistant last picked (`last_picked_assistant_id`) | Anyone at the device |
 | A household device: the lists on its glance bars (`glance_bar_lists`) | An admin, and any recognised household member, by voice or in the tablet's settings |
 | A household device: its accent | An admin, in the tablet's own settings, with an emailed admin code that the server checks (decisions 1626 and 2100) |
 | A household device: everything else | An admin, in the admin panel only. The tablet's own settings hold the comfort settings, the choice of glance bar lists, the accent, the [reset](#reset), the row "For an admin" and the dangerous section, and nothing else. See [household tablet](../clients/household-tablet.md) |
@@ -468,7 +482,9 @@ Sign out is greyed out. See
 - **The log is filtered** by person, by kind of change and by date. The
   person filter matches who made the change, not whose setting it is. An
   owner filter can follow.
-- **Entries are kept for 1 year,** like the summoning log.
+- **Entries are kept for 1 year,** like the summoning log. A change that
+  was undone and its undo are deleted together, once both are too old. So
+  the log always shows what was undone, and nothing is undone twice.
 - **A read returns at most 200 entries,** newest first, and the next page
   is asked with a `before` position. See
   [web admin](../clients/web-admin.md#how-a-log-is-read).

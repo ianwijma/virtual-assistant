@@ -20,10 +20,10 @@ vi.mock("../pages/features", async (importOriginal) => {
     createFakeFeaturesInterface: () => {
       const features = real.createFakeFeaturesInterface();
       const save = features.saveRouting.bind(features);
-      features.saveRouting = async (email, routing) => {
+      features.saveRouting = async (email, routing, base) => {
         await server.reply;
         if (server.refuses) throw new Error("The server said no.");
-        return save(email, routing);
+        return save(email, routing, base);
       };
       return features;
     },
@@ -31,10 +31,13 @@ vi.mock("../pages/features", async (importOriginal) => {
 });
 
 let onPhone = false;
+let inNarrowWindow = false;
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   onPhone = false;
+  inNarrowWindow = false;
 });
 
 // jsdom has no matchMedia or ResizeObserver; the components ask for them.
@@ -46,7 +49,9 @@ beforeAll(() => {
   };
   window.matchMedia = (query: string) =>
     ({
-      matches: onPhone && query === "(max-width: 599px)",
+      matches:
+        (onPhone && query === "(max-width: 599px)") ||
+        (inNarrowWindow && query.includes("(max-width: 1000px)")),
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -102,6 +107,17 @@ async function changedNotifications() {
   await userEvent.click(
     await screen.findByRole("button", { name: "Add a rule" }),
   );
+  await press("Done");
+}
+
+/** Takes the rule that was added last away again. */
+async function removeLastRule() {
+  await userEvent.click(
+    screen
+      .getAllByRole("button", { name: /^Everything → / })
+      .at(-1) as HTMLElement,
+  );
+  await press("Remove");
 }
 
 test("Discard on the leave sheet goes on", async () => {
@@ -114,6 +130,40 @@ test("Discard on the leave sheet goes on", async () => {
   // Nothing stays "changed" for the next page.
   await press(/^Lists/);
   expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Lists");
+});
+
+test("on a phone, a discarded assistant and provider key are not kept", async () => {
+  onPhone = true;
+  render(
+    <ReducedMotionProvider reduced>
+      <Frame bridge={bridge} opened={{ householdName: "Home" }} />
+    </ReducedMotionProvider>,
+  );
+  const kept = () => sessionStorage.getItem("heem.typed");
+
+  await pressBack();
+  await press(/^Assistants/);
+  await userEvent.click(await screen.findByRole("button", { name: /Heem/ }));
+  await userEvent.type(await screen.findByLabelText(/^Personality/), "Kind");
+  expect(kept()).toContain("Kind");
+  await pressBack();
+  await pressOnSheet("Discard");
+  expect(kept()).toBeNull();
+  // The page that stays mounted has started again too.
+  await waitFor(() =>
+    expect(
+      (screen.getByLabelText(/^Personality/) as HTMLTextAreaElement).value,
+    ).not.toContain("Kind"),
+  );
+
+  await pressBack();
+  await press(/^AI providers/);
+  await press(/^OpenRouter/);
+  await userEvent.type(screen.getByLabelText("Key"), "sk-or");
+  expect(kept()).toContain("keyTyped");
+  await pressBack();
+  await pressOnSheet("Discard");
+  expect(kept()).toBeNull();
 });
 
 test("a failed Save stays, a good Save goes on", async () => {
@@ -143,11 +193,7 @@ test("an edit undone while the Save is pending stays", async () => {
   await changedNotifications();
   await press(/^Timers/);
   await pressOnSheet("Save");
-  await userEvent.click(
-    screen
-      .getAllByRole("button", { name: "Remove the rule for Everything" })
-      .at(-1) as HTMLElement,
-  );
+  await removeLastRule();
   // Nothing goes on before the server has replied.
   expect(heading()).toBe("Notifications");
   await reply();
@@ -189,11 +235,7 @@ test("on a phone, the sheet never opens inside the hidden page", async () => {
   await changedNotifications();
   await press("Save");
   // Undone while the save runs: nothing is unsaved until the server replies.
-  await userEvent.click(
-    screen
-      .getAllByRole("button", { name: "Remove the rule for Everything" })
-      .at(-1) as HTMLElement,
-  );
+  await removeLastRule();
   await pressBack();
   await reply();
   await press(/^Timers/);
@@ -282,6 +324,20 @@ test("Set a model asks once, then opens AI providers", async () => {
   expect(leaveSheet()).toBeNull();
   expect(screen.queryByText("Household mailboxes")).toBeNull();
   await screen.findByText("OpenRouter");
+});
+
+test("in a narrow window the wait line is in view without a page", async () => {
+  inNarrowWindow = true;
+  showFrame();
+  await press("Devices");
+  await act(async () => {
+    bridge.request("people.list", {}).catch(() => {});
+  });
+  const lines = screen.getAllByRole("progressbar", {
+    name: "Waiting for the server",
+  });
+  expect(lines).toHaveLength(1);
+  expect(lines[0]?.closest(".hidden")).toBeNull();
 });
 
 test("leaving Wallpapers and Clipboard with changes asks first", async () => {

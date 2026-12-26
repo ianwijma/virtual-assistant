@@ -1,5 +1,10 @@
-import { Desktop, DeviceTablet, Plus } from "@heem/assets/icons";
-import type { DeviceKind, ListedDevice, ListedInvite } from "@heem/bridge";
+import { Desktop, DeviceMobile, DeviceTablet, Plus } from "@heem/assets/icons";
+import type {
+  DeviceForm,
+  DeviceKind,
+  ListedDevice,
+  ListedInvite,
+} from "@heem/bridge";
 import {
   Button,
   Dot,
@@ -11,17 +16,21 @@ import {
   Row,
 } from "@heem/ui";
 
-/** The words for a kind. The list does not say if it is a phone, a tablet or a desktop. */
-export function kindLabel(kind: DeviceKind): string {
-  return kind === "household" ? "Household device" : "Personal device";
+const FORMS = {
+  phone: { word: "phone", icon: DeviceMobile },
+  tablet: { word: "tablet", icon: DeviceTablet },
+  desktop: { word: "computer", icon: Desktop },
+};
+
+/** The words for a device: "Household tablet". One that never said its form is a "device". */
+export function kindLabel(kind: DeviceKind, form?: DeviceForm): string {
+  const word = form ? FORMS[form].word : "device";
+  return `${kind === "household" ? "Household" : "Personal"} ${word}`;
 }
 
-/**
- * The icon of a kind of device. Provisional: the server does not send the
- * form (phone, tablet, desktop), so a personal device gets the desktop icon.
- */
-export function kindIcon(kind: DeviceKind) {
-  return kind === "household" ? DeviceTablet : Desktop;
+/** The icon of a device's form. Without one: a tablet for the household, else a desktop. */
+export function kindIcon(kind: DeviceKind, form?: DeviceForm) {
+  return FORMS[form ?? (kind === "household" ? "tablet" : "desktop")].icon;
 }
 
 /** A date and time of a milliseconds-since-epoch stamp, in the reader's language. */
@@ -101,11 +110,11 @@ export function DevicesList(props: DevicesListProps) {
                   key={one.device}
                   leading={
                     <IconBox>
-                      <Icon icon={kindIcon(one.kind)} small />
+                      <Icon icon={kindIcon(one.kind, one.form)} small />
                     </IconBox>
                   }
                   title={one.name}
-                  description={`${one.connected ? "Online" : "Offline"} · ${kindLabel(one.kind)}`}
+                  description={`${one.connected ? "Online" : "Offline"} · ${kindLabel(one.kind, one.form)}`}
                   end={
                     <Dot
                       kind={one.connected ? "success" : "neutral"}

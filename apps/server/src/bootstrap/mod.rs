@@ -2,10 +2,12 @@
 
 mod approvals;
 mod device_control;
+mod log_expiry;
 mod lone_wake;
 pub(crate) mod notifications;
 mod routes;
 mod speech;
+mod spoken_notifications;
 mod state;
 mod voice;
 pub(crate) mod voice_session;
@@ -266,7 +268,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     let models = speech::models_dir(&state.config.data_dir);
     state
         .admin
-        .set_voice_loader(speech::voice_loader(models.clone()));
+        .set_voice_loader(speech::voice_loader(models.clone(), state.vault.clone()));
     let speech_reloads = speech::spawn_speech_engine_reloads_with_voice(
         state.database.clone(),
         state.admin.clone(),
@@ -297,6 +299,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         voice::spawn_summoning_ticks(state.clone()),
         spawn_approval_reminder_ticks(state.clone()),
         spawn_clipboard_expiry(state.clone()),
+        log_expiry::spawn_log_expiry(state.clone()),
         spawn_update_check(state.clone()),
         spawn_database_copy_removal(state.clone()),
         speech_reloads,
@@ -354,6 +357,9 @@ pub fn load_notification_settings(state: &AppState) {
         &state.notification_calendar,
         &notifications::TableDirectory::new(state.database.clone()),
     );
+    state
+        .timers
+        .follow_zone(&state.notification_calendar.zone_name());
 }
 
 /// Read the wake sensitivity into the running server. Done at start and every
@@ -378,6 +384,8 @@ fn spawn_timer_ticks(state: AppState) -> JoinHandle<()> {
             }
             // A snooze returns at the time the person chose, within a second.
             state.notifications.return_due_snoozes();
+            // What waited for the end of a conversation is spoken now.
+            state.notifications.speak_waiting();
         }
     })
 }

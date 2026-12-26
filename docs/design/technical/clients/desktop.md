@@ -204,9 +204,8 @@ item. A new feature adds commands, and they can be bound at once.
   [Device control](../modules/README.md).
 - **Clipboard:** history, search and sync. See
   [clipboard](../server/clipboard.md). Its preview is the only one for
-  now. The short notice when an item is sent to the desktop shows in the
-  launcher's clipboard view for now. Once the desktop shows local
-  notices, it shows as a desktop notification card.
+  now. An item that another device sends to the desktop shows a card. See
+  [notifications](#notifications).
 - **Notifications:** see and act on notifications. The desktop is the
   notification service of the machine: it shows local notifications at
   once and forwards them to the server. On KDE Plasma, Plasma stays the
@@ -242,6 +241,15 @@ item. A new feature adds commands, and they can be bound at once.
   1981). A bound command that is on stays on when the keys are changed,
   and starts a new hold. With listening always on, the microphone stays
   open at release and nothing else changes.
+  A call started with a button opens the microphone at once, without
+  push-to-talk or always listening. It closes when the call ends, however
+  it ends: End, the server closing or refusing the call, a lost
+  connection, or the page going away. Locking the computer ends the
+  call, on the server too, and the page shows it as ended; after unlock
+  a person starts a new one (decision 2193). While the lock state is not
+  known the microphone is closed, but the call stays. After the call the
+  microphone does what the push-to-talk keys, the bound command and
+  always listening ask for. A call is not a hold: it sends no push-to-talk message.
   The listening switch and the push-to-talk keys sit on a page in the
   Voice group of the settings below. The three commands of the setting
   are called by that screen, and there is no other way to switch
@@ -261,7 +269,7 @@ item. A new feature adds commands, and they can be bound at once.
 ### Notifications
 
 A notification appears outside the launcher, at the top right of the
-screen, as a card. Several stack downward in windows of their own, the
+screen, as a card. Several stack downward in a window of their own, the
 newest on top. A card leaves by itself after about 8 seconds. One that
 needs an answer stays until it is answered or dismissed. The card does
 not take the keyboard, so it must never take focus from what the person
@@ -269,9 +277,60 @@ is typing in. Either way the notification is in Notifications
 afterwards. As long as the app runs, a card and its sound come also when
 the main window is closed.
 
-A timer that rings on the desktop while the window is hidden, or while
-another area is open, shows a system notification with the alarm sound,
-and nothing more.
+- **The cards show on one screen:** the one with the pointer when the
+  first card comes. They stay there until the last one is gone.
+- **Cards show over a full-screen application,** such as a film, with
+  their sound. A light window manager, such as openbox, may still put the
+  application over them. The app does not force its window on top there:
+  that would cover a simple lock program too.
+- **While the computer is locked no card shows.** The sound comes at
+  once, and the card shows after the unlock, for its full 8 seconds. A
+  lock state that cannot be read does not hold a card back.
+- **The window of the cards** is a page of the app's bundle, made hidden
+  at the start. On X11 the app places it, as a window of the type
+  notification. On Wayland it is a layer surface, through the system's
+  `libgtk-layer-shell`, which is loaded only there. The page keeps which
+  deliveries it showed, so nothing shows or sounds twice. What comes
+  before the page is ready is kept for it.
+- **A household computer** has no such window: it shows the cards in its
+  full screen, and the app ends when that is closed.
+
+A timer or an alarm that rings on this desktop while the window is
+hidden, or while another area is open, shows such a card with the alarm
+sound, and nothing more. The card stays, and the sound repeats, until
+the ring is stopped, snoozed or cancelled on any device. When nobody
+stops it, the sound ends after 5 minutes, on every desktop the same, and
+the card stays. A click on the card stops the ring. A setting of the
+device makes a click open Timers instead (decision 2248). A timer that
+still rings when the app starts shows its card again, with the alarm sound
+for 5 minutes at most (decision 2278); the sound is not built yet (#829).
+
+On GNOME with Wayland no app can place a window. The cards show at the top
+right there too, through our GNOME extension, before the first release
+(decision 2276). This is not built yet (#827). Until then, on GNOME
+without the extension, and on a Wayland desktop without
+`libgtk-layer-shell`, the cards show only in the
+main window, and a ringing timer is a system notification whenever the
+main window is not in front. A click on it does the same as a click on the
+card, and closing it stops the ring. When the desktop closes it by itself,
+it shows again.
+
+**While the screen is shared, cards hide their text** by themselves, where
+the app can detect sharing. Where it cannot, a switch hides the text
+(decision 2277). This is not built yet (#828): cards show their text while
+the screen is shared.
+
+The opened list of cards closes with "Show less", or by itself 8 seconds
+after the pointer left it (decision 2279). A click outside it never
+reaches the app, and the window never has the keyboard, so Esc does not
+close it.
+
+When an admin removes this desktop, or somebody signs in anew, every card
+goes at once. A removed desktop rings nothing, until the next sign-in.
+
+A clipboard item that another device sends here shows a card that names
+that device, such as "Phone sent you an item.", with the notification
+sound. A setting of the device turns that sound off.
 
 Notifications is a view of the launcher, opened like any other, and its
 rows are used with the keyboard like any list. It shows the delivered
@@ -286,6 +345,34 @@ actions of a row are such as reply, acknowledge, delete and snooze, with
 snooze until tomorrow morning on Ctrl L and until a time to choose on
 Ctrl Shift L. The model is in
 [notifications and routing](../server/notifications-and-routing.md).
+
+### Other applications that record
+
+Always listening waits while another application records from the
+microphone, on a person's own computer. A household computer does not
+check this. Why, and what still works meanwhile, is in
+[summoning](../voice/summoning.md#ways-to-start-talking-on-a-desktop).
+
+- **On Linux the client asks the sound server,** twice a second and only
+  while always listening is on, over the PulseAudio protocol. PipeWire
+  speaks it too (`pipewire-pulse`), and it lists the applications that
+  use PipeWire directly as well.
+- **These do not count:** Heem's own recording, a recording that is
+  paused, one of the sound the computer plays, the volume meters of the
+  sound settings, and the inner side of a noise filter. An application
+  that records through the filter counts by itself.
+- **Known limit:** a `PULSE_SERVER` variable that points to a sound server
+  that is gone keeps always listening off.
+- **The Listening page names the application:** "Always listening is
+  paused: Firefox uses the microphone."
+- **(reading)** When the sound server cannot be asked, always listening
+  stays off and the page says so, as when the lock state cannot be read.
+- **Windows and macOS have no check yet,** as they have no lock check, so
+  always listening does not work there. Windows can list the active
+  sessions of the capture devices with their process
+  (`IAudioSessionManager2`). macOS 14 and later list the processes that
+  record (`kAudioHardwarePropertyProcessObjectList` with
+  `kAudioProcessPropertyIsRunningInput`).
 
 ### The tray icon
 
@@ -500,13 +587,25 @@ client. See [the figure framework](../figure/README.md).
   holds the set-up and the chat. A person can resize it; this is built
   before the first release. The launcher's sizes are set when the
   Launcher package builds it.
-- **Typed text in the chat goes to the assistant of the reference
-  conversation,** until the message of M1 tells the device which
-  assistants it has.
 - **With several assistants assigned, the desktop supports them the way
-  the phone does,** not only one. See
-  [the phone](../../visual/phone.md). Building it is work for the
-  desktop thread.
+  the phone does,** not only one: the name in the top bar opens a menu of
+  them. See [the talking screens](../../visual/talking-screens.md).
+  `useShownAssistant` decides which one the desktop, the phone, the
+  tablet and the launcher show.
+- **Which assistant the app starts with is a setting of the device,**
+  "Assistant at start" in the Look group: the last one picked, which is
+  the default, or one chosen assistant. A change holds from the next
+  start.
+- **Which assistant the push-to-talk key talks to is a setting too,**
+  "Talks to" on the Listening page: the last one picked, which is the
+  default, or one chosen assistant. A conversation that is open keeps its
+  own assistant. See
+  [summoning](../voice/summoning.md#push-to-talk-with-the-message).
+- **Both rows show only on a device with several assistants.** The last
+  one picked is the one a person last chose in the menu, not the one the
+  app started with.
+- **An assistant that is taken off the device** gives way to the oldest
+  one that is left.
 - **The set-up has no microphone toggle.** A desktop's microphone can
   disappear, so when a person starts talking to the assistant, the device
   checks whether it has a microphone and shows a warning or an error when
@@ -548,9 +647,11 @@ client. See [the figure framework](../figure/README.md).
   areas setting is read later.
 - **The page gets the assistant's figure package from the core.** It
   asks with `device_copy.figure_package_read { assistant_id }`, answered
-  with `device_copy.figure_package { assistant_id, package_hash?,
+  with `device_copy.figure_package { assistant_id, figure?,
   package_base64? }` (none when no package is kept), so it works offline
-  and the same on the phone.
+  and the same on the phone. `figure` names the figure, its version, the
+  hash of its package and the choices made for its options. When only a
+  choice changes, the page is told too and draws the figure again.
 - **The device takes a person's name and accent from the server's
   account.** The server asks with `people.household_read`, open to any
   signed-in device, and answers with `people.household { people: [{
@@ -657,14 +758,9 @@ may be lowered.
 
 ## Open questions
 
-- When more than one assistant is assigned to a desktop device, which
-  one does the desktop show? Today it shows only the oldest assigned one
-  (`apps/client/src/screens/useSession.ts:69`).
-  Reading: the desktop supports several assigned assistants the same way
-  the phone does, instead of showing only one. The phone's way is in
-  [the phone](../../visual/phone.md) (with several assistants, the name
-  in the top bar opens a menu of them) and
-  [the talking screens](../../visual/talking-screens.md).
+- What if the computer cannot tell whether another application records?
+  Reading: always listening stays off and the Listening page says so, as
+  when the lock state cannot be read.
 - What does decision 727 mean by "until then GNOME shows the system's
   notifications"?
   Reading: with our GNOME extension enabled, the app is the notification

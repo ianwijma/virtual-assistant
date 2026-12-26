@@ -11,7 +11,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::frames::{ClauseAudio, middle_chunk, silent_chunk};
 use super::websocket::{Socket, connect};
-use super::{runtime, until_dropped};
+use super::{FailureReport, runtime, until_dropped};
 use crate::cancel::{OutputDropped, watch};
 use crate::tts::timings::timings_from_word_times;
 
@@ -26,12 +26,22 @@ const SPEAK_URL: &str = "wss://api.cartesia.ai/tts/websocket";
 /// Text to speech by Cartesia.
 pub struct CartesiaTextToSpeech {
     api_key: String,
+    on_failure: Option<FailureReport>,
 }
 
 impl CartesiaTextToSpeech {
     /// With the API key.
     pub fn new(api_key: String) -> Self {
-        Self { api_key }
+        Self {
+            api_key,
+            on_failure: None,
+        }
+    }
+
+    /// Tell `report` why the voice stopped, when it stops on the way.
+    pub fn reporting(mut self, report: FailureReport) -> Self {
+        self.on_failure = Some(report);
+        self
     }
 }
 
@@ -54,40 +64,50 @@ impl TextToSpeech for CartesiaTextToSpeech {
         .await?;
         let (chunks_tx, chunks_rx) = unbounded::<SpeechChunk>();
         let (chunks_rx, dropped) = watch(chunks_rx);
-        runtime.spawn(speak_clauses(voice, clauses, socket, chunks_tx, dropped));
+        let on_failure = self.on_failure.clone();
+        runtime.spawn(async move {
+            let spoken = speak_clauses(voice, clauses, socket, chunks_tx, dropped).await;
+            if let (Err(error), Some(report)) = (spoken, on_failure) {
+                report(error);
+            }
+        });
         Ok(boxed(chunks_rx))
     }
 }
 
 /// Speak the clauses one after the other, until they end, the socket fails or
-/// nobody listens any more.
+/// nobody listens any more. An error is a failure on the way.
 async fn speak_clauses(
     voice: Voice,
     mut clauses: Stream<'static, Clause>,
     mut socket: Socket,
     chunks: UnboundedSender<SpeechChunk>,
     mut dropped: OutputDropped,
-) {
+) -> Result<(), PortError> {
+    let broke_off = || PortError::unavailable("cartesia: the connection broke off");
     while let Some(clause) = dropped.next_of(&mut clauses).await {
         if clause.text.trim().is_empty() {
             if chunks.unbounded_send(silent_chunk(&clause)).is_err() {
-                return;
+                return Ok(());
             }
             continue;
         }
         let request = speak_request(&voice, &clause);
-        let sent = until_dropped(&mut dropped, socket.send(Message::text(request))).await;
-        if !matches!(sent, Some(Ok(()))) {
-            return;
+        match until_dropped(&mut dropped, socket.send(Message::text(request))).await {
+            Some(Ok(())) => {}
+            Some(Err(_)) => return Err(broke_off()),
+            None => return Ok(()),
         }
         let mut spoken = SpokenClause::default();
         loop {
-            let Some(Some(Ok(message))) = until_dropped(&mut dropped, socket.next()).await else {
-                return;
+            let message = match until_dropped(&mut dropped, socket.next()).await {
+                Some(Some(Ok(message))) => message,
+                Some(_) => return Err(broke_off()),
+                None => return Ok(()),
             };
             let Message::Text(text) = message else {
                 if matches!(message, Message::Close(_)) {
-                    return;
+                    return Err(broke_off());
                 }
                 continue;
             };
@@ -98,18 +118,21 @@ async fn speak_clauses(
                             .unbounded_send(middle_chunk(&clause, frames))
                             .is_err()
                     {
-                        return;
+                        return Ok(());
                     }
                 }
                 Absorbed::Done => break,
-                Absorbed::Failed => return,
+                Absorbed::Failed => {
+                    return Err(PortError::other("cartesia: the voice gave an error"));
+                }
             }
         }
         if chunks.unbounded_send(spoken.finish(&clause)).is_err() {
-            return;
+            return Ok(());
         }
     }
     let _ = until_dropped(&mut dropped, socket.close(None)).await;
+    Ok(())
 }
 
 /// The request that asks for one clause to be spoken.

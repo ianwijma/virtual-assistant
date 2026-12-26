@@ -1,3 +1,4 @@
+import { Sparkle } from "@heem/assets/icons";
 import type {
   AdminAccessEntry,
   LogFilter,
@@ -23,6 +24,7 @@ import {
   Row,
 } from "@heem/ui";
 import { useEffect, useId, useRef, useState } from "react";
+import { nameAndEmail } from "../member/memberCalls";
 import type { LogsApi } from "./api";
 import {
   type CustomRange,
@@ -30,6 +32,10 @@ import {
   groupByDay,
   positionOf,
   rangeLabel,
+  SETTING_KINDS,
+  type SettingScope,
+  screenLabel,
+  screensByStep,
   secondsLabel,
   stepsOf,
   TIME_RANGES,
@@ -61,11 +67,14 @@ type Loaded = { olderEntriesExist: boolean } & (
   | { view: "audit"; rows: SettingChangeLogEntry[] }
 );
 
+/** What the chips ask for. The kind of thing is for the audit log only. */
+type FilterUsed = { filter: LogFilter; settingScope?: SettingScope };
+
 /** One page of the view, from the entries older than `before` when given. */
 function fetchPage(
   api: LogsApi,
   view: LogsView,
-  filter: LogFilter,
+  { filter, settingScope }: FilterUsed,
   before?: LogPagePosition,
 ): Promise<Loaded> {
   if (view === "requests") {
@@ -84,7 +93,7 @@ function fetchPage(
       .then((page) => ({ view, ...page }));
   }
   return api
-    .listSettingChanges(filter, before)
+    .listSettingChanges(filter, before, settingScope)
     .then((page) => ({ view, ...page }));
 }
 
@@ -144,10 +153,11 @@ function DayInput(props: {
 /** One of the four log views: filter chips, then the rows by day. */
 export function LogsPage(props: { api: LogsApi; view: LogsView }) {
   const { api, view } = props;
-  const [people, setPeople] = useState<Named[]>([]);
+  const [people, setPeople] = useState<(Named & { inChoice: string })[]>([]);
   const [devices, setDevices] = useState<Named[]>([]);
   const [person, setPerson] = useState<string | undefined>();
   const [device, setDevice] = useState<string | undefined>();
+  const [settingScope, setSettingScope] = useState<SettingScope | undefined>();
   const [range, setRange] = useState<TimeRange>("Any time");
   const [custom, setCustom] = useState<CustomRange>({ from: "", to: "" });
   const [openChip, setOpenChip] = useState<string | undefined>();
@@ -163,7 +173,7 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
   // load is dropped.
   const latest = useRef(0);
   const loadingOlder = useRef(false);
-  const filterUsed = useRef<LogFilter>({});
+  const filterUsed = useRef<FilterUsed>({ filter: {} });
   const settling = useRef<number[]>([]);
 
   // The names are for display only; a failure leaves the raw ids.
@@ -173,7 +183,18 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
       .then((listed) =>
         setPeople(
           listed.flatMap((one) =>
-            one.id ? [{ id: one.id, name: one.name }] : [],
+            one.id
+              ? [
+                  {
+                    id: one.id,
+                    name: one.name,
+                    inChoice: nameAndEmail({
+                      name: one.savedName,
+                      email: one.email,
+                    }),
+                  },
+                ]
+              : [],
           ),
         ),
       )
@@ -186,7 +207,7 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
     setLoaded(undefined);
     setProblem("");
     setOpenRequest(undefined);
-  }, [view, person, device, range, custom]);
+  }, [view, person, device, settingScope, range, custom]);
 
   // Loads the view. A reply that arrives after the view, a filter or the
   // token changed is dropped, so it never sets state for an old view.
@@ -196,8 +217,11 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
     latest.current += 1;
     loadingOlder.current = false;
     setLoadingMore(false);
-    const filter = filterOf({ person, device, range, custom }, Date.now());
-    filterUsed.current = filter;
+    const used: FilterUsed = {
+      filter: filterOf({ person, device, range, custom }, Date.now()),
+      settingScope,
+    };
+    filterUsed.current = used;
     // The undone entries stay pending until this reload has landed or failed.
     const settle = () => {
       const ids = settling.current;
@@ -220,11 +244,11 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
       setProblem(messageOf(error));
       settle();
     };
-    fetchPage(api, view, filter).then(done, failed);
+    fetchPage(api, view, used).then(done, failed);
     return () => {
       current = false;
     };
-  }, [api, view, person, device, range, custom, reloadToken]);
+  }, [api, view, person, device, settingScope, range, custom, reloadToken]);
 
   // The next, older page: only when some exist and none is on its way.
   const loadOlder = () => {
@@ -288,6 +312,7 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
   const clear = () => {
     setPerson(undefined);
     setDevice(undefined);
+    setSettingScope(undefined);
     setRange("Any time");
     setCustom({ from: "", to: "" });
     setOpenChip(undefined);
@@ -296,12 +321,24 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
   const filters = [
     {
       name: "Person",
-      value: person === undefined ? undefined : personName(person),
+      value:
+        person === undefined
+          ? undefined
+          : people.find((one) => one.id === person)?.inChoice,
     },
     {
       name: "Device",
       value: device === undefined ? undefined : deviceName(device),
     },
+    ...(view === "audit"
+      ? [
+          {
+            name: "Kind of thing",
+            value: SETTING_KINDS.find((one) => one.scope === settingScope)
+              ?.label,
+          },
+        ]
+      : []),
     { name: "Any time", value: rangeLabel(range, custom) },
   ];
 
@@ -314,7 +351,7 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
             pick: () => setPerson(undefined),
           },
           ...people.map((one) => ({
-            label: one.name,
+            label: one.inChoice,
             chosen: person === one.id,
             pick: () => setPerson(one.id),
           })),
@@ -332,13 +369,26 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
               pick: () => setDevice(one.id),
             })),
           ]
-        : openChip === "Any time"
-          ? TIME_RANGES.map((one) => ({
-              label: one,
-              chosen: range === one,
-              pick: () => setRange(one),
-            }))
-          : [];
+        : openChip === "Kind of thing" && view === "audit"
+          ? [
+              {
+                label: "Anything",
+                chosen: settingScope === undefined,
+                pick: () => setSettingScope(undefined),
+              },
+              ...SETTING_KINDS.map((one) => ({
+                label: one.label,
+                chosen: settingScope === one.scope,
+                pick: () => setSettingScope(one.scope),
+              })),
+            ]
+          : openChip === "Any time"
+            ? TIME_RANGES.map((one) => ({
+                label: one,
+                chosen: range === one,
+                pick: () => setRange(one),
+              }))
+            : [];
 
   const chips = (
     <div className="flex flex-col gap-1">
@@ -349,7 +399,7 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
         }
         onClearFilters={clear}
       />
-      {openChip ? (
+      {openChip && choices.length > 0 ? (
         <Menu
           label={openChip}
           role="listbox"
@@ -428,7 +478,11 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
   } else if (shown.rows.length === 0) {
     body = (
       <List kind="inset">
-        <EmptyLine>Nothing is logged here yet.</EmptyLine>
+        <EmptyLine>
+          {filters.some((one) => one.value !== undefined)
+            ? "Nothing matches these filters."
+            : "Nothing is logged here yet."}
+        </EmptyLine>
       </List>
     );
   } else if (shown.view === "audit") {
@@ -505,6 +559,7 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
                     who={personName(one.person)}
                     asked={deviceName(one.device)}
                     total={secondsLabel(total)}
+                    composed={one.screens.length > 0}
                     parts={steps.map((step, place) => ({
                       time: Math.max(step.duration, 1),
                       tone: place === slowest ? "slowest" : "quick",
@@ -580,6 +635,8 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
     const total = opened.steps[opened.steps.length - 1]?.at_ms ?? 0;
     const time = timeLabel(opened.finished_at);
     const who = personName(opened.person);
+    const steps = stepsOf(opened.steps);
+    const screens = screensByStep(steps, opened.screens);
     return (
       <>
         <BackLink
@@ -601,7 +658,16 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
             { label: "Person", value: who },
             { label: "Device", value: deviceName(opened.device) },
           ]}
-          steps={stepsOf(opened.steps)}
+          steps={steps.map((step, place) => {
+            const shownNow = screens[place] ?? [];
+            return shownNow.length === 0
+              ? step
+              : {
+                  ...step,
+                  noteIcon: <Sparkle aria-hidden />,
+                  note: <span>{shownNow.map(screenLabel).join(" · ")}</span>,
+                };
+          })}
           total={Math.max(total, 1)}
         />
       </>

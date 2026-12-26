@@ -452,6 +452,25 @@ impl SqliteFeedbackStore {
         })
     }
 
+    /// Record that an admin filed a report by hand: it counts as sent, without
+    /// an issue the server knows of. False when it was sent already.
+    pub fn mark_reported(
+        &self,
+        report_key: &str,
+        reported_by_person_key: &str,
+        reported_at: i64,
+    ) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            connection
+                .execute(
+                    "UPDATE feedback_reports SET report_status = 'sent', sent_by_person_key = ?2, \
+                     sent_at = ?3 WHERE report_key = ?1 AND report_status != 'sent'",
+                    params![report_key, reported_by_person_key, reported_at],
+                )
+                .map(|changed| changed > 0)
+        })
+    }
+
     /// Record that a report was sent as an issue.
     pub fn mark_sent(
         &self,

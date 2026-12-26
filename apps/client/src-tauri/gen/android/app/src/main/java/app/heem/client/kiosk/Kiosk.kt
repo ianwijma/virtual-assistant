@@ -67,8 +67,8 @@ object Kiosk {
 
   // Leaves lock task mode, and drops a hold that still waits. Rust calls it
   // through MainActivity.leaveKiosk after the server accepted an admin's code
-  // (kiosk_exit.rs, decisions 1824, 1825). The admin panel's switch
-  // (decision 1822) is not built yet. Must run on the UI thread.
+  // or an admin switched kiosk mode off in the admin panel (kiosk_exit.rs,
+  // decisions 1822, 1824, 1825). Must run on the UI thread.
   fun release(activity: Activity) {
     holdPending = false
     val manager = activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager

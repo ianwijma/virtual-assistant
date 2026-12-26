@@ -6,22 +6,24 @@ use std::sync::{Arc, Mutex};
 use futures::executor::block_on;
 use heem_core::fakes::FakeClock;
 use heem_core::notifications::{
-    FixedOffsetCalendar, MemoryDirectory, RoutingRule, RuleTarget, RuleWhat, RuleWhen, Weekday,
-    WeeklySchedule, WeeklyWindow,
+    FixedOffsetCalendar, MemoryDirectory, NotificationSender, RoutingRule, RuleTarget, RuleWhat,
+    RuleWhen, SendRequest, SendTarget, Weekday, WeeklySchedule, WeeklyWindow,
 };
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::ports::tool::ToolContext;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     Arrival, NotificationActed, NotificationAction, NotificationChanged, NotificationDelivered,
-    NotificationForwarded, NotificationId, NotificationKind, NotificationOwner, Section,
-    SourceActionRequested, SourceRequest,
+    NotificationForwarded, NotificationId, NotificationKind, NotificationOwner,
+    NotificationRemoved, NotificationReplyNotDelivered, NotificationSourceClosed,
+    NotificationsReceived, Section, SourceActionRequested, SourceRequest,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId};
+use heem_voice::stream::AnnouncementEnd;
 use serde_json::json;
 
-use super::{DeviceSender, NotificationService};
+use super::{DeviceSender, NotificationService, SpeechPath, SpokenNotice};
 use crate::db::Database;
 use crate::enrolment::{DatabaseWrongMatchLog, ReportedBy, WrongMatchLog, WrongMatchLogEntry};
 
@@ -244,6 +246,7 @@ fn a_refused_action_gets_permission_denied() {
             title: "Hi".to_owned(),
             body: String::new(),
             needs_answer: false,
+            can_reply: false,
         },
     )
     .unwrap();
@@ -287,13 +290,18 @@ fn forwarded_notification_reaches_second_device_and_action_returns_to_source() {
             source_key: "msg-7".to_owned(),
             title: "Sam".to_owned(),
             body: "Dinner?".to_owned(),
-            needs_answer: true,
+            needs_answer: false,
+            can_reply: true,
         },
     )
     .unwrap();
     assert!(service.handle(&actor("ian-desktop"), &forwarded));
     let delivered = inboxes.take_of::<NotificationDelivered>("ian-phone");
     assert_eq!(delivered.len(), 1);
+    // A reply is offered, not required.
+    assert!(!delivered[0].notification.needs_answer);
+    let origin = delivered[0].notification.forwarded_from.as_ref().unwrap();
+    assert!(origin.can_reply);
     assert!(
         inboxes
             .take_of::<NotificationDelivered>("ian-desktop")
@@ -326,6 +334,155 @@ fn forwarded_notification_reaches_second_device_and_action_returns_to_source() {
         }
     );
     assert!(!service.notification(&id).unwrap().waiting_for_source);
+}
+
+/// The desktop of Ian forwards a chat message that takes a reply. Gives its id.
+fn chat_message(setup: &Setup, source_key: &str) -> NotificationId {
+    let forwarded = Envelope::new(
+        MessageId(1),
+        &NotificationForwarded {
+            application: "chat".to_owned(),
+            source_key: source_key.to_owned(),
+            title: "Sam".to_owned(),
+            body: "Dinner?".to_owned(),
+            needs_answer: false,
+            can_reply: true,
+        },
+    )
+    .unwrap();
+    assert!(setup.service.handle(&actor("ian-desktop"), &forwarded));
+    setup
+        .inboxes
+        .take_of::<NotificationDelivered>("ian-phone")
+        .remove(0)
+        .notification
+        .notification_id
+}
+
+#[test]
+fn a_reply_that_reached_nobody_opens_the_notification_again_with_its_text() {
+    let db = Database::open_in_memory().unwrap();
+    let setup = setup_on(db.clone());
+    let id = chat_message(&setup, "k1");
+    let service = &setup.service;
+    let reply = |text: &str| {
+        acted(
+            &id,
+            NotificationAction::Reply {
+                text: text.to_owned(),
+            },
+        )
+    };
+    let not_delivered = |from: &str| {
+        let message = NotificationReplyNotDelivered {
+            notification_id: id.clone(),
+            source_key: "k1".to_owned(),
+        };
+        service.handle(
+            &actor(from),
+            &Envelope::new(MessageId(3), &message).unwrap(),
+        );
+    };
+    service.handle(&actor("ian-phone"), &reply("On my way"));
+    // The first reply stands: the application gets one.
+    service.handle(&actor("ian-phone"), &reply("No"));
+    let asked = setup
+        .inboxes
+        .take_of::<SourceActionRequested>("ian-desktop");
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        service.notification(&id).unwrap().answer_text.as_deref(),
+        Some("On my way")
+    );
+
+    // Only the device it came from can say so.
+    not_delivered("ian-phone");
+    assert!(service.notification(&id).unwrap().answer_text.is_some());
+    not_delivered("ian-desktop");
+    let open = service.notification(&id).unwrap();
+    assert_eq!(open.section, Section::NeedsAttention);
+    assert_eq!(open.answer_text, None);
+    assert!(open.seen_by.is_empty());
+    let origin = open.forwarded_from.clone().unwrap();
+    assert_eq!(origin.undelivered_reply.as_deref(), Some("On my way"));
+    assert!(!origin.can_reply);
+    // And it is still so after a restart.
+    let restarted = setup_on(db);
+    assert_eq!(restarted.service.notification(&id), Some(open));
+}
+
+#[test]
+fn a_message_its_application_closed_takes_no_reply_and_a_replaced_one_is_settled() {
+    let setup = setup();
+    let service = &setup.service;
+    let closed = |source_key: &str, was_replaced: bool| {
+        let message = NotificationSourceClosed {
+            source_key: source_key.to_owned(),
+            was_replaced,
+        };
+        let envelope = Envelope::new(MessageId(2), &message).unwrap();
+        service.handle(&actor("ian-desktop"), &envelope);
+    };
+    let (first, second) = (chat_message(&setup, "k1"), chat_message(&setup, "k2"));
+    closed("k1", false);
+    closed("k2", true);
+    let first_now = service.notification(&first).unwrap();
+    assert_eq!(first_now.section, Section::NeedsAttention);
+    assert!(!first_now.forwarded_from.unwrap().can_reply);
+    let second_now = service.notification(&second).unwrap();
+    assert_eq!(second_now.section, Section::Settled);
+
+    // A reply that was typed meanwhile is never shown as sent.
+    let late = NotificationAction::Reply {
+        text: "Yes".to_owned(),
+    };
+    service.handle(&actor("ian-phone"), &acted(&first, late));
+    let sent = setup
+        .inboxes
+        .take_of::<SourceActionRequested>("ian-desktop");
+    assert!(sent.is_empty());
+    let first_now = service.notification(&first).unwrap();
+    assert_eq!(first_now.answer_text, None);
+    let origin = first_now.forwarded_from.unwrap();
+    assert_eq!(origin.undelivered_reply.as_deref(), Some("Yes"));
+}
+
+#[test]
+fn a_reply_that_waits_for_a_device_that_is_revoked_is_taken_back() {
+    let setup = setup();
+    let service = &setup.service;
+    let id = chat_message(&setup, "k1");
+    service.device_disconnected(&device("ian-desktop"));
+    let reply = NotificationAction::Reply {
+        text: "On my way".to_owned(),
+    };
+    service.handle(&actor("ian-phone"), &acted(&id, reply));
+    assert!(service.notification(&id).unwrap().waiting_for_source);
+    setup.inboxes.take("ian-phone");
+
+    service.device_revoked(&device("ian-desktop"));
+    let told = setup.inboxes.take_of::<NotificationChanged>("ian-phone");
+    assert_eq!(told.len(), 1);
+    let open = &told[0].notification;
+    assert_eq!(open.section, Section::NeedsAttention);
+    assert!(!open.waiting_for_source);
+    let origin = open.forwarded_from.as_ref().unwrap();
+    assert_eq!(origin.undelivered_reply.as_deref(), Some("On my way"));
+}
+
+#[test]
+fn who_got_a_message_through_a_rule_is_offered_no_reply() {
+    let setup = setup();
+    let service = &setup.service;
+    service.set_rules(vec![
+        rule(RuleWhat::Everything, "ian-phone"),
+        rule(RuleWhat::Everything, "sam-phone"),
+    ]);
+    chat_message(&setup, "k1");
+    let for_sam = setup.inboxes.take_of::<NotificationDelivered>("sam-phone");
+    assert_eq!(for_sam.len(), 1);
+    let origin = for_sam[0].notification.forwarded_from.as_ref().unwrap();
+    assert!(!origin.can_reply);
 }
 
 /// Quiet hours on Thursday, from midnight to 06:00. The clock starts on a
@@ -382,6 +539,7 @@ fn notifications_survive_a_restart() {
             title: "Sam".to_owned(),
             body: "Dinner?".to_owned(),
             needs_answer: true,
+            can_reply: true,
         },
     )
     .unwrap();
@@ -466,8 +624,8 @@ fn notifications_survive_a_restart() {
             .notification
             .forwarded_from
             .as_ref()
-            .map(|origin| origin.source_key.as_str()),
-        Some("msg-7")
+            .map(|origin| (origin.source_key.as_str(), origin.can_reply)),
+        Some(("msg-7", true))
     );
     assert!(saved_forwarded.notification.waiting_for_source);
 
@@ -531,6 +689,7 @@ fn a_failed_repost_of_an_email_keeps_the_saved_notification() {
             "New email",
             "",
             false,
+            false,
             |_| mark,
         )
     };
@@ -578,6 +737,274 @@ fn a_wrong_match_report_is_stored_for_the_admins_only() {
         person: sam.clone(),
     };
     assert!(service.list_for(&sams, Some(&sam)).is_empty());
+}
+
+/// A way to speak that a test steers: it keeps what it is given to say.
+#[derive(Default)]
+struct FakeSpeech {
+    silent: Mutex<bool>,
+    busy: Mutex<bool>,
+    given: Mutex<Vec<(DeviceId, SpokenNotice)>>,
+}
+
+impl SpeechPath for FakeSpeech {
+    fn can_speak(&self, _device: &DeviceId) -> bool {
+        !*self.silent.lock().unwrap()
+    }
+
+    fn is_free(&self, _device: &DeviceId) -> bool {
+        !*self.busy.lock().unwrap()
+    }
+
+    fn speak(&self, device: &DeviceId, notice: SpokenNotice) {
+        self.given.lock().unwrap().push((device.clone(), notice));
+    }
+}
+
+impl FakeSpeech {
+    /// What is said now, taken out: the test ends it.
+    fn take(&self) -> Vec<(DeviceId, SpokenNotice)> {
+        std::mem::take(&mut self.given.lock().unwrap())
+    }
+}
+
+fn setup_speaking() -> (Setup, Arc<FakeSpeech>) {
+    let setup = setup();
+    let speech = Arc::new(FakeSpeech::default());
+    let path: Arc<dyn SpeechPath> = speech.clone();
+    setup.service.set_speech_path(Arc::downgrade(&path));
+    (setup, speech)
+}
+
+fn announce(service: &NotificationService, target: SendTarget, title: &str) {
+    let request = SendRequest {
+        target,
+        title: title.to_owned(),
+        body: String::new(),
+        announcement: true,
+        kind: NotificationKind::Notification,
+        timer_ring: None,
+        list_ref: None,
+        sent_by_assistant: Some(AssistantId("juno".to_owned())),
+    };
+    block_on(service.send(&actor("ian-phone"), request)).unwrap();
+}
+
+fn arrivals(inboxes: &Inboxes, device: &str) -> Vec<Arrival> {
+    inboxes
+        .take_of::<NotificationDelivered>(device)
+        .into_iter()
+        .map(|delivered| delivered.arrival)
+        .collect()
+}
+
+#[test]
+fn an_announcement_is_spoken_once_by_its_assistant_after_the_conversation() {
+    let (setup, speech) = setup_speaking();
+    let Setup {
+        service, inboxes, ..
+    } = &setup;
+    *speech.busy.lock().unwrap() = true;
+    announce(service, SendTarget::Person("Ian".to_owned()), "Dinner");
+    // It shows at once, without a sound, and does not cut in.
+    assert_eq!(arrivals(inboxes, "ian-phone"), [Arrival::Spoken]);
+    service.speak_waiting();
+    assert!(speech.take().is_empty());
+
+    *speech.busy.lock().unwrap() = false;
+    service.speak_waiting();
+    let (device_spoken, notice) = speech.take().remove(0);
+    assert_eq!(device_spoken, device("ian-phone"));
+    assert_eq!(notice.text, "Dinner.");
+    assert_eq!(
+        notice.sent_by_assistant,
+        Some(AssistantId("juno".to_owned()))
+    );
+    // The loop was in the middle of something: it is tried again.
+    notice.end(AnnouncementEnd::Busy);
+    service.speak_waiting();
+    speech.take().remove(0).1.end(AnnouncementEnd::Spoken);
+    service.speak_waiting();
+    assert!(speech.take().is_empty());
+    assert!(inboxes.take("ian-phone").is_empty());
+}
+
+#[test]
+fn what_is_not_spoken_alerts_with_a_sound() {
+    let (setup, speech) = setup_speaking();
+    let Setup {
+        service,
+        inboxes,
+        clock,
+    } = &setup;
+    let to_ian = || SendTarget::Person("Ian".to_owned());
+    // No voice path: it never arrives as spoken.
+    *speech.silent.lock().unwrap() = true;
+    announce(service, to_ian(), "One");
+    assert_eq!(arrivals(inboxes, "ian-phone"), [Arrival::Sound]);
+
+    // The connection closed before a word was heard.
+    *speech.silent.lock().unwrap() = false;
+    announce(service, to_ian(), "Two");
+    drop(speech.take());
+    service.speak_waiting();
+    assert_eq!(
+        arrivals(inboxes, "ian-phone"),
+        [Arrival::Spoken, Arrival::Sound]
+    );
+
+    // The conversation went on for more than ten minutes.
+    *speech.busy.lock().unwrap() = true;
+    announce(service, to_ian(), "Three");
+    assert_eq!(arrivals(inboxes, "ian-phone"), [Arrival::Spoken]);
+    clock.advance(11 * 60_000);
+    service.speak_waiting();
+    assert_eq!(arrivals(inboxes, "ian-phone"), [Arrival::Sound]);
+    assert!(speech.take().is_empty());
+
+    // The device was away for longer than that.
+    *speech.busy.lock().unwrap() = false;
+    service.device_disconnected(&device("ian-phone"));
+    announce(service, to_ian(), "Four");
+    clock.advance(11 * 60_000);
+    service.device_connected(&device("ian-phone"));
+    assert!(!arrivals(inboxes, "ian-phone").contains(&Arrival::Spoken));
+    assert!(speech.take().is_empty());
+}
+
+#[test]
+fn one_that_waits_when_quiet_hours_begin_sounds_when_they_end() {
+    let (setup, speech) = setup_speaking();
+    let Setup {
+        service,
+        inboxes,
+        clock,
+    } = &setup;
+    // START is sixteen minutes past midnight.
+    let at_night = |start_minute, end_minute| WeeklySchedule {
+        windows: vec![WeeklyWindow {
+            weekdays: vec![Weekday::Thursday],
+            start_minute,
+            end_minute,
+        }],
+    };
+    *speech.busy.lock().unwrap() = true;
+    announce(service, SendTarget::Person("Ian".to_owned()), "Dinner");
+    assert_eq!(arrivals(inboxes, "ian-phone"), [Arrival::Spoken]);
+    service.set_person_quiet(ian(), at_night(20, 7 * 60));
+    clock.advance(5 * 60_000);
+    *speech.busy.lock().unwrap() = false;
+    service.speak_waiting();
+    assert!(speech.take().is_empty());
+    assert!(arrivals(inboxes, "ian-phone").is_empty());
+
+    clock.advance(7 * HOUR_MS as u64);
+    service.tick();
+    assert_eq!(arrivals(inboxes, "ian-phone"), [Arrival::Sound]);
+}
+
+#[test]
+fn one_that_is_read_in_the_quiet_hours_makes_no_sound_when_they_end() {
+    let (setup, speech) = setup_speaking();
+    let Setup {
+        service,
+        inboxes,
+        clock,
+    } = &setup;
+    *speech.busy.lock().unwrap() = true;
+    announce(service, SendTarget::Person("Ian".to_owned()), "Dinner");
+    let shown = inboxes.take_of::<NotificationDelivered>("ian-phone");
+    let id = shown[0].notification.notification_id.clone();
+    service.set_person_quiet(
+        ian(),
+        WeeklySchedule {
+            windows: vec![WeeklyWindow {
+                weekdays: vec![Weekday::Thursday],
+                start_minute: 0,
+                end_minute: 7 * 60,
+            }],
+        },
+    );
+    service.speak_waiting();
+    let phone = actor("ian-phone");
+    let taken_in = NotificationsReceived {
+        delivery_ids: vec![shown[0].delivery_id.clone()],
+    };
+    service.handle(&phone, &Envelope::new(MessageId(1), &taken_in).unwrap());
+    service.handle(&phone, &acted(&id, NotificationAction::Open));
+
+    clock.advance(7 * HOUR_MS as u64);
+    service.tick();
+    assert!(arrivals(inboxes, "ian-phone").is_empty());
+}
+
+#[test]
+fn a_shared_device_says_only_who_a_personal_one_is_for() {
+    let (setup, speech) = setup_speaking();
+    let Setup { service, .. } = &setup;
+    let mut to_tablet = rule(RuleWhat::Everything, "tablet");
+    to_tablet.arrival = Arrival::Spoken;
+    service.set_rules(vec![to_tablet]);
+    service.post_to_person_from(ian(), "email", "Dentist", "Your results are in");
+    let (_, notice) = speech.take().remove(0);
+    assert_eq!(notice.text, "Ian, you have a new email.");
+    assert_eq!(notice.said_for_follow_up, "Ian, you have a new email.");
+    notice.end(AnnouncementEnd::Spoken);
+
+    // The household's own is said as it is.
+    service.speak_waiting();
+    announce(service, SendTarget::Device("tablet".to_owned()), "Dinner");
+    assert_eq!(speech.take().remove(0).1.text, "Dinner.");
+}
+
+#[test]
+fn a_settled_notification_leaves_for_the_history_after_the_days_kept() {
+    let db = Database::open_in_memory().unwrap();
+    let Setup {
+        service,
+        inboxes,
+        clock,
+    } = setup_on(db.clone());
+    let id = service.post_to_person(ian(), "Backup", "Done");
+    let open = service.post_to_person(ian(), "Still open", "");
+    let phone = actor("ian-phone");
+    assert!(service.handle(&phone, &acted(&id, NotificationAction::Acknowledge)));
+    service.set_settled_kept_days(2);
+    clock.advance(47 * HOUR_MS as u64);
+    service.tick();
+    assert!(service.notification(&id).is_some());
+
+    inboxes.take("ian-phone");
+    clock.advance(HOUR_MS as u64);
+    service.tick();
+    assert!(service.notification(&id).is_none());
+    assert!(service.notification(&open).is_some());
+    let removed = inboxes.take_of::<NotificationRemoved>("ian-phone");
+    assert_eq!(removed.len(), 1);
+    let kept: (String, i64) = db
+        .with(|connection| {
+            connection.query_row(
+                "SELECT title, settled_at FROM past_notifications",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+        })
+        .unwrap();
+    assert_eq!(kept, ("Backup".to_owned(), START));
+    // Gone after a restart too.
+    let Setup { service, .. } = setup_on(db.clone());
+    assert!(service.notification(&id).is_none());
+
+    // Its source deletes it, as an email that is no longer kept: its text goes as well.
+    service.remove_notification(&id).unwrap();
+    let left: i64 = db
+        .with(|connection| {
+            connection.query_row("SELECT count(*) FROM past_notifications", [], |row| {
+                row.get(0)
+            })
+        })
+        .unwrap();
+    assert_eq!(left, 0);
 }
 
 #[test]

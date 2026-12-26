@@ -21,9 +21,14 @@
 //! page even as an answer, and the latest of each is handed to a page that
 //! becomes ready once forwarding has begun. The core is unsubscribed only when
 //! no page is left.
+//!
+//! On a phone the core may run for hours without a page. Such an app makes its
+//! pages with [`ServedPages::outlived_by_the_core`]: once forwarding has begun
+//! it never stops, so nothing piles up. Without a page only the latest session
+//! state is kept, for the page that comes later.
 
-use std::collections::{BTreeSet, HashMap};
-use std::sync::{Mutex, MutexGuard};
+use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use ::tauri::plugin::{Builder, TauriPlugin};
 use ::tauri::webview::PageLoadEvent;
@@ -49,9 +54,25 @@ const SESSION_STATE_TYPES: [&str; 5] = [
     "session.page_location",
 ];
 
+/// The messages that alert the person once. One of these is kept for an awaited
+/// page that is not ready: nobody sends it again.
+const ALERT_TYPES: [&str; 5] = [
+    "notifications.delivered",
+    "notifications.changed",
+    "notifications.removed",
+    "notifications.confirmed",
+    "clipboard.device_arrived",
+];
+
+/// The most messages kept for one awaited page. The oldest go first.
+const MOST_KEPT_ALERTS: usize = 1024;
+
 /// The pages being served.
 #[derive(Default)]
 struct Served {
+    /// The pages that show the alerts, by label, with the alerts that came
+    /// while the page was not ready.
+    awaited: HashMap<String, VecDeque<String>>,
     /// The labels of the webviews that called `bridge_ready` and did not leave.
     labels: BTreeSet<String>,
     /// Whether the core's subscription is running.
@@ -60,15 +81,64 @@ struct Served {
     asked: HashMap<u32, String>,
     /// The latest message of each session-state type, oldest first.
     latest_state: Vec<(String, String)>,
+    /// Forwarding goes on when no page is left.
+    core_outlives_pages: bool,
 }
 
-/// The pages that called `bridge_ready` and did not leave.
-#[derive(Default)]
-pub struct ServedPages(Mutex<Served>);
+/// Emits a message (JSON text) to the page with this label.
+type Emit = Box<dyn Fn(&str, &str) + Send + Sync>;
+
+/// The pages that called `bridge_ready` and did not leave. Clones share them.
+#[derive(Clone, Default)]
+pub struct ServedPages {
+    served: Arc<Mutex<Served>>,
+    /// Set by [`attach_pages`]. There are no pages before it.
+    emit: Arc<OnceLock<Emit>>,
+}
 
 impl ServedPages {
+    /// For a core that also runs without pages: see the module's text.
+    pub fn outlived_by_the_core() -> Self {
+        let pages = Self::default();
+        pages.served().core_outlives_pages = true;
+        pages
+    }
+
+    /// Begin forwarding now, before any page: only the latest session state is
+    /// kept of what comes until a page is ready.
+    pub fn begin_without_a_page(&self, bridge: &Bridge) {
+        self.served().subscribed = true;
+        self.forward_from(bridge);
+    }
+
+    /// Begin forwarding when nothing has begun it yet.
+    fn begin_unless_begun(&self, bridge: &Bridge) {
+        if !std::mem::replace(&mut self.served().subscribed, true) {
+            self.forward_from(bridge);
+        }
+    }
+
+    /// The page with this label shows the alerts, such as the notification
+    /// cards. While it is not ready, before its first load or during a reload,
+    /// the alerts are kept for it. Call it before the main page is made.
+    pub fn await_page(&self, label: &str) {
+        self.served().awaited.entry(label.to_owned()).or_default();
+    }
+
+    /// Give every message of the core to the pages.
+    fn forward_from(&self, bridge: &Bridge) {
+        let pages = self.clone();
+        bridge.subscribe(move |text| {
+            for label in pages.receivers(text) {
+                if let Some(emit) = pages.emit.get() {
+                    emit(&label, text);
+                }
+            }
+        });
+    }
+
     fn served(&self) -> MutexGuard<'_, Served> {
-        self.0
+        self.served
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -86,7 +156,24 @@ impl ServedPages {
     fn receivers(&self, message: &str) -> Vec<String> {
         let mut served = self.served();
         let asker = envelope_number(message, "re").and_then(|re| served.asked.remove(&re));
-        if let Some(kind) = envelope_type(message)
+        let kind = envelope_type(message);
+        if kind
+            .as_deref()
+            .is_some_and(|kind| ALERT_TYPES.contains(&kind))
+        {
+            let Served {
+                awaited, labels, ..
+            } = &mut *served;
+            for (label, kept) in awaited.iter_mut() {
+                if !labels.contains(label) {
+                    kept.push_back(message.to_owned());
+                    if kept.len() > MOST_KEPT_ALERTS {
+                        kept.pop_front();
+                    }
+                }
+            }
+        }
+        if let Some(kind) = kind
             && SESSION_STATE_TYPES.contains(&kind.as_str())
         {
             served.latest_state.retain(|(kept, _)| *kept != kind);
@@ -112,15 +199,39 @@ fn envelope_number(message: &str, field: &str) -> Option<u32> {
 
 /// Put the bridge in the app's state. Messages are held until the page calls `bridge_ready`.
 pub fn attach<R: Runtime>(app: &AppHandle<R>, bridge: Bridge) {
+    attach_pages(app, bridge, ServedPages::default());
+}
+
+/// Like [`attach`], with pages made before the app, for a core that may
+/// already run.
+pub fn attach_pages<R: Runtime>(app: &AppHandle<R>, bridge: Bridge, pages: ServedPages) {
+    let emitter = app.clone();
+    let _ = pages.emit.set(Box::new(move |label, text| {
+        // The window may be gone while the app shuts down. Nothing to do then.
+        let _ = emitter.emit_to(label, EVENT, text);
+    }));
+    app.manage(pages);
     app.manage(bridge);
 }
 
-/// Take one page off the list; the core is unsubscribed when none is left.
+/// The main window is gone. When that happened before its page was ready,
+/// nothing began the core's subscription, and the other pages would hear
+/// nothing for the rest of the run: it begins now.
+pub fn main_window_gone<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(pages) = app.try_state::<ServedPages>()
+        && let Some(bridge) = app.try_state::<Bridge>()
+    {
+        pages.begin_unless_begun(&bridge);
+    }
+}
+
+/// Take one page off the list; the core is unsubscribed when none is left,
+/// unless it outlives its pages.
 fn release_page(pages: &ServedPages, bridge: &Bridge, label: &str) {
     let mut served = pages.served();
     served.labels.remove(label);
     served.asked.retain(|_, asker| asker != label);
-    if served.labels.is_empty() {
+    if served.labels.is_empty() && !served.core_outlives_pages {
         served.subscribed = false;
         bridge.unsubscribe();
     }
@@ -129,10 +240,6 @@ fn release_page(pages: &ServedPages, bridge: &Bridge, label: &str) {
 /// The plugin that stops forwarding to a page that starts loading. It has no commands.
 pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("heem-bridge")
-        .setup(|app, _api| {
-            app.manage(ServedPages::default());
-            Ok(())
-        })
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Started
                 && let Some(bridge) = webview.try_state::<Bridge>()
@@ -178,20 +285,18 @@ pub fn bridge_ready<R: Runtime>(
                 let _ = app.emit_to(webview.label(), EVENT, text);
             }
         }
+        // The alerts that came while this page was not ready, in order.
+        if let Some(kept) = served.awaited.get_mut(webview.label()) {
+            for text in kept.drain(..) {
+                let _ = app.emit_to(webview.label(), EVENT, text);
+            }
+        }
         if webview.label() != MAIN_WINDOW || served.subscribed {
             return;
         }
         served.subscribed = true;
     }
-    bridge.subscribe(move |text| {
-        let Some(pages) = app.try_state::<ServedPages>() else {
-            return;
-        };
-        for label in pages.receivers(text) {
-            // The window may be gone while the app shuts down. Nothing to do then.
-            let _ = app.emit_to(label, EVENT, text);
-        }
-    });
+    pages.forward_from(&bridge);
 }
 
 /// Emit one message (JSON text) as the event [`EVENT`] to every page that
@@ -241,6 +346,77 @@ mod tests {
             vec!["launcher".to_owned(), "main".to_owned()]
         );
         assert_eq!(pages.receivers(r#"{"type":"c","id":3,"body":{}}"#).len(), 2);
+    }
+
+    #[test]
+    fn a_main_window_closed_before_it_was_ready_does_not_silence_the_others() {
+        let bridge = Bridge::new(Arc::new(crate::PingCore));
+        let pages = ServedPages::default();
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let hearing = heard.clone();
+        let _ = pages.emit.set(Box::new(move |label, _| {
+            hearing.lock().unwrap().push(label.to_owned());
+        }));
+        pages.served().labels.insert("cards".into());
+        let send = || {
+            let text = r#"{"type":"device_copy.timers_changed","id":1,"body":{}}"#;
+            let envelope = heem_protocol::Envelope::from_json(text).unwrap();
+            bridge.ui().forward(&envelope).unwrap();
+        };
+        // Held: only the main page begins it, and it never became ready.
+        send();
+        assert!(heard.lock().unwrap().is_empty());
+        pages.begin_unless_begun(&bridge);
+        assert_eq!(*heard.lock().unwrap(), ["cards"]);
+        // Begun once: nothing comes twice.
+        pages.begin_unless_begun(&bridge);
+        send();
+        assert_eq!(heard.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn an_awaited_page_that_is_not_ready_keeps_the_alerts_only() {
+        let pages = ServedPages::default();
+        pages.await_page("cards");
+        pages.served().labels.insert("main".into());
+        let delivered = r#"{"type":"notifications.delivered","id":1,"body":{}}"#;
+        assert_eq!(pages.receivers(delivered), ["main"]);
+        pages.receivers(r#"{"type":"voice.state","id":2,"body":{}}"#);
+        assert_eq!(pages.served().awaited["cards"], [delivered]);
+        // Ready: it is a receiver, and nothing more is kept.
+        pages.served().labels.insert("cards".into());
+        assert_eq!(pages.receivers(delivered), ["cards", "main"]);
+        assert_eq!(pages.served().awaited["cards"].len(), 1);
+    }
+
+    #[test]
+    fn a_core_that_outlives_its_pages_keeps_only_the_session_state_without_one() {
+        let bridge = Bridge::new(Arc::new(crate::PingCore));
+        let pages = ServedPages::outlived_by_the_core();
+        pages.begin_without_a_page(&bridge);
+        let send = |text: &str| {
+            let envelope = heem_protocol::Envelope::from_json(text).unwrap();
+            bridge.ui().forward(&envelope).unwrap();
+        };
+        let kept = || -> Vec<String> {
+            let served = pages.served();
+            let kinds = served.latest_state.iter().map(|(kind, _)| kind.clone());
+            kinds.collect()
+        };
+        send(r#"{"type":"session.welcome","id":1,"body":{}}"#);
+        send(r#"{"type":"voice.text","id":2,"body":{}}"#);
+        assert_eq!(kept(), ["session.welcome"]);
+
+        // A page comes and goes: forwarding goes on, and nothing waits.
+        pages.served().labels.insert("main".into());
+        release_page(&pages, &bridge, "main");
+        assert!(pages.served().subscribed);
+        send(r#"{"type":"assistants.assigned","id":3,"body":{}}"#);
+        assert_eq!(kept(), ["session.welcome", "assistants.assigned"]);
+        let waiting = Arc::new(Mutex::new(0));
+        let count = waiting.clone();
+        bridge.subscribe(move |_| *count.lock().unwrap() += 1);
+        assert_eq!(*waiting.lock().unwrap(), 0);
     }
 
     #[test]
