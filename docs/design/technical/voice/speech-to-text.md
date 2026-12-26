@@ -25,6 +25,12 @@ assistant, where this part works. It is to be confirmed in Rust.
   their turn; the pauses that end a turn are found by voice activity
   detection. Finding the wake word uses a different, small and fast model
   (see below).
+- **A long turn is read in pieces of at most 20 seconds,** cut at a short
+  pause, or at the quietest place when there is none. The person's turn
+  goes on, and its text is that of all pieces. The memory of the
+  recogniser grows with the square of the length and is not given back:
+  measured, 20 seconds took about 200 MB and 2 minutes 4 GB. In pieces, 2
+  minutes take about 60 MB.
 - **The words are not shown while a person speaks.** Only the final text
   of a turn is shown, since words that still change would confuse.
 - **Set-up suggests better ones:** Parakeet-TDT 0.6B v3 (CC-BY-4.0, needs

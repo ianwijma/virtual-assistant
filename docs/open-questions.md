@@ -387,6 +387,25 @@ the owner.
     (from feedback 13) [notifications and
     routing](design/technical/server/notifications-and-routing.md)
 
+### Taking turns in speech
+
+42. Is the silence that ends a person's turn set per assistant too, as
+    decision 160 said? The owner (27 December 2026): "make it configurable
+    per device and per household."
+    Reading: no, per household and per device only.
+    (from feedback 30) [assistants](design/technical/voice/assistants.md)
+43. Somebody goes on talking while the assistant thinks, and is answered
+    one by one. When is the first answer spoken, and what is the next
+    request?
+    Reading: an answer that is ready waits until the person is done
+    speaking, 30 seconds at most. What one recognised speaker said
+    meanwhile is one next request, also with pauses in it. Another voice
+    is a request of its own, with its own rights. The newest 8 turns are
+    kept, for 2 minutes. "Stop" alone drops the request that is being
+    worked on, but not what other recognised people said. What a tool
+    already did stays done.
+    (from feedback 11) [summoning](design/technical/voice/summoning.md)
+
 ### The launcher key and mute on the desktop
 
 44. Can a person record their voice while the microphone is muted?
@@ -457,9 +476,6 @@ the owner.
 9. Which default wake word sensitivity replaces the interim one after a
     test in a real room? Until then it is 0.8. Set during the build, after
     that test. [wake word]
-10. How do the interruption numbers (2000 ms, 500 ms and 4000 ms) relate
-    to the silence timings of each assistant (250 ms and 600 ms, set per
-    assistant)? [admin panel], [assistants]
 11. In the package "Cloud speech": which address is the ElevenLabs
     referral link, and where is it kept? No document gives the address.
     Feedback (19 December 2026): the owner has no referral address yet.
