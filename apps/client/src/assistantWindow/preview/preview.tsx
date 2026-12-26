@@ -21,10 +21,12 @@ import {
   ReducedMotionProvider,
   RoundButton,
   RoundButtonRow,
+  Setting,
   SettingsGroup,
   StageColumn,
+  Toggle,
 } from "@heem/ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import face from "../../../../../docs/design/visual/components/screens/figure/butterfly-face.webp";
 import listening from "../../../../../docs/design/visual/components/screens/figure/butterfly-listening.webp";
@@ -257,30 +259,115 @@ function DesktopCorner({ sign }: { sign: "bar" | "tray" }) {
   );
 }
 
+function ClosingChoices() {
+  return (
+    <SettingsGroup
+      heading="Assistant window"
+      sentence="When you close the window during a conversation"
+    >
+      <RadioGroup defaultValue="bar" slide={false}>
+        <Choice
+          value="bar"
+          title="Show the bar"
+          description="The conversation goes on in a small bar."
+        />
+        <Choice
+          value="goes_on"
+          title="Close, and keep talking"
+          description="No window. The conversation goes on until you end it."
+        />
+        <Choice
+          value="ends"
+          title="End the conversation"
+          description="Closing the window hangs up."
+        />
+      </RadioGroup>
+    </SettingsGroup>
+  );
+}
+
 function ClosingSetting() {
   return (
     <div className="w-[520px] rounded-xl bg-bg p-5">
-      <SettingsGroup
-        heading="Assistant window"
-        sentence="When you close the window during a conversation"
-      >
-        <RadioGroup defaultValue="bar" slide={false}>
-          <Choice
-            value="bar"
-            title="Show the bar"
-            description="The conversation goes on in a small bar."
-          />
-          <Choice
-            value="goes_on"
-            title="Close, and keep talking"
-            description="No window. The conversation goes on until you end it."
-          />
-          <Choice
-            value="ends"
-            title="End the conversation"
-            description="Closing the window hangs up."
-          />
-        </RadioGroup>
+      <ClosingChoices />
+    </div>
+  );
+}
+
+/** At rest: no conversation is on. One button starts it. */
+function RestingBar() {
+  return (
+    <Backdrop className="flex h-[56px] w-[264px] items-center gap-3 overflow-hidden rounded-full pr-3 pl-1 shadow-[var(--shadow-3)]">
+      <img
+        src={face}
+        alt=""
+        className="size-[48px] flex-none rounded-full bg-accent-soft"
+      />
+      <span className="flex min-w-[0] flex-1 flex-col">
+        <span className="type-body-strong text-text">{assistantName}</span>
+        <CallStateLine state="ready" />
+      </span>
+      <span className="flex flex-none gap-1">
+        <RoundButton
+          size="small"
+          kind="primary"
+          icon={<Microphone />}
+          aria-label="Start a conversation"
+        />
+        <RoundButton size="small" icon={<X />} aria-label="Close" />
+      </span>
+    </Backdrop>
+  );
+}
+
+function RestingCard() {
+  return (
+    <Backdrop className="flex h-[380px] w-[300px] flex-col overflow-hidden rounded-xl shadow-[var(--shadow-3)]">
+      <div className="flex flex-none items-start justify-between p-3">
+        <CallHeader wide name={assistantName} state="ready" />
+        <WindowButtons />
+      </div>
+      <div className="flex min-h-[0] flex-1 items-center justify-center">
+        <Figure height={216} />
+      </div>
+      <div className="flex h-[74px] flex-none justify-center pt-2">
+        <RoundButton kind="wide" icon={<Microphone />}>
+          Start a conversation
+        </RoundButton>
+      </div>
+    </Backdrop>
+  );
+}
+
+function AllSettings() {
+  const [bar, setBar] = useState(true);
+  return (
+    <div className="flex w-[560px] flex-col gap-5 rounded-xl bg-bg p-5">
+      <ClosingChoices />
+      <SettingsGroup heading="Stay on top of other windows">
+        <Setting title="The bar">
+          <Toggle checked={bar} onCheckedChange={setBar} aria-label="The bar" />
+        </Setting>
+        <Setting title="The small window">
+          <Toggle aria-label="The small window" />
+        </Setting>
+        <Setting title="The large window">
+          <Toggle aria-label="The large window" />
+        </Setting>
+      </SettingsGroup>
+      <SettingsGroup heading="More">
+        <Setting
+          title="Words in the bar"
+          description="Show what the assistant says in the bar."
+        >
+          <Toggle aria-label="Words in the bar" />
+        </Setting>
+        <Setting
+          title="Start when you log in"
+          description="Heem starts in the tray, without a window."
+        >
+          <Toggle defaultChecked aria-label="Start when you log in" />
+        </Setting>
       </SettingsGroup>
     </div>
   );
@@ -372,7 +459,119 @@ const questions: Record<string, Question> = {
       },
     ],
   },
+  resting: {
+    title: "Round 3, question 1 of 4: the window at rest",
+    height: 420,
+    designs: [
+      {
+        name: "The bar",
+        about: "The blue button starts a conversation",
+        window: <RestingBar />,
+      },
+      {
+        name: "The small window",
+        about: "The button says what it does",
+        window: <RestingCard />,
+      },
+    ],
+  },
+  settings: {
+    title: "Round 3, question 2 of 4: all settings of the window",
+    height: 620,
+    designs: [
+      {
+        name: "Assistant window",
+        about: "Your choices, with their defaults",
+        window: <AllSettings />,
+      },
+    ],
+  },
 };
+
+// ------------------------------------------------- the film of the sizes
+
+const filmSizes = [
+  { width: 264, height: 56, window: <Bar /> },
+  { width: 300, height: 380, window: <UprightCard /> },
+  { width: 680, height: 440, window: <LargeChatRight /> },
+];
+const growSeconds = 0.42;
+const holdSeconds = 1;
+
+/** Where the film is: the size it comes from, and how far to the next. */
+function filmPlace(seconds: number, grows: boolean) {
+  const step = growSeconds + holdSeconds;
+  const from = Math.min(Math.floor(seconds / step), filmSizes.length - 1);
+  if (from === filmSizes.length - 1) return { from, part: 0 };
+  const since = seconds - from * step - holdSeconds;
+  if (since <= 0) return { from, part: 0 };
+  if (!grows) return { from, part: 1 };
+  const x = Math.min(since / growSeconds, 1);
+  return { from, part: 1 - (1 - x) ** 3 };
+}
+
+function FilmWindow({ seconds, grows }: { seconds: number; grows: boolean }) {
+  const { from, part } = filmPlace(seconds, grows);
+  const now = filmSizes[from];
+  const next = filmSizes[Math.min(from + 1, filmSizes.length - 1)];
+  if (!now || !next) return null;
+  const between = (a: number, b: number) => a + (b - a) * part;
+  return (
+    <div className="relative h-[460px] w-[690px]">
+      <div
+        className="absolute top-[0px] right-[0px] overflow-hidden rounded-[28px] shadow-[var(--shadow-3)]"
+        style={{
+          width: between(now.width, next.width),
+          height: between(now.height, next.height),
+        }}
+      >
+        <div
+          className="absolute top-[0px] right-[0px]"
+          style={{ opacity: part === 1 ? 0 : 1 }}
+        >
+          {now.window}
+        </div>
+        <div
+          className="absolute top-[0px] right-[0px]"
+          style={{ opacity: part }}
+        >
+          {next.window}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Film() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    // The picture taker moves the film, one frame at a time.
+    Object.assign(window, { showFilmAt: setSeconds });
+  }, []);
+  return (
+    <div
+      className="light compact accent-tide flex w-[1440px] flex-col gap-4 p-4 text-text"
+      style={{ background: wallpapers.light }}
+    >
+      <h1 className="m-0 text-[34px] [font-weight:600]">
+        Round 3, question 3 of 4: how one size becomes the next
+      </h1>
+      <div className="flex justify-between">
+        {[
+          { name: "A. It grows", grows: true },
+          { name: "B. It switches at once", grows: false },
+        ].map(({ name, grows }) => (
+          <div key={name} className="flex flex-col gap-3">
+            <div className="text-right text-[26px] [font-weight:600]">
+              {name}
+            </div>
+            <FilmWindow seconds={seconds} grows={grows} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 const wallpapers = {
   light: "linear-gradient(150deg, #b9c7d3 0%, #d9d3c7 55%, #a9b8a6 100%)",
@@ -412,11 +611,11 @@ function Preview({ question }: { question: Question }) {
 const root = document.getElementById("root");
 const asked = new URLSearchParams(location.search).get("question") ?? "small";
 const question = questions[asked];
-if (root && question) {
+if (root && (question || asked === "film")) {
   createRoot(root).render(
     <ReducedMotionProvider reduced>
       <HeemIconProvider small>
-        <Preview question={question} />
+        {question ? <Preview question={question} /> : <Film />}
       </HeemIconProvider>
     </ReducedMotionProvider>,
   );

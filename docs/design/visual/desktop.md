@@ -206,23 +206,36 @@ The assistant has a window of its own, apart from the areas and the
 settings, in three sizes. This holds for a person's own computer; a
 household computer keeps its full screen.
 
-- **The bar:** a small preview of the assistant on the left, its name, and
-  Mute and Close on the right.
+- **The bar:** a small preview of the assistant on the left, its name and
+  its state, such as "Listening", and Mute and Close on the right. An
+  option, off by default, shows the words it says in place of the state,
+  in a longer bar.
 - **The small window is an upright card:** the name and the state at the top
   left, the buttons of the window at the top right, the figure large in the
   middle, and Mute and End with their words at the foot. It has no chat.
-- **The large window** has the figure and the chat.
+- **The large window** has the figure and the chat, and a person can resize
+  it. When it is wider than it is high the chat is at the right of the
+  figure; when it is higher than it is wide the chat is under it.
 - **"Talk to" and "Ask" in the launcher, and the assistant button, open the
   size that was used last.**
-- **One tap on the button starts a conversation.** It is open until the
-  person presses the button again or ends it.
+- **One tap on the button, or on the figure, starts a conversation.** It is
+  open until the person presses the button again or ends it.
+- **While the window is closed, the bar appears at the top right as the
+  sign that the assistant hears you,** at once for the push-to-talk key and
+  the button, and after the wake word. It goes away when the assistant is
+  done. Speech that is not for the assistant shows nothing (decision 1425).
+- **The bar stays on top of other windows; the small and the large window do
+  not.** Each can be changed in the settings. On Wayland the desktop
+  decides.
 - **(reading) It is called a conversation, not a call,** everywhere a person
   reads it on the desktop.
-- **What closing the window does during a conversation is a setting,** in a
-  settings group of its own: it becomes the bar, which is the default; it
-  closes and the conversation goes on; or it closes and the conversation
-  ends.
+- **What closing the window does during a conversation is a setting,** in
+  the settings group "Assistant window": "Show the bar", which is the
+  default; "Close, and keep talking"; or "End the conversation".
 - **(reading) Closing the bar ends the conversation.**
+- **The app starts when a person logs in to the computer,** in the tray and
+  without a window. This is on by default and can be switched off in the
+  settings.
 
 ## The keys for actions
 
@@ -291,16 +304,8 @@ clipboard item are decided as drawn. They are written out in
 
 ## Open questions
 
-- What does the bar show: the name and what the assistant is doing, or also
-  the words it says?
-- Where does the chat stand in the large size: at the right of the figure,
-  or under it?
-- Where does the sign that the assistant hears you stand while its window
-  is closed: the bar at the top right, or the tray icon alone?
-- How does the settings group for closing the window look?
-- Does the app start when a person logs in to the computer?
-- Does the small window stay on top of other windows?
-  Suggested answer: the bar does, the small and the large window do not.
-- Does a touch on the figure start a conversation?
-  Suggested answer: in the assistant's window only the button starts and
-  ends it, as decision 827 says.
+- What does "conversation as call instead of call" mean?
+  Reading: a person reads "conversation" everywhere on the desktop where it
+  says "call" now.
+- What does closing the bar do?
+  Reading: it ends the conversation.

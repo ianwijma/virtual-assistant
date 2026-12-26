@@ -431,16 +431,6 @@ All of these are in [visual desktop](design/visual/desktop.md).
     Reading: it ends the conversation. The setting is about closing the
     small and the large window.
     (from feedback 16)
-48. Does the small window stay on top of other windows?
-    Suggested answer: the bar does, the small and the large window do not.
-    The bar is what a person keeps in sight while working. On Wayland the
-    desktop decides, and it may not stay on top there.
-    (from feedback 16)
-49. Does a touch on the figure start a conversation? Decision 827 says that
-    it does not, but the assistant screen does it today.
-    Suggested answer: in the assistant's window only the button starts and
-    ends it, as decision 827 says. The button says what it does.
-    (from feedback 17)
 
 ## 1. Now
 
@@ -456,22 +446,6 @@ All of these are in [visual desktop](design/visual/desktop.md).
    [summoning] [approvals]
 
 ### Described screens
-
-### The assistant's own window
-
-These come from the owner's feedback 5, 16, 17, 19, 21 and 22. All are for
-[desktop] and [visual desktop].
-
-1. What does the bar show: the name and what the assistant is doing, or
-   also the words it says?
-2. Where does the chat stand in the large size: at the right of the
-   figure, or under it?
-3. Where does the sign that the assistant hears you stand while its window
-   is closed: the bar at the top right, or the tray icon alone?
-4. How does the settings group for closing the window look?
-5. Does the app start when a person logs in to the computer? Today it does
-   not, so after a restart nothing hears the wake word until the app is
-   opened.
 
 ### Clients
 
