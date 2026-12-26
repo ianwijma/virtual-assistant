@@ -56,6 +56,9 @@ device. A household can have several, each a distinct character.
   and part of the model's instructions. A kitchen assistant that talks
   like a well-known chef has that in its text. See
   [harness core](../harness/core.md).
+- **An assistant can have its own way of talking,** a text of its record
+  too (`way_of_talking_text`). Empty, it talks as the household chose. See
+  [harness core](../harness/core.md).
 - **Its wake phrases, voice and character are stored with the
   assistant** in the database: a table of wake phrases and fields on the
   assistant's record. They are not household settings. The tables are
