@@ -496,6 +496,91 @@ fn new_values_keep_to_the_card_they_are_for() {
     );
 }
 
+#[test]
+fn new_values_leave_what_a_person_entered_beside_them() {
+    let catalogues = catalogues();
+    let card = "root = Column([when, rows])\nwhen = Text($/form/when)\n\
+                rows = List(_template($/stops, stop))\nstop = Text($name)\n\
+                $/form = {when: \"9:04\", name: \"\"}\n\
+                $/stops = [{name: \"Milk\", done: false}, {name: \"Eggs\", done: false}]\n";
+    // The places that are sent, with their values, and all values after it.
+    let change = |unconfirmed_places: &[&str], current_values: Option<Value>, new: Value| {
+        let kept = KeptValues {
+            current_values,
+            unconfirmed_places: unconfirmed_places.iter().map(|&one| one.into()).collect(),
+        };
+        let checked = check_new_values(
+            &catalogues,
+            &CardId("card".to_string()),
+            card,
+            &kept,
+            new.as_object().unwrap(),
+        )
+        .unwrap();
+        let sent: Vec<(String, Value)> = checked
+            .a2ui_messages
+            .iter()
+            .map(|message| &message["updateDataModel"])
+            .map(|put| {
+                let path = put["path"].as_str().unwrap();
+                (path.to_string(), put["value"].clone())
+            })
+            .collect();
+        (sent, checked.all_values)
+    };
+    let place = |path: &str, value: Value| (path.to_string(), value);
+
+    // The time had no answer, and a name was typed beside it.
+    let now = json!({ "form": { "when": "9:12", "name": "" }, "stops": [] });
+    let (sent, _) = change(
+        &["/form/when"],
+        Some(now),
+        json!({ "form": { "when": "9:12" } }),
+    );
+    assert_eq!(sent, vec![place("/form/when", json!("9:12"))]);
+
+    // An entry that differs goes whole, with its tick: it is another thing.
+    let other = json!({ "stops": [{ "name": "Milk" }, { "name": "Bread" }] });
+    let (sent, _) = change(&[], None, other);
+    let bread = json!({ "name": "Bread", "done": false });
+    assert_eq!(sent, vec![place("/stops/1", bread)]);
+
+    // A longer list adds its entries, and the others stay as they are.
+    let names: Vec<Value> = (0..11).map(|_| json!({ "name": "More" })).collect();
+    let mut longer = vec![json!({ "name": "Milk" }), json!({ "name": "Eggs" })];
+    longer.extend(names);
+    let (sent, all_values) = change(&[], None, json!({ "stops": longer }));
+    let places: Vec<&str> = sent.iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(places.first(), Some(&"/stops/2"));
+    assert_eq!(
+        places[7..],
+        ["/stops/9", "/stops/10", "/stops/11", "/stops/12"]
+    );
+    assert_eq!(all_values["stops"].as_array().unwrap().len(), 13);
+
+    // An added entry without an answer goes with the one after it.
+    let three = json!([{ "name": "Milk" }, { "name": "Eggs" }, { "name": "Tea" }]);
+    let mut four = three.as_array().unwrap().clone();
+    four.push(json!({ "name": "Rice" }));
+    let (sent, _) = change(
+        &["/stops/2"],
+        Some(json!({ "form": { "when": "9:04" }, "stops": three })),
+        json!({ "stops": four }),
+    );
+    let places: Vec<&str> = sent.iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(places, ["/stops/2", "/stops/3"]);
+
+    // A list and a place in it, in one call: the list holds both.
+    let (sent, _) = change(
+        &[],
+        None,
+        json!({ "stops": [{ "name": "Milk" }], "stops/0/name": "Tea" }),
+    );
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, "/stops");
+    assert_eq!(sent[0].1.as_array().unwrap().len(), 1);
+}
+
 /// A change that nobody answered, by the time-out or by a cancelled turn, may
 /// or may not show: the same change again must bring the values again.
 #[tokio::test(start_paused = true)]
@@ -510,8 +595,8 @@ async fn values_without_an_answer_are_sent_whole_the_next_time() {
     let time = json!({ "card_id": card_id.0, "new_values": { "time": "9:12" } });
     let whole = |messages: &[Value]| {
         messages.len() == 1
-            && messages[0]["updateDataModel"]["path"] == "/stops"
-            && messages[0]["updateDataModel"]["value"] == gouda
+            && messages[0]["updateDataModel"]["path"] == "/stops/0"
+            && messages[0]["updateDataModel"]["value"] == gouda[0]
     };
 
     let tool = on.service.update_tool();

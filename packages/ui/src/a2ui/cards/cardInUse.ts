@@ -53,7 +53,7 @@ export function useCardInUse(
   const [follow] = useState(() => {
     let presses = 0;
     let quietUntil = 0;
-    let pressIsTooEarly = false;
+    let newestPress: { isTooEarly: boolean } | undefined;
     let waiting: { isReady: () => boolean; run: () => void }[] = [];
     const isQuiet = () => performance.now() < quietUntil;
     const isReleased = () => presses === 0;
@@ -76,7 +76,8 @@ export function useCardInUse(
       isItsEnd: (event: Event) => boolean,
     ) => {
       presses += 1;
-      pressIsTooEarly = isQuiet();
+      const press = { isTooEarly: isQuiet() };
+      newestPress = press;
       const end = (event: Event) => {
         if (event.type !== "blur" && !isItsEnd(event)) return;
         for (const type of [...ends, "blur"])
@@ -85,7 +86,7 @@ export function useCardInUse(
           presses -= 1;
           // Its click has been. The next one can come without a press, as from
           // a screen reader.
-          pressIsTooEarly = false;
+          if (newestPress === press) newestPress = undefined;
           runReady();
         }, releaseMs);
       };
@@ -119,11 +120,11 @@ export function useCardInUse(
           );
       },
       onClickCapture: (event: MouseEvent) => {
-        if (isQuiet() || pressIsTooEarly) {
+        if (isQuiet() || newestPress?.isTooEarly) {
           event.preventDefault();
           event.stopPropagation();
         }
-        pressIsTooEarly = false;
+        newestPress = undefined;
       },
       onBlur: () => void setTimeout(() => runReady()),
     };

@@ -96,10 +96,35 @@ fn is_in(path: &str, around: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
+/// The list and the index of a path that ends in one, such as `/stops/2`.
+fn entry_of(path: &str) -> Option<(&str, usize)> {
+    let (list, index) = path.rsplit_once('/')?;
+    Some((list, index.parse().ok()?))
+}
+
+/// The places without those that lie in another one, and the entries of a list
+/// in their order: `/stops/10` after `/stops/9`.
+fn outermost(mut places: Vec<String>) -> Vec<String> {
+    places.sort_by_cached_key(|place| {
+        let steps = place.split('/').map(|step| match step.parse::<usize>() {
+            Ok(index) => (index, String::new()),
+            Err(_) => (0, step.to_string()),
+        });
+        steps.collect::<Vec<_>>()
+    });
+    let mut kept: Vec<String> = Vec::new();
+    for place in places {
+        if !kept.iter().any(|around| is_in(&place, around)) {
+            kept.push(place);
+        }
+    }
+    kept
+}
+
 /// Check new values on a card that holds the kept values now, or those of its
-/// text. Where it is not known what the card shows, all of a value is sent: a
-/// comparison would leave out what never arrived. The mistake is in words for
-/// the model.
+/// text. The unconfirmed places in and around a new value are sent with it: a
+/// comparison alone would leave out what never arrived. The mistake is in
+/// words for the model.
 pub(super) fn check_new_values(
     catalogues: &Arc<Catalogues>,
     card_id: &CardId,
@@ -148,23 +173,30 @@ pub(super) fn check_new_values(
         for (path, value) in &changes {
             put(&mut all_values, path, value.clone());
         }
-        let unconfirmed = |is_near: &dyn Fn(&str) -> bool| {
-            kept.unconfirmed_places
-                .iter()
-                .filter(|place| is_near(place))
-                .min_by_key(|place| place.len())
-        };
-        if let Some(around) = unconfirmed(&|place| is_in(&path, place)) {
-            sent_places.push(around.clone());
-        } else if unconfirmed(&|place| is_in(place, &path)).is_some() {
-            sent_places.push(path);
-        } else {
-            sent_places.extend(changes.into_iter().map(|(path, _)| path));
-        }
+        sent_places.extend(changes.into_iter().map(|(path, _)| path));
+        let is_near = |place: &&String| is_in(&path, place) || is_in(place, &path);
+        sent_places.extend(kept.unconfirmed_places.iter().filter(is_near).cloned());
     }
-    // Two values in one unconfirmed place.
-    sent_places.sort();
-    sent_places.dedup();
+    // An entry can stand only after those before it, which may not be there.
+    let entries: Vec<(String, usize)> = sent_places
+        .iter()
+        .filter_map(|place| entry_of(place))
+        .map(|(list, index)| (list.to_string(), index))
+        .collect();
+    let is_before_one = |place: &&String| {
+        entry_of(place).is_some_and(|(list, index)| {
+            entries
+                .iter()
+                .any(|(other, later)| other == list && index < *later)
+        })
+    };
+    sent_places.extend(
+        kept.unconfirmed_places
+            .iter()
+            .filter(is_before_one)
+            .cloned(),
+    );
+    let sent_places = outermost(sent_places);
     let mut a2ui_messages = Vec::new();
     for path in &sent_places {
         a2ui_messages.push(json!({
@@ -196,7 +228,9 @@ fn is_list_of_maps(value: &Value) -> bool {
 }
 
 /// What of `new` differs from `now`, as deep in it as it can be told, so that
-/// what a person entered beside it stays. What a map leaves out stays too.
+/// what a person entered beside it stays. What a map leaves out stays too. An
+/// entry of a list goes whole when something in it differs: it can be about
+/// another thing then, and what was entered was about the one before.
 fn find_changes(path: &str, now: &Value, new: &Value, changes: &mut Vec<(String, Value)>) {
     // A key that would have to be escaped in a path.
     let is_plain = |key: &String| !key.is_empty() && !key.contains(['/', '~']);
@@ -211,10 +245,24 @@ fn find_changes(path: &str, now: &Value, new: &Value, changes: &mut Vec<(String,
             }
         }
         (Value::Array(now_list), Value::Array(new_list))
-            if now_list.len() == new_list.len() && is_list_of_maps(now) && is_list_of_maps(new) =>
+            if now_list.len() <= new_list.len() && is_list_of_maps(now) && is_list_of_maps(new) =>
         {
-            for (index, (now, value)) in now_list.iter().zip(new_list).enumerate() {
-                find_changes(&format!("{path}/{index}"), now, value, changes);
+            for (index, value) in new_list.iter().enumerate() {
+                let path = format!("{path}/{index}");
+                let Some(now) = now_list.get(index) else {
+                    changes.push((path, value.clone()));
+                    continue;
+                };
+                let mut in_entry = Vec::new();
+                find_changes("", now, value, &mut in_entry);
+                if in_entry.is_empty() {
+                    continue;
+                }
+                let mut entry = now.clone();
+                for (path, value) in in_entry {
+                    put(&mut entry, &path, value);
+                }
+                changes.push((path, entry));
             }
         }
         _ if now == new => {}
@@ -222,14 +270,21 @@ fn find_changes(path: &str, now: &Value, new: &Value, changes: &mut Vec<(String,
     }
 }
 
-/// Put a value in its place. The value around it is there.
+/// Put a value in its place, or add it to the map or list around it.
 fn put(values: &mut Value, path: &str, value: Value) {
     if let Some(place) = values.pointer_mut(path) {
         *place = value;
-    } else if let Some((around, key)) = path.rsplit_once('/')
-        && let Some(Value::Object(map)) = values.pointer_mut(around)
-    {
-        map.insert(key.to_string(), value);
+        return;
+    }
+    let Some((around, key)) = path.rsplit_once('/') else {
+        return;
+    };
+    match values.pointer_mut(around) {
+        Some(Value::Object(map)) => {
+            map.insert(key.to_string(), value);
+        }
+        Some(Value::Array(list)) => list.push(value),
+        _ => {}
     }
 }
 

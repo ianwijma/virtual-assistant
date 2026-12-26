@@ -306,16 +306,20 @@ It depends on the content:
   them against the card's text and the values it holds now, as it checks a
   card, and sends `a2ui.values`. A map, or a list of maps, is compared with
   what the assistant gave before, and only what differs is sent, so that
-  other fields keep what a person typed. What a map leaves out stays. Any
-  other list is one value, such as the choices that are ticked. Reading: a
-  value in a map or list that is the same as before leaves what the person
-  entered there, and a value named by itself always replaces it.
+  other fields keep what a person typed. What a map leaves out stays. In a
+  list of maps, an entry in which something differs is sent whole, and one
+  that is the same is left alone. Any other list is one value, such as the
+  choices that are ticked. Reading: a value in a map, or in an entry of a
+  list that did not change at all, leaves what the person entered there
+  when it is the same as before. An entry that changed is replaced, and a
+  value named by itself always replaces what was entered.
 - **The device says whether the card shows them,** with
   `a2ui.values_result`. When it does not, as after a restart of the app,
   the assistant is told to show a new card. The values expire after 5
   seconds: the device then leaves the card as it is, and the assistant is
-  told that it is not known whether the card changed. The next change of
-  those values is then sent whole, without comparing.
+  told that it is not known whether the card changed. The server remembers
+  the places it sent, and sends them again with the next change in or
+  around them, also when the values are the same.
 - **A card does not change under a finger.** New values wait until what is
   pressed on the card is let go. After a change the card takes no press
   for 0.7 seconds. While a text field in the card has the focus, the card
