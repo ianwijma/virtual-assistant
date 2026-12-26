@@ -382,7 +382,13 @@ export type SetupHousehold = {
 /**
  * The name of the household.
  */
-household_name: string, };
+household_name: string, 
+/**
+ * The language of the welcome, a BCP 47 tag such as `en`. The server keeps
+ * it as the household's interface language, and keeps English in place of a
+ * language the interface does not have.
+ */
+interface_language: string, };
 
 export type SetupAiProvider = { 
 /**
@@ -608,6 +614,11 @@ record_key?: string,
  */
 based_on?: Version, 
 /**
+ * The change makes the record. It is refused, with the value that stands,
+ * when the record is already there. Absent means false.
+ */
+creates_record?: boolean, 
+/**
  * The kind of event, for example `list.item_added`.
  */
 kind: string, 
@@ -792,6 +803,16 @@ output_delay_ms: number,
  * The device has stopped playing.
  */
 playback_stopped: boolean, };
+
+export type SpeechLoudness = { 
+/**
+ * Where the first value starts, in samples of the answer, as `voice.played` counts them.
+ */
+from_sample: number, 
+/**
+ * The loudness (RMS, 0 to 1) of each 20 ms of speech from there on, as far as it came.
+ */
+loudness: Array<number>, };
 
 export type Closed = Record<string, never>;
 
@@ -4805,9 +4826,10 @@ export type DeviceFigurePackage = {
  */
 assistant_id: AssistantId, 
 /**
- * The hash of the package. Absent when no package is kept.
+ * Which figure it is, with the choices made for its options. Absent when no package is
+ * kept.
  */
-package_hash?: string, 
+figure?: FigurePackageRef, 
 /**
  * The bytes of the package (a zip), in base64. Absent when no package is kept.
  */
@@ -5764,6 +5786,7 @@ export type Messages = {
   "voice.text": VoiceText,
   "voice.state": VoiceState,
   "voice.played": Played,
+  "voice.speech_loudness": SpeechLoudness,
   "voice.closed": Closed,
   "call.start": StartCall,
   "call.mute": MuteCall,

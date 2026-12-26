@@ -238,10 +238,11 @@ Signing in a device uses these messages, in the envelope of
   [notifications and routing](notifications-and-routing.md)). The
   package "Device form at sign-in" builds it.
 - The server answers a correct code or invite with `signin.accepted`,
-  so the code boxes can show success before the last pane. The message
-  is not in the protocol crate yet and is added in a small pull request
-  of its own. Until then the desktop client waits one second for a
-  refusal before it moves on.
+  so the code boxes can show success before the last pane. Any other code
+  is answered with `signin.refused` and the reason. An accepted invite is
+  not used up yet: a use is counted when an admin approves the device, so
+  a device whose connection drops before the last pane sends the same
+  invite again.
 - For the room's suggestions the device sends `rooms.list`, and the
   server answers `rooms.listed` with the household's rooms, each with
   its key and its name. The household's rooms are rows of a `rooms`

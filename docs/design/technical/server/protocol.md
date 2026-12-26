@@ -262,13 +262,27 @@ messages:
   first set-up returns to the set-up.
 - `setup.mail_account`: the set-up sends the mail account the server
   sends its codes from. Encryption is on unless the message turns it off.
-- `setup.household`: the set-up sends the household's name and the
-  language chosen on the welcome. The server keeps the language as the
-  household's interface language.
+- `setup.household`: the set-up sends the household's name
+  (`household_name`) and the language chosen on the welcome
+  (`interface_language`, such as `en`). The server keeps the language as
+  the household's interface language, a
+  [setting](settings.md#the-settings) like the others, and keeps
+  English in place of a language the interface does not have. Sent again,
+  the last one counts.
 - `setup.saved`: the server's answer when it kept what was sent.
-- `setup.refused`: the server's answer when it did not. The reasons are
-  `already_set_up` (the server has an admin already, and the sender is
-  none) and `mail_failed` (the mail account did not work).
+- `setup.refused`: the server's answer when it did not. The reasons are:
+  - `already_set_up`: the server has an admin already, and the sender is
+    none;
+  - `mail_failed`: the mail account did not work;
+  - `admin_not_signed_in`: the first admin has not confirmed their email
+    on this connection yet;
+  - `provider_not_supported`: the server cannot run this AI or speech
+    provider;
+  - `api_key_missing`: the provider needs an API key, and neither the
+    message nor the vault has one;
+  - `vault_failed`: the vault could not be written;
+  - `assistant_name_not_valid`: the assistant's name has no letter or
+    digit, so it cannot be called by it.
 - **The first admin** is the first person who confirms an emailed code
   with the ordinary sign-in messages while the server has no admin.
   After that only an admin may send the `setup.*` messages.

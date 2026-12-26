@@ -144,7 +144,7 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
     let _: SetupSaved = panel
         .ask(
             "setup.household",
-            json!({ "household_name": "The Joneses" }),
+            json!({ "household_name": "The Joneses", "interface_language": "en" }),
         )
         .await;
     // The panel registers this browser and tells its core where the page is.

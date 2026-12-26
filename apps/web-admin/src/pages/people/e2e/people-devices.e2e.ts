@@ -205,9 +205,10 @@ test("people and devices on a real server", async ({ browser }) => {
     // A household device uses the invite and waits.
     await openDeviceCore(admin, "tablet");
     await waitFor(admin, "tablet", "session.welcome");
-    // The server stays silent on a good invite (`signin.accepted` is not
-    // built yet), so the register that follows shows it was taken.
-    await deviceSend(admin, "tablet", "signin.invite", { code });
+    const accepted = await deviceAsk(admin, "tablet", "signin.invite", {
+      code,
+    });
+    expect(accepted.type).toBe("signin.accepted");
     const registered = await deviceAsk(admin, "tablet", "signin.register", {
       kind: "household",
       form: "tablet",

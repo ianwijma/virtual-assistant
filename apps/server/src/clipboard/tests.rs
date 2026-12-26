@@ -72,6 +72,7 @@ fn change(
         log: log.clone(),
         record_key: Some(clipboard_record_key(item)),
         based_on: None,
+        creates_record: false,
         kind: kind.to_string(),
         data,
     }
@@ -211,6 +212,7 @@ fn event(item: &ClipboardItemId, kind: &str, data: serde_json::Value) -> NewEven
         kind: kind.to_string(),
         record_key: Some(clipboard_record_key(item)),
         based_on: None,
+        creates_record: false,
         by: None,
         data,
     }

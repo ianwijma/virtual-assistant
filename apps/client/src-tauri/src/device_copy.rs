@@ -849,6 +849,7 @@ impl DeviceCopy {
             log: self.log_of(&save.owner).await?,
             record_key: Some(settings::record_key(&owner, &save.setting_key)),
             based_on: save.based_on_version,
+            creates_record: false,
             kind: SETTING_CHANGED.to_owned(),
             data: serde_json::to_value(&data)
                 .map_err(|e| PortError::other(format!("setting data: {e}")))?,
@@ -1593,9 +1594,10 @@ impl DeviceCopy {
         }
     }
 
-    /// The figure package kept for an assistant: the hash the assistant is told
-    /// to show, and the zip kept under it. Both are absent when the assistant
-    /// shows the sound wave or its package is not kept.
+    /// The figure package kept for an assistant: the figure the assistant is
+    /// told to show, with the choices made, and the zip kept under its hash.
+    /// Both are absent when the assistant shows the sound wave or its package is
+    /// not kept.
     fn figure_package(&self, assistant_id: AssistantId) -> DeviceFigurePackage {
         let found = self
             .store
@@ -1605,15 +1607,12 @@ impl DeviceCopy {
             .and_then(|figure| figure.figure)
             .and_then(|figure| {
                 let bytes = self.store.stored(&figure.package_hash)?;
-                Some((figure.package_hash, bytes))
+                Some((figure, STANDARD.encode(bytes)))
             });
-        let (package_hash, package_base64) = match found {
-            Some((hash, bytes)) => (Some(hash), Some(STANDARD.encode(bytes))),
-            None => (None, None),
-        };
+        let (figure, package_base64) = found.unzip();
         DeviceFigurePackage {
             assistant_id,
-            package_hash,
+            figure,
             package_base64,
         }
     }
@@ -1855,7 +1854,7 @@ mod tests {
                     figure_id: "axolotl".into(),
                     figure_version: "1".into(),
                     package_hash: hash.clone(),
-                    choices: Default::default(),
+                    choices: [("colour".to_owned(), "gold".to_owned())].into(),
                 }),
             },
             AssistantFigure {
@@ -1872,9 +1871,10 @@ mod tests {
             let reply = copy.answer(&envelope).await.unwrap();
             assert_eq!(reply.kind, "device_copy.figure_package");
             let package: DeviceFigurePackage = serde_json::from_value(reply.body).unwrap();
-            assert_eq!(package.package_hash.is_some(), found);
-            if found {
-                assert_eq!(package.package_hash.as_deref(), Some("ab12"));
+            assert_eq!(package.figure.is_some(), found);
+            if let Some(figure) = package.figure {
+                assert_eq!(figure.package_hash, "ab12");
+                assert_eq!(figure.choices["colour"], "gold");
                 assert_eq!(package.package_base64.as_deref(), Some("AAEC"));
             } else {
                 assert_eq!(package.package_base64, None);
@@ -2128,6 +2128,7 @@ mod tests {
             log: LogId::Household,
             record_key: None,
             based_on: None,
+            creates_record: false,
             kind: SETTING_CHANGED.to_owned(),
             data: serde_json::to_value(SettingChanged {
                 owner: settings::SettingOwner::Household,
@@ -2662,7 +2663,7 @@ mod tests {
                 "device_copy.settings_save",
                 json!({ "changes": [{
                     "owner": { "type": "household" },
-                    "setting_key": "interface_language",
+                    "setting_key": "speech_language",
                     "value": "en",
                 }] }),
             )
@@ -2679,7 +2680,7 @@ mod tests {
             |s: &DeviceSettings| !s.settings.is_empty(),
         )
         .await;
-        assert_eq!(settings.settings[0].setting_key, "interface_language");
+        assert_eq!(settings.settings[0].setting_key, "speech_language");
         assert_eq!(settings.settings[0].value, json!("en"));
         assert_eq!(settings.settings[0].version, version);
 
@@ -2690,7 +2691,7 @@ mod tests {
                 "device_copy.settings_save",
                 json!({ "changes": [{
                     "owner": { "type": "household" },
-                    "setting_key": "interface_language",
+                    "setting_key": "speech_language",
                     "value": "nl",
                     "based_on_version": 0,
                 }] }),
@@ -2730,6 +2731,7 @@ mod tests {
                 log: LogId::Household,
                 record_key: Some(format!("timer:{timer_id}")),
                 based_on: None,
+                creates_record: false,
                 kind: TIMER_SET.into(),
                 data: serde_json::to_value(&set).unwrap(),
             })
@@ -2856,6 +2858,7 @@ mod tests {
                 log: LogId::Household,
                 record_key: Some(format!("timer:{timer_id}")),
                 based_on: None,
+                creates_record: false,
                 kind: TIMER_SET.into(),
                 data: serde_json::to_value(&set).unwrap(),
             })

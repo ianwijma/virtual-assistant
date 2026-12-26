@@ -93,6 +93,9 @@ pub struct FigureRuntime {
     random: Splitmix64,
     blink_start: f64,
     speech: Option<Speech>,
+    /// The loudness (RMS) of the speech heard now, when the device plays it and only
+    /// tells how loud it is.
+    heard_loudness: f64,
     mouth: f64,
     drivers: Drivers,
     /// Expressions the chosen choices hold at a fixed weight.
@@ -176,6 +179,7 @@ impl FigureRuntime {
             random: Splitmix64(seed),
             blink_start: FIRST_BLINK_AT,
             speech: None,
+            heard_loudness: 0.0,
             mouth: 0.0,
         };
         if !runtime.state_clips.contains_key(START_STATE) {
@@ -231,9 +235,21 @@ impl FigureRuntime {
         });
     }
 
+    /// The loudness (RMS) of the speech heard now, for a figure whose speech the device
+    /// plays: the mouth follows it instead of samples. 0 for silence.
+    pub fn set_heard_loudness(&mut self, loudness: f64) {
+        self.heard_loudness = loudness;
+    }
+
     /// Stops following speech.
     pub fn clear_speech(&mut self) {
         self.speech = None;
+        self.heard_loudness = 0.0;
+    }
+
+    /// Seconds since the current state began.
+    pub fn state_seconds(&self) -> f64 {
+        self.state_time
     }
 
     fn sample_state(&self, state: &str, state_time: f64) -> BasePose {
@@ -305,7 +321,16 @@ impl FigureRuntime {
         }
     }
 
+    /// How far the mouth is to open, from the loudness of the speech.
     fn mouth_target(&self, audio_position: Option<f64>) -> f64 {
+        let loudness = self
+            .samples_loudness(audio_position)
+            .max(self.heard_loudness);
+        ((loudness - 0.01) * 7.0).clamp(0.0, 1.0)
+    }
+
+    /// The loudness of the samples given to `set_speech` just before `audio_position`.
+    fn samples_loudness(&self, audio_position: Option<f64>) -> f64 {
         let (Some(speech), Some(position)) = (&self.speech, audio_position) else {
             return 0.0;
         };
@@ -325,7 +350,7 @@ impl FigureRuntime {
             .map(|s| f64::from(*s) * f64::from(*s))
             .sum::<f64>()
             / slice.len() as f64;
-        ((mean_square.sqrt() - 0.01) * 7.0).clamp(0.0, 1.0)
+        mean_square.sqrt()
     }
 
     /// Advances `dt` seconds and returns the pose. `audio_position` is how far the speech has

@@ -548,8 +548,8 @@ impl FigureService {
             .map(|(_, hash)| hash.clone())
             .collect();
         self.store.remove_unused_figure_packages(&in_flight_hashes);
-        // An assistant whose read now returns another package (or none) is
-        // told, though nothing was downloaded: a kept package was assigned, or
+        // An assistant whose read now returns another package, other choices
+        // for the same one, or none is told, though nothing was downloaded: a kept package was assigned, or
         // an assignment was removed.
         if let Some(notice) = &self.on_stored {
             let readable_after = self.store.readable_figure_packages();
@@ -1087,6 +1087,15 @@ mod tests {
         queue.push(&text_of(&told_for("assistant-2"), 2));
         wait_for(|| lock(&told).len() == 2);
         assert_eq!(*lock(&told), ["assistant-2", "assistant-1"]);
+
+        // Another choice for the same package.
+        let mut gold = told_for("assistant-2");
+        if let Some(figure) = gold.assistants[0].figure.as_mut() {
+            figure.choices.insert("colour".into(), "gold".into());
+        }
+        queue.push(&text_of(&gold, 3));
+        wait_for(|| lock(&told).len() == 3);
+        assert_eq!(lock(&told).last().map(String::as_str), Some("assistant-2"));
         assert!(network.requests().is_empty());
     }
 

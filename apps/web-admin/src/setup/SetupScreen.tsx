@@ -155,6 +155,7 @@ export function SetupScreen(props: {
       <HouseholdPane
         bridge={bridge}
         name={householdName}
+        language={language}
         onNameChange={setHouseholdName}
         onBack={back}
         onContinue={next}
@@ -335,6 +336,8 @@ export function SignInPane(props: {
 function HouseholdPane(props: {
   bridge: Bridge;
   name: string;
+  /** The language chosen on the welcome, saved with the name. */
+  language: string;
   onNameChange: (name: string) => void;
   onBack?: () => void;
   onContinue: () => void;
@@ -342,7 +345,7 @@ function HouseholdPane(props: {
   const action = useAction();
   const submit = () =>
     action.run(async () => {
-      await saveHousehold(props.bridge, props.name || "Heem");
+      await saveHousehold(props.bridge, props.name || "Heem", props.language);
       props.onContinue();
     });
   return (

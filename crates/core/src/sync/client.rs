@@ -131,6 +131,7 @@ mod tests {
             log,
             record_key: record_key.map(str::to_string),
             based_on: based_on.map(Version),
+            creates_record: false,
             kind: "list.item_added".to_string(),
             data: json!({ "id": id }),
         }
@@ -236,6 +237,27 @@ mod tests {
             assert_eq!(refused[0].0.change, ChangeId("c1".to_string()));
             assert_eq!(refused[0].1.version, Version(1));
             assert!(client.waiting().await.unwrap().is_empty());
+        });
+    }
+
+    #[test]
+    fn a_record_made_on_two_devices_offline_keeps_the_first() {
+        block_on(async {
+            let log = server();
+            let mut results = Vec::new();
+            for id in ["a", "b"] {
+                let client = SyncClient::new(memory_sync_stores());
+                let mut made = change(id, LogId::Household, Some("t"), None);
+                made.creates_record = true;
+                client.change(made).await.unwrap();
+                let (_, push) = client.on_connected().await.unwrap();
+                let mut s = session(&log, id);
+                results.push(s.on_push(push.unwrap()).await.unwrap());
+            }
+            assert_eq!(results[0].accepted.len(), 1);
+            assert!(results[1].accepted.is_empty());
+            assert_eq!(results[1].refused[0].current, json!({ "id": "a" }));
+            assert_eq!(results[1].refused[0].version, Version(1));
         });
     }
 

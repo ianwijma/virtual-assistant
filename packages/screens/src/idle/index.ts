@@ -4,6 +4,8 @@ export {
   defaultNightEndsAt,
   defaultNightStartsAt,
   type IdleDarkness,
+  type IdleFigureRest,
+  isNight,
   type LightAndDark,
   type NightScreen,
 } from "./darkness";

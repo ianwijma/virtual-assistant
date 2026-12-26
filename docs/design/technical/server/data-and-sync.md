@@ -268,7 +268,8 @@ Sync uses these messages, in the envelope of
   - the kind of event as a name, such as `list.item_added`;
   - its data as free JSON;
   - when it changes something that exists, a record key that names the
-    record and the version it was based on.
+    record and the version it was based on;
+  - `creates_record`, when it makes the record that its key names.
 - A record's key starts with the same word as the kind of its events, as
   lists do: `list:…` with `list.item_added`. The server refuses a change
   whose key and kind name different subjects. The permission area comes

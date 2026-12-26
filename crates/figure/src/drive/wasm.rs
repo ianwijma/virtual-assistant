@@ -76,6 +76,18 @@ impl DriveHandle {
         Ok(())
     }
 
+    /// Holds the asleep pose while nothing goes on, until it is called with `false`.
+    #[wasm_bindgen(js_name = setAsleep)]
+    pub fn set_asleep(&mut self, asleep: bool) {
+        self.driver.set_asleep(asleep);
+    }
+
+    /// Whether the figure sleeps and has come to rest, so a few frames a second are enough.
+    #[wasm_bindgen(js_name = sleepsSoundly)]
+    pub fn sleeps_soundly(&self) -> bool {
+        self.driver.sleeps_soundly()
+    }
+
     /// A tag event of the reply, as JSON. Throws when the JSON is not a tag event.
     #[wasm_bindgen(js_name = addTagEvent)]
     pub fn add_tag_event(&mut self, json: &str) -> Result<(), JsError> {
@@ -88,6 +100,13 @@ impl DriveHandle {
     #[wasm_bindgen(js_name = setSpeech)]
     pub fn set_speech(&mut self, samples: Vec<f32>, sample_rate: f32) {
         self.driver.set_speech(samples, sample_rate);
+    }
+
+    /// The loudness (RMS, 0 to 1) of the speech heard now, when the device plays it and the
+    /// page has no samples. The mouth follows it; 0 closes it.
+    #[wasm_bindgen(js_name = setHeardLoudness)]
+    pub fn set_heard_loudness(&mut self, loudness: f64) {
+        self.driver.set_heard_loudness(loudness);
     }
 
     /// The sample rate of the stream the tag moments are counted in. Call it after `setSpeech`

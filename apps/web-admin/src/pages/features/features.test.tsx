@@ -56,20 +56,26 @@ describe("RoutingView", () => {
     const html = render(<RoutingView draft={routing} onChange={noChange} />);
     expect(html).toContain("Home-office desktop");
     expect(html).toContain("A notification that matches no rule goes to Ian");
+    expect(html).toContain("Monday to Friday, 09:00 to 17:00");
+    // Every window of the quiet hours.
+    expect(html).toContain("22:30 to 07:00");
+    expect(html).toContain("23:00 to 09:00");
+    expect(html).toContain("All day");
   });
 
   it("saves a changed rule and quiet hours, and the reload has them", async () => {
     const features = createFakeFeaturesInterface();
     const saved = await features.loadRouting(IAN);
     const draft = structuredClone(saved);
-    draft.quietFrom = "21:00";
+    const firstWindow = draft.quietWindows[0];
+    if (firstWindow) firstWindow.startMinute = 1260;
     const firstRule = draft.rules[0];
     if (firstRule) firstRule.how = "spoken";
     expect(countChanges(saved, draft)).toBe(2);
 
-    const stored = await features.saveRouting(IAN, draft);
+    const stored = await features.saveRouting(IAN, draft, saved);
     const reloaded = await features.loadRouting(IAN);
-    expect(reloaded.quietFrom).toBe("21:00");
+    expect(reloaded.quietWindows[0]?.startMinute).toBe(1260);
     expect(reloaded.rules[0]?.how).toBe("spoken");
     expect(countChanges(stored, reloaded)).toBe(0);
   });

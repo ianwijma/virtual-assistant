@@ -10,8 +10,8 @@ use serde_json::Value;
 mod catalogue;
 
 pub use catalogue::{
-    Cell, ColumnType, SETTINGS, SettingCells, SettingColumn, SettingDefinition, SettingShape,
-    definition,
+    Cell, ColumnType, INTERFACE_LANGUAGES, SETTINGS, SettingCells, SettingColumn,
+    SettingDefinition, SettingShape, definition,
 };
 
 /// The kind of event that carries a changed setting.
@@ -78,6 +78,13 @@ pub const TEXT_TO_SPEECH_PROVIDER: &str = "text_to_speech_provider";
 /// The speech provider that runs on the server itself: Moonshine for speech
 /// to text, Piper or Kokoro for text to speech.
 pub const LOCAL_SPEECH_PROVIDER: &str = "local";
+
+/// The language of the interface, a BCP 47 tag. The household's is the start for
+/// every device; a device's own wins on it.
+pub const INTERFACE_LANGUAGE: &str = "interface_language";
+
+/// The language tag of English, the interface's first language.
+pub const ENGLISH: &str = "en";
 
 /// The household's speech language, a BCP 47 tag.
 pub const SPEECH_LANGUAGE: &str = "speech_language";

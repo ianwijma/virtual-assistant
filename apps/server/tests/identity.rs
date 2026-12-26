@@ -4,6 +4,7 @@ mod common;
 
 use common::client::{TestClient, code_sent_to};
 use common::{SmtpSink, start_server};
+use heem_core::settings::{INTERFACE_LANGUAGE, SettingOwner};
 use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::devices::{
     ApproveDevice, DeviceDone, ListWaitingDevices, RevokeDevice, WaitingDevices,
@@ -44,6 +45,7 @@ fn household_change(change: &str) -> Push {
             log: LogId::Household,
             record_key: None,
             based_on: None,
+            creates_record: false,
             kind: "note.added".to_string(),
             data: json!({ "text": change }),
         }],
@@ -78,8 +80,20 @@ async fn the_first_admin_sets_up_the_server() {
     let _: SetupSaved = client
         .ask(&SetupHousehold {
             household_name: "Casa Test".to_string(),
+            interface_language: "en".to_string(),
         })
         .await;
+    // Nobody is signed in yet, so the change names no person and no device.
+    let changes = server
+        .state
+        .settings
+        .audit()
+        .list(&Default::default())
+        .unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].setting_key, INTERFACE_LANGUAGE);
+    assert_eq!(changes[0].changed_by, None);
+    assert_eq!(changes[0].changed_from_device, None);
     let _: CodeSent = client
         .ask(&SignInEmail {
             email: "Admin@Example.org".to_string(),
@@ -143,6 +157,7 @@ async fn the_first_admin_sets_up_the_server() {
     let refused: heem_protocol::setup::SetupRefused = stranger
         .ask(&SetupHousehold {
             household_name: "Mine".to_string(),
+            interface_language: "en".to_string(),
         })
         .await;
     assert_eq!(
@@ -150,6 +165,45 @@ async fn the_first_admin_sets_up_the_server() {
         heem_protocol::setup::SetupRefusedReason::AlreadySetUp
     );
     assert_eq!(server.state.identity.household_name().unwrap(), "Casa Test");
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_language_of_the_welcome_becomes_the_households_and_an_unknown_one_is_english() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    let household = |name: &str, language: &str| SetupHousehold {
+        household_name: name.to_string(),
+        interface_language: language.to_string(),
+    };
+    let stored = || {
+        server
+            .state
+            .settings
+            .values()
+            .value(&SettingOwner::Household, INTERFACE_LANGUAGE)
+            .unwrap()
+    };
+
+    // A language the interface does not have becomes English. A set-up that is
+    // started again saves again, and changes the language once.
+    assert_eq!(stored(), None);
+    for (name, language) in [("Casa Test", "xx"), ("Casa Nova", "en")] {
+        let _: SetupSaved = admin.ask(&household(name, language)).await;
+        assert_eq!(stored(), Some(json!("en")));
+        assert_eq!(server.state.identity.household_name().unwrap(), name);
+    }
+    let changes = server
+        .state
+        .settings
+        .audit()
+        .list(&Default::default())
+        .unwrap();
+    assert_eq!(changes.len(), 1);
+    assert!(changes[0].changed_by.is_some());
 
     server.shutdown().await;
 }
@@ -332,6 +386,7 @@ fn push_of(kinds: &[(&str, &str)]) -> Push {
                 log: LogId::Household,
                 record_key: None,
                 based_on: None,
+                creates_record: false,
                 kind: kind.to_string(),
                 data: json!({}),
             })

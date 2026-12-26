@@ -71,12 +71,15 @@ Status: agreed.
   the launcher, as a clear glass card. Three show, newest on top; further
   ones lie behind the third as a deck, shown by their edges alone, with no
   count. A touch on the third opens them all as one long list anchored at
-  the top that scrolls off the foot of the screen; it closes with a touch
-  outside, Esc, or a "Show less" pill. This is "Top-right stack" on
+  the top that scrolls off the foot of the screen; it closes with a
+  "Show less" pill, or by itself 8 seconds after the pointer left it
+  (decision 2279). This is "Top-right stack" on
   [the desktop notification board](examples/desktop-notification-board.html).
-  On GNOME with Wayland the system's own notifications are shown until
-  the project's GNOME extension is there. The full list of fallbacks is
-  in [Linux desktops](../technical/clients/desktop.md#linux-desktops).
+  On GNOME with Wayland this needs the project's GNOME extension. Without
+  it the cards show in the main window only, and a ringing timer is a
+  notification of the system. See
+  [notifications](../technical/clients/desktop.md#notifications) and
+  [Linux desktops](../technical/clients/desktop.md#linux-desktops).
 - **The settings of the device are a view of the launcher.** They are
   opened from the launcher, as in Raycast, and the launcher shows them in
   place of its list. They can also be opened from an icon in the system

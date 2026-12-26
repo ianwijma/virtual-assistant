@@ -273,6 +273,7 @@ pub fn add_item_change(
         log,
         record_key: Some(item_key(list, item_id)),
         based_on: None,
+        creates_record: false,
         kind: LIST_ITEM_ADDED.to_string(),
         data: serde_json::json!({ "list_id": list.0, "item_id": item_id, "item_text": text }),
     }
@@ -307,6 +308,7 @@ pub fn change_item_change(
         log,
         record_key: Some(item_key(list, item_id)),
         based_on: Some(based_on),
+        creates_record: false,
         kind: LIST_ITEM_CHANGED.to_string(),
         data: serde_json::to_value(payload).unwrap_or_default(),
     }
@@ -330,6 +332,7 @@ pub fn create_list_change(
         log,
         record_key: Some(list_key(list)),
         based_on: None,
+        creates_record: true,
         kind: LIST_CREATED.to_string(),
         data: serde_json::to_value(payload).unwrap_or_default(),
     }
@@ -359,6 +362,7 @@ pub fn rename_list_change(
         log,
         record_key: Some(list_key(list)),
         based_on: Some(based_on),
+        creates_record: false,
         kind: LIST_RENAMED.to_string(),
         data: serde_json::to_value(payload).unwrap_or_default(),
     }
@@ -384,6 +388,7 @@ pub fn change_list_kind_change(
         log,
         record_key: Some(list_key(list)),
         based_on: Some(based_on),
+        creates_record: false,
         kind: LIST_KIND_CHANGED.to_string(),
         data: serde_json::to_value(payload).unwrap_or_default(),
     }
@@ -408,6 +413,7 @@ pub fn delete_list_change(
         log,
         record_key: Some(list_key(list)),
         based_on: Some(based_on),
+        creates_record: false,
         kind: LIST_DELETED.to_string(),
         data: serde_json::to_value(payload).unwrap_or_default(),
     }
@@ -434,6 +440,7 @@ pub fn remove_item_change(
         log,
         record_key: Some(item_key(list, item_id)),
         based_on: Some(based_on),
+        creates_record: false,
         kind: LIST_ITEM_REMOVED.to_string(),
         data: serde_json::to_value(payload).unwrap_or_default(),
     }
@@ -452,6 +459,7 @@ pub fn move_out_list_change(change: ChangeId, log: LogId, list: &ListId, to_log:
         log,
         record_key: Some(list_key(list)),
         based_on: None,
+        creates_record: false,
         kind: LIST_MOVED_OUT.to_string(),
         data: serde_json::to_value(payload).unwrap_or_default(),
     }

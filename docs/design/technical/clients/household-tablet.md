@@ -195,6 +195,18 @@ A device's settings hold:
   everything is black except a dim clock. With "Figure asleep" the photo
   is dimmed, the figure sleeps and the shelf fades, never fully black. The
   change at the start and end of the hours is a smooth fade.
+- **The figure sleeps at the night step,** the step before the darkest, and
+  not when the room is only a little dark. It holds its asleep pose, with
+  its eyes closed, and breathes slowly at 5 frames a second. At the darkest
+  step it cannot be seen, and it is not drawn at all. When the screen gets
+  lighter it wakes. A figure without an asleep pose stays in its idle pose.
+- **On a tablet that is always dark the figure is awake by day.** With
+  "Light and dark" set to Dark the screen stays dark, and the figure sleeps
+  only when it is night: by the light in the room, or by the night hours
+  without a light sensor.
+- **A timer or alarm that rings wakes the sleeping figure.** It is awake for
+  as long as the ringing bar shows on the shelf, and then sleeps again. The
+  screen stays as dim as it was.
 
 In the admin panel, the device page of a household tablet holds, in
 Display, "Night screen" (Clock / Figure asleep) and, when "Light and dark"
