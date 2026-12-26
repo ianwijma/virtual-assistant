@@ -21,7 +21,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 
 // The discovery's own service type, so a drift from the server's fails here.
-use super::{SERVICE_TYPE, ServerSearch};
+use super::desktop::{SERVICE_TYPE, ServerSearch};
 
 const WAIT: Duration = Duration::from_secs(10);
 const EMAIL: &str = "admin@example.org";

@@ -8,6 +8,17 @@ use tauri::WebviewWindow;
 /// Calls a `MainActivity` method without arguments or result, by name.
 #[cfg(target_os = "android")]
 pub(crate) fn call_activity(window: &WebviewWindow, method: &'static str) -> Result<(), String> {
+    call_activity_or(window, method, || {})
+}
+
+/// Like [`call_activity`], and runs `failed` when the method threw or is not
+/// there.
+#[cfg(target_os = "android")]
+pub(crate) fn call_activity_or(
+    window: &WebviewWindow,
+    method: &'static str,
+    failed: impl FnOnce() + Send + 'static,
+) -> Result<(), String> {
     window
         .with_webview(move |webview| {
             webview.jni_handle().exec(move |env, activity, _webview| {
@@ -15,6 +26,7 @@ pub(crate) fn call_activity(window: &WebviewWindow, method: &'static str) -> Res
                 if called.is_err() {
                     // A Java exception stays pending until it is cleared.
                     let _ = env.exception_clear();
+                    failed();
                 }
             });
         })

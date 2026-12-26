@@ -20,6 +20,11 @@
     public void leaveKiosk();
 }
 
+# And the server search (discovery/android.rs).
+-keepclassmembers class app.heem.client.MainActivity {
+    public void updateServerSearch();
+}
+
 # Add project specific ProGuard rules here.
 # You can control the set of applied configuration files using the
 # proguardFiles setting in build.gradle.

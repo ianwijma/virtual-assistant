@@ -24,6 +24,12 @@ export function firstChoosable(
 }
 
 /**
+ * The stops of all earlier watches. The app runs its commands side by side, so
+ * a new search waits for them: a late stop would end the new search.
+ */
+let earlierStops: Promise<unknown> = Promise.resolve();
+
+/**
  * Watch for the home servers on the network, for as long as the caller wants.
  * In the app this starts the `discovery_start` command, which browses mDNS and
  * sends the whole list in a `discovery-servers` event whenever a server
@@ -64,11 +70,12 @@ export function watchServers(
   listen<FoundServer[]>("discovery-servers", (event) =>
     onServers(event.payload),
   )
-    .then((stop) => {
+    .then(async (stop) => {
       // Stopped before listen resolved: stop at once.
       if (stopped) return stop();
       unlisten = stop;
-      return invoke("discovery_start");
+      await earlierStops;
+      if (!stopped) await invoke("discovery_start");
     })
     .catch(() => {
       if (!stopped) onFailed();
@@ -77,6 +84,7 @@ export function watchServers(
     stopped = true;
     unlisten?.();
     unlisten = undefined;
-    invoke("discovery_stop").catch(() => {});
+    const stop = invoke("discovery_stop").catch(() => {});
+    earlierStops = Promise.all([earlierStops, stop]);
   };
 }
