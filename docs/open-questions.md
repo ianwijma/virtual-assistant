@@ -269,9 +269,16 @@ the owner.
     progress bar, leaves a settled notification each time.
     (from the review of #823) [notifications]
 
+### A desktop that always listens
+
+26. What if the computer cannot tell whether another application records?
+    Reading: always listening stays off and the page says so, as when the
+    lock state cannot be read.
+    (from issue #619) [desktop]
+
 ### The advanced mode of the chat
 
-26. Which names stand in the advanced line, as drawn: "Screen composed.
+27. Which names stand in the advanced line, as drawn: "Screen composed.
     Tools: timers, clock" (decision 1672)?
     Reading: the names of the modules the tools belong to, such as
     "timers", each once. Only a tool that did its work is named.

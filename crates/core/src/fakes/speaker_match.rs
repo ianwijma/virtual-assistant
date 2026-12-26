@@ -8,20 +8,29 @@ use crate::ports::speaker_match::{SpeakerMatch, SpeakerMatcher, Voiceprint};
 
 /// A [`SpeakerMatcher`] that gives a set answer.
 pub struct FakeSpeakerMatcher {
-    answer: Mutex<SpeakerMatch>,
+    /// `None` answers the first person who is enrolled.
+    answer: Mutex<Option<SpeakerMatch>>,
 }
 
 impl FakeSpeakerMatcher {
     /// A matcher that always answers `answer`.
     pub fn new(answer: SpeakerMatch) -> Self {
         Self {
-            answer: Mutex::new(answer),
+            answer: Mutex::new(Some(answer)),
+        }
+    }
+
+    /// A matcher that takes every voice as that of the first person enrolled, and
+    /// recognises nobody while no one is.
+    pub fn of_first_enrolled() -> Self {
+        Self {
+            answer: Mutex::new(None),
         }
     }
 
     /// Change the answer.
     pub fn set(&self, answer: SpeakerMatch) {
-        *self.answer.lock().unwrap() = answer;
+        *self.answer.lock().unwrap() = Some(answer);
     }
 }
 
@@ -42,9 +51,16 @@ impl SpeakerMatcher for FakeSpeakerMatcher {
     async fn identify(
         &self,
         _utterance: &[AudioFrame],
-        _enrolled: &[Voiceprint],
+        enrolled: &[Voiceprint],
         _strictness: f32,
     ) -> Result<SpeakerMatch, PortError> {
-        Ok(self.answer.lock().unwrap().clone())
+        let answer = self.answer.lock().unwrap().clone();
+        Ok(answer.unwrap_or_else(|| {
+            enrolled
+                .first()
+                .map_or(SpeakerMatch::Unrecognised, |voiceprint| {
+                    SpeakerMatch::Person(voiceprint.person.clone())
+                })
+        }))
     }
 }
