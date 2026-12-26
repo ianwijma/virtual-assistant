@@ -3983,6 +3983,53 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_ended_share_takes_the_shared_list_off_the_device() {
+        use heem_core::ports::storage::SavedEventStore;
+
+        let (copy, store, _dir) = offline_copy();
+        let theirs = LogId::Person(PersonId("sam".into()));
+        let handle = async |log: &LogId, record_key: Option<&str>, kind: &str, data| {
+            let events = Events {
+                log: log.clone(),
+                events: vec![LogEvent {
+                    seq: Seq(1),
+                    kind: kind.to_owned(),
+                    record_key: record_key.map(str::to_owned),
+                    by: Some(PersonId("sam".into())),
+                    at: heem_protocol::ids::Timestamp(0),
+                    data,
+                }],
+            };
+            let envelope = Envelope::new(MessageId(1), &events).unwrap();
+            copy.sync.on_events(events).await.unwrap();
+            copy.sync_handled(&envelope, &[]).await;
+        };
+        handle(
+            &theirs,
+            Some("list:l1"),
+            "list.created",
+            json!({ "list_id": "l1", "list_name": "Plan", "list_kind": "note" }),
+        )
+        .await;
+        assert_eq!(store.stored_lists().unwrap().len(), 1);
+
+        handle(
+            &LogId::Person(PersonId("p1".into())),
+            None,
+            SHARE_ENDED,
+            json!({ "owner": "sam", "record_key": "list:l1" }),
+        )
+        .await;
+        assert!(store.stored_lists().unwrap().is_empty());
+        assert!(
+            SavedEventStore::after(&*store, &theirs, Seq(0))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[tokio::test]
     async fn a_kept_wallpaper_picture_is_read_offline_and_a_removed_one_is_dropped() {
         use heem_core::ports::storage::SavedEventStore;
 

@@ -192,6 +192,41 @@ fn a_history_lost_with_the_connection_is_sent_again() {
 }
 
 #[test]
+fn a_history_is_not_taken_as_delivered_when_the_server_lags_behind_the_device() {
+    block_on(async {
+        let w = shared_world(0);
+        write(&w, "plan");
+        write(&w, "plan");
+        write(&w, "cake");
+        // The phone stores Sam's log to its end, but its answers are lost.
+        let phone = client();
+        let mut s = session(&w, "phone", Some(person()));
+        let (follow, _) = phone.on_connected().await.unwrap();
+        for events in s.on_follow(follow).await.unwrap() {
+            phone.on_events(events).await.unwrap();
+        }
+        let theirs = LogId::Person(sam());
+        assert_eq!(phone.position(&theirs).await.unwrap(), Seq(5));
+        assert_eq!(
+            w.log.read_to(&device("phone"), &theirs).await.unwrap(),
+            Seq(0)
+        );
+
+        // Nothing is shared when it connects again. Then Sam shares the plan, and the
+        // connection drops before its events arrive.
+        w.db.end_share(&sam(), "cake", &person(), Timestamp(2000))
+            .unwrap();
+        let mut s = session(&w, "phone", Some(person()));
+        connect(&phone, &mut s).await;
+        w.db.share(&sam(), "plan", &person()).unwrap();
+        assert!(!s.new_events().await.unwrap().is_empty());
+
+        connect(&phone, &mut session(&w, "phone", Some(person()))).await;
+        assert_eq!(held(&phone, "plan").await, 2);
+    });
+}
+
+#[test]
 fn an_ended_share_drops_the_copy_also_on_a_device_that_was_away() {
     block_on(async {
         let w = shared_world(3);

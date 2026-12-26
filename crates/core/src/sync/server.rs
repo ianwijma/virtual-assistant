@@ -1,6 +1,6 @@
 //! The server's side of sync, for one connected device.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Seq, Version};
@@ -30,6 +30,10 @@ pub struct SyncSession {
     person: Option<PersonId>,
     /// The logs the device follows, and how far events were sent in each.
     followed: Vec<(LogId, Seq)>,
+    /// How far the device can be in each log: the positions it named in its
+    /// follow, and what was sent since. Also of a log it may not follow now, for
+    /// when it may again. The server's own record can lag behind it.
+    reached: HashMap<LogId, Seq>,
     /// Whether the device has sent a follow.
     following: bool,
     /// The histories of records that were shared later. Absent: nothing is shared.
@@ -56,6 +60,7 @@ impl SyncSession {
             device,
             person,
             followed: Vec::new(),
+            reached: HashMap::new(),
             following: false,
             shared_history: None,
             histories_sent: HashSet::new(),
@@ -70,20 +75,14 @@ impl SyncSession {
     }
 
     /// Start following. The server decides which logs are followed; a log the
-    /// device names no position for starts at 0, and logs it may not follow are
-    /// ignored. Returns the backlog.
+    /// device names no position for starts at 0, and a log it may not follow is
+    /// not sent. Returns the backlog.
     pub async fn on_follow(&mut self, follow: Follow) -> Result<Vec<Events>, PortError> {
-        let allowed = self.log.logs_for(&self.device).await?;
-        self.followed = allowed
+        self.followed = Vec::new();
+        self.reached = follow
+            .from
             .into_iter()
-            .map(|log| {
-                let after = follow
-                    .from
-                    .iter()
-                    .find(|position| position.log == log)
-                    .map_or(Seq(0), |position| position.after);
-                (log, after)
-            })
+            .map(|position| (position.log, position.after))
             .collect();
         self.following = true;
         self.new_events().await
@@ -110,7 +109,7 @@ impl SyncSession {
             .collect();
         for log in allowed {
             if !staged.iter().any(|(followed, _)| *followed == log) {
-                let after = self.positions.read_to(&self.device, &log).await?;
+                let after = self.reached.get(&log).copied().unwrap_or(Seq(0));
                 staged.push((log, after));
             }
         }
@@ -159,6 +158,7 @@ impl SyncSession {
                 shared_history.set_delivered(&self.device, share).await?;
             }
         }
+        self.reached.extend(staged.iter().cloned());
         self.followed = staged;
         self.histories_sent.extend(histories_sent);
         self.unanswered.extend(unanswered);

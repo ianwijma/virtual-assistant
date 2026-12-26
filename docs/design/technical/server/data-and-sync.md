@@ -292,4 +292,12 @@ own. See [timers](timers.md).
 
 ## Open questions
 
-None at the moment.
+- Does a share end when its list moves to the household? It matters once
+  there is a screen for sharing.
+  Suggested answer: yes. Otherwise, when the list is made private again
+  later, the other person sees it anew.
+- Can others still read a shared record while its owner is a removed
+  person? It matters once there is a screen for sharing.
+  Suggested answer: no, the share pauses while the person is removed.
+  Removing a person puts what is theirs out of sight, and brings it back
+  when they return.
