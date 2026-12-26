@@ -200,6 +200,30 @@ Status: agreed.
   asks for a passcode.** Where the accounts on a shared computer come from
   is for the technical design.
 
+## The assistant's window
+
+The assistant has a window of its own, apart from the areas and the
+settings, in three sizes. This holds for a person's own computer; a
+household computer keeps its full screen.
+
+- **The bar:** a small preview of the assistant on the left, its name, and
+  Mute and Close on the right.
+- **The small window is an upright card:** the name and the state at the top
+  left, the buttons of the window at the top right, the figure large in the
+  middle, and Mute and End with their words at the foot. It has no chat.
+- **The large window** has the figure and the chat.
+- **"Talk to" and "Ask" in the launcher, and the assistant button, open the
+  size that was used last.**
+- **One tap on the button starts a conversation.** It is open until the
+  person presses the button again or ends it.
+- **(reading) It is called a conversation, not a call,** everywhere a person
+  reads it on the desktop.
+- **What closing the window does during a conversation is a setting,** in a
+  settings group of its own: it becomes the bar, which is the default; it
+  closes and the conversation goes on; or it closes and the conversation
+  ends.
+- **(reading) Closing the bar ends the conversation.**
+
 ## The keys for actions
 
 - **Every action has a key combination with Ctrl,** shown beside it in
@@ -267,4 +291,16 @@ clipboard item are decided as drawn. They are written out in
 
 ## Open questions
 
-None at the moment.
+- What does the bar show: the name and what the assistant is doing, or also
+  the words it says?
+- Where does the chat stand in the large size: at the right of the figure,
+  or under it?
+- Where does the sign that the assistant hears you stand while its window
+  is closed: the bar at the top right, or the tray icon alone?
+- How does the settings group for closing the window look?
+- Does the app start when a person logs in to the computer?
+- Does the small window stay on top of other windows?
+  Suggested answer: the bar does, the small and the large window do not.
+- Does a touch on the figure start a conversation?
+  Suggested answer: in the assistant's window only the button starts and
+  ends it, as decision 827 says.

@@ -417,6 +417,31 @@ the owner.
     end it. A conversation there has its own Mute button.
     (from feedback 7) [desktop](design/technical/clients/desktop.md)
 
+### The assistant's own window
+
+All of these are in [visual desktop](design/visual/desktop.md).
+
+46. What does "conversation as call instead of call" mean?
+    Reading: a person reads the word "conversation" everywhere on the
+    desktop where it says "call" now, such as "Start a conversation". What
+    it does stays the same: it is open until the person ends it.
+    (from feedback 17)
+47. What does closing the bar do, when closing the window folds it to the
+    bar?
+    Reading: it ends the conversation. The setting is about closing the
+    small and the large window.
+    (from feedback 16)
+48. Does the small window stay on top of other windows?
+    Suggested answer: the bar does, the small and the large window do not.
+    The bar is what a person keeps in sight while working. On Wayland the
+    desktop decides, and it may not stay on top there.
+    (from feedback 16)
+49. Does a touch on the figure start a conversation? Decision 827 says that
+    it does not, but the assistant screen does it today.
+    Suggested answer: in the assistant's window only the button starts and
+    ends it, as decision 827 says. The button says what it does.
+    (from feedback 17)
+
 ## 1. Now
 
 ## 2. Next
@@ -437,21 +462,16 @@ the owner.
 These come from the owner's feedback 5, 16, 17, 19, 21 and 22. All are for
 [desktop] and [visual desktop].
 
-1. Which design does the small window of the assistant get: an upright
-   card, the figure alone on the desktop with a pill under it, or a low
-   card with the figure on the left and its words on the right?
-2. Which size opens from "Talk to" and "Ask" in the launcher and from the
-   assistant button? Feedback 16 asks for a small window without a chat,
-   and feedback 22 for a small version of the chat.
-3. What does one tap to listen do: take one question and stop by itself,
-   or start a call as it does now?
-4. What happens to a call when its window is closed?
-5. Does the small window stay on top of other windows?
-6. Does the app start when a person logs in to the computer? Today it does
+1. What does the bar show: the name and what the assistant is doing, or
+   also the words it says?
+2. Where does the chat stand in the large size: at the right of the
+   figure, or under it?
+3. Where does the sign that the assistant hears you stand while its window
+   is closed: the bar at the top right, or the tray icon alone?
+4. How does the settings group for closing the window look?
+5. Does the app start when a person logs in to the computer? Today it does
    not, so after a restart nothing hears the wake word until the app is
    opened.
-7. Where does the sign that the assistant hears you stand while its window
-   is closed?
 
 ### Clients
 
