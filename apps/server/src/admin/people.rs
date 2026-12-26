@@ -306,7 +306,7 @@ mod tests {
             )
             .await;
         // What household devices show of Bob is looked at again.
-        assert_eq!(*told.lock().unwrap(), [w.bob.id.clone()]);
+        assert_eq!(*told.lock().unwrap(), std::slice::from_ref(&w.bob.id));
         // The device's connection was told to close, then the reply came.
         assert!(matches!(w.harness.next_command(), Command::Close));
         let changed: PersonChanged = w.harness.next().decode().unwrap().unwrap();
