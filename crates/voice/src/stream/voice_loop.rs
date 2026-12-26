@@ -941,6 +941,9 @@ impl Runner {
         self.mark(TimelineStep::Paused);
         // A new recogniser hears the speech from its first frame.
         self.open_stt().await;
+        // The buffer is speech already: all of it is kept for the summon check, which may
+        // match the voice that said the wake word at its start.
+        self.utterance.speech_started();
         for frame in std::mem::take(&mut self.buffer) {
             self.send_to_stt(frame);
         }

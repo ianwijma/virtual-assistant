@@ -211,7 +211,7 @@
   function desktop(inner, o) {
     o = o || {};
     var val = o.val || 'Not recorded';
-    var head = '<div class="pghead"><div class="pghead-main"><span class="path">Settings<span class="sep">' + ic('caret-right') + '</span>Voice<span class="sep">' + ic('caret-right') + '</span><b>Your voice</b></span><div class="pghead-row"><h2 class="pghead-t">Your voice</h2></div>' + (o.sentence === false ? '' : '<p class="pghead-s">' + (o.sentence || 'Record your voice, so that your assistants know you on shared devices. On your own phone and computer the wake word then works for you alone.') + '</p>') + '</div></div>';
+    var head = '<div class="pghead"><div class="pghead-main"><span class="path">Settings<span class="sep">' + ic('caret-right') + '</span>Voice<span class="sep">' + ic('caret-right') + '</span><b>Your voice</b></span><div class="pghead-row"><h2 class="pghead-t">Your voice</h2></div>' + (o.sentence === false ? '' : '<p class="pghead-s">' + (o.sentence || 'Record your voice, so that your assistants know you on shared devices. On your own phone, tablet and computer the wake word then works for you alone.') + '</p>') + '</div></div>';
     return '<div class="frame dkw wallpaper compact' + (o.sm ? ' sm' : '') + ' accent-tide"><div class="lw"><div class="window glass-thick"><div class="set-body">' +
       '<aside class="sidebar"><span class="back">' + ic('back') + '<span>Back</span><span class="kbd">Esc</span></span><div class="sidebar-search"><div class="field field-search">' + ic('magnifying-glass', 'sm') + '<span class="field-text"><span class="ph">Search</span></span></div></div>' +
       '<div class="sidebar-body"><div class="sidebar-group"><div class="label">Settings</div><div class="list inset">' + item('look', 'Look') + item('gear', 'General') + item('microphone', 'Voice', true) + item('user', 'Account') + item('speaker-high', 'Sound') + '</div></div></div></aside>' +
@@ -244,7 +244,7 @@
   var SCREENS = [
     { n: 1, name: 'Your voice, nothing recorded',
       p: function () {
-        return phone('<p class="pghead-s">Record your voice, so that your assistants know you on shared devices. On your own phone and computer the wake word then works for you alone.</p>' +
+        return phone('<p class="pghead-s">Record your voice, so that your assistants know you on shared devices. On your own phone, tablet and computer the wake word then works for you alone.</p>' +
           group('What it takes', '', setting('About 40 seconds', 'Read five sentences, then say “Hey Juno” five times.') + setting('Stays on your home server', 'Your recording goes nowhere else.')) +
           '<span class="grow-s"></span>' + BP('Start'));
       },
@@ -336,8 +336,8 @@
       notes: ['<b>Sending:</b> all recordings go together and the server answers once, so there is no progress to show: the thinking figure, a short sentence and the spinner. There is no Cancel once the recordings are sent. The back link looks as on the other pages; going back does not cancel: the sending goes on.',
         '<b>Built from:</b> loader. The figure belongs to the app.'] },
     { n: 12, name: 'Done',
-      p: function () { return phone('<div class="vr-center">' + fig(150, 'idle') + '<h3 class="vr-title">Juno knows your voice now</h3><p class="vr-text">On shared devices, your assistants can now recognise you. On your own phone and computer, the wake word now works for you alone.</p></div>' + BP('Done')); },
-      d: function () { return desktop('<div class="vr-center">' + fig(190, 'idle') + '<h3 class="vr-title">Juno knows your voice now</h3><p class="vr-text">On shared devices, your assistants can now recognise you. On your own phone and computer, the wake word now works for you alone.</p></div><span class="btn btn-primary btn-lg" style="align-self:center">Done</span>', { sentence: false, val: 'Recorded' }); },
+      p: function () { return phone('<div class="vr-center">' + fig(150, 'idle') + '<h3 class="vr-title">Juno knows your voice now</h3><p class="vr-text">On shared devices, your assistants can now recognise you. On your own phone, tablet and computer, the wake word now works for you alone.</p></div>' + BP('Done')); },
+      d: function () { return desktop('<div class="vr-center">' + fig(190, 'idle') + '<h3 class="vr-title">Juno knows your voice now</h3><p class="vr-text">On shared devices, your assistants can now recognise you. On your own phone, tablet and computer, the wake word now works for you alone.</p></div><span class="btn btn-primary btn-lg" style="align-self:center">Done</span>', { sentence: false, val: 'Recorded' }); },
       notes: ['<b>A plain promise,</b> as decided: the title, the one line about shared devices, and Done, which goes to the page of screen 14. No picture of a happy Juno exists, so the idle still is used.'] },
     { n: 13, name: 'Not saved', two: 1,
       p: function () { return phone('<div class="vr-center"><span class="icon-sym" style="--size:56px">' + ic('cloudoff') + '</span><h3 class="vr-title">Your voice was not saved</h3><p class="vr-text">The connection to home was lost before your recordings were sent. They are kept only while this page is open.</p></div>' + BP('Try again')); },
@@ -350,13 +350,13 @@
         '<b>Built from:</b> round symbol, plain note, button.'] },
     { n: 14, name: 'Your voice, recorded',
       p: function () {
-        return phone('<p class="pghead-s">Your assistants know you on shared devices. On your own phone and computer the wake word works for you alone.</p>' +
+        return phone('<p class="pghead-s">Your assistants know you on shared devices. On your own phone, tablet and computer the wake word works for you alone.</p>' +
           group('Your voice', '', setting('Recorded', 'Since 12 March') + row('', 'Record again', '', '')) +
           group('Dangerous actions', '', row('trash', 'Delete my voice', 'Juno will no longer recognise you.', '', 'is-danger')) + '<span class="grow-s"></span>');
       },
       d: function () {
         return desktop(group('Your voice', '', setting('Recorded', 'Since 12 March') + row('', 'Record again', '', '')) +
-          group('Dangerous actions', '', row('trash', 'Delete my voice', 'Juno will no longer recognise you.', '', 'is-danger')), { val: 'Recorded', sentence: 'Your assistants know you on shared devices. On your own phone and computer the wake word works for you alone.' });
+          group('Dangerous actions', '', row('trash', 'Delete my voice', 'Juno will no longer recognise you.', '', 'is-danger')), { val: 'Recorded', sentence: 'Your assistants know you on shared devices. On your own phone, tablet and computer the wake word works for you alone.' });
       },
       notes: ['<b>The page once a voice is recorded:</b> the state and since when, Record again as a row that goes to screen 16, and the danger group with Delete my voice, which opens the sheet of screen 17. The list column shows Recorded.',
         '<b>Built from:</b> page head, settings group, row, danger row. <b>Exception:</b> the danger section component (components.md:125-128, danger-section.html) opens in place and asks for a typed word, and says “There is no sheet”. Deleting a voice is one question in a sheet, so only the quiet danger rows are used, not the opening section.'] },
@@ -372,19 +372,19 @@
         '<b>Built from:</b> plain note, button, select.'] },
     { n: 17, name: 'Delete your voice?',
       p: function () {
-        return phone('<p class="pghead-s">Your assistants know you on shared devices. On your own phone and computer the wake word works for you alone.</p>' + group('Your voice', '', setting('Recorded', 'Since 12 March') + row('', 'Record again', '', '')) + group('Dangerous actions', '', row('trash', 'Delete my voice', 'Juno will no longer recognise you.', '', 'is-danger')),
-          { over: cardSheet('Delete your voice?', 'Juno will no longer recognise you. Your recordings are removed from your home server.', B('Delete', 'btn-lg vr-delete') + B('Keep', 'btn-lg')) });
+        return phone('<p class="pghead-s">Your assistants know you on shared devices. On your own phone, tablet and computer the wake word works for you alone.</p>' + group('Your voice', '', setting('Recorded', 'Since 12 March') + row('', 'Record again', '', '')) + group('Dangerous actions', '', row('trash', 'Delete my voice', 'Juno will no longer recognise you.', '', 'is-danger')),
+          { over: cardSheet('Delete your voice?', 'Juno will no longer recognise you. Your recordings are removed from your home server. Your own phone and tablet then answer anybody who says the wake word, and on your computer the wake word stops working.', B('Delete', 'btn-lg vr-delete') + B('Keep', 'btn-lg')) });
       },
       d: function () {
         return desktop(group('Your voice', '', setting('Recorded', 'Since 12 March') + row('', 'Record again', '', '')) + group('Dangerous actions', '', row('trash', 'Delete my voice', 'Juno will no longer recognise you.', '', 'is-danger')),
-          { val: 'Recorded', sentence: 'Your assistants know you on shared devices. On your own phone and computer the wake word works for you alone.', over: cardSheet('Delete your voice?', 'Juno will no longer recognise you. Your recordings are removed from your home server.', B('Delete', 'btn-lg vr-delete') + B('Keep', 'btn-lg')) });
+          { val: 'Recorded', sentence: 'Your assistants know you on shared devices. On your own phone, tablet and computer the wake word works for you alone.', over: cardSheet('Delete your voice?', 'Juno will no longer recognise you. Your recordings are removed from your home server. Your own phone and tablet then answer anybody who says the wake word, and on your computer the wake word stops working.', B('Delete', 'btn-lg vr-delete') + B('Keep', 'btn-lg')) });
       },
       notes: ['<b>One question in a sheet:</b> a card sheet with the title, one sentence of what follows, Delete filled in the danger colour and Keep. No word is typed. The X closes it as Keep.',
         '<b>Note for the catalog:</b> a filled danger button exists only inside the open danger section (<code>.danger-open .btn-danger</code>). Here it is drawn with a local style (<code>.vr-delete</code>); whoever builds it needs the filled danger button as a core form, or the sheet’s own rule.',
         '<b>Built from:</b> sheet (card sheet with its X), button, settings group, danger row.'] },
     { n: 18, name: 'After deleting',
       p: function () {
-        return phone('<div class="banner">' + '<span class="grow">Your voice is deleted.</span></div><p class="pghead-s">Record your voice, so that your assistants know you on shared devices. On your own phone and computer the wake word then works for you alone.</p>' +
+        return phone('<div class="banner">' + '<span class="grow">Your voice is deleted.</span></div><p class="pghead-s">Record your voice, so that your assistants know you on shared devices. On your own phone, tablet and computer the wake word then works for you alone.</p>' +
           group('What it takes', '', setting('About 40 seconds', 'Read five sentences, then say “Hey Juno” five times.') + setting('Stays on your home server', 'Your recording goes nowhere else.')) + '<span class="grow-s"></span>' + BP('Start'));
       },
       d: function () {

@@ -452,8 +452,8 @@ export function EnrolmentView({
               </h3>
               <p className={textClass}>
                 On shared devices, your assistants can now recognise you. On
-                your own phone and computer, the wake word now works for you
-                alone.
+                your own phone, tablet and computer, the wake word now works for
+                you alone.
               </p>
             </>,
           )}
@@ -554,7 +554,9 @@ export function EnrolmentView({
               >
                 <p className="m-0 type-label text-text-2">
                   {screen.assistantName} will no longer recognise you. Your
-                  recordings are removed from your home server.
+                  recordings are removed from your home server. Your own phone
+                  and tablet then answer anybody who says the wake word, and on
+                  your computer the wake word stops working.
                 </p>
               </Sheet>
             </SheetLayer>

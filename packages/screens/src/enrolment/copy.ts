@@ -54,8 +54,8 @@ export function enrolmentSentence(screen: {
   kind: EnrolmentScreen["kind"];
 }): string | undefined {
   if (screen.kind === "start")
-    return "Record your voice, so that your assistants know you on shared devices. On your own phone and computer the wake word then works for you alone.";
+    return "Record your voice, so that your assistants know you on shared devices. On your own phone, tablet and computer the wake word then works for you alone.";
   if (screen.kind === "recorded")
-    return "Your assistants know you on shared devices. On your own phone and computer the wake word works for you alone.";
+    return "Your assistants know you on shared devices. On your own phone, tablet and computer the wake word works for you alone.";
   return undefined;
 }

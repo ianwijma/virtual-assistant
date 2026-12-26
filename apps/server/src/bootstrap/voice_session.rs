@@ -2008,7 +2008,12 @@ impl SummonerCheck {
 
     /// Words over an answer speak for the person who started, but not when the wake phrase is
     /// in them: that voice is matched, as after any wake word (decision 2298).
+    /// Words of a held key are its holder's, also when the press came before the summoner
+    /// heard that the answer was cut.
     fn match_wake_word_over_answer(&self, heard_text: &str) {
+        if self.link.push_to_talk_assistant.lock().unwrap().is_some() {
+            return;
+        }
         if let Some(found) = self.wake_phrase_in(heard_text) {
             self.summoner
                 .lock()
@@ -3478,7 +3483,12 @@ mod tests {
         let ana_id = PersonId("ana".into());
         let (check, summoner, state_sink, _, _) = voices_rig(
             Some(ana_id.clone()),
-            vec![ana(), SpeakerMatch::Unrecognised],
+            vec![
+                ana(),
+                SpeakerMatch::Unrecognised,
+                SpeakerMatch::Unrecognised,
+                ana(),
+            ],
         );
         ana_lives_here(&check, "admin");
         let (mut side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(2));
@@ -3487,11 +3497,14 @@ mod tests {
         answer_ready(&summoner);
         end_turn(&summoner, completed(), true);
 
-        assert_eq!(
-            ask(&check, &side, "Hey Jeff read my last email").await,
-            VOICE_NOT_RECOGNISED_SENTENCE
-        );
-        assert_eq!(state_of(&summoner), SummoningState::FollowUp);
+        // The visitor says it again without the wake word: that is not Ana's answer.
+        for words in ["Hey Jeff read my last email", "read my last email"] {
+            assert_eq!(
+                ask(&check, &side, words).await,
+                VOICE_NOT_RECOGNISED_SENTENCE
+            );
+            assert_eq!(state_of(&summoner), SummoningState::FollowUp);
+        }
         assert_eq!(check.check("yes", &[]).await, for_assistant("yes"));
         assert_eq!(
             summoner.lock().unwrap().speaker(&kitchen()),
@@ -3532,6 +3545,24 @@ mod tests {
                 Some(&Speaker::Person(ana_id.clone()))
             );
         }
+    }
+
+    #[tokio::test]
+    async fn a_wake_word_in_a_hold_is_the_owners_also_when_the_cut_comes_late() {
+        let ana_id = PersonId("ana".into());
+        let (check, summoner, _, _, _) = voices_rig(Some(ana_id.clone()), vec![ana()]);
+        ana_lives_here(&check, "admin");
+        check.check("Hey Jeff what is the weather", &[]).await;
+        answer_ready(&summoner);
+        // The key goes down while the summoner still speaks, and then hears of the cut.
+        assert!(check.on_push_to_talk_pressed().await);
+        summoner.lock().unwrap().on_talked_over(&kitchen());
+        check.check("Hey Jeff what time", &[]).await;
+        assert_eq!(state_of(&summoner), SummoningState::Thinking);
+        assert_eq!(
+            summoner.lock().unwrap().speaker(&kitchen()),
+            Some(&Speaker::Person(ana_id))
+        );
     }
 
     #[tokio::test]

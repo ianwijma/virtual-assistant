@@ -98,7 +98,7 @@ The recording step in motion is on
   microphone.
 - **The last screen makes a plain promise:** "Juno knows your voice now"
   and "On shared devices, your assistants can now recognise you. On your
-  own phone and computer, the wake word now works for you alone."
+  own phone, tablet and computer, the wake word now works for you alone."
 
 ### A voice that is recorded
 

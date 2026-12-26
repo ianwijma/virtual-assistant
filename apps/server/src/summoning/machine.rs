@@ -55,8 +55,6 @@ impl Default for SummoningSettings {
 /// A question of the assistant that waits for its answer (`[[listen]]`).
 struct OpenQuestion {
     assistant: Option<AssistantId>,
-    /// Who was asked: whoever answers may speak for them.
-    speaker: Option<Speaker>,
     /// The time that is left to answer.
     remaining_ms: u64,
 }
@@ -76,12 +74,16 @@ struct DeviceSlot {
     /// The turn began in a follow-up or over an answer, with no wake word, key or call:
     /// anyone in the room can have spoken. It stays so, whatever the settings say later.
     without_wake: bool,
-    /// The turn began with the wake word, which anyone in the room can say. Not so for a
-    /// held key, a call, or an answer to a question.
+    /// The turn began with the wake word, which anyone in the room can say, or counts as
+    /// such: an answer to a question after a refusal. Not so for a held key, a call, or
+    /// any other answer to a question.
     by_wake_word: bool,
     /// The question that waited for its answer when the wake word was said. A refused voice
     /// does not end it.
     question_before_wake: Option<OpenQuestion>,
+    /// A voice was refused while the question in this follow-up waited. Whoever answers it
+    /// is matched as after the wake word, and does not speak for the person it was asked.
+    question_is_matched: bool,
     /// When the speech began that the device hears in a follow-up, until it ends.
     speech_began_ms: Option<u64>,
     /// The answer came before the speaker was identified.
@@ -148,6 +150,7 @@ impl DeviceSlot {
             without_wake: false,
             by_wake_word: false,
             question_before_wake: None,
+            question_is_matched: false,
             speech_began_ms: None,
             answer_waiting: false,
             answer_waiting_since_ms: 0,
@@ -193,6 +196,16 @@ impl DeviceSlot {
     /// turn. In a conversation that listens on, only for the one who started it.
     fn next_voice_keeps_speaker(&self) -> bool {
         !self.listens_on() || (self.speaker.is_some() && self.speaker == self.starter)
+    }
+
+    /// The question that waits for its answer now. Its time stands still from the moment
+    /// somebody began to speak.
+    fn open_question(&self, now: u64) -> Option<OpenQuestion> {
+        let stopped_at = self.speech_began_ms.unwrap_or(now);
+        (self.follow_up_reason == Some(FollowUpReason::KeepListening)).then(|| OpenQuestion {
+            assistant: self.assistant.clone(),
+            remaining_ms: self.follow_up_until_ms.saturating_sub(stopped_at),
+        })
     }
 
     /// Somebody is speaking in the follow-up. Endless sound counts for `longest_ms` only.
@@ -359,12 +372,7 @@ impl Summoner {
         // The voice after a wake word is matched afresh, whoever was asked something.
         let now = self.clock.monotonic_ms();
         let slot = self.slot(device);
-        slot.question_before_wake = (slot.follow_up_reason == Some(FollowUpReason::KeepListening))
-            .then(|| OpenQuestion {
-                assistant: slot.assistant.clone(),
-                speaker: slot.speaker.clone(),
-                remaining_ms: slot.follow_up_until_ms.saturating_sub(now),
-            });
+        slot.question_before_wake = slot.open_question(now);
         // A conversation that is open was opened by an earlier turn: a refusal of this voice
         // does not close it.
         slot.conversation_opened_by_turn = false;
@@ -718,10 +726,12 @@ impl Summoner {
         let slot = self.slot(device);
         slot.assistant = question.assistant;
         slot.conversation_assistant = slot.assistant.clone();
-        slot.speaker = question.speaker;
+        slot.speaker = None;
         self.open_follow_up(device, FollowUpReason::KeepListening);
         let until = self.clock.monotonic_ms() + question.remaining_ms;
-        self.slot(device).follow_up_until_ms = until;
+        let slot = self.slot(device);
+        slot.follow_up_until_ms = until;
+        slot.question_is_matched = true;
         true
     }
 
@@ -923,6 +933,15 @@ impl Summoner {
         }
         slot.without_wake = true;
         slot.by_wake_word = false;
+        // After a refusal the stranger is still in the room: no answer counts as the
+        // person's before the voice is matched (decision 2299).
+        if slot.question_is_matched {
+            slot.question_before_wake = slot.open_question(now);
+            slot.speaker = None;
+            slot.keep_speaker = false;
+            slot.without_wake = false;
+            slot.by_wake_word = true;
+        }
         self.change(
             device,
             SummoningState::Listening,
@@ -1243,7 +1262,9 @@ impl Summoner {
             SummoningState::FollowUp,
             SummoningReason::FollowUpOpened(reason),
         );
-        self.slot(device).follow_up_reason = Some(reason);
+        let slot = self.slot(device);
+        slot.follow_up_reason = Some(reason);
+        slot.question_is_matched = false;
     }
 
     /// A turn is over. The device goes Idle, and needs the wake word again; its
