@@ -199,8 +199,33 @@ A stored timeline records the device and the person the request came
 from, so the Admin pages: logs can filter on them. The tables are keyed by
 `request_timeline_id`, and the building thread chooses their columns.
 
-Stored timelines are kept for a limited time, by age: a timeline older
-than a set number of days is deleted. The number of days is 30.
+Stored timelines are kept for 1 year, like the other logs. An older one is
+deleted with its steps and its screens.
+
+One clean-up removes the old rows of the four logs: the timelines, the
+[summoning log](summoning.md), the admin access log and the settings audit
+log. It runs every hour, in small steps, so the server goes on answering
+after a long time off. A row goes only when it was too old an hour earlier
+as well, so nothing goes in the first hour after a start.
+
+A guard makes it unlikely that a wrong clock empties the logs. The
+clean-up stores when it last ran with a clock it believed, in the table
+`log_clean_up_last_pass`. When the clock is more than 30 days ahead of
+that, counting the time that passed since, nothing is deleted until the
+server has been on for a day. That gives the clock time to be put right.
+The stored time does not move meanwhile, so a fault that comes back is
+noticed again. A clock that jumps far ahead during that day starts the day
+again. A server that was off for more than 30 days, or that has no
+stored time yet, waits a day too.
+
+The guard does not catch everything:
+
+- A clock that stays wrong for more than a day is believed then, and rows
+  are deleted too early.
+- A clock that is up to 30 days ahead is not noticed, and rows are deleted
+  up to 30 days too early. Several jumps of under 30 days add up.
+- A server that is never on for a day at a time does not get through the
+  wait, and deletes nothing until it is.
 
 ## Speed targets
 

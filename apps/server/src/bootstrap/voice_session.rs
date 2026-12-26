@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 
 use heem_core::character::{TagLogContext, TagOffer, figure_tags_from_manifest};
+use heem_core::notifications::Directory;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher};
 use heem_core::ports::speech_to_text::{SpeechToText, SttSettings};
@@ -34,6 +35,7 @@ use heem_voice::wake::{WakeMatch, WakeSensitivity, best_match};
 use rusqlite::OptionalExtension;
 
 use super::lone_wake::{self, LoneWakeWait, WaitAction};
+use super::notifications::TableDirectory;
 use super::spoken_notifications::Announcing;
 use crate::assistants::{Assistant, AssistantFigure, AssistantStore};
 use crate::connection::{ConnectionId, Registry};
@@ -1969,6 +1971,20 @@ impl SummonerCheck {
             if let Some(matched) = voice_match {
                 summoner.on_speaker(&self.device, matched, &policy);
             }
+            // The person may have been removed since their voice was matched. A removal is
+            // stored before the summoner is told of it, so one of the two sees it.
+            let is_removed = matches!(
+                summoner.speaker(&self.device),
+                Some(Speaker::Person(person))
+                    if TableDirectory::new(self.link.database.clone()).person_is_removed(person)
+            );
+            if is_removed {
+                summoner.close_for_removed_person(&self.device);
+                if let Some(household) = chips {
+                    household.turns.forget(&self.device, household.connection);
+                }
+                return SummonVerdict::NotForAssistant;
+            }
             let refused = summoner.state(&self.device) == SummoningState::Refusing;
             if let Some(household) = chips {
                 if refused {
@@ -3650,6 +3666,27 @@ mod tests {
             summoner.lock().unwrap().speaker(&kitchen()),
             Some(&Speaker::Person(ana_id))
         );
+    }
+
+    #[tokio::test]
+    async fn a_person_removed_before_the_speaker_is_set_is_not_answered() {
+        // The held key takes the owner without a match, as when a match came just before.
+        let (check, summoner, _, _, _) = voices_rig(Some(PersonId("ana".into())), Vec::new());
+        ana_lives_here(&check, "member");
+        assert!(check.on_push_to_talk_pressed().await);
+        check
+            .link()
+            .database
+            .with(|connection| connection.execute("UPDATE people SET removed_at = 2", []))
+            .unwrap();
+        assert_eq!(
+            check.check("what time is it", &[]).await,
+            SummonVerdict::NotForAssistant
+        );
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+        let summoner = summoner.lock().unwrap();
+        assert_eq!(summoner.speaker(&kitchen()), None);
+        assert!(!summoner.conversation_open(&kitchen()));
     }
 
     #[tokio::test]
