@@ -137,6 +137,7 @@ impl SyncSession {
                         kind: change.kind,
                         record_key: change.record_key,
                         based_on: change.based_on,
+                        creates_record: change.creates_record,
                         by: self.person.clone(),
                         data: change.data,
                     },
@@ -238,6 +239,7 @@ mod tests {
             log: LogId::Household,
             record_key: None,
             based_on: None,
+            creates_record: false,
             kind: "k".to_string(),
             data: serde_json::Value::Null,
         }

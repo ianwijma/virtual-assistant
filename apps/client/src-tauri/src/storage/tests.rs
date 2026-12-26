@@ -317,6 +317,7 @@ fn change(id: &str) -> Change {
         log: LogId::Household,
         record_key: None,
         based_on: None,
+        creates_record: false,
         kind: "list.item_added".to_string(),
         data: json!({ "id": id }),
     }
@@ -669,6 +670,7 @@ fn outbox_keeps_order_and_removes_by_id() {
         let full = Change {
             record_key: Some("r1".to_string()),
             based_on: Some(Version(4)),
+            creates_record: true,
             log: LogId::Person(person()),
             ..change("c2")
         };

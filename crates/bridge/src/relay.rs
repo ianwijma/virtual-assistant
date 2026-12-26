@@ -3798,6 +3798,7 @@ mod tests {
             log: LogId::Household,
             record_key: None,
             based_on: None,
+            creates_record: false,
             kind: "list.item_added".to_owned(),
             data: serde_json::json!({}),
         };
@@ -3883,6 +3884,7 @@ mod tests {
             log: LogId::Household,
             record_key: None,
             based_on: None,
+            creates_record: false,
             kind: "timer.rang_on_device".to_owned(),
             data: serde_json::json!({}),
         };
@@ -3997,6 +3999,7 @@ mod tests {
                 log: LogId::Household,
                 record_key: None,
                 based_on: None,
+                creates_record: false,
                 kind: "timer.rang_on_device".to_owned(),
                 data: serde_json::json!({}),
             })

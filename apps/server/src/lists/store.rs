@@ -331,6 +331,7 @@ impl SqliteListStore {
                 kind: LIST_MOVED_IN.to_string(),
                 record_key: Some(list_key(&moved.list_id)),
                 based_on: None,
+                creates_record: false,
                 by: Some(by.clone()),
                 data: serde_json::to_value(ListMovedIn {
                     list_id: moved.list_id.clone(),

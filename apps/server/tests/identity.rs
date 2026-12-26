@@ -45,6 +45,7 @@ fn household_change(change: &str) -> Push {
             log: LogId::Household,
             record_key: None,
             based_on: None,
+            creates_record: false,
             kind: "note.added".to_string(),
             data: json!({ "text": change }),
         }],
@@ -385,6 +386,7 @@ fn push_of(kinds: &[(&str, &str)]) -> Push {
                 log: LogId::Household,
                 record_key: None,
                 based_on: None,
+                creates_record: false,
                 kind: kind.to_string(),
                 data: json!({}),
             })

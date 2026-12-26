@@ -40,6 +40,7 @@ fn change(id: &str, log: LogId) -> Change {
         log,
         record_key: None,
         based_on: None,
+        creates_record: false,
         kind: "test.added".to_string(),
         data: json!({ "id": id }),
     }
