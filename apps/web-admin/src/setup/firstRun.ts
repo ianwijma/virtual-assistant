@@ -269,21 +269,32 @@ export function trackAssignedAssistants(bridge: Bridge) {
   return { count: () => count, stop };
 }
 
+/** What the time zone's field says when the server refused it. */
+export const TIME_ZONE_NOT_KNOWN =
+  "The server does not know this time zone. Choose another one.";
+
 /**
- * Saves the household's name, with the language chosen on the welcome as the
- * household's interface language.
+ * Saves the household's name and time zone, with the language chosen on the
+ * welcome as the household's interface language.
  */
 export async function saveHousehold(
   bridge: Bridge,
   householdName: string,
   language: string,
+  timeZone: string,
 ) {
   const answer = await bridge.request("setup.household", {
     household_name: householdName,
     interface_language: language,
+    time_zone: timeZone,
   });
   if (answer.type === "setup.refused") {
-    throw new Error("The household is already set up.");
+    const { reason } = answer.body as { reason: string };
+    throw new Error(
+      reason === "time_zone_not_known"
+        ? TIME_ZONE_NOT_KNOWN
+        : "The household is already set up.",
+    );
   }
 }
 

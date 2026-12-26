@@ -26,7 +26,7 @@ use super::{
     ReplySink, STEP_LIMIT, SavedAnswer, ToolInputWatcher, TurnOrigin, WatchedTurn,
 };
 use crate::assistants::Assistant;
-use crate::harness::instructions::{instructions, time_note};
+use crate::harness::instructions::{instructions, turn_note};
 use crate::identity::secrets::new_id;
 
 fn chat(role: ChatRole, text: &str) -> ChatMessage {
@@ -230,11 +230,7 @@ impl Conversations {
         // The saved answer counts as a line, though the device shows none.
         out.assistant_on_line(self.store.lines_used(&saved.conversation)? + 1);
         out.state(DeviceState::Thinking);
-        let mut system = instructions(&assistant, &from.capabilities);
-        if !tag_section.is_empty() {
-            system.push_str("\n\n");
-            system.push_str(tag_section);
-        }
+        let system = self.system_prompt(&assistant, from, tag_section);
         let mut messages = vec![chat(ChatRole::System, &system)];
         messages.extend(self.store.messages_for_model(&saved.conversation)?);
         // The saved answer, the last entry, is what this turn adds.
@@ -468,11 +464,7 @@ impl Conversations {
         )?;
         *saved_in = Some(conversation.clone());
 
-        let mut system = instructions(&assistant, &from.capabilities);
-        if !tag_section.is_empty() {
-            system.push_str("\n\n");
-            system.push_str(tag_section);
-        }
+        let system = self.system_prompt(&assistant, from, tag_section);
         let mut messages = vec![chat(ChatRole::System, &system)];
         messages.extend(remembered);
         let fresh = (messages.len(), earlier_saved_until);
@@ -520,11 +512,7 @@ impl Conversations {
 
         let remembered = self.store.messages_for_model(conversation)?;
         let earlier_saved_until = self.store.last_entry_at(conversation)?;
-        let mut system = instructions(&assistant, &from.capabilities);
-        if !tag_section.is_empty() {
-            system.push_str("\n\n");
-            system.push_str(tag_section);
-        }
+        let system = self.system_prompt(&assistant, from, tag_section);
         let mut messages = vec![chat(ChatRole::System, &system)];
         messages.extend(remembered);
         let fresh_from = messages.len();
@@ -599,6 +587,17 @@ impl Conversations {
         .await
     }
 
+    /// The instructions of a turn, with the tags on offer when there are any.
+    fn system_prompt(&self, assistant: &Assistant, from: &TurnOrigin, tag_section: &str) -> String {
+        let household_way = self.household_way_of_talking.get().and_then(|read| read());
+        let mut system = instructions(assistant, household_way.as_deref(), &from.capabilities);
+        if !tag_section.is_empty() {
+            system.push_str("\n\n");
+            system.push_str(tag_section);
+        }
+        system
+    }
+
     /// Whether an entry of the conversation is marked: it holds text from
     /// outside the house.
     pub(super) fn conversation_is_marked(&self, conversation: &str) -> Result<bool, PortError> {
@@ -628,7 +627,18 @@ impl Conversations {
         // turn, so the provider can keep it ready, and the person's words stay the
         // last message, as many models need. The note is never saved.
         if let Some(calendar) = self.calendar.get() {
-            let note = time_note(calendar.as_ref(), self.clock.now());
+            let elsewhere = self
+                .device_elsewhere
+                .get()
+                .and_then(|find| find(&from.actor.device));
+            // Only a spoken turn leaves its last answer to the caller.
+            let spoken = out.skip_final_answer;
+            let note = turn_note(
+                calendar.as_ref(),
+                elsewhere.as_ref(),
+                self.clock.now(),
+                spoken,
+            );
             messages.insert(fresh_from, chat(ChatRole::System, &note));
         }
         let mut caller = caller_for(from, assistant);
@@ -1064,6 +1074,7 @@ fn caller_for(from: &TurnOrigin, assistant: &Assistant) -> Caller {
         assistant_modules: assistant.modules.clone(),
         guest_assistant: assistant.serves_guests,
         capabilities: from.capabilities.clone(),
+        speaker_is_known: from.speaker_is_known,
         turn_read_outside: false,
     }
 }

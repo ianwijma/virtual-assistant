@@ -245,6 +245,7 @@ mod tests {
             owner: new.owner,
             shared_with_household: new.shared_with_household,
             personality: None,
+            way_of_talking: None,
             provider_name: new.provider_name,
             model_name: new.model_name,
             devices: AssistantDevices::Every,

@@ -14,7 +14,7 @@ use heem_protocol::ids::{ChangeId, LogId, Seq, Version};
 use heem_protocol::models::{ModelsList, ModelsStates};
 use heem_protocol::people::{ListPeople, PeopleListed, Role};
 use heem_protocol::permission::PermissionDenied;
-use heem_protocol::session::{Capabilities, Welcome};
+use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::setup::{SetupAiProvider, SetupHousehold, SetupNeeded, SetupSaved};
 use heem_protocol::signin::{
     CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
@@ -81,6 +81,7 @@ async fn the_first_admin_sets_up_the_server() {
         .ask(&SetupHousehold {
             household_name: "Casa Test".to_string(),
             interface_language: "en".to_string(),
+            time_zone: None,
         })
         .await;
     // Nobody is signed in yet, so the change names no person and no device.
@@ -158,6 +159,7 @@ async fn the_first_admin_sets_up_the_server() {
         .ask(&SetupHousehold {
             household_name: "Mine".to_string(),
             interface_language: "en".to_string(),
+            time_zone: None,
         })
         .await;
     assert_eq!(
@@ -178,6 +180,7 @@ async fn the_language_of_the_welcome_becomes_the_households_and_an_unknown_one_i
     let household = |name: &str, language: &str| SetupHousehold {
         household_name: name.to_string(),
         interface_language: language.to_string(),
+        time_zone: None,
     };
     let stored = || {
         server
@@ -204,6 +207,98 @@ async fn the_language_of_the_welcome_becomes_the_households_and_an_unknown_one_i
         .unwrap();
     assert_eq!(changes.len(), 1);
     assert!(changes[0].changed_by.is_some());
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_admins_device_fills_in_a_time_zone_that_was_never_set() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, granted) = first_admin(&server, &sink).await;
+    let zone = || server.state.notification_calendar.zone_name();
+    assert_eq!(zone(), "UTC");
+
+    // A household from before the set-up asked for it. A second device changes nothing.
+    for said in ["Europe/Amsterdam", "Asia/Tokyo"] {
+        let mut device = TestClient::connect(&server).await;
+        let _: Welcome = device
+            .ask(&Hello {
+                version: PROTOCOL_VERSION,
+                app_version: "test".to_string(),
+                credential: Some(granted.credential.clone()),
+                capabilities: Capabilities::default(),
+                time_zone: Some(said.to_string()),
+            })
+            .await;
+        assert_eq!(zone(), "Europe/Amsterdam");
+    }
+
+    let guessed = || {
+        server
+            .state
+            .settings
+            .values()
+            .value(&SettingOwner::Household, "household_time_zone_from_device")
+            .unwrap()
+    };
+    assert_eq!(guessed(), Some(json!(true)));
+
+    // The set-up refuses a name that is no zone, and its choice wins, also when it is
+    // the one the device named.
+    let choice = |name: &str| SetupHousehold {
+        household_name: "Casa Test".to_string(),
+        interface_language: "en".to_string(),
+        time_zone: Some(name.to_string()),
+    };
+    let refused: heem_protocol::setup::SetupRefused = admin.ask(&choice("Mars/Olympus")).await;
+    assert_eq!(
+        refused.reason,
+        heem_protocol::setup::SetupRefusedReason::TimeZoneNotKnown
+    );
+    for name in ["Europe/Amsterdam", "Europe/Lisbon"] {
+        let _: SetupSaved = admin.ask(&choice(name)).await;
+        assert_eq!(zone(), name);
+        assert_eq!(guessed(), Some(json!(false)));
+    }
+
+    // The reload of each minute leaves the zone alone, also when it reads another one.
+    let settings = &server.state.settings;
+    settings
+        .values()
+        .put_value(
+            &SettingOwner::Household,
+            "household_time_zone",
+            &json!("UTC"),
+        )
+        .unwrap();
+    heem_server::bootstrap::load_notification_settings(&server.state);
+    assert_eq!(zone(), "Europe/Lisbon");
+
+    // When the alarms cannot be moved, the save fails and nothing of it is kept.
+    let entries = settings.audit().list(&Default::default()).unwrap().len();
+    server
+        .state
+        .database
+        .with(|connection| connection.execute_batch("DROP TABLE timer_time_zone"))
+        .unwrap();
+    let saved = settings
+        .save_in_setup(None, None, "household_time_zone", json!("Asia/Tokyo"))
+        .await;
+    assert!(saved.is_err());
+    assert_eq!(zone(), "Europe/Lisbon");
+    assert_eq!(
+        settings
+            .values()
+            .value(&SettingOwner::Household, "household_time_zone")
+            .unwrap(),
+        Some(json!("UTC"))
+    );
+    assert_eq!(
+        settings.audit().list(&Default::default()).unwrap().len(),
+        entries
+    );
 
     server.shutdown().await;
 }

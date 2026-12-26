@@ -1276,6 +1276,8 @@ impl RelayCore {
                         app_version: crate::APP_VERSION.to_owned(),
                         credential,
                         capabilities,
+                        // Read at every hello: the device may have travelled.
+                        time_zone: iana_time_zone::get_timezone().ok(),
                     },
                 ))
             } else {
