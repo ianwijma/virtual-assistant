@@ -10,6 +10,7 @@ import type {
   SettingsWritten,
   SettingValue,
 } from "@heem/bridge";
+import { askWithLimit } from "@heem/screens/waits";
 
 /** The calls of a member's own pages, without React. */
 
@@ -77,8 +78,7 @@ export async function writeOwnSettings(
   person: string,
   values: SettingValue[],
 ): Promise<string[]> {
-  const answer = await answerInTime(
-    bridge,
+  const answer = await answerInTime(bridge, () =>
     bridge.request("settings.write", {
       owner: { type: "person", person },
       values,
@@ -94,9 +94,10 @@ const ANSWER_WAIT_MS = 10_000;
 /** The answer, or a rejection with `NO_ANSWER` when the connection is lost or time runs out. */
 async function answerInTime(
   bridge: Bridge,
-  request: Promise<Envelope>,
+  ask: () => Promise<Envelope>,
   waitMs = ANSWER_WAIT_MS,
 ): Promise<Envelope> {
+  const { answer, giveUp } = askWithLimit(ask);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stop: (() => void) | undefined;
   const lost = new Promise<never>((_, reject) => {
@@ -110,8 +111,9 @@ async function answerInTime(
   });
   lost.catch(() => {});
   try {
-    return await Promise.race([request, lost]);
+    return await Promise.race([answer, lost]);
   } finally {
+    giveUp();
     clearTimeout(timer);
     stop?.();
   }
@@ -138,8 +140,7 @@ export async function setPersonName(
   person: string,
   name: string,
 ): Promise<PersonRecord> {
-  const answer = await answerInTime(
-    bridge,
+  const answer = await answerInTime(bridge, () =>
     bridge.request("people.set_name", { person, name }),
   );
   if (

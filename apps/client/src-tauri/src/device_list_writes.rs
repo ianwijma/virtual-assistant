@@ -411,12 +411,14 @@ impl Writer<'_> {
         )
     }
 
+    /// The list, when the device holds it and may write to it: a household list, or
+    /// one of the signed-in person's own. Another person's list is only shared for
+    /// reading, so a write to it is not made at all.
     fn held_list(&self, list_id: &ListId) -> Result<Option<StoredList>, PortError> {
-        Ok(self
-            .store
-            .stored_lists()?
-            .into_iter()
-            .find(|list| &list.list_id == list_id))
+        Ok(self.store.stored_lists()?.into_iter().find(|list| {
+            &list.list_id == list_id
+                && (list.owner_person_id.is_none() || list.owner_person_id == self.own_person)
+        }))
     }
 
     /// The version a list edit is based on, and the change it stands on. A list

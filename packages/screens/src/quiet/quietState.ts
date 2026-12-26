@@ -1,4 +1,9 @@
-import type { Bridge, DeviceWaitingChange, Messages } from "@heem/bridge";
+import type {
+  Bridge,
+  DeviceRefusedChange,
+  DeviceWaitingChange,
+  Messages,
+} from "@heem/bridge";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -14,6 +19,8 @@ export type QuietState = {
   copyUpToDateAt?: number;
   /** Every change in the outbox, oldest first. */
   waitingChanges: readonly DeviceWaitingChange[];
+  /** The changes the server refused, until the person chooses; newest first. */
+  refusedChanges: readonly DeviceRefusedChange[];
   /** The changes that are marked "Waiting to send". */
   markedChangeIds: ReadonlySet<string>;
   /** Something asked of the server is not answered yet. */
@@ -162,6 +169,7 @@ export function watchQuietState(bridge: Bridge): QuietStore {
     state: {
       reach: "unknown",
       waitingChanges: [],
+      refusedChanges: [],
       markedChangeIds: new Set(),
       serverWaiting: false,
     },
@@ -213,6 +221,7 @@ export function watchQuietState(bridge: Bridge): QuietStore {
     update({
       copyUpToDateAt: body.copy_up_to_date_at,
       waitingChanges: body.waiting_changes,
+      refusedChanges: body.refused_changes,
     }),
   );
   bridge.on("device_copy.sync_state_changed", () => read());

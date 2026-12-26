@@ -110,10 +110,11 @@ drawn in
   that it cannot reach home. This is "Usable, sent later" on
   [the offline actions board](examples/offline-actions-board.html).
 - **When two people changed the same thing, the first change to reach
-  the server stands.** If the second change was sent at once, that
-  person is told as an error. If it waited, the refusal is an item in
-  Notifications under needs attention, with their own value and the one
-  that stands. The rest of a batch is still applied.
+  the server stands.** The refusal is a card in Notifications under needs
+  attention, with their own value and the one that stands. It is the same
+  card when the change had waited and when it was sent at once. A save in
+  the settings also says so on the page itself. The rest of a batch is
+  still applied.
 - **The app stays usable while home cannot be reached.** It works from
   its saved copy. What needs the server does not work, and the rest does.
   This is "As quiet as possible" on
@@ -536,7 +537,11 @@ Drawn on [the approval view page](components/composed/approval-view.html).
 - **A refused change is a large card in Needs attention:** "Milk was not
   changed. Sam changed it first, so Sam's value stands." It shows the two
   values "Yours" and "Stands" side by side and the buttons "Keep Sam's" and
-  "Use mine".
+  "Use mine". When Sam removed it, "Stands" reads "Removed" and "Use mine"
+  adds it again. When the person may no longer change it, the card says
+  "You may no longer change this list.", shows only "Yours", and has the
+  button Dismiss. The cards are on top of Needs attention, one for each
+  record, and count as needing the person.
 - **From 600 up the head of the Overview also holds a house icon in front of
   the title and the sentence** "Questions, reminders and what is running."
 - **The Overview keeps the "Talk to Juno" card at every width.** From 600
@@ -732,8 +737,9 @@ Drawn on [the approval view page](components/composed/approval-view.html).
   of one request shows every step as a bar on a line of time, with its
   name and how long it took.
 - **A request that composed a screen carries a small sparkle in the accent
-  after its name on the row,** and a line with a link on the page of the
-  request.
+  after its name on the row,** and a line on the page of the request that
+  says when it was shown and how many times it was written. It has no name
+  and no link.
 - **A failed request shows the word Failed in the danger colour.**
 - **There is no table for logs for now.** Requests and the audit log are
   rows.

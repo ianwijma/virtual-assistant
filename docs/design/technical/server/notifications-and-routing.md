@@ -58,9 +58,10 @@ approvals and questions from an assistant. How it looks is in
 - **A running timer is under being worked on.** A ringing timer or alarm
   is under needs attention until it is stopped. A reminder appears only
   when it is due. See [timers](timers.md).
-- **A change that was refused after it waited** is an item under needs
-  attention, with the person's own value and the one that stands. See
-  [data and sync](data-and-sync.md).
+- **A change that was refused** is a card under needs attention, with the
+  person's own value and the one that stands. The device that made the
+  change keeps it and shows it; the server sends no notification for it.
+  See [data and sync](data-and-sync.md).
 - **A settled approval says how it was answered,** in the Overview and in
   the Timeline: a label at the end of its row, green for Approved and red
   for Refused. One that expired stays in the settled section too, with a

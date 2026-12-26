@@ -53,6 +53,14 @@ an app that is killed. It is emptied together with the sync state.
 `outbox_changes.made_at_ms INTEGER NOT NULL`. Rows from before the column
 are dropped.
 
+**A refused change moves from the outbox to a table of its own,**
+`refused_changes`, in one transaction, with one row per record. It holds
+the person's own change and, only when someone else was first, the value
+and version that stand. The row goes when the person chooses, when they
+give the record a new value, and with the sign-in. "Use mine" makes the
+change again, based on the version the card showed, so a change made since
+is not overwritten unseen.
+
 On the Tauri clients the saved copy, the outbox and the read positions are
 kept in the device store (SQLite, `apps/client/src-tauri/src/storage`),
 which the app opens in its data folder at start. The app builds its core
@@ -134,9 +142,9 @@ bridge and the admin panel stay.
 - **A refused button press, such as Pause on a timer, gets no card.** The
   record shows as it stands. A card is for a value the person wrote or
   chose, and for a removal.
-- **A bug report or a suggestion is kept waiting.** A bug report
-  or a suggestion that waits is not a change to a record: when it is
-  refused it keeps waiting. See [feedback](feedback.md).
+- **A bug report or a suggestion that waits** is not a change to a
+  record: when it is refused it keeps waiting. See
+  [feedback](feedback.md).
 - **One refused change does not stop the others of a batch.** The rest
   are applied and the refused one is reported. See
   [settings](settings.md).
@@ -304,4 +312,12 @@ own. See [timers](timers.md).
 
 ## Open questions
 
-None at the moment.
+- Does a share end when its list moves to the household? It matters once
+  there is a screen for sharing.
+  Suggested answer: yes. Otherwise, when the list is made private again
+  later, the other person sees it anew.
+- Can others still read a shared record while its owner is a removed
+  person? It matters once there is a screen for sharing.
+  Suggested answer: no, the share pauses while the person is removed.
+  Removing a person puts what is theirs out of sight, and brings it back
+  when they return.

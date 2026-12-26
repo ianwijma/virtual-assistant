@@ -8,7 +8,7 @@ use heem_protocol::session::{Capabilities, CharacterView, Hello, PROTOCOL_VERSIO
 use heem_protocol::signin::{
     CodeSent, DeviceForm, DeviceKind, Granted, Register, SignInCode, SignInEmail,
 };
-use heem_protocol::sync::{Change, Events, Follow, LogPosition, Push, PushResult, ReadTo};
+use heem_protocol::sync::{Change, Events, Follow, LogPosition, Push, PushResult};
 use heem_protocol::voice::Typed;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use serde_json::json;
@@ -17,6 +17,7 @@ use super::{FakeClock, FakeNetwork, FakeServer, memory_sync_stores};
 use crate::ports::network::{Connection, Frame, Network};
 use crate::ports::storage::SyncStores;
 use crate::ports::{PortError, Stream};
+use crate::sync::SyncClient;
 
 /// The id of the one change in the conversation. A device makes a random UUID.
 const CHANGE_ID: &str = "3f2b8c1e-7a4d-4e9b-9c55-0d1a6b7e2f10";
@@ -75,18 +76,10 @@ impl Device {
                 envelope: envelope.clone(),
             });
             if let Some(events) = envelope.decode::<Events>() {
-                let events = events.map_err(other)?;
-                if let Some(last) = events.events.last().map(|event| event.seq) {
-                    self.stores
-                        .saved_events
-                        .save(&events.log, events.events.clone())
-                        .await?;
-                    self.stores.read_positions.set(&events.log, last).await?;
-                    self.send(&ReadTo {
-                        log: events.log,
-                        seq: last,
-                    })
-                    .await?;
+                // The rules for storing events are the sync client's own.
+                let sync = SyncClient::new(self.stores.clone());
+                if let Some(read_to) = sync.on_events(events.map_err(other)?).await? {
+                    self.send(&read_to).await?;
                 }
             }
             if let Some(result) = envelope.decode::<PushResult>() {

@@ -87,7 +87,9 @@ pub fn standing_value(own: &DeviceChangeValue, standing: Option<&Value>) -> Devi
                 timer: DeviceTimerValue {
                     label: stands.label.filter(|_| timer.label.is_some()),
                     duration_ms: stands.duration_ms.filter(|_| timer.duration_ms.is_some()),
-                    minute_of_day: stands.minute_of_day.filter(|_| timer.minute_of_day.is_some()),
+                    minute_of_day: stands
+                        .minute_of_day
+                        .filter(|_| timer.minute_of_day.is_some()),
                     due_date: stands.due_date.filter(|_| timer.due_date.is_some()),
                     repeat_days: stands.repeat_days.filter(|_| timer.repeat_days.is_some()),
                 },
@@ -130,7 +132,9 @@ pub async fn read(
             refused_at: stored.refused_at,
             record_kind: record_kind(&stored.change),
             record_name: known_name(&stored.change, &events),
-            setting_owner: setting.as_ref().map(|setting| owner_for_page(&setting.owner)),
+            setting_owner: setting
+                .as_ref()
+                .map(|setting| owner_for_page(&setting.owner)),
             setting_key: setting.map(|setting| setting.setting_key),
             refusal: stored.refusal,
             stands: changed_first.then(|| standing_value(&yours, stored.standing.as_ref())),
@@ -275,9 +279,7 @@ fn changed_by(stored: &StoredRefusedChange, events: &[LogEvent]) -> Option<Perso
     let version = stored.standing_version?;
     events
         .iter()
-        .find(|event| {
-            event.seq.0 == version.0 && event.record_key == stored.change.record_key
-        })
+        .find(|event| event.seq.0 == version.0 && event.record_key == stored.change.record_key)
         .and_then(|event| event.by.clone())
 }
 
@@ -387,7 +389,9 @@ async fn list_again(
                 .await
         }
         (LIST_KIND_CHANGED, false) => {
-            writer.change_kind(&list_id, field(change, "list_kind")).await
+            writer
+                .change_kind(&list_id, field(change, "list_kind"))
+                .await
         }
         (_, true) => {
             let Some(list) = deleted_list(change, events) else {

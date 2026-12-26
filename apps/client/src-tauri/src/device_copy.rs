@@ -58,7 +58,8 @@ use heem_protocol::device_copy::{
     DeviceCopyReadFailed, DeviceFigurePackage, DeviceFigurePackageRead, DeviceIdentity,
     DeviceIdentityRead, DeviceLayout, DeviceLayoutRead, DeviceListsRead, DeviceNotifications,
     DeviceNotificationsRead, DevicePeople, DevicePeopleRead, DevicePerson, DevicePersonPhoto,
-    DevicePersonPhotoRead, DeviceRoomLightReadingSave, DeviceRoomLightReadings,
+    DevicePersonPhotoRead, DeviceRefusedChangeDismiss, DeviceRefusedChangeSettled,
+    DeviceRefusedChangeUseMine, DeviceRoomLightReadingSave, DeviceRoomLightReadings,
     DeviceRoomLightReadingsRead, DeviceSettingChange, DeviceSettingResult,
     DeviceSettingSaveOutcome, DeviceSettingValue, DeviceSettings, DeviceSettingsRead,
     DeviceSettingsSave, DeviceSettingsSaved, DeviceSyncState, DeviceSyncStateRead, DeviceTimers,
@@ -77,13 +78,16 @@ use heem_protocol::notifications::{
 use heem_protocol::people::{HouseholdMember, HouseholdPeople, HouseholdPeopleRead};
 use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
-use heem_protocol::sync::{Change, Events, LogEvent, PushResult, RefusedChange, SHARE_ENDED};
+use heem_protocol::sync::{
+    Change, Events, LogEvent, NOT_ALLOWED, PushResult, RefusedChange, SHARE_ENDED,
+};
 use heem_protocol::timers::{HouseholdTimer, TimerSet};
 use heem_protocol::{Envelope, Message, MessageId};
 
 use crate::device_clipboard;
 use crate::device_list_writes;
 use crate::device_lists;
+use crate::device_refused_changes;
 use crate::device_timer_writes;
 use crate::figures::{ConnectionSource, SnapshotFetcher};
 use crate::storage::DeviceStore;
@@ -419,7 +423,11 @@ impl DeviceCopy {
 
     /// The person chose their own value of a refused change (`use_mine`), or the one
     /// that stands. The pages read what changed again.
-    async fn settle_refused(&self, change_id: &ChangeId, use_mine: bool) -> Option<DeviceCopyReply> {
+    async fn settle_refused(
+        &self,
+        change_id: &ChangeId,
+        use_mine: bool,
+    ) -> Option<DeviceCopyReply> {
         let settled = if use_mine {
             let person = self.person_now();
             device_refused_changes::use_mine(&self.store, &self.sync, person, change_id).await
@@ -1807,6 +1815,7 @@ mod tests {
 
     mod feedback_waits;
     mod list_moves;
+    mod refused_changes;
 
     struct Silent;
 
@@ -4010,6 +4019,53 @@ mod tests {
         lock(&wanted).gallery_id = "g2".into();
         run(vec!["pic9".into()], Arc::new(Mutex::new(false))).await;
         assert_eq!(store.kept_wallpaper_picture("pic9").unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn an_ended_share_takes_the_shared_list_off_the_device() {
+        use heem_core::ports::storage::SavedEventStore;
+
+        let (copy, store, _dir) = offline_copy();
+        let theirs = LogId::Person(PersonId("sam".into()));
+        let handle = async |log: &LogId, record_key: Option<&str>, kind: &str, data| {
+            let events = Events {
+                log: log.clone(),
+                events: vec![LogEvent {
+                    seq: Seq(1),
+                    kind: kind.to_owned(),
+                    record_key: record_key.map(str::to_owned),
+                    by: Some(PersonId("sam".into())),
+                    at: heem_protocol::ids::Timestamp(0),
+                    data,
+                }],
+            };
+            let envelope = Envelope::new(MessageId(1), &events).unwrap();
+            copy.sync.on_events(events).await.unwrap();
+            copy.sync_handled(&envelope, &[]).await;
+        };
+        handle(
+            &theirs,
+            Some("list:l1"),
+            "list.created",
+            json!({ "list_id": "l1", "list_name": "Plan", "list_kind": "note" }),
+        )
+        .await;
+        assert_eq!(store.stored_lists().unwrap().len(), 1);
+
+        handle(
+            &LogId::Person(PersonId("p1".into())),
+            None,
+            SHARE_ENDED,
+            json!({ "owner": "sam", "record_key": "list:l1" }),
+        )
+        .await;
+        assert!(store.stored_lists().unwrap().is_empty());
+        assert!(
+            SavedEventStore::after(&*store, &theirs, Seq(0))
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[tokio::test]

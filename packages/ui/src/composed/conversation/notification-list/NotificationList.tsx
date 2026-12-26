@@ -509,33 +509,78 @@ export type RefusedChangeProps = Omit<
   icon: ReactNode;
   /** The name of the record that was not changed, such as "Milk". */
   recordName: string;
-  /** Who changed it first, such as "Sam". */
-  person: string;
   time?: ReactNode;
   /** The person's own value. */
   yours: ReactNode;
-  /** The value that stands. */
-  stands: ReactNode;
-  onKeep?: () => void;
-  onUseMine?: () => void;
   /** From 600 up it is a plain card; on a narrow screen glass. */
   plain?: boolean;
-};
+} & (
+    | {
+        /** Who changed it first, such as "Sam". */
+        person: string;
+        /** The value that stands. */
+        stands: ReactNode;
+        onKeep?: () => void;
+        /** Left out: the change cannot be made again, and only Keep is offered. */
+        onUseMine?: () => void;
+      }
+    | {
+        /** Why it was refused, when there is no other value to show. */
+        reason: string;
+        onDismiss?: () => void;
+      }
+  );
 
-/** A refused change: a large card in Needs attention that shows both values and two buttons. */
+/**
+ * A refused change: a large card in Needs attention. It shows both values and
+ * two buttons, or the person's own value alone with Dismiss.
+ */
 export function RefusedChange({
   icon,
   recordName,
-  person,
   time,
   yours,
-  stands,
-  onKeep,
-  onUseMine,
   plain,
   className,
-  ...rest
+  ...other
 }: RefusedChangeProps) {
+  let sentence: ReactNode;
+  let values: ReactNode;
+  let buttons: ReactNode;
+  let rest: HTMLAttributes<HTMLDivElement>;
+  if ("reason" in other) {
+    const { reason, onDismiss, ...attributes } = other;
+    rest = attributes;
+    sentence = reason;
+    values = <Value word="Yours">{yours}</Value>;
+    buttons = (
+      <Button onClick={onDismiss} className="flex-1">
+        Dismiss
+      </Button>
+    );
+  } else {
+    const { person, stands, onKeep, onUseMine, ...attributes } = other;
+    rest = attributes;
+    sentence = `${person} changed it first, so ${person}’s value stands.`;
+    values = (
+      <div className="grid grid-cols-2 gap-2">
+        <Value word="Yours">{yours}</Value>
+        <Value word="Stands">{stands}</Value>
+      </div>
+    );
+    buttons = (
+      <>
+        <Button kind="primary" onClick={onKeep} className="flex-1">
+          Keep {person}’s
+        </Button>
+        {onUseMine ? (
+          <Button onClick={onUseMine} className="flex-1">
+            Use mine
+          </Button>
+        ) : null}
+      </>
+    );
+  }
   const body = (
     <>
       <div className="flex min-w-[0] items-center gap-2">
@@ -545,21 +590,9 @@ export function RefusedChange({
         </span>
         {time ? <RowTime className="flex-none">{time}</RowTime> : null}
       </div>
-      <span className="type-label text-text-2">
-        {person} changed it first, so {person}’s value stands.
-      </span>
-      <div className="grid grid-cols-2 gap-2">
-        <Value word="Yours">{yours}</Value>
-        <Value word="Stands">{stands}</Value>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Button kind="primary" onClick={onKeep} className="flex-1">
-          Keep {person}’s
-        </Button>
-        <Button onClick={onUseMine} className="flex-1">
-          Use mine
-        </Button>
-      </div>
+      <span className="type-label text-text-2">{sentence}</span>
+      {values}
+      <div className="flex flex-wrap gap-2">{buttons}</div>
     </>
   );
   const shared = "flex min-w-[0] flex-col gap-3 p-4";
@@ -590,7 +623,7 @@ function Value({ word, children }: { word: string; children: ReactNode }) {
       <span className="type-caption tracking-[.04em] text-text-2 uppercase">
         {word}
       </span>
-      <span className="type-body-strong text-text">{children}</span>
+      <span className="type-body-strong break-words text-text">{children}</span>
     </div>
   );
 }

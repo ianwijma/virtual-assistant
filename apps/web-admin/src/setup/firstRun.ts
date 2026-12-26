@@ -1,4 +1,5 @@
 import type { Bridge, MailSecurity, Role, SetupNeeded } from "@heem/bridge";
+import { askWithLimit } from "@heem/screens/waits";
 import { nameOf } from "../pages/member/memberCalls";
 import type { AssistantInterface, MadeAssistant } from "./assistants";
 
@@ -187,11 +188,11 @@ export async function signOut(
     armed = true;
   });
   lost.catch(() => {});
+  const revoke = askWithLimit(() =>
+    bridge.request("devices.revoke", { device }),
+  );
   try {
-    const answer = await Promise.race([
-      bridge.request("devices.revoke", { device }),
-      lost,
-    ]);
+    const answer = await Promise.race([revoke.answer, lost]);
     if (answer.type !== "devices.done") throw failure;
     // The server closes this connection once the device is gone: that is not
     // a failure any more, only the time limit still counts.
@@ -200,6 +201,7 @@ export async function signOut(
   } catch {
     throw failure;
   } finally {
+    revoke.giveUp();
     clearTimeout(timer);
     stop?.();
   }

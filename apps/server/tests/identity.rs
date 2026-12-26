@@ -10,7 +10,7 @@ use heem_protocol::devices::{
     ApproveDevice, DeviceDone, ListWaitingDevices, RevokeDevice, WaitingDevices,
 };
 use heem_protocol::health::{Ping, Pong};
-use heem_protocol::ids::{ChangeId, LogId, Seq};
+use heem_protocol::ids::{ChangeId, LogId, Seq, Version};
 use heem_protocol::models::{ModelsList, ModelsStates};
 use heem_protocol::people::{ListPeople, PeopleListed, Role};
 use heem_protocol::permission::PermissionDenied;
@@ -20,7 +20,7 @@ use heem_protocol::signin::{
     CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
     SignInCode, SignInEmail, WaitingForApproval,
 };
-use heem_protocol::sync::{Change, Events, Follow, Push, PushResult};
+use heem_protocol::sync::{Change, Events, Follow, NOT_ALLOWED, Push, PushResult};
 use heem_server::RunningServer;
 use serde_json::json;
 
@@ -407,20 +407,28 @@ async fn a_member_may_not_push_admin_areas_or_list_waiting_devices() {
     member.hello(None).await;
     member.sign_in_personal(&sink, "member@example.org").await;
 
-    // One denied change denies the whole push, and nothing of it is stored.
-    let id = member
-        .send(&push_of(&[
+    // Only the change the member may not make is refused, without the value that
+    // stands. The others of the push are stored, also the one after it.
+    let result: PushResult = member
+        .ask(&push_of(&[
             ("c1", "lists.item_added"),
             ("c2", "role.changed"),
+            ("c3", "lists.item_added"),
         ]))
         .await;
-    let (denied, envelope) = member.expect::<PermissionDenied>().await;
-    assert_eq!(envelope.re, Some(id));
-    assert!(!denied.reason.is_empty());
-    let result: PushResult = member.ask(&push_of(&[("c1", "lists.item_added")])).await;
-    assert_eq!(result.accepted.len(), 1);
     // Seq 1 of the household log is the Shopping list, made at first start.
-    assert_eq!(result.accepted[0].seq, Seq(2));
+    let accepted: Vec<_> = result
+        .accepted
+        .iter()
+        .map(|accepted| (accepted.change.0.as_str(), accepted.seq))
+        .collect();
+    assert_eq!(accepted, [("c1", Seq(2)), ("c3", Seq(3))]);
+    assert_eq!(result.refused.len(), 1);
+    let refused = &result.refused[0];
+    assert_eq!(refused.change, ChangeId("c2".to_string()));
+    assert_eq!(refused.reason.as_deref(), Some(NOT_ALLOWED));
+    assert!(refused.current.is_null());
+    assert_eq!(refused.version, Version(0));
 
     let id = member.send(&ListWaitingDevices {}).await;
     let (_, envelope) = member.expect::<PermissionDenied>().await;

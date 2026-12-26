@@ -419,7 +419,7 @@ export function SpeechPane(props: {
   const savedFor = useRef<string | undefined>(undefined);
   const save = async () => {
     if (savedFor.current === props.language) return;
-    await unlessLost(bridge, saveSpeech(bridge, props.language));
+    await unlessLost(bridge, () => saveSpeech(bridge, props.language));
     savedFor.current = props.language;
   };
   // Continue and Retry end here: the step goes on once every model is in place.
@@ -430,7 +430,7 @@ export function SpeechPane(props: {
         goOn();
         return;
       }
-      await unlessLost(bridge, askModels(bridge, "models.download"));
+      await unlessLost(bridge, () => askModels(bridge, "models.download"));
       setStarted(true);
     });
   const skip = () =>
