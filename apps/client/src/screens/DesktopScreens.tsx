@@ -68,6 +68,8 @@ import { useAdvancedHistory } from "../chat/useAdvancedHistory";
 import { useCardLargeSeconds } from "../chat/useCardLargeSeconds";
 import { unreachableWords, useCopyCode } from "../notifications/CopyCodeButton";
 import { refusedSettingWords } from "../settings/refusedSettingWords";
+import { sayMoreSetting } from "../settings/store";
+import { useHouseholdDevices } from "../settings/useHouseholdDevices";
 import { AssistantFigure } from "./AssistantFigure";
 import { EnrolmentCards } from "./EnrolmentCards";
 import {
@@ -276,6 +278,15 @@ export function DesktopScreens({
     callAssistant ?? shown;
   const notifications = useNotifications(bridge);
   const refusedChanges = useRefusedChanges(bridge);
+  // Asked only for a card that names some of them.
+  const namedDevices = useHouseholdDevices(
+    bridge,
+    session.personId,
+    session.signedIn,
+    refusedChanges.changes.some(
+      (change) => change.setting_key === sayMoreSetting,
+    ),
+  );
   const copyCode = useCopyCode(bridge, session.signedIn);
   // Reports are reviewed on the desktop only (decision 2044).
   const review = useFeedbackReview(bridge, enrolmentApp === "desktop");
@@ -713,7 +724,10 @@ export function DesktopScreens({
           refused={{
             changes: refusedChanges.changes,
             nameOf: (id) => people.find((entry) => entry.personId === id)?.name,
-            settingWords: refusedSettingWords(shown.assistants),
+            settingWords: refusedSettingWords(
+              shown.assistants,
+              namedDevices.devices,
+            ),
             onKeep: refusedChanges.keep,
             onUseMine: refusedChanges.useMine,
           }}

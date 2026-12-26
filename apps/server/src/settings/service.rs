@@ -1,6 +1,6 @@
 //! The settings service: permission, the event log, the stored values and the audit log.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
@@ -136,7 +136,12 @@ pub struct SettingsService {
     /// How many times a household setting was written. It changes after each
     /// committed household write, so another part can follow it.
     household_settings_written: watch::Sender<u64>,
+    /// Told which person changed the household devices that may say more.
+    say_more_listener: OnceLock<SayMoreListener>,
 }
+
+/// Told the person whose household devices that may say more were written.
+type SayMoreListener = Box<dyn Fn(&PersonId) + Send + Sync>;
 
 impl SettingsService {
     /// A service over the database and the event log.
@@ -153,6 +158,31 @@ impl SettingsService {
             clock,
             device_owners,
             household_settings_written: watch::Sender::new(0),
+            say_more_listener: OnceLock::new(),
+        }
+    }
+
+    /// Say who is told when a person changed which household devices may say more, by
+    /// any path (a save, a device's sync, an undo). Set once.
+    pub fn on_say_more_written(&self, listener: impl Fn(&PersonId) + Send + Sync + 'static) {
+        if self.say_more_listener.set(Box::new(listener)).is_err() {
+            tracing::warn!("the listener for what household devices may say was already set");
+        }
+    }
+
+    fn note_say_more(&self, owner: &SettingOwner, setting_key: &str) {
+        if setting_key == HOUSEHOLD_DEVICES_THAT_SAY_MORE
+            && let SettingOwner::Person(person) = owner
+        {
+            self.tell_say_more(person);
+        }
+    }
+
+    /// Tell the listener that what household devices may say of a person is another now,
+    /// also without a write: the person was removed, or is back.
+    pub fn tell_say_more(&self, person: &PersonId) {
+        if let Some(listener) = self.say_more_listener.get() {
+            listener(person);
         }
     }
 
@@ -427,6 +457,7 @@ impl SettingsService {
                 let has_earlier = old.is_some();
                 self.values.put(&write.owner, &write.setting_key, &cells)?;
                 self.note_written(&write.owner);
+                self.note_say_more(&write.owner, &write.setting_key);
                 self.audit.record(&SettingChangeEntry {
                     setting_change_id: 0,
                     change: write.change.clone(),
@@ -528,6 +559,7 @@ impl SettingsService {
         };
         self.values.put(&entry.owner, &entry.setting_key, &cells)?;
         self.note_written(&entry.owner);
+        self.note_say_more(&entry.owner, &entry.setting_key);
         let undo_id = self.audit.record(&SettingChangeEntry {
             setting_change_id: 0,
             change,

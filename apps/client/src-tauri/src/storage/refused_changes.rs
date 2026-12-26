@@ -116,6 +116,9 @@ pub(super) fn keep_refused(
         .then(|| answer.current.as_object())
         .flatten()
         .map(|current| record.fields_of(current));
+    if let Some(standing) = &standing {
+        history.keep_own_switches(&change, &mut own, standing);
+    }
     let earlier = stored_in(transaction, "record_key", &record_key)?;
     let record_name = match &earlier {
         Some(earlier) => earlier.record_name.clone(),

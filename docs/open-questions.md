@@ -336,15 +336,30 @@ the owner.
     alarms are household things, which decision 1376 does not log.
     (from the review of #855) [timers] [admin panel]
 
+### Replying to an email from the launcher
+
+35. May the assistant send a second reply to an email that already has one?
+    Suggested answer: yes, when the approval clearly says that there is one
+    already. A person can have more to say, and they decide each time.
+    (from the review of #853) [email]
+
+### What a household device may say
+
+36. A person switches a household device off while it speaks one of their
+    notifications in full. Does it stop at once?
+    Reading: no, it finishes that sentence. Everything after it follows the
+    new choice.
+    (from the review of #856) [notifications]
+
 ### Large cards and new values
 
-35. Only the newest card shows large, and a card never folds on words that
+37. Only the newest card shows large, and a card never folds on words that
     are not saved. What when a new card comes while someone types in the
     large one?
     Reading: the card with the words stays large beside the new one. It
     folds once its field is empty or left.
     (from the review of #854) [a2ui](design/technical/a2ui.md)
-36. A new value replaces what the person entered in that place. Does it
+38. A new value replaces what the person entered in that place. Does it
     also when the assistant gives a whole map or list in which that value
     is the same as before?
     Reading: no, what the person entered stays then. A value that is named

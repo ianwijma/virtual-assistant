@@ -25,11 +25,12 @@ use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::clipboard::{ClipboardSearch, ClipboardSendTargetsRead};
 use heem_protocol::device_control::DeviceCommandOutcome;
 use heem_protocol::devices::{
-    ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
-    RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
+    ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, HouseholdDeviceName,
+    HouseholdDevices, HouseholdDevicesRead, ListWaitingDevices, RevokeDevice, WaitingDevices,
+    WithdrawDeviceInvite,
 };
 use heem_protocol::email::{
-    EmailEmail, EmailReference, EmailSummarise, EmailSummaryStarted, EmailTurnBusy,
+    EmailEmail, EmailReference, EmailReplySend, EmailSummarise, EmailSummaryStarted, EmailTurnBusy,
 };
 use heem_protocol::enrolment::{
     Delete as WireDelete, Done as WireDone, EnrolmentRefused as WireRefused,
@@ -769,6 +770,17 @@ impl Session {
             if self.state.wallpapers.handle(&actor, &envelope).await? {
                 return Ok(());
             }
+            // A mail server may take long to answer. The send also goes on when
+            // this connection closes, so what came of it is always stored.
+            if envelope.kind == EmailReplySend::TYPE {
+                let email = self.state.email.clone();
+                tokio::spawn(async move {
+                    if let Err(error) = email.handle(&actor, &envelope).await {
+                        tracing::warn!("{} failed: {error}", envelope.kind);
+                    }
+                });
+                return Ok(());
+            }
             if self.state.email.handle(&actor, &envelope).await? {
                 return Ok(());
             }
@@ -892,6 +904,7 @@ impl Session {
                     self.on_file_feedback(re, feedback);
                 }
             }
+            HouseholdDevicesRead::TYPE => self.on_household_devices(re),
             ClipboardSendTargetsRead::TYPE => self.on_clipboard_send_targets(re),
             ListsSendTargetsRead::TYPE => {
                 if let Some(Ok(read)) = envelope.decode::<ListsSendTargetsRead>() {
@@ -1354,6 +1367,32 @@ impl Session {
             Err(error) => {
                 tracing::warn!("a list could not be sent: {error}");
                 self.deny(re, "the list cannot be sent to that device");
+            }
+        }
+    }
+
+    /// The household's devices by name, for a person on a device of their own.
+    fn on_household_devices(&mut self, re: MessageId) {
+        if self.principal.as_ref().is_none_or(|p| p.person.is_none()) {
+            self.deny(re, NOT_SIGNED_IN);
+            return;
+        }
+        match self.state.identity.list_devices() {
+            Ok(records) => {
+                let mut household_devices: Vec<HouseholdDeviceName> = records
+                    .into_iter()
+                    .filter(|record| !record.revoked && record.kind == DeviceKind::Household)
+                    .map(|record| HouseholdDeviceName {
+                        device_id: record.id,
+                        device_name: record.name,
+                    })
+                    .collect();
+                household_devices.sort_by_key(|device| device.device_name.to_lowercase());
+                self.reply(re, &HouseholdDevices { household_devices });
+            }
+            Err(error) => {
+                tracing::warn!("the household's devices could not be read: {error}");
+                self.deny(re, "the devices cannot be read");
             }
         }
     }

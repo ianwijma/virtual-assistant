@@ -22,4 +22,4 @@ pub use reminders::{
     REMIND_EVERY_ANSWERS, ReminderOptions, ReminderTracker,
 };
 pub use request::{ApprovalOrigin, ApprovalRequest, SettledApproval, WaitingToolCall};
-pub use view::{approval_rows, approval_view, plain_lines};
+pub use view::{approval_rows, approval_view, is_hidden_character, plain_lines};

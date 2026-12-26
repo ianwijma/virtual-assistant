@@ -17,6 +17,15 @@ const emailSource = "email";
 /** The source name of a report's notification. */
 const feedbackSource = "Feedback";
 
+/** Nobody knows whether a reply to its email went out: every device says so. */
+export function maybeReplied(notification: Notification): boolean {
+  return (
+    notification.reply_may_have_gone_out === true &&
+    notification.answer_text === undefined
+  );
+}
+export const maybeRepliedWords = "A reply may already have been sent";
+
 /**
  * The icon at the start of a row. The server's heading of a report's
  * notification says which kind of report it is.
@@ -112,6 +121,8 @@ export function NotificationRow({
             kind={kindWords[notification.kind]}
             until={clock(notification.snoozed_until)}
           />
+        ) : maybeReplied(notification) ? (
+          maybeRepliedWords
         ) : (
           notification.body
         )

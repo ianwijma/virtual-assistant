@@ -48,6 +48,7 @@ import type { FollowedAccent } from "../accent/useShownAccent";
 import { AccentRow } from "./AccentRow";
 import { DraftAccentPage } from "./DraftAccentPage";
 import type { SettingsDraft } from "./draft";
+import { HouseholdDevicesRows } from "./HouseholdDevicesRows";
 import { ListeningPage } from "./ListeningPage";
 import type { ListeningApi } from "./listening";
 import type { ListeningDraft } from "./listeningDraft";
@@ -60,10 +61,12 @@ import {
   type SettingDefinition,
   type SettingsStore,
   type SettingValue,
+  sayMoreSetting,
   settingDefinitions,
   settingsGroups,
   withAssistants,
 } from "./store";
+import type { KnownHouseholdDevices } from "./useHouseholdDevices";
 import { useListening } from "./useListening";
 import { useSettingsDraft } from "./useSettingsDraft";
 import {
@@ -102,6 +105,11 @@ export type SettingsViewProps = {
    * shell's close event uses it to ask Save, Discard or Stay.
    */
   onUnsavedChanges?: (hasUnsavedChanges: boolean) => void;
+  /**
+   * The household's devices, for the switches of what they may say of this
+   * person. None, or no person: there is no such group.
+   */
+  householdDevices?: KnownHouseholdDevices;
   /** A draft to start with, for a preview. */
   initialDraft?: SettingsDraft;
   /** When false, the view ignores keys (it is hidden, or the card list is open). */
@@ -190,6 +198,7 @@ const inertListeningApi: ListeningApi = {
 const AboutPage = lazy(() => import("./AboutPage"));
 
 const noAssistants: { assistantId: string; name: string }[] = [];
+const noDevices: KnownHouseholdDevices = { devices: [], notLoaded: false };
 
 const matches = (text: string, search: string) =>
   text.toLowerCase().includes(search.trim().toLowerCase());
@@ -224,6 +233,7 @@ export function SettingsView({
   openYourVoiceRequest = 0,
   feedback,
   dangerous,
+  householdDevices = noDevices,
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft, active);
   const listening = useListening(
@@ -416,6 +426,9 @@ export function SettingsView({
       settingDefinitions.filter(
         (definition) =>
           (!!accent || definition.setting_key !== "accent") &&
+          (householdDevices.devices.length > 0 ||
+            householdDevices.notLoaded ||
+            definition.setting_key !== sayMoreSetting) &&
           (severalAssistants ||
             !assistantSettings.includes(definition.setting_key)) &&
           (showOpeningScreen || definition.setting_key !== "opening_screen") &&
@@ -434,6 +447,7 @@ export function SettingsView({
       showOpeningScreen,
       showVibration,
       hideDesktopOnly,
+      householdDevices,
     ],
   );
   const talksTo = severalAssistants
@@ -442,7 +456,11 @@ export function SettingsView({
       )
     : undefined;
   const notices = (
-    <SettingNotices settings={settings} assistants={assistants} />
+    <SettingNotices
+      settings={settings}
+      assistants={assistants}
+      householdDevices={householdDevices.devices}
+    />
   );
   const allChangeCount = settings.changeCount + listening.changeCount;
   // The Microphone row is local to the desktop, so it is not in the
@@ -795,7 +813,11 @@ export function SettingsView({
           ) : reportPage && feedback?.deviceForm === "desktop" ? null : (
             <PageHead
               title="Settings"
-              sentence="The settings of this device."
+              sentence={
+                !search.trim() && chosenGroupId === "household_devices"
+                  ? "Yours, the same on all your devices."
+                  : "The settings of this device."
+              }
             />
           )}
           {notices}
@@ -814,20 +836,37 @@ export function SettingsView({
                 (group) =>
                   group.group_id !== "feedback" && group.group_id !== "danger",
               )
-              .map((group) => (
-                <SettingsGroup key={group.group_id} heading={group.label}>
-                  {found
-                    .filter(
-                      (definition) => definition.group_id === group.group_id,
-                    )
-                    .map(line)}
-                  {group.group_id === "sound" &&
-                  microphoneApi &&
-                  microphoneFound ? (
-                    <MicrophoneSetting api={microphoneApi} />
-                  ) : null}
-                </SettingsGroup>
-              ))
+              .map((group) =>
+                group.group_id === "household_devices" ? (
+                  householdDevices.devices.length > 0 ||
+                  householdDevices.notLoaded ? (
+                    <HouseholdDevicesRows
+                      key={group.group_id}
+                      known={householdDevices}
+                      saved={
+                        settings.saved.find(
+                          (setting) => setting.setting_key === sayMoreSetting,
+                        )?.value
+                      }
+                      value={shownValue(sayMoreSetting)}
+                      onChange={(next) => settings.change(sayMoreSetting, next)}
+                    />
+                  ) : null
+                ) : (
+                  <SettingsGroup key={group.group_id} heading={group.label}>
+                    {found
+                      .filter(
+                        (definition) => definition.group_id === group.group_id,
+                      )
+                      .map(line)}
+                    {group.group_id === "sound" &&
+                    microphoneApi &&
+                    microphoneFound ? (
+                      <MicrophoneSetting api={microphoneApi} />
+                    ) : null}
+                  </SettingsGroup>
+                ),
+              )
           )}
           {/* Stays mounted, so typed words stay while the settings are open. */}
           {feedback ? (

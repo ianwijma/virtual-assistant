@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::devices::HouseholdDeviceName;
 use crate::envelope::Message;
 use crate::ids::{DeviceId, GalleryId, PersonId, PictureId};
 
@@ -58,15 +59,6 @@ pub struct WallpaperGallery {
     pub assigned_device_ids: Vec<DeviceId>,
     /// It is assigned to all household devices by the household setting.
     pub assigned_to_all_household_devices: bool,
-}
-
-/// A household device with its name, for choosing where a gallery goes.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-pub struct HouseholdDeviceName {
-    /// The device.
-    pub device_id: DeviceId,
-    /// Its name.
-    pub device_name: String,
 }
 
 /// Admin or member to server: read every gallery.

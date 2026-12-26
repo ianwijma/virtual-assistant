@@ -197,8 +197,10 @@ impl Directory for TableDirectory {
     fn may_say_more(&self, device: &DeviceId, person: &PersonId) -> bool {
         let result = self.db.with(|connection| {
             connection.query_row(
-                "SELECT EXISTS (SELECT 1 FROM person_devices_that_say_more \
-                 WHERE person_id = ?1 AND device_id = ?2)",
+                // The choice of a removed person stays stored, and counts again when they return.
+                "SELECT EXISTS (SELECT 1 FROM person_devices_that_say_more m \
+                 JOIN people p ON p.person_id = m.person_id \
+                 WHERE m.person_id = ?1 AND m.device_id = ?2 AND p.removed_at IS NULL)",
                 params![person.0, device.0],
                 |row| row.get(0),
             )
@@ -461,9 +463,23 @@ mod tests {
         // One that never was is not known to be removed.
         assert!(!directory.device_is_removed(&DeviceId("other".to_owned())));
 
+        directory
+            .db
+            .with(|connection| {
+                connection.execute(
+                    "INSERT INTO person_devices_that_say_more (person_id, device_id) \
+                     VALUES (?1, ?2)",
+                    params![member.0, tablet.0],
+                )
+            })
+            .unwrap();
+        assert!(directory.may_say_more(&tablet, &member));
+
         identity.remove_person(&member).unwrap();
         assert!(directory.person_is_removed(&member));
         assert!(directory.device_is_removed(&phone));
+        // The tablet says nothing more of somebody who is gone.
+        assert!(!directory.may_say_more(&tablet, &member));
         assert!(identity.revoke_device(&tablet).unwrap());
         assert!(directory.device_is_removed(&tablet));
     }

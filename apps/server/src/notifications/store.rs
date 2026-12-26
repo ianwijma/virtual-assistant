@@ -195,6 +195,12 @@ fn insert_notification(
             [&n.notification_id.0],
         )?;
     }
+    if n.reply_may_have_gone_out {
+        transaction.execute(
+            "INSERT INTO notification_maybe_sent_reply_marks (notification_id) VALUES (?1)",
+            [&n.notification_id.0],
+        )?;
+    }
     if let Some(ring) = &n.timer_ring {
         transaction.execute(
             "INSERT INTO notification_timer_rings (notification_id, timer_id, due_at) \
@@ -341,6 +347,7 @@ fn load_notifications(connection: &Connection) -> rusqlite::Result<Vec<Notificat
             approval_view: approval_view_of(connection, &id)?,
             list_ref: list_ref_of(connection, &id)?,
             feedback_report_key: feedback_report_of(connection, &id)?,
+            reply_may_have_gone_out: reply_may_have_gone_out(connection, &id)?,
         };
         records.push(NotificationRecord {
             notification,
@@ -478,6 +485,16 @@ fn snoozed_until_of(connection: &Connection, id: &str) -> rusqlite::Result<Optio
         )
         .optional()?;
     Ok(until.map(Timestamp))
+}
+
+/// Whether a reply to the email of this notification may have gone out.
+fn reply_may_have_gone_out(connection: &Connection, id: &str) -> rusqlite::Result<bool> {
+    connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM notification_maybe_sent_reply_marks \
+         WHERE notification_id = ?1)",
+        [id],
+        |row| row.get(0),
+    )
 }
 
 /// Whether a new email's notification is marked as holding a login code.

@@ -42,6 +42,37 @@ impl Message for WaitingDevices {
     const TYPE: &'static str = "devices.waiting_list";
 }
 
+/// Device to server: the names of the household's devices, for a person to
+/// choose which of them may say more of their notifications.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct HouseholdDevicesRead {}
+
+impl Message for HouseholdDevicesRead {
+    const TYPE: &'static str = "devices.household_read";
+}
+
+/// One of the household's devices, with its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct HouseholdDeviceName {
+    /// The device.
+    pub device_id: DeviceId,
+    /// Its name.
+    pub device_name: String,
+}
+
+/// Server to device: the household's devices, without the removed ones. Answers
+/// `devices.household_read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct HouseholdDevices {
+    /// The devices, by name.
+    pub household_devices: Vec<HouseholdDeviceName>,
+}
+
+impl Message for HouseholdDevices {
+    const TYPE: &'static str = "devices.household";
+}
+
 /// Device to server: approve a waiting device.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct ApproveDevice {

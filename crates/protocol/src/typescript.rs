@@ -133,6 +133,9 @@ pub fn protocol_ts() -> String {
     o.message::<devices::ListWaitingDevices>();
     o.plain::<devices::WaitingDevice>();
     o.message::<devices::WaitingDevices>();
+    o.message::<devices::HouseholdDevicesRead>();
+    o.plain::<devices::HouseholdDeviceName>();
+    o.message::<devices::HouseholdDevices>();
     o.message::<devices::ApproveDevice>();
     o.message::<devices::RevokeDevice>();
     o.message::<devices::DeviceDone>();
@@ -466,6 +469,9 @@ pub fn protocol_ts() -> String {
     o.plain::<email::EmailDetails>();
     o.message::<email::EmailGet>();
     o.message::<email::EmailEmail>();
+    o.message::<email::EmailReplySend>();
+    o.plain::<email::EmailReplyOutcome>();
+    o.message::<email::EmailReplyResult>();
     o.message::<email::EmailSummarise>();
     o.plain::<email::EmailWordsPurpose>();
     o.plain::<email::AboutEmail>();
@@ -605,7 +611,6 @@ pub fn protocol_ts() -> String {
     // Wallpapers.
     o.plain::<wallpapers::WallpaperPicture>();
     o.plain::<wallpapers::WallpaperGallery>();
-    o.plain::<wallpapers::HouseholdDeviceName>();
     o.plain::<wallpapers::WallpaperPictureAdded>();
     o.plain::<wallpapers::DeviceWallpaperPicture>();
     o.plain::<wallpapers::DeviceGallery>();

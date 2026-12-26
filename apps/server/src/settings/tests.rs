@@ -643,6 +643,44 @@ fn every_catalogue_setting_saves_and_reads_back_at_each_of_its_scopes() {
 }
 
 #[test]
+fn what_household_devices_may_say_is_told_after_each_write_that_was_stored() {
+    block_on(async {
+        let (service, _db, admin) = admin_service();
+        let told = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let heard = told.clone();
+        service.on_say_more_written(move |person| heard.lock().unwrap().push(person.clone()));
+        let person = PersonId("p".to_string());
+        let writes = |change: &str, key: &str, value: Value, based_on| {
+            vec![SettingWrite {
+                owner: SettingOwner::Person(person.clone()),
+                ..write(change, key, value, based_on)
+            }]
+        };
+        let key = HOUSEHOLD_DEVICES_THAT_SAY_MORE;
+        let mut themselves = admin.clone();
+        themselves.person = Some(person.clone());
+
+        // Refused, and another setting: nobody is told.
+        let refused = writes("1", key, json!(["a"]), None);
+        service.save(&admin, refused).await.unwrap();
+        let other = writes("2", "chat_history_advanced_mode", json!(true), None);
+        service.save(&themselves, other).await.unwrap();
+        assert!(told.lock().unwrap().is_empty());
+
+        let on = writes("3", key, json!(["a"]), None);
+        let on = service.save(&themselves, on).await.unwrap();
+        let version = on.applied[0].1.0;
+        // Every device switched off again.
+        let off = writes("4", key, json!([]), Some(version));
+        let off = service.save(&themselves, off).await.unwrap();
+        assert_eq!(off.applied.len(), 1, "{off:?}");
+        let owner = SettingOwner::Person(person.clone());
+        assert_eq!(service.values().value(&owner, key).unwrap(), None);
+        assert_eq!(*told.lock().unwrap(), [person.clone(), person]);
+    });
+}
+
+#[test]
 fn an_own_accent_is_kept_at_every_scope_until_a_built_in_one_replaces_it() {
     block_on(async {
         let (service, _db, actor) = admin_service();
