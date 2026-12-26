@@ -323,9 +323,22 @@ the owner.
     tools is separate work.
     (from the review of #849) [protocol](design/technical/server/protocol.md)
 
+### The Timers page of the admin panel
+
+33. How does the Timers admin page say that an alarm is off, now that
+    every alarm is in it by name (decisions 2316 and 2318)?
+    Reading: on the alarm's own row, which is dimmed and says "Alarm,
+    off". The row of a person counts only their reminders.
+    (from 2. Next) [timers] [admin panel]
+34. Does the access log name a person whose timer or alarm an admin sees
+    by name on the Timers page (decision 2316)?
+    Reading: no, only a person whose reminders are counted. Timers and
+    alarms are household things, which decision 1376 does not log.
+    (from the review of #855) [timers] [admin panel]
+
 ### Replying to an email from the launcher
 
-33. May the assistant send a second reply to an email that already has one?
+35. May the assistant send a second reply to an email that already has one?
     Suggested answer: yes, when the approval clearly says that there is one
     already. A person can have more to say, and they decide each time.
     (from the review of #853) [email]
@@ -347,16 +360,6 @@ the owner.
 
 ### Clients
 
-2. The Timers admin page is not designed. A page built on a reading
-   stays in pull request #168 as a read-only placeholder (decision 1459):
-   household alarms and running timers are shown, nothing is written.
-   Changing alarms waits for the approved design. That design
-   shows names and counts only (decision 1673), unlike the placeholder.
-   Feedback (owner, 2026-12-09): design it before implementing, using
-   existing components and existing views as examples. The page is
-   reworked after the design is approved. This is design work for a
-   design thread the owner starts.
-   [timers] [admin panel]
 3. The Lists admin page is not designed. A page built on a reading
    stays in pull request #168 as a read-only placeholder (decision 1459):
    household lists only (private lists are not shown), nothing is

@@ -16,7 +16,7 @@ use crate::notifications::NotificationService;
 
 /// The devices that hold their own copy, read from the identity tables.
 ///
-/// Reading (open question 32): a household device, or a personal device whose
+/// Reading: a household device, or a personal device whose
 /// stated form is `desktop`. A revoked device holds nothing.
 pub struct TableCopyHolders {
     db: Database,

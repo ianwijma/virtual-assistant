@@ -1,6 +1,6 @@
 //! Timers and lists over real connections: a timer and a list item reach a second
 //! device and a device that was cut off, a cut-off device that rang its own timer
-//! is not rung again, and the admin reads everything, private reminders included.
+//! is not rung again, and the admin reads what is set.
 
 mod common;
 
@@ -637,14 +637,16 @@ async fn an_admin_reads_the_household_timers_and_lists() {
         .await
         .unwrap();
 
+    // The timer comes by name. The member's reminder is only counted.
     let timers: HouseholdTimers = admin.ask(&HouseholdTimersRead {}).await;
-    let ids: Vec<&str> = timers
-        .timers
-        .iter()
-        .map(|timer| timer.timer.timer_id.0.as_str())
-        .collect();
-    assert!(ids.contains(&set.timer_id.0.as_str()), "{ids:?}");
-    assert!(ids.contains(&reminder.id.0.as_str()), "{ids:?}");
+    assert_eq!(timers.timers.len(), 1, "{timers:?}");
+    assert_eq!(timers.timers[0].timer_id, set.timer_id);
+    assert_eq!(timers.timers[0].set_by, granted.person);
+    assert_eq!(timers.reminder_counts.len(), 1);
+    assert_eq!(timers.reminder_counts[0].person, member_id);
+    assert_eq!(timers.reminder_counts[0].reminder_count, 1);
+    let told = serde_json::to_string(&timers).unwrap();
+    assert!(!told.contains(&reminder.label), "{told}");
 
     let lists: HouseholdLists = admin.ask(&HouseholdListsRead {}).await;
     let shopping = lists
