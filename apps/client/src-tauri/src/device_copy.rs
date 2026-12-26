@@ -77,7 +77,7 @@ use heem_protocol::notifications::{
 use heem_protocol::people::{HouseholdMember, HouseholdPeople, HouseholdPeopleRead};
 use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
-use heem_protocol::sync::{Change, Events, LogEvent, PushResult, RefusedChange};
+use heem_protocol::sync::{Change, Events, LogEvent, PushResult, RefusedChange, SHARE_ENDED};
 use heem_protocol::timers::{HouseholdTimer, TimerSet};
 use heem_protocol::{Envelope, Message, MessageId};
 
@@ -1543,7 +1543,8 @@ impl DeviceCopyHost for DeviceCopy {
             if saved
                 .events
                 .iter()
-                .any(|event| event.kind.starts_with(LIST_EVENT_PREFIX))
+                // The end of a share dropped its events: a shared list goes too.
+                .any(|event| event.kind.starts_with(LIST_EVENT_PREFIX) || event.kind == SHARE_ENDED)
             {
                 match device_lists::fold_saved(&self.store, &self.sync).await {
                     Ok(true) => self.lists_notice.fire(()),
@@ -3979,6 +3980,53 @@ mod tests {
         lock(&wanted).gallery_id = "g2".into();
         run(vec!["pic9".into()], Arc::new(Mutex::new(false))).await;
         assert_eq!(store.kept_wallpaper_picture("pic9").unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn an_ended_share_takes_the_shared_list_off_the_device() {
+        use heem_core::ports::storage::SavedEventStore;
+
+        let (copy, store, _dir) = offline_copy();
+        let theirs = LogId::Person(PersonId("sam".into()));
+        let handle = async |log: &LogId, record_key: Option<&str>, kind: &str, data| {
+            let events = Events {
+                log: log.clone(),
+                events: vec![LogEvent {
+                    seq: Seq(1),
+                    kind: kind.to_owned(),
+                    record_key: record_key.map(str::to_owned),
+                    by: Some(PersonId("sam".into())),
+                    at: heem_protocol::ids::Timestamp(0),
+                    data,
+                }],
+            };
+            let envelope = Envelope::new(MessageId(1), &events).unwrap();
+            copy.sync.on_events(events).await.unwrap();
+            copy.sync_handled(&envelope, &[]).await;
+        };
+        handle(
+            &theirs,
+            Some("list:l1"),
+            "list.created",
+            json!({ "list_id": "l1", "list_name": "Plan", "list_kind": "note" }),
+        )
+        .await;
+        assert_eq!(store.stored_lists().unwrap().len(), 1);
+
+        handle(
+            &LogId::Person(PersonId("p1".into())),
+            None,
+            SHARE_ENDED,
+            json!({ "owner": "sam", "record_key": "list:l1" }),
+        )
+        .await;
+        assert!(store.stored_lists().unwrap().is_empty());
+        assert!(
+            SavedEventStore::after(&*store, &theirs, Seq(0))
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[tokio::test]
