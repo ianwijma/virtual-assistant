@@ -1,6 +1,7 @@
 // The companies whose voices run in the cloud, and the voice list that waits for them.
 
 import type { CloudVoiceState } from "@heem/bridge";
+import { askInBackground } from "@heem/screens/waits";
 import { useCallback, useEffect, useState } from "react";
 import type { SpeechApi, SpeechVoice, VoiceList } from "./api";
 
@@ -86,7 +87,7 @@ export function useVoiceList(speechApi: SpeechApi, off = false) {
   // Each answer is a new list, so this runs after each until none is loading.
   useEffect(() => {
     if (!list.companies.some((one) => one.state === "loading")) return;
-    const timer = setTimeout(reload, ASK_AGAIN_MS);
+    const timer = setTimeout(() => askInBackground(reload), ASK_AGAIN_MS);
     return () => clearTimeout(timer);
   }, [list, reload]);
 

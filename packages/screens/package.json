@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./layouts": "./layouts/index.ts"
+    "./layouts": "./layouts/index.ts",
+    "./waits": "./src/quiet/waits.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

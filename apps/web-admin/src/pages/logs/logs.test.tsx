@@ -6,6 +6,8 @@ import {
   groupByDay,
   positionOf,
   rangeLabel,
+  screenLabel,
+  screensByStep,
   sinceOf,
   stepsOf,
   valueText,
@@ -23,6 +25,28 @@ describe("log rows", () => {
       { name: "Speech ended", start: 0, duration: 400 },
       { name: "Model answered", start: 400, duration: 900 },
       { name: "Reply spoken", start: 1300, duration: 0 },
+    ]);
+  });
+
+  it("puts each card with the step it was shown in", () => {
+    const steps = stepsOf([
+      { step_kind: "assistant_asked", at_ms: 0 },
+      { step_kind: "voice_asked", at_ms: 400 },
+      { step_kind: "finished", at_ms: 1300 },
+    ]);
+    const card = (screen_number: number, shown_at_ms: number) => ({
+      screen_number,
+      rounds_needed: screen_number,
+      shown_at_ms,
+    });
+    // The third came after the request had ended: speech had failed.
+    const cards = [card(1, 100), card(2, 400), card(3, 1500)];
+    expect(
+      screensByStep(steps, cards).map((step) => step.map(screenLabel)),
+    ).toEqual([
+      ["Composed a screen at 0.10 s"],
+      ["Composed a screen at 0.40 s, written 2 times"],
+      ["Composed a screen at 1.50 s, written 3 times"],
     ]);
   });
 

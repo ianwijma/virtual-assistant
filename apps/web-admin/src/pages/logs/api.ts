@@ -9,6 +9,7 @@ import type {
   SummoningDecisionEntry,
 } from "@heem/bridge";
 import { listPeopleOnServer, type Person } from "../../setup/firstRun";
+import type { SettingScope } from "./rows";
 
 const PAGE_SIZE = 200;
 
@@ -31,6 +32,7 @@ export type LogsApi = {
   listSettingChanges(
     filter: LogFilter,
     before?: LogPagePosition,
+    settingScope?: SettingScope,
   ): Promise<LogPage<SettingChangeLogEntry>>;
   undoSettingChange(settingChangeId: number): Promise<void>;
   listAdminAccess(
@@ -91,9 +93,10 @@ export function createServerLogsApi(bridge: Bridge): LogsApi {
         olderEntriesExist: body.older_entries_exist ?? false,
       };
     },
-    async listSettingChanges(filter, before) {
+    async listSettingChanges(filter, before, settingScope) {
       const answer = await bridge.request("logs.list_setting_changes", {
         filter,
+        ...(settingScope ? { setting_scope: settingScope } : {}),
         ...(before ? { before } : {}),
       });
       if (answer.type !== "logs.setting_changes") throw refusal(answer);
@@ -174,6 +177,7 @@ export function createFakeLogsApi(
         { step_kind: "model_answered", at_ms: 400 },
         { step_kind: "reply_spoken", at_ms: 1300 },
       ],
+      screens: [{ screen_number: 1, rounds_needed: 2, shown_at_ms: 820 }],
     },
     {
       request_timeline_id: 2,
@@ -183,6 +187,7 @@ export function createFakeLogsApi(
         { step_kind: "speech_ended", at_ms: 0 },
         { step_kind: "reply_spoken", at_ms: 700 },
       ],
+      screens: [],
     },
   ];
   const decisions: SummoningDecisionEntry[] = [
@@ -244,6 +249,19 @@ export function createFakeLogsApi(
       not_undoable_reason: "It was set by the server.",
       undone: false,
     },
+    {
+      setting_change_id: 3,
+      changed_at: now - 3 * HOUR,
+      changed_by: "p2",
+      changed_from_device: "d1",
+      setting_scope: "device",
+      owner_key: "d1",
+      setting_key: "glass_level",
+      old_value: "clear",
+      new_value: "thicker",
+      undoable: true,
+      undone: false,
+    },
   ];
   // Like the server: person, device and time apply to every list, the
   // entries come newest first (ties by id), 200 a page, after `before`.
@@ -292,8 +310,11 @@ export function createFakeLogsApi(
         device: (one) => one.device,
       });
     },
-    async listSettingChanges(filter, before) {
-      return narrow(changes, filter, before, {
+    async listSettingChanges(filter, before, settingScope) {
+      const ofKind = changes.filter(
+        (one) => !settingScope || one.setting_scope === settingScope,
+      );
+      return narrow(ofKind, filter, before, {
         at: (one) => one.changed_at,
         id: (one) => one.setting_change_id,
         people: (one) => [one.changed_by],

@@ -11,10 +11,12 @@ import {
 import { useEffect } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { AdminReach, useRefreshCount } from "./AdminReach";
+import { AdminWaitLine } from "./AdminWaitLine";
 import { AwayFrame } from "./AwayFrame";
 import { fakeCore } from "./fakeCore";
 import { QuietProvider, useQuiet } from "./QuietProvider";
 import { QuietTop } from "./QuietTop";
+import { askInBackground, askWithLimit } from "./waits";
 import { onWelcome } from "./welcome";
 
 afterEach(() => {
@@ -381,6 +383,107 @@ test("an unanswered request of the web admin ends with the connection", async ()
   ).rejects.toThrow("Home cannot be reached.");
   await core.stop();
   await save;
+});
+
+test("the web admin's wait line shows until each answer, and never for good", async () => {
+  vi.useFakeTimers();
+  const answers: (() => void)[] = [];
+  const core = fakeCore();
+  core.bridge.request = () =>
+    new Promise((resolve) => {
+      answers.push(() => resolve({ type: "people", id: 1, body: {} }));
+    });
+  render(
+    <AdminReach bridge={core.bridge}>
+      <AdminWaitLine bridge={core.bridge} />
+    </AdminReach>,
+  );
+  await core.start();
+  const ask = (type: "people.list" | "health.ping") =>
+    act(async () => {
+      core.bridge.request(type, {}).catch(() => {});
+    });
+  const line = () => screen.queryByRole("progressbar");
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  // The panel's own sign of life is nobody's wait.
+  await ask("health.ping");
+  expect(line()).toBeNull();
+  await ask("people.list");
+  await ask("people.list");
+  expect(line()).not.toBeNull();
+  await act(async () => answers[1]?.());
+  await pass(200);
+  expect(line()).not.toBeNull();
+  await act(async () => answers[2]?.());
+  await pass(200);
+  expect(line()).toBeNull();
+  // The connection is lost: nothing is waited for any more.
+  await ask("people.list");
+  await core.stop();
+  await pass(200);
+  expect(line()).toBeNull();
+  await core.start();
+  // An answer that never comes.
+  await ask("people.list");
+  expect(line()).not.toBeNull();
+  await pass(60_200);
+  expect(line()).toBeNull();
+});
+
+test("requests in a row are one wait, and what nobody waits for is none", async () => {
+  vi.useFakeTimers();
+  const answers: (() => void)[] = [];
+  const core = fakeCore();
+  core.bridge.request = () =>
+    new Promise((resolve) => {
+      answers.push(() => resolve({ type: "people", id: 1, body: {} }));
+    });
+  render(
+    <AdminReach bridge={core.bridge}>
+      <AdminWaitLine bridge={core.bridge} />
+    </AdminReach>,
+  );
+  await core.start();
+  const list = () => core.bridge.request("people.list", {});
+  const line = () => screen.queryByRole("progressbar");
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  // Two of 0.4 seconds: the same line, so its half second runs on.
+  await act(async () => void list().then(list));
+  const first = line();
+  expect(first).not.toBeNull();
+  await pass(400);
+  await act(async () => answers[0]?.());
+  await pass(400);
+  expect(answers).toHaveLength(2);
+  expect(line()).toBe(first);
+  await act(async () => answers[1]?.());
+  await pass(200);
+  expect(line()).toBeNull();
+
+  // One of 0.4 seconds: gone before its half second is over.
+  await act(async () => void list());
+  await pass(400);
+  await act(async () => answers[2]?.());
+  await pass(100);
+  expect(line()).toBeNull();
+
+  // Asked on a timer: no wait, also inside a call with a limit.
+  await act(async () => {
+    askInBackground(list);
+    askInBackground(() => askWithLimit(list));
+  });
+  expect(line()).toBeNull();
+
+  // The page gives up: the wait is over, though no answer came.
+  let giveUp = () => {};
+  await act(async () => {
+    giveUp = askWithLimit(list).giveUp;
+  });
+  expect(line()).not.toBeNull();
+  await act(async () => giveUp());
+  await pass(200);
+  expect(line()).toBeNull();
 });
 
 test("Try again sends session.retry", async () => {
