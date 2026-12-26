@@ -9,6 +9,11 @@ export type DraftItem = {
   itemId?: string;
   text: string;
   ticked: boolean;
+  /**
+   * The line of the list the tick came from, and the tick it had. Its words may
+   * stand on another line now. Left out: the tick was made here.
+   */
+  tickOf?: { itemId: string; ticked: boolean };
 };
 
 /** A note's edit form while it is open. */
@@ -41,6 +46,7 @@ export function draftOf(list: HouseholdList): NoteDraft {
     itemId: line.item_id,
     text: line.item_text,
     ticked: line.ticked,
+    tickOf: { itemId: line.item_id, ticked: line.ticked },
   }));
   return {
     before: list,
@@ -55,8 +61,8 @@ export function draftOf(list: HouseholdList): NoteDraft {
 /**
  * The lines after the text was edited. A list adds lines only at its end, so
  * one put in between moves the words on to the next lines. The ticks go with
- * the words: first to the lines with the same words, then a reworded line keeps
- * the tick of its place, when no other line took it.
+ * the words: first to the lines with the same words, then to the line that
+ * shares the most words, and last to the line in the same place.
  */
 function itemsOfText(items: readonly DraftItem[], text: string): DraftItem[] {
   let lines = [...items];
@@ -73,33 +79,54 @@ function itemsOfText(items: readonly DraftItem[], text: string): DraftItem[] {
         item.key === change.itemId ? { ...item, text: change.text } : item,
       );
   }
+  // The lines from before whose tick no line has yet.
   const free = new Map(items.map((item) => [item.key, item]));
-  const take = (item: DraftItem | undefined): boolean | undefined => {
-    if (item) free.delete(item.key);
-    return item?.ticked;
+  const ticks = new Map<string, DraftItem>();
+  const give = (line: DraftItem, from: DraftItem | undefined) => {
+    if (!from || ticks.has(line.key) || !free.has(from.key)) return;
+    free.delete(from.key);
+    ticks.set(line.key, from);
   };
   // Two lines can have the same words: each takes the one in its own place.
-  const sameWords = lines.map((line) => {
+  for (const line of lines) {
     const own = free.get(line.key);
-    return own?.text === line.text ? take(own) : undefined;
+    if (own?.text === line.text) give(line, own);
+  }
+  for (const line of lines) {
+    give(
+      line,
+      [...free.values()].find((item) => item.text === line.text),
+    );
+  }
+  const reworded = lines
+    .filter((line) => !ticks.has(line.key))
+    .flatMap((line) =>
+      [...free.values()].map((from) => ({
+        line,
+        from,
+        shared: sharedWords(line.text, from.text),
+      })),
+    )
+    .filter(({ shared }) => shared > 0)
+    .sort((one, other) => other.shared - one.shared);
+  for (const { line, from } of reworded) give(line, from);
+  for (const line of lines) give(line, free.get(line.key));
+  return lines.map((line) => {
+    const from = ticks.get(line.key);
+    return { ...line, ticked: from?.ticked ?? false, tickOf: from?.tickOf };
   });
-  const ticks = lines.map(
-    (line, index) =>
-      sameWords[index] ??
-      take([...free.values()].find((item) => item.text === line.text)),
-  );
-  return lines.map((line, index) => ({
-    ...line,
-    ticked: ticks[index] ?? take(free.get(line.key)) ?? false,
-  }));
+}
+
+/** How many words two lines share, whatever their order and capitals. */
+function sharedWords(one: string, other: string): number {
+  const wordsOf = (text: string) =>
+    new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+  const others = wordsOf(other);
+  return [...wordsOf(one)].filter((word) => others.has(word)).length;
 }
 
 export function withAdded(draft: NoteDraft, texts: string[]): NoteDraft {
-  return {
-    ...draft,
-    items: [...draft.items, ...texts.map(newItem)],
-    adding: "",
-  };
+  return { ...draft, items: [...draft.items, ...texts.map(newItem)] };
 }
 
 /** What the form holds now, as lines without empty ones. */

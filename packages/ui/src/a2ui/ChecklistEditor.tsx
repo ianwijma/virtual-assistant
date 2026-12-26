@@ -92,8 +92,15 @@ export function ChecklistEditor({
       onAddingChange(text);
       return;
     }
+    addLines(text);
+  };
+
+  /** What stands in the row "Add an item" becomes items. */
+  const addLines = (text: string) => {
     const added = linesOf(text);
-    if (added.length > 0) onAdd(added);
+    if (added.length === 0) return;
+    onAdd(added);
+    onAddingChange("");
   };
 
   const composing = (event: KeyboardEvent) => event.nativeEvent.isComposing;
@@ -174,10 +181,15 @@ export function ChecklistEditor({
             className={cx(wordsOf, "text-text")}
             onChange={(event) => changeAdding(event.target.value)}
             onKeyDown={(event) => {
-              if (readOnly || composing(event) || event.key !== "Enter") return;
-              event.preventDefault();
-              const added = linesOf(adding);
-              if (added.length > 0) onAdd(added);
+              if (readOnly || composing(event)) return;
+              if (event.key === "Enter") {
+                event.preventDefault();
+                addLines(adding);
+              }
+              if (event.key !== "Backspace") return;
+              // Still held after it took an item away: it stops here too.
+              if (event.repeat && removed.current) event.preventDefault();
+              if (!event.repeat) removed.current = false;
             }}
           />
         </div>

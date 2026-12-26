@@ -402,7 +402,9 @@ async fn a_failure_in_a_later_step_does_not_repeat_the_words_of_an_earlier_step(
     providers.insert("scripted", ai.clone());
     let conversations =
         Conversations::new(database, clock, assistants, providers, Arc::new(gateway));
-    for _ in 0..2 {
+    conversations.set_tools_told_check(Box::new(|_| true));
+    let sinks = [Arc::new(Collect::default()), Arc::new(Collect::default())];
+    for sink in &sinks {
         conversations
             .typed(
                 TurnOrigin {
@@ -418,10 +420,14 @@ async fn a_failure_in_a_later_step_does_not_repeat_the_words_of_an_earlier_step(
                     assistant: assistant.id.clone(),
                     text: "Add eggs".to_string(),
                 },
-                Arc::new(Collect::default()),
+                sink.clone(),
             )
             .await;
     }
+    // The tool did its work, so the failed answer names it. The next used none.
+    let names_the_tool = Seen::Tools(false, vec!["lists.add_item".to_string()]);
+    assert!(seen(&sinks[0]).contains(&names_the_tool));
+    assert!(!seen(&sinks[1]).contains(&names_the_tool));
     let requests = ai.requests();
     let repeats = requests[2]
         .messages

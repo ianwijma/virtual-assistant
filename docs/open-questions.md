@@ -306,6 +306,15 @@ the owner.
     answer is cut, and Ana starts a new conversation.
     (from the review of #848) [identity]
 
+### The advanced mode of the chat
+
+31. The advanced line gives the exact names of the tools, and those are not
+    in one style: `timers.set_timer` and `lists.add_item`, but `email_read`
+    and `control_window`. Are they renamed to one style?
+    Reading: not here. The line shows the names as they are. Renaming the
+    tools is separate work.
+    (from the review of #849) [protocol](design/technical/server/protocol.md)
+
 ## 1. Now
 
 ## 2. Next
