@@ -15,8 +15,8 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PixelUnit, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder, WindowEvent, WindowSizeConstraints,
 };
 
 use crate::launcher::{LauncherCommand, launcher_hand_over, launcher_hide};
@@ -70,15 +70,37 @@ impl WindowSize {
     fn measures(self, words_in_bar: bool) -> (f64, f64) {
         match self {
             Self::Bar if words_in_bar => (456.0, 56.0),
-            Self::Bar => (BAR_SIZE.0, BAR_SIZE.1),
+            Self::Bar => BAR_SIZE,
             Self::Small => (300.0, 380.0),
-            Self::Large => (680.0, 440.0),
+            Self::Large => (720.0, 480.0),
+        }
+    }
+
+    /// How small and how large the window can get: only the large one is
+    /// resized by hand. The others have one size. GTK gives a window that is
+    /// not resizable a height of at least 200, which the bar does not have, so
+    /// the window stays resizable and these limits keep its size.
+    fn limits(self, words_in_bar: bool) -> WindowSizeConstraints {
+        let unit = |length: f64| Some(PixelUnit::Logical(length.into()));
+        let (width, height) = self.measures(words_in_bar);
+        match self {
+            Self::Large => WindowSizeConstraints {
+                min_width: unit(LARGE_LEAST.0),
+                min_height: unit(LARGE_LEAST.1),
+                ..WindowSizeConstraints::default()
+            },
+            Self::Bar | Self::Small => WindowSizeConstraints {
+                min_width: unit(width),
+                min_height: unit(height),
+                max_width: unit(width),
+                max_height: unit(height),
+            },
         }
     }
 }
 
-/// The bar without words: the smallest the window gets.
-const BAR_SIZE: (f64, f64) = (300.0, 56.0);
+/// The bar without words: the lowest the window gets.
+const BAR_SIZE: (f64, f64) = (320.0, 56.0);
 
 /// The smallest a person can make the large window: the figure, the buttons
 /// and the chat still fit.
@@ -185,7 +207,6 @@ fn build(app: &tauri::App) -> tauri::Result<()> {
     .visible(false)
     .decorations(false)
     .transparent(true)
-    .resizable(false)
     .build()?;
     // The page stays alive: it decides what closing does.
     let closing = window.clone();
@@ -297,12 +318,9 @@ fn arrange(
     let settings = settings_of(app);
     let (width, height) = size.measures(settings.words_in_bar);
     let corner = right_corner(app, window);
-    // Only the large one is resized by hand; the others are for the change.
-    let least = (size == WindowSize::Large).then(|| LogicalSize::new(LARGE_LEAST.0, LARGE_LEAST.1));
-    let _ = window.set_min_size(least);
-    let _ = window.set_resizable(true);
+    // The limits first: a size outside the old ones would be ignored.
+    let _ = window.set_size_constraints(size.limits(settings.words_in_bar));
     let _ = window.set_size(LogicalSize::new(width, height));
-    let _ = window.set_resizable(size == WindowSize::Large);
     let _ = window.set_always_on_top(settings.on_top(size));
     let _ = window.set_skip_taskbar(size == WindowSize::Bar);
     let place = corner.map(|(right, top, scale)| {

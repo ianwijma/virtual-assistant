@@ -66,9 +66,9 @@ echo "note it opened at $(place)"
 import -window root /out/small.png
 
 press $bar
-until_true 10 "sized '300 56'"
+until_true 10 "sized '320 56'"
 sleep 1
-check "Only the bar: it becomes the bar" "sized '300 56'"
+check "Only the bar: it becomes the bar" "sized '320 56'"
 check "its right edge stays" "[ \$(right_edge) = $edge ]"
 check "the bar stays on top" on_top
 import -window root /out/bar.png
@@ -78,9 +78,9 @@ until_true 10 "sized '300 380'"
 check "Larger in the bar: the small one again" "sized '300 380'"
 sleep 1
 press $larger
-until_true 10 "sized '680 440'"
+until_true 10 "sized '720 480'"
 sleep 1
-check "Larger: the large one" "sized '680 440'"
+check "Larger: the large one" "sized '720 480'"
 check "its right edge stays" "[ \$(right_edge) = $edge ]"
 import -window root /out/large.png
 xdotool windowsize "$(window 'Heem assistant')" 420 640
@@ -94,7 +94,7 @@ check "Close hides it, and the app lives on" "! assistant && kill -0 $pid"
 open_from_launcher
 until_true 20 assistant
 sleep 1
-check "it opens again in the size used last" "sized '680 440'"
+check "it opens again in the size used last" "sized '720 480'"
 wmctrl -c 'Heem assistant'
 until_true 10 "! assistant"
 check "closing it with the desktop hides it too" "! assistant && kill -0 $pid"
