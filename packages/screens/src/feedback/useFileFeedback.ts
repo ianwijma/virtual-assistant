@@ -75,10 +75,12 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
   // for the visit that sent the report.
   const visit = useRef(0);
   // The key of the report home refused, as long as its draft is kept. The core
-  // keeps that report, so the next Send takes its place.
+  // keeps that report, so a Send of changed words takes its place.
   const refused = useRef<Partial<Record<FeedbackKind, string>>>({});
 
   const change = useCallback((kind: FeedbackKind, draft: ReportDraft) => {
+    // Emptied: what is written next is another report.
+    if (!draft.words.trim()) delete refused.current[kind];
     setDrafts((before) => ({ ...before, [kind]: draft }));
   }, []);
 
@@ -96,13 +98,14 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
       const sentFrom = visit.current;
       setSent(undefined);
       change(kind, { words, sending: true });
+      const refusedKey = refused.current[kind];
       const outcome = await ask(
         bridge,
         deviceForm,
         kind,
         words,
         kept.key,
-        refused.current[kind],
+        refusedKey === kept.key ? undefined : refusedKey,
       );
       if (started !== round.current) return false;
       busy.current.delete(kind);
@@ -125,11 +128,10 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
         change(kind, { words, failure: "unreachable" });
         return false;
       }
-      // The next Send is a new report.
-      delete keys.current[kind];
       // A page that was left shows nothing. The core keeps its report, so the
       // words go from the form; words changed since stay.
       if (sentFrom !== visit.current) {
+        delete keys.current[kind];
         delete refused.current[kind];
         setDrafts((before) => ({
           ...before,

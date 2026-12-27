@@ -136,6 +136,18 @@ impl DeviceStore {
         Ok(deleted > 0)
     }
 
+    /// Whether the report under this key still waits.
+    pub fn has_waiting_feedback_report(&self, device_report_key: &str) -> Result<bool, PortError> {
+        self.lock()?
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM waiting_feedback_reports \
+                 WHERE device_report_key = ?1)",
+                params![device_report_key],
+                |row| row.get(0),
+            )
+            .map_err(port_error)
+    }
+
     /// Every report that waits, the oldest first.
     pub fn waiting_feedback_reports(&self) -> Result<Vec<WaitingFeedbackReport>, PortError> {
         let connection = self.lock()?;

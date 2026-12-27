@@ -5,7 +5,7 @@
 //!   its last log lines, and then waits for the home's answer on the page's
 //!   behalf. It never sends from here.
 //! - One sender per signed-in session sends every stored row, the oldest first
-//!   and each once, over that session only.
+//!   and each once for each Send, over that session only.
 //! - The page's answer is `Waiting` without such a session, when it ends, or
 //!   after the one deadline that starts before the write.
 
@@ -161,36 +161,57 @@ async fn send_rows<F, Fut>(
         };
         match next {
             Ok(Some(report)) => {
+                let key = report.device_report_key.clone();
                 let mut sending = std::pin::pin!(send(message_of(report)));
+                let mut enqueued = false;
                 let sent = poll_fn(|context| {
                     // Only the end of the session or the sign-in matters here:
                     // the rows are read again after this send anyway.
                     while let Poll::Ready(wake) = woken.poll_next_unpin(context) {
                         if wake.is_none() {
-                            return Poll::Ready(None);
+                            return Poll::Ready(RowSend::Over);
                         }
                     }
                     // Held over the poll that puts the message in the queue: a
-                    // sign-out takes this lock too, so none has finished before.
-                    let feedback = lock(&feedback);
-                    if !feedback
-                        .running
-                        .as_ref()
-                        .is_some_and(|running| running.session == session)
-                        || store.reset_generation() != reset_generation
-                    {
-                        return Poll::Ready(None);
+                    // sign-out and a Send take this lock too, so none has
+                    // finished before.
+                    let mut feedback = lock(&feedback);
+                    let running = feedback.running.as_mut().filter(|r| r.session == session);
+                    let Some(running) = running else {
+                        return Poll::Ready(RowSend::Over);
+                    };
+                    if store.reset_generation() != reset_generation {
+                        return Poll::Ready(RowSend::Over);
                     }
-                    sending.as_mut().poll(context).map(Some)
+                    if !enqueued {
+                        // A Send may have replaced the row since it was read.
+                        match store.has_waiting_feedback_report(&key) {
+                            Ok(true) => enqueued = true,
+                            Ok(false) => return Poll::Ready(RowSend::Next),
+                            Err(error) => {
+                                running.sent.remove(&key);
+                                return Poll::Ready(RowSend::Unread(error));
+                            }
+                        }
+                    }
+                    sending
+                        .as_mut()
+                        .poll(context)
+                        .map(|went| if went { RowSend::Next } else { RowSend::Failed })
                 })
                 .await;
                 match sent {
-                    Some(true) => {}
-                    Some(false) => {
+                    RowSend::Next => {}
+                    RowSend::Unread(error) => {
+                        if !wait_to_read_again(&error, &mut woken).await {
+                            return;
+                        }
+                    }
+                    RowSend::Failed => {
                         lock(&feedback).end(session);
                         return;
                     }
-                    None => return,
+                    RowSend::Over => return,
                 }
             }
             Ok(None) => {
@@ -199,17 +220,32 @@ async fn send_rows<F, Fut>(
                 }
             }
             Err(error) => {
-                eprintln!("heem: the waiting reports were not read: {error}");
-                // The end of the session or the sign-in cuts the wait short,
-                // and a new report tries at once.
-                if let Either::Left((None, _)) =
-                    select(woken.next(), Delay::new(STORE_RETRY_WAIT)).await
-                {
+                if !wait_to_read_again(&error, &mut woken).await {
                     return;
                 }
             }
         }
     }
+}
+
+/// What came of sending one row.
+enum RowSend {
+    /// It went out, or it is no longer in the store: on to the next one.
+    Next,
+    /// The store could not be read.
+    Unread(PortError),
+    /// The connection did not take it.
+    Failed,
+    /// The session or the sign-in ended.
+    Over,
+}
+
+/// The wait after a failed read. The end of the session or the sign-in cuts it
+/// short, and then this is false; a new report tries at once.
+async fn wait_to_read_again(error: &PortError, woken: &mut mpsc::UnboundedReceiver<()>) -> bool {
+    eprintln!("heem: the waiting reports were not read: {error}");
+    let waited = select(woken.next(), Delay::new(STORE_RETRY_WAIT)).await;
+    !matches!(waited, Either::Left((None, _)))
 }
 
 impl DeviceCopy {
@@ -248,11 +284,13 @@ impl DeviceCopy {
                     return FeedbackOutcome::NotSent;
                 }
             }
-            match feedback
-                .running
-                .as_ref()
-                .map(|running| running.wake.clone())
-            {
+            let wake = feedback.running.as_mut().map(|running| {
+                // The same report again, such as after a refusal: it goes out
+                // again now. Home keeps a key once, however often it comes.
+                running.sent.remove(&report.device_report_key);
+                running.wake.clone()
+            });
+            match wake {
                 Some(wake) => {
                     feedback.waiters.push(Waiter {
                         device_report_key: report.device_report_key,
@@ -287,7 +325,7 @@ impl DeviceCopy {
 
     /// The server's answer to a report the running sender sent. A refused one
     /// stays, marked as sent, so it goes again on the next session only, unless
-    /// the person sends it again first (`replaces_device_report_key`).
+    /// the person sends it again first.
     pub(super) fn feedback_answered(&self, envelope: &Envelope) {
         let (key, refused) = if let Some(Ok(filed)) = envelope.decode::<FeedbackFiled>() {
             (filed.device_report_key, None)
@@ -474,7 +512,7 @@ mod tests {
         let again = DeviceFeedbackFile {
             device_report_key: "two".to_owned(),
             kind: FeedbackKind::BugReport,
-            words: "It stops.".to_owned(),
+            words: "It stops often.".to_owned(),
             device_form: DeviceForm::Desktop,
             replaces_device_report_key: Some("one".to_owned()),
         };
@@ -525,6 +563,33 @@ mod tests {
         }
         copy.stop_feedback_sender();
         assert_eq!(sent.recv().await, None);
+    }
+
+    #[tokio::test]
+    async fn a_row_replaced_after_it_was_read_is_not_sent() {
+        let (copy, store, _dir) = copy_with(&["one"]).await;
+        let (sent, mut received) = unbounded_channel();
+        copy.run_feedback_sender(SessionId(1), move |report| {
+            // Here the row is read, and nothing went to the connection yet.
+            if report.device_report_key == "one" {
+                let edited = WaitingFeedbackReport {
+                    device_report_key: "two".to_owned(),
+                    kind: FeedbackKind::BugReport,
+                    words: "It stops often.".to_owned(),
+                    app_version: "0.0.1".to_owned(),
+                    device_form: DeviceForm::Desktop,
+                    written_at: Timestamp(2),
+                    app_log_lines: Vec::new(),
+                };
+                let kept = store.keep_waiting_feedback_report(&edited, Some("one"));
+                assert!(kept.unwrap());
+            }
+            let sent = sent.clone();
+            async move { sent.send(report.device_report_key).is_ok() }
+        });
+        assert_eq!(received.recv().await.as_deref(), Some("two"));
+        copy.stop_feedback_sender();
+        assert_eq!(received.recv().await, None);
     }
 
     #[tokio::test]

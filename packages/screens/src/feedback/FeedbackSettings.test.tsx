@@ -47,7 +47,7 @@ function Settings({ bridge }: { bridge: Bridge }) {
   );
 }
 
-test("the same words keep their key, until home refuses them", async () => {
+test("the same words keep their key, and changed ones replace a refused report", async () => {
   const keys: string[] = [];
   const replaced: (string | undefined)[] = [];
   let outcome: FeedbackOutcome = { type: "not_sent" };
@@ -97,10 +97,27 @@ test("the same words keep their key, until home refuses them", async () => {
   await refused();
   expect(replaced).toEqual([undefined, undefined, undefined]);
 
-  // Going back and opening the page again keeps the words and what they replace.
+  // Going back and opening the page again keeps the words and their key.
   goBack();
   fireEvent.click(screen.getByText("Report a bug"));
   expect(words().value).toBe("It stops");
+  send();
+  await waitFor(() => expect(keys).toHaveLength(4));
+  await refused();
+  expect(keys[3]).toBe(keys[0]);
+  expect(replaced[3]).toBeUndefined();
+
+  // Changed words are a new report, in place of the refused one.
+  fireEvent.change(words(), { target: { value: "It stops often" } });
+  send();
+  await waitFor(() => expect(keys).toHaveLength(5));
+  await refused();
+  expect(keys[4]).not.toBe(keys[0]);
+  expect(replaced[4]).toBe(keys[0]);
+
+  // An emptied field starts another report, which replaces nothing.
+  fireEvent.change(words(), { target: { value: "" } });
+  fireEvent.change(words(), { target: { value: "It is slow" } });
   outcome = { type: "sent" };
   send();
   await waitFor(() =>
@@ -108,9 +125,8 @@ test("the same words keep their key, until home refuses them", async () => {
       "Bug report sent. An admin looks at it first.",
     ),
   );
-  // The same words after a refusal are a new report, in place of that one.
-  expect(keys[3]).not.toBe(keys[0]);
-  expect(replaced[3]).toBe(keys[0]);
+  expect(new Set([keys[0], keys[4], keys[5]]).size).toBe(3);
+  expect(replaced[5]).toBeUndefined();
   expect(screen.getByRole("status")).toBe(line);
 });
 
