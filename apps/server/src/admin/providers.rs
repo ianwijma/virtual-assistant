@@ -169,6 +169,9 @@ impl Admin {
                     AiEvent::Done {
                         stop: StopReason::Error(message),
                     } => return Err(message),
+                    AiEvent::Done {
+                        stop: StopReason::TimedOut,
+                    } => return Err("the model took too long to answer".to_string()),
                     AiEvent::Done { .. } => return Ok(()),
                     AiEvent::ToolCall(_) | AiEvent::ToolCallPiece { .. } => {}
                 }

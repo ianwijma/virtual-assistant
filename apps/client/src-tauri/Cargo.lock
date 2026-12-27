@@ -2367,6 +2367,8 @@ name = "heem-modules"
 version = "0.0.1-rc.5"
 dependencies = [
  "async-trait",
+ "futures",
+ "futures-timer",
  "heem-core",
  "heem-protocol",
  "serde_json",

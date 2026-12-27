@@ -14,13 +14,13 @@ pub mod spoken;
 
 pub use directory::{Directory, MemoryDirectory, device_meant, means_the_speaker, person_meant};
 pub use hub::{
-    DEFAULT_MORNING_MINUTE, NewNotification, NotificationError, NotificationHub, Outgoing,
-    OutgoingMessage, ToSpeak,
+    DEFAULT_MORNING_MINUTE, HubState, NewNotification, NotificationError, NotificationHub,
+    Outgoing, OutgoingMessage, ToSpeak,
 };
 pub use port::{NotificationSender, SendRequest, SendTarget};
 pub use records::{
     AnswerRecord, DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord,
-    UnconfirmedMessage, UnconfirmedRecord,
+    SourceRequestRecord, UnconfirmedMessage, UnconfirmedRecord,
 };
 pub use routing::{RoutingRule, RuleTarget, RuleWhat, RuleWhen, route};
 pub use schedule::{

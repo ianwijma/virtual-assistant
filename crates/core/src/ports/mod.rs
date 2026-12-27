@@ -73,6 +73,8 @@ pub enum PortErrorKind {
     Refused,
     /// The other side cannot be reached.
     Unavailable,
+    /// The other side took too long, and is no longer waited for.
+    TimedOut,
     /// Any other failure.
     Other,
 }
@@ -108,6 +110,11 @@ impl PortError {
     /// The other side cannot be reached.
     pub fn unavailable(message: impl Into<String>) -> Self {
         Self::new(PortErrorKind::Unavailable, message)
+    }
+
+    /// The other side took too long, and is no longer waited for.
+    pub fn timed_out(message: impl Into<String>) -> Self {
+        Self::new(PortErrorKind::TimedOut, message)
     }
 
     /// Any other failure.

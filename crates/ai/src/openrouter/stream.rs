@@ -8,8 +8,10 @@ use futures::stream;
 use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::time::timeout_at;
 
 use super::wire::{ReasoningStore, decode_tool_name};
+use crate::limits::AnswerClock;
 
 static CALL_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -157,6 +159,7 @@ impl PartialCall {
 
 struct State {
     response: reqwest::Response,
+    clock: AnswerClock,
     store: Arc<Mutex<ReasoningStore>>,
     buffer: Vec<u8>,
     pending: VecDeque<AiEvent>,
@@ -167,6 +170,13 @@ struct State {
 }
 
 impl State {
+    fn take_too_long(&mut self) {
+        self.pending.push_back(AiEvent::Done {
+            stop: StopReason::TimedOut,
+        });
+        self.finished = true;
+    }
+
     fn fail(&mut self, message: String) {
         self.pending.push_back(AiEvent::Done {
             stop: StopReason::Error(message),
@@ -309,9 +319,11 @@ impl State {
 pub(super) fn events(
     response: reqwest::Response,
     store: Arc<Mutex<ReasoningStore>>,
+    clock: AnswerClock,
 ) -> impl futures::Stream<Item = AiEvent> + Send {
     let state = State {
         response,
+        clock,
         store,
         buffer: Vec::new(),
         pending: VecDeque::new(),
@@ -323,6 +335,7 @@ pub(super) fn events(
     stream::unfold(state, |mut state| async move {
         loop {
             if let Some(event) = state.pending.pop_front() {
+                state.clock.passed_on(&event);
                 return Some((event, state));
             }
             if state.finished {
@@ -333,8 +346,17 @@ pub(super) fn events(
                 state.handle_line(&line);
                 continue;
             }
-            match state.response.chunk().await {
-                Ok(Some(chunk)) => state.buffer.extend_from_slice(&chunk),
+            let wait_until = state.clock.wait_until();
+            let Ok(chunk) = timeout_at(wait_until, state.response.chunk()).await else {
+                state.take_too_long();
+                continue;
+            };
+            match chunk {
+                Ok(Some(chunk)) => {
+                    // Also a `: OPENROUTER PROCESSING` comment is a sign of life.
+                    state.clock.heard();
+                    state.buffer.extend_from_slice(&chunk);
+                }
                 Ok(None) => {
                     let rest = std::mem::take(&mut state.buffer);
                     state.handle_line(&rest);

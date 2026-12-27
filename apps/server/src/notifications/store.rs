@@ -2,13 +2,14 @@
 
 use heem_core::notifications::{
     AnswerRecord, DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord,
-    UnconfirmedMessage, UnconfirmedRecord,
+    SourceRequestRecord, UnconfirmedMessage, UnconfirmedRecord,
 };
 use heem_core::ports::PortError;
 use heem_protocol::ids::{AssistantId, DeviceId, ListId, PersonId, TimerId, Timestamp};
 use heem_protocol::notifications::{
     ApprovalView, ApprovalViewRow, ApprovalViewValue, Arrival, DeliveryId, ForwardOrigin, ListRef,
-    Notification, NotificationId, NotificationOwner, SourceActionRequested, TimerRingRef,
+    Notification, NotificationId, NotificationOwner, SourceActionRequested, SourceRequest,
+    TimerRingRef,
 };
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -46,6 +47,7 @@ impl SqliteNotificationStore {
                 notifications: load_notifications(connection)?,
                 held: load_held(connection)?,
                 unconfirmed: load_unconfirmed(connection)?,
+                source_requests: load_source_requests(connection)?,
                 queued: load_queued(connection)?,
                 latest_now: Timestamp(0),
             })
@@ -72,6 +74,27 @@ impl SqliteNotificationStore {
             transaction.execute("DELETE FROM notifications", [])?;
             transaction.execute("DELETE FROM notification_queued_messages", [])?;
             transaction.execute("DELETE FROM notification_unconfirmed_deliveries", [])?;
+            transaction.execute("DELETE FROM notification_source_requests", [])?;
+            for SourceRequestRecord { device, action } in &records.source_requests {
+                let (request_type, reply_text) = match &action.request {
+                    SourceRequest::Open => ("open", None),
+                    SourceRequest::Reply { text } => ("reply", Some(text)),
+                };
+                transaction.execute(
+                    "INSERT INTO notification_source_requests \
+                     (delivery_id, notification_id, device_id, application_name, source_key, \
+                     request_type, reply_text) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![
+                        action.delivery_id.0,
+                        action.notification_id.0,
+                        device.0,
+                        action.application,
+                        action.source_key,
+                        request_type,
+                        reply_text
+                    ],
+                )?;
+            }
             for record in &records.notifications {
                 insert_notification(&transaction, record)?;
             }
@@ -707,6 +730,31 @@ fn load_unconfirmed(connection: &Connection) -> rusqlite::Result<Vec<Unconfirmed
         });
     }
     Ok(unconfirmed)
+}
+
+fn load_source_requests(connection: &Connection) -> rusqlite::Result<Vec<SourceRequestRecord>> {
+    let mut statement = connection.prepare(
+        "SELECT delivery_id, notification_id, device_id, application_name, source_key, reply_text \
+         FROM notification_source_requests ORDER BY rowid",
+    )?;
+    let rows = statement.query_map([], |row| {
+        // Only a reply has words: the table checks it.
+        let request = match row.get::<_, Option<String>>(5)? {
+            Some(text) => SourceRequest::Reply { text },
+            None => SourceRequest::Open,
+        };
+        Ok(SourceRequestRecord {
+            device: DeviceId(row.get(2)?),
+            action: SourceActionRequested {
+                delivery_id: DeliveryId(row.get(0)?),
+                notification_id: NotificationId(row.get(1)?),
+                application: row.get(3)?,
+                source_key: row.get(4)?,
+                request,
+            },
+        })
+    })?;
+    rows.collect()
 }
 
 fn load_queued(connection: &Connection) -> rusqlite::Result<Vec<QueuedRecord>> {

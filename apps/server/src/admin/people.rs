@@ -185,6 +185,11 @@ impl Admin {
                             lists.take_back_notices();
                         }
                         self.registry.wake_all();
+                        // No reply of theirs waits for a device any longer.
+                        if let Some(notifications) = self.notifications.get() {
+                            notifications
+                                .person_removed(&self.identity.devices_of_person(&message.person)?);
+                        }
                     }
                     self.reply_person_change(actor, envelope, change)?;
                 }

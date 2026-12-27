@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use futures::StreamExt;
+use heem_core::ports::PortErrorKind;
 use heem_core::ports::ai::{
     AiEvent, AiProvider, AiRequest, ChatMessage, ChatRole, StopReason, ToolCall,
 };
@@ -12,6 +13,7 @@ use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
 use super::{DEFAULT_BASE_URL, OllamaProvider};
+use crate::limits::ModelLimits;
 
 fn message(role: ChatRole, text: &str) -> ChatMessage {
     ChatMessage {
@@ -125,6 +127,44 @@ async fn request_carries_window_and_keep_alive() {
     assert_eq!(body["keep_alive"], "30m");
     assert_eq!(body["stream"], true);
     assert_eq!(body["tools"][0]["function"]["name"], "lists.add_item");
+}
+
+#[tokio::test]
+async fn a_model_may_load_longer_than_it_may_be_quiet_but_not_for_ever() {
+    // Ollama answers nothing, not even a status line, while the model loads.
+    let slow_start = |loading: Duration| async move {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            read_request(&mut socket).await;
+            tokio::time::sleep(loading).await;
+            let answer = format!("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{DONE_LINE}\n");
+            let _ = socket.write_all(answer.as_bytes()).await;
+        });
+        format!("http://{addr}/")
+    };
+    let limits = |first_sign| ModelLimits {
+        first_sign,
+        silence: Duration::from_millis(100),
+        without_words: Duration::from_millis(100),
+    };
+    let ask = || request("m", vec![message(ChatRole::User, "Hello")]);
+
+    let base_url = slow_start(Duration::from_millis(400)).await;
+    let provider = OllamaProvider::new(base_url).with_limits(limits(Duration::from_secs(10)));
+    let events: Vec<AiEvent> = provider.stream(ask()).await.unwrap().collect().await;
+    assert_eq!(
+        events,
+        [AiEvent::Done {
+            stop: StopReason::Finished
+        }]
+    );
+
+    let base_url = slow_start(Duration::from_secs(60)).await;
+    let provider = OllamaProvider::new(base_url).with_limits(limits(Duration::from_millis(100)));
+    let error = provider.stream(ask()).await.err().expect("it is given up");
+    assert_eq!(error.kind, PortErrorKind::TimedOut);
 }
 
 #[tokio::test]

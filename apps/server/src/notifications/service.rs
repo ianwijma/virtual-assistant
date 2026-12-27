@@ -13,10 +13,10 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
-    ApprovalView, Arrival, Notification, NotificationActed, NotificationAction,
+    ApprovalView, Arrival, DeliveryId, Notification, NotificationActed, NotificationAction,
     NotificationForwarded, NotificationId, NotificationKind, NotificationOwner,
-    NotificationReplyNotDelivered, NotificationSourceClosed, NotificationSourceStarted,
-    NotificationsConfirmed, NotificationsReceived, Section,
+    NotificationSourceClosed, NotificationSourceStarted, NotificationsConfirmed,
+    NotificationsReceived, Section, SourceActionEnded, SourceActionOutcome,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
@@ -186,23 +186,7 @@ impl NotificationService {
                     // the server no longer has is answered too: the device
                     // sends its receipts again when it connects, so a lost
                     // confirmation does not keep a shown id there for ever.
-                    match self.save_checked(&hub) {
-                        Ok(()) => {
-                            let id = self.message_ids.lock().unwrap().next();
-                            let confirmed = NotificationsConfirmed {
-                                delivery_ids: message.delivery_ids,
-                            };
-                            match wrap(id, &confirmed) {
-                                Ok(envelope) => sends.push((actor.device.clone(), envelope)),
-                                Err(error) => {
-                                    tracing::error!(
-                                        "cannot build notifications.confirmed: {error}"
-                                    );
-                                }
-                            }
-                        }
-                        Err(error) => tracing::error!("cannot save the notifications: {error}"),
-                    }
+                    sends.extend(self.save_and_confirm(&hub, &actor.device, message.delivery_ids));
                     drop(hub);
                     self.send_envelopes(sends);
                 }
@@ -250,17 +234,37 @@ impl NotificationService {
             }
             return true;
         }
-        if let Some(decoded) = envelope.decode::<NotificationReplyNotDelivered>() {
+        if let Some(decoded) = envelope.decode::<SourceActionEnded>() {
             match decoded {
-                Ok(message) => self.take_in(|hub, now| {
-                    hub.reply_not_delivered(
+                Ok(message) => {
+                    if message.outcome != SourceActionOutcome::CarriedOut {
+                        tracing::info!("a request to a source failed: {:?}", message.outcome);
+                    }
+                    let now = self.clock.now();
+                    let _order = self.send_order.lock().unwrap();
+                    let mut hub = self.hub.lock().unwrap();
+                    let before = hub.state();
+                    let out = hub.source_action_ended(
                         &actor.device,
-                        &message.notification_id,
-                        &message.source_key,
+                        &message.delivery_id,
+                        message.outcome,
                         now,
-                    )
-                }),
-                Err(error) => tracing::warn!("bad notifications.reply_not_delivered: {error}"),
+                    );
+                    // The end of the request and what came of it are one save. When it
+                    // fails the request stays, and nobody is told: it is sent again in its
+                    // time, and the device then says again how it ended.
+                    let Some(confirmed) =
+                        self.save_and_confirm(&hub, &actor.device, vec![message.delivery_id])
+                    else {
+                        hub.put_back(before);
+                        return true;
+                    };
+                    let mut sends = self.envelopes(out);
+                    sends.push(confirmed);
+                    drop(hub);
+                    self.send_envelopes(sends);
+                }
+                Err(error) => tracing::warn!("bad notifications.source_action_ended: {error}"),
             }
             return true;
         }
@@ -330,6 +334,11 @@ impl NotificationService {
                             return true;
                         }
                     }
+                    let before = matches!(
+                        message.action,
+                        NotificationAction::Reply { .. } | NotificationAction::OpenOnSource
+                    )
+                    .then(|| hub.state());
                     let result = hub.act(
                         &actor.device,
                         actor.person.as_ref(),
@@ -338,6 +347,22 @@ impl NotificationService {
                         now,
                         self.calendar.as_ref(),
                     );
+                    // A request to the source is stored before it is sent. One that cannot
+                    // be stored could not be sent again, so it is not sent at all.
+                    if result.is_ok()
+                        && let Some(before) = before
+                        && let Err(error) = self.save_checked(&hub)
+                    {
+                        tracing::error!("cannot save the notifications: {error}");
+                        hub.put_back(before);
+                        drop(hub);
+                        self.deny(
+                            &actor.device,
+                            envelope.id,
+                            "it could not be saved, so it was not sent",
+                        );
+                        return true;
+                    }
                     match result {
                         Ok(mut out) => {
                             if snoozes {
@@ -366,6 +391,28 @@ impl NotificationService {
             return true;
         }
         false
+    }
+
+    /// Save the hub, and build the confirmation of these ids for the device. Nothing is
+    /// confirmed when the save fails: the device then says it again.
+    fn save_and_confirm(
+        &self,
+        hub: &NotificationHub,
+        device: &DeviceId,
+        delivery_ids: Vec<DeliveryId>,
+    ) -> Option<(DeviceId, Envelope)> {
+        if let Err(error) = self.save_checked(hub) {
+            tracing::error!("cannot save the notifications: {error}");
+            return None;
+        }
+        let id = self.message_ids.lock().unwrap().next();
+        match wrap(id, &NotificationsConfirmed { delivery_ids }) {
+            Ok(envelope) => Some((device.clone(), envelope)),
+            Err(error) => {
+                tracing::error!("cannot build notifications.confirmed: {error}");
+                None
+            }
+        }
     }
 
     /// Take in what a source device said of what it forwarded. Nothing is saved when
@@ -510,6 +557,18 @@ impl NotificationService {
     /// about a reply that waited for it.
     pub fn device_revoked(&self, device: &DeviceId) {
         self.take_in(|hub, now| Some(hub.forget_device(device, now)));
+    }
+
+    /// The person of these devices was removed: what still waited to be done on their
+    /// sources is dropped, with the words of the replies.
+    pub fn person_removed(&self, devices: &[DeviceId]) {
+        self.take_in(|hub, now| {
+            let ended = devices
+                .iter()
+                .flat_map(|device| hub.forget_source_requests(device, now))
+                .collect();
+            Some(ended)
+        });
     }
 
     /// A device disconnected. Called under the registry lock: takes only the
