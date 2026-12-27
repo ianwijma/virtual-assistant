@@ -9,6 +9,7 @@ import {
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import { dateFromText } from "../../layouts";
+import { useFormSave } from "../saving/useFormSave";
 import { clockWords, parseClock, weekdays } from "./clock";
 import { DaySelect, passedMessage, useDayChoice } from "./DaySelect";
 
@@ -35,7 +36,8 @@ export type NewReminderSheetProps = {
   onClose: () => void;
   /** The time now, in milliseconds: the days on offer count from it. */
   now: number;
-  onSave: (form: ReminderForm) => void;
+  /** True once it is saved: then the sheet closes. */
+  onSave: (form: ReminderForm) => Promise<boolean>;
   /** Changing a reminder: the sheet says "Edit reminder" and starts from this one. */
   start?: ReminderFormStart;
   editing?: boolean;
@@ -112,6 +114,11 @@ export function NewReminderSheet({
     minuteOfDay !== undefined &&
     choice.day !== undefined &&
     !passed;
+  const saving = useFormSave({
+    open,
+    onClose,
+    form: [label, time, repeat, choice.chosenDay, choice.typedDate],
+  });
   const save = () => {
     const { day } = choice;
     if (!ready || minuteOfDay === undefined || day === undefined) return;
@@ -127,7 +134,7 @@ export function NewReminderSheet({
               ? [...start.repeatDays]
               : [weekdayOf(day)]
             : [];
-    onSave({
+    const form: ReminderForm = {
       label: label.trim(),
       minute_of_day: minuteOfDay,
       repeat_days: repeatDays,
@@ -140,7 +147,8 @@ export function NewReminderSheet({
           : repeats
             ? choice.chosenDay
             : day,
-    });
+    };
+    saving.run(() => onSave(form));
   };
   const unsaved = changedNames(
     {
@@ -163,8 +171,14 @@ export function NewReminderSheet({
         title={editing ? "Edit reminder" : "New reminder"}
         onClose={onClose}
         unsaved={unsaved}
+        save={saving.state}
         actions={
-          <Button kind="primary" disabled={!ready} onClick={save}>
+          <Button
+            kind="primary"
+            disabled={!ready}
+            waiting={saving.waiting}
+            onClick={save}
+          >
             Save
           </Button>
         }
@@ -195,6 +209,7 @@ export function NewReminderSheet({
             onValueChange={setRepeat}
             options={repeatOptions}
           />
+          {saving.notice}
         </div>
       </Sheet>
     </SheetLayer>

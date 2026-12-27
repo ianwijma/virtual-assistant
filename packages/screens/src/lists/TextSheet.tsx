@@ -1,5 +1,6 @@
 import { Button, changedNames, Field, Sheet, SheetLayer } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { useFormSave } from "../saving/useFormSave";
 
 export type TextSheetProps = {
   open: boolean;
@@ -10,8 +11,8 @@ export type TextSheetProps = {
   /** The words the field starts with. */
   initial: string;
   onClose: () => void;
-  /** Save was pressed with words that are not empty. */
-  onSave: (text: string) => void;
+  /** Save was pressed with words. True once they are saved: then the sheet closes. */
+  onSave: (text: string) => Promise<boolean>;
   /** The list was deleted meanwhile: the words stay, but have no place to go. */
   gone?: boolean;
   /** Whether it holds words that are not saved. */
@@ -45,9 +46,10 @@ export function TextSheet({
   );
   const isUnsaved = open && unsaved.length > 0;
   useEffect(() => onUnsavedChange?.(isUnsaved), [isUnsaved, onUnsavedChange]);
+  const saving = useFormSave({ open, onClose, form: text });
   const save = () => {
     const words = text.trim();
-    if (words && !gone) onSave(words);
+    if (words && !gone) saving.run(() => onSave(words));
   };
   return (
     <SheetLayer open={open} onDismiss={onClose}>
@@ -56,8 +58,14 @@ export function TextSheet({
         title={title}
         onClose={onClose}
         unsaved={unsaved}
+        save={saving.state}
         actions={
-          <Button kind="primary" disabled={gone || !text.trim()} onClick={save}>
+          <Button
+            kind="primary"
+            disabled={gone || !text.trim()}
+            waiting={saving.waiting}
+            onClick={save}
+          >
             Save
           </Button>
         }
@@ -72,6 +80,7 @@ export function TextSheet({
             if (event.key === "Enter") save();
           }}
         />
+        {gone ? null : saving.notice}
       </Sheet>
     </SheetLayer>
   );

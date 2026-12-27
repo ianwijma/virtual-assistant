@@ -255,10 +255,10 @@ function ChecklistParts({
           onClose={() => setTextOpen(false)}
           gone={gone}
           onUnsavedChange={onUnsavedChange}
-          onSave={(words) => {
-            if (editingId) actions.saveItemText(list, editingId, words);
-            setTextOpen(false);
-          }}
+          onSave={async (words) =>
+            editingId !== undefined &&
+            actions.saveItemText(list, editingId, words)
+          }
         />
       </OverWindow>
       <AnchoredMenu

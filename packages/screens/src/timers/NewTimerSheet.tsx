@@ -1,6 +1,7 @@
 import type { ClipboardSendTarget } from "@heem/bridge";
 import { Button, changedNames, Field, Sheet, SheetLayer } from "@heem/ui";
 import { useEffect, useState } from "react";
+import { useFormSave } from "../saving/useFormSave";
 import { RingsOnSelect, ringOnOf, thisDevice } from "./RingsOnSelect";
 
 /** What the timer form holds when it is saved. */
@@ -15,7 +16,8 @@ export type NewTimerSheetProps = {
   open: boolean;
   onClose: () => void;
   devices: readonly ClipboardSendTarget[];
-  onSave: (form: TimerForm) => void;
+  /** True once it is saved: then the sheet closes. */
+  onSave: (form: TimerForm) => Promise<boolean>;
 };
 
 const digits = (value: string) => value.replace(/\D/g, "").slice(0, 3);
@@ -40,13 +42,20 @@ export function NewTimerSheet({
   }, [open]);
 
   const durationMs = (Number(minutes) * 60 + Number(seconds)) * 1000;
+  const saving = useFormSave({
+    open,
+    onClose,
+    form: [minutes, seconds, label, ringOn],
+  });
   const save = () => {
     if (!(durationMs > 0)) return;
-    onSave({
-      label: label.trim(),
-      duration_ms: durationMs,
-      ring_on: ringOnOf(ringOn),
-    });
+    saving.run(() =>
+      onSave({
+        label: label.trim(),
+        duration_ms: durationMs,
+        ring_on: ringOnOf(ringOn),
+      }),
+    );
   };
   return (
     <SheetLayer open={open} onDismiss={onClose}>
@@ -68,8 +77,14 @@ export function NewTimerSheet({
             "Rings on": ringOn,
           },
         )}
+        save={saving.state}
         actions={
-          <Button kind="primary" disabled={!(durationMs > 0)} onClick={save}>
+          <Button
+            kind="primary"
+            disabled={!(durationMs > 0)}
+            waiting={saving.waiting}
+            onClick={save}
+          >
             Start
           </Button>
         }
@@ -108,6 +123,7 @@ export function NewTimerSheet({
             value={ringOn}
             onValueChange={setRingOn}
           />
+          {saving.notice}
         </div>
       </Sheet>
     </SheetLayer>

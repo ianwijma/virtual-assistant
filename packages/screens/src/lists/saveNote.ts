@@ -4,7 +4,34 @@ import type {
   HouseholdList,
   Messages,
 } from "@heem/bridge";
+import { SAVE_WAIT_MS } from "../saving/useFormSave";
 import type { DraftItem } from "./noteDraft";
+
+/** What the core says of one write, or nothing when it says no or does not answer. */
+async function writeToCopy(
+  bridge: Bridge,
+  type: keyof Messages,
+  body: unknown,
+): Promise<DeviceListSaved | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), SAVE_WAIT_MS);
+  });
+  try {
+    const reply = await Promise.race([
+      bridge.request(type, body as never),
+      late,
+    ]);
+    const answer = reply?.body as DeviceListSaved | undefined;
+    return reply?.type === "device_copy.list_saved" && answer?.saved
+      ? answer
+      : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** What a note's edit form holds when Save is pressed. */
 export type NoteEdit = { name: string; kind: string; items: DraftItem[] };
@@ -32,16 +59,12 @@ export async function saveAsNew(
 ): Promise<NoteSaved> {
   const list_name = edit.name.trim();
   const items = edit.items.map((item) => ({ ...item, itemId: undefined }));
-  const reply = await bridge
-    .request("device_copy.list_create", {
-      list_name,
-      list_kind: edit.kind,
-      private: gone.owner !== undefined,
-    })
-    .catch(() => undefined);
-  const answer = reply?.body as DeviceListSaved | undefined;
-  if (reply?.type !== "device_copy.list_saved" || !answer?.saved)
-    return { saved: false, before: gone, items };
+  const answer = await writeToCopy(bridge, "device_copy.list_create", {
+    list_name,
+    list_kind: edit.kind,
+    private: gone.owner !== undefined,
+  });
+  if (!answer) return { saved: false, before: gone, items };
   const made: HouseholdList = {
     ...gone,
     list_id: answer.list_id,
@@ -80,17 +103,8 @@ export async function saveNote(
     return { ...item, ticked, tickOf: own ? { ...tickOf, ticked } : undefined };
   });
   const stopped = () => ({ saved: false, before: held, items });
-  const write = async (type: keyof Messages, body: unknown) => {
-    try {
-      const reply = await bridge.request(type, body as never);
-      const answer = reply.body as DeviceListSaved;
-      return reply.type === "device_copy.list_saved" && answer.saved
-        ? answer
-        : undefined;
-    } catch {
-      return undefined;
-    }
-  };
+  const write = (type: keyof Messages, body: unknown) =>
+    writeToCopy(bridge, type, body);
   const holdLine = (
     itemId: string,
     changed: Partial<HouseholdList["lines"][number]>,

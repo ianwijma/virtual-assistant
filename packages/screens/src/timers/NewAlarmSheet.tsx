@@ -8,6 +8,7 @@ import {
   SheetLayer,
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { useFormSave } from "../saving/useFormSave";
 import { clockWords, parseClock, weekdays } from "./clock";
 import { DaySelect, passedMessage, useDayChoice } from "./DaySelect";
 import { RingsOnSelect, ringOnOf, thisDevice } from "./RingsOnSelect";
@@ -46,7 +47,8 @@ export type NewAlarmSheetProps = {
   devices: readonly ClipboardSendTarget[];
   /** The time now, in milliseconds: the days on offer count from it. */
   now: number;
-  onSave: (form: AlarmForm) => void;
+  /** True once it is saved: then the sheet closes. */
+  onSave: (form: AlarmForm) => Promise<boolean>;
   /** Changing an alarm: the sheet says "Edit alarm" and starts from this one. */
   start?: AlarmFormStart;
   editing?: boolean;
@@ -96,9 +98,14 @@ export function NewAlarmSheet({
     setDays((held) =>
       held.includes(day) ? held.filter((one) => one !== day) : [...held, day],
     );
+  const saving = useFormSave({
+    open,
+    onClose,
+    form: [time, days, label, ringOn, choice.chosenDay, choice.typedDate],
+  });
   const save = () => {
     if (!ready || minuteOfDay === undefined) return;
-    onSave({
+    const form: AlarmForm = {
       label: label.trim(),
       minute_of_day: minuteOfDay,
       repeat_days: days,
@@ -112,7 +119,8 @@ export function NewAlarmSheet({
             ? choice.chosenDay
             : choice.day,
       ring_on: ringOnOf(ringOn),
-    });
+    };
+    saving.run(() => onSave(form));
   };
   const unsaved = changedNames(
     {
@@ -137,8 +145,14 @@ export function NewAlarmSheet({
         title={editing ? "Edit alarm" : "New alarm"}
         onClose={onClose}
         unsaved={unsaved}
+        save={saving.state}
         actions={
-          <Button kind="primary" disabled={!ready} onClick={save}>
+          <Button
+            kind="primary"
+            disabled={!ready}
+            waiting={saving.waiting}
+            onClick={save}
+          >
             Save
           </Button>
         }
@@ -184,6 +198,7 @@ export function NewAlarmSheet({
             value={ringOn}
             onValueChange={setRingOn}
           />
+          {saving.notice}
         </div>
       </Sheet>
     </SheetLayer>

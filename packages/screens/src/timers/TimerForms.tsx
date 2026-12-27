@@ -1,4 +1,4 @@
-import type { Bridge, TimerKind, TimerSet } from "@heem/bridge";
+import type { Messages, TimerKind, TimerSet } from "@heem/bridge";
 import { isoDay } from "../../layouts";
 import { NewAlarmSheet } from "./NewAlarmSheet";
 import { NewReminderSheet } from "./NewReminderSheet";
@@ -29,7 +29,9 @@ export type TimerFormsProps = {
   editing: TimerSet | undefined;
   copy: TimersCopy;
   now: number;
-  write: (type: Parameters<Bridge["send"]>[0], body: unknown) => void;
+  /** Sends a write. True once the core says it is saved. */
+  save: (type: keyof Messages, body: unknown) => Promise<boolean>;
+  /** Also called once a form is saved. */
   onClose: () => void;
 };
 
@@ -39,7 +41,7 @@ export function TimerForms({
   editing,
   copy,
   now,
-  write,
+  save,
   onClose,
 }: TimerFormsProps) {
   const ringOnForSave = (ringOn: string | undefined) =>
@@ -50,16 +52,15 @@ export function TimerForms({
         open={form?.kind === "timer"}
         onClose={onClose}
         devices={copy.otherDevices}
-        onSave={(values) => {
-          write("device_copy.timer_set", {
+        onSave={(values) =>
+          save("device_copy.timer_set", {
             timer_kind: "timer",
             label: values.label,
             duration_ms: values.duration_ms,
             repeat_days: [],
             ring_on: values.ring_on,
-          });
-          onClose();
-        }}
+          })
+        }
       />
       <NewAlarmSheet
         open={form?.kind === "alarm"}
@@ -78,28 +79,25 @@ export function TimerForms({
               }
             : undefined
         }
-        onSave={(values) => {
-          if (editing) {
-            write("device_copy.timer_change", {
-              timer_id: editing.timer_id,
-              label: values.label,
-              minute_of_day: values.minute_of_day,
-              repeat_days: values.repeat_days,
-              due_date: values.due_date,
-              ring_on: ringOnForSave(values.ring_on),
-            });
-          } else {
-            write("device_copy.timer_set", {
-              timer_kind: "alarm",
-              label: values.label,
-              minute_of_day: values.minute_of_day,
-              repeat_days: values.repeat_days,
-              due_date: values.due_date,
-              ring_on: values.ring_on,
-            });
-          }
-          onClose();
-        }}
+        onSave={(values) =>
+          editing
+            ? save("device_copy.timer_change", {
+                timer_id: editing.timer_id,
+                label: values.label,
+                minute_of_day: values.minute_of_day,
+                repeat_days: values.repeat_days,
+                due_date: values.due_date,
+                ring_on: ringOnForSave(values.ring_on),
+              })
+            : save("device_copy.timer_set", {
+                timer_kind: "alarm",
+                label: values.label,
+                minute_of_day: values.minute_of_day,
+                repeat_days: values.repeat_days,
+                due_date: values.due_date,
+                ring_on: values.ring_on,
+              })
+        }
       />
       <NewReminderSheet
         open={form?.kind === "reminder"}
@@ -116,26 +114,23 @@ export function TimerForms({
               }
             : undefined
         }
-        onSave={(values) => {
-          if (editing) {
-            write("device_copy.timer_change", {
-              timer_id: editing.timer_id,
-              label: values.label,
-              minute_of_day: values.minute_of_day,
-              repeat_days: values.repeat_days,
-              due_date: values.due_date,
-            });
-          } else {
-            write("device_copy.timer_set", {
-              timer_kind: "reminder",
-              label: values.label,
-              minute_of_day: values.minute_of_day,
-              repeat_days: values.repeat_days,
-              due_date: values.due_date,
-            });
-          }
-          onClose();
-        }}
+        onSave={(values) =>
+          editing
+            ? save("device_copy.timer_change", {
+                timer_id: editing.timer_id,
+                label: values.label,
+                minute_of_day: values.minute_of_day,
+                repeat_days: values.repeat_days,
+                due_date: values.due_date,
+              })
+            : save("device_copy.timer_set", {
+                timer_kind: "reminder",
+                label: values.label,
+                minute_of_day: values.minute_of_day,
+                repeat_days: values.repeat_days,
+                due_date: values.due_date,
+              })
+        }
       />
     </>
   );

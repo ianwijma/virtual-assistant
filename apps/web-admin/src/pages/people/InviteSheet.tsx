@@ -62,6 +62,7 @@ export function InviteSheet(props: {
             { "Email address": "", Role: "member" },
             { "Email address": email, Role: role },
           )}
+          save={sending ? "running" : problem ? "failed" : undefined}
         >
           {problem ? <Banner kind="error">{problem}</Banner> : null}
           <Field
@@ -90,7 +91,7 @@ export function InviteSheet(props: {
             kind="primary"
             block
             waiting={sending}
-            disabled={sending || email.trim() === ""}
+            disabled={email.trim() === ""}
             onClick={send}
           >
             Send invite

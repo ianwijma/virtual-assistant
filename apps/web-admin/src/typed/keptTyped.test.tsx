@@ -3,7 +3,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { createDraftController } from "../pages/features/useDraft";
-import { forgetTyped, keptFormAfter } from "./keptTyped";
+import { forgetTyped, keepTyped, keptFormAfter, keptTyped } from "./keptTyped";
 import { useTyped, useTypedSecret } from "./useTyped";
 
 // Unmounting and mounting again stands for the browser loading the page again.
@@ -34,6 +34,28 @@ test("a password is never kept, only that it has to be typed again", () => {
   expect(again.result.current).toMatchObject({ secret: "", typeAgain: true });
   act(() => again.result.current.setSecret("abcd efgh"));
   expect(again.result.current.typeAgain).toBe(false);
+});
+
+test("an address that may hold a password is not kept, the rest of its form is", () => {
+  for (const address of [
+    "https://ada:hunter2@search.home",
+    // On its way to the one above.
+    "https://ada:hunter2",
+    "ada:hunter2@search.home:8080",
+    "https://search.home/?key=hunter2",
+  ]) {
+    keepTyped("features/live", {
+      fields: { searchAddress: address, searchesPerDay: "9" },
+    });
+    expect(JSON.stringify({ ...sessionStorage })).not.toContain("hunter2");
+    expect(keptTyped("features/live")).toEqual({
+      fields: { searchesPerDay: "9" },
+    });
+  }
+  for (const address of ["", "http://10.0.0.5:11434", "search.home:8080"]) {
+    keepTyped("panel/ai", { address });
+    expect(keptTyped("panel/ai")).toEqual({ address });
+  }
 });
 
 test("a draft that keeps its base is saved against that, and Discard shows what is newest", async () => {

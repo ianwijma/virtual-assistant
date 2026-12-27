@@ -78,8 +78,10 @@ function show() {
   );
   return onStart;
 }
+// The event of a browser's own typing. `change` is another one, which the sheet
+// does not listen to.
 const type = (value: string) =>
-  fireEvent.change(field() as Element, { target: { value } });
+  fireEvent.input(field() as Element, { target: { value } });
 
 test("a sheet nobody typed in closes without a question", () => {
   show();
@@ -111,6 +113,39 @@ test("another screen waits for the answer; the sheet's own word does its own wor
   expect(onStart).toHaveBeenCalledTimes(1);
   expect(go).toHaveBeenCalledTimes(1);
   expect(field()).toBeNull();
+});
+
+test("while it saves the sheet waits, a refusal keeps it, and a yes lets it go", () => {
+  const onClose = vi.fn();
+  // The field is empty already while its value is sent.
+  const sheet = (save?: "running" | "failed", unsaved: string[] = []) => (
+    <ReducedMotionProvider reduced>
+      <SheetLayer onDismiss={onClose}>
+        <Sheet
+          title="Key"
+          onClose={onClose}
+          unsaved={unsaved}
+          save={save}
+          actions={<Button kind="primary">Save</Button>}
+        />
+      </SheetLayer>
+    </ReducedMotionProvider>
+  );
+  const view = render(sheet(undefined, ["Value"]));
+  const saveFromQuestion = () => {
+    pressEscape();
+    press("Save");
+    view.rerender(sheet("running"));
+  };
+  saveFromQuestion();
+  expect(onClose).not.toHaveBeenCalled();
+  view.rerender(sheet("failed"));
+  view.rerender(sheet());
+  expect(onClose).not.toHaveBeenCalled();
+  view.rerender(sheet(undefined, ["Value"]));
+  saveFromQuestion();
+  view.rerender(sheet());
+  expect(onClose).toHaveBeenCalledTimes(1);
 });
 
 test("a sign-out takes the words away without a question", () => {

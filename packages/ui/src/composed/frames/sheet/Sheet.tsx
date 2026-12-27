@@ -27,6 +27,7 @@ import {
 import { holdsTyping, noteTyping, type TypedFields } from "./unsaved";
 
 type Unsaved = readonly string[] | false | undefined;
+type SaveState = "running" | "failed" | undefined;
 
 // What the layer tells the sheet in it. `shared`: controls outside the sheet
 // (marked `data-sheet-interactive`) are part of the task, so the sheet is not
@@ -35,7 +36,7 @@ type Unsaved = readonly string[] | false | undefined;
 const SheetScope = createContext<{
   shared: boolean;
   leave: (close: () => void) => void;
-  declare: (unsaved: Unsaved) => void;
+  declare: (unsaved: Unsaved, save: SaveState) => void;
 }>({ shared: false, leave: (close) => close(), declare: () => {} });
 
 /** The widest a sheet gets: a card 384, a form 448, the leave sheet 320. */
@@ -60,6 +61,12 @@ export type SheetProps = {
    * sheet whose input is not something to save, such as a code.
    */
   unsaved?: Unsaved;
+  /**
+   * A save is on its way: until its answer the input counts as not saved, also
+   * when the fields are empty already. `failed`: it was refused or got no
+   * answer, so what waited for it does not go on, and the sheet stays to say so.
+   */
+  save?: SaveState;
   className?: string;
   children?: ReactNode;
 };
@@ -130,6 +137,7 @@ export function Sheet({
   closeLabel = "Close",
   actions,
   unsaved,
+  save,
   className,
   children,
 }: SheetProps) {
@@ -137,7 +145,7 @@ export function Sheet({
   const titleId = useId();
   const scope = useContext(SheetScope);
   const { shared } = scope;
-  useLayoutEffect(() => scope.declare(unsaved));
+  useLayoutEffect(() => scope.declare(unsaved, save));
   return (
     <Glass
       thick
@@ -240,13 +248,16 @@ function useLeaveQuestion(dialogOf: () => HTMLElement | null | undefined) {
   const [question, setQuestion] = useState<Question>();
   const [asking, setAsking] = useState(false);
   const declared = useRef<Unsaved>(undefined);
+  const saveState = useRef<SaveState>(undefined);
   const typed = useRef<TypedFields>(new Map());
   const afterSave = useRef<(() => void) | undefined>(undefined);
 
   const changes = (): readonly string[] => {
     if (declared.current === false) return [];
-    if (declared.current) return declared.current;
-    if (!holdsTyping(typed.current)) return [];
+    if (declared.current?.length) return declared.current;
+    const isSaving = saveState.current === "running";
+    if (!isSaving && (declared.current || !holdsTyping(typed.current)))
+      return [];
     // The sheet did not say what its fields are: it goes by its own name.
     const dialog = dialogOf();
     const titleId = dialog?.getAttribute("aria-labelledby");
@@ -272,8 +283,11 @@ function useLeaveQuestion(dialogOf: () => HTMLElement | null | undefined) {
       setQuestion({ changes: unsaved, saveLabel, close });
       setAsking(true);
     },
-    declare: (unsaved: Unsaved) => {
+    declare: (unsaved: Unsaved, save: SaveState) => {
       declared.current = unsaved;
+      saveState.current = save;
+      if (save === "failed") afterSave.current = undefined;
+      if (save) return;
       if (unsaved && unsaved.length === 0) finish();
     },
     finish,

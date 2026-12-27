@@ -149,10 +149,10 @@ export function VaultPage(props: { api: VaultApi }) {
     send(() => api.removeSecret(secretName));
   };
 
+  // While it is sent the value is gone from the field already.
   const cannotSave =
-    sending ||
-    typedValue === "" ||
-    (open?.kind === "add" && typedName.trim() === "");
+    !sending &&
+    (typedValue === "" || (open?.kind === "add" && typedName.trim() === ""));
 
   return (
     <>
@@ -219,10 +219,16 @@ export function VaultPage(props: { api: VaultApi }) {
               { Name: "", Value: "" },
               { Name: typedName, Value: typedValue },
             )}
+            save={sending ? "running" : problem ? "failed" : undefined}
             actions={
               <>
                 <Button onClick={close}>Cancel</Button>
-                <Button kind="primary" disabled={cannotSave} onClick={save}>
+                <Button
+                  kind="primary"
+                  disabled={cannotSave}
+                  waiting={sending}
+                  onClick={save}
+                >
                   Save
                 </Button>
               </>

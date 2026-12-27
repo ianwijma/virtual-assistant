@@ -445,8 +445,10 @@ export interface FeaturesInterface {
   /** Stores the limit. Gives back the counts after it. */
   saveClipboard(clipboard: ClipboardHistory): Promise<ClipboardHistory>;
   loadConversations(): Promise<ConversationSettings>;
+  /** `saved` is what the page was made from: only what differs is stored. */
   saveConversations(
     conversations: ConversationSettings,
+    saved: ConversationSettings,
   ): Promise<ConversationSettings>;
   loadHome(): Promise<HomeSettings>;
   /** `saved` is what the page was made from: only what differs is stored. */

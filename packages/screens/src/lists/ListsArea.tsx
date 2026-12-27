@@ -160,14 +160,7 @@ export function ListsArea({
       <NewListSheet
         open={newOpen}
         onClose={() => setNewOpen(false)}
-        onCreate={(listName, listKind, isPrivate) => {
-          write("device_copy.list_create", {
-            list_name: listName,
-            list_kind: listKind,
-            private: isPrivate,
-          });
-          setNewOpen(false);
-        }}
+        onCreate={actions.createList}
       />
       <TextSheet
         open={textOpen}
@@ -180,13 +173,11 @@ export function ListsArea({
         }
         onClose={() => setTextOpen(false)}
         gone={textTarget !== undefined && textSheetList === undefined}
-        onSave={(words) => {
-          if (textTarget?.what === "list") {
-            actions.rename(textTarget.listId, words);
-          } else if (textTarget?.what === "item" && textSheetList) {
-            actions.saveItemText(textSheetList, textTarget.itemId, words);
-          }
-          setTextOpen(false);
+        onSave={async (words) => {
+          if (!textTarget || !textSheetList) return false;
+          return textTarget.what === "list"
+            ? actions.rename(textTarget.listId, words)
+            : actions.saveItemText(textSheetList, textTarget.itemId, words);
         }}
       />
       <SendSheet

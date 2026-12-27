@@ -11,6 +11,36 @@ const TYPED_KEY = "heem.typed";
 
 type KeptForms = Record<string, unknown>;
 
+/** The fields, in any form, that hold the address of a server. */
+const ADDRESS_FIELDS = new Set([
+  "searchAddress",
+  "address",
+  "imapHost",
+  "smtpHost",
+]);
+
+/**
+ * Whether an address may hold a password: with a user part or a query, or when
+ * it cannot be read, as `https://ada:secre` on its way to `…t@search.home`.
+ */
+export function mayHoldSecret(address: string): boolean {
+  const text = address.trim();
+  if (text === "") return false;
+  if (/[@?#]/.test(text)) return true;
+  try {
+    new URL(text.includes("://") ? text : `http://${text}`);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/** Leaves such an address out, wherever it stands in a form. */
+const withoutSecrets = (field: string, value: unknown) =>
+  ADDRESS_FIELDS.has(field) && typeof value === "string" && mayHoldSecret(value)
+    ? undefined
+    : value;
+
 function read(): KeptForms {
   try {
     const kept: unknown = JSON.parse(sessionStorage.getItem(TYPED_KEY) ?? "{}");
@@ -23,7 +53,9 @@ function read(): KeptForms {
 function write(forms: KeptForms) {
   try {
     if (Object.keys(forms).length === 0) sessionStorage.removeItem(TYPED_KEY);
-    else sessionStorage.setItem(TYPED_KEY, JSON.stringify(forms));
+    else {
+      sessionStorage.setItem(TYPED_KEY, JSON.stringify(forms, withoutSecrets));
+    }
   } catch {
     // Storage is blocked or full: the form still works, it just forgets.
   }

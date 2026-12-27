@@ -122,6 +122,7 @@ function NoteSheetContent({
         title={title}
         onClose={onClose}
         unsaved={unsaved}
+        save={saving ? "running" : failed ? "failed" : undefined}
         actions={
           <>
             <Button

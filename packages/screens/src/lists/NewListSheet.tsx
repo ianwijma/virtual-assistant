@@ -9,12 +9,17 @@ import {
   Toggle,
 } from "@heem/ui";
 import { useEffect, useState } from "react";
+import { useFormSave } from "../saving/useFormSave";
 
 export type NewListSheetProps = {
   open: boolean;
   onClose: () => void;
-  /** Create was pressed with a name. */
-  onCreate: (listName: string, listKind: string, isPrivate: boolean) => void;
+  /** Create was pressed with a name. True once it is saved: then the sheet closes. */
+  onCreate: (
+    listName: string,
+    listKind: string,
+    isPrivate: boolean,
+  ) => Promise<boolean>;
 };
 
 /** The "New list" form sheet: a name, checklist or note, private or not, and Create. */
@@ -29,9 +34,10 @@ export function NewListSheet({ open, onClose, onCreate }: NewListSheetProps) {
     setKind("checklist");
     setIsPrivate(false);
   }, [open]);
+  const saving = useFormSave({ open, onClose, form: [name, kind, isPrivate] });
   const create = () => {
     const listName = name.trim();
-    if (listName) onCreate(listName, kind, isPrivate);
+    if (listName) saving.run(() => onCreate(listName, kind, isPrivate));
   };
   return (
     <SheetLayer open={open} onDismiss={onClose}>
@@ -43,8 +49,14 @@ export function NewListSheet({ open, onClose, onCreate }: NewListSheetProps) {
           { Name: "", Kind: "checklist", Private: false },
           { Name: name, Kind: kind, Private: isPrivate },
         )}
+        save={saving.state}
         actions={
-          <Button kind="primary" disabled={!name.trim()} onClick={create}>
+          <Button
+            kind="primary"
+            disabled={!name.trim()}
+            waiting={saving.waiting}
+            onClick={create}
+          >
             Create
           </Button>
         }
@@ -80,6 +92,7 @@ export function NewListSheet({ open, onClose, onCreate }: NewListSheetProps) {
               onCheckedChange={setIsPrivate}
             />
           </Setting>
+          {saving.notice}
         </div>
       </Sheet>
     </SheetLayer>

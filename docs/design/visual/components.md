@@ -149,6 +149,11 @@ drawn in
   chosen day or a switch counts as input too. A sheet that was not changed
   closes without a question. The one place that does this is the sheet
   itself, so a new sheet has it by itself.
+- **A form sheet closes only once its input is saved.** When it is refused
+  it stays open and says "This was not saved. What you typed is still
+  here." After four seconds without an answer it says "No answer yet. What
+  you typed is still here." and can be used again. The assistant's own
+  window waits for the question too, also with Alt and F4.
 - **When the person signs out, an open sheet closes without a question,**
   and what was typed in it goes.
 - **A change on another device never closes a sheet with unsaved input.**

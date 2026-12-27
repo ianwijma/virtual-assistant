@@ -80,7 +80,9 @@ state of the screen, and every visit loads from the server.
 - **Passwords and keys are never kept.** After the browser loaded the page
   again a form asks for them again, with a line such as "Type the password
   again." or "Enter the API key again." under the field. The value of a
-  secret in the vault and a pasted sign-in code count as keys.
+  secret in the vault and a pasted sign-in code count as keys. The address
+  of a server is not kept either when it has a user part or a query, or
+  cannot be read as an address: it may hold a password.
 - **New wallpaper pictures cannot be kept,** as they are files. The page
   asks to add them again. The other edits of a gallery come back.
 - **Of a feedback report only which facts and log lines were removed is

@@ -105,7 +105,7 @@ export function TimersArea({
         editing={form?.timerId ? byId.get(form.timerId)?.timer : undefined}
         copy={copy}
         now={now}
-        write={actions.write}
+        save={actions.save}
         onClose={() => setForm(undefined)}
       />
     </>

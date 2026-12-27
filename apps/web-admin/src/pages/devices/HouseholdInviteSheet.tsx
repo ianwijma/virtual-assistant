@@ -92,6 +92,7 @@ export function HouseholdInviteSheet(props: {
         // Undefined once the code shows: it stays to be read, also after the
         // question before leaving made the invite.
         unsaved={changed ? ["Devices it may add"] : undefined}
+        save={sending ? "running" : problem ? "failed" : undefined}
         actions={
           code === undefined ? (
             <>
