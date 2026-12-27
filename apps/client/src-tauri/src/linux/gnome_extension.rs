@@ -23,6 +23,9 @@ static EXTENSION_FILES: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../gnom
 /// The extension's UUID. It must match `uuid` in both `metadata.json` files.
 pub const EXTENSION_UUID: &str = "shell@app.heem.client";
 
+/// The file of a build that names its version.
+const METADATA: &str = "metadata.json";
+
 /// The first GNOME Shell version that loads extensions as ES modules.
 const FIRST_ESM_SHELL_VERSION: u32 = 45;
 
@@ -181,7 +184,14 @@ fn install_if_outdated() -> String {
         .ok()
         .map(|folder| folder.join(EXTENSION_UUID));
     let installed = installed_folder.as_deref().and_then(installed_metadata);
-    if !needs_install(installed, build, embedded) {
+    // A newer one, of a later client, is left alone, whatever it holds.
+    let is_broken = installed
+        .as_ref()
+        .is_some_and(|installed| installed.version == embedded)
+        && !installed_folder
+            .as_deref()
+            .is_some_and(|folder| is_whole(build, folder));
+    if !is_broken && !needs_install(installed, build, embedded) {
         return format!("GNOME extension: version {embedded} is already installed");
     }
     match install_extension() {
@@ -230,7 +240,7 @@ fn embedded_version(build: ExtensionBuild) -> u32 {
 
 /// The `metadata.json` of an installed extension folder.
 fn installed_metadata(folder: &Path) -> Option<InstalledExtension> {
-    parse_installed_metadata(&std::fs::read_to_string(folder.join("metadata.json")).ok()?)
+    parse_installed_metadata(&std::fs::read_to_string(folder.join(METADATA)).ok()?)
 }
 
 fn parse_installed_metadata(metadata: &str) -> Option<InstalledExtension> {
@@ -276,7 +286,12 @@ fn unpack_build(build: ExtensionBuild, folder: &Path) -> Result<(), String> {
         std::fs::remove_dir_all(folder).map_err(|error| error.to_string())?;
     }
     std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
-    for file in build_files.files() {
+    // The one that names the version goes last: without it the next start
+    // unpacks everything again.
+    let (metadata, others): (Vec<_>, Vec<_>) = build_files
+        .files()
+        .partition(|file| file.path().ends_with(METADATA));
+    for file in others.into_iter().chain(metadata) {
         let name = file
             .path()
             .file_name()
@@ -284,6 +299,20 @@ fn unpack_build(build: ExtensionBuild, folder: &Path) -> Result<(), String> {
         std::fs::write(folder.join(name), file.contents()).map_err(|error| error.to_string())?;
     }
     Ok(())
+}
+
+/// Whether every file of the build is in `folder`, as this client has it.
+fn is_whole(build: ExtensionBuild, folder: &Path) -> bool {
+    EXTENSION_FILES
+        .get_dir(build.folder_name())
+        .is_some_and(|files| {
+            files.files().all(|file| {
+                file.path().file_name().is_some_and(|name| {
+                    std::fs::read(folder.join(name))
+                        .is_ok_and(|contents| contents == file.contents())
+                })
+            })
+        })
 }
 
 /// Adds the extension to the enabled list. GNOME Shell does not know a freshly
@@ -493,7 +522,12 @@ mod tests {
             unpack_build(build, folder.path()).unwrap();
             let metadata = std::fs::read_to_string(folder.path().join("metadata.json")).unwrap();
             assert!(metadata.contains(&format!("\"uuid\": \"{EXTENSION_UUID}\"")));
-            assert!(folder.path().join("extension.js").is_file());
+            assert!(is_whole(build, folder.path()));
+            // An upgrade that broke off, or a damaged file.
+            std::fs::write(folder.path().join("windows.js"), "").unwrap();
+            assert!(!is_whole(build, folder.path()));
+            std::fs::remove_file(folder.path().join("windows.js")).unwrap();
+            assert!(!is_whole(build, folder.path()));
         }
     }
 }

@@ -70,12 +70,27 @@ export default class HeemExtension extends Extension {
     this._exported = Gio.DBusExportedObject.wrapJSObject(INTERFACE_XML, {
       // The version of this interface. It grows when a method is added.
       Version: 2,
-      KeepWindow: (title, rule) => {
-        const values = Object.entries(rule).map(([name, value]) => [
-          name,
-          value.deepUnpack(),
-        ]);
-        this._windows.keep(title, Object.fromEntries(values));
+      // The `Async` form is the one that says who calls.
+      KeepWindowAsync: ([title, rule], invocation) => {
+        try {
+          const processId = callBus(
+            "GetConnectionUnixProcessID",
+            "(s)",
+            [invocation.get_sender()],
+            "(u)",
+          );
+          const values = Object.entries(rule).map(([name, value]) => [
+            name,
+            value.deepUnpack(),
+          ]);
+          this._windows.keep(processId, title, Object.fromEntries(values));
+          invocation.return_value(null);
+        } catch (error) {
+          invocation.return_dbus_error(
+            "org.freedesktop.DBus.Error.InvalidArgs",
+            String(error.message),
+          );
+        }
       },
     });
     this._exported.export(Gio.DBus.session, OBJECT_PATH);

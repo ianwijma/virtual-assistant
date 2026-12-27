@@ -9,8 +9,16 @@ start_typing
 mkfifo /tmp/cards
 python3 /proof/windows.py cards </tmp/cards >/tmp/cards.log 2>&1 &
 exec 3>/tmp/cards
-heem app.heem.Shell.KeepWindow "Heem notifications" \
-  "{'distance_to_top_right': <uint32 0>, 'above': <true>, 'on_every_workspace': <true>, 'takes_keyboard': <false>, 'in_window_lists': <false>}" >/dev/null
+check "a wrong value is refused" \
+  "! heem app.heem.Shell.KeepWindow 'Heem notifications' \"{'above': <'yes'>}\" 2>/dev/null"
+echo keep >&3
+# Another program tries the same. Its rule holds for windows of its own only.
+other_program() {
+  heem app.heem.Shell.KeepWindow "Heem notifications" \
+    "{'distance_to_top_right': <uint32 300>, 'above': <false>, 'takes_keyboard': <true>}" >/dev/null
+}
+sleep 0.5
+other_program
 point_at 200 400
 
 type_keys 200
@@ -23,6 +31,8 @@ check "the card is at the top right of the screen with the pointer" "[ \"\$(card
 check "the keyboard is where it was" "[ \"\$(focused)\" = Typing ]"
 check "no key was lost while the card came" "[ \"\$(typed)\" = 200 ]"
 picture card
+other_program
+check "another program does not change it" "[ \"\$(card_place)\" = '908 $bar 372 120 true true' ]"
 echo "show 300" >&3; sleep 1
 check "it grows downward" "[ \"\$(card_place)\" = '908 $bar 372 300 true true' ]"
 
@@ -46,13 +56,20 @@ echo "second screen: $(card_place)"
 check "a next one comes on the other screen, where the pointer is now" \
   "[ \"\$(card_place)\" = '1908 0 372 120 true true' ]"
 check "the keyboard is still where it was" "[ \"\$(focused)\" = Typing ]"
-echo hide >&3
 
+# When the shell says that a share starts, how well the card is seen then, and how
+# well when PipeWire has the stream.
+shell_js "globalThis.heemSeen = []; globalThis.heemCard = () => global.get_window_actors().find(a => a.meta_window.get_title() === 'Heem notifications')?.opacity;
+  global.backend.get_remote_access_controller().connect('new-handle', () => heemSeen.push(heemCard())); 1" >/dev/null
 pw-dump >/out/before.json 2>/tmp/pw-dump.log
 python3 /proof/share-screen.py >/tmp/node 2>/tmp/share.log &
 sharing=$!
-until_true 25 "[ -s /tmp/node ]"
-sleep 0.5
+until_true 100 "[ -s /tmp/node ]"
+seen="$(shell_js 'heemSeen.join()' | tr -d '"') $(shell_js 'heemCard()')"
+check "the card is not seen from the first moment of a share" "[ \"$seen\" = '0 0' ]"
+sleep 2
+check "it is seen again after it, once the app had its time" "[ \"\$(shell_js 'heemCard()')\" = 255 ]"
+echo hide >&3
 pw-dump >/out/sharing.json 2>>/tmp/pw-dump.log
 kill $sharing; sleep 1
 pw-dump >/out/after.json 2>>/tmp/pw-dump.log

@@ -34,6 +34,9 @@ pub struct WindowRule {
     /// Whether the overview and the window switcher show it. GNOME before 49
     /// always does.
     pub in_window_lists: bool,
+    /// Not seen for the first moment of a share or a recording, so that the app
+    /// has the time to hide its text.
+    pub hides_when_sharing_starts: bool,
 }
 
 /// The version of the interface of the extension that GNOME runs now. None
@@ -51,7 +54,10 @@ pub fn keeps_windows() -> bool {
     running_version().is_some_and(|version| version >= KEEPS_WINDOWS_SINCE)
 }
 
-/// Have the window with this title kept by this rule, from now on.
+/// Have the window of this process with this title kept by this rule, from now
+/// on. The extension takes the process from the call and from the window. In a
+/// sandbox such as Flatpak a call comes from the sandbox's own helper, so there
+/// the two would differ and no rule would hold: the app ships in none.
 pub fn keep_window(title: &str, rule: &WindowRule) -> Result<(), dbus::Error> {
     let mut values = PropMap::new();
     values.insert(
@@ -63,6 +69,7 @@ pub fn keep_window(title: &str, rule: &WindowRule) -> Result<(), dbus::Error> {
         ("on_every_workspace", rule.on_every_workspace),
         ("takes_keyboard", rule.takes_keyboard),
         ("in_window_lists", rule.in_window_lists),
+        ("hides_when_sharing_starts", rule.hides_when_sharing_starts),
     ] {
         values.insert(name.to_owned(), Variant(Box::new(value)));
     }

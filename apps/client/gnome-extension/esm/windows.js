@@ -4,8 +4,10 @@
 // The client names one of its windows by its title and gives a rule for it. The
 // rule holds for the window that shows now and for each later one with that
 // title: on Wayland a window that was hidden is a new one when it shows again.
+// It holds only for windows of the process that gave it.
 // The build before GNOME 45 is in ../legacy. Keep the two in step.
 
+import GLib from "gi://GLib";
 import Meta from "gi://Meta";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 
@@ -23,10 +25,35 @@ const EMPTY_RULE = {
   takes_keyboard: true,
   // False: not in the overview or the window switcher (GNOME 49 and later).
   in_window_lists: true,
+  // Not seen for a moment when sharing or recording the screen starts, until
+  // the client had the time to hide what others may not read.
+  hides_when_sharing_starts: false,
 };
+
+const LARGEST_DISTANCE = 10000;
+// How long such a window is not seen, in milliseconds. The client hears of the
+// sharing from PipeWire in a fraction of it.
+const HIDDEN_AT_START_MS = 1500;
+
+// The rule with only what it can hold. Throws on a value of the wrong kind.
+function checkedRule(rule) {
+  const checked = { ...EMPTY_RULE };
+  for (const [name, value] of Object.entries(rule)) {
+    // A later client may say more.
+    if (!Object.hasOwn(EMPTY_RULE, name)) continue;
+    const fits =
+      name === "distance_to_top_right"
+        ? Number.isInteger(value) && value >= 0 && value <= LARGEST_DISTANCE
+        : typeof value === "boolean";
+    if (!fits) throw new Error(`${name} has a wrong value`);
+    checked[name] = value;
+  }
+  return checked;
+}
 
 export class WindowKeeper {
   constructor() {
+    // For each process that gave a rule, its rules by title.
     this._rules = new Map();
     // The windows that may be, or are, one with a rule.
     this._watched = new Map();
@@ -42,6 +69,13 @@ export class WindowKeeper {
         for (const window of this._watched.keys()) this._place(window);
       }),
     ];
+    // GNOME says here that a share or a recording starts, before its first
+    // picture.
+    this._sharing = global.backend.get_remote_access_controller();
+    this._sharingSignal = this._sharing?.connect("new-handle", () =>
+      this._onSharingStarts(),
+    );
+    this._hiddenAtStart = 0;
     for (const actor of global.get_window_actors())
       this._watch(actor.meta_window);
   }
@@ -49,6 +83,11 @@ export class WindowKeeper {
   destroy() {
     for (const signal of this._displaySignals)
       global.display.disconnect(signal);
+    if (this._sharingSignal) this._sharing.disconnect(this._sharingSignal);
+    this._sharing = null;
+    if (this._hiddenAtStart) GLib.source_remove(this._hiddenAtStart);
+    this._hiddenAtStart = 0;
+    this._showOrHide();
     for (const [window, { signals }] of this._watched)
       for (const signal of signals) window.disconnect(signal);
     this._watched.clear();
@@ -56,11 +95,23 @@ export class WindowKeeper {
     this._lastFocused = null;
   }
 
-  /** Give the window with this title a rule, in place of the one it had. */
-  keep(title, rule) {
-    this._rules.set(title, { ...EMPTY_RULE, ...rule });
+  /**
+   * Give the window of this process with this title a rule, in place of the one
+   * it had. Throws when the rule is wrong.
+   */
+  keep(processId, title, rule) {
+    const checked = checkedRule(rule);
+    if (!this._rules.has(processId)) {
+      // A number can come again for another program.
+      for (const known of this._rules.keys())
+        if (!GLib.file_test(`/proc/${known}`, GLib.FileTest.EXISTS))
+          this._rules.delete(known);
+      this._rules.set(processId, new Map());
+    }
+    this._rules.get(processId).set(title, checked);
     for (const [window, watched] of this._watched) {
-      if (window.get_title() !== title) continue;
+      if (window.get_pid() !== processId || window.get_title() !== title)
+        continue;
       watched.rule = null;
       this._recognise(window);
     }
@@ -94,7 +145,7 @@ export class WindowKeeper {
   _recognise(window) {
     const watched = this._watched.get(window);
     if (!watched || watched.rule || window.get_wm_class() !== APP_ID) return;
-    const rule = this._rules.get(window.get_title());
+    const rule = this._rules.get(window.get_pid())?.get(window.get_title());
     if (!rule) return;
     watched.rule = rule;
     // The screen with the pointer. The window stays there while it shows.
@@ -107,7 +158,31 @@ export class WindowKeeper {
     if (!rule.in_window_lists) window.hide_from_window_list?.();
     // The page has a movement of its own for what comes.
     if (actor && !rule.takes_keyboard) Main.wm.skipNextEffect(actor);
+    this._showOrHide();
     this._place(window);
+  }
+
+  _onSharingStarts() {
+    if (this._hiddenAtStart) GLib.source_remove(this._hiddenAtStart);
+    this._hiddenAtStart = GLib.timeout_add(
+      GLib.PRIORITY_DEFAULT,
+      HIDDEN_AT_START_MS,
+      () => {
+        this._hiddenAtStart = 0;
+        this._showOrHide();
+        return GLib.SOURCE_REMOVE;
+      },
+    );
+    this._showOrHide();
+  }
+
+  _showOrHide() {
+    for (const [window, { rule }] of this._watched) {
+      if (!rule) continue;
+      const hide = this._hiddenAtStart && rule.hides_when_sharing_starts;
+      const actor = window.get_compositor_private();
+      if (actor) actor.opacity = hide ? 0 : 255;
+    }
   }
 
   // Only once it shows: before that it has no place among the windows.

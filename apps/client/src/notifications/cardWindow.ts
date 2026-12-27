@@ -59,8 +59,9 @@ export function useCardSurroundings(): CardSurroundings {
   const [surroundings, setSurroundings] = useState<CardSurroundings>({
     locked: false,
     timers_in_sight: false,
-    // Until the desktop says it, a card hides its text.
-    detail: inTauri ? "who" : "everything",
+    // No card until the desktop says it: the person may have chosen that none
+    // shows.
+    detail: inTauri ? "nothing" : "everything",
   });
   useEffect(() => {
     if (!inTauri) return;
@@ -84,7 +85,12 @@ export function useCardSurroundings(): CardSurroundings {
         const now = await invoke<CardSurroundings>("card_surroundings");
         if (!stopped && !heard) setSurroundings(now);
       })
-      .catch((error) => console.warn("cards: no surroundings", error));
+      .catch((error) => {
+        console.warn("cards: no surroundings", error);
+        // It never says it: better a card without its text than none.
+        if (!stopped && !heard)
+          setSurroundings((now) => ({ ...now, detail: "who" }));
+      });
     return () => {
       stopped = true;
       stop?.();

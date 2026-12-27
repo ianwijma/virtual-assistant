@@ -219,23 +219,11 @@ pub async fn notify_of_ring(
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             continue;
         }
-        let title = match ringing.label.as_str() {
-            label if !label.is_empty() && shown_detail == CardDetail::Everything => label,
-            _ => "Timer",
-        };
         let opens = timer_card_click(app.clone()) == "open_timers";
-        let words = system_notification::Words {
-            title,
-            text: if opens {
-                "It is ringing. Click to open Timers."
-            } else {
-                "It is ringing. Click to stop it."
-            },
-            click: if opens { "Open Timers" } else { "Stop" },
-        };
+        let words = ring_words(&ringing.label, opens, shown_detail);
         // It goes too when the main window comes to the front, with its card,
         // and when sharing starts or stops: it comes back with other words.
-        let ended = || !still_rings() || in_front() || detail() != shown_detail;
+        let ended = || !still_rings() || detail() != shown_detail || in_front();
         match system_notification::show(&id, &words, ended).await {
             Ok(system_notification::Gone::Clicked) if opens => {
                 on_main_thread(&app, open_timers);
@@ -250,6 +238,32 @@ pub async fn notify_of_ring(
                 return;
             }
         }
+    }
+}
+
+/// What the system notification of a ringing timer says, with no more than this
+/// detail: the same as a card (`cardDetail.tsx`).
+#[cfg(target_os = "linux")]
+fn ring_words(label: &str, opens: bool, detail: CardDetail) -> system_notification::Words<'_> {
+    match detail {
+        CardDetail::NewNotification | CardDetail::Nothing => system_notification::Words {
+            title: "New notification",
+            text: "Text hidden while you share",
+            click: "Open",
+        },
+        CardDetail::Everything | CardDetail::Who => system_notification::Words {
+            title: if detail == CardDetail::Who || label.is_empty() {
+                "Timer"
+            } else {
+                label
+            },
+            text: if opens {
+                "It is ringing. Click to open Timers."
+            } else {
+                "It is ringing. Click to stop it."
+            },
+            click: if opens { "Open Timers" } else { "Stop" },
+        },
     }
 }
 
@@ -528,6 +542,17 @@ mod tests {
             assert!(!may_call(ASSISTANT_WINDOW, command), "{command}");
             assert!(may_call("main", command), "{command}");
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_system_notification_of_a_ring_says_no_more_than_was_chosen() {
+        let title = |detail| ring_words("Pills", false, detail).title;
+        assert_eq!(title(CardDetail::Everything), "Pills");
+        assert_eq!(title(CardDetail::Who), "Timer");
+        let words = ring_words("Pills", true, CardDetail::NewNotification);
+        let said = [words.title, words.text, words.click].join(" ");
+        assert!(!said.contains("Timer") && !said.contains("ring"), "{said}");
     }
 
     #[test]

@@ -13,10 +13,10 @@
 //!
 //! Which screen or window is shared is not known.
 
-use std::io::{BufRead, BufReader};
-use std::process::{Child, Stdio};
+use std::io::{BufRead, BufReader, Read};
+use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -28,9 +28,13 @@ const PW_DUMP: &str = "pw-dump";
 const CHECK_STREAM: Duration = Duration::from_secs(2);
 /// How long to wait after PipeWire did not answer.
 const TRY_AGAIN: Duration = Duration::from_secs(5);
-/// Nothing is shared, and `pw-dump` says when that changes. This is only for a
-/// change it missed.
-const CHECK_QUIET: Duration = Duration::from_secs(60);
+/// Nothing is shared, and the `pw-dump` that keeps running says when that
+/// changes. This is for one that hangs: "not shared" gets no older than this.
+const CHECK_QUIET: Duration = Duration::from_secs(20);
+/// How long one answer may take. It takes a few hundredths of a second.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(3);
+/// The largest answer that is read, in bytes. A usual one is below a tenth.
+const LARGEST_ANSWER: u64 = 8 * 1024 * 1024;
 
 /// The programs that show small live pictures of windows to the person, such
 /// as the task bar of KDE. That is not sharing.
@@ -74,6 +78,16 @@ pub fn watch(report: impl Fn(Option<bool>) + Send + 'static) {
 
 fn follow(report: impl Fn(Option<bool>)) {
     let mut reported: Option<Option<bool>> = None;
+    let mut tell = |shared: Option<bool>| {
+        if reported != Some(shared) {
+            if shared.is_none() {
+                eprintln!("heem: PipeWire does not say whether the screen is shared");
+            }
+            reported = Some(shared);
+            report(shared);
+        }
+    };
+    let mut was_shared = false;
     let mut monitor: Option<Monitor> = None;
     loop {
         if monitor.is_none() {
@@ -81,13 +95,15 @@ fn follow(report: impl Fn(Option<bool>)) {
             monitor = Monitor::start();
         }
         let streams = ask();
-        let shared = streams.as_ref().map(|streams| streams.is_shared);
-        if reported != Some(shared) {
-            if shared.is_none() {
-                eprintln!("heem: PipeWire does not say whether the screen is shared");
+        // An answer that does not come takes the place of an older "not
+        // shared". After "shared" that stands until an answer says otherwise.
+        match &streams {
+            Some(streams) => {
+                was_shared = streams.is_shared;
+                tell(Some(was_shared));
             }
-            reported = Some(shared);
-            report(shared);
+            None if !was_shared => tell(None),
+            None => {}
         }
         let wait = match &streams {
             None => TRY_AGAIN,
@@ -100,8 +116,14 @@ fn follow(report: impl Fn(Option<bool>)) {
             continue;
         };
         match running.streams_came.recv_timeout(wait) {
-            // One question answers every line that came so far.
-            Ok(()) => running.streams_came.try_iter().for_each(drop),
+            Ok(()) => {
+                // At the first sign, before the question whether it is one:
+                // each moment shows the text to others.
+                was_shared = true;
+                tell(Some(true));
+                // One question answers every line that came so far.
+                running.streams_came.try_iter().for_each(drop);
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
                 // PipeWire ended, or starts again.
@@ -155,8 +177,11 @@ impl Drop for Monitor {
     }
 }
 
+/// Whether a line may be about a stream of a screen. A camera's line looks the
+/// same: the whole answer tells the two apart.
 fn is_about_video(line: &str) -> bool {
-    line.contains("\"media.class\"") && line.contains("Video")
+    line.contains("\"media.class\"")
+        && (line.contains("\"Stream/Output/Video") || line.contains("\"Video/Source"))
 }
 
 /// The pictures of screens and windows that PipeWire passes on now.
@@ -167,17 +192,56 @@ struct Streams {
     is_shared: bool,
 }
 
+/// None when PipeWire gave no whole answer in time.
 fn ask() -> Option<Streams> {
-    let output = command(PW_DUMP)
-        .arg("--no-colors")
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()
-        .filter(|output| output.status.success())?;
-    let objects: Vec<Value> = serde_json::from_slice(&output.stdout).ok()?;
+    let mut pw_dump = command(PW_DUMP);
+    pw_dump.arg("--no-colors");
+    let answer = output_in_time(pw_dump, ANSWER_TIMEOUT, LARGEST_ANSWER)?;
+    let objects: Vec<Value> = serde_json::from_slice(&answer).ok()?;
     // Without its core object it is no answer of PipeWire.
-    (!objects.is_empty()).then(|| streams_in(&objects))
+    objects
+        .iter()
+        .any(|object| object["type"] == "PipeWire:Interface:Core")
+        .then(|| streams_in(&objects))
+}
+
+/// What a program writes, when it ends well within this time and writes no more
+/// than `largest` bytes. It is ended otherwise, and never left behind.
+fn output_in_time(mut program: Command, time: Duration, largest: u64) -> Option<Vec<u8>> {
+    let until = Instant::now() + time;
+    let mut process = program
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let (tell, told) = channel();
+    if let Some(stdout) = process.stdout.take() {
+        // A thread of its own: a read cannot be given a time. It ends with the
+        // process at the latest.
+        let _ = std::thread::Builder::new()
+            .name("heem-shared-screen-answer".to_owned())
+            .spawn(move || {
+                let mut written = Vec::new();
+                let read = stdout.take(largest + 1).read_to_end(&mut written);
+                let _ = tell.send(read.is_ok().then_some(written));
+            });
+    }
+    let written = told.recv_timeout(time).ok().flatten();
+    let ended = loop {
+        match process.try_wait() {
+            Ok(Some(status)) => break status.success(),
+            Ok(None) if written.is_some() && Instant::now() < until => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            _ => {
+                let _ = process.kill();
+                let _ = process.wait();
+                break false;
+            }
+        }
+    };
+    written.filter(|written| ended && written.len() as u64 <= largest)
 }
 
 fn streams_in(objects: &[Value]) -> Streams {
@@ -314,5 +378,27 @@ mod tests {
             r#"        "media.class": "Stream/Output/Audio","#
         ));
         assert!(!is_about_video(r#"        "media.name": "Video","#));
+    }
+
+    #[test]
+    fn a_program_that_hangs_fails_or_writes_too_much_gives_no_answer() {
+        let of = |script: &str| {
+            let mut shell = Command::new("sh");
+            shell.args(["-c", script]);
+            let before = Instant::now();
+            let output = output_in_time(shell, Duration::from_millis(500), 10);
+            assert!(before.elapsed() < Duration::from_secs(5), "{script}");
+            output
+        };
+        assert_eq!(of("printf ready").as_deref(), Some(&b"ready"[..]));
+        for script in [
+            "printf ready; exec sleep 30",
+            "exec >&-; exec sleep 30",
+            "printf ready; exit 1",
+            "printf 'more than ten'",
+            "exec yes",
+        ] {
+            assert_eq!(of(script), None, "{script}");
+        }
     }
 }

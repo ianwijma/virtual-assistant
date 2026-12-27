@@ -11,17 +11,23 @@ use std::time::Duration;
 use tauri::{AppHandle, LogicalSize, Manager, WebviewWindow};
 
 use super::{CARDS_WINDOW, Surroundings, TITLE, layer_shell, take_clicks_on_cards_only};
+use crate::card_text::{self, CardDetail};
 use crate::linux::gnome_windows::{WindowRule, keep_window, keeps_windows};
 
 /// The room around the cards is inside the window (`ROOM`), so the window goes
 /// right into the corner.
-const RULE: WindowRule = WindowRule {
-    distance_to_top_right: 0,
-    above: true,
-    on_every_workspace: true,
-    takes_keyboard: false,
-    in_window_lists: false,
-};
+fn rule(app: &AppHandle) -> WindowRule {
+    WindowRule {
+        distance_to_top_right: 0,
+        above: true,
+        on_every_workspace: true,
+        takes_keyboard: false,
+        in_window_lists: false,
+        // Nothing to wait for when the cards then show everything.
+        hides_when_sharing_starts: card_text::choices(app).detail_while_shared
+            != CardDetail::Everything,
+    }
+}
 
 /// GNOME's bar at the top, with room to spare: the app cannot ask how high it
 /// is, and the window starts below it.
@@ -74,7 +80,7 @@ fn is_kept(app: &AppHandle, wish: u64) -> bool {
         if !surroundings.is_latest(wish) {
             return false;
         }
-        match keep_window(TITLE, &RULE) {
+        match keep_window(TITLE, &rule(app)) {
             Ok(()) => return true,
             Err(_) => std::thread::sleep(NEXT_TRY),
         }

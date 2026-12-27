@@ -437,8 +437,21 @@ text (decision 2277).
 - **When it is not certain, they hide:** on a desktop that always notices
   it, while PipeWire does not answer. On another desktop they would then
   never show their text, so there only the switch counts.
-- **It holds at once** for a card that stands there already, and for the
-  opened list of cards. A click on a ringing timer still stops it.
+- **It also holds for a card that stands there already,** for the opened
+  list of cards, and for the system notification of a ringing timer, which
+  is taken back and comes again with other words. A click on a ringing
+  timer still stops it.
+- **The first moment of a share cannot be closed from outside the
+  desktop.** The app hides at the first sign from PipeWire, before it
+  checks what it is, and shows the text again when it was nothing. The
+  others can still see the text for the fraction of a second that takes.
+  On GNOME the extension hears of the share from GNOME itself and takes
+  the cards out of sight for 1.5 seconds, in which the app hides the text.
+  What may be left there is a picture that was already being drawn.
+- **An answer of PipeWire gets no older than about 20 seconds.** One that
+  does not come within 3 seconds, or is not whole, is no answer: "not
+  shared" then becomes "not certain". "Shared" stands until an answer says
+  otherwise.
 - **With "Nothing", a timer still rings with its sound.** It is stopped in
   the launcher or on another device. (A reading, to confirm.)
 - **Only cards hide.** The launcher and the main window show their
@@ -727,9 +740,15 @@ the app id `app.heem.client`.
 | `on_every_workspace` | On every workspace |
 | `takes_keyboard` | When false, the window never keeps the keyboard, also after a click |
 | `in_window_lists` | When false, GNOME 49 and later leaves it out of the overview and the window switcher |
+| `hides_when_sharing_starts` | Out of sight for the first 1.5 seconds of a share or a recording |
 
 - **One rule for each window,** so another window of the app can use the
   same method without a new version of the extension.
+- **A rule holds only for windows of the process that gave it,** so another
+  program cannot change where the cards stand. In a sandboxed package, such
+  as Flatpak, a call on the bus comes from another process than the window,
+  and no rule would hold. The app ships as a `.deb` and an AppImage, which
+  have no sandbox.
 - **From GNOME 49 the window of the cards never gets the keyboard.** An
   older GNOME gives it to every new window. The extension gives it back in
   the same moment, so no key is lost.
