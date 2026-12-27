@@ -6,6 +6,7 @@ pub mod command_shortcuts;
 pub mod gnome_extension;
 pub mod gnome_windows;
 pub mod keep_awake;
+pub mod login_start;
 pub mod notifications;
 pub mod shared_screen;
 pub mod sound_server;

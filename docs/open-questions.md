@@ -478,6 +478,14 @@ All of these are in [visual desktop](design/visual/desktop.md).
     Reading: no. "Talk to" and "Ask" open the assistant's window, so the
     launcher needs no conversation of its own.
     (from feedback 21 and 22)
+58. What does the tray's menu say about the listening?
+    Reading: "Listening", "Listening is paused by Zoom" or "Listening is
+    off". Off names its reason when the person did not choose it, such as
+    "cannot see if the computer is locked".
+    (from feedback 19)
+59. What shows at login when nobody is signed in to Heem on the computer?
+    Reading: the window with the set-up. Otherwise nothing shows.
+    (from feedback 19)
 
 ### Live information
 
@@ -497,19 +505,19 @@ All of these are in [visual desktop](design/visual/desktop.md).
 
 ### Cards while the screen is shared
 
-58. The owner made what a card shows a choice of four, one of them
+60. The owner made what a card shows a choice of four, one of them
     "Everything". What does the switch that hides the text do then, and is
     it still on after a restart?
     Reading: with "Everything" there is nothing to hide, so the switch is
     off and the tray menu has no line for it. After a restart it is as the
     person left it, so that nothing shows by surprise.
     (from decision 2379) [desktop](design/technical/clients/desktop.md)
-59. With the choice "Nothing until sharing stops", does a ringing timer
+61. With the choice "Nothing until sharing stops", does a ringing timer
     show?
     Reading: no card at all, as the choice says. Its sound still comes, and
     it is stopped in the launcher or on another device.
     (from decision 2379) [desktop](design/technical/clients/desktop.md)
-60. Do the notifications in the launcher and the main window hide their
+62. Do the notifications in the launcher and the main window hide their
     text too while the screen is shared?
     Reading: no. The cards come by themselves; the launcher and the main
     window are opened by the person.

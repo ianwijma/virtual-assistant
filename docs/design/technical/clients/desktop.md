@@ -342,8 +342,16 @@ window and the large one. How they look, and what each does, is in
   opens at the top right of the screen with the pointer. On Wayland the
   desktop places it, and may not keep it on top.
 - **A window that comes by itself does not take the keyboard,** though a
-  person can go to it: the bar after the window was closed. It goes away when the conversation is over, and it is
-  not the size used last.
+  person can go to it. This is the bar: after the window was closed in a
+  conversation, and as the sign that the assistant hears the person while the
+  window is closed. It is not the size used last.
+- **The bar as the sign** comes at once for a talk key, which this computer
+  knows of itself, and for the wake word as soon as the server says that it
+  listens. It stays while the assistant thinks, speaks and waits for a
+  follow-up or a second try, and goes 0.7 seconds after the end, so it does
+  not blink in between. A typed question and a spoken notification do not
+  show it. When the page loads again the window hides, and the bar does not
+  come back for the rest of that answer.
 - **Both windows show the same conversation,** and the assistant picked in one
   shows in the other. One window sounds at a time: music that starts in one
   stops in the other. A card plays by itself once, in one window: its music
@@ -357,6 +365,29 @@ window and the large one. How they look, and what each does, is in
 - **Known limits:** the large window opens in its own size again, not in the
   one a person dragged it to. When Chat is open in both windows and a video
   card arrives, each may stop the other, and a person presses play.
+
+### Starting at login
+
+On a person's own computer the app starts at login (decision 2370). On Linux
+it writes `app.heem.client.desktop` into the person's `autostart` folder, once
+a person is signed in, and the desktop starts it with `--in-tray`.
+
+- **That file is the switch.** The setting in Heem and the one in the
+  desktop's own settings are the same one, and nothing about it is kept in
+  the device store. Off is written as `Hidden=true`. A file that is deleted is
+  written again at the next start of the app, so switching off is the way to
+  stop it. The settings read the file again when they open or come back to the
+  front, and write it only when the person moves this switch.
+- **When the app has another path,** as after an update of the AppImage, the
+  file is changed at its next start. A command the person wrote stays.
+- **`--in-tray` opens no window** while a person is signed in. Starting the app
+  again opens the main window, as do the launcher and the tray.
+- **At login the sound server may still be starting.** Without a speaker the
+  app has no voice until its next start, so a start with `--in-tray` waits for
+  one, for about 10 seconds.
+- **A development build writes no file,** and a household computer has none:
+  when a person's computer becomes one, the file goes, unless the person
+  changed it.
 
 ### Notifications
 
@@ -571,10 +602,18 @@ The client puts an icon in the system tray: the solid small form of the
 logo, in one colour that follows the tray. It is drawn from the butterfly
 figure, in the drawing "A Chibi Front" (decision 1793); the files are
 `apps/client/src-tauri/icons/tray.svg` and `tray.png`. While the microphone
-is muted it is `tray-muted.svg`. Its menu holds seven things: open the
+is muted it is `tray-muted.svg`. Its menu holds eight things: open the
 launcher, open the assistant, mute the microphone, hide the text of cards,
-the settings, the state of the connection, and quit. The launcher and the
-mute name their key behind them, such as "Open the launcher (Ctrl Space)".
+the settings, whether it listens, the state of the connection, and quit. The
+launcher and the mute name their key behind them, such as "Open the launcher
+(Ctrl Space)".
+
+(reading) The line about the listening says why the wake word does nothing:
+"Listening", "Listening is paused by Zoom", or "Listening is off" with the
+reason: muted, locked, a lock state that cannot be read, nobody signed in,
+home out of reach, or recorders that cannot be read. It changes when they
+change. Without a voice, as with no sound device at the start, there is no such
+line.
 
 ## Glass over the desktop
 
