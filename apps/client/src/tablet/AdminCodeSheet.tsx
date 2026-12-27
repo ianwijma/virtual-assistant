@@ -94,6 +94,8 @@ export function AdminCodeSheet({
       <Sheet
         kind="leave"
         title={title}
+        // A code is used once: there is nothing to save.
+        unsaved={false}
         actions={
           <>
             {sent ? (

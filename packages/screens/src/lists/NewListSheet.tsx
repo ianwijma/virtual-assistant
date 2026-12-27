@@ -1,5 +1,6 @@
 import {
   Button,
+  changedNames,
   Field,
   Segmented,
   Setting,
@@ -7,7 +8,7 @@ import {
   SheetLayer,
   Toggle,
 } from "@heem/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export type NewListSheetProps = {
   open: boolean;
@@ -21,13 +22,16 @@ export function NewListSheet({ open, onClose, onCreate }: NewListSheetProps) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState("checklist");
   const [isPrivate, setIsPrivate] = useState(false);
-  const create = () => {
-    const listName = name.trim();
-    if (!listName) return;
-    onCreate(listName, kind, isPrivate);
+  // What was dropped the last time is not there the next.
+  useEffect(() => {
+    if (!open) return;
     setName("");
     setKind("checklist");
     setIsPrivate(false);
+  }, [open]);
+  const create = () => {
+    const listName = name.trim();
+    if (listName) onCreate(listName, kind, isPrivate);
   };
   return (
     <SheetLayer open={open} onDismiss={onClose}>
@@ -35,6 +39,10 @@ export function NewListSheet({ open, onClose, onCreate }: NewListSheetProps) {
         kind="form"
         title="New list"
         onClose={onClose}
+        unsaved={changedNames(
+          { Name: "", Kind: "checklist", Private: false },
+          { Name: name, Kind: kind, Private: isPrivate },
+        )}
         actions={
           <Button kind="primary" disabled={!name.trim()} onClick={create}>
             Create

@@ -22,6 +22,37 @@ export type NoteSaved = {
 };
 
 /**
+ * Save the edit form of a note that was deleted meanwhile: its words become a
+ * new note, private when the old one was. A next try goes on with that one.
+ */
+export async function saveAsNew(
+  bridge: Bridge,
+  gone: HouseholdList,
+  edit: NoteEdit,
+): Promise<NoteSaved> {
+  const list_name = edit.name.trim();
+  const items = edit.items.map((item) => ({ ...item, itemId: undefined }));
+  const reply = await bridge
+    .request("device_copy.list_create", {
+      list_name,
+      list_kind: edit.kind,
+      private: gone.owner !== undefined,
+    })
+    .catch(() => undefined);
+  const answer = reply?.body as DeviceListSaved | undefined;
+  if (reply?.type !== "device_copy.list_saved" || !answer?.saved)
+    return { saved: false, before: gone, items };
+  const made: HouseholdList = {
+    ...gone,
+    list_id: answer.list_id,
+    list_name,
+    list_kind: edit.kind as HouseholdList["list_kind"],
+    lines: [],
+  };
+  return saveNote(bridge, made, { ...edit, items }, []);
+}
+
+/**
  * Save a note's edit form. Only what differs from `before`, the list as editing
  * began, is sent, so what others changed meanwhile stays. No message holds a
  * whole note: the lines go one by one, then the name and the kind, each after

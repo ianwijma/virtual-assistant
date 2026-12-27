@@ -12,13 +12,14 @@ import {
   Sheet,
   SheetLayer,
 } from "@heem/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   type DraftItem,
   draftOf,
   inKind,
   type NoteDraft,
   settledItems,
+  unsavedNames,
   withAdded,
 } from "./noteDraft";
 import type { NoteEdit, NoteSaved } from "./saveNote";
@@ -37,6 +38,10 @@ export type NoteSheetProps = {
   /** `before` is the list as editing began. */
   onSave: (before: HouseholdList, edit: NoteEdit) => Promise<NoteSaved>;
   onSend: () => void;
+  /** The note was deleted while its words were edited: Save makes a new one. */
+  gone?: boolean;
+  /** Whether it holds words that are not saved. */
+  onUnsavedChange?: (unsaved: boolean) => void;
 };
 
 /** A note lifted into its sheet: read, or turned into its fields. */
@@ -58,10 +63,16 @@ function NoteSheetContent({
   onClose,
   onSave,
   onSend,
+  gone,
+  onUnsavedChange,
 }: Omit<NoteSheetProps, "open">) {
   const [draft, setDraft] = useState(() =>
     startEditing ? draftOf(list) : undefined,
   );
+  const unsaved = draft ? unsavedNames(draft) : [];
+  const isUnsaved = unsaved.length > 0;
+  useEffect(() => onUnsavedChange?.(isUnsaved), [isUnsaved, onUnsavedChange]);
+  useEffect(() => () => onUnsavedChange?.(false), [onUnsavedChange]);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const save = async (edited: NoteDraft) => {
@@ -110,6 +121,7 @@ function NoteSheetContent({
       <Sheet
         title={title}
         onClose={onClose}
+        unsaved={unsaved}
         actions={
           <>
             <Button
@@ -202,6 +214,11 @@ function NoteSheetContent({
             }
           />
         )}
+        {gone ? (
+          <p role="status" className="type-label m-[0] text-text-2">
+            This note was deleted. Save makes a new note with your words.
+          </p>
+        ) : null}
         {failed ? (
           <NoteError>
             Not everything was saved. What you typed is still here.
@@ -214,6 +231,7 @@ function NoteSheetContent({
     <Sheet
       title={title}
       onClose={onClose}
+      unsaved={unsaved}
       actions={
         <>
           <Button kind="primary" onClick={() => setDraft(draftOf(list))}>

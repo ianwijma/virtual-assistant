@@ -55,6 +55,7 @@ import {
   type CardHostParts,
   type ChatTextSize,
   FoldedCall,
+  leaveSheets,
   type MediaPlayback,
   PlayingRow,
   type SideBarPerson,
@@ -247,8 +248,13 @@ export function DesktopScreens({
     [bridge],
   );
   const musicPlayer = useMusicPlayer(playback);
-  const [openKey, setOpenKey] = useState(
+  const [openKey, showArea] = useState(
     assistantWindow && startArea === "assistant" ? "overview" : startArea,
+  );
+  // Every way to another area, also the ones nobody touched, such as a wake
+  // word: a sheet with words that are not saved asks first.
+  const [setOpenKey] = useState(
+    () => (key: string) => leaveSheets(() => showArea(key)),
   );
   useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
   // The launcher asked for an area.
@@ -257,7 +263,7 @@ export function DesktopScreens({
     if (areaRequest.key === "assistant" && assistantWindow)
       assistantWindow.open();
     else setOpenKey(areaRequest.key);
-  }, [areaRequest, assistantWindow]);
+  }, [areaRequest, assistantWindow, setOpenKey]);
   // The four on the bar: read from the `pinned_areas` setting, saved on change.
   const [savedBarKeys, changeBar] = usePinnedAreas(
     bridge,
@@ -511,7 +517,7 @@ export function DesktopScreens({
     if (!conversationOpen) return;
     setTurnChatShown(true);
     setOpenKey("assistant");
-  }, [conversationOpen]);
+  }, [conversationOpen, setOpenKey]);
   // Read again once the person is known, and when a screen or a call opens:
   // a photo uploaded since the last read shows then.
   const people = usePeople(

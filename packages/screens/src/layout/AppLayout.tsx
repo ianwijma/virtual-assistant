@@ -9,7 +9,14 @@ import {
   type TabArea,
   TabBar,
 } from "@heem/ui";
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { QuietFramed } from "../quiet/QuietProvider";
 import { QuietTop } from "../quiet/QuietTop";
 import { AppSideBar } from "./AppSideBar";
@@ -151,6 +158,27 @@ export function AppLayout({
     stopEditing();
   };
 
+  // The page is drawn in an element of its own, which the frame of the width
+  // now takes in. So it goes along when a phone is turned or a window gets
+  // another size, with what was typed in it, where a new page would be empty.
+  const [pageHost] = useState(() => {
+    const host = document.createElement("div");
+    host.className = "contents";
+    return host;
+  });
+  const placePage = useCallback(
+    (place: HTMLDivElement | null) => {
+      place?.append(pageHost);
+    },
+    [pageHost],
+  );
+  const page = createPortal(
+    <QuietFramed drawn={width !== "narrow"}>{children}</QuietFramed>,
+    pageHost,
+    // The same one in both frames below.
+    "page",
+  );
+
   if (width === "narrow") {
     const tabAreas = barAreas.map((area) => ({
       ...area,
@@ -159,6 +187,7 @@ export function AppLayout({
     return (
       <Backdrop className="relative h-[calc(100dvh-var(--away-bar-h,0px))] overflow-hidden [--bar-safe:var(--safe-bottom,0px)]">
         <div
+          ref={placePage}
           className="absolute inset-[0px] overflow-y-auto pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[calc(var(--s-16)+var(--s-8)+var(--safe-bottom,0px))] pl-[var(--safe-left,0px)]"
           // Every narrow page keeps clear of the system bar by this one
           // variable, so the room of the rows is added to it.
@@ -169,9 +198,7 @@ export function AppLayout({
                 } as CSSProperties)
               : undefined
           }
-        >
-          {children}
-        </div>
+        />
         <div
           className={`absolute flex flex-col gap-2 right-[calc(0.5rem+var(--safe-right,0px))] bottom-[calc(0.75rem+var(--safe-bottom,0px))] left-[calc(0.5rem+var(--safe-left,0px))] ${editing ? "z-[6]" : "z-[3]"}`}
         >
@@ -224,6 +251,7 @@ export function AppLayout({
             />
           </div>
         ) : null}
+        {page}
       </Backdrop>
     );
   }
@@ -270,11 +298,16 @@ export function AppLayout({
         {width === "rail" && linkError ? (
           <Banner kind="error">{linkError}</Banner>
         ) : null}
-        <div className="min-h-[0] flex-1 overflow-y-auto rounded-lg bg-bg">
-          <QuietFramed>{children}</QuietFramed>
-        </div>
+        {/* `relative`: a page that fills its place, as those of a phone do in
+            a rail's width, fills this one and not the whole window. The frame
+            keeps clear of the system bars already. */}
+        <div
+          ref={placePage}
+          className="relative min-h-[0] flex-1 overflow-y-auto rounded-lg bg-bg [--safe-bottom:0px] [--safe-left:0px] [--safe-right:0px] [--safe-top:0px]"
+        />
         {playingRow}
       </div>
+      {page}
     </Backdrop>
   );
 }

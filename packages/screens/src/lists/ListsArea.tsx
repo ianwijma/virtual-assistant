@@ -179,11 +179,12 @@ export function ListsArea({
             : (textSheetList?.list_name ?? "")
         }
         onClose={() => setTextOpen(false)}
+        gone={textTarget !== undefined && textSheetList === undefined}
         onSave={(words) => {
           if (textTarget?.what === "list") {
             actions.rename(textTarget.listId, words);
-          } else if (textTarget?.what === "item") {
-            actions.editItem(textTarget.listId, textTarget.itemId, words);
+          } else if (textTarget?.what === "item" && textSheetList) {
+            actions.saveItemText(textSheetList, textTarget.itemId, words);
           }
           setTextOpen(false);
         }}
@@ -244,41 +245,46 @@ export function ListsArea({
     />
   ) : null;
 
-  if (wide) {
-    return (
-      <div className="relative flex h-full min-h-[0] gap-3 p-3">
-        <ListColumn
-          title="Lists"
-          // An open list shows the count beside its own title.
-          waitingCount={open ? undefined : waitingCount}
-          groups={columnGroups(lists, household, isWaiting)}
-          selectedId={shownId}
-          onSelect={setOpenId}
-          addLabel="New list"
-          onAdd={() => setNewOpen(true)}
-          emptyLine="No lists yet."
-        />
-        {entry ?? <div className="flex-1" />}
-        {sheets}
-        {heldMenu}
-      </div>
-    );
-  }
-
+  const page = wide ? (
+    <>
+      <ListColumn
+        title="Lists"
+        // An open list shows the count beside its own title.
+        waitingCount={open ? undefined : waitingCount}
+        groups={columnGroups(lists, household, isWaiting)}
+        selectedId={shownId}
+        onSelect={setOpenId}
+        addLabel="New list"
+        onAdd={() => setNewOpen(true)}
+        emptyLine="No lists yet."
+      />
+      {entry ?? <div className="flex-1" />}
+    </>
+  ) : (
+    (entry ?? (
+      <NarrowPage bar={<TopBar title="Lists" waitingCount={waitingCount} />}>
+        <div ref={setListsContent} className="relative">
+          <BundledLayoutScreen
+            screen="lists"
+            bridge={bridge}
+            dataModel={{ ...listsDataModel(lists, household, isWaiting) }}
+            onAction={act}
+          />
+        </div>
+      </NarrowPage>
+    ))
+  );
+  // One element for both widths: the sheets keep what was typed when a phone
+  // is turned or a window gets another size.
   return (
-    <div className="absolute inset-[0px]">
-      {entry ?? (
-        <NarrowPage bar={<TopBar title="Lists" waitingCount={waitingCount} />}>
-          <div ref={setListsContent} className="relative">
-            <BundledLayoutScreen
-              screen="lists"
-              bridge={bridge}
-              dataModel={{ ...listsDataModel(lists, household, isWaiting) }}
-              onAction={act}
-            />
-          </div>
-        </NarrowPage>
-      )}
+    <div
+      className={
+        wide
+          ? "relative flex h-full min-h-[0] gap-3 p-3"
+          : "absolute inset-[0px]"
+      }
+    >
+      {page}
       {sheets}
       {heldMenu}
     </div>

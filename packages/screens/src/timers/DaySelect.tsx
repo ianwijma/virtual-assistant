@@ -33,6 +33,8 @@ export type DayChoice = {
   chosenDay: string | undefined;
   /** The day was chosen since the form opened. */
   touched: boolean;
+  /** Another day than the form opened with, or a date that is half typed. */
+  changed: boolean;
   /** The time has passed on the chosen day. */
   passed: boolean;
   pick: (value: string) => void;
@@ -55,6 +57,9 @@ export function useDayChoice(
   const [picked, setPicked] = useState<string | undefined>();
   const [typedDate, setTypedDate] = useState("");
   const [touched, setTouched] = useState(false);
+  const [before, setBefore] = useState<{ picked?: string; typedDate: string }>({
+    typedDate: "",
+  });
   // The form takes its start when it opens, not when the clock or the copy moves on.
   const startRef = useRef({ startDay, startMinute, now });
   startRef.current = { startDay, startMinute, now };
@@ -64,8 +69,13 @@ export function useDayChoice(
     // One that has rung has no day ahead: it starts as a new one does.
     const ahead = day !== undefined && !hasPassed(day, minute ?? 0, at);
     const listed = ahead && weekFrom(at).includes(day);
-    setPicked(!ahead ? undefined : listed ? day : anotherDate);
-    setTypedDate(ahead && !listed ? day : "");
+    const start = {
+      picked: !ahead ? undefined : listed ? day : anotherDate,
+      typedDate: ahead && !listed ? day : "",
+    };
+    setPicked(start.picked);
+    setTypedDate(start.typedDate);
+    setBefore(start);
     setTouched(false);
   }, [open]);
 
@@ -83,6 +93,11 @@ export function useDayChoice(
     day,
     chosenDay,
     touched,
+    changed:
+      touched &&
+      // The list's own first choice, picked by hand, is the same day.
+      ((picked ?? first) !== (before.picked ?? first) ||
+        (picked === anotherDate && typedDate !== before.typedDate)),
     passed:
       day !== undefined &&
       minuteOfDay !== undefined &&

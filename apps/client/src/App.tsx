@@ -1,6 +1,13 @@
 import { Monitor } from "@heem/assets/icons";
 import { createResetRunner, watchQuietState } from "@heem/screens";
-import { type AllAreasLink, PlayingRow, useMusicPlayer } from "@heem/ui";
+import {
+  type AllAreasLink,
+  dropSheets,
+  leaveSheets,
+  PlayingRow,
+  useMusicPlayer,
+  useSheetIsOpen,
+} from "@heem/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -260,8 +267,10 @@ export function App(props: { walk?: boolean }) {
   const openSettings = () => {
     // A household device's settings are the household ones (TabletRoot).
     if (kiosk || screen === "settings") return;
-    before.current.push(screen);
-    setScreen("settings");
+    leaveSheets(() => {
+      before.current.push(screen);
+      setScreen("settings");
+    });
   };
 
   // The launcher is a window of its own. What it opens here (an area, the
@@ -356,10 +365,12 @@ export function App(props: { walk?: boolean }) {
   // The phone's back button: close the sheet, leave Settings, go to the
   // opening screen, then the system leaves the app.
   const [sheetOpen, setSheetOpen] = useState(false);
+  const areaSheetOpen = useSheetIsOpen();
   const [openKey, setOpenKey] = useState(areaAtStart ?? "overview");
   const step = backStep({
     sheetOpen,
     cardListOpen,
+    areaSheetOpen,
     inSettings: screen === "settings",
     openKey,
     openingScreen,
@@ -369,8 +380,8 @@ export function App(props: { walk?: boolean }) {
     if (next === "close-sheet") setSheetOpen(false);
     else if (next === "to-opening-screen")
       setAreaRequest({ key: openingScreen, at: Date.now() });
-    // Escape goes to the document and bubbles: an open card list or leave
-    // question closes on it, else Settings clears a search, asks about unsaved
+    // Escape goes to the document and bubbles: an open card list, sheet or
+    // leave question closes on it, else Settings clears a search, asks about unsaved
     // changes, and only then leaves.
     else pressEscape();
   });
@@ -443,6 +454,8 @@ export function App(props: { walk?: boolean }) {
   );
   useSentItems(notificationHub.bridge, showCard, playSentItemSound, ownCards);
   useSignInEnded(notificationHub.bridge, clearCards);
+  // Nor do the words somebody typed stay for who comes after them.
+  useSignInEnded(notificationHub.bridge, dropSheets);
   // The household tablet keeps a person's accent for a conversation only
   // (TabletRoot), so the page's root leaves it out there.
   const { householdAccent, accentWhenFollowing } = useShownAccent(

@@ -1,5 +1,5 @@
 import type { ClipboardSendTarget } from "@heem/bridge";
-import { Button, Field, Sheet, SheetLayer } from "@heem/ui";
+import { Button, changedNames, Field, Sheet, SheetLayer } from "@heem/ui";
 import { useEffect, useState } from "react";
 import { RingsOnSelect, ringOnOf, thisDevice } from "./RingsOnSelect";
 
@@ -54,6 +54,20 @@ export function NewTimerSheet({
         kind="form"
         title="New timer"
         onClose={onClose}
+        unsaved={changedNames(
+          {
+            Minutes: "10",
+            Seconds: "00",
+            Name: "",
+            "Rings on": thisDevice,
+          },
+          {
+            Minutes: minutes,
+            Seconds: seconds,
+            Name: label,
+            "Rings on": ringOn,
+          },
+        )}
         actions={
           <Button kind="primary" disabled={!(durationMs > 0)} onClick={save}>
             Start

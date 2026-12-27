@@ -1,5 +1,12 @@
 import type { ClipboardSendTarget, Weekday } from "@heem/bridge";
-import { Button, ChoiceChip, Field, Sheet, SheetLayer } from "@heem/ui";
+import {
+  Button,
+  ChoiceChip,
+  changedNames,
+  Field,
+  Sheet,
+  SheetLayer,
+} from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import { clockWords, parseClock, weekdays } from "./clock";
 import { DaySelect, passedMessage, useDayChoice } from "./DaySelect";
@@ -62,9 +69,11 @@ export function NewAlarmSheet({
   // The form takes its start when it opens, not when the copy changes under it.
   const startRef = useRef(start);
   startRef.current = start;
+  const [before, setBefore] = useState(start);
   useEffect(() => {
     if (!open) return;
     const first = startRef.current;
+    setBefore(first);
     setTime(clockWords(first.minuteOfDay));
     setDays([...first.repeatDays]);
     setLabel(first.label);
@@ -105,12 +114,29 @@ export function NewAlarmSheet({
       ring_on: ringOnOf(ringOn),
     });
   };
+  const unsaved = changedNames(
+    {
+      Time: clockWords(before.minuteOfDay),
+      Day: false,
+      "Repeats on": [...before.repeatDays].sort(),
+      Name: before.label,
+      "Rings on": before.ringOn,
+    },
+    {
+      Time: time,
+      Day: choice.changed,
+      "Repeats on": [...days].sort(),
+      Name: label,
+      "Rings on": ringOn,
+    },
+  );
   return (
     <SheetLayer open={open} onDismiss={onClose}>
       <Sheet
         kind="form"
         title={editing ? "Edit alarm" : "New alarm"}
         onClose={onClose}
+        unsaved={unsaved}
         actions={
           <Button kind="primary" disabled={!ready} onClick={save}>
             Save

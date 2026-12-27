@@ -2,7 +2,7 @@
 
 import type { Bridge, HouseholdList } from "@heem/bridge";
 import { useCallback, useMemo } from "react";
-import { type NoteEdit, saveNote } from "./saveNote";
+import { type NoteEdit, saveAsNew, saveNote } from "./saveNote";
 
 export function useListActions(bridge: Bridge) {
   const write = useCallback(
@@ -54,6 +54,14 @@ export function useListActions(bridge: Bridge) {
           });
         }
       },
+      /** New words for a line. One that was removed meanwhile comes back with them. */
+      saveItemText: (list: HouseholdList, itemId: string, text: string) =>
+        list.lines.some((line) => line.item_id === itemId)
+          ? editItem(list.list_id, itemId, text)
+          : addItem(list.list_id, text),
+      /** The same form, of a note that was deleted: see `saveAsNew`. */
+      saveAsNew: (gone: HouseholdList, edit: NoteEdit) =>
+        saveAsNew(bridge, gone, edit),
       /** A note's edit form was saved: see `saveNote`. */
       saveNote: (
         before: HouseholdList,

@@ -1,5 +1,12 @@
 import type { Weekday } from "@heem/bridge";
-import { Button, Field, Select, Sheet, SheetLayer } from "@heem/ui";
+import {
+  Button,
+  changedNames,
+  Field,
+  Select,
+  Sheet,
+  SheetLayer,
+} from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import { dateFromText } from "../../layouts";
 import { clockWords, parseClock, weekdays } from "./clock";
@@ -71,12 +78,23 @@ export function NewReminderSheet({
   // The form takes its start when it opens, not when the copy changes under it.
   const startRef = useRef(start);
   startRef.current = start;
+  const [before, setBefore] = useState({
+    label: "",
+    time: "",
+    repeat: "never",
+  });
   useEffect(() => {
     if (!open) return;
     const first = startRef.current;
-    setLabel(first?.label ?? "");
-    setTime(first ? clockWords(first.minuteOfDay) : "");
-    setRepeat(first ? repeatOf(first.repeatDays) : "never");
+    const opened = {
+      label: first?.label ?? "",
+      time: first ? clockWords(first.minuteOfDay) : "",
+      repeat: first ? repeatOf(first.repeatDays) : "never",
+    };
+    setBefore(opened);
+    setLabel(opened.label);
+    setTime(opened.time);
+    setRepeat(opened.repeat);
   }, [open]);
 
   const minuteOfDay = parseClock(time);
@@ -124,12 +142,27 @@ export function NewReminderSheet({
             : day,
     });
   };
+  const unsaved = changedNames(
+    {
+      "Remind me to": before.label,
+      Day: false,
+      Time: before.time,
+      Repeats: before.repeat,
+    },
+    {
+      "Remind me to": label,
+      Day: choice.changed,
+      Time: time,
+      Repeats: repeat,
+    },
+  );
   return (
     <SheetLayer open={open} onDismiss={onClose}>
       <Sheet
         kind="form"
         title={editing ? "Edit reminder" : "New reminder"}
         onClose={onClose}
+        unsaved={unsaved}
         actions={
           <Button kind="primary" disabled={!ready} onClick={save}>
             Save

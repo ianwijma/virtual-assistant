@@ -142,6 +142,7 @@
       },
       "peerDependencies": {
         "react": "catalog:",
+        "react-dom": "catalog:",
       },
     },
     "packages/tokens": {
