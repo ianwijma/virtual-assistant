@@ -43,7 +43,12 @@ if (root) {
               <img
                 src={listening}
                 alt=""
-                style={{ height: size === "large" ? "min(50vh, 420px)" : 216 }}
+                style={{
+                  height: size === "large" ? "var(--figure-height)" : 216,
+                  // The real figure is a square.
+                  aspectRatio: "1",
+                  objectFit: "contain",
+                }}
               />
             }
             face={

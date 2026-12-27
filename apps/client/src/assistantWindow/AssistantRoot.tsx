@@ -279,7 +279,9 @@ export function AssistantRoot() {
                 assistantId={assistantId}
                 shownReply={shownReply}
                 seenCards={seenCards}
-                wholeHeight={size === "large" ? "min(50dvh, 420px)" : "216px"}
+                wholeHeight={
+                  size === "large" ? "var(--figure-height)" : "216px"
+                }
               />
             }
             face={

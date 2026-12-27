@@ -27,7 +27,10 @@ export type AssistantWindowViewProps = {
   assistants?: AssistantChoice[];
   assistantId?: string;
   onChooseAssistant?: (assistantId: string) => void;
-  /** The whole figure, for the small and the large window. */
+  /**
+   * The whole figure, for the small and the large window. In the large one it
+   * is as high as `var(--figure-height)`, which follows the window.
+   */
   figure: ReactNode;
   /** The animated face, for the bar. */
   face: ReactNode;
@@ -250,7 +253,8 @@ export function AssistantWindowView(props: AssistantWindowViewProps) {
       {header}
       {large ? (
         // Wider than high: the chat at the right. Higher than wide: under it.
-        <div className="flex min-h-[0] flex-1 flex-row gap-3 px-3 pb-3 portrait:flex-col">
+        // The figure takes the height and the width that the chat leaves it.
+        <div className="flex min-h-[0] flex-1 flex-row gap-3 px-3 pb-3 [--figure-height:min(50dvh,420px,calc(100vw-340px))] portrait:flex-col portrait:[--figure-height:min(calc(50dvh-130px),420px,calc(100vw-60px))]">
           <div className="flex min-h-[0] min-w-[0] flex-1 flex-col">
             {assistant}
           </div>

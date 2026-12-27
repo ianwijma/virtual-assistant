@@ -80,6 +80,10 @@ impl WindowSize {
 /// The bar without words: the smallest the window gets.
 const BAR_SIZE: (f64, f64) = (300.0, 56.0);
 
+/// The smallest a person can make the large window: the figure, the buttons
+/// and the chat still fit.
+const LARGE_LEAST: (f64, f64) = (360.0, 480.0);
+
 /// What closing the window does during a conversation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -294,6 +298,8 @@ fn arrange(
     let (width, height) = size.measures(settings.words_in_bar);
     let corner = right_corner(app, window);
     // Only the large one is resized by hand; the others are for the change.
+    let least = (size == WindowSize::Large).then(|| LogicalSize::new(LARGE_LEAST.0, LARGE_LEAST.1));
+    let _ = window.set_min_size(least);
     let _ = window.set_resizable(true);
     let _ = window.set_size(LogicalSize::new(width, height));
     let _ = window.set_resizable(size == WindowSize::Large);
