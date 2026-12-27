@@ -15,7 +15,7 @@ use heem_protocol::{Envelope, Message, MessageId};
 
 use super::ReplySink;
 use super::turn::not_started_after_cut;
-use super::used_tools::UsedTools;
+use super::used_tools::{TimedOutTools, UsedTools};
 
 /// The sending side of one turn. It numbers the assistant's line, holds one piece
 /// of text back so that the last piece can say `done`, and tracks the state.
@@ -46,6 +46,8 @@ pub(super) struct Output {
     pub(super) used_tools: Arc<UsedTools>,
     /// The calls with an effect that are not saved yet.
     pub(super) effects: Arc<RunningEffects>,
+    /// The tools that ran out of time in this turn.
+    pub(super) timed_out: Arc<TimedOutTools>,
     /// Cuts the reply tags out of the words, for a typed turn.
     tagging: Option<Tagging>,
 }
@@ -267,6 +269,7 @@ impl Output {
             saved_with_calls: String::new(),
             used_tools: Arc::default(),
             effects: Arc::default(),
+            timed_out: Arc::default(),
             tagging: None,
         }
     }

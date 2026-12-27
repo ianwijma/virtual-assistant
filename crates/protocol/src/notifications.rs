@@ -457,9 +457,13 @@ impl Message for NotificationAnswerNotSent {
     const TYPE: &'static str = "notifications.answer_not_sent";
 }
 
-/// Server to source device: do this on the notification's source.
+/// Server to source device: do this on the notification's source. The device answers with
+/// `notifications.received` once it is done with it, whether it worked or not. Until then
+/// it comes again, and the device never does the same request twice.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct SourceActionRequested {
+    /// This request. Kept when it is sent again.
+    pub delivery_id: DeliveryId,
     /// The notification.
     pub notification_id: NotificationId,
     /// The application that showed it.

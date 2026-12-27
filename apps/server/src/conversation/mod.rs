@@ -32,6 +32,7 @@ use serde_json::Value;
 pub use providers::{AiProviders, OPENROUTER, OPENROUTER_VAULT_SECRET_NAME};
 pub use spoken::{SpokenEnding, SpokenTurn};
 use store::ConversationStore;
+pub(crate) use used_tools::TimedOutTools;
 pub use used_tools::{ToolsToldCheck, UsedTools};
 pub use vendor_turn::{VendorTurn, VendorTurnStart, VendorTurns};
 
@@ -54,6 +55,9 @@ pub const STEP_LIMIT: usize = 25;
 /// Said when something goes wrong. When part of the answer was already shown, it
 /// is added to the end of that line.
 pub(crate) const FAILED_SENTENCE: &str = "Sorry, something went wrong.";
+
+/// Said in its place when the model took too long (decision 2440).
+pub(crate) const TOOK_TOO_LONG_SENTENCE: &str = "Sorry, that took too long. Please try again.";
 
 /// Said to a guest when the assistant does not serve guests.
 pub(crate) const GUESTS_REFUSED_SENTENCE: &str = "Sorry, I only help people who live here.";

@@ -1337,6 +1337,115 @@ async fn pieces_dropped_mid_answer_still_save_what_was_heard() {
     );
 }
 
+#[tokio::test]
+async fn a_model_that_takes_too_long_ends_the_turn_with_its_own_sentence() {
+    let seen = run_scripted(vec![vec![AiEvent::Done {
+        stop: StopReason::TimedOut,
+    }]])
+    .await;
+    assert!(
+        seen.contains(&text(2, Speaker::Assistant, TOOK_TOO_LONG_SENTENCE, true)),
+        "{seen:?}"
+    );
+    assert_eq!(seen.last(), Some(&Seen::State(DeviceState::Idle)));
+}
+
+/// A tool that never ends, and counts how often it was started.
+#[derive(Default)]
+struct StuckTool(std::sync::atomic::AtomicUsize);
+
+#[async_trait::async_trait]
+impl heem_core::ports::tool::Tool for StuckTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "test.stuck".to_string(),
+            module: "test".to_string(),
+            description: "Never ends.".to_string(),
+            parameters: json!({ "type": "object" }),
+            risk: Risk::Change,
+            approval: None,
+            touches_admin_matters: false,
+        }
+    }
+
+    async fn call(
+        &self,
+        _ctx: &heem_core::ports::tool::ToolContext,
+        _args: serde_json::Value,
+    ) -> Result<serde_json::Value, heem_core::ports::PortError> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        std::future::pending().await
+    }
+
+    fn time_limit(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(50)
+    }
+}
+
+#[tokio::test]
+async fn a_stuck_tool_does_not_hold_the_turn_nor_the_tool_beside_it_and_is_not_repeated() {
+    let stuck = Arc::new(StuckTool::default());
+    let quick = Arc::new(FakeTool::new(
+        ToolSpec {
+            name: "test.add_milk".to_string(),
+            module: "test".to_string(),
+            description: "Add milk.".to_string(),
+            parameters: json!({ "type": "object" }),
+            risk: Risk::Change,
+            approval: None,
+            touches_admin_matters: false,
+        },
+        Ok(json!({ "added": "milk" })),
+    ));
+    let call = |id: &str, name: &str| {
+        AiEvent::ToolCall(ToolCall {
+            id: id.to_string(),
+            name: name.to_string(),
+            args: json!({}),
+        })
+    };
+    let calls_end = || AiEvent::Done {
+        stop: StopReason::ToolCalls,
+    };
+    let setup = approval_setup_with(
+        vec![
+            vec![
+                call("call-1", "test.stuck"),
+                call("call-2", "test.add_milk"),
+                calls_end(),
+            ],
+            // The model tries again by itself.
+            vec![call("call-3", "test.stuck"), calls_end()],
+            finished_with("Milk is on it. I am not sure of the other."),
+        ],
+        vec![stuck.clone(), quick],
+    );
+    let sink = Arc::new(Collect::default());
+    setup
+        .conversations
+        .typed(
+            person_origin(),
+            Typed {
+                about_email: None,
+                assistant: setup.assistant.id.clone(),
+                text: "Do both".to_string(),
+            },
+            sink.clone(),
+        )
+        .await;
+    let results = tool_results(&setup.conversations, &setup.assistant, &person_origin());
+    assert_eq!(results.len(), 3, "{results:?}");
+    assert!(results[0].contains("may have happened"), "{}", results[0]);
+    assert_eq!(results[1], json!({ "added": "milk" }).to_string());
+    assert!(results[2].contains("not done"), "{}", results[2]);
+    assert_eq!(stuck.0.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(
+        seen(&sink).last(),
+        Some(&Seen::State(DeviceState::Idle)),
+        "the turn ended"
+    );
+}
+
 /// A tool that says when it started, and ends when it is told to.
 struct GatedTool {
     started: tokio::sync::Notify,

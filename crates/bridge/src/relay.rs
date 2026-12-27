@@ -420,7 +420,7 @@ pub enum Standing {
 /// What kept a connection from being made, from the kind of the network's error.
 fn connect_failure(error: &PortError) -> ConnectFailure {
     match error.kind {
-        PortErrorKind::Unavailable => ConnectFailure::Unreachable,
+        PortErrorKind::Unavailable | PortErrorKind::TimedOut => ConnectFailure::Unreachable,
         PortErrorKind::NotFound => ConnectFailure::NotHeem,
         PortErrorKind::Refused => ConnectFailure::OtherServer,
         PortErrorKind::Other => ConnectFailure::AddressInvalid,

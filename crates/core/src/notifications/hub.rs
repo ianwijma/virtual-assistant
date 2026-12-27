@@ -43,7 +43,7 @@ use crate::timers::SNOOZE_MS;
 use super::directory::Directory;
 use super::records::{
     AnswerRecord, DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord,
-    UnconfirmedMessage, UnconfirmedRecord,
+    SourceRequestRecord, UnconfirmedMessage, UnconfirmedRecord,
 };
 use super::routing::{RoutingRule, only_for_owner, people_handed_to, route};
 use super::schedule::{LocalCalendar, LocalTime, WeeklySchedule};
@@ -290,6 +290,29 @@ impl Unconfirmed {
     }
 }
 
+/// A request sent to a source device and not yet confirmed.
+struct SentRequest {
+    device: DeviceId,
+    action: SourceActionRequested,
+    /// When it is sent again on a live connection: none when it was not sent
+    /// while this server runs.
+    retry_at: Option<Timestamp>,
+    /// How often it was sent again on a live connection. Not kept across a
+    /// restart: it only spaces the tries.
+    live_tries: u32,
+}
+
+impl SentRequest {
+    fn is_reply_to(&self, id: &NotificationId) -> bool {
+        is_reply_to(&self.action, id)
+    }
+}
+
+/// Whether a request replies to this notification.
+fn is_reply_to(action: &SourceActionRequested, id: &NotificationId) -> bool {
+    &action.notification_id == id && matches!(action.request, SourceRequest::Reply { .. })
+}
+
 /// What waits for a device that is offline. Built into messages on connect.
 enum Queued {
     Delivered {
@@ -343,6 +366,10 @@ pub struct NotificationHub {
     /// delivery that quiet hours or a snooze hold back stays here, in its
     /// place.
     unconfirmed: Vec<Unconfirmed>,
+    /// Requests sent to a source device and not yet confirmed by it, the first
+    /// sent first. None replaces another, and none is dropped with its
+    /// notification: a reply goes out also when the notification is deleted.
+    source_requests: Vec<SentRequest>,
     rules: Vec<RoutingRule>,
     person_quiet: BTreeMap<PersonId, WeeklySchedule>,
     device_quiet: BTreeMap<DeviceId, WeeklySchedule>,
@@ -362,6 +389,14 @@ const MAX_UNCONFIRMED_PER_DEVICE: usize = 128;
 /// hour.
 const RETRY_FIRST_MS: i64 = 60_000;
 const RETRY_LONGEST_MS: i64 = 60 * 60_000;
+
+/// When a message sent now, after so many tries, is sent again.
+fn retry_time(now: Timestamp, live_tries: u32) -> Timestamp {
+    let wait = RETRY_FIRST_MS
+        .saturating_mul(1_i64 << live_tries.min(16))
+        .min(RETRY_LONGEST_MS);
+    Timestamp(now.0.saturating_add(wait))
+}
 
 /// How often an unconfirmed message is sent again on a live connection before
 /// it no longer takes a place, after about two hours: one a device cannot
@@ -385,6 +420,7 @@ impl NotificationHub {
             queues: BTreeMap::new(),
             held: Vec::new(),
             unconfirmed: Vec::new(),
+            source_requests: Vec::new(),
             rules: Vec::new(),
             person_quiet: BTreeMap::new(),
             device_quiet: BTreeMap::new(),
@@ -433,6 +469,16 @@ impl NotificationHub {
             .unconfirmed
             .into_iter()
             .map(Unconfirmed::new)
+            .collect();
+        hub.source_requests = records
+            .source_requests
+            .into_iter()
+            .map(|record| SentRequest {
+                device: record.device,
+                action: record.action,
+                retry_at: None,
+                live_tries: 0,
+            })
             .collect();
         for record in records.queued {
             let queued = match record.message {
@@ -490,6 +536,14 @@ impl NotificationHub {
                 .unconfirmed
                 .iter()
                 .map(|unconfirmed| unconfirmed.sent.clone())
+                .collect(),
+            source_requests: self
+                .source_requests
+                .iter()
+                .map(|request| SourceRequestRecord {
+                    device: request.device.clone(),
+                    action: request.action.clone(),
+                })
                 .collect(),
             queued,
             latest_now: self.latest_now,
@@ -575,11 +629,23 @@ impl NotificationHub {
         self.unconfirmed.retain(|unconfirmed| {
             &unconfirmed.sent.device != device || !ids.contains(&unconfirmed.sent.delivery_id)
         });
+        // The source is done with these requests.
+        let mut done = Vec::new();
+        self.source_requests.retain(|request| {
+            let is_done = &request.device == device && ids.contains(&request.action.delivery_id);
+            if is_done {
+                done.push(request.action.notification_id.clone());
+            }
+            !is_done
+        });
         let mut out = Vec::new();
-        if before == self.unconfirmed.len() {
+        if before == self.unconfirmed.len() && done.is_empty() {
             return (false, out);
         }
         self.latest_now = now;
+        for id in done {
+            self.set_waiting(&id, false, &mut out);
+        }
         self.send_queue(device, now, at, &mut out);
         (true, out)
     }
@@ -592,7 +658,15 @@ impl NotificationHub {
         self.latest_now = now;
         self.connected.remove(device);
         let mut out = Vec::new();
+        // First, so that a reply it never confirmed counts as not delivered.
+        let unanswered: Vec<SentRequest> = self
+            .source_requests
+            .extract_if(.., |request| &request.device == device)
+            .collect();
         for id in self.forwarded_by(device, |_| true) {
+            if unanswered.iter().any(|request| request.is_reply_to(&id)) {
+                self.edit(&id, |n| n.waiting_for_source = true);
+            }
             self.source_is_lost(&id, &mut out);
         }
         self.queues.remove(device);
@@ -855,12 +929,17 @@ impl NotificationHub {
     }
 
     /// Nothing can be done on the source of this notification any more. A reply that still
-    /// waited for it is taken back. Returns whether anything changed.
+    /// waited for it is taken back. One that was sent is not: it may have arrived, and the
+    /// device says so when it answers the request. Returns whether anything changed.
     fn source_is_lost(&mut self, id: &NotificationId, out: &mut Vec<Outgoing>) -> bool {
+        let sent = self
+            .source_requests
+            .iter()
+            .any(|request| &request.action.notification_id == id);
         let Some(stored) = self.notifications.get(id) else {
             return false;
         };
-        let waiting = stored.notification.waiting_for_source;
+        let waiting = stored.notification.waiting_for_source && !sent;
         let can_reply = stored
             .notification
             .forwarded_from
@@ -870,7 +949,7 @@ impl NotificationHub {
             self.reopen_unanswered(id);
         } else if waiting || can_reply {
             self.edit(id, |n| {
-                n.waiting_for_source = false;
+                n.waiting_for_source &= sent;
                 if let Some(origin) = &mut n.forwarded_from {
                     origin.can_reply = false;
                 }
@@ -979,6 +1058,14 @@ impl NotificationHub {
     /// The reply of a notification did not reach its application, and no other will: it
     /// is no answer, and its text is kept with the notification, which is open again.
     fn take_reply_back(&mut self, id: &NotificationId) {
+        // It is never sent again.
+        self.source_requests
+            .retain(|request| !request.is_reply_to(id));
+        for queue in self.queues.values_mut() {
+            queue.retain(
+                |queued| !matches!(queued, Queued::SourceAction(action) if is_reply_to(action, id)),
+            );
+        }
         self.edit(id, |n| {
             n.section = Section::NeedsAttention;
             n.waiting_for_source = false;
@@ -1205,6 +1292,7 @@ impl NotificationHub {
         for sent in self.urgent_first(due) {
             self.resend(sent, now, at, &mut out);
         }
+        self.look_after_source_requests(now, &mut out);
         // Room may have come free without a receipt, for example when a
         // notification was settled or a message stopped taking a place.
         let waiting: Vec<DeviceId> = self
@@ -1257,8 +1345,77 @@ impl NotificationHub {
         for sent in ordinary {
             self.resend(sent, now, at, &mut out);
         }
+        // Requests the device may never have got. It knows the ones it did.
+        for request in &mut self.source_requests {
+            if &request.device == device {
+                request.retry_at = Some(retry_time(now, request.live_tries));
+                out.push(Outgoing {
+                    device: device.clone(),
+                    message: OutgoingMessage::SourceAction(request.action.clone()),
+                });
+            }
+        }
         self.send_queue(device, now, at, &mut out);
         out
+    }
+
+    /// The requests a source device has not confirmed: one that is overdue on a live
+    /// connection is sent again. The person is told that a request waits when its device
+    /// is away or does not answer.
+    fn look_after_source_requests(&mut self, now: Timestamp, out: &mut Vec<Outgoing>) {
+        let mut late = Vec::new();
+        for request in &mut self.source_requests {
+            let is_connected = self.connected.contains(&request.device);
+            let is_due = request.retry_at.is_some_and(|retry_at| retry_at <= now);
+            if is_connected && !is_due {
+                continue;
+            }
+            late.push(request.action.notification_id.clone());
+            if is_connected {
+                request.live_tries = request.live_tries.saturating_add(1);
+                request.retry_at = Some(retry_time(now, request.live_tries));
+                out.push(Outgoing {
+                    device: request.device.clone(),
+                    message: OutgoingMessage::SourceAction(request.action.clone()),
+                });
+            }
+        }
+        for id in late {
+            self.set_waiting(&id, true, out);
+        }
+    }
+
+    /// Note whether a request to the source of a notification still waits, and tell the
+    /// devices when that changed.
+    fn set_waiting(&mut self, id: &NotificationId, waits: bool, out: &mut Vec<Outgoing>) {
+        let changes = self
+            .notifications
+            .get(id)
+            .is_some_and(|stored| stored.notification.waiting_for_source != waits);
+        if changes {
+            self.edit(id, |n| n.waiting_for_source = waits);
+            self.notify_changed(id, out);
+        }
+    }
+
+    /// Send a request to its connected source device, and keep it until the device
+    /// confirms it.
+    fn send_request(
+        &mut self,
+        device: DeviceId,
+        action: SourceActionRequested,
+        out: &mut Vec<Outgoing>,
+    ) {
+        out.push(Outgoing {
+            device: device.clone(),
+            message: OutgoingMessage::SourceAction(action.clone()),
+        });
+        self.source_requests.push(SentRequest {
+            device,
+            action,
+            retry_at: Some(retry_time(self.latest_now, 0)),
+            live_tries: 0,
+        });
     }
 
     /// Whether a held delivery only repeats, with a sound, what its device shows already,
@@ -1352,7 +1509,6 @@ impl NotificationHub {
         // Taken out, so that what is sent now goes out and is not queued
         // behind itself.
         let mut queue = self.queues.remove(device).unwrap_or_default().into_iter();
-        let mut sent_to_source = Vec::new();
         while let Some(queued) = queue.next() {
             // A delivery, a change and a removal each take a place among the
             // unconfirmed; a request to the source does not.
@@ -1376,23 +1532,8 @@ impl NotificationHub {
                 ),
                 Queued::Changed(id) => self.emit_changed(&id, device, None, out),
                 Queued::Removed(id) => self.emit_removed(&id, device, None, false, out),
-                Queued::SourceAction(action) => {
-                    sent_to_source.push(action.notification_id.clone());
-                    out.push(Outgoing {
-                        device: device.clone(),
-                        message: OutgoingMessage::SourceAction(action),
-                    });
-                }
-            }
-        }
-        for id in sent_to_source {
-            let waiting = self
-                .notifications
-                .get(&id)
-                .is_some_and(|stored| stored.notification.waiting_for_source);
-            if waiting {
-                self.edit(&id, |n| n.waiting_for_source = false);
-                self.notify_changed(&id, out);
+                // It counts as waiting until the device confirms it.
+                Queued::SourceAction(action) => self.send_request(device.clone(), action, out),
             }
         }
     }
@@ -1821,10 +1962,7 @@ impl NotificationHub {
             .iter_mut()
             .find(|unconfirmed| &unconfirmed.sent.delivery_id == delivery_id)
         {
-            let wait = RETRY_FIRST_MS
-                .saturating_mul(1_i64 << kept.sent.live_tries.min(16))
-                .min(RETRY_LONGEST_MS);
-            kept.retry_at = Some(Timestamp(now.0.saturating_add(wait)));
+            kept.retry_at = Some(retry_time(now, kept.sent.live_tries));
         }
     }
 
@@ -2145,16 +2283,14 @@ impl NotificationHub {
             return false;
         };
         let action = SourceActionRequested {
+            delivery_id: self.delivery_id_for(None),
             notification_id: id.clone(),
             application: origin.application,
             source_key: origin.source_key,
             request,
         };
         if self.sends_now(&device) {
-            out.push(Outgoing {
-                device,
-                message: OutgoingMessage::SourceAction(action),
-            });
+            self.send_request(device, action, out);
         } else {
             self.edit(id, |n| n.waiting_for_source = true);
             self.queues

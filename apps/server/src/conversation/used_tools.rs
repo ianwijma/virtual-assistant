@@ -1,10 +1,11 @@
 //! Which tools a turn used, for the advanced line of the chat. They are told
 //! only to the device of a person who has the advanced mode on.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use heem_core::ports::permission::Actor;
+use heem_modules::ToolOutcome;
 use heem_protocol::ids::AssistantId;
 use heem_protocol::voice::ToolsUsed;
 
@@ -45,6 +46,29 @@ impl UsedTools {
             screen_composed: names.screen_composed,
             tool_names: names.tool_names.clone(),
         })
+    }
+}
+
+/// The tools that ran out of time in one turn. None of them is started again in it: what
+/// it does may have happened, and a model that keeps trying would never come to an answer.
+#[derive(Default)]
+pub struct TimedOutTools(Mutex<BTreeSet<String>>);
+
+impl TimedOutTools {
+    /// Note how a call ended.
+    pub(crate) fn note(&self, tool_name: &str, outcome: &ToolOutcome) {
+        if matches!(outcome, ToolOutcome::TimedOut { .. }) {
+            let mut names = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            names.insert(tool_name.to_string());
+        }
+    }
+
+    /// The outcome of a call that is not to start. `None`: it may.
+    pub(crate) fn refusal(&self, tool_name: &str) -> Option<ToolOutcome> {
+        let names = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        names
+            .contains(tool_name)
+            .then(ToolOutcome::not_started_again)
     }
 }
 

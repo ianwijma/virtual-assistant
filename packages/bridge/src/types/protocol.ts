@@ -1345,6 +1345,10 @@ export type NotificationAnswerNotSent = Record<symbol, never>;
 
 export type SourceActionRequested = { 
 /**
+ * This request. Kept when it is sent again.
+ */
+delivery_id: DeliveryId, 
+/**
  * The notification.
  */
 notification_id: NotificationId, 

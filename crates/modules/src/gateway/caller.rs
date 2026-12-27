@@ -91,7 +91,9 @@ impl ToolOutcome {
                 do it again: say that it is not certain, so the person can check" }),
             Self::TimedOut {
                 may_have_happened: false,
-            } => json!({ "error": "the tool took too long and was stopped: say so in a few words" }),
+            } => {
+                json!({ "error": "the tool took too long and was stopped: say so in a few words" })
+            }
             Self::NeedsApproval { .. } => json!({ "approval": "asked" }),
         }
     }

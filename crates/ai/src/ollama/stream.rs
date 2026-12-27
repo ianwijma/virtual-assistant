@@ -7,6 +7,9 @@ use futures::stream;
 use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::time::timeout_at;
+
+use crate::limits::AnswerClock;
 
 const THINK_OPEN: &str = "<think>";
 const THINK_CLOSE: &str = "</think>";
@@ -113,6 +116,7 @@ impl ThinkFilter {
 
 struct State {
     response: reqwest::Response,
+    clock: AnswerClock,
     buffer: Vec<u8>,
     pending: VecDeque<AiEvent>,
     filter: ThinkFilter,
@@ -121,6 +125,13 @@ struct State {
 }
 
 impl State {
+    fn take_too_long(&mut self) {
+        self.pending.push_back(AiEvent::Done {
+            stop: StopReason::TimedOut,
+        });
+        self.finished = true;
+    }
+
     fn fail(&mut self, message: String) {
         self.pending.push_back(AiEvent::Done {
             stop: StopReason::Error(message),
@@ -198,9 +209,13 @@ fn arguments(value: Value) -> Result<Value, String> {
 }
 
 /// The events of one answer. Dropping the stream drops the request.
-pub(super) fn events(response: reqwest::Response) -> impl futures::Stream<Item = AiEvent> + Send {
+pub(super) fn events(
+    response: reqwest::Response,
+    clock: AnswerClock,
+) -> impl futures::Stream<Item = AiEvent> + Send {
     let state = State {
         response,
+        clock,
         buffer: Vec::new(),
         pending: VecDeque::new(),
         filter: ThinkFilter::default(),
@@ -210,6 +225,7 @@ pub(super) fn events(response: reqwest::Response) -> impl futures::Stream<Item =
     stream::unfold(state, |mut state| async move {
         loop {
             if let Some(event) = state.pending.pop_front() {
+                state.clock.passed_on();
                 return Some((event, state));
             }
             if state.finished {
@@ -220,8 +236,16 @@ pub(super) fn events(response: reqwest::Response) -> impl futures::Stream<Item =
                 state.handle_line(&line);
                 continue;
             }
-            match state.response.chunk().await {
-                Ok(Some(chunk)) => state.buffer.extend_from_slice(&chunk),
+            let wait_until = state.clock.wait_until();
+            let Ok(chunk) = timeout_at(wait_until, state.response.chunk()).await else {
+                state.take_too_long();
+                continue;
+            };
+            match chunk {
+                Ok(Some(chunk)) => {
+                    state.clock.heard();
+                    state.buffer.extend_from_slice(&chunk);
+                }
                 Ok(None) => {
                     let rest = std::mem::take(&mut state.buffer);
                     state.handle_line(&rest);

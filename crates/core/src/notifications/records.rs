@@ -19,6 +19,9 @@ pub struct HubRecords {
     /// has not confirmed yet, the first sent first. They are sent again when
     /// the device connects.
     pub unconfirmed: Vec<UnconfirmedRecord>,
+    /// Requests that were sent to a source device and that it has not
+    /// confirmed yet, the first sent first. They are sent again too.
+    pub source_requests: Vec<SourceRequestRecord>,
     /// What waits for devices that are offline, in the order it was queued.
     pub queued: Vec<QueuedRecord>,
     /// The latest time the hub was told.
@@ -97,6 +100,15 @@ pub enum UnconfirmedMessage {
     Changed,
     /// A notification was deleted.
     Removed,
+}
+
+/// A request that was sent to a source device and that it has not confirmed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SourceRequestRecord {
+    /// The source device.
+    pub device: DeviceId,
+    /// The request, as it was sent.
+    pub action: SourceActionRequested,
 }
 
 /// One message that waits for an offline device.

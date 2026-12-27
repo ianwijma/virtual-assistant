@@ -18,13 +18,15 @@ use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use heem_bridge::relay::{SessionEvent, SessionId, SessionSender};
 use heem_protocol::notifications::{
-    NotificationForwarded, NotificationReplyNotDelivered, NotificationSourceClosed,
-    NotificationSourceStarted, SourceActionRequested, SourceRequest,
+    DeliveryId, NotificationForwarded, NotificationReplyNotDelivered, NotificationSourceClosed,
+    NotificationSourceStarted, NotificationsReceived, SourceActionRequested, SourceRequest,
 };
 use heem_protocol::{Envelope, Message};
 use zbus::connection::Builder;
 use zbus::fdo::{DBusProxy, RequestNameFlags, RequestNameReply};
 use zbus::{Connection, Variant, interface};
+
+use crate::storage::DeviceStore;
 
 /// The well known name of the notification service of the desktop.
 const SERVICE_NAME: &str = "org.freedesktop.Notifications";
@@ -43,8 +45,13 @@ const MOST_REMEMBERED: usize = 256;
 
 /// What the service remembers. All of it is in memory only: D-Bus
 /// notification ids belong to the running service and die with it, so
-/// nothing here is worth keeping across a restart.
+/// nothing here is worth keeping across a restart. Which requests were carried
+/// out is: that is kept as a receipt in the device store.
 struct State {
+    /// The requests of the server that are being carried out.
+    running_requests: Vec<DeliveryId>,
+    /// The last ones this run carried out, for when the store could not keep them.
+    carried_out: VecDeque<DeliveryId>,
     /// The id given to the next notification that does not replace one.
     next_id: u32,
     /// The notifications shown, by notification id.
@@ -71,6 +78,8 @@ pub enum ToServer {
     Closed(NotificationSourceClosed),
     /// A reply did not reach the application.
     ReplyNotDelivered(NotificationReplyNotDelivered),
+    /// A request of the server is done with, whether it worked or not.
+    Received(NotificationsReceived),
 }
 
 impl ToServer {
@@ -81,6 +90,7 @@ impl ToServer {
             ToServer::Forwarded(message) => sender.send_message(message).await,
             ToServer::Closed(message) => sender.send_message(message).await,
             ToServer::ReplyNotDelivered(message) => sender.send_message(message).await,
+            ToServer::Received(message) => sender.send_message(message).await,
         }
     }
 }
@@ -135,6 +145,8 @@ impl NotificationService {
             inner: Arc::new(Inner {
                 instance_id,
                 state: Mutex::new(State {
+                    running_requests: Vec::new(),
+                    carried_out: VecDeque::new(),
                     next_id: 1,
                     shown: BTreeMap::new(),
                     queue: VecDeque::from([(0, ToServer::Started(started))]),
@@ -334,22 +346,66 @@ impl NotificationService {
         }
     }
 
+    /// Whether a request of the server is to be carried out. It comes again until the server
+    /// has its receipt, so one that is being carried out is left alone, and one that was
+    /// carried out, also by an earlier run, only gets its receipt again. To be asked in the
+    /// order the messages come, before anything is awaited: the store forgets a receipt
+    /// once the server confirms it.
+    fn begin_request(&self, delivery_id: &DeliveryId, store: &DeviceStore) -> bool {
+        let mut state = lock(&self.inner.state);
+        if state.running_requests.contains(delivery_id) {
+            return false;
+        }
+        if state.carried_out.contains(delivery_id) || was_carried_out(store, delivery_id) {
+            self.tell(&mut state, ToServer::Received(receipt(delivery_id)));
+            return false;
+        }
+        state.running_requests.push(delivery_id.clone());
+        true
+    }
+
+    /// Carry out a request that [`Self::begin_request`] let through, and confirm it.
+    async fn finish_request(&self, request: SourceActionRequested, store: &DeviceStore) {
+        let delivery_id = &request.delivery_id;
+        let done = self.carry_out(&request).await;
+        // Kept before the server hears of it. One that failed is not kept: asked again, it
+        // fails again and is reported again.
+        if done && let Err(error) = store.keep_unconfirmed_receipt(delivery_id) {
+            eprintln!("heem: what was done for the server could not be kept: {error}");
+        }
+        let mut state = lock(&self.inner.state);
+        state
+            .running_requests
+            .retain(|running| running != delivery_id);
+        if done {
+            state.carried_out.push_back(delivery_id.clone());
+            if state.carried_out.len() > MOST_REMEMBERED {
+                state.carried_out.pop_front();
+            }
+        }
+        self.tell(&mut state, ToServer::Received(receipt(delivery_id)));
+    }
+
     /// Do what the server asked on the application that showed the
     /// notification: open it (the `default` action) or reply to it (the KDE
     /// inline reply). A reply that does not reach the application is reported to
     /// the server. After the application is told, the notification is closed
     /// (reason 2 of the specification, "dismissed by the user": the person
-    /// dealt with it) and forgotten.
-    pub async fn carry_out(&self, request: SourceActionRequested) {
+    /// dealt with it) and forgotten. Returns whether the application was told.
+    async fn carry_out(&self, request: &SourceActionRequested) -> bool {
         // Claimed before any await. When the send then fails, it stays removed.
-        let (connection, id, shown) = match self.claim(&request) {
+        let (connection, id, shown) = match self.claim(request) {
             Ok(claimed) => claimed,
-            Err(why) => return self.not_carried_out(&request, &why),
+            Err(why) => {
+                self.not_carried_out(request, &why);
+                return false;
+            }
         };
         let peer = shown.sender.clone();
         // A signal to a program that has quit is dropped by the bus without an error.
         if !is_on_the_bus(&connection, &peer).await {
-            return self.not_carried_out(&request, "the application of the notification has quit");
+            self.not_carried_out(request, "the application of the notification has quit");
+            return false;
         }
         let result = match &request.request {
             SourceRequest::Open => {
@@ -367,12 +423,14 @@ impl NotificationService {
         };
         if let Err(error) = result {
             let why = format!("could not tell the application about its notification: {error}");
-            return self.not_carried_out(&request, &why);
+            self.not_carried_out(request, &why);
+            return false;
         }
         self.tell_closed(&mut lock(&self.inner.state), id, &shown, false);
         if let Err(error) = emit(&connection, &peer, "NotificationClosed", &(id, 2u32)).await {
             eprintln!("heem: could not tell the application its notification closed: {error}");
         }
+        true
     }
 
     /// The application `caller` takes its notification away. False when it has none with
@@ -474,6 +532,24 @@ fn reply_not_delivered(request: &SourceActionRequested) -> Option<NotificationRe
         notification_id: request.notification_id.clone(),
         source_key: request.source_key.clone(),
     })
+}
+
+/// The receipt of one request.
+fn receipt(delivery_id: &DeliveryId) -> NotificationsReceived {
+    NotificationsReceived {
+        delivery_ids: vec![delivery_id.clone()],
+    }
+}
+
+/// Whether a request was carried out and the server has not confirmed its receipt. When
+/// that cannot be read, no: then only what this run did is known.
+fn was_carried_out(store: &DeviceStore, delivery_id: &DeliveryId) -> bool {
+    store
+        .has_unconfirmed_receipt(delivery_id)
+        .unwrap_or_else(|error| {
+            eprintln!("heem: what was done for the server cannot be read: {error}");
+            false
+        })
 }
 
 /// Whether the program with this unique name is still connected to the bus.
@@ -659,9 +735,9 @@ pub fn on_session_event(event: &SessionEvent) {
 }
 
 /// Look at a message from the server: a request to open or reply on the
-/// source of a forwarded notification is carried out. Every other message is
-/// left alone.
-pub fn on_server_text(text: &str) {
+/// source of a forwarded notification is carried out, once, and confirmed.
+/// Every other message is left alone.
+pub fn on_server_text(text: &str, store: &Arc<DeviceStore>) {
     if !text.contains(SourceActionRequested::TYPE) {
         return;
     }
@@ -672,14 +748,29 @@ pub fn on_server_text(text: &str) {
         return;
     };
     if let Some(service) = SERVICE.get().cloned() {
-        tauri::async_runtime::spawn(async move { service.carry_out(request).await });
+        if service.begin_request(&request.delivery_id, store) {
+            let store = store.clone();
+            tauri::async_runtime::spawn(
+                async move { service.finish_request(request, &store).await },
+            );
+        }
         return;
     }
     // This run captures nothing (KDE Plasma): the notification is from an earlier one.
-    let sender = lock(&SESSION).ready.clone();
-    if let (Some(failed), Some(sender)) = (reply_not_delivered(&request), sender) {
-        tauri::async_runtime::spawn(async move { sender.send_message(&failed).await });
-    }
+    let Some(sender) = lock(&SESSION).ready.clone() else {
+        return;
+    };
+    let failed =
+        reply_not_delivered(&request).filter(|_| !was_carried_out(store, &request.delivery_id));
+    tauri::async_runtime::spawn(async move {
+        if let Some(failed) = failed
+            && !sender.send_message(&failed).await
+        {
+            // Not confirmed, so the server asks again.
+            return;
+        }
+        sender.send_message(&receipt(&request.delivery_id)).await;
+    });
 }
 
 #[cfg(test)]
@@ -818,6 +909,7 @@ mod tests {
             })
         };
         let reply_to = |source_key: &str| SourceActionRequested {
+            delivery_id: DeliveryId("d1".to_owned()),
             notification_id: heem_protocol::notifications::NotificationId("n1".to_owned()),
             application: "Chat".to_owned(),
             source_key: source_key.to_owned(),
@@ -839,7 +931,7 @@ mod tests {
         assert_eq!(next(), closed(&sam, true));
         let kim = forwarded_one(next()).source_key;
         assert_ne!(sam, kim);
-        service.carry_out(reply_to(&sam)).await;
+        assert!(!service.carry_out(&reply_to(&sam)).await);
         assert_eq!(next(), not_delivered(&sam));
         assert!(service.is_shown(id), "the reply to Sam took Kim's message");
 
@@ -847,8 +939,39 @@ mod tests {
         assert!(!service.close(id, ":1.2"));
         assert!(service.close(id, ":1.1"));
         assert_eq!(next(), closed(&kim, false));
-        service.carry_out(reply_to(&kim)).await;
-        assert_eq!(next(), not_delivered(&kim));
+        // One that failed is confirmed after it was reported, and fails again when it comes
+        // again: the report may have been lost.
+        let folder = tempfile::tempdir().unwrap();
+        let store = DeviceStore::open(folder.path().join("device.sqlite")).unwrap();
+        for _ in 0..2 {
+            let request = reply_to(&kim);
+            assert!(service.begin_request(&request.delivery_id, &store));
+            service.finish_request(request, &store).await;
+            assert_eq!(next(), not_delivered(&kim));
+            assert_eq!(next(), received("d1"));
+        }
+    }
+
+    fn received(delivery_id: &str) -> ToServer {
+        ToServer::Received(receipt(&DeliveryId(delivery_id.to_owned())))
+    }
+
+    #[test]
+    fn a_request_that_comes_twice_is_carried_out_once_also_after_a_restart() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = DeviceStore::open(folder.path().join("device.sqlite")).unwrap();
+        let request = DeliveryId("d1".to_owned());
+        let service = signed_in_service();
+        assert!(service.begin_request(&request, &store));
+        // It comes again while the application is being told: the first one answers.
+        assert!(!service.begin_request(&request, &store));
+        assert_eq!(next_sent(&service), None);
+
+        // It was carried out, and the app restarts before the server has the receipt.
+        store.keep_unconfirmed_receipt(&request).unwrap();
+        let restarted = signed_in_service();
+        assert!(!restarted.begin_request(&request, &store));
+        assert_eq!(next_sent(&restarted), Some(received("d1")));
     }
 
     /// A chat program offers the inline reply over the bus; the reply the server asks for
@@ -891,7 +1014,8 @@ mod tests {
         assert!(message.can_reply && !message.needs_answer);
 
         service
-            .carry_out(SourceActionRequested {
+            .carry_out(&SourceActionRequested {
+                delivery_id: DeliveryId("d1".to_owned()),
                 notification_id: heem_protocol::notifications::NotificationId("n1".to_owned()),
                 application: message.application,
                 source_key: message.source_key,
@@ -1001,14 +1125,14 @@ mod tests {
         let local_id: u32 = local_id.parse().expect("numeric id");
         let mut foreign = request.clone();
         foreign.source_key = format!("other:{local_id}:0");
-        service.carry_out(foreign).await;
+        service.carry_out(&foreign).await;
         assert!(service.is_shown(local_id), "a foreign key closed it");
         assert!(
             notify_send.try_wait().expect("poll notify-send").is_none(),
             "a foreign key reached the sender"
         );
 
-        service.carry_out(request).await;
+        assert!(service.carry_out(&request).await);
         assert!(!service.is_shown(local_id), "the notification stayed");
 
         let mut stdout = notify_send.stdout.take().expect("piped");

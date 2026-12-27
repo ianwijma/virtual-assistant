@@ -853,6 +853,8 @@ fn relay_core_with_finder(
     let mut core = core.with_device_copy(copy.clone());
     let finder_text = finder.clone();
     let (welcomed_choice, welcomed_pin) = (choice.clone(), pinned.clone());
+    #[cfg(target_os = "linux")]
+    let request_store = store.clone();
     core = core.with_server_message_observer(move |text| {
         // Before anything that asks for the connection: its key counts from here.
         if is_welcome(text) {
@@ -868,7 +870,7 @@ fn relay_core_with_finder(
         #[cfg(desktop)]
         windows::on_server_text(text);
         #[cfg(target_os = "linux")]
-        linux::notifications::on_server_text(text);
+        linux::notifications::on_server_text(text, &request_store);
         if let Some(voice_text) = &voice_text {
             voice_text(text, stored);
         }

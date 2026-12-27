@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use futures::StreamExt;
 use heem_core::ports::ai::{
     AiEvent, AiProvider, AiRequest, ChatMessage, ChatRole, StopReason, ToolCall,
@@ -10,6 +12,7 @@ use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
 use super::{OpenRouterProvider, ProviderRouting};
+use crate::limits::ModelLimits;
 
 fn message(role: ChatRole, text: &str) -> ChatMessage {
     ChatMessage {
@@ -121,6 +124,63 @@ fn tool_call_chunks() -> Vec<&'static str> {
 async fn collect(provider: &OpenRouterProvider, request: AiRequest) -> Vec<AiEvent> {
     let stream = provider.stream(request).await.expect("the stream starts");
     stream.collect().await
+}
+
+/// An OpenRouter that sends `first`, and then `again` every 20 milliseconds without end.
+async fn stalling_openrouter(first: &'static str, again: &'static str) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        read_request(&mut socket).await;
+        let head =
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
+        socket
+            .write_all(format!("{head}{first}\n\n").as_bytes())
+            .await
+            .unwrap();
+        // Ends when the provider hangs up.
+        while socket.write_all(again.as_bytes()).await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    });
+    format!("http://{addr}/")
+}
+
+#[tokio::test]
+async fn a_model_that_goes_quiet_or_only_shows_that_it_lives_is_given_up() {
+    const WORD: &str = r#"data: {"choices":[{"delta":{"content":"Well"}}]}"#;
+    let timed_out = AiEvent::Done {
+        stop: StopReason::TimedOut,
+    };
+    let long = Duration::from_secs(20);
+    let short = Duration::from_millis(200);
+    let quiet = ModelLimits {
+        first_sign: long,
+        silence: short,
+        without_words: long,
+    };
+    let wordless = ModelLimits {
+        silence: long,
+        without_words: short,
+        ..quiet
+    };
+    for (again, limits) in [("", quiet), (": OPENROUTER PROCESSING\n\n", wordless)] {
+        let base_url = stalling_openrouter(WORD, again).await;
+        let provider =
+            OpenRouterProvider::with_base_url("k".to_string(), base_url).with_limits(limits);
+        let messages = vec![message(ChatRole::User, "Hi")];
+        let events = tokio::time::timeout(
+            Duration::from_secs(10),
+            collect(&provider, request("m", messages)),
+        )
+        .await
+        .expect("the stream ends by itself");
+        assert_eq!(
+            events,
+            [AiEvent::Text("Well".to_string()), timed_out.clone()]
+        );
+    }
 }
 
 #[tokio::test]
