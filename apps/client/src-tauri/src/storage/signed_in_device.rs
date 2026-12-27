@@ -122,6 +122,12 @@ impl DeviceStore {
         *self.waiting_person() = Some(person.cloned());
     }
 
+    /// The device home granted, before its sign-in is kept: written together
+    /// with it too.
+    pub fn keep_device_with_sign_in(&self, device: &DeviceId) {
+        *self.waiting_device() = Some(device.clone());
+    }
+
     /// Whether something fetched for the person may still leave the store, such
     /// as to the clipboard: an error when the sign-in was forgotten or switched
     /// since `reset_generation` was read, or home removed the device.

@@ -83,6 +83,50 @@ async fn a_sign_in_without_a_person_counts_only_once_home_names_the_device() {
     assert!(store.kept_now().unwrap().is_some());
 }
 
+/// The phone's alarms may ring from that notice on, and only a removal ends
+/// them: at a first pairing nothing is ended.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_first_pairing_is_told_once_its_device_is_kept() {
+    let (server, _data, sink, _one) = one_device("desktop").await;
+    let dir = tempfile::tempdir().unwrap();
+    let (core, store, copy) = app_core(dir.path());
+    let told = Arc::new(Mutex::new(Vec::new()));
+    copy.signed_in_notice().set({
+        let (told, store) = (told.clone(), store.clone());
+        move |()| {
+            let device = store
+                .signed_in_generation()
+                .unwrap()
+                .map(|kept| kept.device);
+            lock(&told).push(device);
+        }
+    });
+    copy.removal_ahead_notice()
+        .set(|()| panic!("a first pairing ends no sign-in"));
+    let mut ui = Ui::over(Arc::new(core));
+    let address = format!("127.0.0.1:{}", server.https_addr.port());
+    ui.connect(&address, Some(&server.server_key_fingerprint))
+        .await;
+    ui.sign_in(&sink).await;
+    let granted: Granted = ui
+        .ask(
+            "signin.register",
+            json!({
+                "kind": "personal", "form": "phone", "name": "Phone",
+                "capabilities": { "screen": true },
+            }),
+        )
+        .await;
+    for _ in 0..100 {
+        if !lock(&told).is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(*lock(&told), [Some(granted.device)]);
+    server.shutdown().await;
+}
+
 /// The step stays while the page is elsewhere, such as without home.
 #[tokio::test]
 async fn the_voice_step_is_left_until_the_page_says_that_it_is_done() {

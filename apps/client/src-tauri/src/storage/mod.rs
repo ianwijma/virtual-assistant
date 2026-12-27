@@ -139,6 +139,9 @@ pub struct DeviceStore {
     /// See [`DeviceStore::keep_person_with_sign_in`]. Taken after the
     /// connection.
     waiting_person: Arc<Mutex<Option<Option<PersonId>>>>,
+    /// See [`DeviceStore::keep_device_with_sign_in`]. Taken after the
+    /// connection.
+    waiting_device: Arc<Mutex<Option<DeviceId>>>,
     /// See [`DeviceStore::timer_fold`]. Taken before the connection.
     timer_folds: Arc<Mutex<()>>,
     /// Told after the outbox got or lost a change.
@@ -218,6 +221,7 @@ impl DeviceStore {
             reset_generation: Arc::new(AtomicU64::new(0)),
             closed: Arc::default(),
             waiting_person: Arc::default(),
+            waiting_device: Arc::default(),
             timer_folds: Arc::default(),
             outbox_observer: Arc::default(),
         })
@@ -243,6 +247,12 @@ impl DeviceStore {
 
     fn waiting_person(&self) -> MutexGuard<'_, Option<Option<PersonId>>> {
         self.waiting_person
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn waiting_device(&self) -> MutexGuard<'_, Option<DeviceId>> {
+        self.waiting_device
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -671,8 +681,14 @@ impl SignInStore for DeviceStore {
         if let Some(person) = person {
             signed_in_device::write_signed_in_person(&transaction, person.as_ref())?;
         }
+        let device = self.waiting_device().clone();
+        if let Some(device) = &device {
+            let now = crate::timers::now().0;
+            signed_in_device::write_signed_in_device(&transaction, device, now)?;
+        }
         transaction.commit().map_err(port_error)?;
         *self.waiting_person() = None;
+        *self.waiting_device() = None;
         drop(connection);
         if switched {
             self.outbox_changed();
@@ -695,6 +711,7 @@ impl SignInStore for DeviceStore {
             self.reset_generation.fetch_add(1, Ordering::SeqCst);
             transaction.commit().map_err(port_error)?;
             *self.waiting_person() = None;
+            *self.waiting_device() = None;
         }
         self.outbox_changed();
         self.remove_person_photo_files();

@@ -117,31 +117,35 @@ object PhoneAlarms {
     list(context).acts.filter { it.isOwn }
       .map { AlarmAct(it.timerId, it.dueAt, it.snoozed, it.actedAt) }
 
-  // On a thread of Rust. Without a sign-in nothing may ring from the moment
-  // this returns, also when the process ends right after: Rust keeps that home
-  // removed the phone only then. The rest follows on the main thread.
+  // On a thread of Rust. A phone that is only not signed in yet has an empty
+  // list, and no mark.
   fun alarmsChanged(context: Context, alarms: uniffi.heem_client_lib.PhoneAlarms) {
-    if (!alarms.signedIn) endSignIn(context)
     val told = signOuts.get()
     // A list from before the sign-in ended says nothing any more.
     onMain { if (told == signOuts.get()) fromRust(context, alarms) }
   }
 
-  // Any thread. The mark stays until home signs the phone in: a start without
-  // home may tell the old alarms again, and none of them is set.
-  private fun endSignIn(context: Context) = synchronized(lock) {
-    signOuts.incrementAndGet()
-    val written = preferences(context).edit()
-      .putBoolean(KEY_SIGNED_OUT, true)
-      .remove(KEY_LIST)
-      .commit()
-    if (!written) Log.e(TAG, "could not write that nobody is signed in")
-    list = AlarmList()
-    context.getSystemService(AlarmManager::class.java).cancel(systemAlarm(context))
+  // On a thread of Rust: home removed the phone, or another person pairs it.
+  // Nothing may ring from the moment this returns, also when the process ends
+  // right after: Rust keeps the removal only then. The rest follows on the main
+  // thread. The mark stays until home signs the phone in: a start without home
+  // may tell the old alarms again, and none of them is set.
+  fun signInEnded(context: Context) {
+    synchronized(lock) {
+      signOuts.incrementAndGet()
+      val written = preferences(context).edit()
+        .putBoolean(KEY_SIGNED_OUT, true)
+        .remove(KEY_LIST)
+        .commit()
+      if (!written) Log.e(TAG, "could not write that nobody is signed in")
+      list = AlarmList()
+      context.getSystemService(AlarmManager::class.java).cancel(systemAlarm(context))
+    }
+    onMain { signedOut(context) }
   }
 
-  // On a thread of Rust: home signed the phone in. Rust tells the alarms anew
-  // after this. A phone without the mark goes on as it is.
+  // On a thread of Rust: home signed the phone in, and that is kept. Rust tells
+  // the alarms anew after this. A phone without the mark goes on as it is.
   fun signedIn(context: Context) = synchronized(lock) {
     if (isSignedOut(context)) {
       preferences(context).edit().remove(KEY_SIGNED_OUT).commit()

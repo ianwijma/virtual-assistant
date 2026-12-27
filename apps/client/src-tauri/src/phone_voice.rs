@@ -65,8 +65,13 @@ pub trait PhoneListener: Send + Sync {
     /// What rings on this phone and what waits to, all of it.
     fn alarms_changed(&self, alarms: PhoneAlarms);
 
+    /// Home removed this phone, or another person pairs it. From when this
+    /// returns nothing rings, also after a restart, until
+    /// [`signed_in`](Self::signed_in).
+    fn sign_in_ended(&self);
+
     /// Home signed this phone in: a welcome that names it, or a grant that was
-    /// let through. Only this ends a [`PhoneAlarms`] without a sign-in; the
+    /// let through. Called once the sign-in is kept, with its device. The
     /// alarms are told anew after it.
     fn signed_in(&self);
 
@@ -288,23 +293,20 @@ pub fn from_kotlin() -> Arc<FromKotlin> {
     FROM_KOTLIN.clone()
 }
 
-/// Held while Kotlin is told of the alarms, so that none come after their end.
-static TELLING: Mutex<()> = Mutex::new(());
-
 /// The sign-in ends here: nothing of it rings any more. When this returns,
 /// Kotlin has that on the disk, also for before the first unlock, so call it
 /// before anything is kept that must not be there while an alarm still rings.
 pub fn end_rings() {
-    let _order = lock(&TELLING);
+    let _telling = lock(&FROM_KOTLIN.telling);
     crate::phone_relay::refuse_rings();
     if let Some(listener) = listener() {
-        listener.alarms_changed(PhoneAlarms::default());
+        listener.sign_in_ended();
     }
 }
 
-/// Home signed this phone in: its alarms may ring.
+/// Home signed this phone in, and that is kept: its alarms may ring.
 pub fn begin_rings() {
-    let _order = lock(&TELLING);
+    let _telling = lock(&FROM_KOTLIN.telling);
     if let Some(listener) = listener() {
         listener.signed_in();
     }
@@ -316,11 +318,6 @@ pub struct ToKotlin;
 
 impl AlarmsTold for ToKotlin {
     fn alarms(&self, alarms: PhoneAlarms) {
-        let _order = lock(&TELLING);
-        // Worked out before the sign-in ended: the next step tells anew.
-        if alarms.signed_in && crate::phone_relay::rings_refused() {
-            return;
-        }
         if let Some(listener) = listener() {
             listener.alarms_changed(alarms);
         }

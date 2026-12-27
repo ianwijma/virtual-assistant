@@ -271,11 +271,14 @@ pub fn drop_waiting_messages<R: Runtime>(app: &AppHandle<R>) {
 /// after a start without the main window. Only that the connection failed stays,
 /// and the welcome that rejects the device; one from before still names it.
 fn forget_last_person(pages: &ServedPages, bridge: &Bridge) {
+    let stays = |text: &str| {
+        rejects_the_device(text) || envelope_type(text).as_deref() == Some("session.connect_failed")
+    };
+    // One lock for all of it: a page that is ready now gets none of it.
     let mut served = pages.served();
     served.awaited.values_mut().for_each(VecDeque::clear);
-    bridge.drop_waiting(|text| {
-        rejects_the_device(text) || envelope_type(text).as_deref() == Some("session.connect_failed")
-    });
+    served.latest_state.retain(|(_, text)| stays(text));
+    bridge.drop_waiting(stays);
 }
 
 /// The main window is gone. When that happened before its page was ready,
@@ -527,7 +530,13 @@ mod tests {
             forward(kind, "{}");
         }
         forward("session.connect_failed", r#"{"reason":"gone"}"#);
+        // What a page that is ready before the rejection would get at once.
+        pages.receivers(&format!(
+            r#"{{"type":"session.welcome","id":1,"body":{known}}}"#
+        ));
+        pages.receivers(r#"{"type":"assistants.assigned","id":2,"body":{}}"#);
         forget_last_person(&pages, &bridge);
+        assert!(pages.served().latest_state.is_empty());
         // The host hears of the removal before the welcome goes to the pages.
         forward("session.welcome", &unknown);
         // Once more: the welcome that rejects the device stays.

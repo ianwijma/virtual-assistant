@@ -269,6 +269,8 @@ pub struct DeviceCopy {
     home_removed_notice: Arc<Notice<()>>,
     /// The same, before the store keeps it.
     removal_ahead_notice: Arc<Notice<()>>,
+    /// Home signed this device in, and that is kept.
+    signed_in_notice: Arc<Notice<()>>,
     /// Held while the person's choice for a refused change is carried out.
     refused_choice: futures::lock::Mutex<()>,
 }
@@ -310,6 +312,7 @@ impl DeviceCopy {
             clipboard_notice: Arc::new(Notice::default()),
             home_removed_notice: Arc::new(Notice::default()),
             removal_ahead_notice: Arc::new(Notice::default()),
+            signed_in_notice: Arc::new(Notice::default()),
             refused_choice: futures::lock::Mutex::new(()),
         }
     }
@@ -330,6 +333,13 @@ impl DeviceCopy {
     #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
     pub fn removal_ahead_notice(&self) -> Arc<Notice<()>> {
         self.removal_ahead_notice.clone()
+    }
+
+    /// The notice fired on each connection that home signed this device in on,
+    /// once the sign-in is kept with its device and person.
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    pub fn signed_in_notice(&self) -> Arc<Notice<()>> {
+        self.signed_in_notice.clone()
     }
 
     /// The notice fired when the assigned wallpaper gallery changed.
@@ -556,7 +566,10 @@ impl DeviceCopy {
                 None
             }
             (Some(Ok(welcome)), _) => Some(welcome.person),
-            (_, Some(Ok(granted))) => Some(granted.person),
+            (_, Some(Ok(granted))) => {
+                self.store.keep_device_with_sign_in(&granted.device);
+                Some(granted.person)
+            }
             _ => None,
         };
         if let Some(person) = signed_in {
@@ -1565,6 +1578,7 @@ impl DeviceCopyHost for DeviceCopy {
     }
 
     async fn sign_in_connected(&self) {
+        self.signed_in_notice.fire(());
         // A reconnect with no new events sends no page: reconcile here, and
         // retry the downloads the previous connection left marked.
         self.wallpaper_connection_started();

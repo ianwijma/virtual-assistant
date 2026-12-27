@@ -138,6 +138,9 @@ pub struct FromKotlin {
     pub acts: Mutex<Vec<AlarmAct>>,
     /// Everything that sounds now.
     pub sounding: Mutex<Vec<SoundingRing>>,
+    /// Held while the alarms are read and told, and while a sign-in begins or
+    /// ends, so that no list from before comes after it.
+    pub telling: Mutex<()>,
 }
 
 /// How far ahead the repeats of an alarm are told.
@@ -307,6 +310,17 @@ impl PhoneAlarmRunner {
         }
         *lock(&self.heard) = lock(&self.from_kotlin.sounding).clone();
         self.timers.step(now, cal).await?;
+        self.tell(cal, listener)
+    }
+
+    /// Tell what changed since the last time.
+    fn tell(
+        &mut self,
+        cal: &dyn LocalCalendar,
+        listener: &dyn AlarmsTold,
+    ) -> Result<(), PortError> {
+        let from_kotlin = self.from_kotlin.clone();
+        let _telling = lock(&from_kotlin.telling);
         // Kotlin sets nothing for a phone whose removal it knows of, until home
         // signs it in: what it was told before that is told again.
         let sign_ins = self.refused.sign_ins();
@@ -732,6 +746,24 @@ mod tests {
         assert_eq!(mornings.len(), 15);
         // The clock went an hour forward: it is still 07:00 there.
         assert_eq!(&mornings[..3], [0, day - 3_600_000, 2 * day - 3_600_000]);
+    }
+
+    #[test]
+    fn a_step_before_the_first_sign_in_is_kept_does_not_cost_the_alarms() {
+        let mut phone = Phone::new();
+        let device = phone.store.signed_in_generation().unwrap().unwrap().device;
+        phone
+            .store
+            .lock()
+            .unwrap()
+            .execute("DELETE FROM signed_in_device", [])
+            .unwrap();
+        assert!(!phone.step(1_000).signed_in);
+        phone.store.keep_signed_in_device(&device, 1).unwrap();
+        phone.runner.refused.set(false);
+        let told = phone.step(2_000);
+        assert!(told.signed_in);
+        assert_eq!(told.waiting.len(), 1);
     }
 
     #[test]
