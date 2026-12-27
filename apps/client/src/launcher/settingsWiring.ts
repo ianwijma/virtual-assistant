@@ -6,12 +6,15 @@ import {
 } from "../assistantWindow/assistantWindow";
 import {
   bridgeSettingsStore,
+  type CardTextApi,
   type CommandKeysApi,
+  fakeCardTextApi,
   fakeCommandKeysApi,
   fakeListeningApi,
   type ListeningApi,
   personOfDevice,
   type SettingsStore,
+  tauriCardTextApi,
   tauriCommandKeysApi,
   tauriListeningApi,
 } from "../settings";
@@ -23,6 +26,7 @@ export type SettingsWiring = {
   listeningApi: ListeningApi;
   commandKeysApi: CommandKeysApi;
   assistantWindowApi: AssistantWindowApi;
+  cardTextApi: CardTextApi;
 };
 
 /**
@@ -77,5 +81,7 @@ export function wireSettings(bridge: Bridge, inTauri: boolean): SettingsWiring {
       inTauri || !import.meta.env.DEV
         ? tauriAssistantWindowApi()
         : fakeAssistantWindowApi(),
+    cardTextApi:
+      inTauri || !import.meta.env.DEV ? tauriCardTextApi() : fakeCardTextApi(),
   };
 }

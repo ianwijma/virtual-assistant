@@ -479,7 +479,7 @@ async fn a_timer_rung_and_stopped_offline_is_done_on_the_server() {
         )
         .unwrap();
     let stop = timers
-        .plan_local_stop(&timer_id, due_at, ChangeId("a-stop".into()))
+        .plan_local_stop(&timer_id, due_at, now(), ChangeId("a-stop".into()))
         .unwrap()
         .unwrap();
     assert_eq!(
@@ -541,7 +541,7 @@ async fn a_timer_set_rung_and_stopped_offline_lands_in_one_push() {
         )
         .unwrap();
     let stop = timers
-        .plan_local_stop(&timer_id, due_at, ChangeId("b-stop".into()))
+        .plan_local_stop(&timer_id, due_at, now(), ChangeId("b-stop".into()))
         .unwrap()
         .unwrap();
     assert_eq!(stop.change.based_on, Some(Version(0)));
@@ -654,9 +654,14 @@ async fn an_admin_reads_the_household_timers_and_lists() {
         .iter()
         .find(|list| list.list_name == "Shopping")
         .expect("Shopping");
-    assert_eq!(shopping.lines.len(), 1);
-    assert_eq!(shopping.lines[0].item_text, "milk");
-    assert!(lists.lists.iter().any(|list| list.list_name == "Gifts"));
+    // The household's list comes by name. The member's private one is only counted.
+    assert_eq!(shopping.entry_count, 1);
+    assert_eq!(lists.person_counts.len(), 1);
+    assert_eq!(lists.person_counts[0].person, member_id);
+    assert_eq!(lists.person_counts[0].list_count, 1);
+    assert_eq!(lists.person_counts[0].entry_count, 0);
+    let told = serde_json::to_string(&lists).unwrap();
+    assert!(!told.contains("milk") && !told.contains("Gifts"), "{told}");
 
     // The names are of the household's own lists only, and write no entry.
     let names: HouseholdListNames = admin.ask(&HouseholdListNamesRead {}).await;
@@ -1042,7 +1047,6 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
     admin.invite_person("q@example.org", Role::Member).await;
     let mut owner = TestClient::connect(&server).await;
     owner.hello(None).await;
-    // A phone holds no copy of the timers of its own, so the server rings it.
     let granted_owner = owner
         .sign_in_personal_as(
             &sink,
@@ -1064,6 +1068,12 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
         .identity
         .actor(&granted_owner.device, Some(&owner_id))
         .unwrap();
+    // Not set on the phone, which rings its own: on a device that is away, so
+    // the server rings the phone of the person who set it.
+    let actor = heem_core::ports::permission::Actor {
+        device: DeviceId("away".to_string()),
+        ..actor
+    };
     let timer = server
         .state
         .timers
@@ -1099,6 +1109,7 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
         .send(&NotificationActed {
             notification_id: id.clone(),
             action: NotificationAction::Acknowledge,
+            acted_at: None,
         })
         .await;
     let _: (PermissionDenied, _) = other.expect::<PermissionDenied>().await;
@@ -1117,6 +1128,7 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
             action: NotificationAction::Move {
                 section: Section::Settled,
             },
+            acted_at: None,
         })
         .await;
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -1124,6 +1136,7 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
         .send(&NotificationActed {
             notification_id: id.clone(),
             action: NotificationAction::Acknowledge,
+            acted_at: None,
         })
         .await;
     let _: (PermissionDenied, _) = other.expect::<PermissionDenied>().await;
@@ -1141,6 +1154,7 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
         due_at: rang.due_at,
         next_due_at: None,
         stopped_by_person: true,
+        stopped_at: Some(now()),
     };
     push_accepted(
         &mut other,
@@ -1464,6 +1478,7 @@ async fn a_stop_from_another_device_ends_a_ring_a_device_rings_from_its_own_copy
         due_at,
         next_due_at: None,
         stopped_by_person: true,
+        stopped_at: Some(now()),
     };
     push_accepted(
         &mut admin,

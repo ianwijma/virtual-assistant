@@ -102,11 +102,13 @@ Status: agreed.
   roomy and 216 px compact (`--side-w`, decision 1989). The list of the
   group's settings and the chosen setting's page take the rest of the
   window.
-- **The settings groups are Look, General, Voice, Account and Sound.**
-  Look holds light and dark, density, glass level, see-through launcher,
-  reduce motion and the chat text size; Sound holds the sounds of a
-  conversation, other sounds and the microphone picker; General, Voice
-  and Account are as on the board.
+- **The settings groups are Look, General, Voice, Account, Sound and
+  Notifications.** Look holds light and dark, density, glass level,
+  see-through launcher, reduce motion and the chat text size; Sound holds
+  the sounds of a conversation, other sounds and the microphone picker;
+  Notifications holds what cards show while the screen is shared, and the
+  switch that hides their text; General, Voice and Account are as on the
+  board.
 - **The microphone picker in Sound chooses the desktop's microphone**
   (decision 1943). It is kept in the desktop's own database, and the
   system's default is used when none is chosen. The voice recording page
@@ -147,9 +149,15 @@ Status: agreed.
   [shape and spacing](shape-and-spacing.md).
 - **The launcher returns to its neutral state after one minute.**
 - **The tray icon's menu holds:** open the launcher, open the assistant, mute
-  the microphone, the settings, the state of the connection, and quit. The
-  launcher and the mute name their key, such as "Open the launcher (Ctrl
-  Space)".
+  the microphone, the settings, whether it listens, the state of the
+  connection, and quit. The launcher and the mute name their key, such as
+  "Open the launcher (Ctrl Space)".
+- **(reading) The tray's menu says whether the computer listens, and why
+  not:** "Listening", "Listening is paused by Zoom" or "Listening is off".
+  Off names its reason when there is one: "the microphone is muted", "the
+  computer is locked", "cannot see if the computer is locked", "the microphone
+  is not available", "nobody is signed in", "cannot reach home" or "cannot see
+  if another app records".
 - **"Shortcuts" is a group of the settings,** after Look. A row for each
   command has its keys, Change and Remove, or "Add a key". Under the rows
   are the commands to bind in the desktop's own settings (decision 2341).
@@ -221,6 +229,9 @@ household computer keeps its full screen.
 - **At rest it says "Ready",** and one button on the accent starts a
   conversation: "Start a conversation" in the small and the large window,
   and a microphone in the bar.
+- **"No microphone" and "No speaker" take the place of the state,** with a red
+  dot, while the assistant cannot hear the person or cannot be heard
+  (decisions 2427 and 2428).
 - **"Talk to" and "Ask" in the launcher, and the assistant's line in the tray
   menu, open the size that was used last.** The side bar of the main window
   has no Assistant, and the main window has no page for it.
@@ -230,6 +241,8 @@ household computer keeps its full screen.
   sign that the assistant hears you,** at once for the push-to-talk key and
   the button, and after the wake word. It goes away when the assistant is
   done. Speech that is not for the assistant shows nothing (decision 1425).
+  A person who closed the window to keep talking gets no bar until the next
+  conversation.
 - **The bar stays on top of other windows; the small and the large window do
   not.** Each can be changed in the settings. On Wayland the desktop
   decides.
@@ -241,7 +254,8 @@ household computer keeps its full screen.
 - **(reading) Closing the bar ends the conversation.**
 - **The app starts when a person logs in to the computer,** in the tray and
   without a window. This is on by default and can be switched off in the
-  settings.
+  settings: "Start Heem when you log in". (reading) While nobody is signed in
+  to Heem on the computer, the window opens, with the set-up.
 
 ## The keys for actions
 
@@ -314,3 +328,8 @@ clipboard item are decided as drawn. They are written out in
   Reading: it ends the conversation.
 - Does the launcher still get a chat bar of its own (decision 687)?
   Reading: no, the assistant's window takes its place.
+- What does the tray's menu say about the listening?
+  Reading: "Listening", "Listening is paused by Zoom" or "Listening is off",
+  with the reason when the person did not choose it.
+- What shows at login when nobody is signed in to Heem?
+  Reading: the window with the set-up.

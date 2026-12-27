@@ -32,7 +32,7 @@ use crate::refused_values::{Fields, Record, RecordHistory};
 use crate::storage::DeviceStore;
 use crate::storage::lists::{StoredList, StoredListItem};
 use crate::storage::refused_changes::StoredRefusedChange;
-use crate::system_calendar::system_calendar;
+use crate::system_calendar::{household_calendar, system_calendar};
 use crate::timers::now;
 
 /// These parts of a record, as the page reads them.
@@ -585,7 +585,7 @@ fn timer_again(
         return Ok(false);
     };
     // A day that has passed was the old timer's: the new one takes the next time.
-    let today = system_calendar().local_date(now());
+    let today = household_calendar(store).local_date(now());
     let held_day = held.due_date.filter(|day| *day >= today);
     device_timer_writes::set_again(
         store,

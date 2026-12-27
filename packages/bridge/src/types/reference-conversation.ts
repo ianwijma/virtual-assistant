@@ -33,7 +33,8 @@ export const referenceConversation: Step[] = [
           "open_settings": false,
           "start_applications": false,
           "always_on": false,
-          "idle_screen": false
+          "idle_screen": false,
+          "admin_panel": false
         }
       }
     }
@@ -108,7 +109,8 @@ export const referenceConversation: Step[] = [
           "open_settings": false,
           "start_applications": false,
           "always_on": false,
-          "idle_screen": false
+          "idle_screen": false,
+          "admin_panel": false
         }
       }
     }
@@ -214,7 +216,8 @@ export const referenceConversation: Step[] = [
           "open_settings": false,
           "start_applications": false,
           "always_on": false,
-          "idle_screen": false
+          "idle_screen": false,
+          "admin_panel": false
         }
       }
     }

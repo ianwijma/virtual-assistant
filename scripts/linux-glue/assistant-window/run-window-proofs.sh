@@ -30,12 +30,13 @@ prove() {
   docker run --rm --init --network none --cpus 2 --memory 3g -e WM="$4" \
     -v "$CARDS/proofs:/proofs:ro" -v "$HERE/proofs:/window:ro" \
     -v "$APP:/Heem.AppImage:ro" -v "$OUT/$1:/out" "$2" \
-    timeout -k 3 110 bash "/window/$3.sh" >"$OUT/$1.txt" 2>&1 &
+    timeout -k 3 170 bash "/window/$3.sh" >"$OUT/$1.txt" 2>&1 &
 }
 
 prove mutter "$MUTTER" x11 "mutter --x11"
 prove openbox "$DESKTOPS" x11 openbox
 prove sway "$DESKTOPS" sway sway
+prove signs "$DESKTOPS" signs openbox
 wait
 
 failed=0

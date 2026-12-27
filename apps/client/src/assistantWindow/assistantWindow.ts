@@ -14,6 +14,8 @@ export type AssistantWindowSettings = {
   barOnTop: boolean;
   smallOnTop: boolean;
   largeOnTop: boolean;
+  /** The app starts when the person logs in, in the tray. */
+  startsAtLogin: boolean;
 };
 
 export const firstAssistantWindowSettings: AssistantWindowSettings = {
@@ -22,11 +24,16 @@ export const firstAssistantWindowSettings: AssistantWindowSettings = {
   barOnTop: true,
   smallOnTop: false,
   largeOnTop: false,
+  startsAtLogin: true,
 };
 
 export interface AssistantWindowApi {
   read(): Promise<AssistantWindowSettings>;
-  save(settings: AssistantWindowSettings): Promise<void>;
+  /** `startsAtLogin`: the person moved that switch. Else the desktop's choice stays. */
+  save(
+    settings: AssistantWindowSettings,
+    startsAtLogin?: boolean,
+  ): Promise<void>;
   onChange(
     callback: (settings: AssistantWindowSettings) => void,
     onSubscribed?: () => void,
@@ -137,8 +144,11 @@ export function tauriAssistantWindowApi(): AssistantWindowApi {
   return {
     read: () =>
       invokeCommand<AssistantWindowSettings>("assistant_window_settings"),
-    save: (settings) =>
-      invokeCommand("assistant_window_settings_save", { settings }),
+    save: (settings, startsAtLogin) =>
+      invokeCommand("assistant_window_settings_save", {
+        settings,
+        startsAtLogin,
+      }),
     onChange: (callback, onSubscribed) =>
       onDesktopEvent("assistant-window:settings", callback, onSubscribed),
   };

@@ -53,6 +53,10 @@ pub const KEEP_WRONG_MATCH_SNIPPETS: &str = "keep_wrong_match_snippets";
 /// Only the person themselves may change it.
 pub const HOUSEHOLD_DEVICES_THAT_SAY_MORE: &str = "household_devices_that_say_more";
 
+/// The household's rules for where notifications go. The server does the routing, so
+/// only an admin's devices get them.
+pub const NOTIFICATION_ROUTING_RULES: &str = "notification_routing_rules";
+
 /// Whether a person's chat says which tools an answer used, and that a card was composed.
 pub const CHAT_HISTORY_ADVANCED_MODE: &str = "chat_history_advanced_mode";
 

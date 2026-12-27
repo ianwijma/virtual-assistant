@@ -681,6 +681,7 @@ mod tests {
             due_at: day_one,
             next_due_at: Some(day_two),
             stopped_by_person: false,
+            stopped_at: None,
         };
         let log_event = |seq, kind: &str, data| LogEvent {
             seq: Seq(seq),
@@ -724,6 +725,7 @@ mod tests {
                 due_at: first,
                 next_due_at,
                 stopped_by_person: false,
+                stopped_at: None,
             };
             TimerView::from_events(
                 [

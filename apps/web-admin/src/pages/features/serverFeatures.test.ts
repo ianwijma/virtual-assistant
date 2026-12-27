@@ -325,7 +325,7 @@ describe("the server features interface", () => {
     ).toEqual({ report_key: "r1", review_revision: 3 });
   });
 
-  it("timers and lists: shows the server's, read-only, without private lists", async () => {
+  it("timers and lists: shows the server's names and counts", async () => {
     const { bridge } = fakeBridge({
       "people.list": PEOPLE,
       "timers.household_read": {
@@ -363,29 +363,14 @@ describe("the server features interface", () => {
             {
               list_id: "l1",
               list_name: "Groceries",
-              list_kind: "checklist",
-              lines: [
-                {
-                  item_id: "i1",
-                  item_text: "Bread",
-                  ticked: true,
-                  added_at: 1,
-                },
-              ],
-            },
-            {
-              list_id: "l2",
-              list_name: "Secret",
-              list_kind: "note",
-              owner: "p1",
-              lines: [],
+              entry_count: 1,
             },
           ],
+          person_counts: [{ person: "p1", list_count: 2, entry_count: 5 }],
         },
       },
     });
     const features = createServerFeaturesInterface(bridge);
-    expect(features.canEdit).toEqual({ lists: false });
     const { timers, people } = await features.loadTimers();
     expect(timers[0]).toEqual({
       timerKey: "t1",
@@ -400,12 +385,13 @@ describe("the server features interface", () => {
       "A removed person",
     ]);
     expect(people.find((one) => one.personKey === "p1")?.reminderCount).toBe(4);
-    const { lists } = await features.loadLists();
-    expect(lists.map((one) => one.name)).toEqual(["Groceries"]);
-    expect(lists[0]?.entries[0]).toEqual({
-      entryKey: "i1",
-      text: "Bread",
-      done: true,
+    const lists = await features.loadLists();
+    expect(lists.lists).toEqual([
+      { listKey: "l1", name: "Groceries", entryCount: 1 },
+    ]);
+    expect(lists.people.find((one) => one.personKey === "p1")).toMatchObject({
+      listCount: 2,
+      entryCount: 5,
     });
   });
 

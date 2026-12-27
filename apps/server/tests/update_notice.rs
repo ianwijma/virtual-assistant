@@ -107,6 +107,7 @@ async fn admin_gets_notice_and_skip_announces_next() {
         .send(&NotificationActed {
             notification_id: first.notification.notification_id,
             action: NotificationAction::SkipVersion,
+            acted_at: None,
         })
         .await;
     let (second, _) = admin.expect::<NotificationDelivered>().await;
@@ -142,6 +143,7 @@ async fn database_copies_listed_for_admin_refused_for_member() {
         .send(&NotificationActed {
             notification_id: notice.notification.notification_id,
             action: NotificationAction::Accept,
+            acted_at: None,
         })
         .await;
     for _ in 0..100 {
@@ -217,6 +219,7 @@ async fn skipped_version_stays_skipped_after_restart() {
         .send(&NotificationActed {
             notification_id: notice.notification.notification_id,
             action: NotificationAction::SkipVersion,
+            acted_at: None,
         })
         .await;
     // The server answers in order: the skip is done when the pong comes.

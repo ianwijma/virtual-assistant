@@ -1,10 +1,12 @@
 export { bridgeSettingsStore, personOfDevice } from "./bridgeStore";
+export * from "./cardText";
 export * from "./commandKeys";
 export { onDesktopEvent } from "./desktopEvent";
 export * from "./draft";
 export * from "./listening";
 export * from "./listeningDraft";
 export * from "./microphone";
+export * from "./phoneSettings";
 export * from "./resetApi";
 export {
   type SettingsLeaveGate,
@@ -14,6 +16,6 @@ export {
 export * from "./store";
 export { useCommandKeysStatus } from "./useCommandKeys";
 export { useHouseholdDevices } from "./useHouseholdDevices";
+export { useListeningNow } from "./useListeningNow";
 export { type MicrophoneMute, useMicrophoneMute } from "./useMicrophoneMute";
 export { useSettingsDraft } from "./useSettingsDraft";
-export { useTalkKeyOn } from "./useTalkKeyOn";

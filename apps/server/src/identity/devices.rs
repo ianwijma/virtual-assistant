@@ -2,6 +2,7 @@
 
 use heem_core::ports::PortError;
 use heem_protocol::ids::{Credential, DeviceId, PersonId};
+use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::DeviceKind;
 use rusqlite::{OptionalExtension, Row, params};
@@ -359,6 +360,15 @@ impl Devices for Identity {
                 Some(person) => DeviceAccess::Personal(person),
                 None => DeviceAccess::Household,
             }))
+    }
+
+    fn is_of_admin(&self, device: &DeviceId) -> Result<bool, PortError> {
+        let Some(person) = self.device_by_id(device)?.and_then(|device| device.person) else {
+            return Ok(false);
+        };
+        Ok(self
+            .person_by_id(&person)?
+            .is_some_and(|person| !person.removed && person.role == Role::Admin))
     }
 }
 

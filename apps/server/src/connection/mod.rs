@@ -7,10 +7,11 @@ mod registry;
 mod rooms;
 mod session;
 
+use std::net::SocketAddr;
 use std::time::Duration;
 
-use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, header};
 use axum::response::Response;
 use heem_protocol::signin::Granted;
@@ -23,6 +24,7 @@ pub use registry::{Command, ConnectionId, ConnectionSink, Registry};
 use session::Session;
 
 use crate::bootstrap::AppState;
+use crate::pairing::Place;
 
 /// How long a write to a device may take. A device that stopped reading is
 /// dropped after this, which also ends the growth of its (unbounded) command queue.
@@ -31,6 +33,7 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// The route handler: upgrade the request to a WebSocket and serve it.
 pub async fn upgrade(
     State(state): State<AppState>,
+    ConnectInfo(address): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     socket: WebSocketUpgrade,
 ) -> Response {
@@ -38,19 +41,20 @@ pub async fn upgrade(
         .get(header::HOST)
         .and_then(|host| host.to_str().ok())
         .map(str::to_string);
-    socket.on_upgrade(move |socket| serve(state, host, socket))
+    let place = Place::of(address.ip());
+    socket.on_upgrade(move |socket| serve(state, place, host, socket))
 }
 
 /// Serve one connection until it ends. One task per connection: it reads the
 /// device's messages and the commands of the rest of the server, and writes
 /// what the session wants to send.
-async fn serve(state: AppState, host: Option<String>, mut socket: WebSocket) {
+async fn serve(state: AppState, place: Place, host: Option<String>, mut socket: WebSocket) {
     let (commands_in, mut commands) = mpsc::unbounded_channel();
     let connection = state.connections.register(commands_in.clone());
     if let Some(host) = host {
         state.connections.set_host(connection, host);
     }
-    let mut session = Session::new(state.clone(), connection, commands_in);
+    let mut session = Session::new(state.clone(), connection, place, commands_in);
 
     'serving: loop {
         tokio::select! {

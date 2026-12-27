@@ -121,7 +121,8 @@ from the screens that Tauri draws. It covers:
   "Listening". While the phone has had no connection to the server for
   10 seconds and is trying again, it reads "No connection to the server.
   Trying again…", and when a connection is ready it reads "Listening"
-  again. There is no second notification and no sound. Start-up before
+  again. While the switches keep the microphone closed it reads
+  "Connected, not listening". There is no second notification and no sound. Start-up before
   the first connection counts as no connection;
 - kiosk mode;
 - notifications without Google's push: the app's own foreground service
@@ -137,11 +138,21 @@ from the screens that Tauri draws. It covers:
 The core has an entry point that works without the screens. A phone has
 one relay, which belongs to the app's process and not to its screens:
 
-- **Swiping the app away keeps the phone listening.** The relay and the
-  microphone go on for as long as the voice service runs, and its
-  "Listening" notification stays in the shade. Screens opened again use the
-  same connection. On a phone that is not signed in, swiping the app away
-  ends all of it.
+- **Three switches say when a personal phone or tablet hears the wake
+  word** (decision 2351): while the app is open, while it is closed, and
+  while the device is locked. The first starts on, the other two off. The
+  lock goes first: on a locked device only the third counts, whether the
+  app is open or not. They are on the page Listening, under Voice in the
+  settings. A household device has no switches and always listens.
+- **Closed and locked need the owner's recorded voice** (decision 2352).
+  Until then those two cannot be switched on, and count as off when the
+  voice is removed later. With the app open the wake word works for
+  everybody until a voice is recorded (decision 2297).
+- **Swiping the app away keeps the connection, not always the
+  microphone.** The relay goes on for as long as the voice service runs,
+  so notifications and alarms arrive. The microphone is let go of when the
+  switches say so. Screens opened again use the same connection. On a
+  phone that is not signed in, swiping the app away ends all of it.
 - **When the process dies, Android makes the voice service again** in a new
   one, without the screens. The service starts the relay from the kept
   sign-in and connects by itself. Screens that open later take that relay.
@@ -165,6 +176,53 @@ one relay, which belongs to the app's process and not to its screens:
   is gone.
 - **Without screens only the latest session state is kept for them.** The
   rest they read from the device's own copy when they open.
+
+### A ringing alarm or timer
+
+- **It rings on Android's alarm volume,** repeating until it is stopped,
+  also on silent and on vibrate, and with "Other sounds" off. A timer rings
+  the same as an alarm (decision 2355).
+- **Do Not Disturb is followed as Android's own alarm clock does:** it
+  rings, unless the person blocked alarms there. The switch "Ring through
+  Do Not Disturb", off at first, makes it ring then too. It needs Android's
+  permission for Do Not Disturb (decision 2353). Android mutes every alarm
+  sound while alarms are blocked, also of an app with that permission. So
+  only then it plays as an accessibility sound, on the phone's speaker,
+  with the media volume raised for as long as it rings.
+- **Over the lock screen it has a screen of its own** (decision 2354): the
+  time in a ring that pulses, the name below it, and Snooze and Stop at the
+  bottom. While the phone is in use it is a card at the top with the same
+  two buttons.
+- **The phone rings from its own copy,** with an exact alarm of the system
+  for the next one due, so it also rings without a connection, with the app
+  closed and after a restart of the phone. It stays armed until the sound
+  plays, and is tried again every 10 seconds. A ring that the server sends
+  starts the sound at once, also when Android is late with the phone's own
+  alarm for it.
+- **A press on Stop or Snooze counts as heard,** also when the sound had
+  failed: the person saw the alarm and dealt with it.
+- **What is unsent is sent without the app.** While a ring, a stop or a
+  snooze has not reached the server, a job of Android waits for a network
+  and connects, again and again with a growing pause.
+- **A phone that the server signed out rings nothing any more,** also not
+  what was snoozed, and not after a restart without a connection. The phone
+  keeps that it was refused until the server signs it in again.
+- **A snooze goes with its alarm.** When the alarm was removed, switched off
+  or changed meanwhile, its snooze does not ring.
+- **What rings next is in storage that is readable before the first
+  unlock,** the repeats of two weeks included, with what the person stopped
+  or snoozed and the Do Not Disturb switch. After the first unlock the
+  phone connects by itself, without its microphone.
+- **When Android refuses the sound's service,** the notification itself
+  sounds, over and over. It never falls back to something silent.
+- **Stop and Snooze on a ring that the server sent** are kept until the
+  server has them, and the snooze is armed on the phone too.
+- **The name of an alarm follows Android's setting** for texts on the lock
+  screen. Where the person hides them there, the alarm shows the time and
+  "Alarm" or "Timer" only.
+- **With notifications refused it rings, and opening Heem shows its screen**
+  with Stop and Snooze. The settings say that the lock screen cannot show
+  it.
 
 Sound focus
 and sync in the background are Kotlin of our own too. The link between
@@ -251,6 +309,15 @@ dependency under the GPL that lacks such a permission. See
   now.
   Feedback (owner, 2026-12-09): keep the notification row for now; a
   component thread designs the card.
+- How long does an alarm sound on a phone when nobody stops it?
+  Reading: 5 minutes, as on the desktop. After that a quiet notification
+  stays, with Stop and Snooze.
+- Two alarms or timers ring on a phone at once. What does Stop do?
+  Reading: they are one ring with both names, and Stop ends both. So does
+  Snooze.
+- May a phone listen during a call with Heem when its switches are off?
+  Reading: yes. The person started the call, so it has the microphone until
+  the call ends, also when the phone is locked meanwhile.
 - Which key signs the APK of the first release? The owner said "For now,
   Android apps are unsigned." Android does not install an APK without any
   signature.

@@ -67,6 +67,7 @@ vi.mock("./assistantWindow", async (original) => ({
       barOnTop: true,
       smallOnTop: false,
       largeOnTop: false,
+      startsAtLogin: true,
     }),
     save: async () => {},
     onChange: (_: unknown, onSubscribed?: () => void) => {
@@ -144,8 +145,8 @@ const asked = (
   return { size, askedAt, startAskedAt: start ? askedAt : null };
 };
 
-/** The window of a signed-in person, open in this size. */
-async function openWindow(size: OpenRequest["size"]) {
+/** The page of a signed-in person, with the window closed. */
+async function startPage() {
   const { AssistantRoot } = await import("./AssistantRoot");
   render(
     <ReducedMotionProvider reduced>
@@ -155,8 +156,52 @@ async function openWindow(size: OpenRequest["size"]) {
   await act(async () => {});
   bring("session.welcome", { device: "d1", person: "ada" });
   bring("assistants.assigned", assigned("Juno"));
+}
+
+/** The window of a signed-in person, open in this size. */
+async function openWindow(size: OpenRequest["size"]) {
+  await startPage();
   await act(async () => desktop.open(asked(size)));
 }
+
+const states = async (...all: string[]) => {
+  for (const state of all) {
+    bring("voice.state", { state });
+    await act(async () => {});
+  }
+};
+
+test("with the window closed, the bar shows while the assistant hears and answers", async () => {
+  await startPage();
+  // A typed question, or a reminder that is spoken: nobody was heard.
+  await states("thinking", "speaking", "idle");
+  expect(desktop.done).toEqual([]);
+
+  await states("listening", "thinking", "speaking");
+  expect(desktop.done).toEqual(["show bar"]);
+  // The pause before a second try is not the end of it.
+  await states("idle", "follow_up");
+  await new Promise((done) => setTimeout(done, 900));
+  expect(desktop.done).toEqual(["show bar"]);
+
+  await states("idle");
+  bring("voice.closed", {});
+  await waitFor(() => expect(desktop.done).toEqual(["show bar", "hide"]));
+});
+
+test("closed to keep talking, no bar comes until the next conversation", async () => {
+  desktop.closing = "goes_on";
+  await openWindow("small");
+  await states("listening");
+  await act(async () => desktop.close("page"));
+  await states("thinking", "speaking", "idle", "follow_up");
+  expect(desktop.done).toEqual(["show small", "hide"]);
+
+  // The next one begins at once.
+  bring("voice.closed", {});
+  await states("listening");
+  expect(desktop.done).toEqual(["show small", "hide", "show bar"]);
+});
 
 test("a conversation starts once the window shows, unless nobody wants it any more", async () => {
   await openWindow("small");
@@ -207,7 +252,9 @@ test("with only the wake word said, closing shows the bar until it is over", asy
   await act(async () => desktop.close("page"));
   expect(desktop.done).toEqual(["show small", "show bar"]);
   bring("voice.closed", {});
-  expect(desktop.done).toEqual(["show small", "show bar", "hide"]);
+  await waitFor(() =>
+    expect(desktop.done).toEqual(["show small", "show bar", "hide"]),
+  );
 });
 
 test.each([

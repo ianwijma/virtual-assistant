@@ -172,6 +172,11 @@ pub struct TimerStopped {
     /// occurrence only on a person's stop.
     #[serde(default)]
     pub stopped_by_person: bool,
+    /// When the person pressed Stop. The stop may arrive much later, and leaves
+    /// a snooze that was made after this moment. Absent on the server's own stop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub stopped_at: Option<Timestamp>,
 }
 
 /// Payload of `timer.rang_on_device`.

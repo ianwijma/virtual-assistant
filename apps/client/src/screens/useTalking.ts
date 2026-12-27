@@ -74,7 +74,8 @@ export function useTalking(
   // Words were spoken, and the conversation has not closed since: by the wake
   // phrase or the key, also where it does not open the stage.
   const [spokenOpen, setSpokenOpen] = useState(false);
-  // The server listens for the assistant now, whether words came or not.
+  // The server listened for the assistant and is not done with it, whether
+  // words came or not.
   const [serverHears, setServerHears] = useState(false);
   // The mute of a conversation this page did not start. Each begins unmuted.
   const [turnMuted, setTurnMuted] = useState(false);
@@ -96,7 +97,12 @@ export function useTalking(
     const stops = [
       bridge.on("voice.state", (state) => {
         setMutedOnServer(state.muted === true);
-        setServerHears(hearing.has(state.state));
+        // It thinks and speaks about what it heard, until it is idle. A typed
+        // question makes it do so too, without having listened.
+        setServerHears(
+          (before) =>
+            hearing.has(state.state) || (before && state.state !== "idle"),
+        );
       }),
       // The conversation is gone with its session.
       bridge.on("session.connect_failed", over),
@@ -187,7 +193,10 @@ export function useTalking(
     live,
     /** Also a conversation of the wake phrase or the key. */
     talking: live || spokenOpen || heard,
-    /** The assistant listens now: the key, the wake phrase or a follow-up. */
+    /**
+     * The assistant hears the person, or works on what it heard: by the key,
+     * the wake phrase or a follow-up.
+     */
     heard,
     spokenOpen,
     muted,

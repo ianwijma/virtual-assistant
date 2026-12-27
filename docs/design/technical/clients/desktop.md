@@ -342,8 +342,16 @@ window and the large one. How they look, and what each does, is in
   opens at the top right of the screen with the pointer. On Wayland the
   desktop places it, and may not keep it on top.
 - **A window that comes by itself does not take the keyboard,** though a
-  person can go to it: the bar after the window was closed. It goes away when the conversation is over, and it is
-  not the size used last.
+  person can go to it. This is the bar: after the window was closed in a
+  conversation, and as the sign that the assistant hears the person while the
+  window is closed. It is not the size used last.
+- **The bar as the sign** comes at once for a talk key, which this computer
+  knows of itself, and for the wake word as soon as the server says that it
+  listens. It stays while the assistant thinks, speaks and waits for a
+  follow-up or a second try, and goes 0.7 seconds after the end, so it does
+  not blink in between. A typed question and a spoken notification do not
+  show it. When the page loads again the window hides, and the bar does not
+  come back for the rest of that answer.
 - **Both windows show the same conversation,** and the assistant picked in one
   shows in the other. One window sounds at a time: music that starts in one
   stops in the other. A card plays by itself once, in one window: its music
@@ -357,6 +365,28 @@ window and the large one. How they look, and what each does, is in
 - **Known limits:** the large window opens in its own size again, not in the
   one a person dragged it to. When Chat is open in both windows and a video
   card arrives, each may stop the other, and a person presses play.
+
+### Starting at login
+
+On a person's own computer the app starts at login (decision 2370). On Linux
+it writes `app.heem.client.desktop` into the person's `autostart` folder, once
+a person is signed in, and the desktop starts it with `--in-tray`.
+
+- **That file is the switch.** The setting in Heem and the one in the
+  desktop's own settings are the same one, and nothing about it is kept in
+  the device store. Off is written as `Hidden=true`. A file that is deleted is
+  written again at the next start of the app, so switching off is the way to
+  stop it. The settings read the file again when they open or come back to the
+  front, and write it only when the person moves this switch.
+- **When the app has another path,** as after an update of the AppImage, the
+  file is changed at its next start. A command the person wrote stays.
+- **`--in-tray` opens no window** while a person is signed in. Starting the app
+  again opens the main window, as do the launcher and the tray.
+- **At login the sound server may still be starting.** The app does not wait
+  for it: it finds the speaker and the microphone when they come.
+- **A development build writes no file,** and a household computer has none:
+  when a person's computer becomes one, the file goes, unless the person
+  changed it.
 
 ### Notifications
 
@@ -397,20 +427,84 @@ device makes a click open Timers instead (decision 2248). A timer that
 still rings when the app starts shows its card again, with the alarm sound
 for 5 minutes at most (decision 2278); the sound is not built yet (#829).
 
-On GNOME with Wayland no app can place a window. The cards show at the top
-right there too, through our GNOME extension, before the first release
-(decision 2276). This is not built yet (#827). Until then, on GNOME
-without the extension, and on a Wayland desktop without
+**On GNOME with Wayland our GNOME extension places the window** at the top
+right, above every other window and on every workspace, and keeps it off
+the keyboard (decision 2276). See
+[the windows on GNOME](#the-windows-on-gnome).
+
+On GNOME without the extension, and on a Wayland desktop without
 `libgtk-layer-shell`, the cards show only in the
 main window, and a ringing timer is a system notification whenever the
 main window is not in front. A click on it does the same as a click on the
 card, and closing it stops the ring. When the desktop closes it by itself,
 it shows again.
 
-**While the screen is shared, cards hide their text** by themselves, where
-the app can detect sharing. Where it cannot, a switch hides the text
-(decision 2277). This is not built yet (#828): cards show their text while
-the screen is shared.
+#### While the screen is shared
+
+Cards hide their text by themselves while the screen is shared or
+recorded, where the app can notice it. Where it cannot, a switch hides the
+text (decision 2277).
+
+- **The person chooses what a card shows then** (decision 2379):
+
+  | Choice | A card shows |
+  |---|---|
+  | Who and which app (from the start) | "Signal", without the text. A ringing timer is "Timer", without its label |
+  | Only "New notification" | The same words on every card |
+  | Nothing until sharing stops | No card. They come after it, each for its full 8 seconds |
+  | Everything | Nothing is hidden |
+
+- **The switch "Hide the text of cards"** makes the cards act as if the
+  screen is shared. It stands in the settings and in the tray menu
+  (decision 2380). It stays as it is after a restart of the app. With the
+  choice "Everything" there is nothing to hide, so the switch is off and
+  the tray has no line for it. (A reading, to confirm.)
+- **The settings say what this computer notices.** Both are in the group
+  "Notifications", act at once, and are kept on this computer only
+  (`shared_screen_card_choices`). A sign-out keeps them.
+- **It is not known which screen or window is shared,** so the cards hide
+  on every screen, also when one window is shared.
+- **When it is not certain, they hide:** on a desktop that always notices
+  it, while PipeWire does not answer. On another desktop they would then
+  never show their text, so there only the switch counts.
+- **It also holds for a card that stands there already,** for the opened
+  list of cards, and for the system notification of a ringing timer, which
+  is taken back and comes again with other words. A click on a ringing
+  timer still stops it.
+- **The first moment of a share cannot be closed from outside the
+  desktop.** The app hides at the first sign from PipeWire, before it
+  checks what it is, and shows the text again when it was nothing. The
+  others can still see the text for the fraction of a second that takes.
+  On GNOME the extension hears of the share from GNOME itself and takes
+  the cards out of sight for 2 seconds, in which the app hides the text.
+  What may be left there is a picture that was already being drawn.
+- **An answer of PipeWire gets no older than about 20 seconds.** One that
+  does not come within 1 second, or is not whole, is no answer: "not
+  shared" then becomes "not certain". "Shared" stands until an answer says
+  otherwise, and an answer to a question from before the newest sign does
+  not.
+- **A webcam that starts looks like a share at first.** A card then hides
+  its text, or goes with the choice "Nothing", for the moment the check
+  takes.
+- **With "Nothing", a timer still rings with its sound.** It is stopped in
+  the launcher or on another device. (A reading, to confirm.)
+- **Only cards hide.** The launcher and the main window show their
+  notifications in full: the person opens those. (A reading, to confirm.)
+- **The card "Microphone muted"** has nothing private and stays as it is.
+
+How the app notices it (`linux/shared_screen.rs`): on Wayland an
+application gets the picture of a screen as a video stream of PipeWire,
+which the desktop makes. The app asks PipeWire's own program `pw-dump`,
+which comes with PipeWire. Without that program there is only the switch.
+
+| Desktop | Notices |
+|---|---|
+| GNOME and KDE on Wayland | Always: there is no other way to get the picture |
+| Sway, Hyprland, niri and COSMIC | Mostly: what goes through the portal. A program can also copy the screen directly there, such as `wf-recorder` |
+| X11 | Hardly ever: every program can read the screen, and nobody sees it |
+
+The small live pictures in KDE's task bar are such streams too. They do not
+count.
 
 The opened list of cards closes with "Show less", or by itself 8 seconds
 after the pointer left it (decision 2279). A click outside it never
@@ -501,16 +595,63 @@ check this. Why, and what still works meanwhile, is in
   record (`kAudioHardwarePropertyProcessObjectList` with
   `kAudioProcessPropertyIsRunningInput`).
 
+### A microphone or a speaker that is gone
+
+A person never talks to a computer that hears nothing, or waits for an answer
+that nobody can hear, without knowing it.
+
+- **A microphone is missing when no sound came from it for 2 seconds** while it
+  should be open. So it is the same for one that is unplugged, one that a
+  video call holds, and one that opens and stays silent. The time adds up over
+  short presses of the talk key.
+- **It never gives up.** It tries again after a quarter of a second, then
+  after longer waits, up to every 8 seconds. One that is plugged in is found
+  without a press. A chosen microphone that is gone gives way to the
+  system's default, and is used again the next time the microphone opens.
+- **It shows wherever the listening shows** (decision 2427): "No microphone"
+  with a red dot in the assistant's window and its bar, "Listening is off: the
+  microphone is not available" in the tray, and "The microphone is not
+  available. Trying again…", the words of the phone, on the Listening page and
+  under Sound.
+- **A household computer says it on its screen at rest too** (decision 2429),
+  in one line, and only when a microphone worked there before. That is kept in
+  the table `heard_microphones`.
+- **A speaker that is gone is found again** in the same way, and at the next
+  sound that is due. Meanwhile the window says "No speaker" while the
+  assistant speaks (decision 2428), and Sound says it too.
+- **(reading) Without a speaker an answer passes in silence** at its normal
+  speed, and its text is in the chat. So the conversation goes on, and nothing
+  old is heard later.
+- **A headset that is pulled out** moves the sound to the loudspeaker, as the
+  system does it, and the answer goes on out loud (decision 2426).
+- **A timer that rings without a speaker** still shows its card, and is heard
+  as soon as there is a speaker.
+- **The answers go before the app's own sounds.** Each has a speaker of its
+  own, and that of the own sounds opens only while the other works. So on a
+  device that takes one stream only (ALSA without a mixer) the answers are
+  heard and the own sounds are not.
+- **Known limits:** a sound server that offers a stand-in for a missing
+  device hides that it is gone. PipeWire has a "Dummy Output", and PulseAudio
+  records what the computer plays when there is no microphone. With "Nothing
+  until sharing stops", a timer that rings without a speaker has no sign.
+
 ### The tray icon
 
 The client puts an icon in the system tray: the solid small form of the
 logo, in one colour that follows the tray. It is drawn from the butterfly
 figure, in the drawing "A Chibi Front" (decision 1793); the files are
 `apps/client/src-tauri/icons/tray.svg` and `tray.png`. While the microphone
-is muted it is `tray-muted.svg`. Its menu holds six things: open the
-launcher, open the assistant, mute the microphone, the settings, the state
-of the connection, and quit. The launcher and the mute name their key
-behind them, such as "Open the launcher (Ctrl Space)".
+is muted it is `tray-muted.svg`. Its menu holds eight things: open the
+launcher, open the assistant, mute the microphone, hide the text of cards,
+the settings, whether it listens, the state of the connection, and quit. The
+launcher and the mute name their key behind them, such as "Open the launcher
+(Ctrl Space)".
+
+(reading) The line about the listening says why the wake word does nothing:
+"Listening", "Listening is paused by Zoom", or "Listening is off" with the
+reason: muted, locked, a lock state that cannot be read, a microphone that is
+not available, nobody signed in, home out of reach, or recorders that cannot be
+read. It changes when they change.
 
 ## Glass over the desktop
 
@@ -562,7 +703,7 @@ screen that holds the pointer. On Wayland each is different:
 |---|---|
 | Global shortcut | The GlobalShortcuts portal, on KDE, GNOME 48 and later, and Hyprland. Elsewhere (COSMIC, Sway, older GNOME) a command that the person binds in the desktop's own settings |
 | Watching the clipboard | The data-control protocol, on KDE, Hyprland, Sway and niri; on COSMIC only when switched on |
-| The stack of notification cards | Layer-shell, on KDE, Hyprland, Sway, niri and COSMIC |
+| The stack of notification cards | Layer-shell, on KDE, Hyprland, Sway, niri and COSMIC. On GNOME our extension |
 | Window control | Each desktop's own protocol or scripts |
 | The screen that holds the pointer | Asking the desktop which screen has focus |
 
@@ -584,9 +725,9 @@ screen that holds the pointer. On Wayland each is different:
   The extension and the app talk over D-Bus. On GNOME the app installs
   and enables the extension when it is missing or older than the app's own
   build: at start, or when the set-up ends, and only on a personal desktop.
-  An app that starts as a household device disables and removes it. The settings page shows a short notice asking the
-  person to log out once; the notice is work for the settings page's
-  thread (decision 1797).
+  An app that starts as a household device disables and removes it. The
+  settings show a short notice asking the person to log out once (decision
+  1797).
 - **Until the extension is there,** GNOME shows the system's own
   notifications. With the extension enabled, the app is the notification
   service on GNOME too: the extension hands the name
@@ -665,6 +806,45 @@ screen that holds the pointer. On Wayland each is different:
   the person's folder is exactly as the app wrote it and its program is
   gone, the app removes it if the `.deb` installed one, and writes it
   again if not. A file that a person changed stays.
+
+### The windows on GNOME
+
+On GNOME with Wayland the extension keeps windows of the app in their
+place, from version 2 on. The app calls its D-Bus method `KeepWindow` with
+the title of the window and a rule. The extension touches only windows with
+the app id `app.heem.client`.
+
+| In the rule | What it does |
+|---|---|
+| `distance_to_top_right` | Places the window that far from the top right of the free area, on the screen with the pointer. It stays on that screen, and in the corner when its size changes |
+| `above` | Above every other window, a full-screen one too |
+| `on_every_workspace` | On every workspace |
+| `takes_keyboard` | When false, the window never keeps the keyboard, also after a click |
+| `in_window_lists` | When false, GNOME 49 and later leaves it out of the overview and the window switcher |
+| `hides_when_sharing_starts` | Out of sight for the first 2 seconds of a share or a recording |
+
+- **One rule for each window,** so another window of the app can use the
+  same method without a new version of the extension.
+- **A rule holds only for windows of the process that gave it,** so another
+  program cannot change where the cards stand. In a sandboxed package, such
+  as Flatpak, a call on the bus comes from another process than the window,
+  and no rule would hold. The app ships as a `.deb` and an AppImage, which
+  have no sandbox.
+- **From GNOME 49 the window of the cards never gets the keyboard.** An
+  older GNOME gives it to every new window. The extension gives it back in
+  the same moment, so no key is lost.
+- **GNOME switches extensions off while the computer is locked.** The app
+  gives the rule again each time the cards show, and waits up to 4 seconds
+  after an unlock.
+- **When the extension is switched off while the app runs,** the cards do
+  not show until the app starts again, since they would take the keyboard.
+  They are in Notifications. A ringing timer is then a system notification.
+- **An older extension is brought up to date at the start of the app.**
+  GNOME on Wayland loads it at the next sign-in to the computer. Until then
+  it is as without the extension, and the top of the settings says: "Log
+  out of your computer and in again, once." with the reason.
+- **Known limits:** a card does not show over GNOME's overview, and GNOME
+  before 49 lists it in the window switcher while it shows.
 
 ## Requirements
 
@@ -894,6 +1074,23 @@ may be lowered.
 
 ## Open questions
 
+- What becomes of an answer while there is no speaker?
+  Reading: it passes in silence at its normal speed, and its text is in the
+  chat. Nothing that was missed is said again.
+- Does a person's own computer say that its microphone is missing when it
+  never had one?
+  Reading: only when the person asks for one: with always listening on, at a
+  push-to-talk key or in a call.
+- What does the switch that hides the text of cards do when the choice is
+  "Everything", and after a restart?
+  Reading: with "Everything" it does nothing, so it is off and not in the
+  tray. After a restart it is as the person left it.
+- With "Nothing until sharing stops", does a ringing timer show?
+  Reading: no, only its sound. It is stopped in the launcher or on another
+  device.
+- Do the notifications in the launcher and the main window hide their text
+  too while the screen is shared?
+  Reading: no, only the cards, which come by themselves.
 - Can a person record their voice while the microphone is muted?
   Reading: no, and the page says why, with a button to unmute.
 - Can a household computer be muted with the shortcut?

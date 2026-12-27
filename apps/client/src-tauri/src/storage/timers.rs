@@ -6,7 +6,7 @@ use std::sync::{MutexGuard, PoisonError};
 use heem_core::notifications::schedule::Weekday;
 use heem_core::ports::PortError;
 use heem_core::timers::device::{DeviceRing, DeviceSnooze, DeviceTimer, DeviceTimerStore};
-use heem_core::timers::{TimerId, TimerKind, TimerState};
+use heem_core::timers::{SNOOZE_MS, TimerId, TimerKind, TimerState};
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Timestamp, Version};
 use heem_protocol::sync::{Change, LogEvent};
 use heem_protocol::timers::{TIMER_CANCELLED, TIMER_SET};
@@ -66,6 +66,7 @@ struct TimerRow {
     snoozed_until: Option<i64>,
     ringing_due_at: Option<i64>,
     ringing_rang_at: Option<i64>,
+    ringing_snoozed_at: Option<i64>,
     due_date: Option<String>,
     version: i64,
 }
@@ -122,6 +123,7 @@ impl TimerRow {
                 .map(|(due_at, rang_at)| DeviceRing {
                     due_at: Timestamp(due_at),
                     rang_at: Timestamp(rang_at),
+                    snoozed_at: self.ringing_snoozed_at.map(Timestamp),
                 }),
             version: Version(from_sql_integer(self.version)?),
         })
@@ -201,7 +203,7 @@ fn load_timers_from(
                         t.started_at, t.next_due_at, t.timer_state, t.last_rang_due_at,
                         t.version, t.remaining_ms, t.finished_by_device_ring,
                         s.due_at, s.snoozed_until, r.due_at, r.rang_at, t.switched_on,
-                        t.due_date
+                        t.due_date, r.snoozed_at
                  FROM timers t
                  LEFT JOIN timer_snoozes s ON s.timer_id = t.timer_id
                  LEFT JOIN timer_device_rings r ON r.timer_id = t.timer_id
@@ -231,6 +233,7 @@ fn load_timers_from(
                     snoozed_until: row.get(16)?,
                     ringing_due_at: row.get(17)?,
                     ringing_rang_at: row.get(18)?,
+                    ringing_snoozed_at: row.get(21)?,
                     switched_on: row.get(19)?,
                     due_date: row.get(20)?,
                 })
@@ -660,12 +663,18 @@ impl DeviceStore {
         }
         let ended = transaction
             .execute(
-                "INSERT INTO timer_device_rings (timer_id, due_at, rang_at)
-                 SELECT timer_id, due_at, ?3 FROM timer_snoozes
+                "INSERT INTO timer_device_rings (timer_id, due_at, rang_at, snoozed_at)
+                 SELECT timer_id, due_at, ?3, ?4 FROM timer_snoozes
                  WHERE timer_id = ?1 AND snoozed_until = ?2
                  ON CONFLICT (timer_id) DO UPDATE SET
-                    due_at = excluded.due_at, rang_at = excluded.rang_at",
-                params![timer_id.0, snoozed_until.0, rang_at.0],
+                    due_at = excluded.due_at, rang_at = excluded.rang_at,
+                    snoozed_at = excluded.snoozed_at",
+                params![
+                    timer_id.0,
+                    snoozed_until.0,
+                    rang_at.0,
+                    snoozed_until.0 - SNOOZE_MS
+                ],
             )
             .map_err(port_error)?;
         transaction
@@ -757,10 +766,17 @@ fn save_timer_in(connection: &Connection, timer: &DeviceTimer) -> Result<(), Por
 fn replace_ring_in(connection: &Connection, timer: &DeviceTimer) -> Result<(), PortError> {
     match timer.ringing {
         Some(ring) => connection.execute(
-            "INSERT INTO timer_device_rings (timer_id, due_at, rang_at) VALUES (?1, ?2, ?3) \
+            "INSERT INTO timer_device_rings (timer_id, due_at, rang_at, snoozed_at) \
+             VALUES (?1, ?2, ?3, ?4) \
              ON CONFLICT (timer_id) DO UPDATE SET \
-                due_at = excluded.due_at, rang_at = excluded.rang_at",
-            params![timer.timer_id.0, ring.due_at.0, ring.rang_at.0],
+                due_at = excluded.due_at, rang_at = excluded.rang_at, \
+                snoozed_at = excluded.snoozed_at",
+            params![
+                timer.timer_id.0,
+                ring.due_at.0,
+                ring.rang_at.0,
+                ring.snoozed_at.map(|at| at.0)
+            ],
         ),
         None => connection.execute(
             "DELETE FROM timer_device_rings WHERE timer_id = ?1",

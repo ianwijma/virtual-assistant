@@ -7,11 +7,15 @@ mod closed_cards;
 mod closed_wake_word_cards;
 mod delivered_notifications;
 mod figure_packages;
+#[cfg(desktop)]
+mod heard_microphones;
 mod held_screen_layouts;
 pub mod installed_applications;
 pub mod launcher_action_uses;
 pub mod lists;
 mod person_photos;
+#[cfg(any(target_os = "android", test))]
+pub mod phone_settings;
 pub mod refused_changes;
 pub mod room_light_readings;
 mod saved_copy_freshness;
@@ -627,6 +631,8 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "timer_applied_positions",
         "signed_in_device",
         "signed_in_person",
+        "own_voice_recorded",
+        "sign_in_refusals",
         "person_photos",
         "device_wallpaper_pictures",
         // The assistants' figure assignments belong to the household of the

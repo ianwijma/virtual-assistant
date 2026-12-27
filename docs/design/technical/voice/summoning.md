@@ -345,9 +345,11 @@ A shortcut also mutes the microphone for the assistant.
   Listening page shows a warning with "Record your voice". The same holds
   when the voice is removed later.
 - **A personal phone or tablet checks the wake word only once its owner's
-  voice is recorded** (decision 2297). It hears the wake word all the
-  time, also with the screen off. Without a recorded voice it answers
-  everybody with the owner's permissions, so nobody is locked out. From
+  voice is recorded** (decision 2297). Three switches say when it hears
+  the wake word: with the app open, with the app closed, and locked. The
+  last two need the recorded voice (decisions 2351 and 2352). With the app
+  open and no recorded voice it answers everybody with the owner's
+  permissions, so nobody is locked out. From
   the recording on, the wake word works for the owner alone, as on a
   computer. The pages where a voice is recorded say so.
 - **It listens only while the computer is unlocked.** Keeping an account

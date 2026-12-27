@@ -32,7 +32,6 @@ import {
   type FeedbackReports,
   type FeedbackSent,
   type GithubToken,
-  type HouseholdList,
   isNewKey,
   type WallpaperGalleries,
   type WallpaperGallery,
@@ -388,25 +387,33 @@ function createHousehold(bridge: Bridge) {
       };
     },
     async loadLists() {
-      const body = (await ask(
-        bridge,
-        "lists.household_read",
-        {},
-        "lists.household",
-      )) as ServerLists;
-      const lists: HouseholdList[] = body.lists
-        // Private lists are not shown here.
-        .filter((list) => list.owner === undefined)
-        .map((list) => ({
+      const [people, body] = await Promise.all([
+        listPeopleOnServer(bridge),
+        ask(
+          bridge,
+          "lists.household_read",
+          {},
+          "lists.household",
+        ) as Promise<ServerLists>,
+      ]);
+      return {
+        lists: body.lists.map((list) => ({
           listKey: list.list_id,
           name: list.list_name,
-          entries: list.lines.map((line) => ({
-            entryKey: line.item_id,
-            text: line.item_text,
-            done: line.ticked,
-          })),
-        }));
-      return { lists };
+          entryCount: list.entry_count,
+        })),
+        people: people.map((person) => {
+          const counts = body.person_counts.find(
+            (one) => one.person === person.id,
+          );
+          return {
+            personKey: person.id ?? person.email,
+            personName: person.name,
+            listCount: counts?.list_count ?? 0,
+            entryCount: counts?.entry_count ?? 0,
+          };
+        }),
+      };
     },
   };
 }
@@ -1090,8 +1097,6 @@ function createConversations(bridge: Bridge) {
   };
 }
 
-const NO_WRITE = "The server has no message to change this yet.";
-
 /** A lost change: the server may have stored it before the connection went. */
 export const CHANGE_LOST =
   "The connection to the server was lost. Your change may have been saved. Reload the page to check.";
@@ -1140,7 +1145,6 @@ export function createServerFeaturesInterface(
   const home = createHomeSettings(bridge);
   const liveInformation = createLiveInformation(bridge);
   return {
-    canEdit: { lists: false },
     ...routing,
     saveRouting: changing(routing.saveRouting),
     ...feedback,
@@ -1169,8 +1173,5 @@ export function createServerFeaturesInterface(
     saveHome: changing(home.saveHome),
     ...liveInformation,
     saveLiveInformation: changing(liveInformation.saveLiveInformation),
-    async saveLists() {
-      throw new Error(NO_WRITE);
-    },
   };
 }
