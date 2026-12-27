@@ -25,6 +25,10 @@ declare module "#heem-figure-wasm" {
     texturedMaterials(): string[];
     /** The PNG the chosen colours give this material. */
     textureBytes(material: string): Uint8Array;
+    /** Show other choices on the figure as it stands: option name to choice name. */
+    changeChoices(packageBytes: Uint8Array, optionsJson: string): void;
+    /** Seconds that passed without a step, for a flight: it ends in time. */
+    passMissedTime(seconds: number): void;
     stateNames(): string[];
     /** A `VoiceState` as JSON. */
     setVoiceState(json: string): void;

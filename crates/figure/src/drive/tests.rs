@@ -297,6 +297,59 @@ fn a_figure_waves_while_it_flies_and_lands_when_somebody_speaks() {
     assert!(height(&landed, &stood).abs() < 1e-4);
 }
 
+#[test]
+fn a_cut_answer_brings_the_figure_down_and_starts_no_waiting_flight() {
+    let (mut flying, mut standing) = flying_butterfly();
+    speak_until(&mut flying, 0.0, 2.0);
+    speak_until(&mut standing, 0.0, 2.0);
+    flying.add_tag_event(TagEvent {
+        tag: "fly".to_string(),
+        value: None,
+        moment: TagMoment::AfterAnswer,
+    });
+    // The voice state still says that it speaks.
+    flying.speech_playback_stopped();
+    let landed = run(&mut flying, 0.6);
+    let stood = run(&mut standing, 0.6);
+    assert!(height(&landed, &stood).abs() < 1e-4);
+    flying.set_voice_state(&voice_state(DeviceState::Idle));
+    assert_eq!(flying.status().gesture, None);
+}
+
+#[test]
+fn a_flight_ends_in_time_while_no_frame_is_drawn() {
+    let (mut flying, mut standing) = flying_butterfly();
+    let up = speak_until(&mut flying, 0.0, 2.0);
+    let down = speak_until(&mut standing, 0.0, 2.0);
+    assert!(height(&up, &down) > 0.15);
+    flying.set_voice_state(&voice_state(DeviceState::Idle));
+    standing.set_voice_state(&voice_state(DeviceState::Idle));
+    flying.pass_missed_time(60.0);
+    let back = flying.step(DT, None);
+    assert!(height(&back, &standing.step(DT, None)).abs() < 1e-4);
+}
+
+#[test]
+fn a_new_answer_takes_over_the_flight_of_the_one_before() {
+    let (mut flying, mut standing) = flying_butterfly();
+    let before = speak_until(&mut flying, 0.0, 2.0);
+    let level = height(&before, &speak_until(&mut standing, 0.0, 2.0));
+    for state in [DeviceState::Idle, DeviceState::Speaking] {
+        flying.set_voice_state(&voice_state(state));
+        standing.set_voice_state(&voice_state(state));
+    }
+    flying.add_tag_event(in_clause("fly", 0.0));
+    let taken_over = height(&flying.step(DT, Some(0.0)), &standing.step(DT, Some(0.0)));
+    assert!(
+        (taken_over - level).abs() < 0.03,
+        "it jumps to {taken_over}"
+    );
+    // The first flight would have landed by now.
+    let up = speak_until(&mut flying, 0.0, 4.0);
+    let down = speak_until(&mut standing, 0.0, 4.0);
+    assert!(height(&up, &down) > 0.15);
+}
+
 /// Speaks `tag` at 0.5 s with the real axolotl and returns the pose at 1.0 s.
 fn axolotl_pose_after(tag: Option<&str>, shown_parts: Option<Vec<String>>) -> (Pose, FigureDriver) {
     let mut figure = FigureDriver::from_zip(AXOLOTL_ZIP, 3).unwrap();

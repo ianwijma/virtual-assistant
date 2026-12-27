@@ -77,8 +77,8 @@ function useLoadedFigure(
           setShown(null);
           return;
         }
-        // The same package as the one already loaded: keep its address. With
-        // other choices the figure is a new one, so that it is drawn again.
+        // The same package as the one already loaded: keep its address. Other
+        // choices then go on the figure that is drawn.
         if (
           loaded?.assistantId === assistantId &&
           loaded.figure.package_hash === figure.package_hash
@@ -160,10 +160,21 @@ export function AssistantFigure({
     playerRef.current?.setRest(rest);
   }, [rest]);
 
+  // A new choice of the same package, such as a colour, goes on the figure that
+  // stands there. What it does goes on, also a flight.
+  const shownFigureRef = useRef(shownFigure);
+  useEffect(() => {
+    shownFigureRef.current = shownFigure;
+    if (shownFigure)
+      playerRef.current?.setChoices(shownFigure.figure.choices).catch(() => {});
+  }, [shownFigure]);
+
+  const packageUrl = shownFigure?.url;
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!shownFigure || !canvas) return;
-    const { figure, url } = shownFigure;
+    const shown = shownFigureRef.current;
+    if (packageUrl === undefined || !shown || !canvas) return;
+    const { figure, url } = shown;
     setFailed(false);
     canvas.removeAttribute("data-figure-drawn");
     let stopped = false;
@@ -187,6 +198,10 @@ export function AssistantFigure({
         }
         player = made;
         playerRef.current = made;
+        // Another choice was made while it loaded.
+        const latest = shownFigureRef.current?.figure;
+        if (latest && !sameChoices(latest, figure))
+          made.setChoices(latest.choices).catch(() => {});
         made.setRest(restRef.current);
         // How many characters of the reply the page shows (the committed
         // chat text, tags removed): the tags at a text offset fire when the
@@ -206,7 +221,7 @@ export function AssistantFigure({
           // the audio clock the figure's tags fire by.
           bridge.on("voice.played", (body) =>
             body.playback_stopped
-              ? made.clearSpeechHeard()
+              ? made.reportPlaybackStopped(body.samples_played)
               : made.reportSpeechHeard(
                   body.samples_played,
                   VOICE_SAMPLE_RATE_HZ,
@@ -230,7 +245,9 @@ export function AssistantFigure({
           );
         }
       })
-      .catch(() => setFailed(true));
+      .catch(() => {
+        if (!stopped) setFailed(true);
+      });
     return () => {
       stopped = true;
       for (const stop of stops) stop();
@@ -238,7 +255,7 @@ export function AssistantFigure({
       playerRef.current = null;
       player?.dispose();
     };
-  }, [bridge, shownFigure, framing, seenCards]);
+  }, [bridge, packageUrl, framing, seenCards]);
 
   if (!shownFigure || failed) return <FigureFallback style={style} />;
   // The assistant and the package the canvas draws, for the joined run to read.

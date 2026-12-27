@@ -62,10 +62,21 @@ export interface DrivePlayer {
    */
   reportSpeechLoudness(fromSample: number, loudness: readonly number[]): void;
   /**
-   * The device's playback stopped, or the reply ended. The tags then no longer
-   * fire by the device's playback position, and the mouth closes.
+   * The reply ended. The tags then no longer fire by the device's playback
+   * position, and the mouth closes.
    */
   clearSpeechHeard(): void;
+  /**
+   * The device's playback stopped, `samplesHeard` samples into the answer. The
+   * same as `clearSpeechHeard`. When there was more to hear, the answer was cut
+   * short: the tags not yet played are dropped, and a figure that flies lands.
+   */
+  reportPlaybackStopped(samplesHeard: number): void;
+  /**
+   * Show other choices, such as a colour, on the figure as it stands: what it
+   * does goes on. Of several calls the last one wins.
+   */
+  setChoices(choices: Record<string, string>): Promise<void>;
   /**
    * Lets the figure sleep, or stops drawing it, until it is set to `awake`.
    * A sleeping figure wakes by itself while the device does something, such as
@@ -97,6 +108,14 @@ function mixToMono(buffer: AudioBuffer): Float32Array<ArrayBuffer> {
   return mono;
 }
 
+async function readPackage(packageUrl: string): Promise<Uint8Array> {
+  const response = await fetch(packageUrl);
+  if (!response.ok) {
+    throw new Error(`figure package ${packageUrl}: HTTP ${response.status}`);
+  }
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 /**
  * Load the core and a figure package, and run the frame loop with the
  * driver: voice state, tag events and speech go in, the pose goes to the view.
@@ -110,27 +129,34 @@ export async function createDrivePlayer(
   onFrameDrawn?: () => void,
 ): Promise<DrivePlayer> {
   await init();
-  const response = await fetch(packageUrl);
-  if (!response.ok) {
-    throw new Error(`figure package ${packageUrl}: HTTP ${response.status}`);
-  }
-  const packageBytes = new Uint8Array(await response.arrayBuffer());
   const seed = Math.floor(Math.random() * 2 ** 32);
   // Without a character record (the device holds only the package), the first
   // choice of every option shows.
+  const packageBytes = await readPackage(packageUrl);
   const handle = figure
     ? DriveHandle.forCharacter(packageBytes, JSON.stringify(figure), seed)
     : new DriveHandle(packageBytes, seed);
-  const view = new FigureView(canvas, options);
-  await view.load(handle.modelBytes());
-  view.hideParts(handle.hiddenParts());
-  await view.setTextures(
-    new Map(
-      handle
-        .texturedMaterials()
-        .map((material) => [material, handle.textureBytes(material)]),
-    ),
-  );
+  /** Put the look of the choices the core holds on the figure. */
+  const showLook = (on: FigureView) =>
+    on.setLook(
+      handle.hiddenParts(),
+      new Map(
+        handle
+          .texturedMaterials()
+          .map((material) => [material, handle.textureBytes(material)]),
+      ),
+    );
+  let made: FigureView | undefined;
+  try {
+    made = new FigureView(canvas, options);
+    await made.load(handle.modelBytes());
+    await showLook(made);
+  } catch (error) {
+    made?.dispose();
+    handle.free();
+    throw error;
+  }
+  const view = made;
 
   let audioContext: AudioContext | null = null;
   let source: AudioBufferSourceNode | null = null;
@@ -144,6 +170,9 @@ export async function createDrivePlayer(
   let frameRequest = 0;
   let frameTimer: ReturnType<typeof setTimeout> | undefined;
   let lastFrameMs = -1;
+  /** The time of the last step, also across a hidden page and a rest. */
+  let lastStepMs = -1;
+  let latestChoices = 0;
   let latestSpeech = 0;
   let reportFrameDrawn = onFrameDrawn;
 
@@ -214,6 +243,11 @@ export async function createDrivePlayer(
             (nowMs - lastFrameMs) / 1000,
           );
     lastFrameMs = nowMs;
+    // The poses and the springs skip what was cut off above. A flight follows
+    // the real time, so that it ends in time.
+    const missed = lastStepMs < 0 ? 0 : (nowMs - lastStepMs) / 1000 - dt;
+    lastStepMs = nowMs;
+    if (missed > 0) handle.passMissedTime(missed);
     const position = audioPosition();
     handle.setHeardLoudness(loudnessNow(position));
     const pose: Pose = JSON.parse(handle.step(dt, position));
@@ -267,6 +301,22 @@ export async function createDrivePlayer(
       heardClock.clear();
       heardLoudness.clear();
       if (!speaking) handle.clearSpeech();
+    },
+    reportPlaybackStopped: (samplesHeard) => {
+      if (disposed) return;
+      const cut = heardLoudness.isCutAt(samplesHeard);
+      heardClock.clear();
+      heardLoudness.clear();
+      if (!speaking) handle.clearSpeech();
+      if (cut) handle.speechPlaybackStopped();
+    },
+    setChoices: async (choices) => {
+      if (disposed) return;
+      const request = ++latestChoices;
+      const packageBytes = await readPackage(packageUrl);
+      if (disposed || request !== latestChoices) return;
+      handle.changeChoices(packageBytes, JSON.stringify(choices));
+      await showLook(view);
     },
     setRest: (next) => {
       if (disposed || next === rest) return;

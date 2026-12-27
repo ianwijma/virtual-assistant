@@ -21,10 +21,14 @@ const QUICK_LANDING_SECONDS: f64 = 0.5;
 const SHORTEST_SECONDS: f64 = 3.0;
 /// It stays up at most this long, also in a long reply, in seconds.
 const LONGEST_SECONDS: f64 = 8.0;
+/// The longest step it moves on by at once, in seconds.
+const LONGEST_STEP_SECONDS: f64 = 0.1;
 
 /// One flight, from the take-off to the end of the landing.
 pub struct Flight {
     pub tag: String,
+    /// The answer it took off in, as `Actions` counts them.
+    pub answer: u64,
     /// The path of the clip, which loops while the figure is up.
     clip: String,
     /// Metres the body rises, on top of the lift in the clip.
@@ -47,11 +51,12 @@ struct Landing {
 }
 
 impl Flight {
-    /// Takes off for `tag`, from the height of a flight that was still landing. `None` for a
-    /// tag that does not lift the body, or whose clip is not loaded.
+    /// Takes off for `tag`, from the height of a flight before it. `None` for a tag that does
+    /// not lift the body, or whose clip is not loaded.
     pub fn take_off(
         tag: &TagDef,
         scope: Scope,
+        answer: u64,
         from_level: f64,
         gestures: &BTreeMap<String, Gesture>,
     ) -> Option<Self> {
@@ -62,6 +67,7 @@ impl Flight {
             .filter(|path| gestures.contains_key(*path))?;
         Some(Self {
             tag: tag.name.clone(),
+            answer,
             clip: clip.clone(),
             lift,
             set: tag.set.clone(),
@@ -110,7 +116,16 @@ impl Flight {
         }
     }
 
-    pub fn advance(&mut self, dt: f64) {
+    /// Moves on `seconds`, in small steps, so that after a long pause it has landed too.
+    pub fn advance(&mut self, seconds: f64) {
+        let mut left = seconds;
+        while left > 0.0 && !self.has_landed() {
+            self.advance_a_little(left.min(LONGEST_STEP_SECONDS));
+            left -= LONGEST_STEP_SECONDS;
+        }
+    }
+
+    fn advance_a_little(&mut self, dt: f64) {
         self.age += dt;
         if let Some(landing) = &mut self.landing {
             landing.age += dt;

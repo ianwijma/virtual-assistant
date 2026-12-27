@@ -65,6 +65,9 @@ export class FigureView {
   private readonly namedRest = new Map<string, number[]>();
   /** The extra bones the last pose set, to put back to rest when a pose omits them. */
   private drivenNames = new Set<string>();
+  /** The optional parts that are hidden now. */
+  private hiddenNames: string[] = [];
+  private latestLook = 0;
   /** How far the body is above its place on the floor, in metres. */
   private raised = 0;
   /** The height the camera leaves room for, in metres. */
@@ -138,38 +141,51 @@ export class FigureView {
     this.resize();
   }
 
-  /** Hide the named meshes (optional parts the chosen options do not show). */
-  hideParts(names: string[]) {
-    for (const name of names) {
-      const node = this.namedNodes.get(name);
-      if (node) node.visible = false;
-    }
-  }
-
   /**
-   * Give materials another texture: the PNG of a chosen colour, by the
-   * material's name. One that cannot be read leaves the figure's own colour.
+   * Show the chosen look: hide the named meshes (optional parts the choices do
+   * not show) and give materials another texture, the PNG of a colour, by the
+   * material's name. A texture that cannot be read leaves the colour there is.
+   * Of two calls the last one wins, whichever is read first.
    */
-  async setTextures(textures: Map<string, Uint8Array>): Promise<void> {
+  async setLook(
+    hiddenParts: string[],
+    textures: Map<string, Uint8Array>,
+  ): Promise<void> {
     const vrm = this.vrm;
     if (!vrm) return;
-    await Promise.all(
+    const request = ++this.latestLook;
+    const read = await Promise.all(
       [...textures].map(async ([materialName, png]) => {
         const url = URL.createObjectURL(
           new Blob([new Uint8Array(png)], { type: "image/png" }),
         );
         try {
           const texture = await new TextureLoader().loadAsync(url);
-          // The figure was replaced or removed meanwhile.
-          if (this.vrm !== vrm) return texture.dispose();
-          this.replaceTexture(vrm, materialName, texture);
+          return { materialName, texture };
         } catch {
-          // The figure keeps its own colour.
+          return null;
         } finally {
           URL.revokeObjectURL(url);
         }
       }),
     );
+    // Another look was asked for, or the figure was removed.
+    const outdated = request !== this.latestLook || this.vrm !== vrm;
+    for (const one of read) {
+      if (!one) continue;
+      if (outdated) one.texture.dispose();
+      else this.replaceTexture(vrm, one.materialName, one.texture);
+    }
+    if (outdated) return;
+    for (const name of this.hiddenNames) {
+      const node = this.namedNodes.get(name);
+      if (node) node.visible = true;
+    }
+    for (const name of hiddenParts) {
+      const node = this.namedNodes.get(name);
+      if (node) node.visible = false;
+    }
+    this.hiddenNames = hiddenParts;
   }
 
   private replaceTexture(vrm: VRM, materialName: string, texture: Texture) {
@@ -369,6 +385,7 @@ export class FigureView {
     this.namedNodes.clear();
     this.namedRest.clear();
     this.drivenNames = new Set();
+    this.hiddenNames = [];
     this.raised = 0;
     this.raisedMost = 0;
     this.shadow.mesh.visible = false;

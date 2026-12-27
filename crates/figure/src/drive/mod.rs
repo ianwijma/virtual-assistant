@@ -29,6 +29,7 @@ use tags::{ParsedTags, TagTable, is_figure_tag, open_zip, read_entry};
 pub use character::{CharacterRecord, FigureReference};
 
 use crate::error::FigureError;
+use crate::manifest::Manifest;
 use crate::model::ModelRest;
 use crate::package::FigurePackage;
 use crate::runtime::FigureRuntime;
@@ -105,6 +106,40 @@ fn remember_dropped(dropped_tags: &mut Vec<String>, tag: &str) {
     }
 }
 
+/// Puts the chosen choice of every option first. An option or choice the manifest lacks is
+/// ignored. Gives the texture path by material of the choices that are not the figure's own.
+fn choose(manifest: &mut Manifest, options: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let mut texture_paths = BTreeMap::new();
+    for option in &mut manifest.options {
+        let chosen = options.get(&option.name).and_then(|name| {
+            option
+                .choices
+                .iter()
+                .position(|choice| choice.name == *name)
+        });
+        if let Some(index) = chosen {
+            let choice = option.choices.remove(index);
+            if index > 0 {
+                texture_paths.extend(choice.textures.clone());
+            }
+            option.choices.insert(0, choice);
+        }
+    }
+    texture_paths
+}
+
+/// Reads textures by material. One the package lacks is left out: that part keeps its colours.
+fn read_textures(
+    package_bytes: &[u8],
+    paths: BTreeMap<String, String>,
+) -> Result<BTreeMap<String, Vec<u8>>, FigureError> {
+    let mut archive = open_zip(package_bytes)?;
+    Ok(paths
+        .into_iter()
+        .filter_map(|(material, path)| Some((material, read_entry(&mut archive, &path)?)))
+        .collect())
+}
+
 impl FigureDriver {
     /// Opens a package with every option on its first choice: the runtime, the tags and the
     /// gesture clips.
@@ -129,28 +164,8 @@ impl FigureDriver {
                 package.manifest.id, figure.id
             )));
         }
-        let mut texture_paths = BTreeMap::new();
-        for option in &mut package.manifest.options {
-            let chosen = figure.options.get(&option.name).and_then(|name| {
-                option
-                    .choices
-                    .iter()
-                    .position(|choice| choice.name == *name)
-            });
-            if let Some(index) = chosen {
-                let choice = option.choices.remove(index);
-                if index > 0 {
-                    texture_paths.extend(choice.textures.clone());
-                }
-                option.choices.insert(0, choice);
-            }
-        }
-        // A texture the package lacks is left out: that part keeps the figure's own colours.
-        let mut archive = open_zip(package_bytes)?;
-        let chosen_textures = texture_paths
-            .into_iter()
-            .filter_map(|(material, path)| Some((material, read_entry(&mut archive, &path)?)))
-            .collect();
+        let texture_paths = choose(&mut package.manifest, &figure.options);
+        let chosen_textures = read_textures(package_bytes, texture_paths)?;
         let mut driver = Self::build(package_bytes, package, seed)?;
         driver.chosen_textures = chosen_textures;
         Ok(driver)
@@ -306,6 +321,7 @@ impl FigureDriver {
             self.playback_stopped = false;
         } else {
             self.confirmed_heard_seconds = None;
+            self.actions.start_answer();
         }
         if previous == DeviceState::Speaking {
             self.reply_ended(next);
@@ -370,15 +386,41 @@ impl FigureDriver {
     /// The device's own playback of the reply was cut before its end ("stop"). The tags not yet
     /// played are dropped, those for after the answer among them, and the reply's later tags
     /// are ignored. The server's change to idle then has nothing left to fire. When that change
-    /// came first, the tags for after the answer have already started: they go out quickly.
+    /// came first, the tags for after the answer have already started: they go out quickly. What
+    /// waits by then is of the next answer, and stays. A figure in the air lands in both cases.
     pub fn speech_playback_stopped(&mut self) {
         if self.device_state != DeviceState::Speaking {
-            self.queue.clear();
             self.actions.release_all(INTERRUPT_SECONDS);
             return;
         }
         self.queue.clear();
         self.playback_stopped = true;
+        self.actions.land();
+    }
+
+    /// Time that passed without a step: the page was hidden, or its frames came late. Only a
+    /// flight follows it, so that it ends in time.
+    pub fn pass_missed_time(&mut self, seconds: f64) {
+        self.actions.advance_flight(seconds);
+    }
+
+    /// Shows other choices on the figure as it stands. `chosen_textures` then holds a texture
+    /// for every material that has a choice, also for the figure's own look.
+    pub fn change_choices(
+        &mut self,
+        package_bytes: &[u8],
+        options: &BTreeMap<String, String>,
+    ) -> Result<(), FigureError> {
+        let mut manifest = FigurePackage::from_zip(package_bytes)?.manifest;
+        choose(&mut manifest, options);
+        let paths = manifest
+            .chosen_choices()
+            .into_iter()
+            .flat_map(|choice| choice.textures.clone())
+            .collect();
+        self.chosen_textures = read_textures(package_bytes, paths)?;
+        self.runtime.set_choices(&manifest);
+        Ok(())
     }
 
     /// Queues a tag. It fires at its moment, while the figure speaks.
@@ -408,6 +450,10 @@ impl FigureDriver {
             remember_dropped(&mut self.dropped_tags, tag_name);
             return;
         };
+        if tag.lift.is_some() && self.figure_state == ASLEEP_STATE {
+            remember_dropped(&mut self.dropped_tags, tag_name);
+            return;
+        }
         let late = lateness > GESTURE_LATE_SECONDS;
         if self.actions.fire(tag, scope, late, &self.gestures) == Fired::DroppedLate {
             remember_dropped(&mut self.dropped_tags, &tag.name);

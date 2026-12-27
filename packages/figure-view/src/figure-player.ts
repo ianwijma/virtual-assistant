@@ -54,7 +54,7 @@ export async function createFigurePlayer(
   );
   const view = new FigureView(canvas, options);
   await view.load(handle.modelBytes());
-  view.hideParts(handle.hiddenParts());
+  await view.setLook(handle.hiddenParts(), new Map());
 
   let audioContext: AudioContext | null = null;
   let source: AudioBufferSourceNode | null = null;

@@ -43,8 +43,10 @@ rules.
   they fly from place to place is left for later.
 - **A figure that flies leaves the ground,** on the spot, for as long as it
   talks: at least 3 and at most 8 seconds. It takes off and lands softly,
-  and can wave or laugh meanwhile. When someone talks over it, or when it
-  falls asleep, it lands sooner. With reduced motion it flies too.
+  and can wave or laugh meanwhile. When someone talks over it, when the
+  answer is cut short, or when it falls asleep, it lands sooner. A flight
+  follows real time, also on a slow device and while the page is hidden, so
+  the figure always comes down. With reduced motion it flies too.
 - **A soft shadow lies on the ground under it,** only while it is up.
 - **The camera steps back a little** when the wings or feelers would leave
   the picture, so the canvas keeps its size. In a folded call the camera

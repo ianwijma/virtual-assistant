@@ -316,18 +316,32 @@ pub struct Actions {
     computed: Vec<ComputedAction>,
     /// The body is off the floor. It goes on under a gesture that starts meanwhile.
     flight: Option<Flight>,
+    /// Counts the answers.
+    answer: u64,
 }
 
 impl Actions {
-    /// Whether the tag is playing now.
+    /// A new answer starts. A flight tag in it takes over a flight of the answer before.
+    pub fn start_answer(&mut self) {
+        self.answer += 1;
+    }
+
+    /// Moves only the flight on, by time that passed without a frame.
+    pub fn advance_flight(&mut self, seconds: f64) {
+        if let Some(flight) = &mut self.flight {
+            flight.advance(seconds);
+        }
+        self.flight.take_if(|flight| flight.has_landed());
+    }
+
+    /// Whether the tag is playing now. A flight counts within its own answer.
     fn is_active(&self, tag: &str) -> bool {
-        self.flight
-            .as_ref()
-            .is_some_and(|flight| flight.tag == tag && !flight.is_landing())
-            || self
-                .expressions
-                .iter()
-                .any(|action| action.tag == tag && action.release.is_none())
+        self.flight.as_ref().is_some_and(|flight| {
+            flight.tag == tag && flight.answer == self.answer && !flight.is_landing()
+        }) || self
+            .expressions
+            .iter()
+            .any(|action| action.tag == tag && action.release.is_none())
             || self
                 .gestures
                 .iter()
@@ -351,7 +365,9 @@ impl Actions {
         }
         let moves = matches!(tag.kind.as_str(), "gesture" | "reaction");
         let from_level = self.flight.as_ref().map_or(0.0, Flight::level);
-        if moves && let Some(flight) = Flight::take_off(tag, scope, from_level, gestures) {
+        if moves
+            && let Some(flight) = Flight::take_off(tag, scope, self.answer, from_level, gestures)
+        {
             if late {
                 return Fired::DroppedLate;
             }
@@ -499,10 +515,7 @@ impl Actions {
 
     /// Moves time on and removes what has finished.
     pub fn advance(&mut self, dt: f64) {
-        if let Some(flight) = &mut self.flight {
-            flight.advance(dt);
-        }
-        self.flight.take_if(|flight| flight.has_landed());
+        self.advance_flight(dt);
         for action in &mut self.expressions {
             action.advance(dt);
         }

@@ -30,6 +30,8 @@ declare module "#heem-figure-wasm" {
     hiddenParts(): string[];
     texturedMaterials(): string[];
     textureBytes(material: string): Uint8Array;
+    changeChoices(packageBytes: Uint8Array, optionsJson: string): void;
+    passMissedTime(seconds: number): void;
     stateNames(): string[];
     setVoiceState(json: string): void;
     setAsleep(asleep: boolean): void;

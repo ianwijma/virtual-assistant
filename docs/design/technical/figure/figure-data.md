@@ -236,8 +236,8 @@ Only the chosen texture is loaded.
   (butterfly).
 - **The chosen texture takes the place of the model's own,** which is freed.
   So a figure uses the same memory in every colour.
-- **When the choice changes while the figure shows,** the figure is loaded
-  again with the new one.
+- **When the choice changes while the figure shows,** it goes on the figure
+  as it stands, and what the figure does goes on. The last choice wins.
 
 ```toml
 [[option]]
