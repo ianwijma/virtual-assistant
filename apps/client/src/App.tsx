@@ -23,6 +23,7 @@ import {
   openCardList,
   playNotificationSound,
   playSentItemSound,
+  useCardSurroundings,
   useNotificationCards,
   useRingingTimers,
   useSentItems,
@@ -43,6 +44,7 @@ import { useSession, watchSession } from "./screens/useSession";
 import {
   bridgeSettingsStore,
   commandKeysFromUrl,
+  fakeCardTextApi,
   fakeCommandKeysApi,
   fakeListeningApi,
   fakeMicrophoneApi,
@@ -52,6 +54,7 @@ import {
   type SettingsLeaveGate,
   type SettingsStore,
   SettingsView,
+  tauriCardTextApi,
   tauriCommandKeysApi,
   tauriListeningApi,
   tauriMicrophoneApi,
@@ -131,6 +134,12 @@ const commandKeysApi = phone
     : tauriCommandKeysApi();
 const microphoneApi =
   import.meta.env.DEV && inMock ? fakeMicrophoneApi() : tauriMicrophoneApi();
+// What the cards of this computer show while the screen is shared.
+const cardTextApi = phone
+  ? undefined
+  : import.meta.env.DEV && inMock
+    ? fakeCardTextApi()
+    : tauriCardTextApi();
 const resetApi =
   import.meta.env.DEV && inMock ? fakeResetApi() : tauriResetApi();
 // One for the whole run, so leaving the settings loses nothing of a reset or a
@@ -389,7 +398,21 @@ export function App(props: { walk?: boolean }) {
   const microphoneMute = useMicrophoneMute(
     phone || kiosk ? undefined : listeningApi,
   );
-  const ringing = useRingingTimers(notificationHub.bridge, ownCards);
+  const surroundings = useCardSurroundings();
+  const cardDetail = ownCards ? surroundings.detail : "everything";
+  const cardsWait = cardDetail === "nothing";
+  // Only a change of it: opening the card list holds the cards too.
+  const cardsWaited = useRef(false);
+  useEffect(() => {
+    if (cardsWait === cardsWaited.current) return;
+    cardsWaited.current = cardsWait;
+    holdCards(cardsWait);
+  }, [cardsWait, holdCards]);
+  const ringing = useRingingTimers(
+    notificationHub.bridge,
+    ownCards,
+    cardDetail,
+  );
   useSentItems(notificationHub.bridge, showCard, playSentItemSound, ownCards);
   useSignInEnded(notificationHub.bridge, clearCards);
   // The household tablet keeps a person's accent for a conversation only
@@ -524,6 +547,7 @@ export function App(props: { walk?: boolean }) {
             commandKeysApi={commandKeysApi}
             listeningApi={listeningApi}
             microphoneApi={microphoneApi}
+            cardTextApi={kiosk ? undefined : cardTextApi}
             // The household tablet's accent is in its own settings (TabletRoot).
             accent={
               kiosk
@@ -594,6 +618,7 @@ export function App(props: { walk?: boolean }) {
       )}
       <NotificationCards
         cards={cards}
+        detail={cardDetail}
         ringing={timersInSight ? undefined : ringing}
         listOpen={cardListOpen}
         held={cardsHeld}

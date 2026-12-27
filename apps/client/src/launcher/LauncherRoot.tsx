@@ -206,6 +206,7 @@ export function LauncherRoot() {
             assistants={shownAssistant.assistants}
             commandKeysApi={settings.commandKeysApi}
             listeningApi={settings.listeningApi}
+            cardTextApi={settings.cardTextApi}
             voiceRecorded={voiceRecorded}
             accent={{ device: "desktop", householdAccent, accentWhenFollowing }}
             feedback={{ bridge: hub.bridge, deviceForm: "desktop" }}

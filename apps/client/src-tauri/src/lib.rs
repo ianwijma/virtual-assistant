@@ -15,6 +15,9 @@ mod applications;
 // "Open settings" on the phone: the app's page in the system settings.
 #[cfg(mobile)]
 mod app_settings;
+// How much a notification card shows, while the screen is shared and otherwise.
+#[cfg(desktop)]
+mod card_text;
 // The window of the notification cards, apart from the main window.
 #[cfg(desktop)]
 mod card_window;
@@ -953,7 +956,9 @@ pub fn run() {
             }
         });
     #[cfg(desktop)]
-    let builder = builder.manage(card_window::Surroundings::default());
+    let builder = builder
+        .manage(card_window::Surroundings::default())
+        .manage(card_text::CardText::default());
     #[cfg(mobile)]
     let builder = builder.manage(kiosk_exit::KioskExit::of_process());
     // Toggles that come before the controller exists are counted here.
@@ -1044,6 +1049,7 @@ pub fn run() {
             // A household computer has them in its full screen.
             #[cfg(desktop)]
             if !household {
+                card_text::start(app.handle());
                 card_window::create(app);
             }
             build_main_window(app, &page)?;
@@ -1085,6 +1091,10 @@ pub fn run() {
         command_keys::command_keys_set,
         sounds::player::notification_sound,
         sounds::player::clipboard_arrival_sound,
+        card_text::card_text_status,
+        card_text::card_text_choose_detail,
+        card_text::card_text_treat_as_shared,
+        card_text::cards_need_new_sign_in,
         card_window::card_surroundings,
         card_window::cards_show,
         card_window::cards_hide,

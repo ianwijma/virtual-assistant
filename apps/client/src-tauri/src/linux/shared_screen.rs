@@ -1,0 +1,318 @@
+//! Whether the screen is shared or recorded, as PipeWire tells it.
+//!
+//! On Wayland an application gets the picture of a screen or a window as a
+//! PipeWire stream, made by the desktop or its portal. So such a stream means
+//! that something is shared. On GNOME and KDE there is no other way. On other
+//! desktops a program can also copy the screen directly, and on X11 every
+//! program can, which nobody notices.
+//!
+//! PipeWire's own `pw-dump` is asked. It keeps running (`--monitor`) to say at
+//! once that a stream came. An older one (PipeWire 0.3) does not say that a
+//! stream went, so while there is one a whole new answer is asked every two
+//! seconds.
+//!
+//! Which screen or window is shared is not known.
+
+use std::io::{BufRead, BufReader};
+use std::process::{Child, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::time::Duration;
+
+use serde_json::Value;
+
+use crate::card_text::Noticing;
+use crate::child_environment::command;
+
+const PW_DUMP: &str = "pw-dump";
+/// How often it is asked whether a stream is still there.
+const CHECK_STREAM: Duration = Duration::from_secs(2);
+/// How long to wait after PipeWire did not answer.
+const TRY_AGAIN: Duration = Duration::from_secs(5);
+/// Nothing is shared, and `pw-dump` says when that changes. This is only for a
+/// change it missed.
+const CHECK_QUIET: Duration = Duration::from_secs(60);
+
+/// The programs that show small live pictures of windows to the person, such
+/// as the task bar of KDE. That is not sharing.
+const OWN_PICTURES: [&str; 1] = ["plasmashell"];
+
+/// How well this desktop tells that the screen is shared.
+pub fn noticing() -> Noticing {
+    let has_program = std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(PW_DUMP).is_file()));
+    let is_wayland = std::env::var("XDG_SESSION_TYPE").is_ok_and(|kind| kind == "wayland")
+        || std::env::var_os("WAYLAND_DISPLAY").is_some();
+    let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    noticing_on(has_program, is_wayland, &desktops)
+}
+
+fn noticing_on(has_program: bool, is_wayland: bool, desktops: &str) -> Noticing {
+    let only_through_the_desktop = desktops
+        .split(':')
+        .any(|name| name.eq_ignore_ascii_case("GNOME") || name.eq_ignore_ascii_case("KDE"));
+    if !has_program {
+        Noticing::Never
+    } else if !is_wayland {
+        Noticing::Rarely
+    } else if only_through_the_desktop {
+        Noticing::Always
+    } else {
+        Noticing::Mostly
+    }
+}
+
+/// Report whether the screen is shared: the first answer, and every change.
+/// None while PipeWire does not answer.
+pub fn watch(report: impl Fn(Option<bool>) + Send + 'static) {
+    let spawned = std::thread::Builder::new()
+        .name("heem-shared-screen".to_owned())
+        .spawn(move || follow(report));
+    if let Err(error) = spawned {
+        eprintln!("heem: could not follow whether the screen is shared: {error}");
+    }
+}
+
+fn follow(report: impl Fn(Option<bool>)) {
+    let mut reported: Option<Option<bool>> = None;
+    let mut monitor: Option<Monitor> = None;
+    loop {
+        if monitor.is_none() {
+            // Before the first question, so no stream comes between the two.
+            monitor = Monitor::start();
+        }
+        let streams = ask();
+        let shared = streams.as_ref().map(|streams| streams.is_shared);
+        if reported != Some(shared) {
+            if shared.is_none() {
+                eprintln!("heem: PipeWire does not say whether the screen is shared");
+            }
+            reported = Some(shared);
+            report(shared);
+        }
+        let wait = match &streams {
+            None => TRY_AGAIN,
+            Some(streams) if streams.any => CHECK_STREAM,
+            Some(_) if monitor.is_none() => TRY_AGAIN,
+            Some(_) => CHECK_QUIET,
+        };
+        let Some(running) = &monitor else {
+            std::thread::sleep(wait);
+            continue;
+        };
+        match running.streams_came.recv_timeout(wait) {
+            // One question answers every line that came so far.
+            Ok(()) => running.streams_came.try_iter().for_each(drop),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => {
+                // PipeWire ended, or starts again.
+                monitor = None;
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        }
+    }
+}
+
+/// The `pw-dump` that keeps running.
+struct Monitor {
+    process: Child,
+    /// One message for each line about a video stream. It closes with the
+    /// process.
+    streams_came: Receiver<()>,
+}
+
+impl Monitor {
+    fn start() -> Option<Self> {
+        let mut process = command(PW_DUMP)
+            .args(["--monitor", "--no-colors"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        let lines = BufReader::new(process.stdout.take()?).lines();
+        let (tell, streams_came) = channel();
+        std::thread::Builder::new()
+            .name("heem-shared-screen-lines".to_owned())
+            .spawn(move || {
+                for line in lines.map_while(Result::ok) {
+                    if is_about_video(&line) && tell.send(()).is_err() {
+                        return;
+                    }
+                }
+            })
+            .ok()?;
+        Some(Self {
+            process,
+            streams_came,
+        })
+    }
+}
+
+impl Drop for Monitor {
+    fn drop(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+    }
+}
+
+fn is_about_video(line: &str) -> bool {
+    line.contains("\"media.class\"") && line.contains("Video")
+}
+
+/// The pictures of screens and windows that PipeWire passes on now.
+#[derive(Debug, PartialEq, Eq)]
+struct Streams {
+    any: bool,
+    /// One of them goes to more than the desktop's own small pictures.
+    is_shared: bool,
+}
+
+fn ask() -> Option<Streams> {
+    let output = command(PW_DUMP)
+        .arg("--no-colors")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|output| output.status.success())?;
+    let objects: Vec<Value> = serde_json::from_slice(&output.stdout).ok()?;
+    // Without its core object it is no answer of PipeWire.
+    (!objects.is_empty()).then(|| streams_in(&objects))
+}
+
+fn streams_in(objects: &[Value]) -> Streams {
+    let screens: Vec<&Value> = objects.iter().filter(|node| is_of_a_screen(node)).collect();
+    Streams {
+        any: !screens.is_empty(),
+        is_shared: screens.iter().any(|screen| {
+            let mut readers = objects
+                .iter()
+                .filter(|link| link["info"]["output-node-id"] == screen["id"])
+                .filter(|link| link["info"]["output-node-id"].is_u64())
+                .map(|link| program_of(objects, &link["info"]["input-node-id"]))
+                .peekable();
+            // Nobody reads it yet: it is about to be shared.
+            readers.peek().is_none()
+                || readers
+                    .any(|program| program.is_none_or(|program| !OWN_PICTURES.contains(&program)))
+        }),
+    }
+}
+
+/// Whether this is a stream of a screen or a window. A desktop gives it as
+/// `Stream/Output/Video` (GNOME, KDE, niri) or `Video/Source` (the portals of
+/// Sway, Hyprland and COSMIC). A camera is a `Video/Source` too, of a device.
+fn is_of_a_screen(node: &Value) -> bool {
+    let props = &node["info"]["props"];
+    let class = props["media.class"].as_str().unwrap_or_default();
+    (class == "Stream/Output/Video" || class.starts_with("Video/Source"))
+        && props["device.api"].is_null()
+        && props["device.id"].is_null()
+}
+
+/// The program that a node belongs to: named on the node itself, or on its
+/// client.
+fn program_of<'a>(objects: &'a [Value], node_id: &Value) -> Option<&'a str> {
+    let with_id = |id: &Value| objects.iter().find(|object| object["id"] == *id);
+    let program =
+        |object: &'a Value| object["info"]["props"]["application.process.binary"].as_str();
+    let node = with_id(node_id)?;
+    program(node).or_else(|| program(with_id(&node["info"]["props"]["client.id"])?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn node(id: u32, props: Value) -> Value {
+        json!({ "id": id, "type": "PipeWire:Interface:Node", "info": { "props": props } })
+    }
+
+    fn link(from: u32, to: u32) -> Value {
+        json!({ "id": 90, "type": "PipeWire:Interface:Link",
+                "info": { "output-node-id": from, "input-node-id": to } })
+    }
+
+    fn shared(objects: &[Value]) -> bool {
+        streams_in(objects).is_shared
+    }
+
+    #[test]
+    fn a_stream_of_a_screen_is_told_from_a_camera_and_from_sound() {
+        // As GNOME 42 to 51 has it.
+        let gnome = json!({ "media.class": "Stream/Output/Video",
+                            "media.name": "meta-screen-cast-src", "node.name": "gnome-shell" });
+        assert!(shared(&[node(37, gnome)]));
+        // As the portal of Sway has it.
+        assert!(shared(&[node(
+            40,
+            json!({ "media.class": "Video/Source" })
+        )]));
+        for other in [
+            json!({ "media.class": "Video/Source", "device.api": "v4l2" }),
+            json!({ "media.class": "Video/Source", "device.api": "libcamera" }),
+            json!({ "media.class": "Stream/Input/Video" }),
+            json!({ "media.class": "Stream/Output/Audio" }),
+            json!({}),
+        ] {
+            assert!(!streams_in(&[node(41, other.clone())]).any, "{other}");
+        }
+        // An object without `info`, as an older version gives for one that went.
+        assert!(!shared(&[json!({ "id": 5, "info": null })]));
+    }
+
+    #[test]
+    fn the_small_pictures_of_the_task_bar_are_not_sharing() {
+        let screen = node(30, json!({ "media.class": "Stream/Output/Video" }));
+        let reader = |id, client| {
+            node(
+                id,
+                json!({ "media.class": "Stream/Input/Video", "client.id": client }),
+            )
+        };
+        let client = |id: u32, program| {
+            json!({ "id": id, "type": "PipeWire:Interface:Client",
+                    "info": { "props": { "application.process.binary": program } } })
+        };
+        let mut objects = vec![
+            screen,
+            reader(31, 50),
+            client(50, "plasmashell"),
+            link(30, 31),
+        ];
+        let only_the_task_bar = Streams {
+            any: true,
+            is_shared: false,
+        };
+        assert_eq!(streams_in(&objects), only_the_task_bar);
+        objects.extend([reader(32, 51), client(51, "firefox"), link(30, 32)]);
+        assert!(shared(&objects));
+        // A reader that says nothing of itself counts.
+        assert!(shared(&[
+            node(30, json!({ "media.class": "Stream/Output/Video" })),
+            link(30, 33)
+        ]));
+    }
+
+    #[test]
+    fn only_gnome_and_kde_on_wayland_always_notice() {
+        let on = |is_wayland, desktops| noticing_on(true, is_wayland, desktops);
+        assert_eq!(on(true, "ubuntu:GNOME"), Noticing::Always);
+        assert_eq!(on(true, "KDE"), Noticing::Always);
+        assert_eq!(on(true, "sway"), Noticing::Mostly);
+        assert_eq!(on(false, "pop:GNOME"), Noticing::Rarely);
+        assert_eq!(noticing_on(false, true, "GNOME"), Noticing::Never);
+    }
+
+    #[test]
+    fn a_line_about_a_video_stream_is_noticed() {
+        assert!(is_about_video(
+            r#"        "media.class": "Stream/Output/Video","#
+        ));
+        assert!(!is_about_video(
+            r#"        "media.class": "Stream/Output/Audio","#
+        ));
+        assert!(!is_about_video(r#"        "media.name": "Video","#));
+    }
+}

@@ -10,6 +10,7 @@ import type {
 } from "@heem/bridge";
 import { Icon } from "@heem/ui";
 import { useEffect, useState } from "react";
+import { type CardDetail, withDetail } from "./cardDetail";
 import type { CardEntry } from "./NotificationCards";
 
 /** An occurrence that rings on this device. */
@@ -61,21 +62,28 @@ async function clickCard(bridge: Bridge, ring: RingingTimer) {
   });
 }
 
-/** The card of a ringing timer. */
+/** The card of a ringing timer, with this detail. A click works all the same. */
 export function ringingEntry(
   ring: RingingTimer,
   onClick: () => void,
+  detail: CardDetail = "everything",
 ): CardEntry {
   const alarm = ring.kind === "alarm";
-  return {
+  // Its label is what the person wrote.
+  const who = {
+    title: alarm ? "Alarm" : "Timer",
+    text: alarm ? "The alarm goes off" : "The timer is done",
+  };
+  const entry = {
+    ...who,
     id: `ringing-${ring.timerId}-${ring.dueAt}`,
     icon: <Icon icon={alarm ? Alarm : Timer} />,
-    title: ring.label || (alarm ? "Alarm" : "Timer"),
+    title: ring.label || who.title,
     time: "Ringing",
-    text: alarm ? "The alarm goes off" : "The timer is done",
     onClick,
     className: "cursor-pointer",
   };
+  return withDetail(entry, detail, who);
 }
 
 /**
@@ -83,7 +91,11 @@ export function ringingEntry(
  * the start, so a timer that still rings shows after a restart too, and each
  * time the timers change, so a stop on any device takes the card away.
  */
-export function useRingingTimers(bridge: Bridge, enabled = true): CardEntry[] {
+export function useRingingTimers(
+  bridge: Bridge,
+  enabled = true,
+  detail?: CardDetail,
+): CardEntry[] {
   const [timers, setTimers] = useState<readonly HouseholdTimer[]>([]);
   const [deviceId, setDeviceId] = useState<string>();
   useEffect(() => {
@@ -131,10 +143,14 @@ export function useRingingTimers(bridge: Bridge, enabled = true): CardEntry[] {
   }, [bridge, enabled]);
 
   return ringingHere(timers, deviceId).map((ring) =>
-    ringingEntry(ring, () => {
-      clickCard(bridge, ring).catch((error) =>
-        console.warn("cards: could not act on the timer", error),
-      );
-    }),
+    ringingEntry(
+      ring,
+      () => {
+        clickCard(bridge, ring).catch((error) =>
+          console.warn("cards: could not act on the timer", error),
+        );
+      },
+      detail,
+    ),
   );
 }

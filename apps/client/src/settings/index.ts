@@ -1,4 +1,5 @@
 export { bridgeSettingsStore, personOfDevice } from "./bridgeStore";
+export * from "./cardText";
 export * from "./commandKeys";
 export { onDesktopEvent } from "./desktopEvent";
 export * from "./draft";

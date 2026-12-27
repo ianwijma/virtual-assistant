@@ -9,16 +9,20 @@
 //! Timers area.
 //!
 //! On X11 the app places the window itself. On Wayland it is a layer surface
-//! (`layer_shell`). Where neither works, such as GNOME on Wayland, there is no
-//! such window and the main window draws the cards. A ringing timer is then a
-//! system notification while the main window is not in front
-//! (`system_notification`).
+//! (`layer_shell`). GNOME on Wayland has none: our GNOME extension places the
+//! window there (`by_gnome`). Where nothing works, such as GNOME without the
+//! extension, there is no such window and the main window draws the cards. A
+//! ringing timer is then a system notification while the main window is not in
+//! front (`system_notification`).
 
+#[cfg(target_os = "linux")]
+mod by_gnome;
 #[cfg(target_os = "linux")]
 mod layer_shell;
 #[cfg(target_os = "linux")]
 mod system_notification;
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use serde::Serialize;
@@ -27,15 +31,19 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
+use crate::card_text::CardDetail;
 use crate::storage::DeviceStore;
 
 /// The label of the window of the cards.
 pub const CARDS_WINDOW: &str = "cards";
 
+/// Its title, by which the GNOME extension knows it.
+const TITLE: &str = "Heem notifications";
+
 /// The page of the window: the same bundle as the main window.
 const CARDS_PAGE: &str = "index.html?window=cards";
 
-/// The event the page of the cards hears when [`CardSurroundings`] changed.
+/// The event the pages hear when [`CardSurroundings`] changed.
 const SURROUNDINGS_EVENT: &str = "card-surroundings";
 
 /// The size the window is built with, in logical pixels: one card with the
@@ -60,6 +68,8 @@ pub struct CardSurroundings {
     /// The person has the Timers area in front of them, where a ringing timer
     /// shows already.
     pub timers_in_sight: bool,
+    /// How much a card shows: less while the screen is shared.
+    pub detail: CardDetail,
 }
 
 /// The surroundings, in the app's state.
@@ -69,11 +79,24 @@ pub struct Surroundings {
     /// Whether the cards have a window of their own, once it is known. It
     /// stays unknown on a household computer, whose full screen has them.
     apart: OnceLock<bool>,
+    /// The GNOME extension places the window. Set when that is so.
+    by_gnome: OnceLock<()>,
+    /// Goes up with each wish of the page to show or hide the window, so that
+    /// a wish that had to wait never undoes a later one.
+    latest_wish: AtomicU64,
 }
 
 impl Surroundings {
     fn lock(&self) -> MutexGuard<'_, CardSurroundings> {
         self.now.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn new_wish(&self) -> u64 {
+        self.latest_wish.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    fn is_latest(&self, wish: u64) -> bool {
+        self.latest_wish.load(Ordering::SeqCst) == wish
     }
 }
 
@@ -124,7 +147,7 @@ pub fn guarded(
 /// before the main window is made: the main window draws the cards itself when
 /// this one does not exist.
 pub fn create(app: &tauri::App) {
-    let made = can_be_placed() && made(app);
+    let made = can_be_placed(app) && made(app);
     let _ = app.state::<Surroundings>().apart.set(made);
     if !made {
         eprintln!("heem: the cards have no window here, so the main window has them");
@@ -174,24 +197,26 @@ pub async fn notify_of_ring(
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    if !only_in_main_window(&app) {
+    if !only_in_main_window(&app) && !by_gnome::is_gone(&app).await {
         return;
     }
+    let detail = || app.state::<Surroundings>().lock().detail;
     let in_front = || {
         app.get_webview_window("main")
             .is_some_and(|window| window.is_focused().unwrap_or(false))
     };
     // The occurrence is in the id, so a later ring has a notification of its own.
     let id = format!("ringing-{}-{}", ringing.timer_id, ringing.due_at);
-    let title = match ringing.label.as_str() {
-        "" => "Timer",
-        label => label,
-    };
     while still_rings() {
-        if in_front() {
+        let shown_detail = detail();
+        if in_front() || shown_detail == CardDetail::Nothing {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             continue;
         }
+        let title = match ringing.label.as_str() {
+            label if !label.is_empty() && shown_detail == CardDetail::Everything => label,
+            _ => "Timer",
+        };
         let opens = timer_card_click(app.clone()) == "open_timers";
         let words = system_notification::Words {
             title,
@@ -202,8 +227,9 @@ pub async fn notify_of_ring(
             },
             click: if opens { "Open Timers" } else { "Stop" },
         };
-        // It goes too when the main window comes to the front, with its card.
-        let ended = || !still_rings() || in_front();
+        // It goes too when the main window comes to the front, with its card,
+        // and when sharing starts or stops: it comes back with other words.
+        let ended = || !still_rings() || in_front() || detail() != shown_detail;
         match system_notification::show(&id, &words, ended).await {
             Ok(system_notification::Gone::Clicked) if opens => {
                 on_main_thread(&app, open_timers);
@@ -257,7 +283,7 @@ const STOP_ID: u32 = 4_000_000_000;
 fn build(app: &tauri::App) -> tauri::Result<()> {
     let (width, height) = BUILT_SIZE;
     let window = WebviewWindowBuilder::new(app, CARDS_WINDOW, WebviewUrl::App(CARDS_PAGE.into()))
-        .title("Heem notifications")
+        .title(TITLE)
         .inner_size(width, height)
         .visible(false)
         .focused(false)
@@ -286,14 +312,15 @@ fn build(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Whether the app can put a window at the top right of the screen.
-fn can_be_placed() -> bool {
+/// Whether a window can come at the top right of the screen.
+fn can_be_placed(app: &tauri::App) -> bool {
     #[cfg(target_os = "linux")]
     {
-        display_is_x11() || layer_shell::available()
+        display_is_x11() || layer_shell::available() || by_gnome::take_over(app)
     }
     #[cfg(not(target_os = "linux"))]
     {
+        let _ = app;
         true
     }
 }
@@ -313,7 +340,13 @@ fn on_main_thread(app: &AppHandle, act: impl FnOnce(&AppHandle) + Send + 'static
     }
 }
 
-/// Change the surroundings and tell the page of the cards when they differ.
+/// How much a card shows from now on (`card_text`).
+pub fn set_detail(app: &AppHandle, detail: CardDetail) {
+    change(app, |now| now.detail = detail);
+}
+
+/// Change the surroundings and tell the pages when they differ: that of the
+/// cards, and the main window's, which has the cards where they have no window.
 fn change(app: &AppHandle, change: impl FnOnce(&mut CardSurroundings)) {
     let Some(surroundings) = app.try_state::<Surroundings>() else {
         return;
@@ -323,13 +356,13 @@ fn change(app: &AppHandle, change: impl FnOnce(&mut CardSurroundings)) {
     let before = *now;
     change(&mut now);
     if *now != before
-        && let Err(error) = app.emit_to(CARDS_WINDOW, SURROUNDINGS_EVENT, *now)
+        && let Err(error) = app.emit(SURROUNDINGS_EVENT, *now)
     {
         eprintln!("heem: could not tell the cards what changed: {error}");
     }
 }
 
-/// The page of the cards asks for the surroundings at its start.
+/// A page with cards asks for the surroundings at its start.
 #[tauri::command]
 pub fn card_surroundings(surroundings: tauri::State<'_, Surroundings>) -> CardSurroundings {
     *surroundings.lock()
@@ -351,12 +384,20 @@ pub fn main_window_gone(app: &AppHandle) {
 /// around them), or make it that high when it shows already.
 #[tauri::command]
 pub fn cards_show(app: AppHandle, height: f64) {
-    on_main_thread(&app, move |app| {
-        // Locked since the page asked: it shows them again after the unlock.
-        if app
-            .try_state::<Surroundings>()
-            .is_some_and(|surroundings| surroundings.lock().locked)
-        {
+    let wish = app.state::<Surroundings>().new_wish();
+    #[cfg(target_os = "linux")]
+    if by_gnome::places_the_window(&app) {
+        return by_gnome::show_when_kept(app, height, wish);
+    }
+    show_if_still_wanted(&app, height, wish);
+}
+
+/// Show the window, unless the page asked for something else since, or the
+/// computer was locked: the page shows the cards again after the unlock.
+fn show_if_still_wanted(app: &AppHandle, height: f64, wish: u64) {
+    on_main_thread(app, move |app| {
+        let surroundings = app.state::<Surroundings>();
+        if !surroundings.is_latest(wish) || surroundings.lock().locked {
             return;
         }
         if let Some(window) = app.get_webview_window(CARDS_WINDOW) {
@@ -368,6 +409,7 @@ pub fn cards_show(app: AppHandle, height: f64) {
 /// Hide the window: no card is left.
 #[tauri::command]
 pub fn cards_hide(app: AppHandle) {
+    app.state::<Surroundings>().new_wish();
     on_main_thread(&app, hide);
 }
 
@@ -387,6 +429,10 @@ fn show(app: &AppHandle, window: &WebviewWindow, height: f64) {
     #[cfg(target_os = "linux")]
     if layer_shell::show(width, height) {
         return;
+    }
+    #[cfg(target_os = "linux")]
+    if by_gnome::places_the_window(app) {
+        return by_gnome::show(window, width, height);
     }
     // The screen with the pointer when the first card comes. The cards stay
     // there while they show.

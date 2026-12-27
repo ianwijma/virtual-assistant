@@ -14,6 +14,7 @@ use std::sync::Once;
 
 use include_dir::{Dir, include_dir};
 
+use super::gnome_windows;
 use crate::child_environment::command;
 
 /// Both builds of the extension, embedded at compile time.
@@ -140,6 +141,25 @@ fn remove_extension() -> String {
         }
         _ => "GNOME extension: removed, as a household computer needs none".into(),
     }
+}
+
+/// Whether the person has to sign out of the computer and in again before the
+/// cards show at the top right: on GNOME with Wayland, when an extension that
+/// can place them is installed and enabled, and GNOME still runs an older one
+/// or none. On X11 the app places them itself. It asks programs, so not on the
+/// main thread.
+pub fn sign_in_needed() -> bool {
+    let is_wayland = std::env::var("XDG_SESSION_TYPE").is_ok_and(|kind| kind == "wayland");
+    if !is_gnome_session() || !is_wayland || gnome_windows::keeps_windows() {
+        return false;
+    }
+    let installed = extensions_folder()
+        .ok()
+        .and_then(|folder| installed_metadata(&folder.join(EXTENSION_UUID)));
+    let is_in = |setting| shell_list(setting).is_some_and(|list| is_listed(&list));
+    installed.is_some_and(|installed| installed.version >= gnome_windows::KEEPS_WINDOWS_SINCE)
+        && is_in(ENABLED)
+        && !is_in(DISABLED)
 }
 
 fn is_gnome_session() -> bool {

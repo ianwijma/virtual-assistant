@@ -155,6 +155,8 @@ export const settingsGroups: SettingsGroupDefinition[] = [
   // The Voice group has a page of its own (ListeningPage), no definitions.
   { group_id: "voice", label: "Voice" },
   { group_id: "sound", label: "Sound" },
+  // Desktop only, with rows of its own (CardTextSettings), no definitions.
+  { group_id: "notifications", label: "Notifications" },
   // Shown to a person, where the household has devices of its own.
   { group_id: "household_devices", label: "Household devices" },
   // The Feedback group has rows of its own (FeedbackSettings), no definitions.

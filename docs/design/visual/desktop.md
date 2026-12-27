@@ -102,11 +102,13 @@ Status: agreed.
   roomy and 216 px compact (`--side-w`, decision 1989). The list of the
   group's settings and the chosen setting's page take the rest of the
   window.
-- **The settings groups are Look, General, Voice, Account and Sound.**
-  Look holds light and dark, density, glass level, see-through launcher,
-  reduce motion and the chat text size; Sound holds the sounds of a
-  conversation, other sounds and the microphone picker; General, Voice
-  and Account are as on the board.
+- **The settings groups are Look, General, Voice, Account, Sound and
+  Notifications.** Look holds light and dark, density, glass level,
+  see-through launcher, reduce motion and the chat text size; Sound holds
+  the sounds of a conversation, other sounds and the microphone picker;
+  Notifications holds what cards show while the screen is shared, and the
+  switch that hides their text; General, Voice and Account are as on the
+  board.
 - **The microphone picker in Sound chooses the desktop's microphone**
   (decision 1943). It is kept in the desktop's own database, and the
   system's default is used when none is chosen. The voice recording page

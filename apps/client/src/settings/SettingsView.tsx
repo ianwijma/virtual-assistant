@@ -47,6 +47,12 @@ import {
 } from "react";
 import type { FollowedAccent } from "../accent/useShownAccent";
 import { AccentRow } from "./AccentRow";
+import {
+  CardTextSettings,
+  cardTextSearchTexts,
+  NewSignInBanner,
+} from "./CardTextSettings";
+import type { CardTextApi } from "./cardText";
 import type { CommandKeysApi } from "./commandKeys";
 import { DraftAccentPage } from "./DraftAccentPage";
 import type { SettingsDraft } from "./draft";
@@ -100,6 +106,11 @@ export type SettingsViewProps = {
   leaveGate?: Ref<SettingsLeaveGate>;
   /** The desktop's microphone choice, shown in the Sound group. Without it no Microphone row. */
   microphoneApi?: MicrophoneApi;
+  /**
+   * What the cards of this computer show while the screen is shared. Without it
+   * there is no group "Notifications" (the phone, a household computer).
+   */
+  cardTextApi?: CardTextApi;
   /**
    * The accent of this device: its kind, the household's accent, and what the
    * device shows while it follows that. Without it no Accent row.
@@ -240,6 +251,7 @@ export function SettingsView({
   showVibration = false,
   hideDesktopOnly = false,
   microphoneApi,
+  cardTextApi,
   accent,
   yourVoice,
   voiceRecorded,
@@ -548,11 +560,16 @@ export function SettingsView({
       )
     : undefined;
   const notices = (
-    <SettingNotices
-      settings={settings}
-      assistants={assistants}
-      householdDevices={householdDevices.devices}
-    />
+    <>
+      {cardTextApi ? (
+        <NewSignInBanner api={cardTextApi} active={active} />
+      ) : null}
+      <SettingNotices
+        settings={settings}
+        assistants={assistants}
+        householdDevices={householdDevices.devices}
+      />
+    </>
   );
   const allChangeCount =
     settings.changeCount + listening.changeCount + commandKeys.changeCount;
@@ -562,6 +579,11 @@ export function SettingsView({
     !!microphoneApi &&
     !hideDesktopOnly &&
     (!search.trim() || matches("Microphone", search));
+  // The rows of the cards are local too.
+  const cardTextFound =
+    !!cardTextApi &&
+    (!search.trim() ||
+      cardTextSearchTexts.some((text) => matches(text, search)));
   // Voice holds the listening page and About the licences; a search does not
   // look through either.
   const visibleGroups = settingsGroups.filter((group) =>
@@ -575,10 +597,12 @@ export function SettingsView({
             ? !search.trim()
             : group.group_id === "danger"
               ? dangerFound
-              : found.some(
-                  (definition) => definition.group_id === group.group_id,
-                ) ||
-                (group.group_id === "sound" && microphoneFound),
+              : group.group_id === "notifications"
+                ? cardTextFound
+                : found.some(
+                    (definition) => definition.group_id === group.group_id,
+                  ) ||
+                  (group.group_id === "sound" && microphoneFound),
   );
   // While searching, every group that has a hit is shown; otherwise the chosen one.
   const shownGroups = search.trim()
@@ -1034,6 +1058,9 @@ export function SettingsView({
                       microphoneApi &&
                       microphoneFound ? (
                         <MicrophoneSetting api={microphoneApi} />
+                      ) : null}
+                      {group.group_id === "notifications" && cardTextApi ? (
+                        <CardTextSettings api={cardTextApi} />
                       ) : null}
                     </SettingsGroup>
                   ),

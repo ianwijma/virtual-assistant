@@ -55,13 +55,15 @@ function wantedHeight(stack: HTMLElement): number {
 
 /**
  * The page of the window of the cards. The window is as high as the cards
- * need, never takes the keyboard, and is hidden while there is no card or the
- * computer is locked.
+ * need, never takes the keyboard, and is hidden while there is no card, while the
+ * computer is locked, and while the screen is shared when the person chose so.
  */
 export function CardsRoot() {
   const [{ bridge, feed, deviceOwner }] = useState(wire);
   useShownAccent(bridge, deviceOwner, false);
-  const { locked, timers_in_sight } = useCardSurroundings();
+  const { locked, timers_in_sight, detail } = useCardSurroundings();
+  // No card shows now. They wait.
+  const waiting = locked || detail === "nothing";
   const {
     cards,
     showCard,
@@ -74,10 +76,10 @@ export function CardsRoot() {
   useSignInEnded(bridge, clearCards);
   useSentItems(bridge, showCard, playSentItemSound);
   useTalkWhileMuted(showCard, dismiss, inTauri);
-  const ringing = useRingingTimers(bridge);
+  const ringing = useRingingTimers(bridge, true, detail);
 
-  // While locked no card times out: each gets its full time after the unlock.
-  useEffect(() => holdCards(locked), [locked, holdCards]);
+  // While they wait no card times out: each gets its full time after it.
+  useEffect(() => holdCards(waiting), [waiting, holdCards]);
 
   useEffect(() => {
     // The window shows only the cards: nothing of the page paints behind them.
@@ -86,11 +88,11 @@ export function CardsRoot() {
   }, []);
 
   const now = Date.now();
-  const entries = locked
+  const entries = waiting
     ? []
     : [
         ...(timers_in_sight ? [] : ringing),
-        ...cards.map((card) => cardEntry(card, now)),
+        ...cards.map((card) => cardEntry(card, now, detail)),
       ];
 
   const frame = useRef<HTMLDivElement>(null);

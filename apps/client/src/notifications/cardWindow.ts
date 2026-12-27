@@ -3,6 +3,7 @@
 
 import type { NotificationDelivered } from "@heem/bridge";
 import { useEffect, useState } from "react";
+import type { CardDetail } from "./cardDetail";
 
 /** What decides beside the cards themselves whether they show. */
 export type CardSurroundings = {
@@ -10,6 +11,8 @@ export type CardSurroundings = {
   locked: boolean;
   /** The person has the Timers area in front of them. */
   timers_in_sight: boolean;
+  /** How much a card shows: less while the screen is shared. */
+  detail: CardDetail;
 };
 
 const SURROUNDINGS_EVENT = "card-surroundings";
@@ -56,6 +59,8 @@ export function useCardSurroundings(): CardSurroundings {
   const [surroundings, setSurroundings] = useState<CardSurroundings>({
     locked: false,
     timers_in_sight: false,
+    // Until the desktop says it, a card hides its text.
+    detail: inTauri ? "who" : "everything",
   });
   useEffect(() => {
     if (!inTauri) return;

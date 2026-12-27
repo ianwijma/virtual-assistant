@@ -35,6 +35,22 @@ Remove the images afterwards with
 | `weston` | Wayland without the layer shell, as GNOME | A ringing timer is a system notification |
 | `removed-sign-in` | GNOME 42's window manager on X11 | The server refuses the sign-in: the card goes, and nothing rings after it |
 
+## On GNOME with Wayland
+
+Our GNOME extension places the window there. That has a proof of its own, on
+GNOME 42, 50 and 51, each in about a minute:
+
+```sh
+scripts/linux-glue/gnome-cards-proof.sh                        # with a stand-in window
+APPIMAGE=Heem.AppImage scripts/linux-glue/gnome-cards-proof.sh # with the real app
+```
+
+The first checks the place, two screens, the keyboard, a click, a full-screen
+window, and that a shared screen can be seen in PipeWire. The second checks that
+the real app uses it, and hides the label of a timer while the screen is shared.
+`EXTENSION=folder` runs it with an older extension, to see that the app brings it
+up to date.
+
 ## How it works
 
 `proofs/common.sh` starts the app once, so that it makes its store, and then
