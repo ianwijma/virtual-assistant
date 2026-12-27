@@ -1,6 +1,6 @@
 import type { Bridge, ComposedCard } from "@heem/bridge";
 import { AwayFrame, IdleScreen } from "@heem/screens";
-import type { MediaPlayback } from "@heem/ui";
+import { type MediaPlayback, sheetsHoldInput } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AssistantFigure } from "../screens/AssistantFigure";
 import { DesktopScreens } from "../screens/DesktopScreens";
@@ -124,7 +124,8 @@ export function TabletRoot({
         // areas, or the settings, that somebody uses stay.
         if (!conversationOpenRef.current) return;
         setConversationOpen(false);
-        setMode("idle");
+        // Words that are not saved stay on the screen: see `armReturn`.
+        setMode(sheetsHoldInput() ? "areas" : "idle");
       }),
       // The session is lost: the conversation is lost with it.
       bridge.on("session.connect_failed", () => setConversationOpen(false)),
@@ -134,15 +135,17 @@ export function TabletRoot({
     };
   }, [bridge]);
 
-  // The areas go back to the idle screen when nobody touches them.
+  // The areas go back to the idle screen when nobody touches them. Not while a
+  // sheet holds words that are not saved: nobody is there to answer the
+  // question, so the sheet waits for them.
   const returnTimer = useRef<number | undefined>(undefined);
   const returnAfterMs = useRef(AREAS_RETURN_TO_IDLE_MS);
   const armReturn = useCallback(() => {
     window.clearTimeout(returnTimer.current);
-    returnTimer.current = window.setTimeout(
-      () => setMode((current) => (current === "areas" ? "idle" : current)),
-      returnAfterMs.current,
-    );
+    returnTimer.current = window.setTimeout(() => {
+      if (sheetsHoldInput()) armReturn();
+      else setMode((current) => (current === "areas" ? "idle" : current));
+    }, returnAfterMs.current);
   }, []);
   const onAdminSheetOpenChange = useCallback(
     (open: boolean) => {

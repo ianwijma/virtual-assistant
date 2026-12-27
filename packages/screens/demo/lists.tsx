@@ -10,6 +10,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { bundledLayouts } from "../layouts";
 import { AppLayout, ListsArea, screenAreas, useWidthClass } from "../src";
+import { answeringWrites } from "./answeringWrites";
 import "./styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -242,7 +243,7 @@ function fakeBridge(): Bridge {
   } as unknown as Bridge;
 }
 
-const bridge = fakeBridge();
+const bridge = answeringWrites(fakeBridge());
 const person = { name: "Alex", initial: "A", accent: "tide" } as const;
 
 function Demo() {

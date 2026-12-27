@@ -22,6 +22,7 @@ import type {
   PersonRouting,
   RoutingPerson,
   RoutingRule,
+  RoutingTarget,
 } from "./features";
 import {
   HOW_WORDS,
@@ -47,10 +48,31 @@ const FORM_NAME = "features/routing/";
 /** What is typed in the open sheet, per person. */
 const SHEET_FORM = "features/routing-sheet/";
 
-/** What a sheet is open for. `before`: the row it was opened from, if any. */
+/**
+ * What a sheet is open for. `start`: what its form opened with. `before`: the
+ * row it was opened from, if any.
+ */
 type OpenSheet =
-  | { kind: "rule"; rule: RoutingRule; before?: RoutingRule }
-  | { kind: "quiet"; window: WeekWindow; before?: WeekWindow };
+  | {
+      kind: "rule";
+      rule: RoutingRule;
+      start: RoutingRule;
+      before?: RoutingRule;
+    }
+  | {
+      kind: "quiet";
+      window: WeekWindow;
+      start: WeekWindow;
+      before?: WeekWindow;
+    };
+
+const newRule = (phone: RoutingTarget | undefined): RoutingRule => ({
+  ruleKey: newRuleKey(),
+  what: "everything",
+  windows: [],
+  where: phone ? [phone] : [],
+  how: "sound",
+});
 
 /** What to say when the row of an open sheet is not what it was. */
 function noticeOf(gone: string, before?: string, now?: string) {
@@ -121,25 +143,19 @@ export function RoutingView({
             }`}
             wrapDescription
             end={<RowChevron />}
-            onClick={() => setOpen({ kind: "rule", rule, before: rule })}
+            onClick={() =>
+              setOpen({ kind: "rule", rule, start: rule, before: rule })
+            }
           />
         ))}
         <SettingsLine>
           <div>
             <Button
               size="small"
-              onClick={() =>
-                setOpen({
-                  kind: "rule",
-                  rule: {
-                    ruleKey: newRuleKey(),
-                    what: "everything",
-                    windows: [],
-                    where: phone ? [phone] : [],
-                    how: "sound",
-                  },
-                })
-              }
+              onClick={() => {
+                const rule = newRule(phone);
+                setOpen({ kind: "rule", rule, start: rule });
+              }}
             >
               Add a rule
             </Button>
@@ -161,19 +177,19 @@ export function RoutingView({
             title={daysInWords(window.weekdays)}
             description={hoursInWords(window)}
             end={<RowChevron />}
-            onClick={() => setOpen({ kind: "quiet", window, before: window })}
+            onClick={() =>
+              setOpen({ kind: "quiet", window, start: window, before: window })
+            }
           />
         ))}
         <SettingsLine>
           <div>
             <Button
               size="small"
-              onClick={() =>
-                setOpen({
-                  kind: "quiet",
-                  window: newQuietWindow(quietWindows),
-                })
-              }
+              onClick={() => {
+                const window = newQuietWindow(quietWindows);
+                setOpen({ kind: "quiet", window, start: window });
+              }}
             >
               Add quiet hours
             </Button>
@@ -195,7 +211,7 @@ export function RoutingView({
         <RuleSheet
           value={ruleSheet.rule}
           isNew={ruleNow === undefined}
-          changed={!isSame(ruleSheet.before, ruleSheet.rule)}
+          changed={!isSame(ruleSheet.start, ruleSheet.rule)}
           notice={noticeOf(
             "Removed in the meantime. Done adds this rule again.",
             ruleSheet.before && ruleContent(ruleSheet.before),
@@ -226,7 +242,7 @@ export function RoutingView({
         <QuietHoursSheet
           value={quietSheet.window}
           isNew={windowNow === undefined}
-          changed={!isSame(windowBefore, quietSheet.window)}
+          changed={!isSame(quietSheet.start, quietSheet.window)}
           notice={noticeOf(
             "Changed or removed in the meantime. Done adds these hours next to what is there now.",
             windowBefore && windowContent(windowBefore),

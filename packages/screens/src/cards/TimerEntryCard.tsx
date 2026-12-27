@@ -57,8 +57,29 @@ export function TimerEntryCard({
   const [form, setForm] = useState<FormTarget | undefined>();
   const [place, setPlace] = useState<HTMLDivElement | null>(null);
 
+  // The form that changes it. It stays when the timer goes, with what was typed
+  // in it: Save then sets a new one.
+  const forms = (
+    <TimerForms
+      form={form}
+      editing={form?.timerId ? byId.get(form.timerId)?.timer : undefined}
+      copy={copy}
+      now={copy.now}
+      save={actions.save}
+      onClose={() => setForm(undefined)}
+    />
+  );
+
   if (!row || !kind) {
-    return presence === "gone" ? <CardGoneLine /> : <WaitLine />;
+    return (
+      <div ref={setPlace} className="flex min-w-[0] flex-col">
+        {presence === "gone" ? <CardGoneLine /> : <WaitLine />}
+        <OverWindow from={place}>
+          {null}
+          {forms}
+        </OverWindow>
+      </div>
+    );
   }
 
   const perform = (action: TimerSheetAction) => {
@@ -128,14 +149,7 @@ export function TimerEntryCard({
           onClose={() => setSheetOpen(false)}
           onAction={perform}
         />
-        <TimerForms
-          form={locked ? undefined : form}
-          editing={form?.timerId ? byId.get(form.timerId)?.timer : undefined}
-          copy={copy}
-          now={copy.now}
-          write={actions.write}
-          onClose={() => setForm(undefined)}
-        />
+        {forms}
       </OverWindow>
     </div>
   );

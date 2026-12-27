@@ -91,7 +91,7 @@ export function ConversationsPage(props: PageProps<FeaturesInterface>) {
   const { features, onUnsavedChanges } = props;
   const state = useDraft(
     () => features.loadConversations(),
-    (draft) => {
+    (draft, saved) => {
       const seconds = Number(draft.silenceSeconds);
       if (!Number.isInteger(seconds) || seconds < 5 || seconds > 300) {
         throw new Error("The silence must be 5 to 300 whole seconds.");
@@ -104,7 +104,7 @@ export function ConversationsPage(props: PageProps<FeaturesInterface>) {
       ) {
         throw new Error("A card stays large for 1 to 300 whole seconds.");
       }
-      return features.saveConversations(draft);
+      return features.saveConversations(draft, saved);
     },
     "",
     "features/conversations",

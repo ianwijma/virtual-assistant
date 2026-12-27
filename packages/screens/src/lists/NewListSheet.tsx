@@ -7,13 +7,18 @@ import {
   SheetLayer,
   Toggle,
 } from "@heem/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useFormSave } from "../saving/useFormSave";
 
 export type NewListSheetProps = {
   open: boolean;
   onClose: () => void;
-  /** Create was pressed with a name. */
-  onCreate: (listName: string, listKind: string, isPrivate: boolean) => void;
+  /** Create was pressed with a name. True once it is saved: then the sheet closes. */
+  onCreate: (
+    listName: string,
+    listKind: string,
+    isPrivate: boolean,
+  ) => Promise<boolean>;
 };
 
 /** The "New list" form sheet: a name, checklist or note, private or not, and Create. */
@@ -21,13 +26,23 @@ export function NewListSheet({ open, onClose, onCreate }: NewListSheetProps) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState("checklist");
   const [isPrivate, setIsPrivate] = useState(false);
-  const create = () => {
-    const listName = name.trim();
-    if (!listName) return;
-    onCreate(listName, kind, isPrivate);
+  // What was dropped the last time is not there the next.
+  useEffect(() => {
+    if (!open) return;
     setName("");
     setKind("checklist");
     setIsPrivate(false);
+  }, [open]);
+  const saving = useFormSave({
+    open,
+    onClose,
+    makesNew: true,
+    before: { Name: "", Kind: "checklist", Private: false },
+    form: { Name: name, Kind: kind, Private: isPrivate },
+  });
+  const create = () => {
+    const listName = name.trim();
+    if (listName) saving.run(() => onCreate(listName, kind, isPrivate));
   };
   return (
     <SheetLayer open={open} onDismiss={onClose}>
@@ -35,8 +50,15 @@ export function NewListSheet({ open, onClose, onCreate }: NewListSheetProps) {
         kind="form"
         title="New list"
         onClose={onClose}
+        unsaved={saving.unsaved}
+        save={saving.state}
         actions={
-          <Button kind="primary" disabled={!name.trim()} onClick={create}>
+          <Button
+            kind="primary"
+            disabled={!name.trim()}
+            waiting={saving.waiting}
+            onClick={create}
+          >
             Create
           </Button>
         }
@@ -72,6 +94,7 @@ export function NewListSheet({ open, onClose, onCreate }: NewListSheetProps) {
               onCheckedChange={setIsPrivate}
             />
           </Setting>
+          {saving.notice}
         </div>
       </Sheet>
     </SheetLayer>

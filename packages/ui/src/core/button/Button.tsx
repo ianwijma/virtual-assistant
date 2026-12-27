@@ -111,6 +111,8 @@ export function Button({
     <button
       type="button"
       disabled={disabled}
+      // For the question over a sheet: its Save presses this one.
+      data-primary={kind === "primary" ? "" : undefined}
       aria-busy={waiting || undefined}
       aria-disabled={waiting || undefined}
       // While waiting, the caller's activation handlers are not called either

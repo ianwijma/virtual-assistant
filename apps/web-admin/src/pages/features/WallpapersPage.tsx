@@ -1,5 +1,6 @@
 import { Trash } from "@heem/assets/icons";
 import {
+  Banner,
   Button,
   Chip,
   DangerSection,
@@ -16,6 +17,7 @@ import {
   Toggle,
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { keptTyped } from "../../typed/keptTyped";
 import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
 import {
   type FeaturesInterface,
@@ -27,9 +29,13 @@ import {
   type WallpaperGallery,
   type WallpaperPicture,
 } from "./features";
+import { type KeptWallpapers, keptWallpaperEdits } from "./keptWallpaperEdits";
 import { useDraft } from "./useDraft";
 import { usePictureUrls } from "./usePictureUrls";
 import { inOrder, withoutGallery } from "./wallpaperEdits";
+
+/** The name of what is edited here, kept for the tab. */
+const WALLPAPERS_FORM = "features/wallpapers";
 
 /** From 1 minute to 1 day. */
 const INTERVAL_OPTIONS = [
@@ -480,6 +486,9 @@ export function WallpapersView({
 export function WallpapersPage(props: PageProps<FeaturesInterface>) {
   const { features, onUnsavedChanges } = props;
   const [sent, setSent] = useState<Sent>(NOTHING_SENT);
+  const [picturesLost, setPicturesLost] = useState(
+    () => keptTyped<KeptWallpapers>(WALLPAPERS_FORM)?.picturesLost ?? false,
+  );
   const state = useDraft(
     () => features.loadWallpapers(),
     // A picture that failed stays marked until its next turn: a save can stop
@@ -488,6 +497,10 @@ export function WallpapersPage(props: PageProps<FeaturesInterface>) {
       features.saveWallpapers(wallpapers, saved, (pictureKey, progress) =>
         setSent((before) => ({ ...before, [pictureKey]: progress })),
       ),
+    "",
+    WALLPAPERS_FORM,
+    false,
+    keptWallpaperEdits,
   );
   const { applyToBoth, showProblem, clearProblem, saving } = state;
   // The removals that are on their way. One that ended during a save would
@@ -516,6 +529,17 @@ export function WallpapersPage(props: PageProps<FeaturesInterface>) {
       {(draft, onChange) => (
         // Nothing is edited while a save is on its way.
         <fieldset disabled={saving} className="contents">
+          {picturesLost ? (
+            <Banner
+              action={
+                <Button size="small" onClick={() => setPicturesLost(false)}>
+                  Dismiss
+                </Button>
+              }
+            >
+              The page was loaded again. Add the new pictures again.
+            </Banner>
+          ) : null}
           <WallpapersView
             draft={draft}
             saved={state.saved}

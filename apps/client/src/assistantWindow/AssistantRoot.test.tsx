@@ -10,6 +10,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AssistantWindowSettings, OpenRequest } from "./assistantWindow";
 
@@ -244,6 +245,32 @@ test("with only the wake word said, closing ends the listening before it hides",
   await waitFor(() =>
     expect(desktop.done).toEqual(["show small", "end", "hide"]),
   );
+});
+
+test("Alt and F4 waits for the question about words that are not saved", async () => {
+  await openWindow("large");
+  // The modules are fresh for each test: the sheet has to be of the same
+  // package as the window's, which knows its own open sheets.
+  const { ReducedMotionProvider, Sheet, SheetLayer } = await import("@heem/ui");
+  function Note() {
+    const [open, setOpen] = useState(true);
+    const close = () => setOpen(false);
+    return (
+      <ReducedMotionProvider reduced>
+        <SheetLayer open={open} onDismiss={close}>
+          <Sheet title="Plans" onClose={close} unsaved={["Text"]} />
+        </SheetLayer>
+      </ReducedMotionProvider>
+    );
+  }
+  render(<Note />);
+  await act(async () => desktop.close("page"));
+  expect(desktop.done).toEqual(["show large"]);
+  fireEvent.click(screen.getByRole("button", { name: "Stay" }));
+  expect(desktop.done).toEqual(["show large"]);
+  await act(async () => desktop.close("page"));
+  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+  await waitFor(() => expect(desktop.done).toEqual(["show large", "hide"]));
 });
 
 test("with only the wake word said, closing shows the bar until it is over", async () => {
