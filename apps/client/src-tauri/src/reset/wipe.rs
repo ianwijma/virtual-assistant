@@ -17,13 +17,14 @@ const NEW_DATABASE: &str = "device.sqlite.new";
 /// Where old data is moved to, one folder per attempt. Nothing reads it.
 const LEFTOVERS: &str = "reset_leftovers";
 
-/// The computer's own choices, which a sign-out keeps. Every other table is
-/// cleared, also one added later.
-const KEPT_TABLES: [&str; 7] = [
+/// The computer's own choices, and which of its microphones ever worked: a
+/// sign-out keeps them. Every other table is cleared, also one added later.
+const KEPT_TABLES: [&str; 8] = [
     "listening_setting",
     "push_to_talk_shortcuts",
     "command_shortcuts",
     "chosen_microphones",
+    "heard_microphones",
     "assistant_window_choices",
     "assistant_window_sizes",
     "shared_screen_card_choices",
@@ -294,6 +295,7 @@ mod tests {
                  INSERT INTO push_to_talk_shortcuts VALUES ('Control+Space', 5, 'Ctrl Space');
                  INSERT INTO command_shortcuts VALUES ('open_launcher', 'Alt+Space', 5);
                  INSERT INTO chosen_microphones VALUES (1, 'usb', 'Desk', 5);
+                 INSERT INTO heard_microphones VALUES ('usb', 5);
                  INSERT INTO assistant_window_choices VALUES (1, 'ends', 1);
                  INSERT INTO assistant_window_sizes VALUES ('large', 1, 5);
                  INSERT INTO shared_screen_card_choices VALUES (1, 'nothing', 1, 5);

@@ -123,7 +123,8 @@ impl Recovery {
     /// open microphone has been silent for so long that it must be opened again.
     pub fn on_tick(&mut self, wanted: bool, open: bool) -> bool {
         if !wanted {
-            self.ticks_without_sound = 0;
+            // The time without sound adds up over short presses of the talk
+            // key. Only sound clears it.
             self.ticks_without_sound_while_open = 0;
             return false;
         }
@@ -168,8 +169,12 @@ mod tests {
         }
         assert!(told.lock().unwrap().is_empty());
 
-        for _ in 0..ticks(MISSING_AFTER) {
-            assert!(!recovery.on_tick(true, false));
+        // Two short presses of the talk key, with a pause between them.
+        for wanted in [true, false, true] {
+            for _ in 0..ticks(MISSING_AFTER) / 2 {
+                assert!(told.lock().unwrap().is_empty());
+                assert!(!recovery.on_tick(wanted, false));
+            }
         }
         assert_eq!(*told.lock().unwrap(), [true]);
         // One frame is not yet a microphone that works.

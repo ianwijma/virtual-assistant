@@ -112,20 +112,23 @@ impl SpeakerShared {
         missing.watcher = Some(watcher);
     }
 
-    fn set_missing(&self, now: bool) {
+    /// Whether the device asked for samples less than `within` ago.
+    #[cfg(feature = "device-sound")]
+    pub fn works(&self, within: Duration) -> bool {
+        lock(&self.device_asked_at).is_some_and(|asked_at| asked_at.elapsed() < within)
+    }
+
+    fn set_missing(&self, now: bool, error: Option<&PortError>) {
         let mut missing = lock(&self.missing);
         if missing.now == now {
             return;
         }
         missing.now = now;
-        eprintln!(
-            "heem: {}",
-            if now {
-                "there is no speaker; trying again"
-            } else {
-                "the speaker is back"
-            }
-        );
+        match (now, error) {
+            (true, Some(error)) => eprintln!("heem: no speaker, trying again: {error}"),
+            (true, None) => eprintln!("heem: no speaker, trying again"),
+            (false, _) => eprintln!("heem: the speaker is back"),
+        }
         if let Some(watcher) = &missing.watcher {
             watcher(now);
         }
@@ -154,6 +157,8 @@ pub struct Pace {
     /// The first wait between two tries. It doubles up to `longest`.
     pub first: Duration,
     pub longest: Duration,
+    /// A new stream that works for this long is back for good.
+    pub steady: Duration,
 }
 
 #[cfg(feature = "device-sound")]
@@ -165,6 +170,7 @@ impl Pace {
         asked: Duration::from_secs(1),
         first: Duration::from_millis(250),
         longest: Duration::from_secs(8),
+        steady: Duration::from_secs(2),
     };
 }
 
@@ -178,24 +184,19 @@ pub fn keep_open<S>(
 ) {
     let mut lost_since = None;
     let mut wait = pace.first;
-    let mut told_error = false;
+    // Goes on while a stream is opened: that takes time too.
+    let mut looked_at = Instant::now();
     loop {
         let failed = Arc::new(AtomicBool::new(false));
         shared.asked.store(false, Ordering::Relaxed);
         *lock(&shared.device_asked_at) = None;
-        let mut stream = match open(failed.clone()) {
-            Ok(stream) => Some(stream),
-            Err(error) => {
-                if !std::mem::replace(&mut told_error, true) {
-                    eprintln!("heem: could not open the speaker: {error}");
-                }
-                None
-            }
+        let (mut stream, error) = match open(failed.clone()) {
+            Ok(stream) => (Some(stream), None),
+            Err(error) => (None, Some(error)),
         };
         let opened_at = Instant::now();
         let retry_at = opened_at + wait;
         wait = (wait * 2).min(pace.longest);
-        let mut looked_at = opened_at;
         loop {
             std::thread::sleep(pace.look);
             if shared.finished.load(Ordering::Relaxed) {
@@ -210,14 +211,16 @@ pub fn keep_open<S>(
             let asked_at = *lock(&shared.device_asked_at);
             let moves = now.saturating_duration_since(asked_at.unwrap_or(opened_at)) < pace.stalled;
             if stream.is_some() && moves && asked_at.is_some() {
-                lost_since = None;
-                wait = pace.first;
-                told_error = false;
-                shared.set_missing(false);
+                // One that soon fails again was not back.
+                if now.duration_since(opened_at) >= pace.steady {
+                    lost_since = None;
+                    wait = pace.first;
+                    shared.set_missing(false, None);
+                }
                 continue;
             }
             if now.duration_since(*lost_since.get_or_insert(now)) >= pace.hold {
-                shared.set_missing(true);
+                shared.set_missing(true, error.as_ref());
                 shared.pass_in_silence(passed);
             }
             // A new stream gets the time to start.
@@ -245,6 +248,7 @@ mod tests {
         asked: Duration::from_millis(20),
         first: Duration::from_millis(10),
         longest: Duration::from_millis(40),
+        steady: Duration::from_millis(50),
     };
 
     fn wait_until(reached: impl Fn() -> bool) {
@@ -308,6 +312,30 @@ mod tests {
 
         plugged_in.store(true, Ordering::SeqCst);
         wait_until(|| *told.lock().unwrap() == [false, true, false]);
+        shared.finished.store(true, Ordering::SeqCst);
+        keeper.join().unwrap();
+    }
+
+    #[test]
+    fn a_speaker_that_fails_at_once_every_time_is_no_speaker() {
+        let shared = Arc::new(SpeakerShared::default());
+        let keeper = {
+            let shared = shared.clone();
+            std::thread::spawn(move || {
+                keep_open(&shared, &PACE, |failed| {
+                    // It asks once, and fails a little later.
+                    shared.device_asks();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(10));
+                        failed.store(true, Ordering::SeqCst);
+                    });
+                    Ok(())
+                });
+            })
+        };
+        wait_until(|| lock(&shared.missing).now);
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(lock(&shared.missing).now, "it does not come and go");
         shared.finished.store(true, Ordering::SeqCst);
         keeper.join().unwrap();
     }

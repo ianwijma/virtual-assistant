@@ -602,7 +602,8 @@ that nobody can hear, without knowing it.
 
 - **A microphone is missing when no sound came from it for 2 seconds** while it
   should be open. So it is the same for one that is unplugged, one that a
-  video call holds, and one that opens and stays silent.
+  video call holds, and one that opens and stays silent. The time adds up over
+  short presses of the talk key.
 - **It never gives up.** It tries again after a quarter of a second, then
   after longer waits, up to every 8 seconds. One that is plugged in is found
   without a press. A chosen microphone that is gone gives way to the
@@ -625,6 +626,10 @@ that nobody can hear, without knowing it.
   system does it, and the answer goes on out loud (decision 2426).
 - **A timer that rings without a speaker** still shows its card, and is heard
   as soon as there is a speaker.
+- **The answers go before the app's own sounds.** Each has a speaker of its
+  own, and that of the own sounds opens only while the other works. So on a
+  device that takes one stream only (ALSA without a mixer) the answers are
+  heard and the own sounds are not.
 - **Known limits:** a sound server that offers a stand-in for a missing
   device hides that it is gone. PipeWire has a "Dummy Output", and PulseAudio
   records what the computer plays when there is no microphone. With "Nothing

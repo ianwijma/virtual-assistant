@@ -31,17 +31,18 @@ check "without a signed-in person nothing starts at login" "[ ! -e $autostart ]"
 # As at login. The sound server comes up a little later, as it may there.
 $app --in-tray >~/app.log 2>&1 &
 pid=$!
-sleep 5
+sleep 8
 sound_server() {
   pulseaudio -n --daemonize --exit-idle-time=-1 -L module-native-protocol-unix \
     -L 'module-null-sink sink_name=quiet' >>/tmp/pulse.log 2>&1
 }
+# The answers and the app's own sounds each have a speaker, and each says it.
 speaker_found() { [ "$(grep -c 'the speaker is back' ~/app.log)" -ge "$1" ]; }
 sound_server
 until_true 60 "[ -n \"\$(window 'Heem launcher')\" ]"
 sleep 3
 check "at login no window opens" "kill -0 $pid && ! visible Heem && ! assistant"
-check "the speaker is found once the sound server runs" "until_true 20 'speaker_found 1'"
+check "both speakers are found once the sound server runs" "until_true 40 'speaker_found 2'"
 until_true 20 "[ -s $autostart ]"
 check "the app starts at login from now on" "grep -q -- ' --in-tray$' $autostart"
 check "that is switched on" "grep -qx Hidden=false $autostart"
@@ -72,9 +73,10 @@ gone='Listening is off: the microphone is not available'
 pulseaudio --kill
 check "the tray says that the microphone is gone" "until_true 15 \"tray_says '$gone'\""
 import -window root /out/no-microphone.png
+sleep 3
 sound_server
 check "the microphone is found again" "until_true 30 \"tray_says '$away'\""
-check "and so is the speaker" "until_true 20 'speaker_found 2'"
+check "and so are both speakers" "until_true 40 'speaker_found 4'"
 
 $app --toggle-microphone >/dev/null 2>&1
 until_true 10 "! assistant"

@@ -315,10 +315,26 @@ impl DeviceSoundOut {
     /// A speaker on the default output device. There need not be one yet: it
     /// is found when it comes, and found again when it was away.
     pub fn new() -> Self {
+        Self::started(None)
+    }
+
+    /// A speaker that opens only while `first` works. Where a device takes one
+    /// stream only (ALSA without a mixer), it never takes it from `first`.
+    pub fn after(first: &Self) -> Self {
+        Self::started(Some(first.shared.clone()))
+    }
+
+    fn started(first: Option<Arc<SpeakerShared>>) -> Self {
         let shared = Arc::new(SpeakerShared::default());
         let thread_shared = Arc::clone(&shared);
         std::thread::spawn(move || {
             keep_open(&thread_shared, &Pace::DEVICE, |failed| {
+                if first
+                    .as_ref()
+                    .is_some_and(|first| !first.works(Pace::DEVICE.stalled))
+                {
+                    return Err(PortError::unavailable("another speaker opens first"));
+                }
                 build_output(&thread_shared, failed)
             });
         });

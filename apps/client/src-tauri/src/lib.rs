@@ -718,6 +718,7 @@ struct DeviceVoice {
 #[cfg(desktop)]
 fn desktop_voice_taps(microphone: &microphone::MicrophoneChoice) -> (VoiceTaps, DeviceVoice) {
     let speaker = Arc::new(DeviceSoundOut::new());
+    let own_sounds = Arc::new(DeviceSoundOut::after(&speaker));
     // The microphone stamps each frame with the enrolment recorder's capture
     // generation, so no sound of a recording run is streamed to the server.
     let capture_generation = heem_bridge::enrolment_run::CaptureGeneration::default();
@@ -733,7 +734,7 @@ fn desktop_voice_taps(microphone: &microphone::MicrophoneChoice) -> (VoiceTaps, 
     // The app's own sounds have a second speaker, so they never touch the
     // reply's.
     let voice = voice
-        .with_own_sounds(Arc::new(DeviceSoundOut::new()))
+        .with_own_sounds(own_sounds)
         .with_capture_generation(capture_generation);
     (
         taps,
