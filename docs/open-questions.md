@@ -278,17 +278,12 @@ the owner.
 
 ### Sharing
 
-27. Does a share end when its list moves to the household? It matters once
-    there is a screen for sharing.
-    Suggested answer: yes. Otherwise, when the list is made private again
-    later, the other person sees it anew.
-    (from the review of #845) [data]
-28. Can others still read a shared record while its owner is a removed
-    person? It matters once there is a screen for sharing.
-    Suggested answer: no, the share pauses while the person is removed.
-    Removing a person puts what is theirs out of sight, and brings it back
-    when they return.
-    (from the review of #845) [data]
+70. The owner of a list chooses per person whether they may look or also
+    change it. What may somebody do who may change it?
+    Reading: add, tick, edit and remove items. The owner alone renames,
+    deletes and shares the list, and switches it between a checklist and
+    a note.
+    (from issue #852) [identity]
 
 ### The folded call
 
@@ -496,6 +491,18 @@ All of these are in [visual desktop](design/visual/desktop.md).
     (from feedback 15) [live information]
 
 ## 1. Now
+
+### Sharing a list with a chosen person
+
+71. Where in the share sheet does the owner choose between "Can change"
+    and "Can look"? (from issue #852)
+    [lists and timers](design/visual/lists-and-timers.md)
+72. How does a shared list look for the other person: in the lists area,
+    when it arrives, when they may only look, and when it ends?
+    (from issue #852)
+    [lists and timers](design/visual/lists-and-timers.md)
+73. May somebody a list is shared with take it off their own lists?
+    (from issue #852) [identity]
 
 ## 2. Next
 

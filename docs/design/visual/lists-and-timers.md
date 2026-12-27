@@ -51,6 +51,11 @@ an approved screen counts as approved with it.
 - **The menu of a held row holds Rename, Pin list, Send to a device and
   Make private, and Delete last,** in the danger colour. "Pin list" puts
   the list on the tab bar as one of the person's four.
+- **A private list is shared in a sheet with a switch per person.** The
+  menu of the list opens it. It holds everyone else of the household, and
+  "Share with the household" last. A switch works at once. The same sheet
+  shows who has the list and takes somebody off. The owner chose "B. A
+  switch per person" from three designs.
 - **An empty lists area says "No lists yet."** with the "New list" row
   under it.
 - **While home cannot be reached an open list shows the banner,** a
@@ -129,3 +134,10 @@ an approved screen counts as approved with it.
   from its end where the window is too narrow.
 - **A new timer in the launcher is the same form in place of the list,**
   with Enter Start and Esc Back in the foot.
+
+## Open questions
+
+- Where in the share sheet does the owner choose between "Can change" and
+  "Can look"?
+- How does a shared list look for the other person: in the lists area,
+  when it arrives, when they may only look, and when it ends?

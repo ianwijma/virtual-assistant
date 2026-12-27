@@ -183,6 +183,15 @@ There are two kinds of device:
 - A person who is given a share can see it, and so can an assistant acting
   for that person.
 - The owner shares one item or a whole source.
+- **The owner of a list chooses per person what they may do:** look, or
+  also change. Somebody who may change it adds, ticks, edits and removes
+  its items. The owner alone renames, deletes and switches the kind of
+  the list.
+- **Only the owner shares a list and takes people off it.** Somebody it
+  is shared with cannot pass it on.
+- **The assistant asks before it shares a list with somebody.** It is a
+  personal approval: only the owner gives it, and never on a household
+  device. See [approvals](approvals.md).
 
 ## Guests and unrecognised voices
 
@@ -351,4 +360,4 @@ never an entry. The same rule holds for timers, email and the clipboard.
 
 ## Open questions
 
-None at the moment.
+- May somebody a list is shared with take it off their own lists?

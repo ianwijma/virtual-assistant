@@ -254,6 +254,11 @@ assistant.
   held of it. The server adds an event `share.ended` to the log of the
   person the share was with, naming the owner and the record. A device
   that reads it drops its copy of that record's events.
+- **A share ends when its list moves to the household.** Everyone has the
+  list then. When it is made private again later, only its owner sees it.
+- **A share pauses while its owner is a removed person.** The others do
+  not see the record in that time. It comes back when the owner is
+  restored.
 - **Notification routing-rule events go only to admins' sessions.** The
   server does the routing, so a member's devices get none of them, though
   the rules sit in the household log (decision 1540).
@@ -342,12 +347,4 @@ own. See [timers](timers.md).
 
 ## Open questions
 
-- Does a share end when its list moves to the household? It matters once
-  there is a screen for sharing.
-  Suggested answer: yes. Otherwise, when the list is made private again
-  later, the other person sees it anew.
-- Can others still read a shared record while its owner is a removed
-  person? It matters once there is a screen for sharing.
-  Suggested answer: no, the share pauses while the person is removed.
-  Removing a person puts what is theirs out of sight, and brings it back
-  when they return.
+None at the moment.
