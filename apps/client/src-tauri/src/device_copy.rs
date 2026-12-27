@@ -330,7 +330,7 @@ impl DeviceCopy {
 
     /// The notice fired just before the store keeps that. The process may end
     /// in between: home then says the same again at the next connection.
-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    #[cfg_attr(not(any(desktop, target_os = "android")), allow(dead_code))]
     pub fn removal_ahead_notice(&self) -> Arc<Notice<()>> {
         self.removal_ahead_notice.clone()
     }
@@ -702,8 +702,10 @@ impl DeviceCopy {
     fn forget_person(&self) {
         *lock(&self.own_person) = None;
         *lock(&self.household) = None;
-        let is_known = matches!(self.store.last_person_id(), Ok(Some(_)));
-        if is_known && matches!(self.store.home_removed_device(), Ok(false)) {
+        // A store that cannot be read does not hold this back.
+        let is_news = !matches!(self.store.last_person_id(), Ok(None))
+            && !matches!(self.store.home_removed_device(), Ok(true));
+        if is_news {
             self.removal_ahead_notice.fire(());
         }
         match self.store.mark_home_removed_device() {
@@ -1577,8 +1579,11 @@ impl DeviceCopyHost for DeviceCopy {
         }
     }
 
-    async fn sign_in_connected(&self) {
+    fn sign_in_kept(&self) {
         self.signed_in_notice.fire(());
+    }
+
+    async fn sign_in_connected(&self) {
         // A reconnect with no new events sends no page: reconcile here, and
         // retry the downloads the previous connection left marked.
         self.wallpaper_connection_started();

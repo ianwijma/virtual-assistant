@@ -412,6 +412,13 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let bridge = Bridge::new(core.clone());
     let ui = bridge.ui();
     tell_page_of_copy_changes(&core, &ui, &copy);
+    // First, so that a window opened while the removal is written gets nothing
+    // of the last person.
+    #[cfg(desktop)]
+    copy.removal_ahead_notice().set({
+        let app = app.handle().clone();
+        move |()| heem_bridge::tauri::drop_waiting_messages(&app)
+    });
     #[cfg(desktop)]
     copy.home_removed_notice().set({
         let app = app.handle().clone();
@@ -426,7 +433,6 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
 /// stays in them. The main window's page does so itself (`followSession.ts`).
 #[cfg(desktop)]
 fn start_side_windows_again(app: &tauri::AppHandle) {
-    heem_bridge::tauri::drop_waiting_messages(app);
     for label in [
         launcher::LAUNCHER_WINDOW,
         card_window::CARDS_WINDOW,

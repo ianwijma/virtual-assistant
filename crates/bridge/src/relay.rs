@@ -103,6 +103,10 @@ pub trait DeviceCopyHost: SendOutsideWasm + SyncOutsideWasm {
     /// keeps in memory for it.
     async fn sign_in_forgotten(&self) {}
 
+    /// A connection signed in, and the sign-in is kept. Told before anything is
+    /// sent on it, so also when the connection is lost right after.
+    fn sign_in_kept(&self) {}
+
     /// A connection signed in and sync started on it. This is told also when
     /// the server then sends no events, so the host can reconcile what it keeps
     /// and retry work the previous connection left unfinished.
@@ -1828,6 +1832,9 @@ impl RelayCore {
                 return;
             }
             run.started = true;
+            if let Some(host) = &self.device_copy {
+                host.sign_in_kept();
+            }
             if let Ok((follow, push)) = sync.on_connected().await {
                 self.send_new(connection, &follow).await;
                 if let Some(push) = push {
@@ -4297,6 +4304,40 @@ mod tests {
         let mut run = SyncRun::default();
         relay.sync_step(connection, &welcome, &mut run).await;
         (relay, run)
+    }
+
+    #[test]
+    fn the_host_hears_of_a_kept_sign_in_before_anything_is_sent() {
+        use heem_core::fakes::memory_sync_stores;
+
+        /// How much was sent when the host heard of it.
+        struct Hearing(Arc<StepConnection>, Mutex<Vec<usize>>);
+        #[async_trait::async_trait]
+        impl DeviceCopyHost for Hearing {
+            async fn answer(&self, _: &Envelope) -> Option<DeviceCopyReply> {
+                None
+            }
+            fn sign_in_kept(&self) {
+                let sent = self.0.sent.lock().unwrap().len();
+                self.1.lock().unwrap().push(sent);
+            }
+        }
+
+        let connection = Arc::new(StepConnection::default());
+        let host = Arc::new(Hearing(connection.clone(), Mutex::default()));
+        let relay = RelayCore::new(Arc::new(FakeNetwork::new()), "wss://example/connection")
+            .with_sync(SyncClient::new(memory_sync_stores()))
+            .with_device_copy(host.clone());
+        let granted = Granted {
+            credential: Credential("new".into()),
+            device: DeviceId("device-1".into()),
+            person: None,
+            role: None,
+        };
+        let granted = Envelope::new(MessageId(1), &granted).unwrap();
+        block_on(relay.sync_step(&*connection, &granted, &mut SyncRun::default()));
+        assert_eq!(*host.1.lock().unwrap(), [0]);
+        assert_eq!(connection.sent.lock().unwrap().len(), 1);
     }
 
     #[test]
