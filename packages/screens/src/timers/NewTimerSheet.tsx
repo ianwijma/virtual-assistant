@@ -1,5 +1,5 @@
 import type { ClipboardSendTarget } from "@heem/bridge";
-import { Button, changedNames, Field, Sheet, SheetLayer } from "@heem/ui";
+import { Button, Field, Sheet, SheetLayer } from "@heem/ui";
 import { useEffect, useState } from "react";
 import { useFormSave } from "../saving/useFormSave";
 import { RingsOnSelect, ringOnOf, thisDevice } from "./RingsOnSelect";
@@ -45,7 +45,14 @@ export function NewTimerSheet({
   const saving = useFormSave({
     open,
     onClose,
-    form: [minutes, seconds, label, ringOn],
+    makesNew: true,
+    before: { Minutes: "10", Seconds: "00", Name: "", "Rings on": thisDevice },
+    form: {
+      Minutes: minutes,
+      Seconds: seconds,
+      Name: label,
+      "Rings on": ringOn,
+    },
   });
   const save = () => {
     if (!(durationMs > 0)) return;
@@ -63,20 +70,7 @@ export function NewTimerSheet({
         kind="form"
         title="New timer"
         onClose={onClose}
-        unsaved={changedNames(
-          {
-            Minutes: "10",
-            Seconds: "00",
-            Name: "",
-            "Rings on": thisDevice,
-          },
-          {
-            Minutes: minutes,
-            Seconds: seconds,
-            Name: label,
-            "Rings on": ringOn,
-          },
-        )}
+        unsaved={saving.unsaved}
         save={saving.state}
         actions={
           <Button

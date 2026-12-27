@@ -1,12 +1,5 @@
 import type { ClipboardSendTarget, Weekday } from "@heem/bridge";
-import {
-  Button,
-  ChoiceChip,
-  changedNames,
-  Field,
-  Sheet,
-  SheetLayer,
-} from "@heem/ui";
+import { Button, ChoiceChip, Field, Sheet, SheetLayer } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import { useFormSave } from "../saving/useFormSave";
 import { clockWords, parseClock, weekdays } from "./clock";
@@ -101,7 +94,21 @@ export function NewAlarmSheet({
   const saving = useFormSave({
     open,
     onClose,
-    form: [time, days, label, ringOn, choice.chosenDay, choice.typedDate],
+    makesNew: !editing,
+    before: {
+      Time: clockWords(before.minuteOfDay),
+      Day: false,
+      "Repeats on": [...before.repeatDays].sort(),
+      Name: before.label,
+      "Rings on": before.ringOn,
+    },
+    form: {
+      Time: time,
+      Day: choice.changed,
+      "Repeats on": [...days].sort(),
+      Name: label,
+      "Rings on": ringOn,
+    },
   });
   const save = () => {
     if (!ready || minuteOfDay === undefined) return;
@@ -122,29 +129,13 @@ export function NewAlarmSheet({
     };
     saving.run(() => onSave(form));
   };
-  const unsaved = changedNames(
-    {
-      Time: clockWords(before.minuteOfDay),
-      Day: false,
-      "Repeats on": [...before.repeatDays].sort(),
-      Name: before.label,
-      "Rings on": before.ringOn,
-    },
-    {
-      Time: time,
-      Day: choice.changed,
-      "Repeats on": [...days].sort(),
-      Name: label,
-      "Rings on": ringOn,
-    },
-  );
   return (
     <SheetLayer open={open} onDismiss={onClose}>
       <Sheet
         kind="form"
         title={editing ? "Edit alarm" : "New alarm"}
         onClose={onClose}
-        unsaved={unsaved}
+        unsaved={saving.unsaved}
         save={saving.state}
         actions={
           <Button

@@ -1,6 +1,5 @@
 import {
   Button,
-  changedNames,
   Field,
   Segmented,
   Setting,
@@ -34,7 +33,13 @@ export function NewListSheet({ open, onClose, onCreate }: NewListSheetProps) {
     setKind("checklist");
     setIsPrivate(false);
   }, [open]);
-  const saving = useFormSave({ open, onClose, form: [name, kind, isPrivate] });
+  const saving = useFormSave({
+    open,
+    onClose,
+    makesNew: true,
+    before: { Name: "", Kind: "checklist", Private: false },
+    form: { Name: name, Kind: kind, Private: isPrivate },
+  });
   const create = () => {
     const listName = name.trim();
     if (listName) saving.run(() => onCreate(listName, kind, isPrivate));
@@ -45,10 +50,7 @@ export function NewListSheet({ open, onClose, onCreate }: NewListSheetProps) {
         kind="form"
         title="New list"
         onClose={onClose}
-        unsaved={changedNames(
-          { Name: "", Kind: "checklist", Private: false },
-          { Name: name, Kind: kind, Private: isPrivate },
-        )}
+        unsaved={saving.unsaved}
         save={saving.state}
         actions={
           <Button

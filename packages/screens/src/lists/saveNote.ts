@@ -7,30 +7,64 @@ import type {
 import { SAVE_WAIT_MS } from "../saving/useFormSave";
 import type { DraftItem } from "./noteDraft";
 
-/** What the core says of one write, or nothing when it says no or does not answer. */
+/** The core's yes to one write, or nothing when it says no. */
 async function writeToCopy(
   bridge: Bridge,
   type: keyof Messages,
   body: unknown,
 ): Promise<DeviceListSaved | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), SAVE_WAIT_MS);
-  });
   try {
-    const reply = await Promise.race([
-      bridge.request(type, body as never),
-      late,
-    ]);
-    const answer = reply?.body as DeviceListSaved | undefined;
-    return reply?.type === "device_copy.list_saved" && answer?.saved
+    const reply = await bridge.request(type, body as never);
+    const answer = reply.body as DeviceListSaved;
+    return reply.type === "device_copy.list_saved" && answer.saved
       ? answer
       : undefined;
   } catch {
     return undefined;
-  } finally {
-    clearTimeout(timer);
   }
+}
+
+/** The answer, or "late" when it does not come in time. */
+async function inTime<Answer>(answer: Promise<Answer>) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), SAVE_WAIT_MS);
+  });
+  const first = await Promise.race([answer, late]);
+  clearTimeout(timer);
+  return first;
+}
+
+type Making = { words: string; answer: Promise<DeviceListSaved | undefined> };
+
+/**
+ * The writes that make a line or a note and had no answer in time, by what
+ * they are for. They may still go through.
+ */
+const unanswered = new WeakMap<Bridge, Map<string, Making>>();
+
+/**
+ * Makes a line or a note once, also when it is tried again: the next try takes
+ * the answer of the one before. `words` in the result is what was sent then.
+ */
+async function makeOnce(
+  bridge: Bridge,
+  makes: string,
+  type: keyof Messages,
+  body: unknown,
+  words: string,
+): Promise<{ saved: DeviceListSaved; words: string } | undefined> {
+  const kept = unanswered.get(bridge) ?? new Map<string, Making>();
+  unanswered.set(bridge, kept);
+  const earlier = kept.get(makes);
+  const making = earlier ?? { words, answer: writeToCopy(bridge, type, body) };
+  kept.set(makes, making);
+  const saved = await inTime(making.answer);
+  if (saved === "late") return undefined;
+  kept.delete(makes);
+  if (saved) return { saved, words: making.words };
+  // The one before was refused after all.
+  return earlier ? makeOnce(bridge, makes, type, body, words) : undefined;
 }
 
 /** What a note's edit form holds when Save is pressed. */
@@ -59,17 +93,20 @@ export async function saveAsNew(
 ): Promise<NoteSaved> {
   const list_name = edit.name.trim();
   const items = edit.items.map((item) => ({ ...item, itemId: undefined }));
-  const answer = await writeToCopy(bridge, "device_copy.list_create", {
+  const { list_kind } = gone;
+  const answer = await makeOnce(
+    bridge,
+    `note ${gone.list_id}`,
+    "device_copy.list_create",
+    // The old kind: `saveNote` then changes it when the form has another.
+    { list_name, list_kind, private: gone.owner !== undefined },
     list_name,
-    list_kind: edit.kind,
-    private: gone.owner !== undefined,
-  });
+  );
   if (!answer) return { saved: false, before: gone, items };
   const made: HouseholdList = {
     ...gone,
-    list_id: answer.list_id,
-    list_name,
-    list_kind: edit.kind as HouseholdList["list_kind"],
+    list_id: answer.saved.list_id,
+    list_name: answer.words,
     lines: [],
   };
   return saveNote(bridge, made, { ...edit, items }, []);
@@ -103,8 +140,11 @@ export async function saveNote(
     return { ...item, ticked, tickOf: own ? { ...tickOf, ticked } : undefined };
   });
   const stopped = () => ({ saved: false, before: held, items });
-  const write = (type: keyof Messages, body: unknown) =>
-    writeToCopy(bridge, type, body);
+  // These may be sent twice: the second does the same as the first.
+  const write = async (type: keyof Messages, body: unknown) => {
+    const answer = await inTime(writeToCopy(bridge, type, body));
+    return answer !== "late" && answer !== undefined;
+  };
   const holdLine = (
     itemId: string,
     changed: Partial<HouseholdList["lines"][number]>,
@@ -122,23 +162,33 @@ export async function saveNote(
   };
   /** Add a line, held at the end or in the place of a line that is gone. */
   const add = async (item: DraftItem, inPlaceOf?: string): Promise<boolean> => {
-    const answer = await write("device_copy.list_item_add", {
-      list_id,
-      item_text: item.text,
-    });
-    const item_id = answer?.item_id;
-    if (!item_id) return false;
+    const answer = await makeOnce(
+      bridge,
+      `line ${list_id} ${item.key}`,
+      "device_copy.list_item_add",
+      { list_id, item_text: item.text },
+      item.text,
+    );
+    const item_id = answer?.saved.item_id;
+    if (!answer || !item_id) return false;
     items = items.map((entry) =>
       entry.key === item.key ? { ...entry, itemId: item_id } : entry,
     );
     const added = {
       item_id,
-      item_text: item.text,
+      item_text: answer.words,
       ticked: false,
       added_at: Date.now(),
     };
     if (inPlaceOf) holdLine(inPlaceOf, added);
     else held = { ...held, lines: [...held.lines, added] };
+    if (answer.words !== item.text) {
+      // Made by an earlier try, before the line was changed again.
+      const item_text = item.text;
+      const body = { list_id, item_id, item_text };
+      if (!(await write("device_copy.list_item_change", body))) return false;
+      holdLine(item_id, { item_text });
+    }
     return !item.ticked || tick(item_id);
   };
 

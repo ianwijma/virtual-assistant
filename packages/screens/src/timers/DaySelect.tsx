@@ -33,8 +33,11 @@ export type DayChoice = {
   chosenDay: string | undefined;
   /** The day was chosen since the form opened. */
   touched: boolean;
-  /** Another day than the form opened with, or a date that is half typed. */
-  changed: boolean;
+  /**
+   * Another day than the form opened with, or a date that is half typed. False
+   * while it is the same day.
+   */
+  changed: string | false;
   /** The time has passed on the chosen day. */
   passed: boolean;
   pick: (value: string) => void;
@@ -97,7 +100,8 @@ export function useDayChoice(
       touched &&
       // The list's own first choice, picked by hand, is the same day.
       ((picked ?? first) !== (before.picked ?? first) ||
-        (picked === anotherDate && typedDate !== before.typedDate)),
+        (picked === anotherDate && typedDate !== before.typedDate)) &&
+      `${picked} ${typedDate}`,
     passed:
       day !== undefined &&
       minuteOfDay !== undefined &&

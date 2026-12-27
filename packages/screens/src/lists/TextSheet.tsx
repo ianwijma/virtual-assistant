@@ -1,4 +1,4 @@
-import { Button, changedNames, Field, Sheet, SheetLayer } from "@heem/ui";
+import { Button, Field, Sheet, SheetLayer } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import { useFormSave } from "../saving/useFormSave";
 
@@ -40,13 +40,14 @@ export function TextSheet({
     setText(initialRef.current);
     setBefore(initialRef.current);
   }, [open]);
-  const unsaved = changedNames(
-    { [fieldLabel]: before },
-    { [fieldLabel]: text },
-  );
-  const isUnsaved = open && unsaved.length > 0;
+  const saving = useFormSave({
+    open,
+    onClose,
+    before: { [fieldLabel]: before },
+    form: { [fieldLabel]: text },
+  });
+  const isUnsaved = open && saving.unsaved.length > 0;
   useEffect(() => onUnsavedChange?.(isUnsaved), [isUnsaved, onUnsavedChange]);
-  const saving = useFormSave({ open, onClose, form: text });
   const save = () => {
     const words = text.trim();
     if (words && !gone) saving.run(() => onSave(words));
@@ -57,7 +58,7 @@ export function TextSheet({
         kind="form"
         title={title}
         onClose={onClose}
-        unsaved={unsaved}
+        unsaved={saving.unsaved}
         save={saving.state}
         actions={
           <Button

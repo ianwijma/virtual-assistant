@@ -1,5 +1,5 @@
 import type { Bridge, Messages } from "@heem/bridge";
-import { NoteError } from "@heem/ui";
+import { changedNames, NoteError } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 
 /** How long a form waits for the core's answer before it says so. */
@@ -19,62 +19,82 @@ export async function requestSave(
   }
 }
 
+/** What a form holds, each value under its field's label. */
+type FormValues = Readonly<Record<string, unknown>>;
+
 /**
  * The save of a form sheet: the sheet closes only once the core says that it
  * is saved. Refused, or without an answer for a while, it stays open with what
- * was typed and says so. An answer that comes late still closes it, unless the
- * form was changed since.
+ * was typed and says so. A late yes still counts, so while one save has no
+ * answer no second one is sent: that could make a second timer or list.
  */
 export function useFormSave({
   open,
   onClose,
+  before,
   form,
+  makesNew = false,
 }: {
   open: boolean;
   onClose: () => void;
-  /** All that the form holds. */
-  form: unknown;
+  /** What the form opened with. */
+  before: FormValues;
+  form: FormValues;
+  /** Each save makes a new one, such as a timer. */
+  makesNew?: boolean;
 }) {
   const [state, setState] = useState<"running" | "failed">();
   const [line, setLine] = useState("");
-  const now = JSON.stringify(form);
-  const latest = useRef({ now, onClose });
-  latest.current = { now, onClose };
-  // Goes up at each save, opening and closing: an older answer is dropped.
-  const turn = useRef(0);
+  // What was saved while the form went on: what is unsaved counts from there.
+  const [saved, setSaved] = useState<FormValues>();
+  const latest = useRef({ form, onClose });
+  latest.current = { form, onClose };
+  // The save that has no answer yet. An opening or closing lets go of it.
+  const unanswered = useRef<object>(undefined);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     if (open) {
       setState(undefined);
       setLine("");
+      setSaved(undefined);
     }
     return () => {
-      turn.current += 1;
+      unanswered.current = undefined;
+      clearTimeout(timer.current);
     };
   }, [open]);
 
+  const fail = (words: string) => {
+    setState("failed");
+    setLine(words);
+  };
   const run = (save: () => Promise<boolean>) => {
     if (state === "running") return;
-    turn.current += 1;
-    const mine = turn.current;
-    const sent = now;
-    const fail = (words: string) => {
-      if (mine !== turn.current) return;
-      setState("failed");
-      setLine(words);
-    };
     setState("running");
     setLine("");
-    const timer = setTimeout(
+    timer.current = setTimeout(
       () => fail("No answer yet. What you typed is still here."),
       SAVE_WAIT_MS,
     );
-    void save().then((saved) => {
-      clearTimeout(timer);
-      if (!saved) {
+    // The first one may still go through: wait for that one again.
+    if (unanswered.current) return;
+    const mine = {};
+    unanswered.current = mine;
+    const sent = form;
+    void save().then((isSaved) => {
+      if (unanswered.current !== mine) return;
+      unanswered.current = undefined;
+      clearTimeout(timer.current);
+      if (!isSaved) {
         fail("This was not saved. What you typed is still here.");
-      } else if (latest.current.now !== sent) {
-        fail("This was saved without your last change.");
-      } else if (mine === turn.current) {
+      } else if (changedNames(sent, latest.current.form).length > 0) {
+        setSaved(sent);
+        fail(
+          makesNew
+            ? "This was saved without your last change. Saving again makes another one."
+            : "This was saved without your last change.",
+        );
+      } else {
         setState(undefined);
         latest.current.onClose();
       }
@@ -82,6 +102,8 @@ export function useFormSave({
   };
   return {
     run,
+    /** For the `unsaved` of the sheet. */
+    unsaved: changedNames(saved ?? before, form),
     /** For the `save` of the sheet. */
     state,
     /** For the `waiting` of its button. */

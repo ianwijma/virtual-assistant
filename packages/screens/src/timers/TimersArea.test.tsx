@@ -166,6 +166,10 @@ test("a form closes only once it is saved, and is not locked without an answer",
     await act(async () => vi.advanceTimersByTime(SAVE_WAIT_MS));
     expect(screen.getByRole("alert").textContent).toContain("No answer yet");
     expect(onClose).not.toHaveBeenCalled();
+    // The first may still go through: another press makes no second alarm.
+    expect(onSave).toHaveBeenCalledTimes(2);
+    save();
+    expect(onSave).toHaveBeenCalledTimes(2);
     // The answer comes late, and nothing was changed since.
     await act(async () => answer(true));
     expect(onClose).toHaveBeenCalledTimes(1);

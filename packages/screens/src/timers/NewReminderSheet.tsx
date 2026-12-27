@@ -1,12 +1,5 @@
 import type { Weekday } from "@heem/bridge";
-import {
-  Button,
-  changedNames,
-  Field,
-  Select,
-  Sheet,
-  SheetLayer,
-} from "@heem/ui";
+import { Button, Field, Select, Sheet, SheetLayer } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import { dateFromText } from "../../layouts";
 import { useFormSave } from "../saving/useFormSave";
@@ -117,7 +110,19 @@ export function NewReminderSheet({
   const saving = useFormSave({
     open,
     onClose,
-    form: [label, time, repeat, choice.chosenDay, choice.typedDate],
+    makesNew: !editing,
+    before: {
+      "Remind me to": before.label,
+      Day: false,
+      Time: before.time,
+      Repeats: before.repeat,
+    },
+    form: {
+      "Remind me to": label,
+      Day: choice.changed,
+      Time: time,
+      Repeats: repeat,
+    },
   });
   const save = () => {
     const { day } = choice;
@@ -150,27 +155,13 @@ export function NewReminderSheet({
     };
     saving.run(() => onSave(form));
   };
-  const unsaved = changedNames(
-    {
-      "Remind me to": before.label,
-      Day: false,
-      Time: before.time,
-      Repeats: before.repeat,
-    },
-    {
-      "Remind me to": label,
-      Day: choice.changed,
-      Time: time,
-      Repeats: repeat,
-    },
-  );
   return (
     <SheetLayer open={open} onDismiss={onClose}>
       <Sheet
         kind="form"
         title={editing ? "Edit reminder" : "New reminder"}
         onClose={onClose}
-        unsaved={unsaved}
+        unsaved={saving.unsaved}
         save={saving.state}
         actions={
           <Button
