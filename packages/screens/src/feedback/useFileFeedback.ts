@@ -82,10 +82,20 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
     setDrafts((before) => ({ ...before, [kind]: draft }));
   }, []);
 
+  /** The refusal was seen, with the words still here: the kept report goes. */
+  const refusalShown = useCallback(() => {
+    const shown = refused.current;
+    if (!shown) return;
+    refused.current = undefined;
+    bridge.send("device_copy.feedback_drop", { device_report_key: shown.key });
+  }, [bridge]);
+
   /** True when the report left and the page that sent it still shows. */
   const send = useCallback(
     async (kind: FeedbackKind, words: string): Promise<boolean> => {
       if (busy.current.has(kind) || !words.trim()) return false;
+      // Sent again from the page: the new report replaces the refused one.
+      refusalShown();
       let kept = keys.current[kind];
       if (kept?.words !== words) {
         kept = { words, key: crypto.randomUUID() };
@@ -134,16 +144,8 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
       change(kind, { words, failure: "refused" });
       return false;
     },
-    [bridge, deviceForm, change],
+    [bridge, deviceForm, change, refusalShown],
   );
-
-  /** The refusal is drawn, with the words still here: the kept report goes. */
-  const refusalShown = useCallback(() => {
-    const shown = refused.current;
-    if (!shown) return;
-    refused.current = undefined;
-    bridge.send("device_copy.feedback_drop", { device_report_key: shown.key });
-  }, [bridge]);
 
   /** A page is left or another one shows. */
   const clearSent = useCallback(() => {

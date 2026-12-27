@@ -27,7 +27,7 @@ beforeAll(() => {
     }) as unknown as MediaQueryList;
 });
 
-function Settings({ bridge }: { bridge: Bridge }) {
+function Settings({ bridge, active }: { bridge: Bridge; active?: boolean }) {
   const [page, setPage] = useState<FeedbackKind>();
   return (
     <ReducedMotionProvider reduced>
@@ -37,6 +37,7 @@ function Settings({ bridge }: { bridge: Bridge }) {
         page={page}
         onPageChange={setPage}
         shown={["bug_report", "suggestion"]}
+        active={active}
       />
     </ReducedMotionProvider>
   );
@@ -128,7 +129,7 @@ function sentPage() {
               });
           }),
   } as unknown as Bridge;
-  render(<Settings bridge={bridge} />);
+  const { rerender } = render(<Settings bridge={bridge} />);
 
   fireEvent.click(screen.getByText("Report a bug"));
   fireEvent.change(screen.getByRole("textbox"), {
@@ -137,6 +138,8 @@ function sentPage() {
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   return {
     sent,
+    cover: (covered: boolean) =>
+      rerender(<Settings bridge={bridge} active={!covered} />),
     refuse: () => answer({ type: "refused", reason: "no" }),
     leave: () =>
       fireEvent.click(
@@ -144,6 +147,21 @@ function sentPage() {
       ),
   };
 }
+
+test("a refusal behind the card list is dropped once it is seen", async () => {
+  const { sent, cover, refuse } = sentPage();
+  cover(true);
+  await act(async () => refuse());
+  // Longer than the two frames a page in sight waits.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  expect(screen.queryByRole("alert")).not.toBeNull();
+  expect(sent).not.toContain("device_copy.feedback_drop");
+
+  cover(false);
+  // In sight, but not painted yet.
+  expect(sent).not.toContain("device_copy.feedback_drop");
+  await waitFor(() => expect(sent).toContain("device_copy.feedback_drop"));
+});
 
 test.each(["before the answer", "before the refusal was drawn"])(
   "a page that was left %s shows no refusal and sends no drop",

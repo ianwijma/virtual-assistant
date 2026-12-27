@@ -35,12 +35,15 @@ use crate::app_log_lines;
 use crate::storage::DeviceStore;
 use crate::storage::waiting_feedback_reports::WaitingFeedbackReport;
 
-/// How long the sender waits after the stored rows could not be read.
-const READ_RETRY_WAIT: Duration = if cfg!(test) {
+/// How long to wait after the store could not be read or written.
+const STORE_RETRY_WAIT: Duration = if cfg!(test) {
     Duration::from_millis(50)
 } else {
     Duration::from_secs(5)
 };
+
+/// How often a refused report that could not be deleted is tried again.
+const DROP_RETRIES: usize = 5;
 
 /// The sender of the signed-in session, and the page's attempts that wait.
 #[derive(Default)]
@@ -160,7 +163,22 @@ async fn send_rows<F, Fut>(
         };
         match next {
             Ok(Some(report)) => {
-                if !send(message_of(report)).await {
+                let mut sending = std::pin::pin!(send(message_of(report)));
+                // A sign-out may have come since the read.
+                if store.reset_generation() != reset_generation {
+                    return;
+                }
+                let sent = loop {
+                    match select(sending.as_mut(), woken.next()).await {
+                        Either::Left((sent, _)) => break sent,
+                        // The session or the sign-in ended: a send that still
+                        // waits is given up.
+                        Either::Right((None, _)) => return,
+                        // The rows are read again after this send anyway.
+                        Either::Right((Some(()), _)) => {}
+                    }
+                };
+                if !sent {
                     lock(&feedback).end(session);
                     return;
                 }
@@ -175,7 +193,7 @@ async fn send_rows<F, Fut>(
                 // The end of the session or the sign-in cuts the wait short,
                 // and a new report tries at once.
                 if let Either::Left((None, _)) =
-                    select(woken.next(), Delay::new(READ_RETRY_WAIT)).await
+                    select(woken.next(), Delay::new(STORE_RETRY_WAIT)).await
                 {
                     return;
                 }
@@ -256,14 +274,37 @@ impl DeviceCopy {
         outcome
     }
 
-    /// The page showed that home refused this report, and has the words.
+    /// The page showed that home refused this report, and has the words. A
+    /// delete that fails is tried again a few times, or the report would go out
+    /// again on the next session.
     pub(super) fn drop_feedback(&self, device_report_key: &str) {
-        let feedback = lock(&self.feedback);
-        if let Err(error) = self.store.delete_waiting_feedback_report(device_report_key) {
-            eprintln!("heem: could not drop the report: {error}");
+        let delete = {
+            let store = self.store.clone();
+            let feedback = self.feedback.clone();
+            let notice = self.sync_state_notice.clone();
+            let key = device_report_key.to_owned();
+            move || {
+                let feedback = lock(&feedback);
+                let deleted = store.delete_waiting_feedback_report(&key);
+                drop(feedback);
+                match deleted {
+                    Ok(_) => notice.fire(()),
+                    Err(ref error) => eprintln!("heem: could not drop the report: {error}"),
+                }
+                deleted.is_ok()
+            }
+        };
+        if delete() {
+            return;
         }
-        drop(feedback);
-        self.sync_state_notice.fire(());
+        tauri::async_runtime::spawn(async move {
+            for _ in 0..DROP_RETRIES {
+                Delay::new(STORE_RETRY_WAIT).await;
+                if delete() {
+                    return;
+                }
+            }
+        });
     }
 
     /// The server's answer to a report the running sender sent. A refused one
@@ -484,6 +525,17 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_sign_out_gives_up_a_send_that_waits() {
+        let (copy, _store, _dir) = copy_with(&["one"]).await;
+        // The gate never opens: the send waits for ever.
+        let mut sent = sender(&copy, 1, Arc::new(Semaphore::new(0)));
+        assert_eq!(sent.recv().await.as_deref(), Some("one"));
+        copy.stop_feedback_sender();
+        let ended = tokio::time::timeout(Duration::from_secs(5), sent.recv()).await;
+        assert_eq!(ended.expect("the sender ended"), None);
+    }
+
+    #[tokio::test]
     async fn a_failed_read_is_tried_again_until_the_session_ends() {
         let (copy, store, _dir) = copy_with(&["one"]).await;
         let rename = |from: &str, to: &str| {
@@ -495,13 +547,13 @@ mod tests {
         };
         rename("waiting_feedback_reports", "unreadable_reports");
         let mut first = sender(&copy, 1, open_gate());
-        tokio::time::sleep(READ_RETRY_WAIT * 3).await;
+        tokio::time::sleep(STORE_RETRY_WAIT * 3).await;
         assert!(first.try_recv().is_err());
         copy.feedback_connection_ended(SessionId(1));
         assert_eq!(first.recv().await, None);
 
         let mut second = sender(&copy, 2, open_gate());
-        tokio::time::sleep(READ_RETRY_WAIT * 3).await;
+        tokio::time::sleep(STORE_RETRY_WAIT * 3).await;
         rename("unreadable_reports", "waiting_feedback_reports");
         // Nothing wakes the sender: it reads again by itself.
         let sent = tokio::time::timeout(Duration::from_secs(5), second.recv()).await;
