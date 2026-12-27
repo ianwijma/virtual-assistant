@@ -21,7 +21,8 @@ const TARGET = new URL(
  * Names in the Latin alphabet only: speech and the panel give those. One without
  * a capital is another alphabet written out in letters, which nobody types.
  */
-const LATIN_NAME = /^['’]?[\p{Script=Latin}\p{M}'’. -]*\p{Lu}[\p{Script=Latin}\p{M}'’. -]*$/u;
+const LATIN_NAME =
+  /^['’]?[\p{Script=Latin}\p{M}'’. -]*\p{Lu}[\p{Script=Latin}\p{M}'’. -]*$/u;
 /** A code of an airport, such as "UTC", and not a name. */
 const CODE = /^[A-Z]{2,4}$/;
 
