@@ -809,9 +809,8 @@ Drawn on [the approval view page](components/composed/approval-view.html).
   action with its keys at the end, and the highlighted row shows Enter.
   The foot has the person at its left and the keys of the view at its
   right.
-- **The desktop launcher uses the compact chat bar.** When talking to the
-  assistant is chosen, the bar takes the line's place, in its in-column look
-  (a solid field on the control ground), and the chips go.
+- **(reading) The desktop launcher has no chat bar.** Choosing to talk to the
+  assistant opens [the assistant's window](desktop.md#the-assistants-window).
 - **The keyboard stays in the line while Up and Down move the highlight in
   the list,** and they work from a chip too. Tab goes from the line to the
   first chip and on through them, and from the last chip, All, back to the

@@ -103,6 +103,10 @@ impl VoiceLink for NoLink {
     async fn send_push_to_talk(&self, _session: SessionId, _change: PushToTalkChange) -> bool {
         true
     }
+
+    async fn end_conversation(&self, _session: SessionId) -> bool {
+        true
+    }
 }
 
 struct Outcome {

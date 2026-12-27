@@ -8,6 +8,8 @@ export {
   type ConversationLine,
   conversationEntries,
 } from "./conversationLines";
+export type { ConversationPeer, PeerMessage } from "./conversationPeer";
+export { EmailAboutRow } from "./EmailAboutRow";
 export {
   type ConversationOptions,
   DEFAULT_LARGE_SECONDS,

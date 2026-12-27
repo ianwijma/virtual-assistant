@@ -1,0 +1,30 @@
+# Proofs of the assistant's window
+
+They run the real desktop app on test desktops and check the assistant's own
+window. No test in CI sees that window. The design is in
+[desktop](../../../docs/design/technical/clients/desktop.md#the-assistants-window).
+
+```sh
+scripts/linux-glue/assistant-window/run-window-proofs.sh Heem.AppImage [OUT]
+```
+
+- **It needs** Docker. It uses the images and the shared part of
+  [the proofs of the cards](../cards/README.md).
+- **The app** is an AppImage. The workflow "Desktop" builds one for a pull
+  request that changes this folder or the packaging, as its artifact
+  `desktop`: `gh run download RUN_ID -n desktop`.
+- **It takes** about two minutes, and is safe to run on a computer in use: each
+  case has a container of its own with a virtual screen, without a network or
+  a sound device.
+
+| Case | Desktop | What it checks |
+|---|---|---|
+| `mutter` | GNOME 42's window manager on X11 | The launcher opens the window with the main window closed; the three sizes, their place and which stays on top; closing hides it; it opens again in the size used last |
+| `openbox` | A light window manager on X11 | The same |
+| `sway` | Wayland | It opens, changes its size and closes, and has the app's id |
+
+Not covered: a conversation, as there is no server; GNOME on Wayland and KDE;
+several screens.
+
+Remove the images afterwards with
+`docker rmi heem-assistant-desktops heem-card-desktops heem-card-mutter`.
