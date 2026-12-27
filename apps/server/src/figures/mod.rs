@@ -170,7 +170,8 @@ static SNAPSHOT_SEND: Mutex<()> = Mutex::new(());
 /// this after their change is committed, so the read sees it.
 ///
 /// The device's assistant list leaves first and its figures right after, both under the
-/// one lock, so a device always gets the list before the figures of that list.
+/// one lock, so a device always gets the list before the figures of that list. The
+/// admin panel gets neither (decision 1541).
 pub fn send_assistants_and_figures_to_device(
     registry: &Registry,
     assistants: &AssistantStore,
@@ -191,10 +192,10 @@ pub fn send_assistants_and_figures_to_device(
         }
     };
     if let Ok(envelope) = Envelope::new(next_id(), &assigned) {
-        registry.send_to_device(device, envelope);
+        registry.send_to_voice_device(device, envelope);
     }
     match Envelope::new(next_id(), &figures) {
-        Ok(envelope) => registry.send_to_device(device, envelope),
+        Ok(envelope) => registry.send_to_voice_device(device, envelope),
         Err(error) => tracing::warn!("figure_files.assistant_figures not sent: {error}"),
     }
 }

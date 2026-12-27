@@ -131,8 +131,8 @@ pub fn voice_state(
 /// Serialises the read and send of a person's voice state.
 static STATE_SEND: Mutex<()> = Mutex::new(());
 
-/// Tell every connected device of a person the state of their voice. A
-/// failure is logged and nothing more.
+/// Tell every connected device of a person the state of their voice, but not the
+/// admin panel: the state names wake phrases. A failure is logged and nothing more.
 ///
 /// Each message is a full snapshot, so a later one must never be sent before
 /// an earlier one. Reading the state and queueing the messages is one step
@@ -174,7 +174,7 @@ pub fn send_voice_state_to_person(
     for device in devices.iter().filter(|device| connected.contains(*device)) {
         // The connection renumbers every message it sends.
         match Envelope::new(MessageId(0), &state) {
-            Ok(envelope) => registry.send_to_device(device, envelope),
+            Ok(envelope) => registry.send_to_voice_device(device, envelope),
             Err(error) => tracing::warn!("enrolment.state not sent: {error}"),
         }
     }

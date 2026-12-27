@@ -523,6 +523,25 @@ All of these are in [visual desktop](design/visual/desktop.md).
     window are opened by the person.
     (from decision 2277) [desktop](design/technical/clients/desktop.md)
 
+### Privacy and signing in
+
+76. Does the assistant say something when an approval for the household or
+    an admin runs out with its conversation?
+    Reading: no. It shows as expired in Notifications, and no turn starts
+    in a conversation that is over.
+    (from issue 461) [approvals]
+77. The owner chose 10 codes an hour for one email address from one place,
+    and 30 from everywhere. How many may one place ask for in all, and how
+    many wrong invite codes may everyone together try?
+    Reading: 40 codes an hour from one place, so a family behind one
+    address fits, and 100 wrong invite codes an hour.
+    (from issue 54) [pairing]
+78. The admin panel does not get the assistants of its device (decision
+    1541). What about their figures and the state of the person's voice,
+    which names wake phrases?
+    Reading: it gets neither. No page of the panel uses them.
+    (from issue 381) [admin panel]
+
 ### A microphone or a speaker that is gone
 
 All of these are in [desktop](design/technical/clients/desktop.md).
@@ -555,16 +574,6 @@ All of these are in [desktop](design/technical/clients/desktop.md).
 
 ### Clients
 
-3. The Lists admin page is not designed. A page built on a reading
-   stays in pull request #168 as a read-only placeholder (decision 1459):
-   household lists only (private lists are not shown), nothing is
-   written. Renaming a list or removing an entry waits for the approved
-   design. That design shows names and counts only (decision 1673).
-   Feedback (owner, 2026-12-09): design it before implementing, using
-   existing components and existing views as examples. The page is
-   reworked after the design is approved. This is design work for a
-   design thread the owner starts.
-   [lists]
 4. Which component is the assistant's card on top of the Overview? The
    phone design and the components page show it, but no component is
    named for it. The screens package draws it with a notification row for

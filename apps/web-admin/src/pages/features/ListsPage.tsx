@@ -1,114 +1,78 @@
-import {
-  Button,
-  Field,
-  List,
-  Row,
-  SettingsGroup,
-  SettingsLine,
-} from "@heem/ui";
-import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
+import { Avatar, EmptyLine, Row, SettingsGroup } from "@heem/ui";
+import { FeaturePage, type PageProps } from "./FeaturePage";
 import type { FeaturesInterface, HouseholdLists } from "./features";
 import { useDraft } from "./useDraft";
 
-/** The household lists: rename a list, remove an entry. */
-export function ListsView({
-  draft,
-  onChange,
-  readOnly = false,
-}: ViewProps<HouseholdLists> & {
-  /** The server has no message to change them: show, do not edit. */
-  readOnly?: boolean;
-}) {
-  const renameList = (listKey: string, name: string) =>
-    onChange({
-      lists: draft.lists.map((list) =>
-        list.listKey === listKey ? { ...list, name } : list,
-      ),
-    });
-  const removeEntry = (listKey: string, entryKey: string) =>
-    onChange({
-      lists: draft.lists.map((list) =>
-        list.listKey === listKey
-          ? {
-              ...list,
-              entries: list.entries.filter(
-                (entry) => entry.entryKey !== entryKey,
-              ),
-            }
-          : list,
-      ),
-    });
+function counted(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+function entryWords(count: number): string {
+  return count === 0 ? "No entries" : counted(count, "entry", "entries");
+}
+
+function listWords(listCount: number, entryCount: number): string {
+  if (listCount === 0) return "No lists";
+  return `${counted(listCount, "list", "lists")}, ${entryWords(entryCount).toLowerCase()}`;
+}
+
+/** The household's lists by name, a person's own lists as a number. */
+export function ListsView({ household }: { household: HouseholdLists }) {
   return (
     <>
-      {draft.lists.map((list) => (
-        <SettingsGroup key={list.listKey} heading={list.name}>
-          {readOnly ? null : (
-            <SettingsLine>
-              <Field
-                label="Name"
-                value={list.name}
-                onValueChange={(name) => renameList(list.listKey, name)}
-              />
-            </SettingsLine>
-          )}
-          {list.entries.length === 0 ? (
-            <p className="type-body text-text-2">This list is empty.</p>
-          ) : (
-            <List>
-              {list.entries.map((entry) => (
-                <Row
-                  key={entry.entryKey}
-                  dimmed={entry.done}
-                  title={entry.text}
-                  description={entry.done ? "Done" : undefined}
-                  end={
-                    readOnly ? undefined : (
-                      <Button
-                        kind="quiet"
-                        size="small"
-                        aria-label={`Remove ${entry.text} from ${list.name}`}
-                        onClick={() =>
-                          removeEntry(list.listKey, entry.entryKey)
-                        }
-                      >
-                        Remove
-                      </Button>
-                    )
-                  }
-                />
-              ))}
-            </List>
-          )}
-        </SettingsGroup>
-      ))}
-      <p className="type-label text-text-2">
-        Private lists are not shown here.
-      </p>
+      <SettingsGroup
+        heading="Household"
+        sentence="The lists everybody at home shares."
+      >
+        {household.lists.length === 0 ? (
+          <EmptyLine>No lists</EmptyLine>
+        ) : (
+          household.lists.map((list) => (
+            <Row
+              key={list.listKey}
+              title={list.name}
+              wrapTitle
+              end={
+                <span className="type-body text-text-2">
+                  {entryWords(list.entryCount)}
+                </span>
+              }
+            />
+          ))
+        )}
+      </SettingsGroup>
+      <SettingsGroup heading="People">
+        {household.people.map((person) => (
+          <Row
+            key={person.personKey}
+            leading={
+              <Avatar name={person.personName}>
+                {person.personName.slice(0, 1).toUpperCase()}
+              </Avatar>
+            }
+            title={person.personName}
+            description={listWords(person.listCount, person.entryCount)}
+          />
+        ))}
+      </SettingsGroup>
     </>
   );
 }
 
-export function ListsPage(props: PageProps<FeaturesInterface>) {
-  const { features, onUnsavedChanges } = props;
+export function ListsPage({ features }: PageProps<FeaturesInterface>) {
+  // Nothing is changed here, so there is nothing to save.
   const state = useDraft(
     () => features.loadLists(),
-    (lists) => features.saveLists(lists),
+    async (household) => household,
   );
   return (
     <FeaturePage
       path={["Lists"]}
       title="Lists"
-      sentence="The lists the household shares."
+      sentence="How many lists there are. What is on a list is never shown here."
       state={state}
-      onUnsavedChanges={onUnsavedChanges}
     >
-      {(draft, onChange) => (
-        <ListsView
-          draft={draft}
-          onChange={onChange}
-          readOnly={!features.canEdit.lists}
-        />
-      )}
+      {(household) => <ListsView household={household} />}
     </FeaturePage>
   );
 }

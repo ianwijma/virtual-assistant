@@ -310,7 +310,13 @@ Status: agreed.
 
   An admin only looks: nothing on it can be pressed. With nothing set the
   first group says "Nothing set". One set by a person who was removed says
-  "A removed person". The Lists page can follow the same shape.
+  "A removed person".
+- **The Lists page has the shape of the Timers page.** "Household" has a
+  row for each list the household shares, with its name and at the end how
+  many entries it has. "People" has a row for each person with their
+  avatar and how much they keep on lists of their own, such as "3 lists,
+  14 entries", or "No lists". No name of a person's own list and no entry
+  is shown, and nothing on the page can be pressed.
 - **Leaving a page with unsaved changes asks first.** A page tells the
   frame of its unsaved changes through its `onUnsavedChanges` prop. The
   frame (S6 Admin panel) shows the leave sheet before it switches to
