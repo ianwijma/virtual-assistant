@@ -27,7 +27,12 @@ beforeAll(() => {
     }) as unknown as MediaQueryList;
 });
 
-function Settings({ bridge, active }: { bridge: Bridge; active?: boolean }) {
+const goBack = () =>
+  fireEvent.click(
+    screen.getByText("Feedback", { selector: "button *, button" }),
+  );
+
+function Settings({ bridge }: { bridge: Bridge }) {
   const [page, setPage] = useState<FeedbackKind>();
   return (
     <ReducedMotionProvider reduced>
@@ -37,7 +42,6 @@ function Settings({ bridge, active }: { bridge: Bridge; active?: boolean }) {
         page={page}
         onPageChange={setPage}
         shown={["bug_report", "suggestion"]}
-        active={active}
       />
     </ReducedMotionProvider>
   );
@@ -45,24 +49,21 @@ function Settings({ bridge, active }: { bridge: Bridge; active?: boolean }) {
 
 test("the same words keep their key, until home refuses them", async () => {
   const keys: string[] = [];
-  const dropped: string[] = [];
+  const replaced: (string | undefined)[] = [];
   let outcome: FeedbackOutcome = { type: "not_sent" };
   const bridge = {
-    send: (_type: string, body: { device_report_key?: string }) => {
-      if (body.device_report_key) {
-        dropped.push(body.device_report_key);
-        // Only once the refusal is on the page.
-        expect(screen.queryByRole("alert")).not.toBeNull();
-      }
-      return 0;
-    },
+    send: () => 0,
     on: () => () => {},
-    request: async (type: string, body: { device_report_key: string }) => {
+    request: async (
+      type: string,
+      body: { device_report_key: string; replaces_device_report_key?: string },
+    ) => {
       // The rows also read what waits for home.
       if (type !== "device_copy.feedback_file") {
         return { type: "none", id: 1, body: {} };
       }
       keys.push(body.device_report_key);
+      replaced.push(body.replaces_device_report_key);
       return {
         type: "device_copy.feedback_outcome",
         id: 1,
@@ -89,12 +90,17 @@ test("the same words keep their key, until home refuses them", async () => {
   await waitFor(() => expect(keys).toHaveLength(2));
   await refused();
   expect(keys[1]).toBe(keys[0]);
-  expect(dropped).toEqual([]);
 
   outcome = { type: "refused", reason: "no" };
   send();
-  await waitFor(() => expect(dropped).toEqual([keys[0]]));
+  await waitFor(() => expect(keys).toHaveLength(3));
+  await refused();
+  expect(replaced).toEqual([undefined, undefined, undefined]);
 
+  // Going back and opening the page again keeps the words and what they replace.
+  goBack();
+  fireEvent.click(screen.getByText("Report a bug"));
+  expect(words().value).toBe("It stops");
   outcome = { type: "sent" };
   send();
   await waitFor(() =>
@@ -102,87 +108,53 @@ test("the same words keep their key, until home refuses them", async () => {
       "Bug report sent. An admin looks at it first.",
     ),
   );
-  // The same words after a refusal are a new report.
+  // The same words after a refusal are a new report, in place of that one.
   expect(keys[3]).not.toBe(keys[0]);
+  expect(replaced[3]).toBe(keys[0]);
   expect(screen.getByRole("status")).toBe(line);
 });
 
-/** A page that sent its words; home's answer is given by hand. */
-function sentPage() {
-  const sent: string[] = [];
+test("a page that was left shows no refusal, and its report stays", async () => {
+  const replaced: (string | undefined)[] = [];
   let answer: (outcome: FeedbackOutcome) => void = () => {};
   const bridge = {
-    send: (type: string) => {
-      sent.push(type);
-      return 0;
-    },
+    send: () => 0,
     on: () => () => {},
-    request: (type: string) =>
-      type !== "device_copy.feedback_file"
-        ? Promise.resolve({ type: "none", id: 1, body: {} })
-        : new Promise((resolve) => {
-            answer = (outcome) =>
-              resolve({
-                type: "device_copy.feedback_outcome",
-                id: 1,
-                body: { outcome },
-              });
-          }),
+    request: (type: string, body: { replaces_device_report_key?: string }) => {
+      if (type !== "device_copy.feedback_file") {
+        return Promise.resolve({ type: "none", id: 1, body: {} });
+      }
+      replaced.push(body.replaces_device_report_key);
+      return new Promise((resolve) => {
+        answer = (outcome) =>
+          resolve({
+            type: "device_copy.feedback_outcome",
+            id: 1,
+            body: { outcome },
+          });
+      });
+    },
   } as unknown as Bridge;
-  const { rerender } = render(<Settings bridge={bridge} />);
+  render(<Settings bridge={bridge} />);
 
-  fireEvent.click(screen.getByText("Report a bug"));
-  fireEvent.change(screen.getByRole("textbox"), {
-    target: { value: "It stops" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  return {
-    sent,
-    cover: (covered: boolean) =>
-      rerender(<Settings bridge={bridge} active={!covered} />),
-    refuse: () => answer({ type: "refused", reason: "no" }),
-    leave: () =>
-      fireEvent.click(
-        screen.getByText("Feedback", { selector: "button *, button" }),
-      ),
-  };
-}
-
-test("a refusal behind the card list is dropped once it is seen", async () => {
-  const { sent, cover, refuse } = sentPage();
-  cover(true);
-  await act(async () => refuse());
-  // Longer than the two frames a page in sight waits.
-  await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
-  expect(screen.queryByRole("alert")).not.toBeNull();
-  expect(sent).not.toContain("device_copy.feedback_drop");
-
-  cover(false);
-  // In sight, but not painted yet.
-  expect(sent).not.toContain("device_copy.feedback_drop");
-  await waitFor(() => expect(sent).toContain("device_copy.feedback_drop"));
-});
-
-test.each(["before the answer", "before the refusal was drawn"])(
-  "a page that was left %s shows no refusal and sends no drop",
-  async (when) => {
-    const { sent, refuse, leave } = sentPage();
-    if (when === "before the answer") leave();
-    await act(async () => {
-      refuse();
-      if (when === "before the answer") return;
-      // The page has handled the answer; React draws when `act` ends.
-      await new Promise((resolve) => setTimeout(resolve));
-      expect(screen.queryByRole("alert")).toBeNull();
-      leave();
-    });
+  const openAndSend = (words: string) => {
     fireEvent.click(screen.getByText("Report a bug"));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: words } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  };
+  openAndSend("It stops");
+  goBack();
+  await act(async () => answer({ type: "refused", reason: "no" }));
+  fireEvent.click(screen.getByText("Report a bug"));
 
-    expect(screen.queryByRole("alert")).toBeNull();
-    const words = screen.getByRole<HTMLTextAreaElement>("textbox");
-    // The core has the report, so the form is empty again.
-    expect(words.value).toBe("");
-    expect(words.disabled).toBe(false);
-    expect(sent).not.toContain("device_copy.feedback_drop");
-  },
-);
+  expect(screen.queryByRole("alert")).toBeNull();
+  const words = screen.getByRole<HTMLTextAreaElement>("textbox");
+  // The core has the report, so the form is empty again.
+  expect(words.value).toBe("");
+  expect(words.disabled).toBe(false);
+
+  // What is written next is another report.
+  goBack();
+  openAndSend("It is slow");
+  expect(replaced).toEqual([undefined, undefined]);
+});

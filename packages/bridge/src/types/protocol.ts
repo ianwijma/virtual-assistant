@@ -5980,9 +5980,12 @@ words: string,
 /**
  * Phone, tablet or desktop.
  */
-device_form: DeviceForm, };
-
-export type DeviceFeedbackDrop = { device_report_key: string, };
+device_form: DeviceForm, 
+/**
+ * The report home refused that this one takes the place of, when the app
+ * still keeps it.
+ */
+replaces_device_report_key?: string, };
 
 export type FeedbackOutcome = { "type": "sent" } | { "type": "waiting" } | { "type": "not_sent" } | { "type": "refused", 
 /**
@@ -6438,7 +6441,6 @@ export type Messages = {
   "feedback.filed": FeedbackFiled,
   "feedback.refused": FeedbackRefused,
   "device_copy.feedback_file": DeviceFeedbackFile,
-  "device_copy.feedback_drop": DeviceFeedbackDrop,
   "device_copy.feedback_outcome": DeviceFeedbackOutcome,
   "a2ui.card": ComposedCard,
   "a2ui.answer": CardAnswer,

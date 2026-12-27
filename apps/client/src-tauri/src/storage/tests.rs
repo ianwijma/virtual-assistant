@@ -862,7 +862,7 @@ fn a_sign_out_drops_the_waiting_reports_and_their_lines() {
             app_log_lines: vec!["first".to_string(), "second".to_string()],
         };
         // Without a sign-in nothing is written.
-        assert!(!store.keep_waiting_feedback_report(&report).unwrap());
+        assert!(!store.keep_waiting_feedback_report(&report, None).unwrap());
         SignInStore::keep(
             &*store,
             KeptSignIn {
@@ -873,7 +873,7 @@ fn a_sign_out_drops_the_waiting_reports_and_their_lines() {
         )
         .await
         .unwrap();
-        assert!(store.keep_waiting_feedback_report(&report).unwrap());
+        assert!(store.keep_waiting_feedback_report(&report, None).unwrap());
         assert_eq!(store.waiting_feedback_reports().unwrap(), [report]);
         SignInStore::forget(&*store).await.unwrap();
         let rows: i64 = store

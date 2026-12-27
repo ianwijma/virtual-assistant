@@ -10,8 +10,9 @@
 //!   after the one deadline that starts before the write.
 
 use std::collections::HashSet;
-use std::future::Future;
+use std::future::{Future, poll_fn};
 use std::sync::{Arc, Mutex};
+use std::task::Poll;
 use std::time::Duration;
 
 use futures::StreamExt;
@@ -35,15 +36,12 @@ use crate::app_log_lines;
 use crate::storage::DeviceStore;
 use crate::storage::waiting_feedback_reports::WaitingFeedbackReport;
 
-/// How long to wait after the store could not be read or written.
+/// How long the sender waits after the stored rows could not be read.
 const STORE_RETRY_WAIT: Duration = if cfg!(test) {
     Duration::from_millis(50)
 } else {
     Duration::from_secs(5)
 };
-
-/// How often a refused report that could not be deleted is tried again.
-const DROP_RETRIES: usize = 5;
 
 /// The sender of the signed-in session, and the page's attempts that wait.
 #[derive(Default)]
@@ -164,23 +162,35 @@ async fn send_rows<F, Fut>(
         match next {
             Ok(Some(report)) => {
                 let mut sending = std::pin::pin!(send(message_of(report)));
-                // A sign-out may have come since the read.
-                if store.reset_generation() != reset_generation {
-                    return;
-                }
-                let sent = loop {
-                    match select(sending.as_mut(), woken.next()).await {
-                        Either::Left((sent, _)) => break sent,
-                        // The session or the sign-in ended: a send that still
-                        // waits is given up.
-                        Either::Right((None, _)) => return,
-                        // The rows are read again after this send anyway.
-                        Either::Right((Some(()), _)) => {}
+                let sent = poll_fn(|context| {
+                    // Only the end of the session or the sign-in matters here:
+                    // the rows are read again after this send anyway.
+                    while let Poll::Ready(wake) = woken.poll_next_unpin(context) {
+                        if wake.is_none() {
+                            return Poll::Ready(None);
+                        }
                     }
-                };
-                if !sent {
-                    lock(&feedback).end(session);
-                    return;
+                    // Held over the poll that puts the message in the queue: a
+                    // sign-out takes this lock too, so none has finished before.
+                    let feedback = lock(&feedback);
+                    if !feedback
+                        .running
+                        .as_ref()
+                        .is_some_and(|running| running.session == session)
+                        || store.reset_generation() != reset_generation
+                    {
+                        return Poll::Ready(None);
+                    }
+                    sending.as_mut().poll(context).map(Some)
+                })
+                .await;
+                match sent {
+                    Some(true) => {}
+                    Some(false) => {
+                        lock(&feedback).end(session);
+                        return;
+                    }
+                    None => return,
                 }
             }
             Ok(None) => {
@@ -225,11 +235,12 @@ impl DeviceCopy {
             written_at: crate::timers::now(),
             app_log_lines: app_log_lines::recent(),
         };
+        let replaces = file.replaces_device_report_key.as_deref();
         let (answer, mut answered) = oneshot::channel();
         {
             // Held over the write, so no answer comes before the page waits.
             let mut feedback = lock(&self.feedback);
-            match self.store.keep_waiting_feedback_report(&report) {
+            match self.store.keep_waiting_feedback_report(&report, replaces) {
                 Ok(true) => {}
                 Ok(false) => return FeedbackOutcome::NotSent,
                 Err(error) => {
@@ -274,41 +285,9 @@ impl DeviceCopy {
         outcome
     }
 
-    /// The page showed that home refused this report, and has the words. A
-    /// delete that fails is tried again a few times, or the report would go out
-    /// again on the next session.
-    pub(super) fn drop_feedback(&self, device_report_key: &str) {
-        let delete = {
-            let store = self.store.clone();
-            let feedback = self.feedback.clone();
-            let notice = self.sync_state_notice.clone();
-            let key = device_report_key.to_owned();
-            move || {
-                let feedback = lock(&feedback);
-                let deleted = store.delete_waiting_feedback_report(&key);
-                drop(feedback);
-                match deleted {
-                    Ok(_) => notice.fire(()),
-                    Err(ref error) => eprintln!("heem: could not drop the report: {error}"),
-                }
-                deleted.is_ok()
-            }
-        };
-        if delete() {
-            return;
-        }
-        tauri::async_runtime::spawn(async move {
-            for _ in 0..DROP_RETRIES {
-                Delay::new(STORE_RETRY_WAIT).await;
-                if delete() {
-                    return;
-                }
-            }
-        });
-    }
-
     /// The server's answer to a report the running sender sent. A refused one
-    /// stays, marked as sent, so it goes again on the next session only.
+    /// stays, marked as sent, so it goes again on the next session only, unless
+    /// the person sends it again first (`replaces_device_report_key`).
     pub(super) fn feedback_answered(&self, envelope: &Envelope) {
         let (key, refused) = if let Some(Ok(filed)) = envelope.decode::<FeedbackFiled>() {
             (filed.device_report_key, None)
@@ -445,7 +424,7 @@ mod tests {
             written_at: Timestamp(written_at),
             app_log_lines: Vec::new(),
         };
-        assert!(store.keep_waiting_feedback_report(&report).unwrap());
+        assert!(store.keep_waiting_feedback_report(&report, None).unwrap());
     }
 
     /// A sender for `session`: the keys it sends, each held until `gate` opens.
@@ -467,7 +446,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_refusal_keeps_the_row_and_a_drop_deletes_it() {
+    async fn a_refusal_keeps_the_row_until_the_next_send_replaces_it() {
         let (copy, store, _dir) = copy_with(&["one"]).await;
         let mut sent = sender(&copy, 1, open_gate());
         assert_eq!(sent.recv().await.as_deref(), Some("one"));
@@ -485,9 +464,33 @@ mod tests {
             answered.try_recv(),
             Ok(Some(FeedbackOutcome::Refused { .. }))
         ));
-        assert_eq!(store.waiting_feedback_reports().unwrap().len(), 1);
-        copy.drop_feedback("one");
-        assert!(store.waiting_feedback_reports().unwrap().is_empty());
+        let kept_keys = || -> Vec<String> {
+            let reports = store.waiting_feedback_reports().unwrap();
+            reports.into_iter().map(|r| r.device_report_key).collect()
+        };
+        assert_eq!(kept_keys(), ["one"]);
+        copy.stop_feedback_sender();
+
+        let again = DeviceFeedbackFile {
+            device_report_key: "two".to_owned(),
+            kind: FeedbackKind::BugReport,
+            words: "It stops.".to_owned(),
+            device_form: DeviceForm::Desktop,
+            replaces_device_report_key: Some("one".to_owned()),
+        };
+        let run = |sql: &str| store.lock().unwrap().execute_batch(sql).unwrap();
+        // The new one cannot be written: the old one stays.
+        run(
+            "CREATE TEMP TRIGGER no_insert BEFORE INSERT ON main.waiting_feedback_reports \
+             BEGIN SELECT RAISE(ABORT, 'no'); END",
+        );
+        let filed = copy.file_feedback(again.clone()).await;
+        assert_eq!(filed.outcome, FeedbackOutcome::NotSent);
+        assert_eq!(kept_keys(), ["one"]);
+        run("DROP TRIGGER no_insert");
+        let filed = copy.file_feedback(again).await;
+        assert_eq!(filed.outcome, FeedbackOutcome::Waiting);
+        assert_eq!(kept_keys(), ["two"]);
     }
 
     #[tokio::test]

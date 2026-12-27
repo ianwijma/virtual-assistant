@@ -64,11 +64,13 @@ fn form_of(text: &str) -> Result<DeviceForm, PortError> {
 
 impl DeviceStore {
     /// Keep a report until home has it, with its lines. A report that is
-    /// already kept stays as it is. False without a kept sign-in: nothing is
-    /// written then.
+    /// already kept stays as it is. The one under the key `replaces` goes in the
+    /// same transaction, if it is still there. False without a kept sign-in:
+    /// nothing is written then.
     pub fn keep_waiting_feedback_report(
         &self,
         report: &WaitingFeedbackReport,
+        replaces: Option<&str>,
     ) -> Result<bool, PortError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
@@ -79,6 +81,15 @@ impl DeviceStore {
             .map_err(port_error)?;
         if !signed_in {
             return Ok(false);
+        }
+        if let Some(replaced) = replaces {
+            // Its lines go with it.
+            transaction
+                .execute(
+                    "DELETE FROM waiting_feedback_reports WHERE device_report_key = ?1",
+                    params![replaced],
+                )
+                .map_err(port_error)?;
         }
         let added = transaction
             .execute(

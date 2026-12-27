@@ -16,7 +16,7 @@ export type FeedbackSettingsProps = {
   shown: readonly FeedbackKind[];
   /** False once the person left the settings: typed words are forgotten. */
   open?: boolean;
-  /** False while the settings take no keys: something covers them. */
+  /** False while the settings take no keys. */
   active?: boolean;
 };
 
@@ -34,16 +34,8 @@ export function FeedbackSettings({
   open = true,
   active = true,
 }: FeedbackSettingsProps) {
-  const {
-    drafts,
-    sent,
-    change,
-    send,
-    refusalShown,
-    clearSent,
-    reset,
-    leavePage,
-  } = useFileFeedback(bridge, deviceForm);
+  const { drafts, sent, change, send, clearSent, reset, leavePage } =
+    useFileFeedback(bridge, deviceForm);
   // Also when the settings close the page themselves, or go away.
   useEffect(() => {
     if (!page) return;
@@ -80,20 +72,6 @@ export function FeedbackSettings({
     reset();
     onPageChange(undefined);
   }, [open, reset, onPageChange]);
-
-  // Not `active`: the settings are covered, for example by the card list, and
-  // the refusal is seen once they show again.
-  const showsRefusal =
-    open && active && page !== undefined && drafts[page].failure === "refused";
-  useEffect(() => {
-    if (!showsRefusal) return;
-    // The first frame is drawn after this callback, so the second one comes
-    // after the refusal was on the screen.
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(refusalShown);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [showsRefusal, refusalShown]);
 
   // Esc goes back from a page, before the settings view takes it to leave.
   const back = useRef(openPage);

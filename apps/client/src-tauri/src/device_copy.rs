@@ -66,7 +66,7 @@ use heem_protocol::device_copy::{
     DeviceTimersRead, DeviceWaitingChange, DeviceWallpaper, DeviceWallpaperPictureBytes,
     DeviceWallpaperPictureRead, DeviceWallpaperRead,
 };
-use heem_protocol::feedback::{DeviceFeedbackDrop, DeviceFeedbackFile};
+use heem_protocol::feedback::DeviceFeedbackFile;
 use heem_protocol::ids::{
     AssistantId, ChangeId, DeviceId, LogId, PersonId, PictureId, Seq, Version,
 };
@@ -1390,10 +1390,6 @@ impl DeviceCopyHost for DeviceCopy {
         }
         if let Some(Ok(file)) = message.decode::<DeviceFeedbackFile>() {
             return DeviceCopyReply::of(&self.file_feedback(file).await);
-        }
-        if let Some(Ok(refused)) = message.decode::<DeviceFeedbackDrop>() {
-            self.drop_feedback(&refused.device_report_key);
-            return None;
         }
         if message.is::<DeviceTimersRead>() {
             return match self.timers() {
