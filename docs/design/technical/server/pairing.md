@@ -275,7 +275,8 @@ screen in a browser, and it is set up like any other device.
 - **When another person pairs a device that still holds someone's data,**
   everything of the first person is cleared before anything is sent or
   shown, in the way of [Sign out](settings.md#reset), with a restart of
-  the app. Only the new sign-in stays. After the restart the set-up goes
+  the app. Only the new sign-in and the addresses of that home stay, with
+  what a Sign out keeps on a computer. After the restart the set-up goes
   on with the step for recording a voice, where a person's own device has
   one, and then opens the main screens. While the app waits for home before
   that step, it says "Connecting to your home". When home stays away for 15
