@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use crate::child_environment::own_mount;
 
 /// The name of the desktop file: the app's identifier from `tauri.conf.json`.
-const FILE_NAME: &str = "app.heem.client.desktop";
+pub(crate) const FILE_NAME: &str = "app.heem.client.desktop";
 
 /// The app's own file, before and after the program.
 const BEFORE_EXEC: &str = "[Desktop Entry]\nType=Application\nName=Heem\nExec=";
@@ -43,6 +43,16 @@ fn program(appimage: Option<OsString>, appdir: Option<OsString>, current_exe: Pa
         Some(appimage) => PathBuf::from(appimage),
         None => current_exe,
     }
+}
+
+/// The program a desktop file of this process starts.
+#[cfg(target_os = "linux")]
+pub(crate) fn own_program() -> std::io::Result<PathBuf> {
+    Ok(program(
+        std::env::var_os("APPIMAGE"),
+        std::env::var_os("APPDIR"),
+        std::env::current_exe()?,
+    ))
 }
 
 /// Write the desktop file into `applications_dir` when it is missing, or when
@@ -118,7 +128,7 @@ fn unquoted_exec(value: &str) -> Option<PathBuf> {
 /// The executable as one argument of `Exec=`: in double quotes, with `"`, `` ` ``,
 /// `$` and `\` escaped by a backslash, and `%` doubled. The value is also a
 /// string of the file, where every backslash is written twice.
-fn quoted_exec(exe: &Path) -> String {
+pub(crate) fn quoted_exec(exe: &Path) -> String {
     let mut quoted = String::from("\"");
     for c in exe.display().to_string().chars() {
         match c {
@@ -147,12 +157,8 @@ pub fn write_in_app() {
         eprintln!("heem: no data folder for the desktop file");
         return;
     };
-    let exe = match std::env::current_exe() {
-        Ok(exe) => program(
-            std::env::var_os("APPIMAGE"),
-            std::env::var_os("APPDIR"),
-            exe,
-        ),
+    let exe = match own_program() {
+        Ok(exe) => exe,
         Err(error) => {
             eprintln!("heem: could not write the desktop file: {error}");
             return;

@@ -147,9 +147,14 @@ Status: agreed.
   [shape and spacing](shape-and-spacing.md).
 - **The launcher returns to its neutral state after one minute.**
 - **The tray icon's menu holds:** open the launcher, open the assistant, mute
-  the microphone, the settings, the state of the connection, and quit. The
-  launcher and the mute name their key, such as "Open the launcher (Ctrl
-  Space)".
+  the microphone, the settings, whether it listens, the state of the
+  connection, and quit. The launcher and the mute name their key, such as
+  "Open the launcher (Ctrl Space)".
+- **(reading) The tray's menu says whether the computer listens, and why
+  not:** "Listening", "Listening is paused by Zoom" or "Listening is off".
+  Off names its reason when there is one: "the microphone is muted", "the
+  computer is locked", "cannot see if the computer is locked", "nobody is
+  signed in", "cannot reach home" or "cannot see if another app records".
 - **"Shortcuts" is a group of the settings,** after Look. A row for each
   command has its keys, Change and Remove, or "Add a key". Under the rows
   are the commands to bind in the desktop's own settings (decision 2341).
@@ -230,6 +235,8 @@ household computer keeps its full screen.
   sign that the assistant hears you,** at once for the push-to-talk key and
   the button, and after the wake word. It goes away when the assistant is
   done. Speech that is not for the assistant shows nothing (decision 1425).
+  A person who closed the window to keep talking gets no bar until the next
+  conversation.
 - **The bar stays on top of other windows; the small and the large window do
   not.** Each can be changed in the settings. On Wayland the desktop
   decides.
@@ -241,7 +248,8 @@ household computer keeps its full screen.
 - **(reading) Closing the bar ends the conversation.**
 - **The app starts when a person logs in to the computer,** in the tray and
   without a window. This is on by default and can be switched off in the
-  settings.
+  settings: "Start Heem when you log in". (reading) While nobody is signed in
+  to Heem on the computer, the window opens, with the set-up.
 
 ## The keys for actions
 
@@ -314,3 +322,8 @@ clipboard item are decided as drawn. They are written out in
   Reading: it ends the conversation.
 - Does the launcher still get a chat bar of its own (decision 687)?
   Reading: no, the assistant's window takes its place.
+- What does the tray's menu say about the listening?
+  Reading: "Listening", "Listening is paused by Zoom" or "Listening is off",
+  with the reason when the person did not choose it.
+- What shows at login when nobody is signed in to Heem?
+  Reading: the window with the set-up.

@@ -36,6 +36,7 @@ prove() {
 prove mutter "$MUTTER" x11 "mutter --x11"
 prove openbox "$DESKTOPS" x11 openbox
 prove sway "$DESKTOPS" sway sway
+prove signs "$DESKTOPS" signs openbox
 wait
 
 failed=0

@@ -126,6 +126,7 @@ mod tests {
             bar_on_top: false,
             small_on_top: true,
             large_on_top: false,
+            starts_at_login: true,
         };
         write_settings(&store, &changed).unwrap();
         assert_eq!(read_settings(&store).unwrap(), changed);

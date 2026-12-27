@@ -274,7 +274,7 @@ export function SettingsView({
   );
   const commandKeys = useCommandKeys(commandKeysApi);
   const phoneListening = usePhoneListening(phoneSettingsApi);
-  const assistantWindow = useAssistantWindowDraft(assistantWindowApi);
+  const assistantWindow = useAssistantWindowDraft(assistantWindowApi, active);
   const [search, setSearch] = useState("");
   const [asking, setAsking] = useState(false);
   const [leaveAfterSave, setLeaveAfterSave] = useState(false);

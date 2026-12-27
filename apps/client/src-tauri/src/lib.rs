@@ -644,17 +644,23 @@ fn feed_desktop_kind(
             app.request_restart();
         } else {
             #[cfg(target_os = "linux")]
-            install_extension_for_person(store);
+            {
+                settle_in_for_person(store);
+                // Whether somebody is signed in may have changed.
+                linux::tray::refresh_soon(&app);
+            }
         }
     }));
     taps
 }
 
-/// The GNOME extension is only for a desktop that is known to be a person's.
+/// The GNOME extension and the start at login are only for a desktop that is
+/// known to be a person's.
 #[cfg(target_os = "linux")]
-fn install_extension_for_person(store: &DeviceStore) {
+fn settle_in_for_person(store: &DeviceStore) {
     if store.signed_in_person().ok().flatten().is_some() {
         linux::gnome_extension::install_for_person();
+        linux::login_start::keep_for_person();
     }
 }
 
@@ -684,6 +690,22 @@ fn feed_sounds(mut taps: VoiceTaps, slot: Arc<OnceLock<Arc<sounds::Sounds>>>) ->
     taps
 }
 
+/// The speaker. At login the sound server may still be starting, and without a
+/// speaker the app has no voice until it starts again: so then it waits a while.
+#[cfg(desktop)]
+fn first_speaker() -> Result<DeviceSoundOut, PortError> {
+    #[cfg(target_os = "linux")]
+    if linux::login_start::started_in_tray() {
+        for _ in 0..20 {
+            if let Ok(speaker) = DeviceSoundOut::new() {
+                return Ok(speaker);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    }
+    DeviceSoundOut::new()
+}
+
 /// The desktop's voice and what the relay hands to it. None when the speaker
 /// cannot be opened: the app then runs without voice.
 #[cfg(desktop)]
@@ -693,7 +715,7 @@ fn desktop_voice_taps(
     VoiceTaps,
     Option<(voice::DesktopVoice, voice::ListeningSwitch)>,
 ) {
-    let speaker = match DeviceSoundOut::new() {
+    let speaker = match first_speaker() {
         Ok(speaker) => Arc::new(speaker),
         Err(error) => {
             eprintln!("heem: running without voice: {error}");
@@ -991,6 +1013,7 @@ pub fn run() {
     // First of the plugins: a second start hands its command line to this
     // process and quits. `--toggle-microphone` opens or closes the microphone,
     // `--toggle-mute` mutes or unmutes it, `--open-launcher` opens the launcher.
+    // Without a flag the main window comes forward.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
         if argv
@@ -1059,7 +1082,7 @@ pub fn run() {
                     linux::tray::build_tray(app.handle());
                     linux::notifications::start();
                     if let Some(store) = app.try_state::<Arc<DeviceStore>>() {
-                        install_extension_for_person(&store);
+                        settle_in_for_person(&store);
                     }
                 }
             }
@@ -1072,10 +1095,23 @@ pub fn run() {
                 // page where there is no such window.
                 assistant_window::create(app);
             }
-            build_main_window(app, &page)?;
+            // A start at login opens no window. The tray, the launcher and a
+            // second start open it. With nobody signed in the window opens: a
+            // sign-out starts the app again with the same flag.
+            #[cfg(target_os = "linux")]
+            let in_tray = linux::login_start::started_in_tray()
+                && app
+                    .try_state::<Arc<DeviceStore>>()
+                    .is_some_and(|store| store.signed_in_person().ok().flatten().is_some());
+            #[cfg(not(target_os = "linux"))]
+            let in_tray = false;
+            if !in_tray {
+                build_main_window(app, &page)?;
+            }
             #[cfg(target_os = "linux")]
             if household {
                 linux::gnome_extension::remove_for_household();
+                linux::login_start::remove_for_household();
                 if let Some(window) = app.get_webview_window("main") {
                     linux::keep_awake::start(&window);
                 }
