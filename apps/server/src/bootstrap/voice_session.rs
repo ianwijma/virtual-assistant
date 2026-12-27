@@ -1422,8 +1422,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         } else {
             self.assistant.clone()
         };
-        let request_id =
-            (notice.card_reply == Some(CardReplyFor::RecognisedPerson)).then(|| new_id());
+        let request_id = (notice.card_reply == Some(CardReplyFor::RecognisedPerson)).then(new_id);
         let text = {
             let mut summoner = self.summoner.lock().unwrap();
             let may_speak = match notice.card_reply {
