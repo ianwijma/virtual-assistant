@@ -544,6 +544,12 @@ pub const SETTINGS: &[SettingDefinition] = &[
     ),
 ];
 
+/// What holds for the household while a setting was never set, for the settings whose
+/// default is kept here. `None` for the others: their reader has the default.
+pub fn household_default(setting_key: &str) -> Option<Value> {
+    (setting_key == super::KEEP_WRONG_MATCH_SNIPPETS).then_some(Value::Bool(true))
+}
+
 /// The definition of a setting, by its wire key.
 pub fn definition(setting_key: &str) -> Option<&'static SettingDefinition> {
     SETTINGS

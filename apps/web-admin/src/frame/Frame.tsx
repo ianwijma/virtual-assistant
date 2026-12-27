@@ -101,7 +101,7 @@ import {
   PersonPage,
   usePeople,
 } from "../pages/people";
-import { SpeechPage } from "../pages/speech";
+import { SPEECH_FORM, SpeechPage } from "../pages/speech";
 import {
   createFakeSpeechApi,
   createServerSpeechApi,
@@ -314,9 +314,11 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       ? "Assistants"
       : !member && keptTyped(AI_PROVIDERS_FORM)
         ? "AI providers"
-        : unsavedDevice !== undefined
-          ? "Devices"
-          : undefined,
+        : !member && keptTyped(SPEECH_FORM)
+          ? "Speech"
+          : unsavedDevice !== undefined
+            ? "Devices"
+            : undefined,
   );
   const [destination, setDestination] = useState(
     () =>
@@ -614,7 +616,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           setPageChanged(false);
           // First, because the page that starts again reads what is kept
           // before the old one is gone.
-          forgetTyped(ASSISTANT_FORMS, AI_PROVIDERS_FORM);
+          forgetTyped(ASSISTANT_FORMS, AI_PROVIDERS_FORM, SPEECH_FORM);
           setDiscardCount((now) => now + 1);
           asking.go();
         }
@@ -878,6 +880,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               bridge={member ? undefined : bridge}
               onChangedChange={setPageChanged}
               saveRequest={saveRequest}
+              onSaveFailed={() => setAfterSave(null)}
             />
           ) : destination === "Assistants" && assistantOpen ? (
             <AssistantPage
