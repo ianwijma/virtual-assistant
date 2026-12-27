@@ -809,18 +809,18 @@ async fn ending_a_conversation_lets_go_of_the_microphone() {
     // The next use opens it again: the toggle is not half on.
     control.toggle_microphone();
     assert!(open());
-    let _ = control.end_conversation();
+    drop(control.end_conversation());
 
     // A call does not keep it open either.
     control.set_call(true);
     assert!(open());
-    let _ = control.end_conversation();
+    drop(control.end_conversation());
     assert!(!open());
 
     // Listening always goes on for the next wake word.
     control.set_always_listening(true).unwrap();
     control.toggle_microphone();
-    let _ = control.end_conversation();
+    drop(control.end_conversation());
     assert!(open() && !control.status().talk_key_on);
     desk.server.shutdown().await;
 }
