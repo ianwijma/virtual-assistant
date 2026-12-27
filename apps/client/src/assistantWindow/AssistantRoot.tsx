@@ -87,6 +87,9 @@ function openPage(address: string) {
   );
 }
 
+/** How long the bar that came by itself stays when a conversation is over. */
+const signStaysMs = 700;
+
 /** What the desktop asks of the window. */
 type WindowRequests = {
   open: (request: OpenRequest) => void;
@@ -192,6 +195,8 @@ function PersonsAssistant({
   const [size, setSize] = useState<WindowSize | undefined>(startSize);
   /** The bar shows by itself: it goes when the conversation is over. */
   const barByItself = useRef(false);
+  /** The person closed the window during this conversation, and wants no bar. */
+  const closedMeanwhile = useRef(false);
   /** Counts what the window was told to do: only the newest counts. */
   const changes = useRef(0);
   /** The window is on the screen, as far as the desktop said. */
@@ -253,6 +258,7 @@ function PersonsAssistant({
   /** The listening is over before its End is out of sight. */
   const endAndHide = async () => {
     const change = changes.current;
+    closedMeanwhile.current = talking;
     await end();
     // Not when the person opened it again meanwhile.
     if (change === changes.current) hide();
@@ -261,14 +267,31 @@ function PersonsAssistant({
     // What was asked for and did not start is not wanted any more.
     startAskedAt.current = undefined;
     const after = afterClosing(size ?? "small", talking, kept.closing);
+    closedMeanwhile.current = talking && !after.shows;
     if (after.ends) void endAndHide();
     else if (after.shows) show(after.shows, false);
     else hide();
   };
-  const hideNow = useRef(hide);
-  hideNow.current = hide;
+  // While the window is closed the bar is the sign that the assistant hears
+  // the person. It goes once the assistant is done, and not in the short pause
+  // before a follow-up.
+  const sign = useRef({ show: () => {}, hide: () => {} });
+  sign.current = {
+    show: () => {
+      if (size === undefined && !closedMeanwhile.current) show("bar", false);
+    },
+    hide: () => {
+      closedMeanwhile.current = false;
+      if (barByItself.current) hide();
+    },
+  };
   useEffect(() => {
-    if (!talking && barByItself.current) hideNow.current();
+    if (talking) {
+      sign.current.show();
+      return;
+    }
+    const timer = window.setTimeout(() => sign.current.hide(), signStaysMs);
+    return () => window.clearTimeout(timer);
   }, [talking]);
   // The bar is longer with words: it takes its new size at once.
   const { wordsInBar, barOnTop, smallOnTop, largeOnTop } = kept;

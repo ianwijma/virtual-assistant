@@ -463,6 +463,14 @@ All of these are in [visual desktop](design/visual/desktop.md).
     Reading: no. "Talk to" and "Ask" open the assistant's window, so the
     launcher needs no conversation of its own.
     (from feedback 21 and 22)
+58. What does the tray's menu say about the listening?
+    Reading: "Listening", "Listening is paused by Zoom" or "Listening is
+    off". Off names its reason when the person did not choose it, such as
+    "cannot see if the computer is locked".
+    (from feedback 19)
+59. What shows at login when nobody is signed in to Heem on the computer?
+    Reading: the window with the set-up. Otherwise nothing shows.
+    (from feedback 19)
 
 ## 1. Now
 

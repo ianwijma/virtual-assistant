@@ -103,6 +103,8 @@ pub struct ListeningStatus {
     pub key_choice: KeyChoice,
     /// A push-to-talk key is held, or the toggle is on: the server listens.
     pub talk_key_on: bool,
+    /// A call is on, which holds the microphone open too.
+    pub call_on: bool,
 }
 
 /// What a registration of the keys says about the keys the system reports.
@@ -215,6 +217,7 @@ impl ListeningState {
             recorders_known: self.other_recorder != Some(OtherRecorder::Unreadable),
             key_choice: self.key_choice,
             talk_key_on: self.push_to_talk_on,
+            call_on: self.call_on,
         }
     }
 

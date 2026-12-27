@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
 
-use crate::launcher::{bring_launcher_forward_with, launcher_hide};
+use crate::launcher::{bring_launcher_forward_with, bring_main_window_forward, launcher_hide};
 use crate::listening::shortcut::{
     KEY_CHANGE_TURN, KeyGrabs, PushToTalkKeys, checked_key_combination, share_a_chord,
 };
@@ -415,9 +415,12 @@ struct FlagRequest {
     toggle_mute: bool,
     /// Open the launcher, with the desktop's activation token when it gave one.
     open_launcher: Option<Option<String>>,
+    /// The person started the app itself: no flag asks for one thing.
+    open_app: bool,
 }
 
 impl FlagRequest {
+    /// `arguments`: the whole command line, with the program first.
     fn of(arguments: &[String]) -> Self {
         let has = |flag: &str| arguments.iter().any(|argument| argument == flag);
         let token = arguments
@@ -428,6 +431,10 @@ impl FlagRequest {
         Self {
             toggle_mute: has(TOGGLE_MUTE_FLAG),
             open_launcher: has(OPEN_LAUNCHER_FLAG).then_some(token),
+            open_app: !arguments
+                .iter()
+                .skip(1)
+                .any(|argument| argument.starts_with("--")),
         }
     }
 }
@@ -442,6 +449,8 @@ struct Requests {
     mute: bool,
     control: Option<ListeningControl>,
     open_launcher: Option<Option<String>>,
+    /// A second start asked for the app while this one still starts.
+    open_app: bool,
     launcher_ready: bool,
 }
 
@@ -453,6 +462,7 @@ impl EarlyRequests {
             mute: request.toggle_mute,
             control: None,
             open_launcher: request.open_launcher,
+            open_app: false,
             launcher_ready: false,
         }))
     }
@@ -472,6 +482,16 @@ impl EarlyRequests {
                 }
             }
             bring_launcher_forward_with(app, token.as_deref());
+        }
+        if request.open_app {
+            {
+                let mut requests = lock(&self.0);
+                if !requests.launcher_ready {
+                    requests.open_app = true;
+                    return;
+                }
+            }
+            bring_main_window_forward(app);
         }
     }
 
@@ -495,13 +515,19 @@ impl EarlyRequests {
         requests.control = Some(control);
     }
 
-    /// The launcher's window exists: open it when that was asked for.
+    /// The windows exist, the launcher's too: open what was asked for.
     pub fn launcher_ready(&self, app: &AppHandle) {
-        let asked = {
+        let (asked, open_app) = {
             let mut requests = lock(&self.0);
             requests.launcher_ready = true;
-            requests.open_launcher.take()
+            (
+                requests.open_launcher.take(),
+                std::mem::take(&mut requests.open_app),
+            )
         };
+        if open_app {
+            bring_main_window_forward(app);
+        }
         if let Some(token) = asked {
             bring_launcher_forward_with(app, token.as_deref());
         }

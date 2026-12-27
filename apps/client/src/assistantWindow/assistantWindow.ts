@@ -14,6 +14,8 @@ export type AssistantWindowSettings = {
   barOnTop: boolean;
   smallOnTop: boolean;
   largeOnTop: boolean;
+  /** The app starts when the person logs in, in the tray. */
+  startsAtLogin: boolean;
 };
 
 export const firstAssistantWindowSettings: AssistantWindowSettings = {
@@ -22,6 +24,7 @@ export const firstAssistantWindowSettings: AssistantWindowSettings = {
   barOnTop: true,
   smallOnTop: false,
   largeOnTop: false,
+  startsAtLogin: true,
 };
 
 export interface AssistantWindowApi {

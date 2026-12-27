@@ -22,6 +22,7 @@ scripts/linux-glue/assistant-window/run-window-proofs.sh Heem.AppImage [OUT]
 | `mutter` | GNOME 42's window manager on X11 | The launcher opens the window with the main window closed; the three sizes, their place and which stays on top; closing hides it; it opens again in the size used last |
 | `openbox` | A light window manager on X11 | The same |
 | `sway` | Wayland | It opens, changes its size and closes, and has the app's id |
+| `signs` | A light window manager on X11, with a stand-in that says the computer is not locked | The start at login opens no window; a talk key shows the bar without taking the keyboard, and it goes again; the tray says whether it listens; a second start opens the main window |
 
 Not covered: a conversation, as there is no server; GNOME on Wayland and KDE;
 several screens.

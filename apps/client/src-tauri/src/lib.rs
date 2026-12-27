@@ -635,17 +635,19 @@ fn feed_desktop_kind(
             app.request_restart();
         } else {
             #[cfg(target_os = "linux")]
-            install_extension_for_person(store);
+            settle_in_for_person(store);
         }
     }));
     taps
 }
 
-/// The GNOME extension is only for a desktop that is known to be a person's.
+/// The GNOME extension and the start at login are only for a desktop that is
+/// known to be a person's.
 #[cfg(target_os = "linux")]
-fn install_extension_for_person(store: &DeviceStore) {
+fn settle_in_for_person(store: &DeviceStore) {
     if store.signed_in_person().ok().flatten().is_some() {
         linux::gnome_extension::install_for_person();
+        linux::login_start::keep_for_person();
     }
 }
 
@@ -982,6 +984,7 @@ pub fn run() {
     // First of the plugins: a second start hands its command line to this
     // process and quits. `--toggle-microphone` opens or closes the microphone,
     // `--toggle-mute` mutes or unmutes it, `--open-launcher` opens the launcher.
+    // Without a flag the main window comes forward.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
         if argv
@@ -1050,7 +1053,7 @@ pub fn run() {
                     linux::tray::build_tray(app.handle());
                     linux::notifications::start();
                     if let Some(store) = app.try_state::<Arc<DeviceStore>>() {
-                        install_extension_for_person(&store);
+                        settle_in_for_person(&store);
                     }
                 }
             }
@@ -1063,7 +1066,19 @@ pub fn run() {
                 // page where there is no such window.
                 assistant_window::create(app);
             }
-            build_main_window(app, &page)?;
+            // A start at login opens no window. The tray, the launcher and a
+            // second start open it. With nobody signed in the window opens: a
+            // sign-out starts the app again with the same flag.
+            #[cfg(target_os = "linux")]
+            let in_tray = linux::login_start::started_in_tray()
+                && app
+                    .try_state::<Arc<DeviceStore>>()
+                    .is_some_and(|store| store.signed_in_person().ok().flatten().is_some());
+            #[cfg(not(target_os = "linux"))]
+            let in_tray = false;
+            if !in_tray {
+                build_main_window(app, &page)?;
+            }
             #[cfg(target_os = "linux")]
             if household {
                 linux::gnome_extension::remove_for_household();
