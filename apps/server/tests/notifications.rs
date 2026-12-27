@@ -505,11 +505,14 @@ async fn an_approval_runs_out_with_its_conversation(kind: ApprovalKind, answered
     heem_server::bootstrap::settle_ignored_approvals_of_stopped_conversations(&server.state).await;
     assert_eq!(server.state.approvals.pending().unwrap().len(), 1);
 
-    // Its last entry is long ago: the approval runs out.
+    // Its last entry and the asking are long ago: the approval runs out.
     server
         .state
         .database
-        .with(|connection| connection.execute("UPDATE conversations SET last_active_at = 0", []))
+        .with(|connection| {
+            connection.execute("UPDATE approvals SET asked_at = 0", [])?;
+            connection.execute("UPDATE conversations SET last_active_at = 0", [])
+        })
         .unwrap();
     if answered_late {
         admin

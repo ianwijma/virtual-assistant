@@ -129,20 +129,15 @@ export function createFakeServerTransport(
           { credential: "mock-credential", ...SIGNED_IN_AS },
           sent.id,
         );
+        if (!tab.setUp) {
+          send("setup.needed", { mail_account_set: tab.mailSet ?? false });
+        }
         break;
       case "setup.household":
       case "setup.speech":
         // The last step.
         if (sent.type === "setup.speech") remember({ setUp: true });
         send("setup.saved", {}, sent.id);
-        break;
-      case "assistants.list":
-        // Only read for whether the set-up made the household's assistant.
-        send(
-          "assistants.listed",
-          { assistants: tab.setUp ? [{ owner: { type: "household" } }] : [] },
-          sent.id,
-        );
         break;
       case "models.list":
       case "models.download":

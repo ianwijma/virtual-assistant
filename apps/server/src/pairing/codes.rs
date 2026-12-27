@@ -151,11 +151,13 @@ impl SignInCodes {
 
     /// Drop one issuance only: the code of the address is removed when it is still
     /// this issuance, so a newer code issued meanwhile stays, even with the same digits.
+    /// One that was mailed again meanwhile stays too: that mail may have arrived.
     pub fn forget_code(&self, email: &str, number: u64) {
         let result = self.db.with(|c| {
             c.execute(
-                "DELETE FROM sign_in_codes WHERE email = ?1 AND sign_in_code_id = ?2",
-                params![email, number as i64],
+                "DELETE FROM sign_in_codes WHERE email = ?1 AND sign_in_code_id = ?2
+                 AND valid_until = issued_at + ?3",
+                params![email, number as i64, VALID_MS],
             )
         });
         if let Err(error) = result {
@@ -334,6 +336,16 @@ mod tests {
         assert!(codes.issue("one-more@example.org").is_none());
         // An address that has a code can still get a new one.
         assert!(codes.issue("u0@example.org").is_some());
+    }
+
+    #[test]
+    fn a_late_mail_failure_keeps_a_code_that_was_mailed_again() {
+        let (clock, codes) = codes();
+        let first = codes.issue_for_mail("a@example.org").unwrap();
+        clock.advance(40_000);
+        let again = codes.issue_for_mail("a@example.org").unwrap();
+        codes.forget_code("a@example.org", first.new.unwrap());
+        assert!(codes.check("a@example.org", &again.code));
     }
 
     #[test]

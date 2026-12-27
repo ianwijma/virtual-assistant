@@ -23,7 +23,8 @@ function postCode(bridge: Bridge, entry: { email: string; code: string }) {
 const REFUSED_LINES: Record<string, string> = {
   wrong: "That code is wrong.",
   expired: "That code has run out.",
-  too_many_tries: "Too many wrong tries. Try again in 10 minutes.",
+  too_many_tries:
+    "Too many wrong tries. Wait 10 minutes, then ask for a new code.",
 };
 
 /**

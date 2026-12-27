@@ -352,6 +352,12 @@ fn ignored_approvals_of_every_kind_run_out_when_the_conversation_stops() {
     assert_eq!(conversation(&household).as_deref(), Some("talk-1"));
     assert_eq!(conversation(&background), None);
 
+    // Asked by a turn that saved nothing for long: each keeps its two minutes.
+    s.clock.advance(120_000);
+    let report = block_on(s.service.conversation_stopped("talk-1")).unwrap();
+    assert!(report.settled.is_empty());
+
+    s.clock.advance(1);
     let report = block_on(s.service.conversation_stopped("talk-1")).unwrap();
 
     assert!(report.failed.is_empty());

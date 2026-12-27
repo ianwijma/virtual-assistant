@@ -120,7 +120,9 @@ async fn the_first_admin_sets_up_the_server() {
     assert_eq!(admin.id, person);
     assert_eq!(admin.role, Role::Admin);
 
-    // A reload before the AI provider is saved resumes set-up.
+    // The admin who signed in is told that the set-up is not finished, and so is
+    // one who reloads before the AI provider is saved.
+    let _ = client.expect::<SetupNeeded>().await;
     let mut early = TestClient::connect(&server).await;
     early.hello(Some(&granted.credential)).await;
     let _ = early.expect::<SetupNeeded>().await;

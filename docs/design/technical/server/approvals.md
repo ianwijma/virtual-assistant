@@ -126,7 +126,9 @@ Status: draft.
   entry.** The two minutes are fixed, not a setting, and no longer tied
   to how long the assistant remembers a conversation. This is the moment
   its unanswered approvals run out, also when the conversation was closed
-  before. An answer that comes later is refused, also from a device that
+  before. An approval always waits at least two minutes from the moment it
+  was asked, also when the assistant is still working and saves nothing
+  meanwhile. An answer that comes later is refused, also from a device that
   was offline. The item changes to expired within a few seconds. Of an
   answer and the end of the time, or of two admins who answer together,
   the first that is stored stands. A closed conversation gets no reminder: its approvals wait in

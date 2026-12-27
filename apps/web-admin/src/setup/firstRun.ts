@@ -1,10 +1,4 @@
-import type {
-  AssistantsListed,
-  Bridge,
-  MailSecurity,
-  Role,
-  SetupNeeded,
-} from "@heem/bridge";
+import type { Bridge, MailSecurity, Role, SetupNeeded } from "@heem/bridge";
 import { askWithLimit } from "@heem/screens/waits";
 import { nameOf } from "../pages/member/memberCalls";
 import type { AssistantInterface, MadeAssistant } from "./assistants";
@@ -78,7 +72,8 @@ export async function requestCode(bridge: Bridge, email: string) {
 const REFUSED_LINES: Record<string, string> = {
   wrong: "That code is wrong.",
   expired: "That code has run out.",
-  too_many_tries: "Too many wrong tries. Try again in 10 minutes.",
+  too_many_tries:
+    "Too many wrong tries. Wait 10 minutes, then ask for a new code.",
   not_approved: "This sign-in is not approved.",
 };
 
@@ -257,27 +252,28 @@ export async function listPeopleOnServer(bridge: Bridge): Promise<Person[]> {
 
 /**
  * Listens for `signin.granted` from now on, for the person and role of a
- * fresh sign-in: the welcome came before it and carries neither.
+ * fresh sign-in: the welcome came before it and carries neither. And for the
+ * `setup.needed` that follows it when an admin's set-up is not finished.
  */
 export function trackGrant(bridge: Bridge) {
   let granted: { person?: string; role?: Role } = {};
-  const stop = bridge.on("signin.granted", (body) => {
+  let needed: SetupNeeded | undefined;
+  bridge.on("signin.granted", (body) => {
     granted = { person: body.person, role: body.role };
+    // One from before the sign-in was for a browser that was not signed in.
+    needed = undefined;
   });
-  return { granted: () => granted, stop };
-}
-
-/**
- * Whether the household has an assistant of its own, for a signed-in admin.
- * None means the set-up has not made the default assistant.
- */
-export async function hasHouseholdAssistant(bridge: Bridge): Promise<boolean> {
-  const answer = await bridge.request("assistants.list", {});
-  if (answer.type !== "assistants.listed") {
-    throw new Error("The server did not list the assistants.");
-  }
-  const { assistants } = answer.body as AssistantsListed;
-  return assistants.some((one) => one.owner.type === "household");
+  bridge.on("setup.needed", (body) => {
+    needed = body;
+  });
+  return {
+    granted: () => granted,
+    /** Asks once around: what the server sent after the grant has come then. */
+    async setupNeeded() {
+      await bridge.request("health.ping", {});
+      return needed;
+    },
+  };
 }
 
 /** What the time zone's field says when the server refused it. */

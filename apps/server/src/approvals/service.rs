@@ -12,6 +12,7 @@ use heem_core::ports::clock::Clock;
 use heem_protocol::ids::{DeviceId, Timestamp};
 
 use super::store::{FollowUp, SqliteApprovalStore, StoredApproval};
+use crate::conversation::CONVERSATION_STOPS_AFTER;
 use crate::db::Database;
 use crate::identity::secrets::new_id;
 
@@ -129,12 +130,20 @@ impl ApprovalService {
     /// personal one counts as No, one for the household or an admin as expired.
     /// Each approval is handled; a failure does not stop the others. Only reading
     /// the list can fail the whole call.
+    ///
+    /// One that was asked less than [`CONVERSATION_STOPS_AFTER`] ago still waits: a
+    /// turn that works long saves its entries only later, and the person gets their
+    /// full time from the moment they were asked.
     pub async fn conversation_stopped(
         &self,
         conversation_id: &str,
     ) -> Result<SettleReport, PortError> {
         let mut report = SettleReport::default();
+        let oldest = self.clock.now().0 - CONVERSATION_STOPS_AFTER.as_millis() as i64;
         for stored in self.store.list_pending_in_conversation(conversation_id)? {
+            if stored.asked_at.0 >= oldest {
+                continue;
+            }
             let settlement = match stored.request.kind {
                 ApprovalKind::Personal => Settlement::CountedAsNo,
                 ApprovalKind::Household | ApprovalKind::Admin => Settlement::Expired,

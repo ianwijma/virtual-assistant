@@ -1129,8 +1129,11 @@ impl Session {
                 .approvals
                 .conversation_stopped(&conversation)
                 .await?;
-            self.deny(envelope.id, "the approval has expired");
-            return Ok(true);
+            // One that was asked a moment ago still has its time.
+            if !self.state.approvals.is_pending(&approval_id)? {
+                self.deny(envelope.id, "the approval has expired");
+                return Ok(true);
+            }
         }
         let on_household_device = self
             .state
@@ -2819,6 +2822,12 @@ impl Session {
                 role: Some(person.role),
             },
         );
+        // As after a hello: an admin who signs in goes on with an unfinished set-up.
+        if self.setup_unfinished_for_admin()? {
+            self.send(&SetupNeeded {
+                mail_account_set: self.mail_account().is_some(),
+            });
+        }
         self.send_assistants()
     }
 

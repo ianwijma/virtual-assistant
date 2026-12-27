@@ -6,12 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Frame } from "./frame/Frame";
 import { onOpenedLink, openedLink } from "./openedLink";
 import { createAssistantInterface } from "./setup/assistants";
-import {
-  hasHouseholdAssistant,
-  type Opened,
-  signOut,
-  trackGrant,
-} from "./setup/firstRun";
+import { type Opened, signOut, trackGrant } from "./setup/firstRun";
 import { SetupScreen } from "./setup/SetupScreen";
 import { SignInScreen } from "./setup/SignInScreen";
 import { type Route, startLocation, startRoute } from "./startRoute";
@@ -32,29 +27,22 @@ export type Start = {
 
 /**
  * Decides the first screen from what the server and the core said. The same
- * path runs at start-up, after a reload and after a sign-in (`afterSignIn`,
- * on the connection that has just been granted).
+ * path runs at start-up, after a reload and after a sign-in, on the connection
+ * that has just been granted.
  *
  * The role comes from the welcome, or from the grant after a sign-in: a
  * member goes to their own page. The default assistant exists when the server
- * offered no set-up; after a sign-in the server does not offer it again, so
- * the panel asks for the assistants.
+ * offered an admin no set-up.
  */
-export async function chooseStart(
-  bridge: Bridge,
+export function chooseStart(
   welcome: Pick<Welcome, "household_name" | "device" | "person" | "role">,
   location: string | undefined,
   needed: SetupNeeded | undefined,
-  afterSignIn = false,
-): Promise<Start> {
+): Start {
   const { device, person, role } = welcome;
   const signedIn = device !== undefined;
-  let defaultAssistantExists = false;
-  if (signedIn && role === "admin") {
-    defaultAssistantExists = afterSignIn
-      ? await hasHouseholdAssistant(bridge)
-      : needed === undefined;
-  }
+  const defaultAssistantExists =
+    signedIn && role === "admin" && needed === undefined;
   const route = startRoute({
     location,
     signedIn,
@@ -156,7 +144,7 @@ function Screens(props: {
         .request("health.ping", {})
         .then(() => {
           kept = startLocation(openedLink.page, kept);
-          return chooseStart(bridge, body, kept, needed);
+          return chooseStart(body, kept, needed);
         })
         .then((chosen) => {
           started = true;
@@ -241,8 +229,8 @@ function Screens(props: {
           bridge={bridge}
           householdName={householdName}
           onSignedIn={async (signedDevice) => {
-            const chosen = await chooseStart(
-              bridge,
+            const needed = await grant.setupNeeded();
+            const chosen = chooseStart(
               {
                 household_name: householdName,
                 device: signedDevice,
@@ -250,8 +238,7 @@ function Screens(props: {
               },
               // A link that opened in this tab may ask for another page.
               startLocation(openedLink.page, location),
-              undefined,
-              true,
+              needed,
             );
             setStart(chosen);
           }}
