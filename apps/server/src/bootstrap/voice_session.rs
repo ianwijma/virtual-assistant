@@ -4324,13 +4324,13 @@ mod tests {
         check: &SummonerCheck,
         summoner: &Mutex<Summoner>,
     ) -> tokio::sync::oneshot::Receiver<AnnouncementEnd> {
-        let reply_for = CardReplyFor {
-            ends_before: summoner.lock().unwrap().ends_pressed(&kitchen()),
-            conversation_serial: summoner
-                .lock()
-                .unwrap()
-                .open_conversation_serial(&kitchen()),
-            recognised: Some(PersonId("ana".into())),
+        let reply_for = {
+            let summoner = summoner.lock().unwrap();
+            CardReplyFor {
+                ends_before: summoner.ends_pressed(&kitchen()),
+                conversation_serial: summoner.open_conversation_serial(&kitchen()),
+                recognised: Some(PersonId("ana".into())),
+            }
         };
         let (notice, ended) =
             SpokenNotice::card_reply("It is done.".into(), check.assistant.clone(), reply_for);
