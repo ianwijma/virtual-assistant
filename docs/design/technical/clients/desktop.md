@@ -315,7 +315,8 @@ window and the large one. How they look, and what each does, is in
   not the size used last.
 - **The choices are kept on this computer:** `assistant_window_choices` has
   one row for the window as a whole, and `assistant_window_sizes` a row for
-  each size, with whether it stays on top and when it was used last.
+  each size, with whether it stays on top and when it was used last. Signing
+  out keeps them.
 - **It has no title bar.** It is moved by any part that is not a button.
 
 ### Notifications

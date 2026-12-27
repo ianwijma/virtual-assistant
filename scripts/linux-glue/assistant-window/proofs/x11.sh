@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# X11 with the window manager in $WM. The launcher opens the assistant's window
+# with the main window closed; its buttons change the size; closing hides it, and
+# it opens again in the size used last. Home is out of reach the whole time.
+set -u
+[ "${1:-}" = --inner ] || exec dbus-run-session -- bash "$0" --inner
+. /proofs/common.sh
+export DISPLAY=:99 GDK_BACKEND=x11 XDG_SESSION_TYPE=x11 XDG_CURRENT_DESKTOP="${WM%% *}"
+export WEBKIT_DISABLE_COMPOSITING_MODE=1
+Xvfb $DISPLAY -screen 0 1280x800x24 >/dev/null 2>&1 &
+sleep 1
+xsetroot -solid '#6d8db0' 2>/dev/null
+$WM >/dev/null 2>&1 &
+sleep 2
+unpack
+seed
+
+window() { xwininfo -root -tree | grep "\"$1\"" | awk '{print $1}' | head -1; }
+visible() { [ -n "$(window "$1")" ] && xwininfo -id "$(window "$1")" | grep -q IsViewable; }
+assistant() { visible 'Heem assistant'; }
+# The place and size of the assistant's window, as "X Y WIDTH HEIGHT".
+place() {
+  xwininfo -id "$(window 'Heem assistant')" |
+    awk '/Absolute upper-left [XY]|Width|Height/{printf "%s%s", sep, $NF; sep=" "}'
+}
+sized() { [ "$(place | cut -d' ' -f3,4)" = "$1" ]; }
+right_edge() { place | awk '{print $1 + $3}'; }
+on_top() { xprop -id "$(window 'Heem assistant')" _NET_WM_STATE | grep -q ABOVE; }
+in_front() { [ "$(xdotool getactivewindow 2>/dev/null)" = "$((16#$(window 'Heem assistant' | cut -c3-)))" ]; }
+# press FROM_RIGHT: a click on a button in the top row of the window, this far
+# from its right edge.
+press() {
+  local at
+  at=$(place)
+  # shellcheck disable=SC2086
+  set -- "$1" $at
+  xdotool mousemove $(($2 + $4 - $1)) $(($3 + 28)) click 1
+}
+close=28 larger=64 bar=100
+open_from_launcher() {
+  xdotool key ctrl+space
+  until_true 20 "visible 'Heem launcher'"
+  sleep 1
+  xdotool type 'talk to'
+  sleep 1
+  xdotool key Return
+}
+
+start
+until_true 60 "visible Heem"
+sleep 4
+check "the assistant's window does not show at the start" "! assistant"
+wmctrl -c Heem
+sleep 1
+
+open_from_launcher
+until_true 20 assistant
+check "the launcher opens it, with the main window closed" "assistant && ! visible Heem"
+assistant || { tail -30 ~/app.log; finish x11; }
+sleep 2
+check "it opens in the small size" "sized '300 380'"
+check "it has the keyboard" in_front
+check "the small one does not stay on top" "! on_top"
+edge=$(right_edge)
+echo "note it opened at $(place)"
+import -window root /out/small.png
+
+press $bar
+until_true 10 "sized '300 56'"
+sleep 1
+check "Only the bar: it becomes the bar" "sized '300 56'"
+check "its right edge stays" "[ \$(right_edge) = $edge ]"
+check "the bar stays on top" on_top
+import -window root /out/bar.png
+
+press $larger
+until_true 10 "sized '300 380'"
+check "Larger in the bar: the small one again" "sized '300 380'"
+sleep 1
+press $larger
+until_true 10 "sized '680 440'"
+sleep 1
+check "Larger: the large one" "sized '680 440'"
+check "its right edge stays" "[ \$(right_edge) = $edge ]"
+import -window root /out/large.png
+xdotool windowsize "$(window 'Heem assistant')" 420 640
+sleep 1.5
+check "a person can resize it" "sized '420 640'"
+import -window root /out/large-tall.png
+
+press $close
+until_true 10 "! assistant"
+check "Close hides it, and the app lives on" "! assistant && kill -0 $pid"
+open_from_launcher
+until_true 20 assistant
+sleep 1
+check "it opens again in the size used last" "sized '680 440'"
+wmctrl -c 'Heem assistant'
+until_true 10 "! assistant"
+check "closing it with the desktop hides it too" "! assistant && kill -0 $pid"
+finish x11
