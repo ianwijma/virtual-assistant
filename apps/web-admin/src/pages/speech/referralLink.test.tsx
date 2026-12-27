@@ -6,6 +6,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test } from "vitest";
 import { ReferralLink } from "../../ReferralLink";
 import { ELEVENLABS_LINK } from "../../referralLinks";
+import { interruptionTexts } from "../../turnTaking/turnTaking";
 import { createFakeSpeechApi } from "./api";
 import { SpeechPage } from "./SpeechPage";
 
@@ -33,7 +34,10 @@ const draftWith = (textToSpeech: string, voice: string) => ({
     textToSpeech,
     language: "en",
     voice,
-    wakeSensitivity: 0.65,
+    wakeSensitivity: 0.35,
+    turnEndMs: 600,
+    interruption: interruptionTexts(undefined),
+    keepWrongMatchClips: true,
   },
   devices: [],
 });

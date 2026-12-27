@@ -8,7 +8,9 @@ use heem_core::notifications::{
     RoutingRule, RuleTarget, RuleWhat, RuleWhen, Weekday, WeeklySchedule, WeeklyWindow,
 };
 use heem_core::ports::PortError;
-use heem_core::settings::{Cell, SettingCells, SettingOwner, SettingShape, definition};
+use heem_core::settings::{
+    Cell, SettingCells, SettingOwner, SettingShape, definition, household_default,
+};
 use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::notifications::NotificationOwner;
 use heem_protocol::pinned_areas::{
@@ -119,6 +121,20 @@ impl SqliteSettingStore {
                 params![zone_name, from_device],
             )
             .map(|_| ())
+    }
+
+    /// What holds for a setting: its value, or the household's default while it was never
+    /// set. `None` when the catalogue has no default for it either.
+    pub fn value_or_default(
+        &self,
+        owner: &SettingOwner,
+        setting_key: &str,
+    ) -> Result<Option<Value>, PortError> {
+        let value = self.value(owner, setting_key)?;
+        Ok(match owner {
+            SettingOwner::Household => value.or_else(|| household_default(setting_key)),
+            _ => value,
+        })
     }
 
     /// The value of a setting. `None` when the setting is unknown or not set.

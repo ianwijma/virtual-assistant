@@ -73,7 +73,8 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
   The household default is 0.8 until a test in a real room: the stored
   value is the lowest match score that wakes, from 0 to 1. The page's
   slider shows sensitivity, so higher wakes more easily: the stored
-  threshold is one minus the slider's value. See
+  threshold is one minus the slider's value. A line under it says how
+  alike it has to sound, the number the summoning log calls needed. See
   [speech to text](speech-to-text.md) and
   [text to speech](text-to-speech.md).
 - **A household device shows no hint of the wake word** on its idle

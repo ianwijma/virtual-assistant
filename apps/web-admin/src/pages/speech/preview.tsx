@@ -3,6 +3,7 @@ import type { CloudVoiceState } from "@heem/bridge";
 import { Backdrop, ReducedMotionProvider } from "@heem/ui";
 import "@heem/ui/styles.css";
 import { createRoot } from "react-dom/client";
+import { interruptionTexts } from "../../turnTaking/turnTaking";
 import { createFakeSpeechApi } from "./api";
 import { SpeechPage } from "./SpeechPage";
 
@@ -25,18 +26,21 @@ const changedDraft = {
     textToSpeech: "kokoro",
     language: "en",
     voice: "heart",
-    wakeSensitivity: 0.65,
+    wakeSensitivity: 0.35,
+    turnEndMs: 1500,
+    interruption: interruptionTexts({ interruption_pause_after_ms: 1000 }),
+    keepWrongMatchClips: false,
   },
   devices: [
     {
       deviceId: "device-1",
       deviceName: "Kitchen tablet",
-      wakeSensitivity: 0.4,
+      wakeSensitivity: 0.6,
     },
     {
       deviceId: "device-2",
       deviceName: "Living room speaker",
-      wakeSensitivity: 0.7,
+      wakeSensitivity: 0.3,
     },
   ],
 };
