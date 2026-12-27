@@ -124,12 +124,13 @@ fn run_steps(data_dir: &Path, count: usize) -> Result<(), WipeError> {
     let PendingReset { kind, device } = match read_marker(data_dir)? {
         Marker::Missing => return Ok(()),
         Marker::Damaged(reason) => {
-            // It does not say what to clear, so it clears nothing.
+            // Something was to be cleared, and it does not say what may stay:
+            // nothing does.
             eprintln!("heem: the reset marker does not parse: {reason}");
-            if let Err(error) = std::fs::remove_file(marker_path(data_dir)) {
-                eprintln!("heem: could not remove the reset marker: {error}");
+            PendingReset {
+                kind: ResetKind::Reset,
+                device: None,
             }
-            return Ok(());
         }
         Marker::Pending(pending) => pending,
     };
@@ -468,7 +469,7 @@ mod tests {
     }
 
     #[test]
-    fn a_damaged_marker_clears_nothing() {
+    fn a_damaged_marker_clears_everything() {
         let damaged: [&[u8]; 2] = [b"{\"kind\":", b"{\"kind\":\"reset\",\"x\":\"\xff\"}"];
         for marker in damaged {
             let dir = tempfile::tempdir().unwrap();
@@ -476,10 +477,9 @@ mod tests {
             filled(dir);
             std::fs::write(marker_path(dir), marker).unwrap();
 
-            assert!(finish_pending(dir).unwrap().is_none());
+            assert!(finish_pending(dir).unwrap().is_some());
 
-            assert!(!marker_path(dir).exists());
-            assert_untouched(dir);
+            assert_wiped(dir, ResetKind::Reset, 0);
         }
     }
 

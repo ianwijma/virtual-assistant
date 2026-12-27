@@ -16,8 +16,9 @@ use super::{Marker, ResetKind, ServerRemoval, read_marker, write_marker};
 use crate::storage::DeviceStore;
 
 /// The gate for `RelayCore::with_grant_gate`: true when the grant is for whom
-/// the device's data is of. It never says yes after an error. `restart` must
-/// not block, nor call the relay.
+/// the device's data is of. It never says yes after an error, nor while a
+/// reset or a sign-out waits for its restart: that one is carried out, also
+/// for the same person. `restart` must not block.
 pub fn grant_gate(
     data_dir: PathBuf,
     store: Arc<DeviceStore>,
@@ -25,24 +26,51 @@ pub fn grant_gate(
     restart: impl Fn() + Send + Sync + 'static,
 ) -> impl Fn(&KeptSignIn, &Granted) -> bool + Send + Sync + 'static {
     move |sign_in, granted| {
-        let may_stay = may_stay(&store, granted);
-        if matches!(may_stay, Ok(true)) {
+        // No reset begins while this decides.
+        let _marker = removal.lock();
+        let decided = decide(&data_dir, &store, granted);
+        if matches!(decided, Ok(Decision::GoOn)) {
             return true;
         }
         store.close();
-        match may_stay {
-            // Whose the data is could not be read: clear nothing. The old
-            // sign-in is still the kept one, which home rejects.
-            Err(error) => eprintln!("heem: could not read whose this device was: {error}"),
-            Ok(_) => {
-                if let Err(error) = ask_for_wipe(&data_dir, &store, &removal, sign_in, granted) {
-                    eprintln!("heem: could not hand this device to another person: {error}");
-                }
-            }
+        let done = match decided {
+            Ok(Decision::Clear) => ask_for_wipe(&data_dir, &store, sign_in, granted),
+            Ok(_) => Ok(()),
+            // Clear nothing. The old sign-in is still the kept one, which home
+            // rejects.
+            Err(error) => Err(error),
+        };
+        if let Err(error) = done {
+            eprintln!("heem: could not hand this device to another person: {error}");
         }
         restart();
         false
     }
+}
+
+enum Decision {
+    /// What the device holds may stay.
+    GoOn,
+    /// A reset or a sign-out waits for its restart: it clears this too.
+    LeaveToReset,
+    /// It is another person's: clear all but the new sign-in.
+    Clear,
+}
+
+fn decide(data_dir: &Path, store: &DeviceStore, granted: &Granted) -> Result<Decision, String> {
+    match read_marker(data_dir).map_err(|error| error.to_string())? {
+        Marker::Missing => {}
+        Marker::Pending(pending) if pending.kind == ResetKind::AnotherPerson => {
+            return Ok(Decision::Clear);
+        }
+        Marker::Pending(_) | Marker::Damaged(_) => return Ok(Decision::LeaveToReset),
+    }
+    let may_stay = may_stay(store, granted).map_err(|error| error.to_string())?;
+    Ok(if may_stay {
+        Decision::GoOn
+    } else {
+        Decision::Clear
+    })
 }
 
 /// Whether what the store holds may stay for whom the grant names: nobody was
@@ -58,21 +86,14 @@ fn may_stay(store: &DeviceStore, granted: &Granted) -> Result<bool, PortError> {
     Ok(store.last_person_id()?.is_some_and(|last| last == person))
 }
 
-/// The marker first: a crash right after it clears the device without a
-/// sign-in, never the other way round.
+/// The marker first, and safely on the disk: a crash right after it clears the
+/// device without a sign-in, never the other way round.
 fn ask_for_wipe(
     data_dir: &Path,
     store: &DeviceStore,
-    removal: &ServerRemoval,
     sign_in: &KeptSignIn,
     granted: &Granted,
 ) -> Result<(), String> {
-    let _marker = removal.lock();
-    match read_marker(data_dir).map_err(|error| error.to_string())? {
-        // A reset or a sign-out waits for its restart: it clears this too.
-        Marker::Pending(pending) if pending.kind != ResetKind::AnotherPerson => return Ok(()),
-        _ => {}
-    }
     write_marker(data_dir, ResetKind::AnotherPerson, Some(&granted.device))
         .map_err(|error| error.to_string())?;
     store
@@ -196,14 +217,14 @@ mod tests {
         assert!(!marker_path(dir.path()).exists());
     }
 
-    /// The first person's store, and the gate's no when Robin pairs.
-    fn refused(dir: &Path) {
+    /// The first person's store, and the gate's no when `person` pairs.
+    fn refused(dir: &Path, person: &str) {
         let store = open(dir);
         block_on(SignInStore::keep(&*store, sign_in("old"))).unwrap();
         store
             .keep_signed_in_person(Some(&PersonId("sam".to_owned())))
             .unwrap();
-        assert_eq!(ask(dir, &store, Some("robin")), (false, 1));
+        assert_eq!(ask(dir, &store, Some(person)), (false, 1));
         assert!(store.lock().is_err());
     }
 
@@ -213,18 +234,42 @@ mod tests {
         let dir = dir.path();
         // A folder where the marker is first written.
         std::fs::create_dir(marker_path(dir).with_extension("json.tmp")).unwrap();
-        refused(dir);
+        refused(dir, "robin");
         assert!(!marker_path(dir).exists());
         assert_eq!(open(dir).kept_now().unwrap(), Some(sign_in("old")));
     }
 
+    #[cfg(unix)]
     #[test]
-    fn a_reset_that_waits_stays_and_no_sign_in_is_kept() {
-        for kind in [ResetKind::Reset, ResetKind::SignOut] {
+    fn a_marker_that_may_not_last_commits_nothing() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let allow = |mode| {
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        // Files can be made in the folder, but it cannot be opened to sync it.
+        allow(0o300);
+        if std::fs::File::open(dir).is_ok() {
+            // Root opens it all the same.
+            return;
+        }
+        refused(dir, "robin");
+        allow(0o700);
+        assert_eq!(open(dir).kept_now().unwrap(), Some(sign_in("old")));
+    }
+
+    #[test]
+    fn a_reset_that_waits_wins_also_over_the_same_person() {
+        for (kind, person) in [
+            (ResetKind::Reset, "robin"),
+            (ResetKind::SignOut, "robin"),
+            (ResetKind::SignOut, "sam"),
+        ] {
             let dir = tempfile::tempdir().unwrap();
             let dir = dir.path();
             write_marker(dir, kind, None).unwrap();
-            refused(dir);
+            refused(dir, person);
             assert!(matches!(
                 read_marker(dir),
                 Ok(Marker::Pending(pending)) if pending.kind == kind

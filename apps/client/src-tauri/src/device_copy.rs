@@ -505,7 +505,11 @@ impl DeviceCopy {
             }
             return;
         }
-        // The layouts are told on every welcome, also before a sign-in.
+        // The layouts are told as soon as the device is signed in. On a
+        // connection that still pairs the relay sends nothing of it.
+        if text.contains("signin.granted") && envelope.is::<Granted>() {
+            self.send_layouts_held();
+        }
         if let Some(Ok(welcome)) = envelope.decode::<Welcome>() {
             self.send_layouts_held();
             // Receipts are of a signed-in device: home may have removed this one.
@@ -3162,11 +3166,17 @@ mod tests {
         let sink = SmtpSink::start().await;
         let address = format!("127.0.0.1:{}", server.https_addr.port());
         let key = server.server_key_fingerprint.clone();
+        // The home is set up from elsewhere: the app sends nothing but the
+        // messages of a pairing before its sign-in.
+        let admin_dir = tempfile::tempdir().unwrap();
+        let (admin_core, _) = crate::relay_core(admin_dir.path()).unwrap();
+        let mut admin = Ui::over(Arc::new(admin_core));
+        admin.connect(&address, Some(&key)).await;
         let dir = tempfile::tempdir().unwrap();
         let (core, store, copy) = app_core(dir.path());
         let mut ui = Ui::over(Arc::new(core));
         ui.connect(&address, Some(&key)).await;
-        let _: SetupSaved = ui
+        let _: SetupSaved = admin
             .ask(
                 "setup.mail_account",
                 json!({

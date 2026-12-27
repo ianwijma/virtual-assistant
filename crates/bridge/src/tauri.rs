@@ -304,7 +304,9 @@ pub fn bridge_ready<R: Runtime>(
     {
         let mut served = pages.served();
         served.labels.insert(webview.label().to_owned());
-        if served.subscribed {
+        // What was kept is of the last person when another one pairs now.
+        let quiet = bridge.is_quiet();
+        if served.subscribed && !quiet {
             // Forwarding began before this page was ready: hand it the latest
             // session state first. The lock is held, so no newer message
             // overtakes it.
@@ -313,7 +315,7 @@ pub fn bridge_ready<R: Runtime>(
             }
         }
         // The alerts that came while this page was not ready, in order.
-        if let Some(kept) = served.awaited.get_mut(webview.label()) {
+        if !quiet && let Some(kept) = served.awaited.get_mut(webview.label()) {
             for text in kept.drain(..) {
                 let _ = app.emit_to(webview.label(), EVENT, text);
             }
@@ -333,6 +335,12 @@ pub fn emit_to_pages<R: Runtime>(app: &AppHandle<R>, message: &str) {
     let Some(pages) = app.try_state::<ServedPages>() else {
         return;
     };
+    if app
+        .try_state::<Bridge>()
+        .is_some_and(|bridge| bridge.is_quiet())
+    {
+        return;
+    }
     let labels: Vec<String> = pages.served().labels.iter().cloned().collect();
     for label in labels {
         // The window may be gone while the app shuts down. Nothing to do then.

@@ -82,6 +82,27 @@ struct State {
     listener: Option<Arc<dyn Listener>>,
     /// Someone is handing the queue to the listener right now.
     draining: bool,
+    /// Messages wait, as without a listener. See [`Ui::hold`].
+    held: bool,
+    /// Nothing is handed over any more, for good. See [`Ui::close`].
+    closed: bool,
+}
+
+impl State {
+    /// The next message to hand over now, and to whom.
+    fn next(&mut self) -> Option<(String, Arc<dyn Listener>)> {
+        if self.held {
+            return None;
+        }
+        let listener = self.listener.clone()?;
+        Some((self.queue.pop_front()?, listener))
+    }
+
+    fn queue(&mut self, text: String) {
+        if !self.closed {
+            self.queue.push_back(text);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -121,11 +142,7 @@ impl Shared {
                 // Emptiness is checked and the flag cleared under one lock,
                 // so a message pushed just now is not stranded. With no
                 // listener left, nothing is popped: the message waits.
-                let next = state
-                    .listener
-                    .clone()
-                    .and_then(|listener| state.queue.pop_front().map(|text| (text, listener)));
-                match next {
+                match state.next() {
                     Some(next) => next,
                     None => {
                         state.draining = false;
@@ -139,7 +156,7 @@ impl Shared {
 
     /// Queue ready-made JSON text. No id is taken from the counter.
     fn push_text(&self, text: String) {
-        lock(&self.state).queue.push_back(text);
+        lock(&self.state).queue(text);
         self.drain();
     }
 
@@ -153,7 +170,7 @@ impl Shared {
             let text = make(id)
                 .and_then(|envelope| envelope.to_json())
                 .map_err(BridgeError::Serialise)?;
-            state.queue.push_back(text);
+            state.queue(text);
             id
         };
         self.drain();
@@ -190,8 +207,28 @@ impl Ui {
     /// releasing it, so the listener never runs under that lock.
     pub(crate) fn enqueue(&self, envelope: &Envelope) {
         if let Ok(text) = envelope.to_json() {
-            lock(&self.shared.state).queue.push_back(text);
+            lock(&self.shared.state).queue(text);
         }
+    }
+
+    /// Keep every message back until [`release`](Self::release) hands them
+    /// over in order, or [`close`](Self::close) drops them.
+    pub(crate) fn hold(&self) {
+        lock(&self.shared.state).held = true;
+    }
+
+    /// Hand over what was held, and what comes from now on.
+    pub(crate) fn release(&self) {
+        lock(&self.shared.state).held = false;
+        self.shared.drain();
+    }
+
+    /// Hand over nothing more, for good: not what waits, and not an answer
+    /// that is made later.
+    pub(crate) fn close(&self) {
+        let mut state = lock(&self.shared.state);
+        state.closed = true;
+        state.queue.clear();
     }
 
     /// Hand what is queued to the listener, in order.
@@ -239,6 +276,14 @@ impl Bridge {
     /// [`subscribe`](Self::subscribe).
     pub fn unsubscribe(&self) {
         lock(&self.shared.state).listener = None;
+    }
+
+    /// Whether messages are kept back from the UI now, or for good. For what a
+    /// host hands to the UI beside this bridge.
+    #[cfg_attr(not(feature = "tauri"), allow(dead_code))]
+    pub(crate) fn is_quiet(&self) -> bool {
+        let state = lock(&self.shared.state);
+        state.held || state.closed
     }
 
     /// The way to the UI.

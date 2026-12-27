@@ -172,7 +172,7 @@ struct PendingReset {
 /// it may still ask for a wipe.
 enum Marker {
     Missing,
-    /// It was read and does not parse.
+    /// It was read and does not parse: the next start clears everything.
     Damaged(String),
     Pending(PendingReset),
 }
@@ -353,18 +353,15 @@ fn sync_folder(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// `device` is only for [`ResetKind::AnotherPerson`].
+/// Once this succeeds the marker lasts, also over a power cut. After an error
+/// it may be there all the same, and the next start then wipes; the caller
+/// counts on nothing. `device` is only for [`ResetKind::AnotherPerson`].
 fn write_marker(data_dir: &Path, kind: ResetKind, device: Option<&DeviceId>) -> io::Result<()> {
     std::fs::create_dir_all(data_dir)?;
     let device = device.cloned();
     let text = serde_json::to_string(&PendingReset { kind, device })?;
     stored_server::write_private(&marker_path(data_dir), &text)?;
-    // The marker has its name now, so the next start wipes: that is a success,
-    // also when the folder cannot be synced.
-    if let Err(error) = sync_folder(data_dir) {
-        eprintln!("heem: could not sync the folder of the reset marker: {error}");
-    }
-    Ok(())
+    sync_folder(data_dir)
 }
 
 /// Why `reset_begin` did not note anything, as the page tells them apart.
@@ -418,8 +415,11 @@ fn begin(
     }
     let mut removal = removal.lock();
     match read_marker(data_dir).map_err(BeginRefusal::other)? {
-        // Asked again, such as after a restart that failed.
-        Marker::Pending(pending) if pending.kind == kind => return Ok(()),
+        // Asked again, such as after a restart that failed. It is written
+        // again, as the first write may have failed at its end.
+        Marker::Pending(pending) if pending.kind == kind => {
+            return write_marker(data_dir, kind, None).map_err(BeginRefusal::other);
+        }
         Marker::Pending(_) => {
             return Err(BeginRefusal::other(
                 "Another reset is waiting for a restart.",
@@ -588,7 +588,7 @@ fn restart(window: &tauri::WebviewWindow) -> Result<(), String> {
 /// `app` is absent on a phone whose screens never opened.
 pub fn restart_app(app: Option<&tauri::AppHandle>) {
     let app = app.cloned();
-    // Not here: the relay asks under its lock.
+    // Not here: the relay asks on its own task.
     tauri::async_runtime::spawn(async move {
         #[cfg(desktop)]
         if let Some(app) = app {
@@ -596,17 +596,21 @@ pub fn restart_app(app: Option<&tauri::AppHandle>) {
         }
         #[cfg(not(desktop))]
         {
-            let window = app.and_then(|app| app.get_webview_window("main"));
-            let restarted = window.is_some_and(|window| match restart(&window) {
-                Ok(()) => true,
-                Err(error) => {
-                    eprintln!("heem: could not restart the app: {error}");
-                    false
-                }
-            });
-            // Without a window there is no activity to do it. The next process
+            // Without a window there is no activity to do it, and one that
+            // fails leaves this process with a closed store. The next process
             // clears the device.
-            if !restarted {
+            let Some(window) = app.and_then(|app| app.get_webview_window("main")) else {
+                std::process::exit(0);
+            };
+            #[cfg(target_os = "android")]
+            let restarted = crate::app_settings::call_activity_or(&window, "restartApp", || {
+                eprintln!("heem: the activity could not restart the app");
+                std::process::exit(0);
+            });
+            #[cfg(not(target_os = "android"))]
+            let restarted = restart(&window);
+            if let Err(error) = restarted {
+                eprintln!("heem: could not restart the app: {error}");
                 std::process::exit(0);
             }
         }
