@@ -27,6 +27,7 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
+use crate::assistant_window::{ASSISTANT_COMMANDS, ASSISTANT_WINDOW};
 use crate::storage::DeviceStore;
 
 /// The label of the window of the cards.
@@ -99,14 +100,19 @@ const CARD_COMMANDS: [&str; 10] = [
     "clipboard_arrival_sound",
 ];
 
-/// Whether the page of the window `label` may call this command. Opening the
-/// Timers area is the one thing of the launcher that a card does.
+/// Whether the page of the window `label` may call this command. The cards and
+/// the assistant's window have a list of their own. Opening the Timers area is
+/// the one thing of the launcher that a card does.
 fn may_call(label: &str, command: &str) -> bool {
-    label != CARDS_WINDOW || CARD_COMMANDS.contains(&command) || command == "launcher_hand_over"
+    match label {
+        CARDS_WINDOW => CARD_COMMANDS.contains(&command) || command == "launcher_hand_over",
+        ASSISTANT_WINDOW => ASSISTANT_COMMANDS.contains(&command),
+        _ => true,
+    }
 }
 
-/// The app's commands, with those the page of the cards does not use refused
-/// to it.
+/// The app's commands, with those a page does not use refused to the pages that
+/// have a list.
 pub fn guarded(
     commands: impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static,
 ) -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
@@ -115,7 +121,7 @@ pub fn guarded(
         if may_call(message.webview_ref().label(), message.command()) {
             return commands(invoke);
         }
-        invoke.resolver.reject("not a command of the cards");
+        invoke.resolver.reject("not a command of this window");
         true
     }
 }
@@ -459,6 +465,24 @@ pub fn timer_card_click(app: AppHandle) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_assistants_window_gets_only_the_commands_it_uses() {
+        for command in ["bridge_send", "conversation_end", "open_page"] {
+            assert!(may_call(ASSISTANT_WINDOW, command), "{command}");
+        }
+        for command in [
+            "launch_application",
+            "command_keys_set",
+            "listening_set_always",
+            "listening_set_push_to_talk_keys",
+            "assistant_window_settings_save",
+            "reset_begin",
+        ] {
+            assert!(!may_call(ASSISTANT_WINDOW, command), "{command}");
+            assert!(may_call("main", command), "{command}");
+        }
+    }
 
     #[test]
     fn the_window_ends_at_the_right_edge_of_its_screen() {

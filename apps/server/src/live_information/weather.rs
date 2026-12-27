@@ -445,7 +445,10 @@ mod tests {
         // From 21:00 at home, so half of it falls after midnight.
         let start = "2026-12-27T20:00:00Z";
         let now: Timestamp = start.parse().unwrap();
-        let samples = vec![six_hours(start, 6.0), six_hours("2026-12-28T02:00:00Z", 1.0)];
+        let samples = vec![
+            six_hours(start, 6.0),
+            six_hours("2026-12-28T02:00:00Z", 1.0),
+        ];
         let forecast = forecast_of(samples, now).unwrap();
         let days = report(&forecast, WeatherService::MetNorway, &town, now).days;
         assert_eq!(days[0].precipitation_mm, 3.0);

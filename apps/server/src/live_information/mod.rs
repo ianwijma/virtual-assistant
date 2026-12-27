@@ -61,7 +61,8 @@ impl WeatherMemory {
             return;
         }
         self.asked_with.insert(service, credential.to_owned());
-        self.forecasts.retain(|(kept_for, _), _| *kept_for != service);
+        self.forecasts
+            .retain(|(kept_for, _), _| *kept_for != service);
         self.left_alone_until.remove(&service);
     }
 }

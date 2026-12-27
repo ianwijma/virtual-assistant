@@ -197,11 +197,14 @@ mod tests {
     use std::sync::Mutex;
 
     use futures::executor::block_on;
+    use heem_core::fakes::FakePermissionCheck;
+    use heem_core::ports::ai::ToolCall;
     use heem_core::ports::live_information::{WeatherReport, WebSearchResult};
     use heem_core::ports::permission::{Actor, Role};
     use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 
     use super::*;
+    use crate::{AssistantModules, Caller, Gateway};
 
     #[derive(Default)]
     struct FakeLookup {

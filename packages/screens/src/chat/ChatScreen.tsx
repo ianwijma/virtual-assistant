@@ -1,17 +1,12 @@
-import { EnvelopeSimple, X } from "@heem/assets/icons";
 import {
-  Button,
   ChatBar,
   type ChatTextSize,
   Conversation,
   type ConversationEntry,
   FoldedCall,
   type FoldedCallProps,
-  Icon,
-  List,
   ListColumn,
   type ListColumnGroup,
-  Row,
   TopBar,
   WaitingCount,
 } from "@heem/ui";
@@ -27,6 +22,7 @@ import type { WidthClass } from "../layout/width";
 import { useQuiet } from "../quiet/QuietProvider";
 import { QuietTop } from "../quiet/QuietTop";
 import { conversationWhen, groupConversationsByDay } from "./conversationDays";
+import { EmailAboutRow } from "./EmailAboutRow";
 
 /** An earlier conversation, for the list. */
 export type ConversationSummary = {
@@ -194,27 +190,7 @@ export function ChatScreen({
         className="min-h-[0] flex-1"
       />
       {notice}
-      {about ? (
-        <List kind="float" className="flex-none">
-          <Row
-            float
-            leading={<Icon icon={EnvelopeSimple} />}
-            title={about.from}
-            description={about.subject}
-            end={
-              <Button
-                kind="quiet"
-                size="small"
-                iconOnly
-                aria-label="Drop this email"
-                onClick={onDropAbout}
-              >
-                <Icon icon={X} small />
-              </Button>
-            }
-          />
-        </List>
-      ) : null}
+      {about ? <EmailAboutRow about={about} onDrop={onDropAbout} /> : null}
       <div ref={bar} className="flex-none">
         <ChatBar
           value={draft}

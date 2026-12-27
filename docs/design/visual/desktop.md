@@ -42,9 +42,9 @@ Status: agreed.
   none that can be found (decision 1921).
 - **Talking to the assistant is an action like any other.** It is chosen
   from the list, and a person can give it a shortcut, as for any action.
-  The "Talk" row has no key of its own at first. Until the compact chat
-  bar is built, it opens the assistant area in the main window. Tab is not its key, since
-  Tab moves between the chips.
+  The "Talk" row has no key of its own at first. It opens
+  [the assistant's window](#the-assistants-window). Tab is not its key,
+  since Tab moves between the chips.
 - **Push-to-talk with a global shortcut is the default way to start
   talking.** No keys are set for it at first; a person chooses them in
   the settings of the desktop client. Always listening, which starts only
@@ -146,9 +146,10 @@ Status: agreed.
 - **It uses the compact density.** See
   [shape and spacing](shape-and-spacing.md).
 - **The launcher returns to its neutral state after one minute.**
-- **The tray icon's menu holds:** open the launcher, mute the microphone,
-  the settings, the state of the connection, and quit. The first two name
-  their key, such as "Open the launcher (Ctrl Space)".
+- **The tray icon's menu holds:** open the launcher, open the assistant, mute
+  the microphone, the settings, the state of the connection, and quit. The
+  launcher and the mute name their key, such as "Open the launcher (Ctrl
+  Space)".
 - **"Shortcuts" is a group of the settings,** after Look. A row for each
   command has its keys, Change and Remove, or "Add a key". Under the rows
   are the commands to bind in the desktop's own settings (decision 2341).
@@ -181,9 +182,9 @@ Status: agreed.
   time passes. See [approvals](../technical/server/approvals.md).
 - **The order of the actions follows this device's own use,** with recent
   use weighing more. Nothing is sent to the server.
-- **While a person talks to the assistant the launcher widens:** the
-  character stands on the left at about a third of the width, and the
-  conversation and the field to type are on the right.
+- **(reading) The launcher has no conversation of its own:** no chat bar in
+  place of the search line, and no wide layout for talking. The assistant's
+  window has it.
 - **The search line has a row of chips under it,** the person's four areas
   and All. The list shows "Running now" first, then every action with its
   keys at the end, and the highlighted row shows Enter. The foot has the
@@ -199,6 +200,48 @@ Status: agreed.
 - **The account switch shows the people as photos in their rings, and then
   asks for a passcode.** Where the accounts on a shared computer come from
   is for the technical design.
+
+## The assistant's window
+
+The assistant has a window of its own, apart from the areas and the
+settings, in three sizes. This holds for a person's own computer; a
+household computer keeps its full screen.
+
+- **The bar:** a small preview of the assistant on the left, its name and
+  its state, such as "Listening", and Mute, Larger and Close on the right.
+  Larger opens the small window. An option, off by default, shows the
+  words it says in place of the state, in a longer bar.
+- **The small window is an upright card:** the name and the state at the top
+  left, the buttons of the window at the top right, the figure large in the
+  middle, and Mute and End with their words at the foot. It has no chat.
+- **The large window** has the figure and the chat, and a person can resize
+  it. When it is wider than it is high the chat is at the right of the
+  figure; when it is higher than it is wide the chat is under it.
+- **One size becomes another at once,** without an animation.
+- **At rest it says "Ready",** and one button on the accent starts a
+  conversation: "Start a conversation" in the small and the large window,
+  and a microphone in the bar.
+- **"Talk to" and "Ask" in the launcher, and the assistant's line in the tray
+  menu, open the size that was used last.** The side bar of the main window
+  has no Assistant, and the main window has no page for it.
+- **One tap on the button, or on the figure, starts a conversation.** It is
+  open until the person presses the button again or ends it.
+- **While the window is closed, the bar appears at the top right as the
+  sign that the assistant hears you,** at once for the push-to-talk key and
+  the button, and after the wake word. It goes away when the assistant is
+  done. Speech that is not for the assistant shows nothing (decision 1425).
+- **The bar stays on top of other windows; the small and the large window do
+  not.** Each can be changed in the settings. On Wayland the desktop
+  decides.
+- **(reading) It is called a conversation, not a call,** everywhere a person
+  reads it on the desktop.
+- **What closing the window does during a conversation is a setting,** in
+  the settings group "Assistant window": "Show the bar", which is the
+  default; "Close, and keep talking"; or "End the conversation".
+- **(reading) Closing the bar ends the conversation.**
+- **The app starts when a person logs in to the computer,** in the tray and
+  without a window. This is on by default and can be switched off in the
+  settings.
 
 ## The keys for actions
 
@@ -241,9 +284,6 @@ The details of the launcher head, results, foot, action panel and
 clipboard item are decided as drawn. They are written out in
 [components](components.md#the-composed-components).
 
-- **The compact chat bar takes the search line's place when talking to the
-  assistant is chosen,** and the chips go. The wide talking layout, with
-  the field under the conversation, is a screen of its own.
 - **The keyboard stays in the search line** while Up and Down move the
   highlight. Tab goes through the chips and back to the line, Left and Right
   move between chips, and Esc steps back one level at a time: it clears the
@@ -267,4 +307,10 @@ clipboard item are decided as drawn. They are written out in
 
 ## Open questions
 
-None at the moment.
+- What does "conversation as call instead of call" mean?
+  Reading: a person reads "conversation" everywhere on the desktop where it
+  says "call" now.
+- What does closing the bar do?
+  Reading: it ends the conversation.
+- Does the launcher still get a chat bar of its own (decision 687)?
+  Reading: no, the assistant's window takes its place.

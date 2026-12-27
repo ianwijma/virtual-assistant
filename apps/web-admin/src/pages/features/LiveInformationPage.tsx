@@ -151,7 +151,8 @@ function TownGroup(props: {
             <>
               Too many with one name? Add the letters of the country:
               “Springfield, AU”. A small village may be missing: choose the
-              nearest town. The list is from <OutsideLink href={GEONAMES}>GeoNames</OutsideLink>.
+              nearest town. The list is from{" "}
+              <OutsideLink href={GEONAMES}>GeoNames</OutsideLink>.
             </>
           }
           onValueChange={setTyped}

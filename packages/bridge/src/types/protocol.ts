@@ -4216,7 +4216,8 @@ detail: string, };
 
 export type TownsFind = { 
 /**
- * The start of the name.
+ * The start of the name. The letters of a country or a region can follow after a
+ * comma, such as `Springfield, AU`.
  */
 name_start: string, };
 
