@@ -729,7 +729,7 @@ async fn a_member_gets_only_their_own_things() {
 }
 
 #[tokio::test]
-async fn an_admin_reads_every_list() {
+async fn an_admin_reads_the_lists_by_name() {
     let mut w = world().await;
     let all: HouseholdLists = w.admin.ask(&HouseholdListsRead {}).await;
     let shopping = all
@@ -737,8 +737,8 @@ async fn an_admin_reads_every_list() {
         .iter()
         .find(|list| list.list_name == "Shopping")
         .expect("the household Shopping list");
-    assert_eq!(shopping.owner, None);
-    assert_eq!(shopping.list_kind, "checklist");
+    assert_eq!(shopping.entry_count, 0);
+    assert!(all.person_counts.is_empty());
     w.server.shutdown().await;
 }
 

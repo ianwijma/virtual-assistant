@@ -693,11 +693,11 @@ test("the features pages show and save on a real server", async ({
     await expect(page.getByText("No reminders").first()).toBeVisible();
     await shot(page, "timers");
 
-    // Lists: the Shopping list with its two entries.
+    // Lists: the Shopping list with how many entries it has, and none of them.
     await openPage(page, "Lists");
     await expect(page.getByText("Shopping").first()).toBeVisible();
-    await expect(page.getByText("eggs")).toBeVisible();
-    await expect(page.getByText("oat milk")).toBeVisible();
+    await expect(page.getByText("2 entries")).toBeVisible();
+    await expect(page.getByText("eggs")).toHaveCount(0);
     await shot(page, "lists");
 
     // Clipboard: the limit is read, shortened with a warning, saved with the

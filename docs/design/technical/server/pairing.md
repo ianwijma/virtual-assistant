@@ -61,8 +61,10 @@ they record their voice or choose "Not now". It is left out when the
 server already has their voice. It is not on a household device. See
 [voice enrolment](../../visual/voice-enrolment.md#where-it-is).
 
-- **A pairing code is six digits,** lasts 10 minutes, and five wrong
-  tries cancel it. An invite code uses the same six boxes.
+- **A pairing code is six digits** and lasts 10 minutes. How often one may
+  be asked for and tried is under
+  [limits on codes](#limits-on-codes). An invite code uses the same six
+  boxes.
 - **A code is shown only while it can still be claimed.** A sign-in code
   or invite code that is claimed, or has run out, is shown nowhere.
 - **A household device waits for approval after the last pane,** so that
@@ -73,8 +75,8 @@ server already has their voice. It is not on a household device. See
 - **A sign-in code also confirms leaving kiosk mode on a household
   tablet.** The tablet asks for no email address: the server mails the
   code to every admin of the household, and checks it in a message of its
-  own. Its limit differs from a pairing code's: five wrong admin codes block the
-  tablet for 10 minutes, where five wrong tries cancel a pairing code. See
+  own. It has a limit of its own: five wrong admin codes block the tablet
+  for 10 minutes. See
   [household tablet](../clients/household-tablet.md#what-it-is).
   The same check stands behind the row "For an admin" in the tablet's
   settings. See
@@ -185,6 +187,39 @@ found on the network. Approval is needed either way.
 An admin can switch off announcing without an invite, so that only
 invited devices can ask to join. That suits a network with strangers on
 it.
+
+## Limits on codes
+
+Somebody on the network must not be able to guess a code, and must not be
+able to shut the owner out by trying. So most counts are kept per place.
+
+**A place** is an IPv4 address, or an IPv6 network of 64 bits, as one
+computer has many addresses in it. All computers in one home can share
+such an IPv6 network, and so be one place. Behind a proxy everyone is one
+place: the server does not believe a header that names another address,
+since anybody can send one.
+
+| What | From one place | From everywhere together |
+|---|---|---|
+| Codes asked for one email address | 10 an hour | 30 an hour |
+| Codes asked for any address | 40 an hour | No limit |
+| Wrong tries for one email address | 5 in 10 minutes | 10 for one code, then it is cancelled |
+| Wrong codes in all, invite codes too | 10 in 10 minutes | No limit |
+| Wrong invite codes | Counted in the row above | 100 an hour |
+
+- **Past a limit the answer is `signin.refused` with `too_many_tries`,**
+  also for the right code. Known and unknown addresses are counted alike,
+  so the answer tells nothing about an address.
+- **Asking again mails the same code** while it works, good for 10 minutes
+  again and with its wrong tries kept. So nobody cancels a code by asking
+  for another. This holds for a code an admin issued too.
+- **What is never limited:** a device that is signed in, and the one-time
+  link that opens the admin panel from a signed-in device. Its secret is
+  too long to guess. A household device can always ask to join without an
+  invite. So an owner with one signed-in device always has a way in.
+- **The counts per place are kept in memory and forgotten on restart.** A
+  restart gives a fresh allowance, which nobody on the network can cause.
+  How often one code was tried in all is stored with the code.
 
 ## A voice page
 
@@ -301,3 +336,11 @@ and to make an invite:
 
 Assumed, needing a build to confirm: how often finding the server fails in
 real homes.
+
+## Open questions
+
+- The owner chose 10 codes an hour for one email address from one place,
+  and 30 from everywhere. How many may one place ask for in all, and how
+  many wrong invite codes may everyone together try?
+  Reading: 40 codes an hour from one place, so a family behind one address
+  fits, and 100 wrong invite codes an hour. (To confirm.)

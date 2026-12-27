@@ -59,7 +59,12 @@ export async function requestCode(bridge: Bridge, email: string) {
     );
   }
   if (answer.type === "signin.refused") {
-    throw new Error("That email was refused.");
+    const { reason } = answer.body as { reason?: string };
+    throw new Error(
+      reason === "too_many_tries"
+        ? "Too many codes were asked for. Try again later."
+        : "That email was refused.",
+    );
   }
 }
 
@@ -67,7 +72,8 @@ export async function requestCode(bridge: Bridge, email: string) {
 const REFUSED_LINES: Record<string, string> = {
   wrong: "That code is wrong.",
   expired: "That code has run out.",
-  too_many_tries: "Too many wrong tries. Ask for a new code.",
+  too_many_tries:
+    "Too many wrong tries. Wait 10 minutes, then ask for a new code.",
   not_approved: "This sign-in is not approved.",
 };
 
@@ -109,7 +115,7 @@ export async function registerBrowser(
     kind: "personal",
     form: "desktop",
     name: browserName(userAgent),
-    capabilities: { screen: true, text_input: true },
+    capabilities: { screen: true, text_input: true, admin_panel: true },
   });
   if (answer.type !== "signin.granted") {
     throw new Error("This browser could not be signed in.");
@@ -246,27 +252,28 @@ export async function listPeopleOnServer(bridge: Bridge): Promise<Person[]> {
 
 /**
  * Listens for `signin.granted` from now on, for the person and role of a
- * fresh sign-in: the welcome came before it and carries neither.
+ * fresh sign-in: the welcome came before it and carries neither. And for the
+ * `setup.needed` that follows it when an admin's set-up is not finished.
  */
 export function trackGrant(bridge: Bridge) {
   let granted: { person?: string; role?: Role } = {};
-  const stop = bridge.on("signin.granted", (body) => {
+  let needed: SetupNeeded | undefined;
+  bridge.on("signin.granted", (body) => {
     granted = { person: body.person, role: body.role };
+    // One from before the sign-in was for a browser that was not signed in.
+    needed = undefined;
   });
-  return { granted: () => granted, stop };
-}
-
-/**
- * Listens for `assistants.assigned` from now on. Start it before a sign-in can
- * begin, so the message is never missed. The server sends it right after
- * `signin.granted`. None means the set-up has not made the default assistant.
- */
-export function trackAssignedAssistants(bridge: Bridge) {
-  let count = 0;
-  const stop = bridge.on("assistants.assigned", (body) => {
-    count = body.assistants.length;
+  bridge.on("setup.needed", (body) => {
+    needed = body;
   });
-  return { count: () => count, stop };
+  return {
+    granted: () => granted,
+    /** Asks once around: what the server sent after the grant has come then. */
+    async setupNeeded() {
+      await bridge.request("health.ping", {});
+      return needed;
+    },
+  };
 }
 
 /** What the time zone's field says when the server refused it. */

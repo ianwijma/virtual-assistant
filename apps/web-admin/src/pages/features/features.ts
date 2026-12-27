@@ -214,15 +214,19 @@ export type HouseholdTimers = {
   people: { personKey: string; personName: string; reminderCount: number }[];
 };
 
-// Lists.
+// Lists, in names and counts. Read-only.
 
-export type HouseholdList = {
-  listKey: string;
-  name: string;
-  entries: { entryKey: string; text: string; done: boolean }[];
+export type HouseholdLists = {
+  /** The lists the household shares. */
+  lists: { listKey: string; name: string; entryCount: number }[];
+  /** Every person, with how much is on their own lists. */
+  people: {
+    personKey: string;
+    personName: string;
+    listCount: number;
+    entryCount: number;
+  }[];
 };
-
-export type HouseholdLists = { lists: HouseholdList[] };
 
 // Email.
 
@@ -387,8 +391,6 @@ export type LiveInformation = {
 export type LiveInformationKind = "web_search" | "weather";
 
 export interface FeaturesInterface {
-  /** A page the server has no write message for shows its data read-only. */
-  canEdit: { lists: boolean };
   listRoutingPeople(): Promise<RoutingPerson[]>;
   loadRouting(personEmail: string): Promise<PersonRouting>;
   saveRouting(
@@ -429,7 +431,6 @@ export interface FeaturesInterface {
   removeBackupCopy(copyKey: string): Promise<BackupCopies>;
   loadTimers(): Promise<HouseholdTimers>;
   loadLists(): Promise<HouseholdLists>;
-  saveLists(lists: HouseholdLists): Promise<HouseholdLists>;
   loadMailboxes(): Promise<WatchedMailboxes>;
   /** Adds a mailbox (no `saved`), or changes the one the page showed as `saved`. */
   saveMailbox(
@@ -760,22 +761,27 @@ const SEED_TIMERS: HouseholdTimers = {
 
 const SEED_LISTS: HouseholdLists = {
   lists: [
+    { listKey: "list-1", name: "Groceries", entryCount: 3 },
+    { listKey: "list-2", name: "Holiday packing", entryCount: 2 },
+  ],
+  people: [
     {
-      listKey: "list-1",
-      name: "Groceries",
-      entries: [
-        { entryKey: "entry-1", text: "Oat milk", done: false },
-        { entryKey: "entry-2", text: "Bread", done: false },
-        { entryKey: "entry-3", text: "Tomatoes", done: true },
-      ],
+      personKey: "person-1",
+      personName: "Ian",
+      listCount: 3,
+      entryCount: 14,
     },
     {
-      listKey: "list-2",
-      name: "Holiday packing",
-      entries: [
-        { entryKey: "entry-1", text: "Passports", done: false },
-        { entryKey: "entry-2", text: "Sun cream", done: false },
-      ],
+      personKey: "person-2",
+      personName: "Sanne",
+      listCount: 1,
+      entryCount: 1,
+    },
+    {
+      personKey: "person-3",
+      personName: "Daan",
+      listCount: 0,
+      entryCount: 0,
     },
   ],
 };
@@ -898,7 +904,6 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
   const liveInformation = makeStore(SEED_LIVE_INFORMATION);
 
   return {
-    canEdit: { lists: true },
     async listRoutingPeople() {
       return structuredClone(SEED_PEOPLE);
     },
@@ -967,7 +972,6 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
       })),
     loadTimers: timers.load,
     loadLists: lists.load,
-    saveLists: lists.save,
     loadMailboxes: mailboxes.load,
     async saveMailbox({ newAppPassword, ...draft }) {
       const mailboxKey =
