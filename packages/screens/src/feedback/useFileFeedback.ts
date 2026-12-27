@@ -29,6 +29,7 @@ async function ask(
   kind: FeedbackKind,
   words: string,
   key: string,
+  replacedKey: string | undefined,
 ): Promise<FeedbackOutcome> {
   let timer: number | undefined;
   try {
@@ -38,6 +39,7 @@ async function ask(
         kind,
         words,
         device_form: deviceForm,
+        replaces_device_report_key: replacedKey,
       }),
       new Promise<undefined>((resolve) => {
         timer = window.setTimeout(resolve, ANSWER_WAIT_MS);
@@ -52,6 +54,15 @@ async function ask(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * The words as the core keeps them (`cut_words`): trimmed as Rust trims, then
+ * cut to 4,000 characters.
+ */
+function keptWords(words: string): string {
+  const trimmed = words.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+  return Array.from(trimmed).slice(0, 4000).join("");
 }
 
 /**
@@ -72,8 +83,13 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
   // Goes up when the person leaves a page: the sent line and a refusal are only
   // for the visit that sent the report.
   const visit = useRef(0);
+  // The key of the report home refused, as long as its draft is kept. The core
+  // keeps that report, so a Send of changed words takes its place.
+  const refused = useRef<Partial<Record<FeedbackKind, string>>>({});
 
   const change = useCallback((kind: FeedbackKind, draft: ReportDraft) => {
+    // Emptied: what is written next is another report.
+    if (!draft.words.trim()) delete refused.current[kind];
     setDrafts((before) => ({ ...before, [kind]: draft }));
   }, []);
 
@@ -82,8 +98,9 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
     async (kind: FeedbackKind, words: string): Promise<boolean> => {
       if (busy.current.has(kind) || !words.trim()) return false;
       let kept = keys.current[kind];
-      if (kept?.words !== words) {
-        kept = { words, key: crypto.randomUUID() };
+      const same = keptWords(words);
+      if (kept?.words !== same) {
+        kept = { words: same, key: crypto.randomUUID() };
         keys.current[kind] = kept;
       }
       busy.current.add(kind);
@@ -91,11 +108,20 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
       const sentFrom = visit.current;
       setSent(undefined);
       change(kind, { words, sending: true });
-      const outcome = await ask(bridge, deviceForm, kind, words, kept.key);
+      const refusedKey = refused.current[kind];
+      const outcome = await ask(
+        bridge,
+        deviceForm,
+        kind,
+        words,
+        kept.key,
+        refusedKey === kept.key ? undefined : refusedKey,
+      );
       if (started !== round.current) return false;
       busy.current.delete(kind);
       if (outcome.type === "sent" || outcome.type === "waiting") {
         delete keys.current[kind];
+        delete refused.current[kind];
         // The accepted words go; words changed since stay.
         setDrafts((before) =>
           before[kind].words === words
@@ -112,11 +138,11 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
         change(kind, { words, failure: "unreachable" });
         return false;
       }
-      // The next Send is a new report, so a late drop cannot touch it.
-      delete keys.current[kind];
       // A page that was left shows nothing. The core keeps its report, so the
       // words go from the form; words changed since stay.
       if (sentFrom !== visit.current) {
+        delete keys.current[kind];
+        delete refused.current[kind];
         setDrafts((before) => ({
           ...before,
           [kind]: {
@@ -125,11 +151,8 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
         }));
         return false;
       }
+      refused.current[kind] = kept.key;
       change(kind, { words, failure: "refused" });
-      // Shown, with the words still here: the kept report goes.
-      bridge.send("device_copy.feedback_drop", {
-        device_report_key: kept.key,
-      });
       return false;
     },
     [bridge, deviceForm, change],
@@ -151,6 +174,7 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
     round.current += 1;
     keys.current = {};
     busy.current.clear();
+    refused.current = {};
     setDrafts(noDrafts);
     setSent(undefined);
   }, []);

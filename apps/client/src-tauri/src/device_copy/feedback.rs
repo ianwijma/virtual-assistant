@@ -5,13 +5,15 @@
 //!   its last log lines, and then waits for the home's answer on the page's
 //!   behalf. It never sends from here.
 //! - One sender per signed-in session sends every stored row, the oldest first
-//!   and each once, over that session only.
+//!   and each once for each Send, over that session only.
 //! - The page's answer is `Waiting` without such a session, when it ends, or
 //!   after the one deadline that starts before the write.
 
 use std::collections::HashSet;
-use std::future::Future;
-use std::sync::{Arc, Mutex};
+use std::future::{Future, poll_fn};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::task::Poll;
+use std::time::Duration;
 
 use futures::StreamExt;
 use futures::channel::{mpsc, oneshot};
@@ -20,7 +22,6 @@ use futures_timer::Delay;
 use heem_bridge::APP_VERSION;
 use heem_bridge::relay::SessionId;
 use heem_core::ports::PortError;
-use heem_protocol::Envelope;
 use heem_protocol::device_copy::DeviceWaitingChange;
 use heem_protocol::feedback::{
     DeviceFeedbackFile, DeviceFeedbackOutcome, FeedbackFiled, FeedbackKind, FeedbackOutcome,
@@ -28,11 +29,19 @@ use heem_protocol::feedback::{
 };
 use heem_protocol::ids::ChangeId;
 use heem_protocol::signin::DeviceForm;
+use heem_protocol::{Envelope, MessageId};
 
 use super::{DeviceCopy, lock};
 use crate::app_log_lines;
 use crate::storage::DeviceStore;
 use crate::storage::waiting_feedback_reports::WaitingFeedbackReport;
+
+/// How long the sender waits after the stored rows could not be read.
+const STORE_RETRY_WAIT: Duration = if cfg!(test) {
+    Duration::from_millis(50)
+} else {
+    Duration::from_secs(5)
+};
 
 /// The sender of the signed-in session, and the page's attempts that wait.
 #[derive(Default)]
@@ -52,6 +61,9 @@ struct Running {
 /// One Send of the page that waits for the home's answer.
 struct Waiter {
     device_report_key: String,
+    /// The id of the first message that went out for this Send. Only a refusal
+    /// of that message answers it.
+    sent_as: Option<MessageId>,
     answer: oneshot::Sender<FeedbackOutcome>,
 }
 
@@ -75,12 +87,26 @@ impl Feedback {
         })
     }
 
-    fn answer(&mut self, device_report_key: &str, outcome: &FeedbackOutcome) {
-        while let Some(at) = self
-            .waiters
-            .iter()
-            .position(|waiter| waiter.device_report_key == device_report_key)
-        {
+    /// The message with this id went out for the report.
+    fn went_out(&mut self, device_report_key: &str, id: MessageId) {
+        for waiter in &mut self.waiters {
+            if waiter.device_report_key == device_report_key {
+                waiter.sent_as.get_or_insert(id);
+            }
+        }
+    }
+
+    /// Answer the Sends of this report: all of them, or with `re` only the one
+    /// that went out as that message.
+    fn answer(
+        &mut self,
+        device_report_key: &str,
+        re: Option<MessageId>,
+        outcome: &FeedbackOutcome,
+    ) {
+        while let Some(at) = self.waiters.iter().position(|waiter| {
+            waiter.device_report_key == device_report_key && (re.is_none() || waiter.sent_as == re)
+        }) {
             let _ = self.waiters.remove(at).answer.send(outcome.clone());
         }
     }
@@ -126,7 +152,7 @@ async fn send_rows<F, Fut>(
     mut woken: mpsc::UnboundedReceiver<()>,
     send: F,
 ) where
-    F: Fn(FileFeedback) -> Fut,
+    F: Fn(FileFeedback, Arc<OnceLock<MessageId>>) -> Fut,
     Fut: Future<Output = bool>,
 {
     loop {
@@ -138,33 +164,111 @@ async fn send_rows<F, Fut>(
             let Some(running) = feedback.running.as_mut().filter(|r| r.session == session) else {
                 return;
             };
-            let reports = store.waiting_feedback_reports().unwrap_or_else(|error| {
-                eprintln!("heem: the waiting reports were not read: {error}");
-                Vec::new()
-            });
+            let reports = store.waiting_feedback_reports();
             // Looked at after the read: rows read after a reset are not this
             // session's to send.
             if store.reset_generation() != reset_generation {
                 return;
             }
-            reports
-                .into_iter()
-                .find(|report| running.sent.insert(report.device_report_key.clone()))
+            reports.map(|reports| {
+                reports
+                    .into_iter()
+                    .find(|report| running.sent.insert(report.device_report_key.clone()))
+            })
         };
         match next {
-            Some(report) => {
-                if !send(message_of(report)).await {
-                    lock(&feedback).end(session);
+            Ok(Some(report)) => {
+                let key = report.device_report_key.clone();
+                let sent_as = Arc::new(OnceLock::new());
+                let mut sending = std::pin::pin!(send(message_of(report), sent_as.clone()));
+                let mut enqueued = false;
+                let mut noted = false;
+                let sent = poll_fn(|context| {
+                    // Only the end of the session or the sign-in matters here:
+                    // the rows are read again after this send anyway.
+                    while let Poll::Ready(wake) = woken.poll_next_unpin(context) {
+                        if wake.is_none() {
+                            return Poll::Ready(RowSend::Over);
+                        }
+                    }
+                    // Held over the poll that puts the message in the queue: a
+                    // sign-out and a Send take this lock too, so none has
+                    // finished before.
+                    let mut feedback = lock(&feedback);
+                    let running = feedback.running.as_mut().filter(|r| r.session == session);
+                    let Some(running) = running else {
+                        return Poll::Ready(RowSend::Over);
+                    };
+                    if store.reset_generation() != reset_generation {
+                        return Poll::Ready(RowSend::Over);
+                    }
+                    if !enqueued {
+                        // A Send may have replaced the row since it was read.
+                        match store.has_waiting_feedback_report(&key) {
+                            Ok(true) => enqueued = true,
+                            Ok(false) => return Poll::Ready(RowSend::Next),
+                            Err(error) => {
+                                running.sent.remove(&key);
+                                return Poll::Ready(RowSend::Unread(error));
+                            }
+                        }
+                    }
+                    let polled = sending.as_mut().poll(context);
+                    // Noted once, under the same lock, so before its answer is
+                    // read. A later Send waits for the next message's id.
+                    if !noted && let Some(id) = sent_as.get() {
+                        feedback.went_out(&key, *id);
+                        noted = true;
+                    }
+                    polled.map(|went| if went { RowSend::Next } else { RowSend::Failed })
+                })
+                .await;
+                match sent {
+                    RowSend::Next => {}
+                    RowSend::Unread(error) => {
+                        if !wait_to_read_again(&error, &mut woken).await {
+                            return;
+                        }
+                    }
+                    RowSend::Failed => {
+                        lock(&feedback).end(session);
+                        return;
+                    }
+                    RowSend::Over => return,
+                }
+            }
+            Ok(None) => {
+                if woken.next().await.is_none() {
                     return;
                 }
             }
-            None => {
-                if woken.next().await.is_none() {
+            Err(error) => {
+                if !wait_to_read_again(&error, &mut woken).await {
                     return;
                 }
             }
         }
     }
+}
+
+/// What came of sending one row.
+enum RowSend {
+    /// It went out, or it is no longer in the store: on to the next one.
+    Next,
+    /// The store could not be read.
+    Unread(PortError),
+    /// The connection did not take it.
+    Failed,
+    /// The session or the sign-in ended.
+    Over,
+}
+
+/// The wait after a failed read. The end of the session or the sign-in cuts it
+/// short, and then this is false; a new report tries at once.
+async fn wait_to_read_again(error: &PortError, woken: &mut mpsc::UnboundedReceiver<()>) -> bool {
+    eprintln!("heem: the waiting reports were not read: {error}");
+    let waited = select(woken.next(), Delay::new(STORE_RETRY_WAIT)).await;
+    !matches!(waited, Either::Left((None, _)))
 }
 
 impl DeviceCopy {
@@ -190,11 +294,12 @@ impl DeviceCopy {
             written_at: crate::timers::now(),
             app_log_lines: app_log_lines::recent(),
         };
+        let replaces = file.replaces_device_report_key.as_deref();
         let (answer, mut answered) = oneshot::channel();
         {
             // Held over the write, so no answer comes before the page waits.
             let mut feedback = lock(&self.feedback);
-            match self.store.keep_waiting_feedback_report(&report) {
+            match self.store.keep_waiting_feedback_report(&report, replaces) {
                 Ok(true) => {}
                 Ok(false) => return FeedbackOutcome::NotSent,
                 Err(error) => {
@@ -202,14 +307,17 @@ impl DeviceCopy {
                     return FeedbackOutcome::NotSent;
                 }
             }
-            match feedback
-                .running
-                .as_ref()
-                .map(|running| running.wake.clone())
-            {
+            let wake = feedback.running.as_mut().map(|running| {
+                // The same report again, such as after a refusal: it goes out
+                // again now. Home keeps a key once, however often it comes.
+                running.sent.remove(&report.device_report_key);
+                running.wake.clone()
+            });
+            match wake {
                 Some(wake) => {
                     feedback.waiters.push(Waiter {
                         device_report_key: report.device_report_key,
+                        sent_as: None,
                         answer,
                     });
                     let _ = wake.unbounded_send(());
@@ -239,18 +347,9 @@ impl DeviceCopy {
         outcome
     }
 
-    /// The page showed that home refused this report, and has the words.
-    pub(super) fn drop_feedback(&self, device_report_key: &str) {
-        let feedback = lock(&self.feedback);
-        if let Err(error) = self.store.delete_waiting_feedback_report(device_report_key) {
-            eprintln!("heem: could not drop the report: {error}");
-        }
-        drop(feedback);
-        self.sync_state_notice.fire(());
-    }
-
     /// The server's answer to a report the running sender sent. A refused one
-    /// stays, marked as sent, so it goes again on the next session only.
+    /// stays, marked as sent, so it goes again on the next session only, unless
+    /// the person sends it again first.
     pub(super) fn feedback_answered(&self, envelope: &Envelope) {
         let (key, refused) = if let Some(Ok(filed)) = envelope.decode::<FeedbackFiled>() {
             (filed.device_report_key, None)
@@ -267,6 +366,13 @@ impl DeviceCopy {
         {
             return;
         }
+        // A refusal may be of an automatic retry from before the person's Send,
+        // so one that names no message answers nobody. Filed is true for every
+        // Send of the report.
+        if refused.is_some() && envelope.re.is_none() {
+            return;
+        }
+        let re = refused.as_ref().and(envelope.re);
         let outcome = match refused {
             Some(reason) => FeedbackOutcome::Refused { reason },
             None => {
@@ -279,7 +385,7 @@ impl DeviceCopy {
                 FeedbackOutcome::Sent
             }
         };
-        feedback.answer(&key, &outcome);
+        feedback.answer(&key, re, &outcome);
         drop(feedback);
         self.sync_state_notice.fire(());
     }
@@ -289,15 +395,21 @@ impl DeviceCopy {
         let Some(sender) = lock(&self.session).clone() else {
             return;
         };
-        self.run_feedback_sender(sender.session(), move |report| {
+        self.run_feedback_sender(sender.session(), move |report, sent_as| {
             let sender = sender.clone();
-            async move { sender.send_signed_in(&report, |_| {}).await }
+            async move {
+                sender
+                    .send_signed_in(&report, |id| {
+                        let _ = sent_as.set(id);
+                    })
+                    .await
+            }
         });
     }
 
     fn run_feedback_sender<F, Fut>(&self, session: SessionId, send: F)
     where
-        F: Fn(FileFeedback) -> Fut + Send + 'static,
+        F: Fn(FileFeedback, Arc<OnceLock<MessageId>>) -> Fut + Send + 'static,
         Fut: Future<Output = bool> + Send + 'static,
     {
         let (wake, woken) = mpsc::unbounded();
@@ -350,7 +462,6 @@ impl DeviceCopy {
 #[cfg(test)]
 mod tests {
     use heem_core::ports::storage::{KeptSignIn, SignInStore};
-    use heem_protocol::MessageId;
     use heem_protocol::ids::{Credential, Timestamp};
     use tokio::sync::{Semaphore, mpsc::UnboundedReceiver, mpsc::unbounded_channel};
 
@@ -387,16 +498,22 @@ mod tests {
             written_at: Timestamp(written_at),
             app_log_lines: Vec::new(),
         };
-        assert!(store.keep_waiting_feedback_report(&report).unwrap());
+        assert!(store.keep_waiting_feedback_report(&report, None).unwrap());
     }
 
     /// A sender for `session`: the keys it sends, each held until `gate` opens.
+    /// Its messages have the ids 1, 2 and so on.
     fn sender(copy: &DeviceCopy, session: u64, gate: Arc<Semaphore>) -> UnboundedReceiver<String> {
         let (sent, received) = unbounded_channel();
-        copy.run_feedback_sender(SessionId(session), move |report| {
-            let _ = sent.send(report.device_report_key);
+        let ids = std::sync::atomic::AtomicU32::new(1);
+        copy.run_feedback_sender(SessionId(session), move |report, sent_as| {
+            let id = ids.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let sent = sent.clone();
             let gate = gate.clone();
             async move {
+                // Both in the first poll, which holds the lock.
+                let _ = sent_as.set(MessageId(id));
+                let _ = sent.send(report.device_report_key);
                 gate.acquire().await.unwrap().forget();
                 true
             }
@@ -409,13 +526,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_refusal_keeps_the_row_and_a_drop_deletes_it() {
+    async fn a_refusal_keeps_the_row_until_the_next_send_replaces_it() {
         let (copy, store, _dir) = copy_with(&["one"]).await;
         let mut sent = sender(&copy, 1, open_gate());
         assert_eq!(sent.recv().await.as_deref(), Some("one"));
         let (answer, mut answered) = oneshot::channel();
         lock(&copy.feedback).waiters.push(Waiter {
             device_report_key: "one".to_owned(),
+            sent_as: Some(MessageId(1)),
             answer,
         });
         let refused = FeedbackRefused {
@@ -427,9 +545,87 @@ mod tests {
             answered.try_recv(),
             Ok(Some(FeedbackOutcome::Refused { .. }))
         ));
+        let kept_keys = || -> Vec<String> {
+            let reports = store.waiting_feedback_reports().unwrap();
+            reports.into_iter().map(|r| r.device_report_key).collect()
+        };
+        assert_eq!(kept_keys(), ["one"]);
+        copy.stop_feedback_sender();
+
+        let again = DeviceFeedbackFile {
+            device_report_key: "two".to_owned(),
+            kind: FeedbackKind::BugReport,
+            words: "It stops often.".to_owned(),
+            device_form: DeviceForm::Desktop,
+            replaces_device_report_key: Some("one".to_owned()),
+        };
+        let run = |sql: &str| store.lock().unwrap().execute_batch(sql).unwrap();
+        // The new one cannot be written: the old one stays.
+        run(
+            "CREATE TEMP TRIGGER no_insert BEFORE INSERT ON main.waiting_feedback_reports \
+             BEGIN SELECT RAISE(ABORT, 'no'); END",
+        );
+        let filed = copy.file_feedback(again.clone()).await;
+        assert_eq!(filed.outcome, FeedbackOutcome::NotSent);
+        assert_eq!(kept_keys(), ["one"]);
+        run("DROP TRIGGER no_insert");
+        let filed = copy.file_feedback(again).await;
+        assert_eq!(filed.outcome, FeedbackOutcome::Waiting);
+        assert_eq!(kept_keys(), ["two"]);
+    }
+
+    #[tokio::test]
+    async fn a_refusal_of_an_earlier_retry_does_not_answer_a_new_send() {
+        let (copy, _store, _dir) = copy_with(&["one"]).await;
+        // The first message is still being written when the person sends.
+        let gate = Arc::new(Semaphore::new(0));
+        let mut sent = sender(&copy, 1, gate.clone());
+        assert_eq!(sent.recv().await.as_deref(), Some("one"));
+        let page = copy.clone();
+        let send = tokio::spawn(async move {
+            let again = DeviceFeedbackFile {
+                device_report_key: "one".to_owned(),
+                kind: FeedbackKind::BugReport,
+                words: "It stops.".to_owned(),
+                device_form: DeviceForm::Desktop,
+                replaces_device_report_key: None,
+            };
+            page.file_feedback(again).await.outcome
+        });
+        // Time for the Send to wake the sender, which polls the write again.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        gate.add_permits(10);
+        assert_eq!(sent.recv().await.as_deref(), Some("one"));
+        for (re, reason) in [(1, "the retry"), (2, "the send")] {
+            let refused = FeedbackRefused {
+                device_report_key: "one".to_owned(),
+                reason: reason.to_owned(),
+            };
+            let answer = Envelope::reply(MessageId(9), MessageId(re), &refused).unwrap();
+            copy.feedback_answered(&answer);
+        }
+        let reason = "the send".to_owned();
+        assert_eq!(send.await.unwrap(), FeedbackOutcome::Refused { reason });
+    }
+
+    #[tokio::test]
+    async fn a_refusal_without_re_answers_nobody() {
+        let (copy, store, _dir) = copy_with(&["one"]).await;
+        let mut sent = sender(&copy, 1, open_gate());
+        assert_eq!(sent.recv().await.as_deref(), Some("one"));
+        let (answer, mut answered) = oneshot::channel();
+        lock(&copy.feedback).waiters.push(Waiter {
+            device_report_key: "one".to_owned(),
+            sent_as: Some(MessageId(1)),
+            answer,
+        });
+        let refused = FeedbackRefused {
+            device_report_key: "one".to_owned(),
+            reason: "no".to_owned(),
+        };
+        copy.feedback_answered(&Envelope::new(MessageId(9), &refused).unwrap());
+        assert!(matches!(answered.try_recv(), Ok(None)));
         assert_eq!(store.waiting_feedback_reports().unwrap().len(), 1);
-        copy.drop_feedback("one");
-        assert!(store.waiting_feedback_reports().unwrap().is_empty());
     }
 
     #[tokio::test]
@@ -464,6 +660,69 @@ mod tests {
         }
         copy.stop_feedback_sender();
         assert_eq!(sent.recv().await, None);
+    }
+
+    #[tokio::test]
+    async fn a_row_replaced_after_it_was_read_is_not_sent() {
+        let (copy, store, _dir) = copy_with(&["one"]).await;
+        let (sent, mut received) = unbounded_channel();
+        copy.run_feedback_sender(SessionId(1), move |report, _| {
+            // Here the row is read, and nothing went to the connection yet.
+            if report.device_report_key == "one" {
+                let edited = WaitingFeedbackReport {
+                    device_report_key: "two".to_owned(),
+                    kind: FeedbackKind::BugReport,
+                    words: "It stops often.".to_owned(),
+                    app_version: "0.0.1".to_owned(),
+                    device_form: DeviceForm::Desktop,
+                    written_at: Timestamp(2),
+                    app_log_lines: Vec::new(),
+                };
+                let kept = store.keep_waiting_feedback_report(&edited, Some("one"));
+                assert!(kept.unwrap());
+            }
+            let sent = sent.clone();
+            async move { sent.send(report.device_report_key).is_ok() }
+        });
+        assert_eq!(received.recv().await.as_deref(), Some("two"));
+        copy.stop_feedback_sender();
+        assert_eq!(received.recv().await, None);
+    }
+
+    #[tokio::test]
+    async fn a_sign_out_gives_up_a_send_that_waits() {
+        let (copy, _store, _dir) = copy_with(&["one"]).await;
+        // The gate never opens: the send waits for ever.
+        let mut sent = sender(&copy, 1, Arc::new(Semaphore::new(0)));
+        assert_eq!(sent.recv().await.as_deref(), Some("one"));
+        copy.stop_feedback_sender();
+        let ended = tokio::time::timeout(Duration::from_secs(5), sent.recv()).await;
+        assert_eq!(ended.expect("the sender ended"), None);
+    }
+
+    #[tokio::test]
+    async fn a_failed_read_is_tried_again_until_the_session_ends() {
+        let (copy, store, _dir) = copy_with(&["one"]).await;
+        let rename = |from: &str, to: &str| {
+            store
+                .lock()
+                .unwrap()
+                .execute_batch(&format!("ALTER TABLE {from} RENAME TO {to}"))
+                .unwrap();
+        };
+        rename("waiting_feedback_reports", "unreadable_reports");
+        let mut first = sender(&copy, 1, open_gate());
+        tokio::time::sleep(STORE_RETRY_WAIT * 3).await;
+        assert!(first.try_recv().is_err());
+        copy.feedback_connection_ended(SessionId(1));
+        assert_eq!(first.recv().await, None);
+
+        let mut second = sender(&copy, 2, open_gate());
+        tokio::time::sleep(STORE_RETRY_WAIT * 3).await;
+        rename("unreadable_reports", "waiting_feedback_reports");
+        // Nothing wakes the sender: it reads again by itself.
+        let sent = tokio::time::timeout(Duration::from_secs(5), second.recv()).await;
+        assert_eq!(sent.unwrap().as_deref(), Some("one"));
     }
 
     #[test]
