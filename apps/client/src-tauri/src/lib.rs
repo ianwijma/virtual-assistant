@@ -275,8 +275,7 @@ fn device_sync(data_dir: &Path) -> Result<(Arc<DeviceStore>, SyncClient), Box<dy
 /// the first successful connection. Android's is in `phone_relay`.
 #[cfg(not(target_os = "android"))]
 fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
-    // A desktop has a microphone and a speaker, and streams its voice. With
-    // no speaker it runs without voice.
+    // A desktop has a microphone and a speaker, and streams its voice.
     #[cfg(desktop)]
     let microphone = microphone::MicrophoneChoice::default();
     #[cfg(desktop)]
@@ -353,7 +352,12 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         &refused,
     );
     #[cfg(desktop)]
-    if let Some((voice, listening)) = voice {
+    {
+        let DeviceVoice {
+            voice,
+            listening,
+            speaker,
+        } = voice;
         // A new microphone choice reopens an open microphone through the switch.
         microphone.attach(listening.clone());
         // The own sounds play on the voice's second speaker. Settings are
@@ -377,6 +381,12 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         // The enrolment screens record takes from the same microphone.
         app.manage(listening.enrolment());
         let control = listening::start_in_app(app.handle(), store.clone(), listening, household)?;
+        // Both are shown wherever the listening is shown.
+        let shows = control.clone();
+        speaker.watch(Arc::new(move |missing| shows.on_speaker_missing(missing)));
+        let shows = control.clone();
+        let voice =
+            voice.with_microphone_watcher(move |missing| shows.on_microphone_missing(missing));
         // A call opens the microphone for as long as it lasts.
         listening::call::follow_in_app(app.handle(), &core, control);
         // The pages also get each report of how much speech was heard, as a
@@ -693,44 +703,21 @@ fn feed_sounds(mut taps: VoiceTaps, slot: Arc<OnceLock<Arc<sounds::Sounds>>>) ->
     taps
 }
 
-/// The speaker. At login the sound server may still be starting, and without a
-/// speaker the app has no voice until it starts again: so then it waits a while.
+/// The desktop's voice, with the devices it runs on.
 #[cfg(desktop)]
-fn first_speaker() -> Result<DeviceSoundOut, PortError> {
-    #[cfg(target_os = "linux")]
-    if linux::login_start::started_in_tray() {
-        for _ in 0..20 {
-            if let Ok(speaker) = DeviceSoundOut::new() {
-                return Ok(speaker);
-            }
-            std::thread::sleep(std::time::Duration::from_millis(500));
-        }
-    }
-    DeviceSoundOut::new()
+struct DeviceVoice {
+    voice: voice::DesktopVoice,
+    listening: voice::ListeningSwitch,
+    /// The reply's speaker, which tells when it is missing.
+    speaker: Arc<DeviceSoundOut>,
 }
 
-/// The desktop's voice and what the relay hands to it. None when the speaker
-/// cannot be opened: the app then runs without voice.
+/// The desktop's voice and what the relay hands to it. There need not be a
+/// microphone or a speaker yet: at login the sound server may still be starting,
+/// and each is found when it comes.
 #[cfg(desktop)]
-fn desktop_voice_taps(
-    microphone: &microphone::MicrophoneChoice,
-) -> (
-    VoiceTaps,
-    Option<(voice::DesktopVoice, voice::ListeningSwitch)>,
-) {
-    let speaker = match first_speaker() {
-        Ok(speaker) => Arc::new(speaker),
-        Err(error) => {
-            eprintln!("heem: running without voice: {error}");
-            // The screen still shows the live character, so the server sends
-            // the figure's tags.
-            let taps = VoiceTaps {
-                capabilities: Some(desktop_capabilities()),
-                ..VoiceTaps::default()
-            };
-            return (taps, None);
-        }
-    };
+fn desktop_voice_taps(microphone: &microphone::MicrophoneChoice) -> (VoiceTaps, DeviceVoice) {
+    let speaker = Arc::new(DeviceSoundOut::new());
     // The microphone stamps each frame with the enrolment recorder's capture
     // generation, so no sound of a recording run is streamed to the server.
     let capture_generation = heem_bridge::enrolment_run::CaptureGeneration::default();
@@ -740,21 +727,21 @@ fn desktop_voice_taps(
                 .with_capture_generation(capture_generation.clone())
                 .with_chosen_device(microphone.as_source()),
         ),
-        speaker,
+        speaker.clone(),
         voice::EchoCancelling::On,
     );
     // The app's own sounds have a second speaker, so they never touch the
-    // reply's. Without it they are ignored.
-    let voice = match DeviceSoundOut::new() {
-        Ok(second) => voice.with_own_sounds(Arc::new(second)),
-        Err(error) => {
-            eprintln!("heem: running without own sounds: {error}");
-            voice
-        }
-    };
+    // reply's.
+    let voice = voice
+        .with_own_sounds(Arc::new(DeviceSoundOut::new()))
+        .with_capture_generation(capture_generation);
     (
         taps,
-        Some((voice.with_capture_generation(capture_generation), listening)),
+        DeviceVoice {
+            voice,
+            listening,
+            speaker,
+        },
     )
 }
 

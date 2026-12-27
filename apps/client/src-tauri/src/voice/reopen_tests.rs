@@ -17,6 +17,7 @@ use super::far_end::FarEnd;
 use super::mute_gate::MuteGate;
 use super::outbox::Outgoing;
 use super::playback::PlaybackMachine;
+use super::recovery::Recovery;
 use super::{EchoCancelling, Incoming, SharedOutbox, Speech, voice_loop};
 
 /// What a stream of the counting microphone does.
@@ -86,6 +87,7 @@ async fn opens_after(behaviour: Behaviour, messages: Vec<Incoming>, wait: Durati
         incoming,
         speech_into(Arc::default(), MuteGate::default()),
         None,
+        Recovery::new(None),
     );
     let _ = tokio::time::timeout(wait, voice).await;
     opens.load(Ordering::SeqCst)
@@ -137,6 +139,7 @@ fn listening_voice(
         incoming,
         speech,
         None,
+        Recovery::new(None),
     ));
     (sender, gate, move || outbox.take_all())
 }

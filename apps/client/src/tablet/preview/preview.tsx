@@ -1,6 +1,7 @@
 // Development only: the tablet's idle screen and speaker chip from fixed fake
 // values, for screenshots. Open /src/tablet/preview/preview.html?state=day
-// (day, dark, asleep, recognised or guest) on the client's dev server.
+// (day, dark, asleep, recognised or guest) on the client's dev server. With
+// `&no-microphone` the idle screen of a computer whose microphone is gone.
 import { HeemIconProvider } from "@heem/assets/icons";
 import type { Bridge, GlanceBar } from "@heem/bridge";
 import { AssistantScreen, IdleScreen } from "@heem/screens";
@@ -9,6 +10,7 @@ import { useEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import "../../safe-area.css";
 import "../../styles.css";
+import { microphoneMissingWords } from "../../settings/microphone";
 import { TabletSpeakerChip } from "../TabletSpeakerChip";
 import { useGlanceBars } from "../useGlanceBars";
 import { useSpeakerChip } from "../useSpeakerChip";
@@ -90,6 +92,11 @@ function IdlePreview({ state }: { state: "day" | "dark" | "asleep" }) {
       night={state !== "day"}
       nightScreen={state === "asleep" ? "figure_asleep" : "clock"}
       onTouch={() => {}}
+      fault={
+        new URLSearchParams(location.search).has("no-microphone")
+          ? microphoneMissingWords
+          : undefined
+      }
     />
   );
 }

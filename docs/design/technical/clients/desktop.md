@@ -382,9 +382,8 @@ a person is signed in, and the desktop starts it with `--in-tray`.
   file is changed at its next start. A command the person wrote stays.
 - **`--in-tray` opens no window** while a person is signed in. Starting the app
   again opens the main window, as do the launcher and the tray.
-- **At login the sound server may still be starting.** Without a speaker the
-  app has no voice until its next start, so a start with `--in-tray` waits for
-  one, for about 10 seconds.
+- **At login the sound server may still be starting.** The app does not wait
+  for it: it finds the speaker and the microphone when they come.
 - **A development build writes no file,** and a household computer has none:
   when a person's computer becomes one, the file goes, unless the person
   changed it.
@@ -596,6 +595,41 @@ check this. Why, and what still works meanwhile, is in
   record (`kAudioHardwarePropertyProcessObjectList` with
   `kAudioProcessPropertyIsRunningInput`).
 
+### A microphone or a speaker that is gone
+
+A person never talks to a computer that hears nothing, or waits for an answer
+that nobody can hear, without knowing it.
+
+- **A microphone is missing when no sound came from it for 2 seconds** while it
+  should be open. So it is the same for one that is unplugged, one that a
+  video call holds, and one that opens and stays silent.
+- **It never gives up.** It tries again after a quarter of a second, then
+  after longer waits, up to every 8 seconds. One that is plugged in is found
+  without a press. A chosen microphone that is gone gives way to the
+  system's default, and is used again the next time the microphone opens.
+- **It shows wherever the listening shows** (decision 2427): "No microphone"
+  with a red dot in the assistant's window and its bar, "Listening is off: the
+  microphone is not available" in the tray, and "The microphone is not
+  available. Trying again…", the words of the phone, on the Listening page and
+  under Sound.
+- **A household computer says it on its screen at rest too** (decision 2429),
+  in one line, and only when a microphone worked there before. That is kept in
+  the table `heard_microphones`.
+- **A speaker that is gone is found again** in the same way, and at the next
+  sound that is due. Meanwhile the window says "No speaker" while the
+  assistant speaks (decision 2428), and Sound says it too.
+- **(reading) Without a speaker an answer passes in silence** at its normal
+  speed, and its text is in the chat. So the conversation goes on, and nothing
+  old is heard later.
+- **A headset that is pulled out** moves the sound to the loudspeaker, as the
+  system does it, and the answer goes on out loud (decision 2426).
+- **A timer that rings without a speaker** still shows its card, and is heard
+  as soon as there is a speaker.
+- **Known limits:** a sound server that offers a stand-in for a missing
+  device hides that it is gone. PipeWire has a "Dummy Output", and PulseAudio
+  records what the computer plays when there is no microphone. With "Nothing
+  until sharing stops", a timer that rings without a speaker has no sign.
+
 ### The tray icon
 
 The client puts an icon in the system tray: the solid small form of the
@@ -610,10 +644,9 @@ launcher and the mute name their key behind them, such as "Open the launcher
 
 (reading) The line about the listening says why the wake word does nothing:
 "Listening", "Listening is paused by Zoom", or "Listening is off" with the
-reason: muted, locked, a lock state that cannot be read, nobody signed in,
-home out of reach, or recorders that cannot be read. It changes when they
-change. Without a voice, as with no sound device at the start, there is no such
-line.
+reason: muted, locked, a lock state that cannot be read, a microphone that is
+not available, nobody signed in, home out of reach, or recorders that cannot be
+read. It changes when they change.
 
 ## Glass over the desktop
 
@@ -1036,6 +1069,13 @@ may be lowered.
 
 ## Open questions
 
+- What becomes of an answer while there is no speaker?
+  Reading: it passes in silence at its normal speed, and its text is in the
+  chat. Nothing that was missed is said again.
+- Does a person's own computer say that its microphone is missing when it
+  never had one?
+  Reading: only when the person asks for one: with always listening on, at a
+  push-to-talk key or in a call.
 - What does the switch that hides the text of cards do when the choice is
   "Everything", and after a restart?
   Reading: with "Everything" it does nothing, so it is off and not in the
