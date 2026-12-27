@@ -2307,6 +2307,8 @@ points through the question input.
 | 2375 | A soft shadow lies on the ground under a figure that flies, only while it is up. Approved on 27 December 2026 | [animation](design/technical/figure/animation.md) |
 | 2376 | The axolotl does not fly or float. Asked to fly or swim, it swishes its tail. Decided on 27 December 2026 | [animation](design/technical/figure/animation.md), [character control](design/technical/voice/character-control.md) |
 | 2377 | With reduced motion a figure flies too, as for everybody else. Decided on 27 December 2026 | [animation](design/technical/figure/animation.md) |
+| 2379 | What a notification card shows while the screen is shared is a choice of four: who and which app (from the start), only "New notification", nothing until sharing stops, or everything. Decided on 27 December 2026 | [desktop](design/technical/clients/desktop.md#while-the-screen-is-shared) |
+| 2380 | The switch that hides the text of cards by hand stands in the settings and in the tray menu. Decided on 27 December 2026 | [desktop](design/technical/clients/desktop.md#while-the-screen-is-shared) |
 | 2384 | Of the wish for live information, web search and the weather come first. The calendar comes later. Decided on 27 December 2026 | [live information](design/technical/modules/live-information.md) |
 | 2385 | The web search uses a SearXNG server of the household. An admin enters its address. Decided on 27 December 2026 | [live information](design/technical/modules/live-information.md#the-web-search) |
 | 2386 | The weather comes from OpenWeather or MET Norway. An admin chooses and can switch. Decided on 27 December 2026 | [live information](design/technical/modules/live-information.md#the-weather) |
