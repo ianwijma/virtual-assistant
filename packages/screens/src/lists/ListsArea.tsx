@@ -1,6 +1,6 @@
 import type { Bridge, HouseholdList } from "@heem/bridge";
-import { ListColumn, TopBar } from "@heem/ui";
-import { useEffect, useMemo, useState } from "react";
+import { Banner, ListColumn, TopBar } from "@heem/ui";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BundledLayoutScreen,
   listDataModel,
@@ -21,6 +21,7 @@ import {
 import { NewListSheet } from "./NewListSheet";
 import { OpenEntry } from "./OpenEntry";
 import { SendSheet } from "./SendSheet";
+import { nameOf, ShareSheet } from "./ShareSheet";
 import { TextSheet } from "./TextSheet";
 import { useListActions } from "./useListActions";
 import { useListsCopy } from "./useListsCopy";
@@ -49,7 +50,7 @@ type HeldMenu =
   | { what: "item"; listId: string; itemId: string };
 
 /**
- * The lists area. On a phone: the entries in two sections, and a touch opens
+ * The lists area. On a phone: the entries in their sections, and a touch opens
  * one as a page of its own. On a wide screen: the list column and the open
  * entry beside it. Every write goes to the core's copy through the bridge.
  */
@@ -60,7 +61,16 @@ export function ListsArea({
   openListId,
   connected = true,
 }: ListsAreaProps) {
-  const { lists, people, photos } = useListsCopy(bridge);
+  const { lists, people, photos, endedShares } = useListsCopy(bridge);
+  // What was told is forgotten when the person leaves the area.
+  const toldEnded = useRef(false);
+  toldEnded.current = endedShares.length > 0;
+  useEffect(
+    () => () => {
+      if (toldEnded.current) bridge.send("device_copy.ended_shares_seen", {});
+    },
+    [bridge],
+  );
   const [openId, setOpenId] = useState<string | undefined>(openListId);
   useEffect(() => {
     if (openListId) setOpenId(openListId);
@@ -69,6 +79,8 @@ export function ListsArea({
   const [textTarget, setTextTarget] = useState<TextTarget | undefined>();
   const [textOpen, setTextOpen] = useState(false);
   const [sendId, setSendId] = useState<string | undefined>();
+  const [shareId, setShareId] = useState<string | undefined>();
+  const [leaveFailed, setLeaveFailed] = useState(false);
   const [held, setHeld] = useState<HeldMenu | undefined>();
   const [listsContent, setListsContent] = useState<HTMLDivElement | null>(null);
   const [entryContent, setEntryContent] = useState<HTMLDivElement | null>(null);
@@ -126,6 +138,20 @@ export function ListsArea({
     write("device_copy.list_delete", { list_id: listId });
     if (openId === listId) setOpenId(undefined);
   };
+  // Of a list that somebody shares, the copy names only the person's own share.
+  const leave = async (list: HouseholdList) => {
+    setLeaveFailed(false);
+    const own = list.shared_with[0]?.person_id;
+    const reply = own
+      ? await bridge
+          .request("lists.end_share", {
+            list_id: list.list_id,
+            person_id: own,
+          })
+          .catch(() => undefined)
+      : undefined;
+    setLeaveFailed(reply?.type !== "enrolment.done");
+  };
   const menuItems = (list: HouseholdList, kind: ListMenuKind) => (
     <ListMenuItems
       list={list}
@@ -142,7 +168,8 @@ export function ListsArea({
       onMakePrivate={() =>
         write("device_copy.list_make_private", { list_id: list.list_id })
       }
-      onShare={() => write("device_copy.list_share", { list_id: list.list_id })}
+      onShare={() => setShareId(list.list_id)}
+      onLeave={() => void leave(list)}
       onSend={() => setSendId(list.list_id)}
       onDelete={() => deleteList(list.list_id)}
     />
@@ -185,6 +212,19 @@ export function ListsArea({
         listId={sendId}
         onClose={() => setSendId(undefined)}
       />
+      <ShareSheet
+        bridge={bridge}
+        // A list that goes to the household, or away, closes its sheet.
+        list={lists.find(
+          (entry) =>
+            entry.list_id === shareId &&
+            entry.owner !== undefined &&
+            !entry.shared_by_owner,
+        )}
+        people={byId}
+        connected={connected}
+        onClose={() => setShareId(undefined)}
+      />
     </>
   );
 
@@ -223,8 +263,25 @@ export function ListsArea({
     </AnchoredMenu>
   );
 
+  const told = [
+    ...endedShares.map(
+      ({ owner, list_name }) =>
+        `${nameOf(byId[owner])} stopped sharing “${list_name}” with you.`,
+    ),
+    ...(leaveFailed ? ["The list could not be removed. Try again."] : []),
+  ];
+  const notices =
+    told.length > 0 ? (
+      <div className="flex flex-col gap-2 pb-3">
+        {told.map((words) => (
+          <Banner key={words}>{words}</Banner>
+        ))}
+      </div>
+    ) : null;
+
   const entry = open ? (
     <OpenEntry
+      sharedBy={open.shared_by_owner ? byId[open.owner ?? ""] : undefined}
       bridge={bridge}
       list={open}
       dataModel={{ ...listDataModel(open, byId, isWaiting) }}
@@ -242,23 +299,29 @@ export function ListsArea({
         title="Lists"
         // An open list shows the count beside its own title.
         waitingCount={open ? undefined : waitingCount}
-        groups={columnGroups(lists, household, isWaiting)}
+        groups={columnGroups(lists, household, isWaiting, byId)}
         selectedId={shownId}
         onSelect={setOpenId}
         addLabel="New list"
         onAdd={() => setNewOpen(true)}
         emptyLine="No lists yet."
       />
-      {entry ?? <div className="flex-1" />}
+      <div className="flex h-full min-w-[0] flex-1 flex-col">
+        {notices}
+        <div className="flex min-h-[0] flex-1">{entry}</div>
+      </div>
     </>
   ) : (
     (entry ?? (
       <NarrowPage bar={<TopBar title="Lists" waitingCount={waitingCount} />}>
+        {notices}
         <div ref={setListsContent} className="relative">
           <BundledLayoutScreen
             screen="lists"
             bridge={bridge}
-            dataModel={{ ...listsDataModel(lists, household, isWaiting) }}
+            dataModel={{
+              ...listsDataModel(lists, household, isWaiting, byId),
+            }}
             onAction={act}
           />
         </div>

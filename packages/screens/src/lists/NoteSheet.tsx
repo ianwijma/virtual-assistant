@@ -149,35 +149,40 @@ function NoteSheetContent({
           </>
         }
       >
-        <Field
-          label="Title"
-          value={draft.name}
-          readOnly={saving}
-          onValueChange={(name) => change((now) => ({ ...now, name }))}
-        />
-        <div className="flex flex-col gap-1">
-          <span className="type-label flex items-center gap-2 text-text-2">
-            Kind
-            {draft.kind === draft.before.list_kind ? null : (
-              <span className="size-2 shrink-0 rounded-full bg-accent">
-                <span className="sr-only">changed</span>
+        {/* Somebody else's note keeps its title and its kind. */}
+        {list.shared_by_owner ? null : (
+          <>
+            <Field
+              label="Title"
+              value={draft.name}
+              readOnly={saving}
+              onValueChange={(name) => change((now) => ({ ...now, name }))}
+            />
+            <div className="flex flex-col gap-1">
+              <span className="type-label flex items-center gap-2 text-text-2">
+                Kind
+                {draft.kind === draft.before.list_kind ? null : (
+                  <span className="size-2 shrink-0 rounded-full bg-accent">
+                    <span className="sr-only">changed</span>
+                  </span>
+                )}
               </span>
-            )}
-          </span>
-          <Segmented
-            block
-            aria-label="Kind"
-            options={[
-              { value: "note", label: "Note" },
-              { value: "checklist", label: "Checklist" },
-            ]}
-            value={draft.kind}
-            aria-disabled={saving || undefined}
-            onValueChange={(kind) => {
-              if (!saving) change((now) => inKind(now, kind));
-            }}
-          />
-        </div>
+              <Segmented
+                block
+                aria-label="Kind"
+                options={[
+                  { value: "note", label: "Note" },
+                  { value: "checklist", label: "Checklist" },
+                ]}
+                value={draft.kind}
+                aria-disabled={saving || undefined}
+                onValueChange={(kind) => {
+                  if (!saving) change((now) => inKind(now, kind));
+                }}
+              />
+            </div>
+          </>
+        )}
         {draft.kind === "checklist" ? (
           <ChecklistEditor
             label="Items"
@@ -235,10 +240,12 @@ function NoteSheetContent({
       unsaved={unsaved}
       actions={
         <>
-          <Button kind="primary" onClick={() => setDraft(draftOf(list))}>
-            <Icon icon={PencilSimple} />
-            Edit
-          </Button>
+          {list.may_change ? (
+            <Button kind="primary" onClick={() => setDraft(draftOf(list))}>
+              <Icon icon={PencilSimple} />
+              Edit
+            </Button>
+          ) : null}
           <Button kind="quiet" onClick={onSend}>
             <Icon icon={Devices} />
             Send to a device

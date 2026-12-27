@@ -244,8 +244,35 @@ pub struct HouseholdList {
     /// made, and not the household's first "Shopping" list.
     #[serde(default)]
     pub may_make_private: bool,
+    /// Another person owns the list and shares it with the person signed in.
+    #[serde(default)]
+    pub shared_by_owner: bool,
+    /// The person signed in may change the lines. False for a list that is shared with
+    /// them to look at.
+    pub may_change: bool,
+    /// The people a private list is shared with.
+    #[serde(default)]
+    pub shared_with: Vec<ListSharedWith>,
     /// The lines, in the order they were added.
     pub lines: Vec<HouseholdListLine>,
+}
+
+/// Somebody a private list is shared with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListSharedWith {
+    /// The person.
+    pub person_id: PersonId,
+    /// They may also change the lines, and not only look.
+    pub may_change: bool,
+}
+
+/// A list that its owner stopped sharing with the person signed in.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EndedListShare {
+    /// The person whose list it is.
+    pub owner: PersonId,
+    /// What the list was called.
+    pub list_name: String,
 }
 
 /// One list of the household by name, for the admin panel. What is on it is not

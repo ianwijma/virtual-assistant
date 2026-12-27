@@ -1,6 +1,6 @@
 {
   "screen": "lists",
-  "layout_version": 2,
+  "layout_version": 3,
   "min_a2ui_catalog": 1,
   "a2ui_layout": [
     {
@@ -19,7 +19,13 @@
             "id": "root",
             "component": "Column",
             "@catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
-            "children": ["household", "private", "emptyLine", "newList"]
+            "children": [
+              "household",
+              "shared",
+              "private",
+              "emptyLine",
+              "newList"
+            ]
           },
           {
             "id": "household",
@@ -27,6 +33,14 @@
             "heading": "Household",
             "rows": { "@path": "/lists/household" },
             "people": { "@path": "/people" },
+            "onOpen": { "event": { "name": "list.open", "context": {} } },
+            "onHold": { "event": { "name": "list.hold", "context": {} } }
+          },
+          {
+            "id": "shared",
+            "component": "ListGroup",
+            "heading": "Shared with you",
+            "rows": { "@path": "/lists/shared" },
             "onOpen": { "event": { "name": "list.open", "context": {} } },
             "onHold": { "event": { "name": "list.hold", "context": {} } }
           },

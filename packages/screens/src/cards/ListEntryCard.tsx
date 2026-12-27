@@ -124,10 +124,12 @@ function NoteParts({
             changedBy={changedBy}
           />
           <div className="flex flex-wrap gap-2">
-            <Button kind="primary" onClick={() => show("edit")}>
-              <Icon icon={PencilSimple} />
-              Edit
-            </Button>
+            {list.may_change ? (
+              <Button kind="primary" onClick={() => show("edit")}>
+                <Icon icon={PencilSimple} />
+                Edit
+              </Button>
+            ) : null}
             <Button kind="quiet" onClick={() => setSending(true)}>
               <Icon icon={Devices} />
               Send to a device
@@ -141,7 +143,7 @@ function NoteParts({
           text={note.text}
           changed={note.changed}
           onOpen={() => show("read")}
-          onEdit={() => show("edit")}
+          onEdit={list.may_change ? () => show("edit") : undefined}
           onSend={() => setSending(true)}
         />
       )}
@@ -195,19 +197,23 @@ function ChecklistParts({
   const [textOpen, setTextOpen] = useState(false);
   const [lines, setLines] = useState<HTMLDivElement | null>(null);
   // The same words the Lists screen's row has.
-  const { household, private: own } = listsDataModel([list]).lists;
-  const row = household[0] ?? own[0];
-  const checklist = listDataModel(list, byId).checklists[0];
+  const { household, shared, private: own } = listsDataModel([list]).lists;
+  const row = household[0] ?? shared[0] ?? own[0];
+  const model = listDataModel(list, byId);
+  const checklist = model.checklists[0] ?? model.read_only_checklists[0];
   if (!row || !checklist) return null;
-  const items = {
-    title: checklist.title,
-    items: checklist.items,
-    onToggle: (itemId: string) => actions.toggleItem(list, itemId),
-    onEditItem: (itemId: string, text: string) =>
-      actions.editItem(list.list_id, itemId, text),
-    onAddItem: (text: string) => actions.addItem(list.list_id, text),
-    onHoldItem: setHeldId,
-  };
+  const shown = { title: checklist.title, items: checklist.items };
+  // A list that is shared to look at takes no touch.
+  const items = !list.may_change
+    ? shown
+    : {
+        ...shown,
+        onToggle: (itemId: string) => actions.toggleItem(list, itemId),
+        onEditItem: (itemId: string, text: string) =>
+          actions.editItem(list.list_id, itemId, text),
+        onAddItem: (text: string) => actions.addItem(list.list_id, text),
+        onHoldItem: setHeldId,
+      };
   return (
     <>
       {large ? (

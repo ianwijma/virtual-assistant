@@ -22,7 +22,8 @@ an approved screen counts as approved with it.
   its end are the people it is shared with, or a lock on a private one.
   This is "A. Rows" on
   [the lists area board](examples/lists-area-board.html).
-- **The entries are in two sections, "Household" and "Private".** A
+- **The entries are in the sections "Household" and "Private",** with
+  "Shared with you" between them for who is given a list. A
   Household row shows every household person as avatars at its end, as a
   household list belongs to everyone in the household.
 - **"New list" is a quiet full-width row at the foot of the entries.**
@@ -51,8 +52,8 @@ an approved screen counts as approved with it.
 - **The menu of a held row holds Rename, Pin list, Send to a device and
   Make private, and Delete last,** in the danger colour. "Pin list" puts
   the list on the tab bar as one of the person's four.
-- **A private list is shared in a sheet with a switch per person.** The
-  menu of the list opens it. It holds everyone else of the household, and
+- **A private list is shared in a sheet with a switch per person.**
+  "Share" in the menu of the list opens it. It holds everyone else of the household, and
   "Share with the household" last. A switch works at once. The same sheet
   shows who has the list and takes somebody off. The owner chose "B. A
   switch per person" from three designs.
@@ -70,7 +71,9 @@ an approved screen counts as approved with it.
   Pin list and "Remove from my lists", in the danger colour.
 - **A share that starts sends a notification,** "Alex shared a list with
   you" with the name of the list. When it ends, a banner in the lists area
-  says "Alex stopped sharing" with the name.
+  says "Alex stopped sharing" with the name, until the person leaves the
+  area. A notification that is taken back goes from the phone, the card
+  and Overview without a word.
 - **While home cannot be reached the share sheet says so in a banner,**
   and its switches are off for a touch.
 - **An empty lists area says "No lists yet."** with the "New list" row

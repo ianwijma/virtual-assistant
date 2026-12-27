@@ -71,7 +71,12 @@ const sampleLists = [
       line(100 + index, `Item ${index + 1}`),
     ),
   },
-];
+].map((list) => ({
+  shared_by_owner: false,
+  may_change: true,
+  shared_with: [],
+  ...list,
+}));
 
 const checklistOpen = {
   lists: {

@@ -347,7 +347,11 @@ async fn list_again(
             &stored.change_id,
         );
     }
-    let Some(list) = writer.held_list(list_id)? else {
+    let held = match history.record {
+        Record::Line(..) => writer.list_with_lines_to_change(list_id)?,
+        _ => writer.held_list(list_id)?,
+    };
+    let Some(list) = held else {
         return Ok(false);
     };
     let log = log_of(&list);

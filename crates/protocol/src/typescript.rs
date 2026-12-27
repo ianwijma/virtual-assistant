@@ -391,6 +391,8 @@ pub fn protocol_ts() -> String {
     o.plain::<lists::ListMovedIn>();
     o.message::<lists::HouseholdListsRead>();
     o.plain::<lists::HouseholdListLine>();
+    o.plain::<lists::ListSharedWith>();
+    o.plain::<lists::EndedListShare>();
     o.plain::<lists::HouseholdList>();
     o.plain::<lists::HouseholdListCount>();
     o.plain::<lists::PersonListCount>();
@@ -553,6 +555,7 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceListsRead>();
     o.message::<device_copy::DeviceLists>();
     o.message::<device_copy::DeviceListsChanged>();
+    o.message::<device_copy::DeviceEndedSharesSeen>();
     o.message::<device_copy::DeviceSyncStateRead>();
     o.plain::<device_copy::DeviceWaitingChange>();
     o.plain::<device_copy::DeviceChangeRefusal>();

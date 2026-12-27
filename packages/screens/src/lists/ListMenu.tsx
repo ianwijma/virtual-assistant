@@ -6,6 +6,7 @@ import {
   PushPin,
   Trash,
   UsersThree,
+  X,
 } from "@heem/assets/icons";
 import type { HouseholdList } from "@heem/bridge";
 import { Icon, MenuItem, MenuPopup, MenuSeparator, Scrim } from "@heem/ui";
@@ -48,7 +49,10 @@ export type ListMenuItemsProps = {
   /** Left out: no Pin list item (a device whose four are not changed on it). */
   onPin?: () => void;
   onMakePrivate: () => void;
+  /** Opens the sheet that says who has the private list. */
   onShare: () => void;
+  /** Takes a list that somebody else shares off the person's own lists. */
+  onLeave: () => void;
   onSend: () => void;
   onDelete: () => void;
 };
@@ -67,9 +71,34 @@ export function ListMenuItems({
   onPin,
   onMakePrivate,
   onShare,
+  onLeave,
   onSend,
   onDelete,
 }: ListMenuItemsProps) {
+  // Somebody else's list keeps its name, its kind and who has it.
+  if (list.shared_by_owner) {
+    return (
+      <>
+        {onPin ? (
+          <>
+            <MenuItem icon={icon(PushPin)} onSelect={onPin}>
+              Pin list
+            </MenuItem>
+            <MenuSeparator />
+          </>
+        ) : null}
+        <MenuItem
+          danger
+          icon={icon(X)}
+          disabled={!connected}
+          title={connected ? undefined : "Home cannot be reached"}
+          onSelect={onLeave}
+        >
+          Remove from my lists
+        </MenuItem>
+      </>
+    );
+  }
   const isPrivate = list.owner !== undefined;
   const withTurnInto = kind !== "row";
   const withSend = kind !== "entry";
@@ -106,7 +135,7 @@ export function ListMenuItems({
       ) : null}
       {isPrivate ? (
         <MenuItem icon={icon(UsersThree)} onSelect={onShare}>
-          Share with the household
+          Share
         </MenuItem>
       ) : list.may_make_private ? (
         <MenuItem icon={icon(Lock)} onSelect={onMakePrivate}>

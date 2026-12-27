@@ -61,7 +61,7 @@ Status: draft. Only the outline is decided.
   [identity and sharing](identity-and-sharing.md).
 - **Making a list private moves it,** with its items, from the household
   to that person, so it goes from everyone else's devices. It keeps its
-  id. The menu of a private list says "Share with the household", which
+  id. "Share with the household", in the share sheet of a private list,
   does the reverse.
 - **Only the person who made a household list can make it private.** For
   anyone else, and for the first "Shopping" list, the entry is not in the

@@ -1,7 +1,8 @@
 // The lists area with a fake bridge that holds the board's sample lists, for
 // screenshots. Open `lists.html`; `?scheme=dark` for the dark scheme, `?empty=1`
 // for no lists, `?open=<list id>` for an open list, `?offline=1` for no link to
-// home. The fake bridge keeps the lists and applies every write.
+// home, `?as=sam` for the person a list is shared with, and with `&ended=1` after
+// its owner stopped. The fake bridge keeps the lists and applies every write.
 
 import { HeemIconProvider } from "@heem/assets/icons";
 import type { Bridge, Envelope, HouseholdList, Messages } from "@heem/bridge";
@@ -14,6 +15,7 @@ import { answeringWrites } from "./answeringWrites";
 import "./styles.css";
 
 const params = new URLSearchParams(location.search);
+const asSam = params.get("as") === "sam";
 
 const people = [
   { person_id: "alex", name: "Alex", accent: "tide", has_photo: false },
@@ -35,8 +37,41 @@ function line(text: string, by: string, ticked = false) {
   };
 }
 
+type Shares = "shared_by_owner" | "may_change" | "shared_with";
+type Sample = Omit<HouseholdList, Shares> & Partial<HouseholdList>;
+
+/** A list that nobody shares, where the sample says nothing else. */
+const withShares = (list: Sample): HouseholdList => ({
+  shared_by_owner: false,
+  may_change: true,
+  shared_with: [],
+  ...list,
+});
+
+/** What Sam sees of Alex's lists: one to change and one to look at. */
+const forSam: Sample[] = ["Gift ideas", "Garden plan"].map((name, index) => ({
+  list_id: `shared${index}`,
+  list_name: name,
+  list_kind: "checklist",
+  owner: "alex",
+  may_make_private: false,
+  shared_by_owner: true,
+  may_change: index === 0,
+  shared_with: [{ person_id: "sam", may_change: index === 0 }],
+  lines: ["Scarf", "Board game", "Plant", "Book"].map((text) =>
+    line(text, "alex"),
+  ),
+}));
+
 function sampleLists(): HouseholdList[] {
   if (params.get("empty")) return [];
+  const samples = householdSamples();
+  if (!asSam) return samples.map(withShares);
+  const shared = params.get("ended") ? [] : forSam;
+  return [...samples.filter((list) => !list.owner), ...shared].map(withShares);
+}
+
+function householdSamples(): Sample[] {
   return [
     {
       list_id: "shopping",
@@ -100,9 +135,21 @@ function sampleLists(): HouseholdList[] {
       list_kind: "checklist",
       owner: "alex",
       may_make_private: false,
+      shared_with: [
+        { person_id: "sam", may_change: true },
+        { person_id: "jo", may_change: false },
+      ],
       lines: ["Scarf", "Board game", "Plant", "Book"].map((text) =>
         line(text, "alex"),
       ),
+    },
+    {
+      list_id: "diary",
+      list_name: "Diary",
+      list_kind: "note",
+      owner: "alex",
+      may_make_private: false,
+      lines: [line("Call the garage", "alex")],
     },
   ];
 }
@@ -135,14 +182,14 @@ function fakeBridge(): Bridge {
         case "device_copy.list_create":
           lists = [
             ...lists,
-            {
+            withShares({
               list_id: id("l"),
               list_name: String(body.list_name),
               list_kind: String(body.list_kind),
               owner: body.private ? "alex" : undefined,
               may_make_private: !body.private,
               lines: [],
-            },
+            }),
           ];
           notify();
           break;
@@ -199,6 +246,7 @@ function fakeBridge(): Bridge {
         case "device_copy.list_share":
           edit(listId, (list) => {
             list.owner = undefined;
+            list.shared_with = [];
           });
           break;
       }
@@ -209,7 +257,28 @@ function fakeBridge(): Bridge {
         return reply("device_copy.people", { people });
       }
       if (type === "device_copy.lists_read") {
-        return reply("device_copy.lists", { lists });
+        const told = { owner: "alex", list_name: "Gift ideas" };
+        const ended_shares = params.get("ended") ? [told] : [];
+        return reply("device_copy.lists", { lists, ended_shares });
+      }
+      if (type === "lists.share" || type === "lists.end_share") {
+        const share = body as Messages["lists.share"];
+        const mine = { person_id: share.person_id, may_change: true };
+        if (asSam) {
+          lists = lists.filter((list) => list.list_id !== share.list_id);
+          notify();
+        } else {
+          edit(share.list_id, (list) => {
+            list.shared_with = list.shared_with.filter(
+              (one) => one.person_id !== share.person_id,
+            );
+            if (type === "lists.share") {
+              const { may_change } = share;
+              list.shared_with = [...list.shared_with, { ...mine, may_change }];
+            }
+          });
+        }
+        return reply("enrolment.done", {});
       }
       if (type === "lists.send_targets_read") {
         return reply("lists.send_targets", {
@@ -244,7 +313,9 @@ function fakeBridge(): Bridge {
 }
 
 const bridge = answeringWrites(fakeBridge());
-const person = { name: "Alex", initial: "A", accent: "tide" } as const;
+const person = asSam
+  ? ({ name: "Sam", initial: "S", accent: "ember" } as const)
+  : ({ name: "Alex", initial: "A", accent: "tide" } as const);
 
 function Demo() {
   const widthClass = useWidthClass();

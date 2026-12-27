@@ -944,7 +944,10 @@ async fn joined_voice_path() {
         })
     };
     let second_wait = Instant::now();
-    let mut lists = DeviceLists { lists: Vec::new() };
+    let mut lists = DeviceLists {
+        lists: Vec::new(),
+        ended_shares: Vec::new(),
+    };
     while !item_there(&lists) && second_wait.elapsed() < SECOND_DEVICE_WAIT {
         lists = second.ui.ask("device_copy.lists_read", json!({})).await;
         if !item_there(&lists) {

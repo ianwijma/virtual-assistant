@@ -4,6 +4,7 @@ import type {
   DevicePeople,
   DevicePerson,
   DevicePersonPhoto,
+  EndedListShare,
   HouseholdList,
 } from "@heem/bridge";
 import { useEffect, useState } from "react";
@@ -15,6 +16,8 @@ export type ListsCopy = {
   people: DevicePerson[];
   /** Photo addresses by person id. */
   photos: Record<string, string>;
+  /** The lists that others stopped sharing, which were not told yet. */
+  endedShares: EndedListShare[];
   /** The first read of the lists has come back. */
   loaded: boolean;
 };
@@ -27,6 +30,7 @@ const nothingRead: ListsCopy = {
   lists: [],
   people: [],
   photos: {},
+  endedShares: [],
   loaded: false,
 };
 
@@ -44,8 +48,9 @@ function watchLists(
       .request("device_copy.lists_read", {})
       .then((envelope) => {
         if (live && envelope.type === "device_copy.lists") {
-          const { lists } = bodyOf<DeviceLists>(envelope);
-          update((copy) => ({ ...copy, lists, loaded: true }));
+          const body = bodyOf<DeviceLists>(envelope);
+          const { lists, ended_shares: endedShares = [] } = body;
+          update((copy) => ({ ...copy, lists, endedShares, loaded: true }));
         }
       })
       .catch(() => {});

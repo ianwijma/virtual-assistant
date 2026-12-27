@@ -58,6 +58,9 @@ const note = {
   list_name: "Saturday plans",
   list_kind: "note",
   may_make_private: false,
+  shared_by_owner: false,
+  may_change: true,
+  shared_with: [],
   lines: [
     { item_id: "i1", item_text: "Swimming", ticked: false, added_at: 0 },
     { item_id: "i2", item_text: "Lunch", ticked: false, added_at: 0 },

@@ -10,10 +10,10 @@
 //! holds it, so the list shows once and does not go away when the log it arrived
 //! in is read first.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use heem_core::lists::events::{
-    FIRST_SHOPPING_LIST, LIST_EVENT_PREFIX, LIST_MOVED_OUT, ListMovedOut, kind_name,
+    FIRST_SHOPPING_LIST, LIST_EVENT_PREFIX, LIST_MOVED_OUT, ListMovedOut, kind_name, valid_id,
 };
 use heem_core::lists::view::{ListView, ViewList};
 use heem_core::ports::PortError;
@@ -21,11 +21,11 @@ use heem_core::ports::storage::ReadPositionStore;
 use heem_core::sync::SyncClient;
 use heem_protocol::device_copy::DeviceLists;
 use heem_protocol::ids::{ListId, LogId, PersonId, Seq, Timestamp, Version};
-use heem_protocol::lists::{HouseholdList, HouseholdListLine};
-use heem_protocol::sync::{Change, LogEvent};
+use heem_protocol::lists::{EndedListShare, HouseholdList, HouseholdListLine, ListSharedWith};
+use heem_protocol::sync::{Change, LogEvent, SHARE_ENDED, SHARE_STARTED, ShareEnded, ShareStarted};
 
 use crate::storage::DeviceStore;
-use crate::storage::lists::{StoredList, StoredListItem};
+use crate::storage::lists::{StoredEndedShare, StoredList, StoredListItem, StoredListShare};
 
 /// Take the saved list events into the tables. True when a row changed.
 pub async fn fold_saved(store: &DeviceStore, sync: &SyncClient) -> Result<bool, PortError> {
@@ -46,9 +46,13 @@ pub async fn fold_saved(store: &DeviceStore, sync: &SyncClient) -> Result<bool, 
         .filter(|change| change.kind.starts_with(LIST_EVENT_PREFIX))
         .collect();
     let mut views: Vec<(LogId, ListView)> = Vec::new();
+    let mut shares = FoldedShares::default();
     for position in ReadPositionStore::all(store).await? {
         if views.iter().all(|(log, _)| *log != position.log) {
             let events = sync.events(&position.log, Seq(0)).await?;
+            for event in &events {
+                shares.apply(&position.log, event);
+            }
             views.push((
                 position.log,
                 ListView::from_events(
@@ -163,15 +167,80 @@ pub async fn fold_saved(store: &DeviceStore, sync: &SyncClient) -> Result<bool, 
     }
     // A list the device holds that no log has any more was deleted, or moved to a
     // log this device does not follow.
-    let deleted_lists: Vec<ListId> = held_lists
+    let gone: Vec<StoredList> = held_lists
         .into_iter()
-        .map(|held| held.list_id)
-        .filter(|held| !folded_lists.contains(held))
+        .filter(|held| !folded_lists.contains(&held.list_id))
         .collect();
-    if to_write.is_empty() && removed_items.is_empty() && deleted_lists.is_empty() {
-        return Ok(false);
+    let ended = shares.ended_among(&gone);
+    let deleted_lists: Vec<ListId> = gone.into_iter().map(|list| list.list_id).collect();
+    let mut changed = false;
+    if !to_write.is_empty() || !removed_items.is_empty() || !deleted_lists.is_empty() {
+        changed =
+            store.write_lists_if_current(generation, &to_write, &deleted_lists, &removed_items)?;
     }
-    store.write_lists_if_current(generation, &to_write, &deleted_lists, &removed_items)
+    let shares: Vec<StoredListShare> = shares.now.into_values().collect();
+    Ok(store.write_list_shares_if_current(generation, &shares, &ended)? || changed)
+}
+
+/// Who the lists are shared with, folded from the share events of the person's own log.
+#[derive(Default)]
+struct FoldedShares {
+    /// The shares that stand, by list and person.
+    now: BTreeMap<(String, String), StoredListShare>,
+    /// The lists of others whose share with this person was ended last by their owner.
+    ended_by_owner: HashSet<ListId>,
+}
+
+impl FoldedShares {
+    fn apply(&mut self, log: &LogId, event: &LogEvent) {
+        let LogId::Person(own) = log else {
+            return;
+        };
+        let list_of = |record_key: &str| {
+            let list = record_key.strip_prefix("list:")?;
+            valid_id(list).then(|| ListId(list.to_owned()))
+        };
+        if event.kind == SHARE_STARTED
+            && let Ok(share) = serde_json::from_value::<ShareStarted>(event.data.clone())
+            && let Some(list_id) = list_of(&share.record_key)
+        {
+            self.ended_by_owner.remove(&list_id);
+            self.now.insert(
+                (list_id.0.clone(), share.shared_with.0.clone()),
+                StoredListShare {
+                    list_id,
+                    shared_with_person_id: share.shared_with,
+                    owner_person_id: share.owner,
+                    may_change: share.may_change,
+                },
+            );
+        } else if event.kind == SHARE_ENDED
+            && let Ok(share) = serde_json::from_value::<ShareEnded>(event.data.clone())
+            && let Some(list_id) = list_of(&share.record_key)
+        {
+            self.now
+                .remove(&(list_id.0.clone(), share.shared_with.0.clone()));
+            // Nothing is told when the person took the list off themselves, or when its
+            // owner left the household.
+            if share.owner != *own && event.by.as_ref() == Some(&share.owner) {
+                self.ended_by_owner.insert(list_id);
+            }
+        }
+    }
+
+    /// Those of these lists, which are gone now, that their owner stopped sharing.
+    fn ended_among(&self, gone: &[StoredList]) -> Vec<StoredEndedShare> {
+        gone.iter()
+            .filter(|list| self.ended_by_owner.contains(&list.list_id))
+            .filter_map(|list| {
+                Some(StoredEndedShare {
+                    list_id: list.list_id.clone(),
+                    owner_person_id: list.owner_person_id.clone()?,
+                    list_name: list.list_name.clone(),
+                })
+            })
+            .collect()
+    }
 }
 
 /// The view of one log, made empty when the fold has none yet.
@@ -203,7 +272,22 @@ fn move_pending(views: &mut Vec<(LogId, ListView)>, change: &Change) {
 /// is signed in as: they may make the household lists they made private.
 pub fn read(store: &DeviceStore, own_person: Option<&PersonId>) -> Result<DeviceLists, PortError> {
     let mut lists = Vec::new();
+    let shares = store.list_shares()?;
     for list in store.stored_lists()? {
+        let shared_with: Vec<ListSharedWith> = shares
+            .iter()
+            .filter(|share| share.list_id == list.list_id)
+            .map(|share| ListSharedWith {
+                person_id: share.shared_with_person_id.clone(),
+                may_change: share.may_change,
+            })
+            .collect();
+        let shared_by_owner =
+            list.owner_person_id.is_some() && list.owner_person_id.as_ref() != own_person;
+        let may_change = !shared_by_owner
+            || shared_with
+                .iter()
+                .any(|share| share.may_change && Some(&share.person_id) == own_person);
         let lines = store
             .stored_list_items(&list.list_id)?
             .into_iter()
@@ -225,8 +309,22 @@ pub fn read(store: &DeviceStore, own_person: Option<&PersonId>) -> Result<Device
             list_kind: list.list_kind,
             owner: list.owner_person_id,
             may_make_private,
+            shared_by_owner,
+            may_change,
+            shared_with,
             lines,
         });
     }
-    Ok(DeviceLists { lists })
+    let ended_shares = store
+        .ended_list_shares()?
+        .into_iter()
+        .map(|share| EndedListShare {
+            owner: share.owner_person_id,
+            list_name: share.list_name,
+        })
+        .collect();
+    Ok(DeviceLists {
+        lists,
+        ended_shares,
+    })
 }

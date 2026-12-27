@@ -35,6 +35,9 @@ const groceries = {
   list_name: "Groceries",
   list_kind: "checklist",
   may_make_private: false,
+  shared_by_owner: false,
+  may_change: true,
+  shared_with: [],
   lines: [{ item_id: "i1", item_text: "Milk", ticked: false, added_at: 0 }],
 };
 

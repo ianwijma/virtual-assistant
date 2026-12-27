@@ -443,6 +443,9 @@ const copies: Record<string, [string, unknown]> = {
           list_name: "Shopping",
           list_kind: "checklist",
           may_make_private: false,
+          shared_by_owner: false,
+          may_change: true,
+          shared_with: [],
           lines: [
             line("1", "Apples", true),
             line("2", "Oat milk"),
@@ -454,6 +457,9 @@ const copies: Record<string, [string, unknown]> = {
           list_name: "Saturday plans",
           list_kind: "note",
           may_make_private: false,
+          shared_by_owner: false,
+          may_change: true,
+          shared_with: [],
           lines: [
             line("4", "Swimming at 10:00"),
             line("5", "Lunch with the neighbours"),
