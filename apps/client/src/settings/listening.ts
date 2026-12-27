@@ -32,6 +32,10 @@ export type ListeningStatus = {
   keyChoice: "inApp" | "systemDialog";
   /** A push-to-talk key is held, or the toggle is on: the server listens. */
   talkKeyOn: boolean;
+  /** The microphone should be open, and no sound comes from it. */
+  microphoneMissing: boolean;
+  /** There is no speaker to play on. */
+  speakerMissing: boolean;
 };
 
 /** The event of `STATUS_EVENT` of the desktop. */
@@ -102,6 +106,8 @@ export const firstStartStatus: ListeningStatus = {
   recordersKnown: true,
   keyChoice: "inApp",
   talkKeyOn: false,
+  microphoneMissing: false,
+  speakerMissing: false,
 };
 
 /**
@@ -154,7 +160,7 @@ export function fakeListeningApi(
 const CS = "Control+Shift+Space";
 
 /**
- * A browser preview state from `?listening=first|set|wayland|not-registered|lock-unknown|paused|muted`.
+ * A browser preview state from `?listening=first|set|wayland|not-registered|lock-unknown|paused|muted|no-devices`.
  * `set`, as on the design page: Ctrl Shift Space is saved, and F9 and always
  * listening on are an unsaved draft.
  */
@@ -198,6 +204,16 @@ export function previewFromUrl(search: string): {
       };
     case "muted":
       return { status: { ...base, pushToTalkKeys: [CS], muted: true } };
+    case "no-devices":
+      return {
+        status: {
+          ...base,
+          pushToTalkKeys: [CS],
+          alwaysListeningOn: true,
+          microphoneMissing: true,
+          speakerMissing: true,
+        },
+      };
     default:
       return { status: base };
   }

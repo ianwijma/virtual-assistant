@@ -155,8 +155,9 @@ Status: agreed.
 - **(reading) The tray's menu says whether the computer listens, and why
   not:** "Listening", "Listening is paused by Zoom" or "Listening is off".
   Off names its reason when there is one: "the microphone is muted", "the
-  computer is locked", "cannot see if the computer is locked", "nobody is
-  signed in", "cannot reach home" or "cannot see if another app records".
+  computer is locked", "cannot see if the computer is locked", "the microphone
+  is not available", "nobody is signed in", "cannot reach home" or "cannot see
+  if another app records".
 - **"Shortcuts" is a group of the settings,** after Look. A row for each
   command has its keys, Change and Remove, or "Add a key". Under the rows
   are the commands to bind in the desktop's own settings (decision 2341).
@@ -228,6 +229,9 @@ household computer keeps its full screen.
 - **At rest it says "Ready",** and one button on the accent starts a
   conversation: "Start a conversation" in the small and the large window,
   and a microphone in the bar.
+- **"No microphone" and "No speaker" take the place of the state,** with a red
+  dot, while the assistant cannot hear the person or cannot be heard
+  (decisions 2427 and 2428).
 - **"Talk to" and "Ask" in the launcher, and the assistant's line in the tray
   menu, open the size that was used last.** The side bar of the main window
   has no Assistant, and the main window has no page for it.

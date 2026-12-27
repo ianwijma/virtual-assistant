@@ -3,9 +3,8 @@
 //! A cpal stream cannot move between threads, so each one lives on a thread of
 //! its own, which ends when the stream is no longer wanted.
 
-use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -17,6 +16,8 @@ use heem_core::ports::sound::{PlaybackPosition, SoundIn, SoundOut};
 use heem_core::ports::{PortError, PortErrorKind, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
 
+pub use super::speaker::SpeakerWatcher;
+use super::speaker::{Handed, Pace, SpeakerShared, Timeline, keep_open};
 use super::workers::Workers;
 use super::{LinearResampler, f32_to_i16};
 
@@ -28,6 +29,20 @@ fn device_error(error: cpal::Error) -> PortError {
         cpal::ErrorKind::PermissionDenied => PortError::refused(message),
         cpal::ErrorKind::DeviceNotAvailable => PortError::not_found(message),
         _ => PortError::unavailable(message),
+    }
+}
+
+/// A stream reported `error`. It sets `failed` when the stream gives no sound
+/// any more. After a gap in the sound, a refused priority or another route it
+/// goes on.
+fn on_stream_error(what: &str, error: &cpal::Error, failed: &AtomicBool) {
+    let goes_on = matches!(
+        error.kind(),
+        cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied | cpal::ErrorKind::DeviceChanged
+    );
+    // Some systems repeat the same error until the stream is closed.
+    if goes_on || !failed.swap(true, Ordering::Relaxed) {
+        eprintln!("{what} error: {error}");
     }
 }
 
@@ -281,18 +296,7 @@ where
                     let _ = frames_tx.unbounded_send((stamped, AudioFrame { samples }));
                 }
             },
-            move |error| {
-                eprintln!("microphone error: {error}");
-                // The device is gone or the stream must be rebuilt.
-                if matches!(
-                    error.kind(),
-                    cpal::ErrorKind::DeviceNotAvailable
-                        | cpal::ErrorKind::StreamInvalidated
-                        | cpal::ErrorKind::HostUnavailable
-                ) {
-                    failed.store(true, Ordering::Relaxed);
-                }
-            },
+            move |error| on_stream_error("microphone", &error, &failed),
             None,
         )
         .map_err(device_error)?;
@@ -302,103 +306,50 @@ where
     Ok(stream)
 }
 
-/// A stretch of samples handed to the device in one callback.
-struct Handed {
-    /// When the device starts to play the first of them.
-    starts_at: Instant,
-    /// How long the device takes to play them.
-    length: Duration,
-    /// How many 16 kHz samples of the queue they used up.
-    samples: u64,
-}
-
-/// What has been handed to the device, and when it is really heard.
-#[derive(Default)]
-struct Timeline {
-    /// Samples fully played already.
-    heard_before: u64,
-    /// What was handed over and may still be playing.
-    handed: VecDeque<Handed>,
-}
-
-impl Timeline {
-    /// Fold the stretches that are done at `now` into `heard_before`.
-    fn settle(&mut self, now: Instant) {
-        while let Some(front) = self.handed.front() {
-            if front.starts_at + front.length > now {
-                break;
-            }
-            self.heard_before += front.samples;
-            self.handed.pop_front();
-        }
-    }
-
-    /// The samples heard at `now`: a stretch counts for the part of its
-    /// duration that has passed since it started to play.
-    fn heard_at(&mut self, now: Instant) -> u64 {
-        self.settle(now);
-        let partial: f64 = self
-            .handed
-            .iter()
-            .filter(|handed| handed.starts_at < now)
-            .map(|handed| {
-                let passed = now.duration_since(handed.starts_at).as_secs_f64();
-                handed.samples as f64 * (passed / handed.length.as_secs_f64()).min(1.0)
-            })
-            .sum();
-        self.heard_before + partial as u64
-    }
-}
-
-/// What the speaker thread and the callers share.
-struct OutputShared {
-    /// 16 kHz samples waiting to be played.
-    queue: Mutex<VecDeque<i16>>,
-    /// The samples handed to the device since the last stop, with the time
-    /// each is heard.
-    timeline: Mutex<Timeline>,
-    /// The device's reported output delay.
-    output_delay_ms: AtomicU32,
-    /// Set when the speaker is dropped.
-    finished: AtomicBool,
-}
-
 /// The default speaker.
 pub struct DeviceSoundOut {
-    shared: Arc<OutputShared>,
+    shared: Arc<SpeakerShared>,
 }
 
 impl DeviceSoundOut {
-    /// A speaker on the default output device.
-    pub fn new() -> Result<Self, PortError> {
-        let shared = Arc::new(OutputShared {
-            queue: Mutex::new(VecDeque::new()),
-            timeline: Mutex::new(Timeline::default()),
-            output_delay_ms: AtomicU32::new(0),
-            finished: AtomicBool::new(false),
-        });
-        let (ready_tx, ready_rx) = mpsc::channel::<Result<(), PortError>>();
+    /// A speaker on the default output device. There need not be one yet: it
+    /// is found when it comes, and found again when it was away.
+    pub fn new() -> Self {
+        Self::started(None)
+    }
+
+    /// A speaker that opens only while `first` works. Where a device takes one
+    /// stream only (ALSA without a mixer), it never takes it from `first`.
+    pub fn after(first: &Self) -> Self {
+        Self::started(Some(first.shared.clone()))
+    }
+
+    fn started(first: Option<Arc<SpeakerShared>>) -> Self {
+        let shared = Arc::new(SpeakerShared::default());
         let thread_shared = Arc::clone(&shared);
         std::thread::spawn(move || {
-            let stream = match build_output(&thread_shared) {
-                Ok(stream) => {
-                    let _ = ready_tx.send(Ok(()));
-                    stream
+            keep_open(&thread_shared, &Pace::DEVICE, |failed| {
+                if first
+                    .as_ref()
+                    .is_some_and(|first| !first.works(Pace::DEVICE.stalled))
+                {
+                    return Err(PortError::unavailable("another speaker opens first"));
                 }
-                Err(error) => {
-                    let _ = ready_tx.send(Err(error));
-                    return;
-                }
-            };
-            while !thread_shared.finished.load(Ordering::Relaxed) {
-                std::thread::sleep(POLL);
-            }
-            drop(stream);
+                build_output(&thread_shared, failed)
+            });
         });
-        ready_rx
-            .recv()
-            .map_err(|_| PortError::unavailable("sound device thread ended"))??;
-        Ok(Self { shared })
+        Self { shared }
+    }
+
+    /// Tell `watcher` whether there is no speaker, now and at each change.
+    pub fn watch(&self, watcher: SpeakerWatcher) {
+        self.shared.watch(watcher);
+    }
+}
+
+impl Default for DeviceSoundOut {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -411,10 +362,8 @@ impl Drop for DeviceSoundOut {
 #[async_trait::async_trait]
 impl SoundOut for DeviceSoundOut {
     async fn play(&self, frames: Vec<AudioFrame>) -> Result<(), PortError> {
-        let mut queue = self.shared.queue.lock().expect("sound queue lock");
-        for frame in frames {
-            queue.extend(frame.samples);
-        }
+        self.shared
+            .queue_samples(frames.into_iter().flat_map(|frame| frame.samples));
         Ok(())
     }
 
@@ -450,14 +399,17 @@ impl SoundOut for DeviceSoundOut {
     }
 }
 
-fn build_output(shared: &Arc<OutputShared>) -> Result<cpal::Stream, PortError> {
+fn build_output(
+    shared: &Arc<SpeakerShared>,
+    failed: Arc<AtomicBool>,
+) -> Result<cpal::Stream, PortError> {
     let device = cpal::default_host()
         .default_output_device()
         .ok_or_else(|| PortError::unavailable("no speaker"))?;
     let supported = device.default_output_config().map_err(device_error)?;
     match supported.sample_format() {
-        SampleFormat::F32 => output_stream::<f32>(&device, &supported, shared),
-        SampleFormat::I16 => output_stream::<i16>(&device, &supported, shared),
+        SampleFormat::F32 => output_stream::<f32>(&device, &supported, shared, failed),
+        SampleFormat::I16 => output_stream::<i16>(&device, &supported, shared, failed),
         other => Err(PortError::unavailable(format!(
             "speaker sample format {other:?} is not supported"
         ))),
@@ -467,7 +419,8 @@ fn build_output(shared: &Arc<OutputShared>) -> Result<cpal::Stream, PortError> {
 fn output_stream<T>(
     device: &cpal::Device,
     supported: &cpal::SupportedStreamConfig,
-    shared: &Arc<OutputShared>,
+    shared: &Arc<SpeakerShared>,
+    failed: Arc<AtomicBool>,
 ) -> Result<cpal::Stream, PortError>
 where
     T: SizedSample + FromSample<f32>,
@@ -486,9 +439,7 @@ where
                     .timestamp()
                     .playback
                     .saturating_duration_since(info.timestamp().callback);
-                shared
-                    .output_delay_ms
-                    .store(delay.as_millis() as u32, Ordering::Relaxed);
+                shared.device_asks();
                 let mut queue = shared.queue.lock().expect("sound queue lock");
                 let mut consumed = 0u64;
                 // Frames that really took samples, not the silence after a dry queue.
@@ -530,7 +481,7 @@ where
                     });
                 }
             },
-            |error| eprintln!("speaker error: {error}"),
+            move |error| on_stream_error("speaker", &error, &failed),
             None,
         )
         .map_err(device_error)?;

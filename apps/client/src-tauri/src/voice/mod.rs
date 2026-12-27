@@ -45,6 +45,7 @@ mod own_sounds;
 #[cfg(test)]
 mod own_sounds_tests;
 mod playback;
+mod recovery;
 #[cfg(test)]
 mod reopen_tests;
 #[cfg(test)]
@@ -62,6 +63,7 @@ use outbox::{EndSent, SharedOutbox, send_outgoing};
 pub use own_sounds::OwnSoundKind;
 use own_sounds::{OwnSpeaker, mixed};
 use playback::{Command, PlaybackMachine};
+use recovery::{MicrophoneWatcher, Recovery};
 
 /// Bytes in one frame on the wire.
 const FRAME_BYTES: usize = FRAME_SAMPLES * 2;
@@ -315,6 +317,7 @@ pub struct DesktopVoice {
     echo: EchoCancelling,
     incoming: UnboundedReceiver<Incoming>,
     heard_watcher: Option<HeardWatcher>,
+    microphone_watcher: Option<MicrophoneWatcher>,
     own_sounds: Option<Arc<dyn SoundOut>>,
     enrolment: Option<EnrolmentEvents>,
     /// The number the microphone stamps its frames with; the enrolment
@@ -346,6 +349,7 @@ pub fn desktop_voice(
             echo,
             incoming,
             heard_watcher: None,
+            microphone_watcher: None,
             own_sounds: None,
             enrolment: None,
             capture_generation: CaptureGeneration::default(),
@@ -391,6 +395,15 @@ impl DesktopVoice {
         }
     }
 
+    /// Tell `watcher` whether the microphone is missing while it should be
+    /// open. See [`MicrophoneWatcher`].
+    pub fn with_microphone_watcher(self, watcher: impl Fn(bool) + Send + Sync + 'static) -> Self {
+        Self {
+            microphone_watcher: Some(Arc::new(watcher)),
+            ..self
+        }
+    }
+
     /// Play the app's own sounds on `speaker`, a second speaker apart from the
     /// reply's. Without it they are ignored.
     pub fn with_own_sounds(self, speaker: Arc<dyn SoundOut>) -> Self {
@@ -431,6 +444,7 @@ impl DesktopVoice {
             echo,
             incoming,
             heard_watcher,
+            microphone_watcher,
             own_sounds,
             enrolment,
             capture_generation,
@@ -455,6 +469,7 @@ impl DesktopVoice {
             speech,
             enrolment
                 .map(|events| EnrolmentRun::with_capture_generation(events, capture_generation)),
+            Recovery::new(microphone_watcher),
         ));
         let on_muted = |number| mute_gate.tell_in_effect(number);
         let sender = std::pin::pin!(send_outgoing(&outbox, &*link, &on_muted));
@@ -675,74 +690,6 @@ async fn open_microphone(
     Ok((stream, canceller))
 }
 
-/// When a lost microphone is opened again while listening is on. Every loss
-/// is followed by a longer wait, and after `MAX_LOSSES` in a row it stops until
-/// listening is switched on again or a new microphone is chosen. A microphone
-/// that lasted `STABLE` before it was lost starts the count again.
-struct Recovery {
-    losses_in_a_row: u32,
-    last_attempt: Instant,
-    retry_at: Option<Instant>,
-}
-
-impl Recovery {
-    const MAX_LOSSES: u32 = 5;
-    const FIRST_WAIT: Duration = Duration::from_millis(250);
-    const LONGEST_WAIT: Duration = Duration::from_secs(8);
-    const STABLE: Duration = Duration::from_secs(10);
-
-    fn new() -> Self {
-        Self {
-            losses_in_a_row: 0,
-            last_attempt: Instant::now(),
-            retry_at: None,
-        }
-    }
-
-    /// Start over: listening was switched on, or a microphone was chosen.
-    fn reset(&mut self) {
-        self.losses_in_a_row = 0;
-        self.retry_at = None;
-    }
-
-    /// The microphone is being opened.
-    fn attempt(&mut self) {
-        self.last_attempt = Instant::now();
-        self.retry_at = None;
-    }
-
-    /// The microphone was lost, or opening it failed: plan the next try.
-    fn lost(&mut self) {
-        if self.last_attempt.elapsed() >= Self::STABLE {
-            self.losses_in_a_row = 0;
-        }
-        self.losses_in_a_row += 1;
-        self.retry_at = (self.losses_in_a_row <= Self::MAX_LOSSES).then(|| {
-            let doublings = (self.losses_in_a_row - 1).min(16);
-            Instant::now() + (Self::FIRST_WAIT * 2u32.pow(doublings)).min(Self::LONGEST_WAIT)
-        });
-    }
-
-    /// Opening the capture failed. While listening is on it is tried again
-    /// after a wait, whatever asked for the capture (listening, a new choice,
-    /// a run's start or end).
-    fn open_failed(&mut self, error: &PortError, listening_on: bool) {
-        eprintln!("heem: could not open the microphone: {error}");
-        if listening_on {
-            self.lost();
-            if self.retry_at.is_none() {
-                eprintln!(
-                    "heem: the microphone stays closed until listening or the choice changes"
-                );
-            }
-        }
-    }
-
-    fn due(&self) -> bool {
-        self.retry_at.is_some_and(|at| Instant::now() >= at)
-    }
-}
-
 /// Take the far end out of a microphone frame and queue it for the server.
 /// While the enrolment recorder runs it takes the sound instead, and neither
 /// the wake word nor a held key hears it. Every run boundary starts a fresh
@@ -829,6 +776,9 @@ async fn voice_loop(
     incoming: UnboundedReceiver<Incoming>,
     mut speech: Speech,
     mut enrolment: Option<EnrolmentRun>,
+    // A microphone that ends (unplugged) or stays silent is opened again while
+    // listening is on, on the default when the chosen one is gone.
+    mut recovery: Recovery,
 ) {
     let mut microphone: Option<Stream<'static, AudioFrame>> = None;
     let mut canceller: Option<EchoCanceller> = None;
@@ -837,9 +787,6 @@ async fn voice_loop(
     let mut listening_on = false;
     // Whether a recording may run: unlocked and not muted.
     let mut recording_allowed = false;
-    // A microphone that ends (unplugged) is opened again while listening is
-    // on, on the default when the chosen one is gone, with a back-off and a limit.
-    let mut recovery = Recovery::new();
     // Whether the push-to-talk key is held, with or without a connection.
     let mut push_to_talk_held = false;
     let mut incoming = incoming.fuse();
@@ -866,6 +813,7 @@ async fn voice_loop(
                 }
             }
             Wake::Frame(Some(frame)) => {
+                recovery.heard();
                 queue_frame(&mut speech, &mut canceller, &mut enrolment, frame);
             }
             Wake::Tick => {
@@ -873,8 +821,12 @@ async fn voice_loop(
                 let heard = speech.sound_out.position().samples_played;
                 let commands = speech.machine.on_tick(heard);
                 speech.carry_out(commands, None).await;
-                // A lost microphone is opened again after its wait.
-                if listening_on && microphone.is_none() && recovery.due() {
+                // A lost microphone is opened again after its wait, and one that
+                // stays silent too. A recording keeps its capture whole.
+                let recording = enrolment.as_ref().is_some_and(|run| run.muted());
+                let stalled = recovery.on_tick(listening_on, microphone.is_some());
+                let lost = microphone.is_none() && recovery.due();
+                if listening_on && (lost || (stalled && !recording)) {
                     recovery.attempt();
                     if let Err(error) = fresh_capture(
                         &*sound_in,

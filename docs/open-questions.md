@@ -542,6 +542,21 @@ All of these are in [visual desktop](design/visual/desktop.md).
     Reading: it gets neither. No page of the panel uses them.
     (from issue 381) [admin panel]
 
+### A microphone or a speaker that is gone
+
+All of these are in [desktop](design/technical/clients/desktop.md).
+
+82. What becomes of an answer while there is no speaker?
+    Reading: it passes in silence at its normal speed, and its text is in
+    the chat. A speaker that comes back plays on from there. Nothing that
+    was missed is said again, as it could come much later and out loud.
+    (from issue 628)
+83. Does a person's own computer say that its microphone is missing when it
+    never had one?
+    Reading: only when the person asks for one: with always listening on,
+    at a push-to-talk key or in a call. With all of these off nothing shows.
+    (from issue 602)
+
 ## 1. Now
 
 ## 2. Next
