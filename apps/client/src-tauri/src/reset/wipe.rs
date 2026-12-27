@@ -19,11 +19,13 @@ const LEFTOVERS: &str = "reset_leftovers";
 
 /// The computer's own choices, which a sign-out keeps. Every other table is
 /// cleared, also one added later.
-const KEPT_TABLES: [&str; 4] = [
+const KEPT_TABLES: [&str; 6] = [
     "listening_setting",
     "push_to_talk_shortcuts",
     "command_shortcuts",
     "chosen_microphones",
+    "assistant_window_choices",
+    "assistant_window_sizes",
 ];
 
 /// The main file goes first: a new database counts as complete exactly when
@@ -291,6 +293,8 @@ mod tests {
                  INSERT INTO push_to_talk_shortcuts VALUES ('Control+Space', 5, 'Ctrl Space');
                  INSERT INTO command_shortcuts VALUES ('open_launcher', 'Alt+Space', 5);
                  INSERT INTO chosen_microphones VALUES (1, 'usb', 'Desk', 5);
+                 INSERT INTO assistant_window_choices VALUES (1, 'ends', 1);
+                 INSERT INTO assistant_window_sizes VALUES ('large', 1, 5);
                  INSERT INTO kept_sign_in VALUES (1, 'home:8443', 'pin', 'secret');
                  INSERT INTO last_page VALUES (1, 'lists');
                  INSERT INTO waiting_feedback_reports

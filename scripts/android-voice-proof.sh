@@ -323,7 +323,9 @@ press_until() { # x, y, text of the next page
   done
   on_screen "$3" 30
 }
-press_until 540 1552 "Server address" # Get started
+press_until 540 1552 "Find your home server" # Get started
+# The address is typed: a server that is found may be another one of this house.
+press_until 540 1481 "Server address" # Type the address
 sleep 2
 enter_text 540 1405 "10.0.2.2:$HTTPS_PORT" # server address
 press_until 540 1162 "Whose device is this" # Continue (the keyboard is up)

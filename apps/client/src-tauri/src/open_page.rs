@@ -14,12 +14,19 @@ fn is_allowed(url: &str, on_desktop: bool) -> bool {
     url.starts_with("https://") || (on_desktop && url.starts_with("http://"))
 }
 
-/// Open `url` in the person's browser. Only the main window shows cards, so
-/// only it may ask. The address is one argument of the opener, with no shell.
+/// Whether the window `label` has a conversation, with the cards in it: the
+/// main window and the assistant's own.
+pub fn shows_cards(label: &str) -> bool {
+    label == "main" || label == "assistant"
+}
+
+/// Open `url` in the person's browser. Only a window with a conversation shows
+/// cards, so only such a one may ask. The address is one argument of the
+/// opener, with no shell.
 /// Not on the main thread: it waits a moment to see whether the opener fails.
 #[tauri::command(async)]
 pub fn open_page(window: tauri::WebviewWindow, url: String) -> Result<(), String> {
-    if window.label() != "main" || !is_allowed(&url, cfg!(desktop)) {
+    if !shows_cards(window.label()) || !is_allowed(&url, cfg!(desktop)) {
         return Err("The page may not be opened.".to_owned());
     }
     #[cfg(desktop)]

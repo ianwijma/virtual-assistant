@@ -46,7 +46,10 @@ import {
   useState,
 } from "react";
 import type { FollowedAccent } from "../accent/useShownAccent";
+import type { AssistantWindowApi } from "../assistantWindow/assistantWindow";
+import { useAssistantWindowDraft } from "../assistantWindow/useAssistantWindowSettings";
 import { AccentRow } from "./AccentRow";
+import { AssistantWindowPage } from "./AssistantWindowPage";
 import type { CommandKeysApi } from "./commandKeys";
 import {
   AlarmsHiddenRow,
@@ -140,6 +143,8 @@ export type SettingsViewProps = {
    * (the phone).
    */
   commandKeysApi?: CommandKeysApi;
+  /** The choices about the assistant's own window. Without it no such group. */
+  assistantWindowApi?: AssistantWindowApi;
   /** The listening setting of this desktop. */
   listeningApi: ListeningApi;
   /** A listening draft to start with, for a preview. */
@@ -244,6 +249,7 @@ export function SettingsView({
   leaveRequest = 0,
   onStay,
   commandKeysApi,
+  assistantWindowApi,
   listeningApi,
   initialListeningDraft,
   initialGroupId,
@@ -268,6 +274,7 @@ export function SettingsView({
   );
   const commandKeys = useCommandKeys(commandKeysApi);
   const phoneListening = usePhoneListening(phoneSettingsApi);
+  const assistantWindow = useAssistantWindowDraft(assistantWindowApi);
   const [search, setSearch] = useState("");
   const [asking, setAsking] = useState(false);
   const [leaveAfterSave, setLeaveAfterSave] = useState(false);
@@ -413,8 +420,13 @@ export function SettingsView({
   const hasUnsavedChanges =
     settings.hasUnsavedChanges ||
     listening.changeCount > 0 ||
-    commandKeys.changeCount > 0;
-  const saving = settings.saving || listening.saving || commandKeys.saving;
+    commandKeys.changeCount > 0 ||
+    assistantWindow.changeCount > 0;
+  const saving =
+    settings.saving ||
+    listening.saving ||
+    commandKeys.saving ||
+    assistantWindow.saving;
   useEffect(
     () => onUnsavedChanges?.(hasUnsavedChanges),
     [hasUnsavedChanges, onUnsavedChanges],
@@ -479,6 +491,7 @@ export function SettingsView({
     .map((definition) => definition.label);
   if (listening.changeCount > 0) changedLabels.push("Listening");
   if (commandKeys.changeCount > 0) changedLabels.push("Shortcuts");
+  if (assistantWindow.changeCount > 0) changedLabels.push("Assistant window");
 
   // A key can go from push-to-talk to a command or back in one Save: the page
   // that gives it up is saved first.
@@ -499,11 +512,12 @@ export function SettingsView({
     return early && commandsOk && late;
   };
   const saveAll = async () => {
-    const [settingsOk, keysOk] = await Promise.all([
+    const [settingsOk, keysOk, windowOk] = await Promise.all([
       settings.changeCount > 0 ? settings.save() : true,
       saveKeys(),
+      assistantWindow.changeCount > 0 ? assistantWindow.save() : true,
     ]);
-    return settingsOk && keysOk;
+    return settingsOk && keysOk && windowOk;
   };
   const discardSettings = () => {
     settings.discard();
@@ -513,9 +527,14 @@ export function SettingsView({
     discardSettings();
     listening.discard();
     commandKeys.discard();
+    assistantWindow.discard();
   };
   const shortcutsShown =
     !!commandKeysApi && !search.trim() && chosenGroupId === "shortcuts";
+  const windowPageShown =
+    !!assistantWindowApi &&
+    !search.trim() &&
+    chosenGroupId === "assistant_window";
   const voiceShown =
     voiceGroupShown && !search.trim() && chosenGroupId === "voice";
   const yourVoiceOnPhone = yourVoice?.app === "phone";
@@ -573,7 +592,10 @@ export function SettingsView({
     />
   );
   const allChangeCount =
-    settings.changeCount + listening.changeCount + commandKeys.changeCount;
+    settings.changeCount +
+    listening.changeCount +
+    commandKeys.changeCount +
+    assistantWindow.changeCount;
   // The Microphone row is local to the desktop, so it is not in the
   // catalogue; the same search filters it.
   const microphoneFound =
@@ -593,17 +615,19 @@ export function SettingsView({
       ? voiceGroupShown && !search.trim()
       : group.group_id === "shortcuts"
         ? !!commandKeysApi && !search.trim()
-        : group.group_id === "feedback"
-          ? !!feedback && (!search.trim() || feedbackShown.length > 0)
-          : group.group_id === "about"
-            ? !search.trim()
-            : group.group_id === "danger"
-              ? dangerFound
-              : found.some(
-                  (definition) => definition.group_id === group.group_id,
-                ) ||
-                (group.group_id === "sound" &&
-                  (microphoneFound || doNotDisturbFound)),
+        : group.group_id === "assistant_window"
+          ? !!assistantWindowApi && !search.trim()
+          : group.group_id === "feedback"
+            ? !!feedback && (!search.trim() || feedbackShown.length > 0)
+            : group.group_id === "about"
+              ? !search.trim()
+              : group.group_id === "danger"
+                ? dangerFound
+                : found.some(
+                    (definition) => definition.group_id === group.group_id,
+                  ) ||
+                  (group.group_id === "sound" &&
+                    (microphoneFound || doNotDisturbFound)),
   );
   // While searching, every group that has a hit is shown; otherwise the chosen one.
   const shownGroups = search.trim()
@@ -825,6 +849,23 @@ export function SettingsView({
               </SaveDock>
             </div>
           ) : null}
+          {windowPageShown ? (
+            <div className="relative flex min-h-[0] min-w-[0] flex-1 flex-col">
+              <AssistantWindowPage
+                draft={assistantWindow}
+                notices={notices}
+                changeCount={allChangeCount}
+              />
+              <SaveDock className={saveDockClear}>
+                <SaveBar
+                  changeCount={allChangeCount}
+                  saving={saving}
+                  onSave={() => void saveAll()}
+                  onDiscard={discardAll}
+                />
+              </SaveDock>
+            </div>
+          ) : null}
           {voiceShown ? (
             <>
               {/* Second column: the Voice group's pages, one chosen. On the phone it is the whole list. */}
@@ -1027,7 +1068,7 @@ export function SettingsView({
           ) : null}
           {/* Second column: the group's settings. */}
           <div
-            className={`${voiceShown || aboutShown || shortcutsShown ? "hidden" : "flex"} min-h-[0] min-w-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
+            className={`${voiceShown || aboutShown || shortcutsShown || windowPageShown ? "hidden" : "flex"} min-h-[0] min-w-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
               settings.changeCount > 0 ? saveRoom : ""
             }`}
           >
@@ -1145,7 +1186,7 @@ export function SettingsView({
               onDiscard={discardAll}
             />
           </SaveDock>
-        ) : voiceShown || shortcutsShown ? null : (
+        ) : voiceShown || shortcutsShown || windowPageShown ? null : (
           <SaveDock className={saveDockClear}>
             <SaveBar
               changeCount={settings.changeCount}

@@ -1,5 +1,10 @@
 import type { Bridge } from "@heem/bridge";
 import {
+  type AssistantWindowApi,
+  fakeAssistantWindowApi,
+  tauriAssistantWindowApi,
+} from "../assistantWindow/assistantWindow";
+import {
   bridgeSettingsStore,
   type CommandKeysApi,
   fakeCommandKeysApi,
@@ -17,6 +22,7 @@ export type SettingsWiring = {
   store: SettingsStore;
   listeningApi: ListeningApi;
   commandKeysApi: CommandKeysApi;
+  assistantWindowApi: AssistantWindowApi;
 };
 
 /**
@@ -67,5 +73,9 @@ export function wireSettings(bridge: Bridge, inTauri: boolean): SettingsWiring {
       inTauri || !import.meta.env.DEV
         ? tauriCommandKeysApi()
         : fakeCommandKeysApi(),
+    assistantWindowApi:
+      inTauri || !import.meta.env.DEV
+        ? tauriAssistantWindowApi()
+        : fakeAssistantWindowApi(),
   };
 }

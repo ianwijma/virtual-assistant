@@ -49,6 +49,7 @@ use std::error::Error;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
+use futures::channel::oneshot;
 use heem_core::ports::PortError;
 use heem_protocol::push_to_talk::PushToTalkChange;
 use serde::Serialize;
@@ -100,6 +101,8 @@ pub struct ListeningStatus {
     /// Whether the desktop can tell that another application records.
     pub recorders_known: bool,
     pub key_choice: KeyChoice,
+    /// A push-to-talk key is held, or the toggle is on: the server listens.
+    pub talk_key_on: bool,
 }
 
 /// What a registration of the keys says about the keys the system reports.
@@ -211,6 +214,7 @@ impl ListeningState {
             },
             recorders_known: self.other_recorder != Some(OtherRecorder::Unreadable),
             key_choice: self.key_choice,
+            talk_key_on: self.push_to_talk_on,
         }
     }
 
@@ -413,6 +417,28 @@ impl ListeningControl {
         state.call_on = on;
         state.end_call_if_locked();
         self.apply(&mut state, PushToTalkChange::Released);
+    }
+
+    /// The person ends the conversation: a talk key that is held, the toggle and
+    /// a call no longer keep the microphone open, at once. What was said since a
+    /// press is dropped. Then the server is told, behind the end of the hold.
+    /// The receiver hears when that went out. Listening always goes on, for the
+    /// next wake word.
+    pub fn end_conversation(&self) -> oneshot::Receiver<()> {
+        let mut state = self.state();
+        state.toggled_open = false;
+        state.pending_toggle = false;
+        state.held_keys.clear();
+        state.call_on = false;
+        self.apply(&mut state, PushToTalkChange::Cancelled);
+        // Under the lock, so that a new press comes behind it.
+        self.switch.end_conversation()
+    }
+
+    /// Whether the computer is known to be locked.
+    pub fn known_locked(&self) -> bool {
+        let state = self.state();
+        state.lock_state_known && !state.unlocked
     }
 
     fn set_call_ender(&self, call_ender: CallEnder) {

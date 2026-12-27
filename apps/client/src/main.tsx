@@ -12,8 +12,8 @@ keepPageLogLines();
 // The walk is for development builds only.
 const params = new URLSearchParams(location.search);
 const walk = import.meta.env.DEV && params.has("walk");
-// The launcher and the notification cards are windows of their own, each with
-// its own page of this bundle. Each page loads only its own root: `App` opens
+// The launcher, the notification cards and the assistant are windows of their
+// own, each with its own page of this bundle. Each page loads only its own root: `App` opens
 // the app's bridge when it loads.
 function loadPage() {
   switch (params.get("window")) {
@@ -25,6 +25,10 @@ function loadPage() {
       return import("./notifications/CardsRoot").then(({ CardsRoot }) => (
         <CardsRoot />
       ));
+    case "assistant":
+      return import("./assistantWindow/AssistantRoot").then(
+        ({ AssistantRoot }) => <AssistantRoot />,
+      );
     default:
       return import("./App").then(({ App }) => (
         // No `light` or `dark` class: the tokens follow the device's appearance.

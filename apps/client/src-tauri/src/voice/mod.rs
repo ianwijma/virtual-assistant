@@ -23,6 +23,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use futures::channel::oneshot;
 use futures::future::BoxFuture;
 use futures::{FutureExt, StreamExt};
 use futures_timer::Delay;
@@ -57,7 +58,7 @@ use heem_bridge::enrolment_run::{
 };
 use heem_bridge::spoken_loudness::SpokenLoudness;
 use mute_gate::MuteGate;
-use outbox::{SharedOutbox, send_outgoing};
+use outbox::{EndSent, SharedOutbox, send_outgoing};
 pub use own_sounds::OwnSoundKind;
 use own_sounds::{OwnSpeaker, mixed};
 use playback::{Command, PlaybackMachine};
@@ -85,6 +86,9 @@ pub trait VoiceLink: Send + Sync {
     /// Tell the server the push-to-talk key was pressed, let go or
     /// cancelled. False when that connection is not the open, signed-in one.
     async fn send_push_to_talk(&self, session: SessionId, change: PushToTalkChange) -> bool;
+    /// End the conversation that is open, whoever started it. False when that
+    /// connection is not the open, signed-in one.
+    async fn end_conversation(&self, session: SessionId) -> bool;
 }
 
 #[async_trait::async_trait]
@@ -99,6 +103,10 @@ impl VoiceLink for RelayCore {
 
     async fn send_push_to_talk(&self, session: SessionId, change: PushToTalkChange) -> bool {
         self.send_message_in(session, &PushToTalk { change }).await
+    }
+
+    async fn end_conversation(&self, session: SessionId) -> bool {
+        RelayCore::end_conversation(self, session).await
     }
 }
 
@@ -136,6 +144,8 @@ enum Incoming {
     Reopen,
     /// The push-to-talk key went down or up, or the hold ended otherwise.
     PushToTalk(PushToTalkChange),
+    /// The person ended the conversation.
+    EndConversation(EndSent),
     /// One of the app's own sounds, as 16 kHz mono samples.
     OwnSound(OwnSoundKind, Vec<i16>),
 }
@@ -248,6 +258,18 @@ impl ListeningSwitch {
     /// sends the frames that were ready before the message.
     pub fn push_to_talk(&self, change: PushToTalkChange) {
         let _ = self.incoming.unbounded_send(Incoming::PushToTalk(change));
+    }
+
+    /// Tell the server that the person ended the conversation. It goes through
+    /// the same queue as the talk key: call it after the end of a hold, so the
+    /// server does not take the hold for a new conversation. The receiver hears
+    /// when it went out, or that there was no connection for it.
+    pub fn end_conversation(&self) -> oneshot::Receiver<()> {
+        let (sent, told) = EndSent::new();
+        let _ = self
+            .incoming
+            .unbounded_send(Incoming::EndConversation(sent));
+        told
     }
 }
 
@@ -1049,6 +1071,7 @@ async fn voice_loop(
                     recovery.open_failed(&error, listening_on);
                 }
             }
+            Wake::Event(Some(Incoming::EndConversation(sent))) => speech.outbox.push_end(sent),
             Wake::Event(Some(Incoming::PushToTalk(change))) => {
                 match change {
                     PushToTalkChange::Pressed => push_to_talk_held = true,
