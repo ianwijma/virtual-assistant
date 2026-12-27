@@ -515,6 +515,10 @@ fn tell_page_of_copy_changes(core: &Arc<RelayCore>, ui: &Ui, copy: &device_copy:
         let (core, ui) = (core.clone(), ui.clone());
         move |()| core.tell_ui(&ui, &heem_protocol::device_copy::DeviceListsChanged {})
     });
+    copy.people_notice().set({
+        let (core, ui) = (core.clone(), ui.clone());
+        move |()| core.tell_ui(&ui, &heem_protocol::device_copy::DevicePeopleChanged {})
+    });
     // The outbox or the connection changed: the page reads the sync state again.
     copy.sync_state_notice().set({
         let (core, ui) = (core.clone(), ui.clone());

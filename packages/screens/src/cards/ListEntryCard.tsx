@@ -12,12 +12,12 @@ import {
   SheetLayer,
   WaitLine,
 } from "@heem/ui";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { listDataModel, listsDataModel, peopleById } from "../../layouts";
 import { AnchoredMenu, ItemMenuItems } from "../lists/ListMenu";
 import { NoteSheet } from "../lists/NoteSheet";
 import { SendSheet } from "../lists/SendSheet";
-import { TextSheet } from "../lists/TextSheet";
+import { lineGone, TextSheet } from "../lists/TextSheet";
 import { useListActions } from "../lists/useListActions";
 import { useSharedListsCopy } from "../lists/useListsCopy";
 import { useStillThere } from "./useStillThere";
@@ -124,10 +124,12 @@ function NoteParts({
             changedBy={changedBy}
           />
           <div className="flex flex-wrap gap-2">
-            <Button kind="primary" onClick={() => show("edit")}>
-              <Icon icon={PencilSimple} />
-              Edit
-            </Button>
+            {list.may_change ? (
+              <Button kind="primary" onClick={() => show("edit")}>
+                <Icon icon={PencilSimple} />
+                Edit
+              </Button>
+            ) : null}
             <Button kind="quiet" onClick={() => setSending(true)}>
               <Icon icon={Devices} />
               Send to a device
@@ -141,7 +143,7 @@ function NoteParts({
           text={note.text}
           changed={note.changed}
           onOpen={() => show("read")}
-          onEdit={() => show("edit")}
+          onEdit={list.may_change ? () => show("edit") : undefined}
           onSend={() => setSending(true)}
         />
       )}
@@ -156,7 +158,10 @@ function NoteParts({
           onClose={() => setOpen(false)}
           gone={gone}
           onUnsavedChange={onUnsavedChange}
-          onSave={(before, edit) => {
+          onSave={async (before, edit) => {
+            // Somebody else's words never become a note of the person's own.
+            if (!list.may_change || (gone && list.shared_by_owner))
+              return { saved: false, before, items: edit.items };
             if (!gone) return actions.saveNote(before, edit, list.lines);
             // The new note was made already, by a save that stopped half way.
             return before.list_id === list.list_id
@@ -194,20 +199,32 @@ function ChecklistParts({
   const [editingId, setEditingId] = useState<string | undefined>();
   const [textOpen, setTextOpen] = useState(false);
   const [lines, setLines] = useState<HTMLDivElement | null>(null);
+  // The menu of a line closes when the line goes, or may not be changed any more.
+  const held =
+    !gone &&
+    list.may_change &&
+    list.lines.some((line) => line.item_id === heldId);
+  useEffect(() => {
+    if (!held) setHeldId(undefined);
+  }, [held]);
   // The same words the Lists screen's row has.
-  const { household, private: own } = listsDataModel([list]).lists;
-  const row = household[0] ?? own[0];
-  const checklist = listDataModel(list, byId).checklists[0];
+  const { household, shared, private: own } = listsDataModel([list]).lists;
+  const row = household[0] ?? shared[0] ?? own[0];
+  const model = listDataModel(list, byId);
+  const checklist = model.checklists[0] ?? model.read_only_checklists[0];
   if (!row || !checklist) return null;
-  const items = {
-    title: checklist.title,
-    items: checklist.items,
-    onToggle: (itemId: string) => actions.toggleItem(list, itemId),
-    onEditItem: (itemId: string, text: string) =>
-      actions.editItem(list.list_id, itemId, text),
-    onAddItem: (text: string) => actions.addItem(list.list_id, text),
-    onHoldItem: setHeldId,
-  };
+  const shown = { title: checklist.title, items: checklist.items };
+  // A list that is shared to look at takes no touch.
+  const items = !list.may_change
+    ? shown
+    : {
+        ...shown,
+        onToggle: (itemId: string) => actions.toggleItem(list, itemId),
+        onEditItem: (itemId: string, text: string) =>
+          actions.editItem(list.list_id, itemId, text),
+        onAddItem: (text: string) => actions.addItem(list.list_id, text),
+        onHoldItem: setHeldId,
+      };
   return (
     <>
       {large ? (
@@ -253,7 +270,7 @@ function ChecklistParts({
             ""
           }
           onClose={() => setTextOpen(false)}
-          gone={gone}
+          gone={lineGone(gone ? undefined : list, list)}
           onUnsavedChange={onUnsavedChange}
           onSave={async (words) =>
             editingId !== undefined &&
@@ -263,7 +280,7 @@ function ChecklistParts({
       </OverWindow>
       <AnchoredMenu
         find={
-          heldId && !locked
+          heldId && held && !locked
             ? () =>
                 lines?.querySelector<HTMLElement>(
                   `[data-item-id="${heldId}"]`,

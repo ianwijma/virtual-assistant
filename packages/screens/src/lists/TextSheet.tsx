@@ -1,6 +1,23 @@
+import type { HouseholdList } from "@heem/bridge";
 import { Button, Field, Sheet, SheetLayer } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import { useFormSave } from "../saving/useFormSave";
+
+/**
+ * Why a line of this list, as it was seen last, cannot be changed any more. `held` is
+ * the list as the core has it now.
+ */
+export function lineGone(
+  held: HouseholdList | undefined,
+  last: HouseholdList | undefined,
+): string | undefined {
+  if (held) {
+    return held.may_change ? undefined : "You can only look at this list now.";
+  }
+  return last?.shared_by_owner
+    ? "This list is not shared with you any more."
+    : "This list was deleted.";
+}
 
 export type TextSheetProps = {
   open: boolean;
@@ -13,8 +30,11 @@ export type TextSheetProps = {
   onClose: () => void;
   /** Save was pressed with words. True once they are saved: then the sheet closes. */
   onSave: (text: string) => Promise<boolean>;
-  /** The list was deleted meanwhile: the words stay, but have no place to go. */
-  gone?: boolean;
+  /**
+   * Why the words have no place to go any more, such as that the list was deleted
+   * meanwhile. They stay, and Save is off.
+   */
+  gone?: string;
   /** Whether it holds words that are not saved. */
   onUnsavedChange?: (unsaved: boolean) => void;
 };
@@ -63,7 +83,7 @@ export function TextSheet({
         actions={
           <Button
             kind="primary"
-            disabled={gone || !text.trim()}
+            disabled={gone !== undefined || !text.trim()}
             waiting={saving.waiting}
             onClick={save}
           >
@@ -75,7 +95,7 @@ export function TextSheet({
           label={fieldLabel}
           autoFocus
           value={text}
-          message={gone ? "This list was deleted." : undefined}
+          message={gone}
           onValueChange={setText}
           onKeyDown={(event) => {
             if (event.key === "Enter") save();

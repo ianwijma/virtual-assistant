@@ -16,7 +16,7 @@ use crate::ids::{
     AssistantId, ChangeId, DeviceId, GalleryId, ListId, PersonId, PictureId, TimerId, Timestamp,
     Version,
 };
-use crate::lists::HouseholdList;
+use crate::lists::{EndedListShare, HouseholdList};
 use crate::notifications::Notification;
 use crate::timers::{HouseholdTimer, TimerKind, Weekday};
 
@@ -446,12 +446,29 @@ impl Message for DeviceListsRead {
 /// lines are kept. Answers `device_copy.lists_read`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct DeviceLists {
-    /// The lists, those of the household and the private ones of the people.
+    /// The lists: those of the household, the private ones of the person signed in, and
+    /// those that others share with them.
     pub lists: Vec<HouseholdList>,
+    /// The lists that others stopped sharing with the person signed in, which the page
+    /// has not told yet.
+    #[serde(default)]
+    pub ended_shares: Vec<EndedListShare>,
 }
 
 impl Message for DeviceLists {
     const TYPE: &'static str = "device_copy.lists";
+}
+
+/// Page to core: the ends of the shares of these lists were shown. Answered by
+/// `device_copy.lists`, without them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceEndedSharesSeen {
+    /// The lists.
+    pub list_ids: Vec<ListId>,
+}
+
+impl Message for DeviceEndedSharesSeen {
+    const TYPE: &'static str = "device_copy.ended_shares_seen";
 }
 
 /// Core to page: a sync changed the lists. Read them again.
@@ -973,6 +990,16 @@ impl Message for DevicePeople {
     const TYPE: &'static str = "device_copy.people";
 }
 
+/// Core to page: somebody was invited, renamed, removed or restored. Read the people
+/// again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DevicePeopleChanged {}
+
+impl Message for DevicePeopleChanged {
+    const TYPE: &'static str = "device_copy.people_changed";
+}
+
 /// Page to core: read the photo of one person.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct DevicePersonPhotoRead {
@@ -1283,9 +1310,13 @@ mod tests {
     #[test]
     fn lists_messages_round_trip() {
         use crate::ids::ListId;
-        use crate::lists::HouseholdListLine;
+        use crate::lists::{HouseholdListLine, ListSharedWith};
         round_trip(DeviceListsRead {});
         round_trip(DeviceListsChanged {});
+        round_trip(DevicePeopleChanged {});
+        round_trip(DeviceEndedSharesSeen {
+            list_ids: vec![ListId("l1".into())],
+        });
         round_trip(DeviceLists {
             lists: vec![HouseholdList {
                 list_id: ListId("l1".into()),
@@ -1293,6 +1324,12 @@ mod tests {
                 list_kind: "checklist".into(),
                 owner: None,
                 may_make_private: true,
+                shared_by_owner: false,
+                may_change: true,
+                shared_with: vec![ListSharedWith {
+                    person_id: PersonId("p2".into()),
+                    may_change: false,
+                }],
                 lines: vec![HouseholdListLine {
                     item_id: "i1".into(),
                     item_text: "milk".into(),
@@ -1300,6 +1337,11 @@ mod tests {
                     added_by: Some(PersonId("p1".into())),
                     added_at: Timestamp(5),
                 }],
+            }],
+            ended_shares: vec![EndedListShare {
+                list_id: ListId("l2".into()),
+                owner: PersonId("p1".into()),
+                list_name: "Gifts".into(),
             }],
         });
     }

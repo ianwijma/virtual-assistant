@@ -55,12 +55,12 @@ use heem_protocol::clipboard::{
     CLIPBOARD_EVENT_PREFIX, CLIPBOARD_SENT, ClipboardItemId, ClipboardSent,
 };
 use heem_protocol::device_copy::{
-    DeviceCopyReadFailed, DeviceFigurePackage, DeviceFigurePackageRead, DeviceIdentity,
-    DeviceIdentityRead, DeviceLayout, DeviceLayoutRead, DeviceListsRead, DeviceNotifications,
-    DeviceNotificationsRead, DevicePeople, DevicePeopleRead, DevicePerson, DevicePersonPhoto,
-    DevicePersonPhotoRead, DeviceRefusedChangeDismiss, DeviceRefusedChangeSettled,
-    DeviceRefusedChangeUseMine, DeviceRoomLightReadingSave, DeviceRoomLightReadings,
-    DeviceRoomLightReadingsRead, DeviceSettingChange, DeviceSettingResult,
+    DeviceCopyReadFailed, DeviceEndedSharesSeen, DeviceFigurePackage, DeviceFigurePackageRead,
+    DeviceIdentity, DeviceIdentityRead, DeviceLayout, DeviceLayoutRead, DeviceListsRead,
+    DeviceNotifications, DeviceNotificationsRead, DevicePeople, DevicePeopleRead, DevicePerson,
+    DevicePersonPhoto, DevicePersonPhotoRead, DeviceRefusedChangeDismiss,
+    DeviceRefusedChangeSettled, DeviceRefusedChangeUseMine, DeviceRoomLightReadingSave,
+    DeviceRoomLightReadings, DeviceRoomLightReadingsRead, DeviceSettingChange, DeviceSettingResult,
     DeviceSettingSaveOutcome, DeviceSettingValue, DeviceSettings, DeviceSettingsRead,
     DeviceSettingsSave, DeviceSettingsSaved, DeviceSyncState, DeviceSyncStateRead, DeviceTimers,
     DeviceTimersRead, DeviceWaitingChange, DeviceWallpaper, DeviceWallpaperPictureBytes,
@@ -80,6 +80,7 @@ use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
 use heem_protocol::sync::{
     Change, Events, LogEvent, NOT_ALLOWED, PushResult, RefusedChange, SHARE_ENDED,
+    SHARE_EVENT_PREFIX,
 };
 use heem_protocol::timers::{HouseholdTimer, TimerSet};
 use heem_protocol::{Envelope, Message, MessageId};
@@ -255,6 +256,8 @@ pub struct DeviceCopy {
     layouts: Layouts,
     layouts_notice: Arc<Notice<String>>,
     lists_notice: Arc<Notice<()>>,
+    /// The people of the household changed.
+    people_notice: Arc<Notice<()>>,
     /// The outbox got or lost a change, or the connection ended.
     sync_state_notice: Arc<Notice<()>>,
     /// When the copy was last up to date.
@@ -307,6 +310,7 @@ impl DeviceCopy {
             layouts,
             layouts_notice: Arc::new(Notice::default()),
             lists_notice: Arc::new(Notice::default()),
+            people_notice: Arc::new(Notice::default()),
             wallpaper_notice: Arc::new(Notice::default()),
             wallpaper_wanted: Arc::default(),
             clipboard_notice: Arc::new(Notice::default()),
@@ -350,6 +354,11 @@ impl DeviceCopy {
     /// The notice fired after a sync changed the lists.
     pub fn lists_notice(&self) -> Arc<Notice<()>> {
         self.lists_notice.clone()
+    }
+
+    /// The notice fired when the server tells that the people changed.
+    pub fn people_notice(&self) -> Arc<Notice<()>> {
+        self.people_notice.clone()
     }
 
     /// The notice fired when the sync state changed.
@@ -551,6 +560,9 @@ impl DeviceCopy {
                     let (_, waiter) = waiting.waiters.remove(at);
                     let _ = waiter.send(());
                 }
+            } else {
+                // Not an answer: the people changed.
+                self.people_notice.fire(());
             }
             return;
         }
@@ -1437,7 +1449,13 @@ impl DeviceCopy {
                 Err(error) => read_failed(&error),
             };
         }
-        if message.is::<DeviceListsRead>() {
+        let ended_shares_seen = message.decode::<DeviceEndedSharesSeen>();
+        if ended_shares_seen.is_some() || message.is::<DeviceListsRead>() {
+            if let Some(Ok(seen)) = ended_shares_seen
+                && let Err(error) = self.store.forget_ended_list_shares(&seen.list_ids)
+            {
+                eprintln!("heem: could not forget the ended shares: {error}");
+            }
             // Events saved by an earlier run are folded in before the read.
             let folded = device_lists::fold_saved(&self.store, &self.sync).await;
             let person = self.person_now();
@@ -1650,8 +1668,12 @@ impl DeviceCopyHost for DeviceCopy {
             if saved
                 .events
                 .iter()
-                // The end of a share dropped its events: a shared list goes too.
-                .any(|event| event.kind.starts_with(LIST_EVENT_PREFIX) || event.kind == SHARE_ENDED)
+                // A share says who has a list. Its end dropped the events of the list,
+                // so a shared list goes too.
+                .any(|event| {
+                    event.kind.starts_with(LIST_EVENT_PREFIX)
+                        || event.kind.starts_with(SHARE_EVENT_PREFIX)
+                })
             {
                 match device_lists::fold_saved(&self.store, &self.sync).await {
                     Ok(true) => self.lists_notice.fire(()),
@@ -3255,7 +3277,10 @@ mod tests {
                 .unwrap();
         }
 
-        let mut lists = DeviceLists { lists: vec![] };
+        let mut lists = DeviceLists {
+            lists: vec![],
+            ended_shares: vec![],
+        };
         for _ in 0..100 {
             lists = one.ui.ask("device_copy.lists_read", json!({})).await;
             if lists.lists.iter().any(|list| list.lines.len() == 2) {
@@ -4205,11 +4230,12 @@ mod tests {
             .keep_signed_in_person(Some(&PersonId("p1".into())))
             .unwrap();
         let theirs = LogId::Person(PersonId("sam".into()));
-        let handle = async |log: &LogId, record_key: Option<&str>, kind: &str, data| {
+        let own = LogId::Person(PersonId("p1".into()));
+        let handle = async |log: &LogId, seq: u64, record_key: Option<&str>, kind: &str, data| {
             let events = Events {
                 log: log.clone(),
                 events: vec![LogEvent {
-                    seq: Seq(1),
+                    seq: Seq(seq),
                     kind: kind.to_owned(),
                     record_key: record_key.map(str::to_owned),
                     by: Some(PersonId("sam".into())),
@@ -4221,14 +4247,47 @@ mod tests {
             copy.sync.on_events(events).await.unwrap();
             copy.sync_handled(&envelope, &[]).await;
         };
+        let share = |may_change: bool| {
+            json!({ "owner": "sam", "record_key": "list:l1", "shared_with": "p1",
+                    "may_change": may_change })
+        };
+        handle(&own, 1, None, "share.started", share(false)).await;
         handle(
             &theirs,
+            1,
             Some("list:l1"),
             "list.created",
             json!({ "list_id": "l1", "list_name": "Plan", "list_kind": "note" }),
         )
         .await;
         assert_eq!(store.stored_lists().unwrap().len(), 1);
+
+        // It is shared to look at, and then to change: a line is written only then.
+        let person = PersonId("p1".into());
+        let read = || device_lists::read(&store, Some(&person)).unwrap();
+        let add = async || {
+            let add = heem_protocol::device_copy::DeviceListItemAdd {
+                list_id: heem_protocol::ids::ListId("l1".into()),
+                item_text: "tent".into(),
+            };
+            let message = Envelope::new(MessageId(1), &add).unwrap();
+            let own_person = Some(person.clone());
+            device_list_writes::answer(
+                &store,
+                &copy.sync,
+                own_person,
+                &copy.lists_notice,
+                &message,
+            )
+            .await;
+            copy.sync.waiting().await.unwrap().len()
+        };
+        let list = read().lists.remove(0);
+        assert_eq!((list.shared_by_owner, list.may_change), (true, false));
+        assert_eq!(add().await, 0);
+        handle(&own, 2, None, "share.started", share(true)).await;
+        assert!(read().lists[0].may_change);
+        assert_eq!(add().await, 1);
 
         // A change of the person's own was refused: the card shows what Sam wrote.
         let rename = heem_core::lists::rename_list_change(
@@ -4256,13 +4315,24 @@ mod tests {
         assert!(card().standing.is_some());
 
         handle(
-            &LogId::Person(PersonId("p1".into())),
+            &own,
+            3,
             None,
             SHARE_ENDED,
             json!({ "owner": "sam", "record_key": "list:l1", "shared_with": "p1" }),
         )
         .await;
         assert!(store.stored_lists().unwrap().is_empty());
+        // The page is told which list went, until it says that it showed that one.
+        let seen = |id: &str| {
+            let list = heem_protocol::ids::ListId(id.into());
+            store.forget_ended_list_shares(&[list]).unwrap();
+        };
+        seen("another");
+        assert_eq!(read().ended_shares[0].list_name, "Plan");
+        seen("l1");
+        device_lists::fold_saved(&store, &copy.sync).await.unwrap();
+        assert!(read().ended_shares.is_empty());
         // Only the person's own words are left on it.
         let card = card();
         assert_eq!((card.standing, card.record_name), (None, None));
@@ -4273,6 +4343,58 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[tokio::test]
+    async fn a_shared_list_that_goes_to_the_household_stays_and_is_no_ended_share() {
+        let (copy, store, _dir) = offline_copy();
+        let person = PersonId("p1".into());
+        store.keep_signed_in_person(Some(&person)).unwrap();
+        let own = LogId::Person(person.clone());
+        let theirs = LogId::Person(PersonId("sam".into()));
+        let handle = async |log: &LogId, seq: u64, record_key: Option<&str>, kind: &str, data| {
+            let events = Events {
+                log: log.clone(),
+                events: vec![LogEvent {
+                    seq: Seq(seq),
+                    kind: kind.to_owned(),
+                    record_key: record_key.map(str::to_owned),
+                    by: Some(PersonId("sam".into())),
+                    at: heem_protocol::ids::Timestamp(seq as i64),
+                    data,
+                }],
+            };
+            let envelope = Envelope::new(MessageId(1), &events).unwrap();
+            copy.sync.on_events(events).await.unwrap();
+            copy.sync_handled(&envelope, &[]).await;
+        };
+        let share = json!({ "owner": "sam", "record_key": "list:l1", "shared_with": "p1",
+                            "may_change": true });
+        handle(&own, 1, None, "share.started", share).await;
+        let list = json!({ "list_id": "l1", "list_name": "Plan", "list_kind": "note" });
+        let key = Some("list:l1");
+        handle(&theirs, 1, key, "list.created", list).await;
+
+        // The person's own log comes first: the list is still on its way.
+        let ended = json!({ "owner": "sam", "record_key": "list:l1", "shared_with": "p1",
+                            "moved_to_household": true });
+        handle(&own, 2, None, SHARE_ENDED, ended).await;
+        let read = || device_lists::read(&store, Some(&person)).unwrap();
+        assert!(read().lists[0].may_change);
+        assert!(read().ended_shares.is_empty());
+
+        let arrival = json!({ "list_id": "l1", "list_name": "Plan", "list_kind": "note",
+                              "created_at": 1, "items": [] });
+        let household = LogId::Household;
+        handle(&household, 2, key, "list.moved_in", arrival).await;
+        let now = read();
+        assert_eq!(now.lists[0].owner, None);
+        assert!(now.lists[0].shared_with.is_empty() && now.ended_shares.is_empty());
+
+        // Its owner makes it private again: it goes, as nobody shares it.
+        let away = json!({ "list_id": "l1", "to_log": { "person": "sam" } });
+        handle(&household, 3, key, "list.moved_out", away).await;
+        assert!(read().lists.is_empty());
     }
 
     #[tokio::test]

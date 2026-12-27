@@ -57,6 +57,9 @@ test("a line whose answer came late is not added again, and gets its newer words
     list_name: "Plans",
     list_kind: "note",
     may_make_private: false,
+    shared_by_owner: false,
+    may_change: true,
+    shared_with: [],
     lines: [],
   } as HouseholdList;
   const edit = (text: string) => ({

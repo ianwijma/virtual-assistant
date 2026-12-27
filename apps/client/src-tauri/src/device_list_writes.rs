@@ -286,7 +286,7 @@ impl Writer<'_> {
         item_text: String,
     ) -> Result<bool, PortError> {
         let item_text = item_text.trim().to_owned();
-        let Some(list) = self.held_list(list_id)? else {
+        let Some(list) = self.list_with_lines_to_change(list_id)? else {
             return Ok(false);
         };
         if item_text.is_empty() {
@@ -323,7 +323,7 @@ impl Writer<'_> {
         if edit.ticked.is_none() && edit.item_text.is_none() {
             return Ok(false);
         }
-        let Some(list) = self.held_list(&edit.list_id)? else {
+        let Some(list) = self.list_with_lines_to_change(&edit.list_id)? else {
             return Ok(false);
         };
         let Some(item) = self
@@ -374,7 +374,7 @@ impl Writer<'_> {
     }
 
     async fn remove_item(&self, list_id: &ListId, item_id: &str) -> Result<bool, PortError> {
-        let Some(list) = self.held_list(list_id)? else {
+        let Some(list) = self.list_with_lines_to_change(list_id)? else {
             return Ok(false);
         };
         let Some(item) = self
@@ -408,9 +408,28 @@ impl Writer<'_> {
         )
     }
 
-    /// The list, when the device holds it and may write to it: a household list, or
-    /// one of the signed-in person's own. Another person's list is only shared for
-    /// reading, so a write to it is not made at all.
+    /// The list, when the device holds it and may write to its lines: one that
+    /// [`Self::held_list`] gives, or another person's list whose owner lets the
+    /// signed-in person change it.
+    pub fn list_with_lines_to_change(
+        &self,
+        list_id: &ListId,
+    ) -> Result<Option<StoredList>, PortError> {
+        if let Some(held) = self.held_list(list_id)? {
+            return Ok(Some(held));
+        }
+        let may_change = self.store.list_shares()?.iter().any(|share| {
+            &share.list_id == list_id
+                && Some(&share.shared_with_person_id) == self.own_person.as_ref()
+                && share.may_change
+        });
+        let mut lists = self.store.stored_lists()?.into_iter();
+        Ok(lists.find(|list| may_change && &list.list_id == list_id))
+    }
+
+    /// The list, when the device holds it and may write to the list itself: a
+    /// household list, or one of the signed-in person's own. Another person's list
+    /// keeps its name and its kind, so such a write to it is not made at all.
     pub fn held_list(&self, list_id: &ListId) -> Result<Option<StoredList>, PortError> {
         Ok(self.store.stored_lists()?.into_iter().find(|list| {
             &list.list_id == list_id

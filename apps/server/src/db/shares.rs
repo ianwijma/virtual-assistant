@@ -90,7 +90,13 @@ impl Database {
     ) -> Result<bool, PortError> {
         self.with(|c| {
             let transaction = c.transaction()?;
-            let ended = end_share_in(&transaction, owner, record_key, with, Some(by), at)?;
+            let share = ShareEnded {
+                owner: owner.clone(),
+                record_key: record_key.to_owned(),
+                shared_with: with.clone(),
+                moved_to_household: false,
+            };
+            let ended = end_share_in(&transaction, &share, Some(by), at)?;
             transaction.commit()?;
             Ok(ended)
         })
@@ -156,36 +162,30 @@ pub(crate) fn share_in(
 
 fn end_share_in(
     transaction: &Transaction<'_>,
-    owner: &PersonId,
-    record_key: &str,
-    with: &PersonId,
+    share: &ShareEnded,
     by: Option<&PersonId>,
     at: Timestamp,
 ) -> rusqlite::Result<bool> {
     let ended = transaction.execute(
         "DELETE FROM shares WHERE owner = ?1 AND record_key = ?2 AND shared_with = ?3",
-        params![owner.0, record_key, with.0],
+        params![share.owner.0, share.record_key, share.shared_with.0],
     )?;
     if ended == 0 {
         return Ok(false);
     }
-    let share = ShareEnded {
-        owner: owner.clone(),
-        record_key: record_key.to_owned(),
-        shared_with: with.clone(),
-    };
-    for log_of in [with, owner] {
-        tell(transaction, log_of, SHARE_ENDED, &share, by, at)?;
+    for log_of in [&share.shared_with, &share.owner] {
+        tell(transaction, log_of, SHARE_ENDED, share, by, at)?;
     }
     Ok(true)
 }
 
 /// End every share of one record, inside a transaction of the caller: the record is
-/// deleted, or belongs to the household now.
+/// deleted, or `moved_to_household`.
 pub(crate) fn end_all_shares_in(
     transaction: &Transaction<'_>,
     owner: &PersonId,
     record_key: &str,
+    moved_to_household: bool,
     by: Option<&PersonId>,
     at: Timestamp,
 ) -> rusqlite::Result<()> {
@@ -194,7 +194,13 @@ pub(crate) fn end_all_shares_in(
         .query_map(params![owner.0, record_key], |row| row.get(0).map(PersonId))?
         .collect::<rusqlite::Result<_>>()?;
     for person in persons {
-        end_share_in(transaction, owner, record_key, &person, by, at)?;
+        let share = ShareEnded {
+            owner: owner.clone(),
+            record_key: record_key.to_owned(),
+            shared_with: person,
+            moved_to_household,
+        };
+        end_share_in(transaction, &share, by, at)?;
     }
     Ok(())
 }
@@ -233,6 +239,7 @@ pub(crate) fn pause_shares_in(
             owner: share.owner,
             record_key: share.record_key,
             shared_with: share.shared_with.clone(),
+            moved_to_household: false,
         };
         tell(
             transaction,

@@ -58,6 +58,9 @@ const note = {
   list_name: "Saturday plans",
   list_kind: "note",
   may_make_private: false,
+  shared_by_owner: false,
+  may_change: true,
+  shared_with: [],
   lines: [
     { item_id: "i1", item_text: "Swimming", ticked: false, added_at: 0 },
     { item_id: "i2", item_text: "Lunch", ticked: false, added_at: 0 },
@@ -233,6 +236,34 @@ test("a change of kind or a delete elsewhere leaves the words, and Save then mak
     ["device_copy.list_item_add", { list_id: "n1", item_text: "Card for Dad" }],
   ]);
 });
+
+test.each([
+  ["You can only look at this note now.", [{ may_change: false }]],
+  ["This note is not shared with you any more.", []],
+])(
+  "words typed in a note of somebody else stay to copy: %s",
+  async (why, now) => {
+    const sent = show("Note", { list_id: "n1" });
+    const theirs = { ...note, shared_by_owner: true };
+    sent.core.lists = [theirs];
+    await act(async () => sent.core.changed());
+    await screen.findByText("Saturday plans");
+    press("Edit");
+    const field = await screen.findByLabelText<HTMLTextAreaElement>("Text");
+    fireEvent.change(field, { target: { value: "Card for Dad" } });
+    sent.core.lists = now.map((change) => ({ ...theirs, ...change }));
+    await act(async () => sent.core.changed());
+    expect(screen.getByText(new RegExp(why))).toBeTruthy();
+    expect(field.value).toBe("Card for Dad");
+    expect(field.readOnly).toBe(true);
+    const save = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Save",
+    });
+    expect(save.disabled).toBe(true);
+    press("Save");
+    expect([...sent]).toEqual([]);
+  },
+);
 
 test("an edited line that was deleted meanwhile comes back", async () => {
   const sent = show("Note", { list_id: "n1" });

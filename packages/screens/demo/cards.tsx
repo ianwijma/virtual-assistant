@@ -443,6 +443,9 @@ const copies: Record<string, [string, unknown]> = {
           list_name: "Shopping",
           list_kind: "checklist",
           may_make_private: false,
+          shared_by_owner: false,
+          may_change: true,
+          shared_with: [],
           lines: [
             line("1", "Apples", true),
             line("2", "Oat milk"),
@@ -454,6 +457,9 @@ const copies: Record<string, [string, unknown]> = {
           list_name: "Saturday plans",
           list_kind: "note",
           may_make_private: false,
+          shared_by_owner: false,
+          may_change: true,
+          shared_with: [],
           lines: [
             line("4", "Swimming at 10:00"),
             line("5", "Lunch with the neighbours"),
@@ -476,10 +482,10 @@ function householdBridge(messages: unknown): Bridge {
   const bring = (type: string, body: unknown) => {
     for (const listener of listeners.get(type) ?? []) listener(body);
   };
-  // For a script: `changeNote("checklist")` is the note's kind changed on
-  // another device, `changeNote()` the note deleted there.
+  // For a script: `changeNote({ list_kind: "checklist" })` is the note's kind
+  // changed on another device, `changeNote()` the note deleted there.
   (window as unknown as { changeNote: unknown }).changeNote = (
-    kind?: string,
+    change?: object,
   ) => {
     const { lists } = copies["device_copy.lists_read"][1] as {
       lists: { list_id: string }[];
@@ -487,7 +493,7 @@ function householdBridge(messages: unknown): Bridge {
     const others = lists.filter((list) => list.list_id !== "plans");
     const note = lists.find((list) => list.list_id === "plans");
     copies["device_copy.lists_read"][1] = {
-      lists: kind ? [...others, { ...note, list_kind: kind }] : others,
+      lists: change ? [...others, { ...note, ...change }] : others,
     };
     bring("device_copy.lists_changed", {});
   };

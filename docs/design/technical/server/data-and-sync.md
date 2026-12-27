@@ -265,6 +265,11 @@ assistant.
   somebody who may only look, is refused.
 - **A share ends when its list moves to the household.** Everyone has the
   list then. When it is made private again later, only its owner sees it.
+  This `share.ended` says that the list moved to the household. The other
+  person's device then keeps its copy until the household's log brings the
+  list, so the list does not go for a moment.
+- **A change of the household's people is told to every connected device,**
+  with the people as they are now.
 - **A share pauses while its owner is a removed person.** The others do
   not see the record in that time. It comes back when the owner is
   restored.
