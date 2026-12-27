@@ -71,14 +71,24 @@ impl ServerChoice {
     }
 
     /// The page chose this server. Gives the key to pin. A fingerprint from the
-    /// page wins. The kept address without one keeps its key; another address
-    /// starts with none (trust on first use).
-    pub fn choose(&self, address: &str, fingerprint: Option<String>) -> Option<String> {
+    /// page wins. Without one, the kept address and every address in
+    /// `addresses_of` the kept key keep that key; another address starts with
+    /// none (trust on first use).
+    pub fn choose(
+        &self,
+        address: &str,
+        fingerprint: Option<String>,
+        addresses_of: impl FnOnce(&str) -> Vec<String>,
+    ) -> Option<String> {
         let pin = fingerprint.or_else(|| {
-            let kept = lock(&self.kept);
-            (normal_address(&kept.address) == normal_address(address))
-                .then(|| kept.pin.clone())
-                .flatten()
+            let kept = lock(&self.kept).clone();
+            let pin = kept.pin?;
+            let chosen = normal_address(address);
+            let known = normal_address(&kept.address) == chosen
+                || addresses_of(&pin)
+                    .iter()
+                    .any(|address| normal_address(address) == chosen);
+            known.then_some(pin)
         });
         *lock(&self.chosen) = StoredServer {
             address: address.to_owned(),
@@ -170,6 +180,11 @@ mod tests {
         ServerChoice::new(file, Some(kept))
     }
 
+    /// Only the address of the set-up is known.
+    fn no_others(_key: &str) -> Vec<String> {
+        Vec::new()
+    }
+
     #[test]
     fn a_known_address_keeps_its_key_however_it_is_written() {
         let nowhere = || PathBuf::from("/nonexistent/server.json");
@@ -180,14 +195,26 @@ mod tests {
             ("[fd00::20]:443", "[FD00:0::20]"),
             ("[fd00::20]:443", "fd00::20"),
         ] {
-            let pin = kept_at(kept, nowhere()).choose(typed, None);
+            let pin = kept_at(kept, nowhere()).choose(typed, None, no_others);
             assert_eq!(pin.as_deref(), Some("old-pin"), "{kept} and {typed}");
         }
         let kept = kept_at("192.168.1.20:443", nowhere());
-        assert_eq!(kept.choose("192.168.1.20:8443", None), None);
-        assert_eq!(kept.choose("192.168.1.21", None), None);
-        let given = kept.choose("192.168.1.20", Some("new".to_owned()));
+        assert_eq!(kept.choose("192.168.1.20:8443", None, no_others), None);
+        assert_eq!(kept.choose("192.168.1.21", None, no_others), None);
+        let given = kept.choose("192.168.1.20", Some("new".to_owned()), no_others);
         assert_eq!(given.as_deref(), Some("new"));
+    }
+
+    #[test]
+    fn an_address_the_server_told_keeps_its_key_too() {
+        let set_up_away = kept_at("100.64.0.9:443", PathBuf::from("/nonexistent/server.json"));
+        let told = |key: &str| {
+            assert_eq!(key, "old-pin");
+            vec!["192.168.1.20:443".to_owned(), "home.local:443".to_owned()]
+        };
+        let pin = set_up_away.choose("Home.local", None, told);
+        assert_eq!(pin.as_deref(), Some("old-pin"));
+        assert_eq!(set_up_away.choose("other.local", None, told), None);
     }
 
     #[test]
@@ -196,13 +223,13 @@ mod tests {
         let file = path(dir.path());
         let choice = ServerChoice::new(file.clone(), None);
         // Something there takes the connection and never welcomes the device.
-        assert_eq!(choice.choose("192.168.1.20", None), None);
+        assert_eq!(choice.choose("192.168.1.20", None, no_others), None);
         assert!(read(&file).is_none());
         // Then the real server is there: its first key is trusted, and kept.
-        assert_eq!(choice.choose("192.168.1.20", None), None);
+        assert_eq!(choice.choose("192.168.1.20", None, no_others), None);
         choice.welcomed(Some("home".to_owned()));
         assert_eq!(read(&file).unwrap().pin.as_deref(), Some("home"));
-        let again = choice.choose("192.168.1.20:443", None);
+        let again = choice.choose("192.168.1.20:443", None, no_others);
         assert_eq!(again.as_deref(), Some("home"));
     }
 

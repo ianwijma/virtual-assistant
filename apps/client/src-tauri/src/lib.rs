@@ -833,7 +833,7 @@ fn relay_core_with_finder(
     // connected to, and only with a pinned key.
     let connection = figures::connection_source(choice.chosen(), store.clone(), {
         let finder = finder.clone();
-        move || finder.reached_address()
+        move || finder.reached_connection()
     });
     // The page's reads of the device's copy: answered from the store, and told
     // about the server's push results.
@@ -912,9 +912,13 @@ fn relay_core_with_finder(
     });
 
     // The page chose a server: pin its key (none: trust the first connection).
-    core.on_connect(move |connect| {
-        let fingerprint = connect.server_key_fingerprint.clone();
-        pinned.set_pinned(choice.choose(&connect.address, fingerprint));
+    core.on_connect({
+        let finder = finder.clone();
+        move |connect| {
+            let fingerprint = connect.server_key_fingerprint.clone();
+            let pin = choice.choose(&connect.address, fingerprint, |key| finder.known_at(key));
+            pinned.set_pinned(pin);
+        }
     });
 
     Ok(((core, store, copy), finder))

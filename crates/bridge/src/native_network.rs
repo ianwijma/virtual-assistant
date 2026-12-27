@@ -390,13 +390,16 @@ pub struct Pulse {
 
 impl Pulse {
     /// Send a ping on the connection, and say whether anything is heard on it
-    /// within this time. False at once when the connection has ended.
+    /// from now until this long after the ping was written. A slow upload may
+    /// hold the ping up: that write has its own limit. False at once when the
+    /// connection has ended.
     pub async fn beats(&self, within: Duration) -> bool {
         let asked = Instant::now();
         lock(&self.keep_alive).attempt_ping(asked);
+        let (done, written) = oneshot::channel();
         let ping = Write::Message {
             message: WireMessage::Ping(Vec::new().into()),
-            done: None,
+            done: Some(done),
         };
         if self.jobs.send(ping).is_err() {
             return false;
@@ -406,13 +409,20 @@ impl Pulse {
                 // Made before the look, so what is heard in between counts.
                 let heard = self.heard.notified();
                 if lock(&self.keep_alive).heard >= asked {
-                    return true;
+                    return;
                 }
                 heard.await;
             }
         };
+        let silence = async {
+            if matches!(written.await, Ok(Ok(()))) {
+                tokio::time::sleep(within).await;
+            }
+        };
         tokio::select! {
-            answered = tokio::time::timeout(within, answer) => answered.unwrap_or(false),
+            biased;
+            () = answer => true,
+            () = silence => false,
             () = self.jobs.closed() => false,
         }
     }
@@ -947,6 +957,30 @@ mod tests {
             .await
             .unwrap();
         assert!(!arrived.pulse.beats(Duration::from_millis(200)).await);
+    }
+
+    #[tokio::test]
+    async fn the_pulse_waits_for_a_ping_that_a_slow_upload_holds_up() {
+        let (jobs, mut queue) = mpsc::unbounded_channel();
+        let pulse = Pulse {
+            jobs,
+            keep_alive: Arc::new(Mutex::new(KeepAlive::new(Instant::now()))),
+            heard: Arc::new(Notify::new()),
+        };
+        // The writer gets to the ping long after the limit, and the server
+        // answers it.
+        let server = pulse.clone();
+        tokio::spawn(async move {
+            let Some(Write::Message { done, .. }) = queue.recv().await else {
+                panic!("expected the ping");
+            };
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let _ = done.expect("the pulse hears of the write").send(Ok(()));
+            lock(&server.keep_alive).hear(Instant::now());
+            server.heard.notify_waiters();
+            std::future::pending::<()>().await;
+        });
+        assert!(pulse.beats(Duration::from_millis(200)).await);
     }
 
     #[tokio::test]

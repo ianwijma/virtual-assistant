@@ -92,6 +92,9 @@ pub struct CurrentConnection {
     /// identity's when the device is away, and it says nothing about who the
     /// server is: the pinned key does.
     pub reached_at: String,
+    /// Which connection of this run it is: a new one has another number, also
+    /// at the same address.
+    pub number: u64,
 }
 
 /// Reads the connection the app is on now. `None` when there is none, it has no
@@ -114,6 +117,7 @@ pub fn current_connection(
     }
     Some(CurrentConnection {
         reached_at: origin.clone(),
+        number: 0,
         identity: ConnectionIdentity {
             origin,
             pinned_key,
@@ -128,13 +132,14 @@ pub fn current_connection(
 pub fn connection_source(
     chosen: Arc<StdMutex<StoredServer>>,
     store: Arc<DeviceStore>,
-    reached_at: impl Fn() -> Option<String> + Send + Sync + 'static,
+    reached: impl Fn() -> Option<(String, u64)> + Send + Sync + 'static,
 ) -> ConnectionSource {
     Arc::new(move || {
         let signed_in = store.kept_now().ok().flatten();
         let mut current = current_connection(&lock(&chosen), signed_in)?;
-        if let Some(address) = reached_at() {
+        if let Some((address, number)) = reached() {
             current.reached_at = address;
+            current.number = number;
         }
         Some(current)
     })
@@ -464,12 +469,12 @@ struct Finished {
     result: Result<Vec<u8>, FetchError>,
 }
 
-/// A package from one connection, at one address of the server: a download from
-/// an address the app has left does not stand in for a new one.
+/// A package from one connection: a download of a connection that is over does
+/// not stand in for a new one.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct DownloadKey {
     identity: ConnectionIdentity,
-    reached_at: String,
+    connection_number: u64,
     package_hash: String,
 }
 
@@ -587,14 +592,14 @@ impl FigureService {
         }
         self.in_flight.retain(|key, _| {
             key.identity == connection.identity
-                && key.reached_at == connection.reached_at
+                && key.connection_number == connection.number
                 && wanted.contains_key(&key.package_hash)
         });
         let mut fetcher: Option<Arc<dyn PackageGet>> = None;
         for (hash, figure) in wanted {
             let key = DownloadKey {
                 identity: connection.identity.clone(),
-                reached_at: connection.reached_at.clone(),
+                connection_number: connection.number,
                 package_hash: hash.clone(),
             };
             if self.in_flight.contains_key(&key) {
@@ -886,6 +891,7 @@ mod tests {
             },
             credential: credential.to_owned(),
             reached_at: origin.to_owned(),
+            number: 1,
         }
     }
 
@@ -1204,14 +1210,14 @@ mod tests {
         assert_eq!(network.requests().len(), 1);
     }
 
-    /// The device leaves home during a download, which then never ends: the new
-    /// connection to the same server asks for the package again.
+    /// The name leads to another address during a download, which then never
+    /// ends: the new connection to the same name asks for the package again.
     #[test]
-    fn a_download_is_made_again_at_the_server_s_other_address() {
+    fn a_download_is_made_again_on_a_new_connection() {
         let (_dir, store) = new_store();
         let home = connection("home.local:8443", "credential");
-        let away = CurrentConnection {
-            reached_at: "100.64.0.9:8443".to_owned(),
+        let again = CurrentConnection {
+            number: 2,
             ..home.clone()
         };
         let (current, source) = switchable(home);
@@ -1224,11 +1230,11 @@ mod tests {
 
         queue.push(&text_of(&told_for("assistant-1"), 1));
         wait_for(|| network.requests().len() == 1);
-        *lock(&current) = Some(away);
+        *lock(&current) = Some(again);
         queue.push(&text_of(&told_for("assistant-1"), 2));
 
         wait_for(|| store.stored(&package_hash(AXOLOTL)).is_some());
-        assert_eq!(network.requests()[1].0, "100.64.0.9:8443");
+        assert_eq!(network.requests().len(), 2);
     }
 
     /// Finding 1: the app switches server while the first snapshot is

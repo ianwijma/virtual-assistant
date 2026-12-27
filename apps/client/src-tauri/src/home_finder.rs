@@ -63,6 +63,8 @@ const SEARCH_AGAIN_AFTER: Duration = Duration::from_secs(60);
 /// The connection that was made last.
 #[derive(Clone)]
 struct Reached {
+    /// Which connection of this run it is.
+    number: u64,
     address: ServerAddress,
     /// The address of the set-up, which stands for the server.
     joined: String,
@@ -173,14 +175,7 @@ impl HomeFinder {
     /// The addresses of the server with the pinned key. With no pin yet only the
     /// one of the set-up is known.
     fn addresses(&self, joined: &str) -> Vec<ServerAddress> {
-        let kept = self.network.pinned().map(|pin| {
-            self.store
-                .server_addresses(&pin.to_ascii_lowercase())
-                .unwrap_or_else(|error| {
-                    eprintln!("heem: could not read the server's addresses: {error}");
-                    Vec::new()
-                })
-        });
+        let kept = self.network.pinned().map(|pin| self.kept_addresses(&pin));
         to_try(kept.unwrap_or_default(), joined)
     }
 
@@ -191,12 +186,12 @@ impl HomeFinder {
         joined: String,
     ) -> Box<dyn Connection> {
         *lock(&self.reached) = Some(Reached {
+            number: self.connections.fetch_add(1, Ordering::SeqCst) + 1,
             address,
             joined,
             server: arrived.server,
             pulse: arrived.pulse,
         });
-        self.connections.fetch_add(1, Ordering::SeqCst);
         arrived.connection
     }
 
@@ -246,11 +241,28 @@ impl HomeFinder {
     }
 
     /// The `host:port` the device reached the server at last, for what it
-    /// fetches next to the connection.
-    pub fn reached_address(&self) -> Option<String> {
+    /// fetches next to the connection, and the number of that connection.
+    pub fn reached_connection(&self) -> Option<(String, u64)> {
         lock(&self.reached)
             .as_ref()
-            .map(|reached| reached.address.address.clone())
+            .map(|reached| (reached.address.address.clone(), reached.number))
+    }
+
+    /// Every address that is kept for the server with this key.
+    pub fn known_at(&self, server_key: &str) -> Vec<String> {
+        self.kept_addresses(server_key)
+            .into_iter()
+            .map(|address| address.address)
+            .collect()
+    }
+
+    fn kept_addresses(&self, server_key: &str) -> Vec<ServerAddress> {
+        self.store
+            .server_addresses(&server_key.to_ascii_lowercase())
+            .unwrap_or_else(|error| {
+                eprintln!("heem: could not read the server's addresses: {error}");
+                Vec::new()
+            })
     }
 
     /// The server's messages that matter here: its addresses, and whether a
@@ -521,7 +533,8 @@ mod tests {
         let key = server.server_key_fingerprint.clone();
         ui.connect(&set_up_at, Some(&key)).await;
         let granted = ui.become_first_admin(&sink).await;
-        assert_eq!(finder.reached_address().as_ref(), Some(&set_up_at));
+        let reached_at = || finder.reached_connection().map(|(address, _)| address);
+        assert_eq!(reached_at().as_ref(), Some(&set_up_at));
 
         // The server tells its addresses right after the grant.
         let told = tokio::time::timeout(Duration::from_secs(10), async {
@@ -541,7 +554,7 @@ mod tests {
         set_up_way.abort();
         let (welcome, _) = ui.expect::<Welcome>().await;
         assert_eq!(welcome.device, Some(granted.device));
-        assert_ne!(finder.reached_address(), Some(set_up_at));
+        assert_ne!(reached_at(), Some(set_up_at));
         server.shutdown().await;
     }
 
