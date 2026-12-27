@@ -1,2 +1,2 @@
 export type { MediaRelay } from "./playback";
-export { usePlayback } from "./usePlayback";
+export { musicOf, usePlayback } from "./usePlayback";

@@ -466,6 +466,10 @@ impl VoiceLink for RecordingLink {
             .send_message_in(session, &PushToTalk { change })
             .await
     }
+
+    async fn end_conversation(&self, session: SessionId) -> bool {
+        self.relay.end_conversation(session).await
+    }
 }
 
 /// What a desk's server runs on: the wake phrase, the scripted answers (the
@@ -1675,6 +1679,10 @@ impl VoiceLink for WireLink {
             .lock()
             .unwrap()
             .push((session, Sent::PushToTalk(change)));
+        true
+    }
+
+    async fn end_conversation(&self, _session: SessionId) -> bool {
         true
     }
 }

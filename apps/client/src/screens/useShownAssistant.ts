@@ -2,7 +2,9 @@ import type { Bridge } from "@heem/bridge";
 import type { AssistantChoice } from "@heem/screens";
 import { useCallback, useSyncExternalStore } from "react";
 import {
+  announcePickedAssistant,
   announceShownAssistant,
+  onAssistantPicked,
   onShownAssistantChanged,
 } from "../launcher/launcherHost";
 import { readOwnDeviceSettings } from "./ownDeviceSettings";
@@ -79,6 +81,7 @@ function storeOf(bridge: Bridge): Store {
     pick(assistantId) {
       want(assistantId);
       announceShownAssistant(assistantId);
+      announcePickedAssistant(assistantId);
       // Saves go one after the other, each on the version the one before made.
       queue = queue
         .then(() => saveDeviceSetting(bridge, saved, LAST_PICKED, assistantId))
@@ -88,6 +91,7 @@ function storeOf(bridge: Bridge): Store {
   stores.set(bridge, store);
   // The launcher's page follows what the main window shows.
   onShownAssistantChanged(want);
+  onAssistantPicked(want);
   // A person spoke to another assistant, by its wake phrase or the key: that
   // one is shown, so its answer stands under its own name. It is not a pick,
   // so it is not saved.

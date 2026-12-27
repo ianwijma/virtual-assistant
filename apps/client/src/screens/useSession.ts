@@ -69,8 +69,17 @@ export function watchSession(bridge: Bridge): SessionStore {
     update((current) => {
       // A welcome with no device is not signed in: it says nothing about who
       // this device is, so it never turns an absent person into a household.
+      // What was that person's goes: nobody is known here now.
       if (body.device === undefined)
-        return { ...current, signedIn: false, unauthenticated: true };
+        return {
+          ...current,
+          signedIn: false,
+          unauthenticated: true,
+          personId: undefined,
+          assistantId: undefined,
+          assistantName: undefined,
+          assistants: undefined,
+        };
       // A household device has no person: the authenticated welcome replaces
       // any kept person, and a device ID is what marks the session signed in.
       return {
@@ -97,16 +106,17 @@ export function watchSession(bridge: Bridge): SessionStore {
       unauthenticated: false,
       personId: body.person,
       household: body.person === undefined,
+      deviceId: body.device,
       signedIn: true,
     })),
   );
   bridge.on("assistants.assigned", (body) => {
+    // None any more: the last one was taken off this device.
     const first = body.assistants[0];
-    if (first === undefined) return;
     update((current) => ({
       ...current,
-      assistantId: first.assistant,
-      assistantName: first.name,
+      assistantId: first?.assistant,
+      assistantName: first?.name,
       assistants: body.assistants.map((entry) => ({
         assistantId: entry.assistant,
         name: entry.name,
@@ -115,6 +125,19 @@ export function watchSession(bridge: Bridge): SessionStore {
   });
   bridge.send("device_copy.identity_read", {});
   return store;
+}
+
+/**
+ * Names the sign-in that this device has now: the same in every window, and
+ * another one after a sign-out or a change of person. Undefined without one.
+ */
+export function signInOf({
+  deviceId,
+  personId,
+  unauthenticated,
+}: SessionFacts): string | undefined {
+  if (unauthenticated || deviceId === undefined) return undefined;
+  return `${deviceId} ${personId ?? ""}`;
 }
 
 /** What the server said about who is signed in and which assistant answers. */

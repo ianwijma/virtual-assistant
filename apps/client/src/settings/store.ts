@@ -152,6 +152,8 @@ export const settingsGroups: SettingsGroupDefinition[] = [
   { group_id: "look", label: "Look" },
   // Desktop only, with a page of its own (ShortcutsPage), no definitions.
   { group_id: "shortcuts", label: "Shortcuts" },
+  // Desktop only, with a page of its own (AssistantWindowPage), no definitions.
+  { group_id: "assistant_window", label: "Assistant window" },
   // The Voice group has a page of its own (ListeningPage), no definitions.
   { group_id: "voice", label: "Voice" },
   { group_id: "sound", label: "Sound" },
