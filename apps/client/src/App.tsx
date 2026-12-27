@@ -5,6 +5,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useShownAccent } from "./accent/useShownAccent";
+import {
+  assistantApart,
+  fakeAssistantWindowApi,
+  openAssistantWindow,
+  tauriAssistantWindowApi,
+} from "./assistantWindow/assistantWindow";
 import { openBridge } from "./bridge";
 import { watchAssignedAssistant } from "./chat/conversation";
 import { devNotificationFeed } from "./devFeed";
@@ -146,6 +152,16 @@ const enrolmentRecorder = tauriEnrolmentRecorder();
 const settingsGroupAtStart = new URLSearchParams(location.search)
   .get("settings")
   ?.split("/")[0];
+
+// The assistant's own window, on a person's computer.
+const assistantWindow = assistantApart
+  ? { open: openAssistantWindow }
+  : undefined;
+const assistantWindowApi = assistantApart
+  ? tauriAssistantWindowApi()
+  : import.meta.env.DEV && inMock
+    ? fakeAssistantWindowApi()
+    : undefined;
 
 // This device's id, from the server's welcome, or from the grant that registers
 // it: the welcome before sign-in has none, and the grant is the one message
@@ -493,6 +509,7 @@ export function App(props: { walk?: boolean }) {
               onOpenSettings={openSettings}
               enrolmentApp={phone ? "phone" : "desktop"}
               microphoneMute={microphoneMute}
+              assistantWindow={assistantWindow}
               playback={playback}
               onCard={onCard}
               onOpenPlayer={openPlayer}
@@ -522,6 +539,7 @@ export function App(props: { walk?: boolean }) {
             assistants={assistants}
             leaveGate={leaveGate}
             commandKeysApi={commandKeysApi}
+            assistantWindowApi={assistantWindowApi}
             listeningApi={listeningApi}
             microphoneApi={microphoneApi}
             // The household tablet's accent is in its own settings (TabletRoot).

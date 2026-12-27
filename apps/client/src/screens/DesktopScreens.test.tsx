@@ -164,3 +164,31 @@ test("a call keeps its Mute and End in another area and in Settings", () => {
   ]);
   expect(screen.queryByRole("button", { name: "End" })).toBeNull();
 });
+
+test("an assistant with its own window has no area here, and Chat starts there", () => {
+  const { bridge, sent, bring } = fakeBridge();
+  const opened: (boolean | undefined)[] = [];
+  const assistantWindow = {
+    open: (start?: boolean) => void opened.push(start),
+  };
+  render(
+    <ReducedMotionProvider reduced>
+      <DesktopScreens
+        bridge={bridge}
+        startArea="chat"
+        assistantWindow={assistantWindow}
+        playback={playback}
+        onCard={() => {}}
+        onOpenPlayer={() => {}}
+      />
+    </ReducedMotionProvider>,
+  );
+  bring("session.welcome", { device: "d1", person: "p1" });
+  bring("assistants.assigned", {
+    assistants: [{ assistant: "a1", name: "Juno", wake_phrases: [] }],
+  });
+  expect(screen.queryByRole("button", { name: "Assistant" })).toBeNull();
+  press("Start a conversation");
+  expect(opened).toEqual([true]);
+  expect(sent).not.toContain("call.start");
+});

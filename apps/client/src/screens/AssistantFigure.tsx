@@ -118,6 +118,7 @@ export function AssistantFigure({
   assistantId,
   shownReply,
   faceSize,
+  wholeHeight,
   rest = "awake",
   seenCards,
 }: {
@@ -125,6 +126,8 @@ export function AssistantFigure({
   assistantId: string;
   /** Draw only the face, in a circle of this many pixels (the folded call). */
   faceSize?: number;
+  /** The height of the whole figure, as CSS. Left out: as the screens draw it. */
+  wholeHeight?: string;
   /**
    * The newest assistant line of the transcript on the page, as committed:
    * its id and its length in characters (code points, as the server counts).
@@ -139,7 +142,11 @@ export function AssistantFigure({
   const shownFigure = useLoadedFigure(bridge, assistantId);
   const framing = faceSize === undefined ? "whole" : "face";
   const style =
-    faceSize === undefined ? figureSize : { height: faceSize, width: faceSize };
+    faceSize !== undefined
+      ? { height: faceSize, width: faceSize }
+      : wholeHeight !== undefined
+        ? { ...figureSize, height: wholeHeight }
+        : figureSize;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
   const shownRef = useRef(shownReply);

@@ -1,6 +1,6 @@
-//! The microphone during a call. The relay core knows when a call of the main
-//! window starts and every way it ends, so the microphone follows the relay
-//! and not the page: a page that is gone cannot leave it open.
+//! The microphone during a call. The relay core knows when a call of a page
+//! starts and every way it ends, so the microphone follows the relay and not
+//! the page: a page that is gone cannot leave it open.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -9,9 +9,13 @@ use heem_bridge::relay::RelayCore;
 use tauri::{AppHandle, Manager};
 
 use super::ListeningControl;
+use crate::assistant_window::ASSISTANT_WINDOW;
 
-/// The window that shows the call.
-const CALL_WINDOW: &str = "main";
+/// Whether the window `label` shows the call: the assistant's own window, or
+/// the main window where there is none (a household computer).
+fn shows_the_call(label: &str, assistant_has_own_window: bool) -> bool {
+    label == ASSISTANT_WINDOW || (label == "main" && !assistant_has_own_window)
+}
 
 /// How long telling the server of a mute may take.
 const SEND_WAIT: Duration = Duration::from_secs(5);
@@ -76,7 +80,8 @@ pub fn follow_in_app(app: &AppHandle, relay: &Arc<RelayCore>, control: Listening
 /// The page of the window `label` went away (closed or loaded again). The new
 /// page knows of no call, so a call it had is ended.
 pub fn page_gone(app: &AppHandle, label: &str) {
-    if label != CALL_WINDOW {
+    let own_window = app.get_webview_window(ASSISTANT_WINDOW).is_some();
+    if !shows_the_call(label, own_window) {
         return;
     }
     if let Some(relay) = app.try_state::<CallRelay>() {

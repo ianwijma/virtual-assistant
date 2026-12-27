@@ -42,9 +42,9 @@ Status: agreed.
   none that can be found (decision 1921).
 - **Talking to the assistant is an action like any other.** It is chosen
   from the list, and a person can give it a shortcut, as for any action.
-  The "Talk" row has no key of its own at first. Until the compact chat
-  bar is built, it opens the assistant area in the main window. Tab is not its key, since
-  Tab moves between the chips.
+  The "Talk" row has no key of its own at first. It opens
+  [the assistant's window](#the-assistants-window). Tab is not its key,
+  since Tab moves between the chips.
 - **Push-to-talk with a global shortcut is the default way to start
   talking.** No keys are set for it at first; a person chooses them in
   the settings of the desktop client. Always listening, which starts only
@@ -182,9 +182,9 @@ Status: agreed.
   time passes. See [approvals](../technical/server/approvals.md).
 - **The order of the actions follows this device's own use,** with recent
   use weighing more. Nothing is sent to the server.
-- **While a person talks to the assistant the launcher widens:** the
-  character stands on the left at about a third of the width, and the
-  conversation and the field to type are on the right.
+- **(reading) The launcher has no conversation of its own:** no chat bar in
+  place of the search line, and no wide layout for talking. The assistant's
+  window has it.
 - **The search line has a row of chips under it,** the person's four areas
   and All. The list shows "Running now" first, then every action with its
   keys at the end, and the highlighted row shows Enter. The foot has the
@@ -284,9 +284,6 @@ The details of the launcher head, results, foot, action panel and
 clipboard item are decided as drawn. They are written out in
 [components](components.md#the-composed-components).
 
-- **The compact chat bar takes the search line's place when talking to the
-  assistant is chosen,** and the chips go. The wide talking layout, with
-  the field under the conversation, is a screen of its own.
 - **The keyboard stays in the search line** while Up and Down move the
   highlight. Tab goes through the chips and back to the line, Left and Right
   move between chips, and Esc steps back one level at a time: it clears the
@@ -315,3 +312,5 @@ clipboard item are decided as drawn. They are written out in
   says "call" now.
 - What does closing the bar do?
   Reading: it ends the conversation.
+- Does the launcher still get a chat bar of its own (decision 687)?
+  Reading: no, the assistant's window takes its place.

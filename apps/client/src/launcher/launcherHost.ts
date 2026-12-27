@@ -1,6 +1,7 @@
 // How the launcher page talks to its window and to the main window. The
 // desktop's commands and events (`apps/client/src-tauri/src/launcher.rs`), or
 // nothing in a plain browser, where there is no window to hide.
+import { openAssistantWindow } from "../assistantWindow/assistantWindow";
 
 /** What the launcher asks of the main window. */
 export type LauncherCommand =
@@ -12,6 +13,8 @@ export type LauncherHost = {
   hide(): void;
   /** Hide the launcher, bring the main window forward and give it a command. */
   handOver(command: LauncherCommand): void;
+  /** Hide the launcher and open the assistant's own window. */
+  openAssistant(): void;
   /** The global key opened the launcher. Returns the way to stop listening. */
   onOpen(listener: () => void): () => void;
   /** The window lost the focus: the page decides whether it hides. */
@@ -71,6 +74,7 @@ export function tauriLauncherHost(): LauncherHost {
         console.warn("launcher: could not hand over", error),
       );
     },
+    openAssistant: () => openAssistantWindow(),
     onOpen(listener) {
       return listenTo<null>(OPEN_EVENT, listener);
     },
@@ -92,6 +96,7 @@ export function memoryLauncherHost(): LauncherHost {
   return {
     hide() {},
     handOver() {},
+    openAssistant() {},
     onOpen() {
       return () => {};
     },

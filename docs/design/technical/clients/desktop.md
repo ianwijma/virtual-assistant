@@ -113,8 +113,8 @@ release, because starting it needs a choice of terminal program
 (decision 1922).
 
 Talking to an assistant is an action like any other, chosen from the
-list. Its "Talk" row has no key of its own at first. Until the compact
-chat bar is built, Talk opens the assistant area in the main window. Tab
+list. Its "Talk" row has no key of its own at first. It opens
+[the assistant's window](#the-assistants-window) in the size used last. Tab
 is not its key, since Tab moves between the chips. Apart from that row, push-to-talk with
 a global shortcut is the default way to start talking. No keys are set
 for it at first. Where the desktop lets an application register a
@@ -280,10 +280,8 @@ item. A new feature adds commands, and they can be bound at once.
   Voice group of the settings below. The three commands of the setting
   are called by that screen, and there is no other way to switch
   listening on.
-  Each person chooses. See [voice](../voice/README.md). While a person
-  talks, the launcher widens: the character stands on the left at about a
-  third of the width, and the conversation and the field to type are on
-  the right.
+  Each person chooses. See [voice](../voice/README.md). A conversation is
+  in [the assistant's window](#the-assistants-window), not in the launcher.
 - **Settings:** the settings of this device are a view of the launcher,
   opened from the launcher and from the tray icon. There is no separate
   application. They are laid out like the
@@ -292,6 +290,33 @@ item. A new feature adds commands, and they can be bound at once.
   the Save bar. A person's own settings open in the admin panel, through
   a link that is already signed in: "Admin panel", the last entry of the
   main window's side bar.
+
+### The assistant's window
+
+The assistant has a window of its own in three sizes: the bar, the small
+window and the large one. How they look, and what each does, is in
+[the visual design](../../visual/desktop.md#the-assistants-window).
+
+- **It is one window with one page.** The page is made hidden when the app
+  starts and lives as long as the app. A size is a new size of the same
+  window, and closing hides it. So a conversation goes on while the size
+  changes, and while the window is closed when the person chose that.
+- **This page has the conversation, and not the main window.** The main
+  window has no assistant area, and its ways to start a conversation, such
+  as the microphone in Chat, open this window. When the page is gone, the
+  conversation it had is ended on the server too.
+- **A household computer has no such window.** It keeps the assistant in its
+  full screen. The same holds when the window cannot be made.
+- **The window keeps its corner at the top right** when its size changes. It
+  opens at the top right of the screen with the pointer. On Wayland the
+  desktop places it, and may not keep it on top.
+- **A window that comes by itself takes no keyboard:** the bar after the
+  window was closed. It goes away when the conversation is over, and it is
+  not the size used last.
+- **The choices are kept on this computer:** `assistant_window_choices` has
+  one row for the window as a whole, and `assistant_window_sizes` a row for
+  each size, with whether it stays on top and when it was used last.
+- **It has no title bar.** It is moved by any part that is not a button.
 
 ### Notifications
 
@@ -442,10 +467,10 @@ The client puts an icon in the system tray: the solid small form of the
 logo, in one colour that follows the tray. It is drawn from the butterfly
 figure, in the drawing "A Chibi Front" (decision 1793); the files are
 `apps/client/src-tauri/icons/tray.svg` and `tray.png`. While the microphone
-is muted it is `tray-muted.svg`. Its menu holds five things: open the
-launcher, mute the microphone, the settings, the state of the connection,
-and quit. The first two name their key behind them, such as "Open the
-launcher (Ctrl Space)".
+is muted it is `tray-muted.svg`. Its menu holds six things: open the
+launcher, open the assistant, mute the microphone, the settings, the state
+of the connection, and quit. The launcher and the mute name their key
+behind them, such as "Open the launcher (Ctrl Space)".
 
 ## Glass over the desktop
 

@@ -12,6 +12,9 @@
 mod app_log_lines;
 #[cfg(desktop)]
 mod applications;
+// The assistant's own window, in its three sizes.
+#[cfg(desktop)]
+mod assistant_window;
 // "Open settings" on the phone: the app's page in the system settings.
 #[cfg(mobile)]
 mod app_settings;
@@ -170,6 +173,12 @@ fn main_window<'a, M: Manager<tauri::Wry>>(
     #[cfg(desktop)]
     let window = match manager.get_webview_window(card_window::CARDS_WINDOW) {
         Some(_) => window.initialization_script(card_window::CARDS_APART_SCRIPT),
+        None => window,
+    };
+    // The assistant too: this page has no area for it then.
+    #[cfg(desktop)]
+    let window = match manager.get_webview_window(assistant_window::ASSISTANT_WINDOW) {
+        Some(_) => window.initialization_script(assistant_window::ASSISTANT_APART_SCRIPT),
         None => window,
     };
     // After a wipe, the page storage is cleared too.
@@ -1045,6 +1054,9 @@ pub fn run() {
             #[cfg(desktop)]
             if !household {
                 card_window::create(app);
+                // Also before the main window, which keeps the assistant's
+                // page where there is no such window.
+                assistant_window::create(app);
             }
             build_main_window(app, &page)?;
             #[cfg(target_os = "linux")]
@@ -1109,6 +1121,12 @@ pub fn run() {
         applications::launcher_applications,
         mail_opener::open_email_in_mail,
         open_page::open_page,
+        assistant_window::assistant_window_open,
+        assistant_window::assistant_window_show,
+        assistant_window::assistant_window_arrange,
+        assistant_window::assistant_window_hide,
+        assistant_window::assistant_window_settings,
+        assistant_window::assistant_window_settings_save,
         launcher::launcher_action_scores,
         launcher::launcher_action_used,
         launcher::launcher_hide,

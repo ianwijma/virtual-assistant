@@ -431,6 +431,11 @@ All of these are in [visual desktop](design/visual/desktop.md).
     Reading: it ends the conversation. The setting is about closing the
     small and the large window.
     (from feedback 16)
+48. Does the launcher still get a chat bar of its own, in place of the
+    search line (decision 687)?
+    Reading: no. "Talk to" and "Ask" open the assistant's window, so the
+    launcher needs no conversation of its own.
+    (from feedback 21 and 22)
 
 ## 1. Now
 

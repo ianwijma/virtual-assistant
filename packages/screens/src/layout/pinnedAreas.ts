@@ -64,11 +64,13 @@ export function resolveBarKeys(
   keys: readonly string[],
   listIds: ReadonlySet<string>,
   defaults: readonly string[] = defaultBarKeys,
+  /** The areas this app has. */
+  areas: readonly { key: string }[] = screenAreas,
 ): string[] {
   const valid = (key: string) => {
     const listId = listIdOfSlotKey(key);
     return listId === undefined
-      ? screenAreas.some((area) => area.key === key)
+      ? areas.some((area) => area.key === key)
       : listIds.has(listId);
   };
   const used = new Set(keys.filter(valid));

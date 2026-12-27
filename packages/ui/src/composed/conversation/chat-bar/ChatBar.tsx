@@ -100,7 +100,8 @@ export function ChatBar({
         <RoundButton
           size="small"
           icon={<Microphone />}
-          aria-label="Start a call"
+          aria-label="Start a conversation"
+          title="Start a conversation"
           disabled={unreachable}
           onClick={onCall}
         />
