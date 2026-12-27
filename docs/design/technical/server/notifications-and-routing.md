@@ -158,6 +158,21 @@ approvals and questions from an assistant. How it looks is in
   launcher says so in a small line with the crossed cloud under the reply
   (decision 2271). When that desktop is removed instead, the reply did
   not arrive.
+- **A request to the source is kept until the desktop confirms it**
+  (`notification_source_requests`), so a reply is not lost when the
+  connection breaks as it is sent. It has a delivery id and the same
+  receipt as a delivery, `notifications.received`, and is sent again in
+  the same way: at each new connection, and on a live one after a minute,
+  then each time after twice as long, at most an hour apart.
+- **The desktop does a request once.** It confirms when it is done with
+  it, whether it worked or not. What it carried out it remembers in its
+  store until the server has the receipt, also after a restart. The same
+  request again then only gets its receipt again.
+- **A reply the desktop has not confirmed shows as waiting** once the
+  desktop is away or does not answer for a minute. (A reading, to
+  confirm.) When the desktop's service starts again meanwhile, the reply
+  is not taken back: it may have arrived, and the desktop says so. When the
+  notification is gone on the desktop by then, the reply did not arrive.
 
 ## Notifications on every personal device
 
@@ -547,6 +562,11 @@ row, and never changes the `notifications` table.
 - **`notification_snoozes`** holds the snoozes.
 - **`notification_forwarded_sources`** holds the source of a forwarded
   notification.
+- **`notification_source_requests`** holds the requests sent to a source
+  device and not yet confirmed by it, one row per delivery id: whether to
+  open or to reply, and the words of the reply. It does not refer to
+  `notifications` either: a reply goes out also when the notification is
+  deleted.
 - **`notification_unconfirmed_deliveries`** holds the deliveries,
   changes and removals sent and not yet confirmed by their device, one
   row per delivery id, in the order they were first sent, also while

@@ -82,7 +82,8 @@ Every tool call passes these, whichever backend asks.
    The description also says whether the tool touches admin matters
    (devices, people, roles or server settings), and the server then makes
    the approval an admin matter.
-8. **The tool runs,** as the person, with a time limit.
+8. **The tool runs,** as the person, with a time limit. See
+   [A tool that takes too long](#a-tool-that-takes-too-long).
 9. **The result is cut and cleaned,** and the turn is marked if the
    result came from outside the house.
 10. **The call is written to the audit log.**
@@ -91,6 +92,23 @@ The list of tools the model sees is made for each turn from the same
 facts: the speaker, the assistant, its modules, and the highest risk
 allowed. Showing a tool and allowing a call are separate steps, so the
 gateway checks again when the call comes.
+
+### A tool that takes too long
+
+- **A tool may run for 30 seconds** (decision 2436). After that the
+  assistant goes on without it and says so. A tool that is known to be
+  slow gives its own limit: 60 seconds to search a mailbox, two minutes to
+  send an email.
+- **Only the tool itself is timed.** The wait for an approval does not
+  count: the turn ends when it is asked.
+- **Tools that run next to each other each have their own time.** One that
+  hangs takes nothing from the others: their results are kept.
+- **A tool that does something may have done it.** The model is told so,
+  says that it is not certain, and the history keeps it for the next
+  request.
+- **It is not tried again in the same turn,** also not when it only looks
+  something up. (A reading, to confirm.) The server refuses it, whatever
+  the model asks. This holds for Claude Code and Codex too.
 
 ### Keeping the list of tools short
 

@@ -572,26 +572,24 @@ All of these are in [desktop](design/technical/clients/desktop.md).
 
 ### An answer that takes too long
 
-All of these are in [tools](design/technical/harness/tools.md).
+94. A tool took too long, and the model wants to try it again in the same
+    answer. May it?
+    Reading: no, also not a tool that only looks something up. It may have
+    done its work, and the person has waited already. A new request may use
+    it again.
+    (from issue 644) [tools](design/technical/harness/tools.md)
+95. Do the limits for a quiet model hold for Claude Code and Codex too?
+    Reading: no, they keep their own: 5 minutes without a sign of life.
+    They work through more steps before they answer.
+    (from issue 644) [ai providers]
 
-94. How long may a tool take before the assistant goes on without it?
-    Suggested answer: 30 seconds. A tool that is known to be slow has its
-    own limit: 60 seconds to search a mailbox, two minutes to send an email.
-    (from issue 644)
-95. How long may a model give no sign of life?
-    Suggested answer: 60 seconds.
-    (from issue 644)
-96. How long may a model be busy, such as thinking, without a word?
-    Suggested answer: 3 minutes.
-    (from issue 644)
-97. A model on the household's own computer is loaded at the first question.
-    How long may that take?
-    Suggested answer: 3 minutes for the first sign of life, then 60 seconds
-    as for the others.
-    (from issue 644)
-98. What does the assistant say when a model took too long?
-    Suggested answer: "Sorry, that took too long. Please try again."
-    (from issue 644)
+### A reply that is on its way
+
+96. A reply was sent to the computer it is for, and that computer does not
+    say that it got it. What does the launcher show?
+    Reading: the line for a computer that is away, "Not sent yet", within
+    about two minutes. It goes when the computer says that it is done.
+    (from issue 825) [notifications and routing]
 
 ## 1. Now
 

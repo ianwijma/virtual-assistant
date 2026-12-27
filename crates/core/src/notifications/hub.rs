@@ -658,15 +658,17 @@ impl NotificationHub {
         self.latest_now = now;
         self.connected.remove(device);
         let mut out = Vec::new();
-        // First, so that a reply it never confirmed counts as not delivered.
-        let unanswered: Vec<SentRequest> = self
+        // It confirms nothing any more: a reply it did not confirm counts as one that
+        // still waits for it, and is not delivered.
+        let unanswered = self
             .source_requests
             .extract_if(.., |request| &request.device == device)
-            .collect();
+            .map(|request| Queued::SourceAction(request.action));
+        self.queues
+            .entry(device.clone())
+            .or_default()
+            .extend(unanswered);
         for id in self.forwarded_by(device, |_| true) {
-            if unanswered.iter().any(|request| request.is_reply_to(&id)) {
-                self.edit(&id, |n| n.waiting_for_source = true);
-            }
             self.source_is_lost(&id, &mut out);
         }
         self.queues.remove(device);
@@ -936,6 +938,10 @@ impl NotificationHub {
             .source_requests
             .iter()
             .any(|request| &request.action.notification_id == id);
+        // The mark on the notification does not tell: a request to open waits too.
+        let reply_waits = self.queues.values().flatten().any(
+            |queued| matches!(queued, Queued::SourceAction(action) if is_reply_to(action, id)),
+        );
         let Some(stored) = self.notifications.get(id) else {
             return false;
         };
@@ -945,7 +951,7 @@ impl NotificationHub {
             .forwarded_from
             .as_ref()
             .is_some_and(|origin| origin.can_reply);
-        if waiting && stored.notification.answer_text.is_some() {
+        if reply_waits && stored.notification.answer_text.is_some() {
             self.reopen_unanswered(id);
         } else if waiting || can_reply {
             self.edit(id, |n| {
