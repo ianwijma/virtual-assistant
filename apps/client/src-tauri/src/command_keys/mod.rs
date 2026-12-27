@@ -746,12 +746,20 @@ mod tests {
             let arguments: Vec<_> = arguments.iter().map(|text| (*text).to_owned()).collect();
             FlagRequest::of(&arguments)
         };
-        assert_eq!(request(&["heem-client"]), FlagRequest::default());
+        let open_app = FlagRequest {
+            open_app: true,
+            ..FlagRequest::default()
+        };
+        assert_eq!(request(&["heem-client"]), open_app);
         let open = request(&["heem-client", "--open-launcher", "--activation-token=t-1"]);
         assert_eq!(open.open_launcher, Some(key("t-1")));
-        assert!(!open.toggle_mute);
+        assert!(!open.toggle_mute && !open.open_app);
         let both = request(&["heem-client", "--toggle-mute", "--open-launcher"]);
         assert_eq!(both.open_launcher, Some(None));
-        assert!(both.toggle_mute);
+        assert!(both.toggle_mute && !both.open_app);
+        // A start at login, and the talk key of the desktop, open no window.
+        for flag in ["--in-tray", "--toggle-microphone"] {
+            assert_eq!(request(&["heem-client", flag]), FlagRequest::default());
+        }
     }
 }
