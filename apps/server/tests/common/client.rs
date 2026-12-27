@@ -183,10 +183,16 @@ impl TestClient {
         self.seen.iter().any(|kind| kind == M::TYPE)
     }
 
-    /// Send a message and wait for the answer of a type.
+    /// Send a message and wait for the answer of a type. One of that type that the
+    /// server sent without being asked is skipped.
     pub async fn ask<Q: Message, A: Message>(&mut self, message: &Q) -> A {
         let id = self.send(message).await;
-        let (answer, envelope) = self.expect::<A>().await;
+        let (answer, envelope) = loop {
+            let (answer, envelope) = self.expect::<A>().await;
+            if envelope.re.is_some() {
+                break (answer, envelope);
+            }
+        };
         assert_eq!(envelope.re, Some(id), "{} answers the request", A::TYPE);
         answer
     }
