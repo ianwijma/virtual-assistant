@@ -1203,6 +1203,16 @@ dark, built from [components.css](examples/components.css).
 
 ## Open questions
 
+- Does the X of a sheet with unsaved input ask too?
+  Suggested answer: yes, and so do Esc, a swipe down and the back button.
+  Cancel drops the words at once, as it says.
+- What does Save in that question do when the sheet's own button says
+  something else, such as Start or Send invite?
+  Suggested answer: it does what that button does.
+- A note is deleted on another device while somebody edits it. What
+  happens to their words?
+  Suggested answer: the sheet stays open and says so, and Save makes a new
+  note with them.
 - Which component is the assistant's card on top of the Overview? The
   phone design and this page show it, but no component is named for it.
   The screens package draws it with a notification row for now.

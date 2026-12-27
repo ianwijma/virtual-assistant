@@ -300,10 +300,10 @@ export function AppLayout({
         ) : null}
         {/* `relative`: a page that fills its place, as those of a phone do in
             a rail's width, fills this one and not the whole window. The frame
-            keeps clear of the system bars already. */}
+            keeps clear of the system bars already, and has no tab bar. */}
         <div
           ref={placePage}
-          className="relative min-h-[0] flex-1 overflow-y-auto rounded-lg bg-bg [--safe-bottom:0px] [--safe-left:0px] [--safe-right:0px] [--safe-top:0px]"
+          className="relative min-h-[0] flex-1 overflow-y-auto rounded-lg bg-bg [--safe-bottom:0px] [--safe-left:0px] [--safe-right:0px] [--safe-top:0px] [--tab-bar-room:var(--s-3)]"
         />
         {playingRow}
       </div>

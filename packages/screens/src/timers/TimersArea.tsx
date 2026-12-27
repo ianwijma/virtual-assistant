@@ -146,7 +146,7 @@ export function TimersArea({
       <NewMenu
         quiet={anyRinging}
         onPick={(kind) => setForm({ kind })}
-        className="absolute! right-[calc(0.75rem+var(--safe-right,0px))] bottom-[calc(var(--s-16)+var(--s-8)+var(--safe-bottom,0px))]"
+        className="absolute! right-[calc(0.75rem+var(--safe-right,0px))] bottom-[calc(var(--tab-bar-room,var(--s-16)+var(--s-8))+var(--safe-bottom,0px))]"
       />
     </>
   );
