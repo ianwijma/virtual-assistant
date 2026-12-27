@@ -469,6 +469,44 @@ fn a_reply_that_cannot_be_stored_is_not_sent_and_the_person_is_told() {
 }
 
 #[test]
+fn an_end_that_cannot_be_stored_is_asked_for_again() {
+    let db = Database::open_in_memory().unwrap();
+    let setup = setup_on(db.clone());
+    let service = &setup.service;
+    let id = chat_message(&setup, "k1");
+    let reply = NotificationAction::Reply {
+        text: "On my way".to_owned(),
+    };
+    service.handle(&actor("ian-phone"), &acted(&id, reply));
+    let asked = requests(&setup);
+    let run = |sql: &'static str| {
+        db.with(|connection| connection.execute_batch(sql)).unwrap();
+    };
+    run("CREATE TRIGGER full_disk BEFORE DELETE ON notifications \
+         BEGIN SELECT RAISE(ABORT, 'full'); END;");
+    setup.inboxes.take("ian-phone");
+    let gone = SourceActionOutcome::NotificationGone;
+    ended(service, "ian-desktop", &asked[0].delivery_id, gone);
+    // Nothing is confirmed or told, and the reply still stands.
+    assert!(setup.inboxes.take("ian-desktop").is_empty());
+    assert!(setup.inboxes.take("ian-phone").is_empty());
+    assert!(service.notification(&id).unwrap().answer_text.is_some());
+
+    run("DROP TRIGGER full_disk;");
+    setup.clock.advance(61_000);
+    service.tick();
+    assert_eq!(requests(&setup), asked);
+    ended(service, "ian-desktop", &asked[0].delivery_id, gone);
+    let confirmed = setup
+        .inboxes
+        .take_of::<NotificationsConfirmed>("ian-desktop");
+    assert_eq!(confirmed.len(), 1);
+    let open = service.notification(&id).unwrap();
+    assert_eq!(open.section, Section::NeedsAttention);
+    assert_eq!(open.answer_text, None);
+}
+
+#[test]
 fn no_reply_of_a_removed_person_waits_any_longer() {
     let db = Database::open_in_memory().unwrap();
     let setup = setup_on(db.clone());

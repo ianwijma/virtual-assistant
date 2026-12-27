@@ -243,20 +243,24 @@ impl NotificationService {
                     let now = self.clock.now();
                     let _order = self.send_order.lock().unwrap();
                     let mut hub = self.hub.lock().unwrap();
+                    let before = hub.state();
                     let out = hub.source_action_ended(
                         &actor.device,
                         &message.delivery_id,
                         message.outcome,
                         now,
                     );
+                    // The end of the request and what came of it are one save. When it
+                    // fails the request stays, and nobody is told: it is sent again in its
+                    // time, and the device then says again how it ended.
+                    let Some(confirmed) =
+                        self.save_and_confirm(&hub, &actor.device, vec![message.delivery_id])
+                    else {
+                        hub.put_back(before);
+                        return true;
+                    };
                     let mut sends = self.envelopes(out);
-                    // The end of the request and what came of it are one save. Until it is
-                    // saved nothing is confirmed, and the device says it again.
-                    sends.extend(self.save_and_confirm(
-                        &hub,
-                        &actor.device,
-                        vec![message.delivery_id],
-                    ));
+                    sends.push(confirmed);
                     drop(hub);
                     self.send_envelopes(sends);
                 }
