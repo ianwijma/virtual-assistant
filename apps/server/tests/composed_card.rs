@@ -707,6 +707,7 @@ async fn an_approval_in_a_chat_sends_the_prompt_and_one_answer_settles_it() {
     let approve = NotificationActed {
         notification_id: notification_id.clone(),
         action: NotificationAction::Approve,
+        acted_at: None,
     };
     setup.client.send(&approve).await;
     turn(&mut setup, 0).await;

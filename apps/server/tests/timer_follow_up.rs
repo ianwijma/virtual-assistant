@@ -96,7 +96,6 @@ async fn a_running_timer_reaches_the_client_as_being_worked_on() {
     let person = admin.invite_person("p@example.org", Role::Member).await;
     let mut phone = TestClient::connect(&server).await;
     phone.hello(None).await;
-    // A phone holds no copy of the timers of its own, so the server rings it.
     let granted = phone
         .sign_in_personal_as(
             &sink,
@@ -110,6 +109,12 @@ async fn a_running_timer_reaches_the_client_as_being_worked_on() {
         .identity
         .actor(&granted.device, Some(&person))
         .unwrap();
+    // Not set on the phone, which rings its own: on a device that is away, so
+    // the server rings the phone of the person who set it.
+    let actor = Actor {
+        device: DeviceId("away".to_string()),
+        ..actor
+    };
     server
         .state
         .timers
@@ -206,6 +211,7 @@ async fn a_snoozed_running_timer_item_returns_without_ringing() {
             action: NotificationAction::Snooze {
                 until: Some(Timestamp(now().0 + 1000)),
             },
+            acted_at: None,
         })
         .await;
     changed_until(&mut phone, &running_id, |n| {
@@ -244,7 +250,7 @@ async fn a_snoozed_alarm_and_a_snoozed_reminder_return_at_the_chosen_time() {
     let mut admin = TestClient::connect(&server).await;
     admin.hello(None).await;
     admin.set_mail_account(&sink).await;
-    admin.sign_in_personal(&sink, ADMIN_EMAIL).await;
+    let desk = admin.sign_in_personal(&sink, ADMIN_EMAIL).await.device;
     admin.invite_person("p@example.org", Role::Member).await;
     let mut phone = TestClient::connect(&server).await;
     phone.hello(None).await;
@@ -256,6 +262,9 @@ async fn a_snoozed_alarm_and_a_snoozed_reminder_return_at_the_chosen_time() {
             Capabilities::default(),
         )
         .await;
+    // The alarm is to ring on the desk, which goes away: the server rings the
+    // phone of the person who set it.
+    drop(admin);
 
     // An alarm and a reminder, both due in about two seconds.
     let due = Timestamp(now().0 + 2000);
@@ -274,7 +283,7 @@ async fn a_snoozed_alarm_and_a_snoozed_reminder_return_at_the_chosen_time() {
             label: "wake".to_string(),
             set_by: granted.person.clone(),
             set_on: granted.device.clone(),
-            ring_on: (kind == TimerKind::Alarm).then(|| granted.device.clone()),
+            ring_on: (kind == TimerKind::Alarm).then(|| desk.clone()),
             duration_ms: None,
             minute_of_day: Some(0),
             due_date: None,
@@ -312,6 +321,7 @@ async fn a_snoozed_alarm_and_a_snoozed_reminder_return_at_the_chosen_time() {
             .send(&NotificationActed {
                 notification_id: id.clone(),
                 action: NotificationAction::Snooze { until: Some(until) },
+                acted_at: None,
             })
             .await;
     }
@@ -356,6 +366,7 @@ async fn a_snoozed_alarm_and_a_snoozed_reminder_return_at_the_chosen_time() {
         .send(&NotificationActed {
             notification_id: alarm_ring,
             action: NotificationAction::Acknowledge,
+            acted_at: None,
         })
         .await;
     for _ in 0..50 {
@@ -382,6 +393,7 @@ async fn a_snoozed_alarm_and_a_snoozed_reminder_return_at_the_chosen_time() {
         .send(&NotificationActed {
             notification_id: reminder_ring.clone(),
             action: NotificationAction::Acknowledge,
+            acted_at: None,
         })
         .await;
     changed_until(&mut phone, &reminder_ring, |n| {
@@ -394,6 +406,7 @@ async fn a_snoozed_alarm_and_a_snoozed_reminder_return_at_the_chosen_time() {
             action: NotificationAction::Snooze {
                 until: Some(Timestamp(now().0 + 1000)),
             },
+            acted_at: None,
         })
         .await;
     let _: (PermissionDenied, _) = phone.expect::<PermissionDenied>().await;
@@ -489,6 +502,7 @@ async fn acknowledging_one_ring_settles_the_others() {
         .send(&NotificationActed {
             notification_id: rings[0].clone(),
             action: NotificationAction::Acknowledge,
+            acted_at: None,
         })
         .await;
     changed_until(&mut second[0], &rings[1], |n| n.section == Section::Settled).await;
@@ -510,6 +524,7 @@ async fn snoozing_one_ring_snoozes_the_others_and_both_return() {
         .send(&NotificationActed {
             notification_id: rings[0].clone(),
             action: NotificationAction::Snooze { until: Some(until) },
+            acted_at: None,
         })
         .await;
 
@@ -558,6 +573,7 @@ async fn a_ring_settled_meanwhile_is_not_snoozed_by_another_rings_snooze() {
     let acted = NotificationActed {
         notification_id: rings[1].clone(),
         action: NotificationAction::Acknowledge,
+        acted_at: None,
     };
     let actor = Actor {
         device: DeviceId(String::new()),
@@ -576,6 +592,7 @@ async fn a_ring_settled_meanwhile_is_not_snoozed_by_another_rings_snooze() {
         .send(&NotificationActed {
             notification_id: rings[0].clone(),
             action: NotificationAction::Snooze { until: Some(until) },
+            acted_at: None,
         })
         .await;
     changed_until(&mut devices[0], &rings[0], |n| n.snoozed_until.is_some()).await;
@@ -585,6 +602,7 @@ async fn a_ring_settled_meanwhile_is_not_snoozed_by_another_rings_snooze() {
         .send(&NotificationActed {
             notification_id: rings[1].clone(),
             action: NotificationAction::Snooze { until: Some(until) },
+            acted_at: None,
         })
         .await;
     let _: (PermissionDenied, _) = devices[1].expect::<PermissionDenied>().await;
@@ -614,6 +632,7 @@ async fn two_snoozes_at_once_end_at_one_time() {
                 action: NotificationAction::Snooze {
                     until: Some(Timestamp(start + 300_000 * (index as i64 + 1))),
                 },
+                acted_at: None,
             })
             .await;
     }

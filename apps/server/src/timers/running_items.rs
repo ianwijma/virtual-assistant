@@ -46,7 +46,7 @@ impl RunningTimerItems for NotificationService {
     }
 
     fn remove(&self, notification: &NotificationId) {
-        act_as_owner(self, notification, NotificationAction::Delete);
+        act_as_owner(self, notification, NotificationAction::Delete, None);
     }
 
     fn posted(&self) -> Vec<NotificationId> {

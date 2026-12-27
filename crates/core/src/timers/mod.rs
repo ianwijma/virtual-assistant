@@ -30,5 +30,5 @@ pub use model::{
 };
 pub use port::Timers;
 pub use records::TimerRecords;
-pub use ring::{NoOwnCopies, RingPlan, TimerCopyHolders, plan_ring};
+pub use ring::{NoOwnCopies, REPORT_WAIT_MS, RingPlan, TimerCopyHolders, plan_ring};
 pub use schedule::{first_due, next_repeat};

@@ -760,6 +760,7 @@ async fn a_reply_from_the_households_mailbox_never_shows_its_words() {
         action: NotificationAction::Reply {
             text: "Lost?".into(),
         },
+        acted_at: None,
     };
     let envelope = Envelope::new(MessageId(3), &acted).unwrap();
     assert!(world.notifications.handle(&bob, &envelope));

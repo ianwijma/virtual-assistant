@@ -66,8 +66,17 @@ mod mail_opener;
 // Opening the page a card in Chat points at.
 mod open_page;
 // The phone's one relay, which also runs without the screens.
+// The alarms and timers a phone rings from its own copy.
+#[cfg(any(target_os = "android", test))]
+mod phone_alarms;
+// When a phone hears the wake word.
+#[cfg(any(target_os = "android", test))]
+mod phone_listening;
 #[cfg(target_os = "android")]
 mod phone_relay;
+// What the page asks of the phone's own settings, and Kotlin of both.
+#[cfg(mobile)]
+mod phone_voice;
 // Whether a phone goes on listening without its screens.
 #[cfg(any(target_os = "android", test))]
 mod phone_sign_in;
@@ -1210,6 +1219,12 @@ pub fn run() {
         closed_cards::closed_wake_word_phrases,
         closed_cards::wake_word_card_close,
         app_settings::open_app_settings,
+        app_settings::open_do_not_disturb_settings,
+        phone_voice::phone_listening_read,
+        phone_voice::phone_listening_choose,
+        phone_voice::phone_alarm_can_show,
+        phone_voice::phone_alarm_rings_through_do_not_disturb,
+        phone_voice::phone_alarm_ring_through_do_not_disturb,
         open_page::open_page,
         kiosk_exit::leave_kiosk,
         kiosk_exit::leave_kiosk_if_switched_off,
