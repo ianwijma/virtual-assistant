@@ -487,7 +487,6 @@ impl DeviceCopy {
         let Ok(envelope) = Envelope::from_json(text) else {
             return;
         };
-        self.make_room_for_person(&envelope);
         if let Some(Ok(update)) = envelope.decode::<LayoutUpdate>() {
             let screen = update.screen.clone();
             if self.layouts.on_update(update) {
@@ -496,9 +495,12 @@ impl DeviceCopy {
             return;
         }
         // The layouts are told on every welcome, also before a sign-in.
-        if envelope.is::<Welcome>() {
+        if let Some(Ok(welcome)) = envelope.decode::<Welcome>() {
             self.send_layouts_held();
-            self.send_receipts_again();
+            // Receipts are of a signed-in device: home may have removed this one.
+            if welcome.device.is_some() {
+                self.send_receipts_again();
+            }
         }
         if let Some(Ok(people)) = envelope.decode::<HouseholdPeople>() {
             // An answer after the sign-in was forgotten is not kept.
@@ -542,32 +544,6 @@ impl DeviceCopy {
             self.keep_person();
             self.ask_for_people();
         }
-    }
-
-    /// A grant or a welcome that signs the device in is where its person is
-    /// first known: what another person left goes now, before the relay keeps
-    /// the sign-in and starts a sender, and before a page reads as this person.
-    /// Only a grant is a new pairing, so only there an unknown one counts as
-    /// another; a reconnect of an app that never kept its person empties nothing.
-    fn make_room_for_person(&self, envelope: &Envelope) {
-        let (person, paired) = match (envelope.decode::<Welcome>(), envelope.decode::<Granted>()) {
-            (Some(Ok(welcome)), _) if welcome.device.is_some() => (welcome.person, false),
-            (_, Some(Ok(granted))) => (granted.person, true),
-            _ => return,
-        };
-        match self.store.empty_for_another_person(person.as_ref(), paired) {
-            Ok(false) => return,
-            Ok(true) => {}
-            Err(error) => eprintln!("heem: could not empty the store of another person: {error}"),
-        }
-        self.stop_feedback_sender();
-        *lock(&self.own_person) = None;
-        *lock(&self.household) = None;
-        // An open page reads again, and finds the copy empty.
-        self.lists_notice.fire(());
-        self.timers_notice.fire();
-        self.settings_notice.fire(Vec::new());
-        self.wallpaper_notice.fire(());
     }
 
     /// Keep a delivered, changed or removed notification of the server in the
@@ -688,13 +664,14 @@ impl DeviceCopy {
         }
     }
 
-    /// Drop the own person, the kept row and what was cached of the household.
+    /// Home does not know this device: drop the own person and what was cached
+    /// of the household, and mark the kept row.
     fn forget_person(&self) {
         *lock(&self.own_person) = None;
         *lock(&self.household) = None;
         *lock(&self.person_unkept) = false;
-        if let Err(error) = self.store.forget_signed_in_person() {
-            eprintln!("heem: could not forget the person: {error}");
+        if let Err(error) = self.store.mark_home_removed_device() {
+            eprintln!("heem: could not note that home removed this device: {error}");
         }
     }
 
@@ -3051,6 +3028,81 @@ mod tests {
         assert_eq!(timers_held.map(|held| held.layout_version), Some(4));
     }
 
+    /// The app's core with its gate for another person; a restart is the test's.
+    fn app_core(
+        dir: &std::path::Path,
+    ) -> (
+        heem_bridge::relay::RelayCore,
+        Arc<DeviceStore>,
+        Arc<DeviceCopy>,
+    ) {
+        let (core, store, copy) =
+            crate::relay_core_with_copy(dir, crate::VoiceTaps::default()).unwrap();
+        let gate = crate::reset::another_person::grant_gate(
+            dir.to_owned(),
+            store.clone(),
+            crate::reset::ServerRemoval::default(),
+            || {},
+        );
+        (core.with_grant_gate(gate), store, copy)
+    }
+
+    /// Receipts go out again on a welcome that signs the device in, and not on
+    /// one that does not know it.
+    #[tokio::test]
+    async fn a_welcome_without_a_device_sends_no_receipt() {
+        use heem_bridge::Bridge;
+        use heem_bridge::relay::RelayCore;
+        use heem_core::fakes::FakeNetwork;
+        use heem_core::ports::network::Frame;
+
+        let (copy, store, _dir) = offline_copy();
+        store
+            .keep_unconfirmed_receipt(&DeliveryId("delivery-1".into()))
+            .unwrap();
+        let network = Arc::new(FakeNetwork::new());
+        let (told, session) = (copy.clone(), copy.clone());
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://home.local:8443/connection")
+                .with_server_message_observer(move |text| {
+                    told.on_server_text(text);
+                })
+                .with_session_observer(move |event| session.on_session_event(&event)),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let ui = bridge.ui();
+        tokio::spawn(async move { relay.run(ui).await });
+        let mut server = loop {
+            if let Some(server) = network.take_server_end() {
+                break server;
+            }
+            tokio::task::yield_now().await;
+        };
+        let welcome = |device: Option<&str>| {
+            Frame::Text(text_of(&Welcome {
+                version: heem_protocol::session::PROTOCOL_VERSION,
+                server_version: "1".into(),
+                household_name: "Home".into(),
+                device: device.map(|id| DeviceId(id.into())),
+                person: device.map(|_| PersonId("p1".into())),
+                role: None,
+            }))
+        };
+        for (device, receipts) in [(None, 0), (Some("d1"), 1)] {
+            server.send(welcome(device)).unwrap();
+            // Until the server hears nothing for a while.
+            let mut count = 0;
+            let quiet = Duration::from_millis(300);
+            while let Ok(frame) = tokio::time::timeout(quiet, server.recv()).await {
+                let Some(Frame::Text(text)) = frame else {
+                    panic!("the connection closed");
+                };
+                count += usize::from(text.contains(NotificationsReceived::TYPE));
+            }
+            assert_eq!(count, receipts, "{device:?}");
+        }
+    }
+
     /// A server with the mail account set up and one signed-in device of this form.
     async fn one_device(
         form: &str,
@@ -3070,8 +3122,7 @@ mod tests {
         let address = format!("127.0.0.1:{}", server.https_addr.port());
         let key = server.server_key_fingerprint.clone();
         let dir = tempfile::tempdir().unwrap();
-        let (core, store, copy) =
-            crate::relay_core_with_copy(dir.path(), crate::VoiceTaps::default()).unwrap();
+        let (core, store, copy) = app_core(dir.path());
         let mut ui = Ui::over(Arc::new(core));
         ui.connect(&address, Some(&key)).await;
         let _: SetupSaved = ui

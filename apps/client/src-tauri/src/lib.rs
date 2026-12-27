@@ -291,7 +291,16 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let kiosk_exit = app.state::<kiosk_exit::KioskExit>().inner().clone();
     #[cfg(mobile)]
     let taps = feed_kiosk_exit(taps, kiosk_exit.clone());
-    let (core, store, copy) = relay_core_with_copy(&app.path().app_data_dir()?, taps)?;
+    let data_dir = app.path().app_data_dir()?;
+    let (core, store, copy) = relay_core_with_copy(&data_dir, taps)?;
+    // Another person who pairs this device starts with a cleared one.
+    let restarted = app.handle().clone();
+    let core = core.with_grant_gate(reset::another_person::grant_gate(
+        data_dir,
+        store.clone(),
+        removal.clone(),
+        move || reset::restart_app(Some(&restarted)),
+    ));
     // Pairing states the same capabilities as connecting.
     app.manage(stated_capabilities::StatedCapabilities::of(&core));
     // A reset waits on a household tablet, which the kept sign-in tells.

@@ -7,12 +7,17 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::{Marker, PageStorageToken, ResetKind, marker_path, read_marker, sync_folder};
+use heem_protocol::ids::DeviceId;
+
+use super::{
+    Marker, PageStorageToken, PendingReset, ResetKind, marker_path, read_marker, sync_folder,
+};
 use crate::storage::DeviceStore;
 use crate::stored_server;
 
 const DATABASE: &str = "device.sqlite";
-/// The database a sign-out builds, before it takes the old one's place.
+/// The database every kind but a reset builds, before it takes the old one's
+/// place.
 const NEW_DATABASE: &str = "device.sqlite.new";
 /// Where old data is moved to, one folder per attempt. Nothing reads it.
 const LEFTOVERS: &str = "reset_leftovers";
@@ -28,6 +33,17 @@ const KEPT_TABLES: [&str; 6] = [
     "assistant_window_sizes",
 ];
 
+/// What also stays when another person paired the device: their new sign-in.
+const SIGNED_IN_TABLES: [&str; 4] = [
+    "kept_sign_in",
+    "signed_in_device",
+    "signed_in_person",
+    "last_page",
+];
+
+/// The address and pin of the server, which belong to that sign-in.
+const SERVER_FILE: &str = "server.json";
+
 /// The main file goes first: a new database counts as complete exactly when
 /// the old main file is gone.
 const DATABASE_FILES: [&str; 3] = [DATABASE, "device.sqlite-wal", "device.sqlite-shm"];
@@ -37,7 +53,7 @@ const NEW_DATABASE_FILES: [&str; 4] = [
     "device.sqlite.new-shm",
     "device.sqlite.new-journal",
 ];
-const OTHER_FILES: [&str; 2] = ["server.json", "server.json.tmp"];
+const OTHER_FILES: [&str; 2] = [SERVER_FILE, "server.json.tmp"];
 const FOLDERS: [&str; 4] = [
     "figures",
     "person_photos",
@@ -49,6 +65,8 @@ const FOLDERS: [&str; 4] = [
 struct Attempt<'a> {
     data_dir: &'a Path,
     kind: ResetKind,
+    /// The device whose sign-in stays, when another person paired it.
+    device: Option<DeviceId>,
     /// This attempt's own folder, so a move never meets a file of an earlier one.
     leftovers: PathBuf,
 }
@@ -56,7 +74,7 @@ struct Attempt<'a> {
 /// Why a wipe did not finish.
 #[derive(Debug)]
 pub enum WipeError {
-    /// A sign-out could not copy the computer's own choices; nothing was moved.
+    /// What stays could not be copied; nothing was moved.
     KeepChoices(String),
     /// Anything else.
     Other(io::Error),
@@ -103,7 +121,7 @@ pub fn finish_pending(data_dir: &Path) -> Result<Option<PageStorageToken>, WipeE
 
 /// The first `count` steps of a pending wipe; all of them but in a test.
 fn run_steps(data_dir: &Path, count: usize) -> Result<(), WipeError> {
-    let kind = match read_marker(data_dir)? {
+    let PendingReset { kind, device } = match read_marker(data_dir)? {
         Marker::Missing => return Ok(()),
         Marker::Damaged(reason) => {
             // It does not say what to clear, so it clears nothing.
@@ -113,11 +131,12 @@ fn run_steps(data_dir: &Path, count: usize) -> Result<(), WipeError> {
             }
             return Ok(());
         }
-        Marker::Pending(kind) => kind,
+        Marker::Pending(pending) => pending,
     };
     let attempt = Attempt {
         data_dir,
         kind,
+        device: device.filter(|_| kind == ResetKind::AnotherPerson),
         leftovers: data_dir
             .join(LEFTOVERS)
             .join(uuid::Uuid::new_v4().to_string()),
@@ -129,16 +148,17 @@ fn make_leftovers_folder(attempt: &Attempt) -> Result<(), WipeError> {
     Ok(std::fs::create_dir_all(&attempt.leftovers)?)
 }
 
-/// For a sign-out, while the old database is still there: a new one with the
-/// kept tables. A copy that fails stops the sign-out: nothing is moved.
+/// For all but a reset, while the old database is still there: a new one with
+/// the kept tables. A copy that fails stops the wipe: nothing is moved.
 fn build_new_database(attempt: &Attempt) -> Result<(), WipeError> {
     let old = attempt.data_dir.join(DATABASE);
-    if attempt.kind != ResetKind::SignOut || !old.try_exists()? {
+    if attempt.kind == ResetKind::Reset || !old.try_exists()? {
         return Ok(());
     }
     // One found here may be half made.
     remove_new_database(attempt.data_dir)?;
-    if let Err(error) = copy_kept_tables(&old, &attempt.data_dir.join(NEW_DATABASE)) {
+    let new = attempt.data_dir.join(NEW_DATABASE);
+    if let Err(error) = copy_kept_tables(&old, &new, attempt.device.as_ref()) {
         // Left behind, it would count as complete once the old one is gone.
         remove_new_database(attempt.data_dir)?;
         return Err(WipeError::KeepChoices(error));
@@ -149,13 +169,15 @@ fn build_new_database(attempt: &Attempt) -> Result<(), WipeError> {
 fn move_aside(attempt: &Attempt) -> Result<(), WipeError> {
     let stray: &[&str] = match attempt.kind {
         ResetKind::Reset => &NEW_DATABASE_FILES,
-        ResetKind::SignOut => &[],
+        ResetKind::SignOut | ResetKind::AnotherPerson => &[],
     };
+    let server_stays = attempt.kind == ResetKind::AnotherPerson;
     DATABASE_FILES
         .iter()
         .chain(&OTHER_FILES)
         .chain(&FOLDERS)
         .chain(stray)
+        .filter(|name| !(server_stays && **name == SERVER_FILE))
         .try_for_each(|name| {
             missing_is_fine(std::fs::rename(
                 attempt.data_dir.join(name),
@@ -187,7 +209,7 @@ fn notifications_gone(data_dir: &Path) -> io::Result<()> {
 /// Give the new database its place, and the page storage a new token.
 fn put_in_place(attempt: &Attempt) -> Result<(), WipeError> {
     let new = attempt.data_dir.join(NEW_DATABASE);
-    if attempt.kind == ResetKind::SignOut && new.try_exists()? {
+    if attempt.kind != ResetKind::Reset && new.try_exists()? {
         std::fs::rename(new, attempt.data_dir.join(DATABASE))?;
     }
     PageStorageToken::write_new(attempt.data_dir)?;
@@ -242,8 +264,9 @@ impl PageStorageToken {
     }
 }
 
-/// Copy the kept tables' rows into a new database, and close both.
-fn copy_kept_tables(old: &Path, new: &Path) -> Result<(), String> {
+/// Copy the kept tables' rows into a new database, and close both. The sign-in
+/// goes along only when it is of `device`.
+fn copy_kept_tables(old: &Path, new: &Path, device: Option<&DeviceId>) -> Result<(), String> {
     let text = |error: rusqlite::Error| error.to_string();
     let old = old.to_str().ok_or("the data folder's path is not text")?;
     let store = DeviceStore::open(new).map_err(|error| error.to_string())?;
@@ -252,7 +275,18 @@ fn copy_kept_tables(old: &Path, new: &Path) -> Result<(), String> {
         .execute("ATTACH DATABASE ?1 AS previous", [old])
         .map_err(text)?;
     let transaction = connection.transaction().map_err(text)?;
-    for table in KEPT_TABLES {
+    let new_sign_in = match device {
+        Some(device) => transaction
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM previous.signed_in_device WHERE device_id = ?1)",
+                [&device.0],
+                |row| row.get(0),
+            )
+            .map_err(text)?,
+        None => false,
+    };
+    let sign_in_tables: &[&str] = if new_sign_in { &SIGNED_IN_TABLES } else { &[] };
+    for table in KEPT_TABLES.iter().chain(sign_in_tables) {
         transaction
             .execute(
                 &format!("INSERT INTO main.{table} SELECT * FROM previous.{table}"),
@@ -296,6 +330,8 @@ mod tests {
                  INSERT INTO assistant_window_choices VALUES (1, 'ends', 1);
                  INSERT INTO assistant_window_sizes VALUES ('large', 1, 5);
                  INSERT INTO kept_sign_in VALUES (1, 'home:8443', 'pin', 'secret');
+                 INSERT INTO signed_in_device VALUES (1, 'device-2', 5);
+                 INSERT INTO signed_in_person VALUES (1, 'robin', 0);
                  INSERT INTO last_page VALUES (1, 'lists');
                  INSERT INTO waiting_feedback_reports
                      VALUES ('report-1', 'bug_report', 'It stops.', '1', 'desktop', 5);
@@ -323,14 +359,16 @@ mod tests {
             .unwrap()
     }
 
-    fn assert_wiped(dir: &Path, kind: ResetKind) {
+    /// `sign_in_rows` is 1 when the sign-in is of the marker's device.
+    fn assert_wiped(dir: &Path, kind: ResetKind, sign_in_rows: i64) {
         let gone = OTHER_FILES
             .iter()
             .chain(&FOLDERS)
             .chain(&NEW_DATABASE_FILES)
             .chain(&[LEFTOVERS]);
         for name in gone {
-            assert!(!dir.join(name).exists(), "{name} is still there");
+            let stays = kind == ResetKind::AnotherPerson && *name == SERVER_FILE;
+            assert_eq!(dir.join(name).exists(), stays, "{name}");
         }
         assert!(!marker_path(dir).exists());
         assert!(dir.join("web_view_file").exists());
@@ -340,12 +378,13 @@ mod tests {
                     assert!(!dir.join(name).exists(), "{name} is still there");
                 }
             }
-            ResetKind::SignOut => {
+            ResetKind::SignOut | ResetKind::AnotherPerson => {
                 for table in KEPT_TABLES {
                     assert_eq!(rows(dir, table), 1, "{table}");
                 }
-                assert_eq!(rows(dir, "kept_sign_in"), 0);
-                assert_eq!(rows(dir, "last_page"), 0);
+                for table in SIGNED_IN_TABLES {
+                    assert_eq!(rows(dir, table), sign_in_rows, "{table}");
+                }
                 assert_eq!(rows(dir, "waiting_feedback_reports"), 0);
                 assert_eq!(rows(dir, "waiting_feedback_report_log_lines"), 0);
             }
@@ -354,23 +393,32 @@ mod tests {
 
     #[test]
     fn a_wipe_cut_off_after_any_step_finishes_at_the_next_start() {
-        for kind in [ResetKind::Reset, ResetKind::SignOut] {
+        // The kind, the marker's device and how many sign-ins stay. With another
+        // device in the marker, the sign-in is still the first person's.
+        for (kind, device, sign_ins) in [
+            (ResetKind::Reset, None, 0),
+            (ResetKind::SignOut, None, 0),
+            (ResetKind::AnotherPerson, Some("device-2"), 1),
+            (ResetKind::AnotherPerson, Some("device-3"), 0),
+            (ResetKind::AnotherPerson, None, 0),
+        ] {
+            let device = device.map(|id: &str| DeviceId(id.to_owned()));
             // At 0 only the marker is written: a crash right after a reset
             // wrote it, before the server was asked.
             for count in 0..=STEPS.len() {
                 let dir = tempfile::tempdir().unwrap();
                 let dir = dir.path();
                 filled(dir);
-                write_marker(dir, kind).unwrap();
+                write_marker(dir, kind, device.as_ref()).unwrap();
                 run_steps(dir, count).unwrap();
 
                 let token = finish_pending(dir).unwrap().expect("a token");
-                assert_wiped(dir, kind);
+                assert_wiped(dir, kind, sign_ins);
 
                 // A further start changes nothing.
                 let again = finish_pending(dir).unwrap().expect("a token");
                 assert_eq!(again.0, token.0);
-                assert_wiped(dir, kind);
+                assert_wiped(dir, kind, sign_ins);
             }
         }
     }
@@ -380,7 +428,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();
         filled(dir);
-        write_marker(dir, ResetKind::SignOut).unwrap();
+        write_marker(dir, ResetKind::SignOut, None).unwrap();
         // A file where the folder for the old data belongs.
         std::fs::write(dir.join(LEFTOVERS), "in the way").unwrap();
         let database = std::fs::read(dir.join(DATABASE)).unwrap();
@@ -395,7 +443,7 @@ mod tests {
 
         std::fs::remove_file(dir.join(LEFTOVERS)).unwrap();
         finish_pending(dir).unwrap();
-        assert_wiped(dir, ResetKind::SignOut);
+        assert_wiped(dir, ResetKind::SignOut, 0);
     }
 
     #[test]
@@ -460,7 +508,7 @@ mod tests {
             .unwrap()
             .execute_batch("DROP TABLE chosen_microphones")
             .unwrap();
-        write_marker(dir, ResetKind::SignOut).unwrap();
+        write_marker(dir, ResetKind::SignOut, None).unwrap();
 
         assert!(matches!(
             finish_pending(dir),
@@ -476,6 +524,6 @@ mod tests {
         let held = lock_data_folder(dir, Duration::ZERO).unwrap();
         reset_for_sign_out(&held, dir).unwrap();
         finish_pending(dir).unwrap();
-        assert_wiped(dir, ResetKind::Reset);
+        assert_wiped(dir, ResetKind::Reset, 0);
     }
 }

@@ -35,7 +35,9 @@ use heem_core::ports::storage::{
     KeptSignIn, LastPageStore, OutboxStore, ReadPositionStore, SavedEventStore, SignInStore,
     SyncStores,
 };
-use heem_protocol::ids::{ChangeId, Credential, LogId, PersonId, Seq, Timestamp, Version};
+use heem_protocol::ids::{
+    ChangeId, Credential, DeviceId, LogId, PersonId, Seq, Timestamp, Version,
+};
 use heem_protocol::sync::{Change, LogEvent, LogPosition, RefusedChange};
 use include_dir::{Dir, include_dir};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -127,9 +129,9 @@ pub struct DeviceStore {
     /// Counts the resets of the sync state, so a fold that read events before
     /// a reset writes nothing after it.
     reset_generation: Arc<AtomicU64>,
-    /// The store could not be emptied of another person's data: it answers
-    /// nothing. See [`DeviceStore::empty_for_another_person`].
-    holds_another_person: Arc<AtomicBool>,
+    /// Another person pairs this device: the store answers nothing until the
+    /// next start has cleared it. See [`DeviceStore::close`].
+    closed: Arc<AtomicBool>,
     /// See [`DeviceStore::timer_fold`]. Taken before the connection.
     timer_folds: Arc<Mutex<()>>,
     /// Told after the outbox got or lost a change.
@@ -198,7 +200,7 @@ impl DeviceStore {
             wallpapers_folder: path.with_file_name("wallpapers"),
             clipboard_contents_folder: path.with_file_name("clipboard_contents"),
             reset_generation: Arc::new(AtomicU64::new(0)),
-            holds_another_person: Arc::default(),
+            closed: Arc::default(),
             timer_folds: Arc::default(),
             outbox_observer: Arc::default(),
         })
@@ -213,30 +215,66 @@ impl DeviceStore {
         }
     }
 
-    /// The connection. An error while the store holds another person's data
-    /// that could not be removed.
+    /// The connection. An error once the store is closed.
     pub(crate) fn lock(&self) -> Result<MutexGuard<'_, Connection>, PortError> {
-        let connection = self.lock_unchecked()?;
-        if self.holds_another_person.load(Ordering::SeqCst) {
-            return Err(PortError::other(
-                "device store: it still holds another person's data",
-            ));
+        let connection = self.connection.lock().map_err(poisoned)?;
+        if self.closed.load(Ordering::SeqCst) {
+            return Err(PortError::other("device store: closed"));
         }
         Ok(connection)
     }
 
-    /// The connection, whoever's data the store holds: only to empty it.
-    fn lock_unchecked(&self) -> Result<MutexGuard<'_, Connection>, PortError> {
-        self.connection.lock().map_err(poisoned)
+    /// Answer nothing from now on, to anybody. What runs now ends first. It is
+    /// never opened again in this process.
+    pub fn close(&self) {
+        let _connection = self.connection.lock();
+        self.closed.store(true, Ordering::SeqCst);
     }
 
-    /// The rows are gone: the files go too, and the outbox is told.
-    fn sync_state_emptied(&self) {
-        self.outbox_changed();
-        self.remove_person_photo_files();
-        self.remove_wallpaper_picture_files();
-        self.remove_clipboard_content_files();
+    /// On a closed store: put the new sign-in in place of the old one, for the
+    /// next start to carry over when it clears everything else.
+    pub fn keep_for_next_start(
+        &self,
+        sign_in: &KeptSignIn,
+        device: &DeviceId,
+        person: Option<&PersonId>,
+        signed_in_at_ms: i64,
+    ) -> Result<(), PortError> {
+        let mut connection = self.connection.lock().map_err(poisoned)?;
+        let transaction = connection.transaction().map_err(port_error)?;
+        write_kept_sign_in(&transaction, sign_in)?;
+        signed_in_device::write_signed_in_device(&transaction, device, signed_in_at_ms)?;
+        signed_in_device::write_signed_in_person(&transaction, person)?;
+        write_last_page(&transaction, "main")?;
+        transaction.commit().map_err(port_error)
     }
+}
+
+/// Replaces the kept sign-in, on the caller's connection or transaction.
+fn write_kept_sign_in(connection: &Connection, sign_in: &KeptSignIn) -> Result<(), PortError> {
+    connection
+        .execute(
+            "INSERT OR REPLACE INTO kept_sign_in \
+             (id, server_address, server_key_fingerprint, credential) VALUES (1, ?1, ?2, ?3)",
+            params![
+                sign_in.address,
+                sign_in.server_key_fingerprint,
+                sign_in.credential.0
+            ],
+        )
+        .map(|_| ())
+        .map_err(port_error)
+}
+
+/// Replaces the last page, on the caller's connection or transaction.
+fn write_last_page(connection: &Connection, location: &str) -> Result<(), PortError> {
+    connection
+        .execute(
+            "INSERT OR REPLACE INTO last_page (id, page_location) VALUES (1, ?1)",
+            params![location],
+        )
+        .map(|_| ())
+        .map_err(port_error)
 }
 
 /// A row of `outbox_changes` as read, before its log id and fields are parsed.
@@ -562,9 +600,7 @@ impl SignInStore for DeviceStore {
 
     /// Replaces the sign-in. Pairing with a server whose address or pinned key
     /// differs from the kept one empties the sync state, in the same transaction.
-    /// With no kept sign-in, or the same server and key, the state stays. Another
-    /// person of the same home is seen before this, when the grant comes in
-    /// ([`DeviceStore::empty_for_another_person`]).
+    /// With no kept sign-in, or the same server and key, the state stays.
     async fn keep(&self, sign_in: KeptSignIn) -> Result<(), PortError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
@@ -588,21 +624,14 @@ impl SignInStore for DeviceStore {
             empty_sync_state(&transaction)?;
             self.reset_generation.fetch_add(1, Ordering::SeqCst);
         }
-        transaction
-            .execute(
-                "INSERT OR REPLACE INTO kept_sign_in \
-                 (id, server_address, server_key_fingerprint, credential) VALUES (1, ?1, ?2, ?3)",
-                params![
-                    sign_in.address,
-                    sign_in.server_key_fingerprint,
-                    sign_in.credential.0
-                ],
-            )
-            .map_err(port_error)?;
+        write_kept_sign_in(&transaction, &sign_in)?;
         transaction.commit().map_err(port_error)?;
         drop(connection);
         if switched {
-            self.sync_state_emptied();
+            self.outbox_changed();
+            self.remove_person_photo_files();
+            self.remove_wallpaper_picture_files();
+            self.remove_clipboard_content_files();
         }
         Ok(())
     }
@@ -610,7 +639,7 @@ impl SignInStore for DeviceStore {
     /// Forgets the sign-in and empties the sync state, in one transaction.
     async fn forget(&self) -> Result<(), PortError> {
         {
-            let mut connection = self.lock_unchecked()?;
+            let mut connection = self.lock()?;
             let transaction = connection.transaction().map_err(port_error)?;
             transaction
                 .execute("DELETE FROM kept_sign_in", [])
@@ -618,9 +647,11 @@ impl SignInStore for DeviceStore {
             empty_sync_state(&transaction)?;
             self.reset_generation.fetch_add(1, Ordering::SeqCst);
             transaction.commit().map_err(port_error)?;
-            self.holds_another_person.store(false, Ordering::SeqCst);
         }
-        self.sync_state_emptied();
+        self.outbox_changed();
+        self.remove_person_photo_files();
+        self.remove_wallpaper_picture_files();
+        self.remove_clipboard_content_files();
         Ok(())
     }
 }
@@ -687,13 +718,7 @@ impl LastPageStore for DeviceStore {
     }
 
     async fn keep(&self, location: String) -> Result<(), PortError> {
-        self.lock()?
-            .execute(
-                "INSERT OR REPLACE INTO last_page (id, page_location) VALUES (1, ?1)",
-                params![location],
-            )
-            .map_err(port_error)?;
-        Ok(())
+        write_last_page(&*self.lock()?, &location)
     }
 
     async fn forget(&self) -> Result<(), PortError> {

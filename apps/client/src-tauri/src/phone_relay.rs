@@ -235,6 +235,14 @@ impl PhoneRelay {
         let taps = crate::feed_removal(taps, removal.clone());
         let taps = crate::feed_kiosk_exit(taps, kiosk_exit.clone());
         let (core, store, copy) = crate::relay_core_with_copy(data_dir, taps)?;
+        // Another person who pairs this phone starts with a cleared one.
+        let restarted = app.clone();
+        let core = core.with_grant_gate(reset::another_person::grant_gate(
+            data_dir.to_owned(),
+            store.clone(),
+            removal.clone(),
+            move || reset::restart_app(restarted.get()),
+        ));
         let capabilities = StatedCapabilities::of(&core);
         let _ = kiosk_store.set(store.clone());
         // A reset waits on a household tablet, which the kept sign-in tells.
