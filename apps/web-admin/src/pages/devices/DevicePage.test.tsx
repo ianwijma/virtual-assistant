@@ -31,7 +31,11 @@ beforeAll(() => {
 });
 
 /** A server with one household tablet; it keeps what is written. */
-function tablet(listsRead = true, pinned: SettingValue[] = []) {
+function tablet(
+  listsRead = true,
+  pinned: SettingValue[] = [],
+  household: SettingValue[] = pinned,
+) {
   const written: SettingValue[] = [];
   const answers: Record<string, [string, unknown]> = {
     "devices.get": [
@@ -61,8 +65,13 @@ function tablet(listsRead = true, pinned: SettingValue[] = []) {
       : ["admin.refused", { reason: "service_failed" }],
   };
   const bridge = {
-    request: async (type: string, body: { values?: SettingValue[] }) => {
+    request: async (
+      type: string,
+      body: { values?: SettingValue[]; owner?: { type: string } },
+    ) => {
       if (type === "settings.write") written.push(...(body.values ?? []));
+      if (type === "settings.read" && body.owner?.type === "household")
+        return { type: "settings.values", body: { values: household } };
       const [answer, value] = answers[type];
       return { type: answer, body: value };
     },
@@ -175,6 +184,62 @@ test("a device gets its own pause and interruption numbers, and one that does no
       },
     ]),
   );
+});
+
+test("only the edited interruption number is this page's: the others are what the household has now", async () => {
+  const user = userEvent.setup();
+  const numbers = (pause: number, resume: number) => ({
+    setting_key: "interruption_numbers",
+    value: {
+      interruption_pause_after_ms: pause,
+      interruption_silence_reset_ms: 500,
+      interruption_resume_after_ms: resume,
+    },
+  });
+  const household = [numbers(700, 4000)];
+  const { open, written } = tablet(true, [], household);
+  open();
+  const unfold = async () =>
+    user.click(
+      await screen.findByRole("button", {
+        name: /When you talk over an answer/,
+      }),
+    );
+  await unfold();
+  const pause = screen.getByLabelText(/^Heem stops talking after/);
+  await user.clear(pause);
+  await user.type(pause, "1.2");
+
+  // The browser loads the page again, after the household got another number.
+  const kept = { ...sessionStorage };
+  cleanup();
+  for (const [key, value] of Object.entries(kept))
+    sessionStorage.setItem(key, value);
+  household[0] = numbers(700, 6000);
+  open();
+  await unfold();
+  const field = (label: RegExp) => screen.getByLabelText(label);
+  expect(field(/^Heem stops talking after/)).toHaveProperty("value", "1.2");
+  expect(field(/^Heem goes on after/)).toHaveProperty("value", "6");
+
+  // And again while the page is open.
+  household[0] = numbers(700, 8000);
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(written).toEqual([numbers(1200, 8000)]));
+  await waitFor(() =>
+    expect(field(/^Heem goes on after/)).toHaveProperty("value", "8"),
+  );
+
+  // Following the household again shows what it has after the save.
+  household[0] = numbers(900, 9000);
+  await user.click(
+    screen.getAllByRole("button", { name: "Follow the household" })[0],
+  );
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(field(/^Heem goes on after/)).toHaveProperty("value", "9"),
+  );
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
 });
 
 test("a computer has no kiosk mode, and only a phone vibrates", () => {

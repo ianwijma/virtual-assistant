@@ -81,6 +81,14 @@ const toOptions = (choices: readonly SpeechChoice[]) =>
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
+/**
+ * A sensitivity in whole hundredths, rounded down: so one minus it is the
+ * needed score as the summoning log rounds it, up
+ * (apps/server/src/summoning/store.rs).
+ */
+const inHundredths = (sensitivity: number) =>
+  Math.floor(sensitivity * 100 + 1e-4) / 100;
+
 /** A Test button with its result line next to it. */
 function TestLine(props: {
   onTest: () => Promise<void>;
@@ -235,22 +243,28 @@ export function SpeechPage(props: {
       }
       if (typedKeys.length > 0) await voiceList.reload();
       const result = await speechApi.saveSettings(saved.settings, settings);
-      const { interruption = settings.interruption } = result;
       // What was refused stays a change on the page.
       const now = {
         ...settings,
-        interruption,
+        ...result.now,
         ...Object.fromEntries(
           result.refused.map((name) => [name, saved.settings[name]]),
         ),
       };
       setSaved({ settings: now, devices: saved.devices });
-      // Another admin may have saved another of the three numbers meanwhile.
-      setDraft((shown) =>
-        shown && shown.settings.interruption === settings.interruption
-          ? { ...shown, settings: { ...shown.settings, interruption } }
-          : shown,
-      );
+      // What another admin saved meanwhile shows too, unless it was edited since.
+      setDraft((shown) => {
+        if (!shown) return shown;
+        const news = Object.entries(result.now).filter(
+          ([name]) =>
+            shown.settings[name as SpeechSettingName] ===
+            settings[name as SpeechSettingName],
+        );
+        return {
+          ...shown,
+          settings: { ...shown.settings, ...Object.fromEntries(news) },
+        };
+      });
       setRefused(result.refused);
       for (const device of changedDevices(saved.devices, devices)) {
         await speechApi.saveDevice(device);
@@ -417,9 +431,9 @@ export function SpeechPage(props: {
               aria-label="Household sensitivity"
               min={0}
               max={1}
-              step={0.05}
+              step={0.01}
               format={percent}
-              value={settings.wakeSensitivity}
+              value={inHundredths(settings.wakeSensitivity)}
               onValueChange={(wakeSensitivity) =>
                 setSettings({ ...settings, wakeSensitivity })
               }
@@ -430,8 +444,9 @@ export function SpeechPage(props: {
             </span>
           </SettingsField>
           <span className="type-label text-text-2">
-            Wakes when it sounds {percent(1 - settings.wakeSensitivity)} alike
-            or more. Logs, Summoning shows how close each try was.
+            Wakes when it sounds{" "}
+            {percent(1 - inHundredths(settings.wakeSensitivity))} alike or more.
+            Logs, Summoning shows how close each try was.
           </span>
           <TestLine
             onTest={async () => {
@@ -456,7 +471,9 @@ export function SpeechPage(props: {
               key={device.deviceId}
               title={device.deviceName}
               description={
-                own ? percent(device.wakeSensitivity ?? 0) : "Household default"
+                own
+                  ? percent(inHundredths(device.wakeSensitivity ?? 0))
+                  : "Household default"
               }
               changed={changedDevices(saved.devices, [device]).length > 0}
             >
@@ -466,9 +483,9 @@ export function SpeechPage(props: {
                   aria-label={`${device.deviceName} sensitivity`}
                   min={0}
                   max={1}
-                  step={0.05}
+                  step={0.01}
                   format={percent}
-                  value={device.wakeSensitivity ?? 0}
+                  value={inHundredths(device.wakeSensitivity ?? 0)}
                   onValueChange={(value) =>
                     setDraft({
                       ...draft,

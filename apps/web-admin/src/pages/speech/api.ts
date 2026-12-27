@@ -51,8 +51,8 @@ export type SpeechSettingName = keyof SpeechSettings;
 export type SpeechSaved = {
   /** The settings that the server did not take. */
   refused: SpeechSettingName[];
-  /** The interruption numbers as they are now, when they were saved. */
-  interruption?: InterruptionTexts;
+  /** Settings that are now something else than was shown: another admin changed them. */
+  now: Partial<SpeechSettings>;
 };
 
 /** A device's own sensitivity (same meaning); `null` follows the household default. */
@@ -152,6 +152,17 @@ export function withSpeechDefaults(settings: SpeechSettings): SpeechSettings {
     textToSpeech: settings.textToSpeech || DEFAULT_SETTINGS.textToSpeech,
     voice: settings.voice || DEFAULT_SETTINGS.voice,
   };
+}
+
+/** The settings where the page shows a default that nobody chose or saved. */
+function untouchedDefaults(saved: SpeechSettings, settings: SpeechSettings) {
+  // The provider belongs to the voice: it is a default only together with it.
+  const isVoiceDefault =
+    saved.voice === "" && settings.voice === DEFAULT_SETTINGS.voice;
+  return [
+    ...(saved.speechToText === "" ? (["speechToText"] as const) : []),
+    ...(isVoiceDefault ? (["textToSpeech", "voice"] as const) : []),
+  ].filter((name) => settings[name] === DEFAULT_SETTINGS[name]);
 }
 
 const NOT_ON_THE_SERVER = "Not on the server yet.";
@@ -325,25 +336,28 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
     settings: readHousehold,
     // A voice that runs on this server has the provider `local`; a cloud voice its company.
     async saveSettings(saved, settings) {
-      const edited = Object.keys(
+      let edited = Object.keys(
         unsavedFields(saved, settings) ?? {},
       ) as SpeechSettingName[];
-      if (edited.length === 0) return { refused: [] };
-      const owner = { type: "household" } as const;
       let { interruption } = settings;
-      if (edited.includes("interruption")) {
-        const now = await ask(
-          bridge,
-          "settings.read",
-          { owner, setting_keys: [INTERRUPTION_KEY] },
-          "settings.values",
-        );
-        interruption = withInterruptionEdits(
-          saved.interruption,
-          interruption,
-          keptValue(now.values, INTERRUPTION_KEY),
-        );
+      const now: Partial<SpeechSettings> = {};
+      const defaults = untouchedDefaults(saved, settings);
+      if (edited.includes("interruption") || defaults.length > 0) {
+        const held = await readHousehold();
+        if (edited.includes("interruption")) {
+          interruption = withInterruptionEdits(
+            saved.interruption,
+            interruption,
+            held.interruption,
+          );
+          now.interruption = interruption;
+        }
+        // A default is only for a server that still has none.
+        const taken = defaults.filter((name) => held[name] !== "");
+        for (const name of taken) now[name] = held[name];
+        edited = edited.filter((name) => !taken.some((one) => one === name));
       }
+      if (edited.length === 0) return { refused: [], now };
       const wireValue = (name: SpeechSettingName): unknown => {
         if (name === "textToSpeech")
           return companyOfVoice(settings.voice) ?? LOCAL_PROVIDER;
@@ -353,7 +367,7 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
         return settings[name];
       };
       const denied = await write(
-        owner,
+        { type: "household" },
         edited.map((name) => ({
           setting_key: SETTING_KEYS[name],
           value: wireValue(name),
@@ -362,10 +376,8 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
       const refused = edited.filter((name) =>
         denied.includes(SETTING_KEYS[name]),
       );
-      return edited.includes("interruption") &&
-        !refused.includes("interruption")
-        ? { refused, interruption }
-        : { refused };
+      if (refused.includes("interruption")) delete now.interruption;
+      return { refused, now };
     },
     async devices() {
       const listed = await ask(bridge, "devices.list", {}, "devices.listed");
@@ -521,7 +533,7 @@ export function createFakeSpeechApi(
     settings: async () => ({ ...saved }),
     async saveSettings(_, settings) {
       saved = { ...settings };
-      return { refused: [], interruption: settings.interruption };
+      return { refused: [], now: {} };
     },
     devices: async () => devices.map((device) => ({ ...device })),
     async saveDevice(device) {

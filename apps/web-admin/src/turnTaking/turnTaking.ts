@@ -2,6 +2,8 @@
 // over an answer. The server keeps milliseconds; the panel shows seconds.
 // The Speech page sets them for the household, a device's page for that device.
 
+import { unsavedFields } from "../typed/keptTyped";
+
 /** When a change of these numbers starts to hold. */
 export const COUNTS_WHEN_IDLE =
   "A change counts within a minute, once the device is idle.";
@@ -126,18 +128,12 @@ export function interruptionFits(texts: InterruptionTexts): boolean {
 
 /**
  * The server keeps the three as one value. So that a save changes only what
- * was edited here, the edited ones go over what the server has now. With
- * nothing on the server the shown ones are saved.
+ * was edited here, the edited ones go over what holds now.
  */
 export function withInterruptionEdits(
   shownBefore: InterruptionTexts,
   draft: InterruptionTexts,
-  keptNow: unknown,
+  now: InterruptionTexts,
 ): InterruptionTexts {
-  if (keptNow === undefined || keptNow === null) return draft;
-  const merged = interruptionTexts(keptNow);
-  for (const { name } of INTERRUPTION_FIELDS) {
-    if (draft[name] !== shownBefore[name]) merged[name] = draft[name];
-  }
-  return merged;
+  return { ...now, ...unsavedFields(shownBefore, draft) };
 }

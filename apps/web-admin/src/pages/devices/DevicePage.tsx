@@ -28,6 +28,7 @@ import {
   INTERRUPTION_KEY,
   type InterruptionTexts,
   interruptionFits,
+  interruptionTexts,
   interruptionToWire,
   withInterruptionEdits,
 } from "../../turnTaking/turnTaking";
@@ -44,6 +45,7 @@ import {
   type SettingLine,
   type SettingState,
   type SettingsState,
+  stateOf,
   stateWithHousehold,
   wireKey,
 } from "./deviceSettings";
@@ -84,18 +86,29 @@ type Unsaved = {
   roomName?: string;
   settings?: Partial<SettingsState>;
   following?: Partial<Following>;
+  /** Only the edited interruption numbers, so the others stay the server's. */
+  interruption?: Partial<InterruptionTexts>;
 };
+
+/** The interruption numbers of a state: every kind of device has them. */
+const numbersOf = (settings: SettingsState) =>
+  settings[INTERRUPTION_KEY] as InterruptionTexts;
 
 /** What is typed and not saved; undefined when nothing is. */
 function unsavedOf(saved: Draft, draft: Draft): Unsaved | undefined {
   const fields = unsavedFields(saved, draft);
-  return (
-    fields && {
-      ...fields,
-      settings: unsavedFields(saved.settings, draft.settings),
-      following: unsavedFields(saved.following, draft.following),
-    }
-  );
+  if (!fields) return undefined;
+  const { [INTERRUPTION_KEY]: _, ...settings } =
+    unsavedFields(saved.settings, draft.settings) ?? {};
+  return {
+    ...fields,
+    settings,
+    following: unsavedFields(saved.following, draft.following),
+    interruption: unsavedFields(
+      numbersOf(saved.settings),
+      numbersOf(draft.settings),
+    ),
+  };
 }
 
 /** The saved values with the kept ones over them, of the lines the page has. */
@@ -109,7 +122,13 @@ function draftWith(saved: Draft, kept: Unsaved | undefined): Draft {
   return {
     name: kept?.name ?? saved.name,
     roomName: kept?.roomName ?? saved.roomName,
-    settings: known<SettingsState>(saved.settings, kept?.settings),
+    settings: {
+      ...known<SettingsState>(saved.settings, kept?.settings),
+      [INTERRUPTION_KEY]: {
+        ...numbersOf(saved.settings),
+        ...kept?.interruption,
+      },
+    },
     following: known<Following>(saved.following, kept?.following),
   };
 }
@@ -262,6 +281,16 @@ export function DevicePage(props: {
   const changeCount =
     settingChanges.length + (nameChanged ? 1 : 0) + (roomChanged ? 1 : 0);
 
+  /** The interruption numbers that hold on the device now: its own, else the household's. */
+  const numbersNow = async (shown: InterruptionTexts) => {
+    const [own] = await api.readSettings(device, [INTERRUPTION_KEY]);
+    if (own) return interruptionTexts(own.value);
+    // A member may not read the household's.
+    if (member) return shown;
+    const [found] = await api.readHouseholdSettings([INTERRUPTION_KEY]);
+    return interruptionTexts(found?.value);
+  };
+
   const save = async () => {
     const four = draft.settings.pinned_areas;
     if (Array.isArray(four) && four.includes(EMPTY_PLACE)) {
@@ -272,7 +301,7 @@ export function DevicePage(props: {
     const numbers = settingChanges.some(
       (one) => one.setting_key === INTERRUPTION_KEY && one.value !== null,
     )
-      ? (draft.settings[INTERRUPTION_KEY] as InterruptionTexts)
+      ? numbersOf(draft.settings)
       : undefined;
     if (numbers && !interruptionFits(numbers)) {
       setNumbersOpen(true);
@@ -290,7 +319,8 @@ export function DevicePage(props: {
       settings: { ...saved.settings },
       following: { ...saved.following },
     };
-    const keep = () => setLoaded({ ...loaded, saved: next });
+    let household = householdValues;
+    const keep = () => setLoaded({ ...loaded, saved: next, household });
     let listChanged = false;
     try {
       if (nameChanged) {
@@ -306,13 +336,13 @@ export function DevicePage(props: {
       if (settingChanges.length > 0) {
         let sent = draft.settings;
         let changes = settingChanges;
-        if (numbers && !saved.following[INTERRUPTION_KEY]) {
-          // The three are one value: what another admin saved meanwhile stays.
-          const [now] = await api.readSettings(device, [INTERRUPTION_KEY]);
+        if (numbers) {
+          // The three are one value: the ones not edited here stay what holds now.
+          const shownBefore = numbersOf(saved.settings);
           const merged = withInterruptionEdits(
-            saved.settings[INTERRUPTION_KEY] as InterruptionTexts,
+            shownBefore,
             numbers,
-            now?.value,
+            await numbersNow(shownBefore),
           );
           sent = { ...sent, [INTERRUPTION_KEY]: merged };
           changes = changes.map((one) =>
@@ -325,19 +355,42 @@ export function DevicePage(props: {
         if (!mounted.current) return;
         setRefused(denied);
         if (denied.includes(INTERRUPTION_KEY)) setNumbersOpen(true);
-        else if (sent !== draft.settings) {
-          setDraft((shown) =>
-            shown && shown.settings[INTERRUPTION_KEY] === numbers
-              ? {
-                  ...shown,
-                  settings: {
-                    ...shown.settings,
-                    [INTERRUPTION_KEY]: sent[INTERRUPTION_KEY],
-                  },
-                }
-              : shown,
-          );
+        // A line that follows the household again shows what the household has now.
+        const cleared = changes
+          .filter((one) => one.value === null)
+          .map((one) => one.setting_key)
+          .filter((key) => !denied.includes(key));
+        if (cleared.length > 0 && !member) {
+          // When it cannot be read, the values from before stay shown.
+          const values = await api
+            .readHouseholdSettings(cleared)
+            .catch(() => undefined);
+          if (!mounted.current) return;
+          if (values) {
+            const found = stateOf(groups, values);
+            const news = Object.fromEntries(
+              cleared.map((key) => [key, found[key]]),
+            );
+            household = { ...household, ...news };
+            sent = { ...sent, ...news };
+          }
         }
+        // What was edited while the save ran stays.
+        setDraft(
+          (shown) =>
+            shown && {
+              ...shown,
+              settings: Object.fromEntries(
+                Object.entries(shown.settings).map(([key, value]) => [
+                  key,
+                  value === draft.settings[key] &&
+                  !denied.includes(wireKey(key))
+                    ? sent[key]
+                    : value,
+                ]),
+              ),
+            },
+        );
         for (const key of Object.keys(draft.settings)) {
           if (!denied.includes(wireKey(key))) {
             next.settings[key] = sent[key];

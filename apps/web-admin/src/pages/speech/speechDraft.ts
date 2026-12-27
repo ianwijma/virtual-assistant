@@ -1,3 +1,4 @@
+import type { InterruptionTexts } from "../../turnTaking/turnTaking";
 import { unsavedFields } from "../../typed/keptTyped";
 import {
   type DeviceSensitivity,
@@ -17,7 +18,10 @@ export type SpeechDraft = {
 
 /** What of a draft is not saved. A key of a cloud voice company is never in it. */
 export type UnsavedSpeech = {
-  settings?: Partial<SpeechSettings>;
+  /** Of the interruption numbers only the edited ones, so the others stay the server's. */
+  settings?: Partial<Omit<SpeechSettings, "interruption">> & {
+    interruption?: Partial<InterruptionTexts>;
+  };
   devices?: DeviceSensitivity[];
 };
 
@@ -31,12 +35,17 @@ export function unsavedSpeech(
   saved: SpeechDraft,
   draft: SpeechDraft,
 ): UnsavedSpeech | undefined {
-  const settings = unsavedFields(
-    untouchedDraft(saved).settings,
-    draft.settings,
-  );
+  const edited = unsavedFields(untouchedDraft(saved).settings, draft.settings);
   const devices = changedDevices(saved.devices, draft.devices);
-  return settings || devices.length > 0 ? { settings, devices } : undefined;
+  if (!edited && devices.length === 0) return undefined;
+  const settings = edited && {
+    ...edited,
+    interruption: unsavedFields(
+      saved.settings.interruption,
+      draft.settings.interruption,
+    ),
+  };
+  return { settings, devices };
 }
 
 /** The saved values with the kept edits over them, for the devices there still are. */
@@ -46,7 +55,14 @@ export function draftWithKept(
 ): SpeechDraft {
   const { settings, devices } = untouchedDraft(saved);
   return {
-    settings: { ...settings, ...kept?.settings },
+    settings: {
+      ...settings,
+      ...kept?.settings,
+      interruption: {
+        ...settings.interruption,
+        ...kept?.settings?.interruption,
+      },
+    },
     devices: devices.map((device) => {
       const edited = kept?.devices?.find(
         (one) => one.deviceId === device.deviceId,

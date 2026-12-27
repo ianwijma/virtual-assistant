@@ -216,7 +216,8 @@ impl SpeakerReports {
         else {
             return false;
         };
-        // Kept unless the household switched it off: the catalogue has the default.
+        // Kept unless the household switched it off: the catalogue has the default. When
+        // that cannot be read, no sound is kept.
         let keep_snippets = match self
             .settings
             .value_or_default(&SettingOwner::Household, KEEP_WRONG_MATCH_SNIPPETS)
@@ -224,7 +225,7 @@ impl SpeakerReports {
             Ok(value) => value == Some(true.into()),
             Err(error) => {
                 tracing::warn!(%error, "cannot read the setting {KEEP_WRONG_MATCH_SNIPPETS}");
-                true
+                false
             }
         };
         let report = WrongMatchReport {
@@ -259,6 +260,7 @@ mod tests {
         reports: SpeakerReports,
         log: Arc<DatabaseWrongMatchLog>,
         notices: Arc<RecordingAdminNotices>,
+        database: Database,
     }
 
     /// A fixture whose device has an open conversation.
@@ -282,7 +284,7 @@ mod tests {
             turns.clone(),
             summoner.clone(),
             WrongMatchReporter::new(log.clone(), notices.clone(), clock.clone()),
-            SqliteSettingStore::new(database),
+            SqliteSettingStore::new(database.clone()),
             clock,
         );
         Fixture {
@@ -291,6 +293,7 @@ mod tests {
             reports,
             log,
             notices,
+            database,
         }
     }
 
@@ -391,6 +394,22 @@ mod tests {
             }])
         );
         assert_eq!(fixture.notices.sent().len(), 1);
+    }
+
+    #[test]
+    fn no_sound_is_kept_when_the_setting_cannot_be_read() {
+        let fixture = fixture();
+        let chip = publish(&fixture);
+        fixture
+            .database
+            .with(|connection| {
+                connection.execute_batch("ALTER TABLE household_settings RENAME TO unreadable")
+            })
+            .unwrap();
+        fixture.reports.on_wrong_match(&kitchen(), CONNECTION, chip);
+        let entries = fixture.log.reports().unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].1.matched_utterance, None);
     }
 
     #[test]
