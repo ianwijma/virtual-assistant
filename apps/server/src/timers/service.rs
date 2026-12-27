@@ -1,6 +1,6 @@
 //! The timer service: the book, joined to the clock, the directory and the notifications.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -108,9 +108,6 @@ pub struct TimerService {
     /// Acknowledged notifications that had no ring record yet, with when the
     /// acknowledgment came.
     early_acks: Mutex<HashMap<NotificationId, Timestamp>>,
-    /// The open rings that were snoozed since the server started. In memory
-    /// only: a ring from before the start counts as one of them.
-    snoozed_once: Mutex<HashSet<NotificationId>>,
     store: SqliteTimerStore,
     clock: Arc<dyn Clock>,
     directory: Arc<dyn Directory>,
@@ -196,7 +193,6 @@ impl TimerService {
             book: Mutex::new(TimerBook::restore(Box::new(new_id), records)),
             in_flight: Mutex::new(HashMap::new()),
             early_acks: Mutex::new(HashMap::new()),
-            snoozed_once: Mutex::new(HashSet::new()),
             store,
             started_at: clock.now(),
             clock,
@@ -350,7 +346,10 @@ impl TimerService {
         }
         let mut book = live.clone();
         let mut events = Events::new();
-        let Some(others) = acknowledge_in(&mut book, &acted.notification_id, now, &mut events)
+        // The hub refused one from before a snooze. A device may have snoozed
+        // its own ring meanwhile: the moment tells it that its snooze stays.
+        let acted_at = acted.acted_at.map_or(now, |at| at.min(now));
+        let Some(others) = acknowledge_in(&mut book, &acted.notification_id, acted_at, &mut events)
         else {
             return false;
         };
@@ -365,60 +364,47 @@ impl TimerService {
         appended.is_ok_and(|appended| any_stored(&appended))
     }
 
-    /// Remember which open rings are snoozed now. One that comes back later is
-    /// a ring of its own.
-    fn note_snoozed_rings(&self) {
+    /// The open rings that a device's report of a ring, or a person's stop, is
+    /// not about: they are snoozed, or came back from a snooze.
+    ///
+    /// For a report that is every snoozed one. A ring from before this server
+    /// started may be one that came back, so it stays too: ringing on is better
+    /// than silence. For a stop it is what was snoozed after Stop was pressed.
+    /// Asked of the hub before the book is locked for the change.
+    fn snoozed_rings_beside(&self, event: &NewEvent) -> Vec<NotificationId> {
         let Some(settler) = &self.settler else {
-            return;
-        };
-        let open: Vec<NotificationId> = self
-            .rings()
-            .into_iter()
-            .filter(|ring| ring.settled_at.is_none())
-            .map(|ring| ring.notification_id)
-            .collect();
-        let snoozed: Vec<NotificationId> = open
-            .iter()
-            .filter(|ring| settler.snoozed_until(ring).is_some())
-            .cloned()
-            .collect();
-        let mut once = self.snoozed_once.lock().unwrap();
-        once.retain(|ring| open.contains(ring));
-        once.extend(snoozed);
-    }
-
-    /// The open rings of the occurrence a device reports to have rung that its
-    /// report does not describe: those that are snoozed, or that came back
-    /// from a snooze. A ring from before this server started may be one that
-    /// came back, so it stays too: ringing on is better than silence. Asked of
-    /// the hub before the book is locked for the change.
-    fn snoozed_rings_reported_by(&self, event: &NewEvent) -> Vec<NotificationId> {
-        let Some(settler) = self
-            .settler
-            .as_ref()
-            .filter(|_| event.kind == TIMER_RANG_ON_DEVICE)
-        else {
             return Vec::new();
         };
-        let Ok(rang) = serde_json::from_value::<TimerRangOnDevice>(event.data.clone()) else {
-            return Vec::new();
+        let (timer_id, due_at, stopped_at) = match event.kind.as_str() {
+            TIMER_RANG_ON_DEVICE => {
+                match serde_json::from_value::<TimerRangOnDevice>(event.data.clone()) {
+                    Ok(rang) => (rang.timer_id, rang.due_at, None),
+                    Err(_) => return Vec::new(),
+                }
+            }
+            TIMER_STOPPED => match serde_json::from_value::<TimerStopped>(event.data.clone()) {
+                Ok(TimerStopped {
+                    timer_id,
+                    due_at,
+                    stopped_at: Some(stopped_at),
+                    ..
+                }) => (timer_id, due_at, Some(stopped_at)),
+                // Just now: after every snooze.
+                _ => return Vec::new(),
+            },
+            _ => return Vec::new(),
         };
-        let rings: Vec<RingRecord> = self
-            .rings()
+        self.rings()
             .into_iter()
             .filter(|ring| {
-                ring.timer_id.0 == rang.timer_id.0
-                    && ring.due_at == rang.due_at
-                    && ring.settled_at.is_none()
+                ring.timer_id.0 == timer_id.0 && ring.due_at == due_at && ring.settled_at.is_none()
             })
-            .collect();
-        let once = self.snoozed_once.lock().unwrap().clone();
-        rings
-            .into_iter()
             .filter(|ring| {
-                ring.rang_at < self.started_at
-                    || once.contains(&ring.notification_id)
-                    || settler.snoozed_until(&ring.notification_id).is_some()
+                let snoozed_at = settler.snoozed_at(&ring.notification_id);
+                match stopped_at {
+                    None => ring.rang_at < self.started_at || snoozed_at.is_some(),
+                    Some(stopped_at) => snoozed_at.is_some_and(|at| at > stopped_at),
+                }
             })
             .map(|ring| ring.notification_id)
             .collect()
@@ -439,7 +425,7 @@ impl TimerService {
         let Some(record_key) = event.record_key.clone() else {
             return Ok(invalid());
         };
-        let snoozed = self.snoozed_rings_reported_by(&event);
+        let snoozed = self.snoozed_rings_beside(&event);
         // The version is read under the book lock, and the log checks it again
         // in the transaction that writes the change.
         let mut live = self.book.lock().unwrap();
@@ -622,6 +608,7 @@ impl TimerService {
                     next_due_at: book.get(&id).and_then(|timer| timer.next_due_at),
                     // Not a person's stop: the device keeps ringing.
                     stopped_by_person: false,
+                    stopped_at: None,
                 };
                 events.push((log.clone(), self::event(TIMER_STOPPED, &id, None, &stopped)));
                 settle = outcome.notifications;
@@ -647,8 +634,17 @@ impl TimerService {
                 }
                 // Only a person's stop counts here: the server's own stop that
                 // follows a device's ring report is not one, so a person's stop
-                // of that occurrence, from another device, is still logged.
-                if let Some(seq) = self.store.stopped_seq(log, &record_key, pushed.due_at)? {
+                // of that occurrence, from another device, is still logged. So is
+                // one of a ring that was snoozed after the stop in the log.
+                let stops_a_ring = book
+                    .open_occurrence_rings(&id, pushed.due_at)
+                    .iter()
+                    .any(|ring| !snoozed.contains(ring));
+                if let Some(seq) = self
+                    .store
+                    .stopped_seq(log, &record_key, pushed.due_at)?
+                    .filter(|_| !stops_a_ring)
+                {
                     // A person stopping what a device rang: the finished timer
                     // is no longer one that nobody stopped.
                     // A version beyond the record's own is a guess, not a stop
@@ -689,25 +685,31 @@ impl TimerService {
                         version: state.version,
                     });
                 }
-                let notifications =
-                    match book.stop_occurrence(&id, pushed.due_at, now, self.calendar.as_ref()) {
-                        Some(notifications) => notifications,
-                        // An occurrence a device rang from its own copy and
-                        // reported: the book moved on when the report came, and a
-                        // person's stop of it (this device's or another's) only
-                        // ends the ring and clears "nobody stopped it".
-                        None if book.device_ring_reported(&id, pushed.due_at) => {
-                            book.stopped_after_device_ring(&id, pushed.due_at);
-                            Vec::new()
-                        }
-                        None => return Ok(invalid()),
-                    };
+                let notifications = match book.stop_occurrence(
+                    &id,
+                    pushed.due_at,
+                    &snoozed,
+                    now,
+                    self.calendar.as_ref(),
+                ) {
+                    Some(notifications) => notifications,
+                    // An occurrence a device rang from its own copy and
+                    // reported: the book moved on when the report came, and a
+                    // person's stop of it (this device's or another's) only
+                    // ends the ring and clears "nobody stopped it".
+                    None if book.device_ring_reported(&id, pushed.due_at) => {
+                        book.stopped_after_device_ring(&id, pushed.due_at);
+                        Vec::new()
+                    }
+                    None => return Ok(invalid()),
+                };
                 // The log keeps the server's own stop, with the next occurrence.
                 let stopped = TimerStopped {
                     timer_id: wire_id(&id),
                     due_at: pushed.due_at,
                     next_due_at: book.get(&id).and_then(|timer| timer.next_due_at),
                     stopped_by_person: true,
+                    stopped_at: Some(pushed.stopped_at.map_or(now, |at| at.min(now))),
                 };
                 let mut stop = self::event(TIMER_STOPPED, &id, None, &stopped);
                 stop.change = event.change.clone();
@@ -1013,7 +1015,6 @@ impl TimerService {
         if !self.caught_up.swap(true, Ordering::AcqRel) {
             self.catch_up();
         }
-        self.note_snoozed_rings();
         let now = self.clock.now();
         self.early_acks
             .lock()
@@ -1435,6 +1436,7 @@ fn acknowledge_in(
             due_at: acknowledged.due_at,
             next_due_at: timer.next_due_at,
             stopped_by_person: true,
+            stopped_at: Some(now),
         };
         events.push((
             timer.log(),

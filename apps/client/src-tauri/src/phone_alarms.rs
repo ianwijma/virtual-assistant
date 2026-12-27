@@ -36,6 +36,8 @@ pub struct PhoneRing {
     pub due_at: i64,
     /// When it rings or began to ring: later than `due_at` after a snooze.
     pub rings_at: i64,
+    /// When the person snoozed it, if they did.
+    pub snoozed_at: Option<i64>,
 }
 
 /// Everything that rings on this phone, now and next.
@@ -71,6 +73,8 @@ pub struct EndedRing {
     pub due_at: Option<i64>,
     /// The one an edit gave the timer: that still rings.
     pub but_due_at: Option<i64>,
+    /// When Stop was pressed. What was snoozed after that still rings.
+    pub stopped_at: Option<i64>,
 }
 
 /// What this event ends: a person's stop, or an edit of when it rings. The
@@ -83,6 +87,7 @@ fn ended_by(event: &LogEvent) -> Option<EndedRing> {
         timer_id: timer_id.0,
         due_at: None,
         but_due_at: next.map(|next| next.0),
+        stopped_at: None,
     };
     match event.kind.as_str() {
         TIMER_STOPPED => {
@@ -91,6 +96,7 @@ fn ended_by(event: &LogEvent) -> Option<EndedRing> {
                 timer_id: stopped.timer_id.0,
                 due_at: Some(stopped.due_at.0),
                 but_due_at: None,
+                stopped_at: stopped.stopped_at.map(|at| at.0),
             })
         }
         TIMER_CHANGED => {
@@ -171,13 +177,18 @@ fn alarms_of(timers: &[DeviceTimer], device: &DeviceId, cal: &dyn LocalCalendar)
             is_alarm: timer.timer_kind == TimerKind::Alarm,
             due_at: due_at.0,
             rings_at: rings_at.0,
+            snoozed_at: None,
         };
         if let Some(snooze) = timer.snoozed {
-            alarms
-                .waiting
-                .push(ring(snooze.due_at, snooze.snoozed_until));
+            alarms.waiting.push(PhoneRing {
+                snoozed_at: Some(snooze.snoozed_at().0),
+                ..ring(snooze.due_at, snooze.snoozed_until)
+            });
         } else if let Some(now) = timer.ringing {
-            alarms.ringing.push(ring(now.due_at, now.rang_at));
+            alarms.ringing.push(PhoneRing {
+                snoozed_at: now.snoozed_at.map(|at| at.0),
+                ..ring(now.due_at, now.rang_at)
+            });
         }
         if let Some(due) = timer.next_due_at
             && timer.timer_state != TimerState::Done
@@ -313,7 +324,7 @@ impl PhoneAlarmRunner {
         if act.snoozed {
             snooze_timer(&self.store, &timer_id, due_at, Timestamp(act.acted_at))
         } else {
-            stop_timer(&self.store, &timer_id, due_at)
+            stop_timer(&self.store, &timer_id, due_at, Timestamp(act.acted_at))
         }
     }
 
@@ -489,6 +500,7 @@ mod tests {
             is_alarm: false,
             due_at: 60_000,
             rings_at,
+            snoozed_at: None,
         }
     }
 
@@ -633,12 +645,30 @@ mod tests {
         phone.act(true, 61_000);
         let alarms = phone.step(64_000);
         assert!(alarms.ringing.is_empty());
-        assert_eq!(alarms.waiting, [ring(61_000 + SNOOZE_MS)]);
+        let snoozed = |rings_at| PhoneRing {
+            snoozed_at: Some(61_000),
+            ..ring(rings_at)
+        };
+        assert_eq!(alarms.waiting, [snoozed(61_000 + SNOOZE_MS)]);
         // The sound of before the snooze is not the one of after it.
         let back = 61_000 + SNOOZE_MS + 100;
         assert!(phone.step(back).ringing.is_empty());
         phone.sounds(back);
-        assert_eq!(phone.step(back).ringing, [ring(back)]);
+        assert_eq!(phone.step(back).ringing, [snoozed(back)]);
+
+        // Stopped on another phone before the snooze, and told only now.
+        let stop = |stopped_at: i64| {
+            serde_json::json!({
+                "timer_id": "a", "due_at": 60_000, "stopped_by_person": true,
+                "stopped_at": stopped_at,
+            })
+        };
+        phone.server_says(3, TIMER_STOPPED, stop(60_900));
+        let told = phone.step(back + 1_000);
+        assert_eq!(told.ringing, [snoozed(back)]);
+        assert_eq!(told.ended[0].stopped_at, Some(60_900));
+        phone.server_says(4, TIMER_STOPPED, stop(back + 1_500));
+        assert!(is_quiet(&phone.step(back + 2_000)));
     }
 
     #[test]

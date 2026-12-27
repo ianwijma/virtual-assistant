@@ -105,7 +105,7 @@ fn write(
         return Some((cancel.timer_id, written));
     }
     if let Some(Ok(stop)) = message.decode::<DeviceTimerStop>() {
-        let written = stop_timer(store, &core_id(&stop.timer_id), stop.due_at);
+        let written = stop_timer(store, &core_id(&stop.timer_id), stop.due_at, now());
         return Some((stop.timer_id, written));
     }
     if let Some(Ok(snooze)) = message.decode::<DeviceTimerSnooze>() {

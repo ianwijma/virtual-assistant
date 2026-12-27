@@ -255,6 +255,12 @@ impl PhoneRelay {
         let kept = store.clone();
         removal.read_kept_sign_in_with(move || crate::signed_in_as_household(&kept));
         phone_voice::attach_store(&store);
+        // The server refused it before this process: that holds until it signs
+        // the phone in again.
+        if store.sign_in_refused().map_err(|e| e.to_string())? {
+            REFUSED.refused();
+            RINGS_REFUSED.set(true);
+        }
         // A phone rings its own alarms and timers from its copy, also without
         // the server.
         timers::start_on_a_phone(
@@ -278,6 +284,7 @@ impl PhoneRelay {
         let core = core.with_refused_sign_in_observer(|| {
             REFUSED.refused();
             RINGS_REFUSED.set(true);
+            phone_voice::keep_sign_in_refused(true);
             android_voice::sign_in_refused();
         });
         let core = crate::observed_core(core, &removal, &kiosk_exit);
@@ -346,6 +353,7 @@ fn voice_taps() -> VoiceTaps {
             SessionEvent::SignedIn(_) => {
                 REFUSED.signed_in();
                 RINGS_REFUSED.set(false);
+                phone_voice::keep_sign_in_refused(false);
             }
         })),
         capabilities: Some(Capabilities {

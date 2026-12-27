@@ -146,6 +146,7 @@ fn acted(id: &NotificationId, action: NotificationAction) -> Envelope {
         &NotificationActed {
             notification_id: id.clone(),
             action,
+            acted_at: None,
         },
     )
     .unwrap()

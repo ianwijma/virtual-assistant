@@ -1,6 +1,7 @@
 //! What a phone keeps of its own settings: when it hears the wake word
-//! (`phone_listening_setting`), how it rings (`phone_alarm_setting`), and
-//! whether its owner's voice is recorded (`own_voice_recorded`).
+//! (`phone_listening_setting`), how it rings (`phone_alarm_setting`), whether
+//! its owner's voice is recorded (`own_voice_recorded`), and whether the server
+//! refused its sign-in (`sign_in_refusals`).
 
 use heem_core::ports::PortError;
 use heem_protocol::ids::Timestamp;
@@ -145,6 +146,35 @@ impl DeviceStore {
             .map_err(port_error)?;
         Ok(())
     }
+
+    /// Whether the server refused the sign-in this phone keeps.
+    pub fn sign_in_refused(&self) -> Result<bool, PortError> {
+        self.lock()?
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM sign_in_refusals)",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(port_error)
+    }
+
+    /// Keep that the server refused the sign-in, or that it signed the phone in.
+    pub fn keep_sign_in_refused(
+        &self,
+        refused: bool,
+        refused_at: Timestamp,
+    ) -> Result<(), PortError> {
+        let store = self.lock()?;
+        let kept = if refused {
+            store.execute(
+                "INSERT OR REPLACE INTO sign_in_refusals (id, refused_at) VALUES (1, ?1)",
+                [refused_at.0],
+            )
+        } else {
+            store.execute("DELETE FROM sign_in_refusals", [])
+        };
+        kept.map(|_| ()).map_err(port_error)
+    }
 }
 
 #[cfg(test)]
@@ -161,6 +191,17 @@ mod tests {
                 .keep_rings_through_do_not_disturb(rings, Timestamp(1))
                 .unwrap();
             assert_eq!(store.rings_through_do_not_disturb().unwrap(), rings);
+        }
+    }
+
+    #[test]
+    fn a_refused_sign_in_stays_refused_after_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let open = || DeviceStore::open(dir.path().join("device.sqlite")).unwrap();
+        assert!(!open().sign_in_refused().unwrap());
+        for refused in [true, true, false] {
+            open().keep_sign_in_refused(refused, Timestamp(1)).unwrap();
+            assert_eq!(open().sign_in_refused().unwrap(), refused);
         }
     }
 }

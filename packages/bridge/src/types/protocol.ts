@@ -1304,7 +1304,12 @@ notification_id: NotificationId,
 /**
  * What was done.
  */
-action: NotificationAction, };
+action: NotificationAction, 
+/**
+ * When, if it may have waited for a connection. Absent: just now. An
+ * acknowledgment from before the last snooze changes nothing.
+ */
+acted_at?: Timestamp, };
 
 export type NotificationAnswerNotSent = Record<symbol, never>;
 
@@ -3508,7 +3513,12 @@ next_due_at?: Timestamp,
  * device that holds its own copy ends its ring and snooze of the
  * occurrence only on a person's stop.
  */
-stopped_by_person: boolean, };
+stopped_by_person: boolean, 
+/**
+ * When the person pressed Stop. The stop may arrive much later, and leaves
+ * a snooze that was made after this moment. Absent on the server's own stop.
+ */
+stopped_at?: Timestamp, };
 
 export type TimerRangOnDevice = { 
 /**

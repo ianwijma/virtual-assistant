@@ -447,11 +447,12 @@ impl DesktopTimers {
 /// Returns false and writes nothing when that occurrence is not the one rung
 /// here now (the timer has not rung here, or a later ring came since), has
 /// moved on, or the sign-in changed. The page's `device_copy.timer_stop` calls
-/// this.
+/// this. `stopped_at` is when the person pressed Stop.
 pub fn stop_timer(
     store: &Arc<DeviceStore>,
     timer_id: &TimerId,
     due_at: Timestamp,
+    stopped_at: Timestamp,
 ) -> Result<bool, PortError> {
     let Some(generation) = store.signed_in_generation()? else {
         return Ok(false);
@@ -467,9 +468,11 @@ pub fn stop_timer(
         return Ok(false);
     }
     let timers = DeviceTimers::new(store.clone(), generation.device.clone());
-    // The same occurrence always has the same change id, so a resend is harmless.
-    let change_id = ChangeId(format!("stop-{}-{}", timer_id.0, due_at.0));
-    let stop = match timers.plan_local_stop(timer_id, due_at, change_id) {
+    // One change for each stop, so a resend is harmless, and one of what was
+    // snoozed after an earlier stop is a new change. The server takes a second
+    // stop of what is over for the first.
+    let change_id = ChangeId(format!("stop-{}-{}-{}", timer_id.0, due_at.0, stopped_at.0));
+    let stop = match timers.plan_local_stop(timer_id, due_at, stopped_at, change_id) {
         Ok(Some(stop)) => stop,
         // Another repeat rang, or the timer went, between the two reads:
         // that occurrence is not the one ringing here any more.
@@ -719,12 +722,13 @@ mod tests {
         futures::executor::block_on(async {
             // A stop before the timer rang changes nothing.
             let due_at = Timestamp(60_000);
-            assert!(!stop_timer(&store, &TimerId("a".into()), due_at).unwrap());
+            let at = Timestamp(71_000);
+            assert!(!stop_timer(&store, &TimerId("a".into()), due_at, at).unwrap());
 
             runner.step(Timestamp(70_000), &CAL).await.unwrap();
             // A stop meant for another occurrence changes nothing.
-            assert!(!stop_timer(&store, &TimerId("a".into()), Timestamp(1_000)).unwrap());
-            assert!(stop_timer(&store, &TimerId("a".into()), due_at).unwrap());
+            assert!(!stop_timer(&store, &TimerId("a".into()), Timestamp(1_000), at).unwrap());
+            assert!(stop_timer(&store, &TimerId("a".into()), due_at, at).unwrap());
 
             let timers = store.load_timers().unwrap();
             assert_eq!(timers[0].timer_state, heem_core::timers::TimerState::Done);
@@ -764,7 +768,7 @@ mod tests {
             // The re-ring queued nothing.
             assert_eq!(OutboxStore::waiting(&*store).await.unwrap().len(), 2);
 
-            assert!(stop_timer(&store, &id, due_at).unwrap());
+            assert!(stop_timer(&store, &id, due_at, back).unwrap());
             assert!(store.load_timers().unwrap()[0].snoozed.is_none());
         });
     }

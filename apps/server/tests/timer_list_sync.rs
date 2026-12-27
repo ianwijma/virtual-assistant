@@ -479,7 +479,7 @@ async fn a_timer_rung_and_stopped_offline_is_done_on_the_server() {
         )
         .unwrap();
     let stop = timers
-        .plan_local_stop(&timer_id, due_at, ChangeId("a-stop".into()))
+        .plan_local_stop(&timer_id, due_at, now(), ChangeId("a-stop".into()))
         .unwrap()
         .unwrap();
     assert_eq!(
@@ -541,7 +541,7 @@ async fn a_timer_set_rung_and_stopped_offline_lands_in_one_push() {
         )
         .unwrap();
     let stop = timers
-        .plan_local_stop(&timer_id, due_at, ChangeId("b-stop".into()))
+        .plan_local_stop(&timer_id, due_at, now(), ChangeId("b-stop".into()))
         .unwrap()
         .unwrap();
     assert_eq!(stop.change.based_on, Some(Version(0)));
@@ -1104,6 +1104,7 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
         .send(&NotificationActed {
             notification_id: id.clone(),
             action: NotificationAction::Acknowledge,
+            acted_at: None,
         })
         .await;
     let _: (PermissionDenied, _) = other.expect::<PermissionDenied>().await;
@@ -1122,6 +1123,7 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
             action: NotificationAction::Move {
                 section: Section::Settled,
             },
+            acted_at: None,
         })
         .await;
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -1129,6 +1131,7 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
         .send(&NotificationActed {
             notification_id: id.clone(),
             action: NotificationAction::Acknowledge,
+            acted_at: None,
         })
         .await;
     let _: (PermissionDenied, _) = other.expect::<PermissionDenied>().await;
@@ -1146,6 +1149,7 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
         due_at: rang.due_at,
         next_due_at: None,
         stopped_by_person: true,
+        stopped_at: Some(now()),
     };
     push_accepted(
         &mut other,
@@ -1469,6 +1473,7 @@ async fn a_stop_from_another_device_ends_a_ring_a_device_rings_from_its_own_copy
         due_at,
         next_due_at: None,
         stopped_by_person: true,
+        stopped_at: Some(now()),
     };
     push_accepted(
         &mut admin,

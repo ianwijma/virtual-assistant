@@ -114,7 +114,7 @@ object PhoneAlarms {
       alarms.ringing.map(::ring),
       alarms.waiting.map(::ring),
       alarms.timersHere.toSet(),
-      alarms.ended.map { Ended(it.timerId, it.dueAt, it.butDueAt) },
+      alarms.ended.map { Ended(it.timerId, it.dueAt, it.butDueAt, it.stoppedAt) },
       alarms.throughDoNotDisturb,
     )
     change(context) { it.fromRust(own, System.currentTimeMillis()) }
@@ -404,5 +404,8 @@ object PhoneAlarms {
   }
 
   private fun ring(ring: PhoneRing) =
-    Ring(ring.timerId, ring.dueAt, ring.ringsAt, ring.label, ring.isAlarm)
+    Ring(
+      ring.timerId, ring.dueAt, ring.ringsAt, ring.label, ring.isAlarm,
+      snoozedAt = ring.snoozedAt ?: 0,
+    )
 }

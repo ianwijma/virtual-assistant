@@ -216,6 +216,7 @@ pub fn send_server_ring_acts(sender: SessionSender) {
             Some(NotificationActed {
                 notification_id: NotificationId(act.notification_id.clone()),
                 action,
+                acted_at: Some(Timestamp(act.acted_at)),
             })
         })
         .collect();
@@ -235,6 +236,16 @@ pub fn send_server_ring_acts(sender: SessionSender) {
 pub fn attach_store(store: &Arc<DeviceStore>) {
     let _ = STORE.set(store.clone());
     listening_changed();
+}
+
+/// Keep whether the server refused this phone's sign-in, so nothing of it rings
+/// after a restart without a connection either.
+pub fn keep_sign_in_refused(refused: bool) {
+    if let Some(store) = STORE.get()
+        && let Err(error) = store.keep_sign_in_refused(refused, now())
+    {
+        eprintln!("heem: could not keep whether the sign-in was refused: {error}");
+    }
 }
 
 /// A call has the microphone for as long as it lasts.

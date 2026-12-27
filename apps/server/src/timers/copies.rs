@@ -2,7 +2,7 @@
 
 use heem_core::notifications::hub::is_timer_ring;
 use heem_core::ports::permission::Actor;
-use heem_core::timers::TimerCopyHolders;
+use heem_core::timers::{SNOOZE_MS, TimerCopyHolders};
 use heem_protocol::ids::{DeviceId, Timestamp};
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationId, NotificationKind, NotificationOwner,
@@ -76,10 +76,14 @@ pub trait RingSettler: Send + Sync {
     fn acknowledge(&self, notification: &NotificationId);
     /// When the notification is snoozed until, if it is snoozed.
     fn snoozed_until(&self, notification: &NotificationId) -> Option<Timestamp>;
+    /// When a person last snoozed it, also once it rings again. None when nobody
+    /// did, or when the server started since it rang again.
+    fn snoozed_at(&self, notification: &NotificationId) -> Option<Timestamp>;
     /// Pass the snooze of a ring on to the other open rings of its occurrence.
     fn snooze_siblings(&self, ring: &NotificationId);
-    /// Snooze the notification until `until`, as its owner would. The other open
-    /// rings of its occurrence follow it to the same time.
+    /// Snooze the notification until `until`, as its owner would, for a device
+    /// that snoozed its own ring: that lasts [`SNOOZE_MS`]. The other open rings
+    /// of its occurrence follow it to the same time.
     fn snooze(&self, notification: &NotificationId, until: Timestamp);
     /// Whether the notification exists and is not settled.
     fn is_open(&self, notification: &NotificationId) -> bool;
@@ -89,11 +93,15 @@ pub trait RingSettler: Send + Sync {
 
 impl RingSettler for NotificationService {
     fn acknowledge(&self, notification: &NotificationId) {
-        act_as_owner(self, notification, NotificationAction::Acknowledge);
+        act_as_owner(self, notification, NotificationAction::Acknowledge, None);
     }
 
     fn snoozed_until(&self, notification: &NotificationId) -> Option<Timestamp> {
         self.notification(notification)?.snoozed_until
+    }
+
+    fn snoozed_at(&self, notification: &NotificationId) -> Option<Timestamp> {
+        NotificationService::snoozed_at(self, notification)
     }
 
     fn snooze_siblings(&self, ring: &NotificationId) {
@@ -105,6 +113,7 @@ impl RingSettler for NotificationService {
             self,
             notification,
             NotificationAction::Snooze { until: Some(until) },
+            Some(Timestamp(until.0 - SNOOZE_MS)),
         );
     }
 
@@ -122,11 +131,12 @@ impl RingSettler for NotificationService {
     }
 }
 
-/// Act on a notification as its owner would.
+/// Act on a notification as its owner would, at `acted_at` or just now.
 pub(super) fn act_as_owner(
     service: &NotificationService,
     notification: &NotificationId,
     action: NotificationAction,
+    acted_at: Option<Timestamp>,
 ) {
     let Some(item) = service.notification(notification) else {
         return;
@@ -143,6 +153,7 @@ pub(super) fn act_as_owner(
     let acted = NotificationActed {
         notification_id: notification.clone(),
         action,
+        acted_at,
     };
     match Envelope::new(MessageId(0), &acted) {
         Ok(envelope) => {

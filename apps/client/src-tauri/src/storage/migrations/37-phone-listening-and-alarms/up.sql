@@ -36,3 +36,19 @@ CREATE TABLE own_voice_recorded (
     -- When the server said so, in milliseconds since 1970.
     told_at INTEGER NOT NULL
 );
+
+-- The server's refusal of the sign-in this phone keeps: it was removed there,
+-- and nothing of it rings any more, also after a restart without a connection.
+-- One row; no row means that it is not refused. It goes when the server signs
+-- the phone in again.
+CREATE TABLE sign_in_refusals (
+    -- Always 1: there is one row.
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    -- When the server refused it, in milliseconds since 1970.
+    refused_at INTEGER NOT NULL
+);
+
+-- When the person snoozed the ring that came back, in milliseconds since 1970.
+-- Null for one that was not snoozed. A stop from before that moment, that
+-- arrives late, leaves it.
+ALTER TABLE timer_device_rings ADD COLUMN snoozed_at INTEGER;

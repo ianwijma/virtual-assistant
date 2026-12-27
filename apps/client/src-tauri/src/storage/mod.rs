@@ -630,6 +630,7 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "signed_in_device",
         "signed_in_person",
         "own_voice_recorded",
+        "sign_in_refusals",
         "person_photos",
         "device_wallpaper_pictures",
         // The assistants' figure assignments belong to the household of the

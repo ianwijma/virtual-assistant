@@ -787,17 +787,22 @@ impl TimerBook {
     /// moves on as if it had rung. Returns the notifications of the occurrence
     /// that are to be settled. None when there is no such timer or the server
     /// knows no such occurrence.
+    ///
+    /// The rings in `snoozed` were snoozed after the stop was pressed: they stay
+    /// open, and while there is one the timer goes on ringing.
     pub fn stop_occurrence(
         &mut self,
         id: &TimerId,
         due_at: Timestamp,
+        snoozed: &[NotificationId],
         now: Timestamp,
         cal: &dyn LocalCalendar,
     ) -> Option<Vec<NotificationId>> {
-        let later_waits = self.later_ring_waits(id, due_at);
         let rung = self.rings_of(id, due_at).next().is_some();
         self.get(id)?;
-        let notifications = self.settle_occurrence(id, due_at, now);
+        let notifications = self.settle_occurrence_but(id, due_at, snoozed, now);
+        let later_waits =
+            self.later_ring_waits(id, due_at) || !self.open_occurrence_rings(id, due_at).is_empty();
         let timer = self.timers.iter_mut().find(|timer| &timer.id == id)?;
         timer.finished_by_device_ring = false;
         if rung {
@@ -1142,7 +1147,8 @@ mod tests {
         book.edit(&repeating.id, &clear, None, None, due, &cal)
             .unwrap();
         assert_eq!(book.get(&repeating.id).unwrap().next_due_at, None);
-        book.stop_occurrence(&repeating.id, due, due, &cal).unwrap();
+        book.stop_occurrence(&repeating.id, due, &[], due, &cal)
+            .unwrap();
         let stopped = book.get(&repeating.id).unwrap();
         assert_eq!(stopped.state, TimerState::Done);
         assert_eq!(stopped.next_due_at, None);

@@ -148,6 +148,10 @@ Status: draft. Only the outline is decided.
 - **A late report never takes a snooze away.** A ring that was snoozed on
   another device stays open and returns, and the report does not settle it
   once it is back: it tells of the ring before the snooze.
+- **A stop counts for what rang when it was pressed.** It says when that was,
+  since it may arrive much later. A snooze made after that moment, on any
+  device, stays and rings again. The server's own stop, which follows a
+  device's report, ends no snooze.
 - **The server's own ring ends nothing on a phone.** An occurrence leaves
   the phone only when it was heard there, or when a person ended it: by a
   stop or a snooze, an edit of when it rings, or by removing the timer.

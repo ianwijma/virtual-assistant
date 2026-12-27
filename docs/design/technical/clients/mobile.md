@@ -205,7 +205,10 @@ one relay, which belongs to the app's process and not to its screens:
   snooze has not reached the server, a job of Android waits for a network
   and connects, again and again with a growing pause.
 - **A phone that the server signed out rings nothing any more,** also not
-  what was snoozed.
+  what was snoozed, and not after a restart without a connection. The phone
+  keeps that it was refused until the server signs it in again.
+- **A snooze goes with its alarm.** When the alarm was removed, switched off
+  or changed meanwhile, its snooze does not ring.
 - **What rings next is in storage that is readable before the first
   unlock,** the repeats of two weeks included, with what the person stopped
   or snoozed and the Do Not Disturb switch. After the first unlock the
