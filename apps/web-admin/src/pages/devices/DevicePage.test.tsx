@@ -144,6 +144,39 @@ test("what was typed is there after the browser loaded the page again", async ()
   screen.getByText("2 changes");
 });
 
+test("a device gets its own pause and interruption numbers, and one that does not fit is not sent", async () => {
+  const user = userEvent.setup();
+  const { open, written } = tablet();
+  open();
+  await user.click(await screen.findByRole("radio", { name: "Long" }));
+  await user.click(
+    screen.getByRole("button", { name: /When you talk over an answer/ }),
+  );
+  const pause = screen.getByLabelText(/^Heem stops talking after/);
+  await user.clear(pause);
+  await user.type(pause, "20");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  screen.getByText("From 0.1 to 10 seconds.");
+  expect(written).toEqual([]);
+
+  await user.clear(pause);
+  await user.type(pause, "1.2");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(written).toEqual([
+      { setting_key: "turn_end_silence_ms", value: 1500 },
+      {
+        setting_key: "interruption_numbers",
+        value: {
+          interruption_pause_after_ms: 1200,
+          interruption_silence_reset_ms: 500,
+          interruption_resume_after_ms: 4000,
+        },
+      },
+    ]),
+  );
+});
+
 test("a computer has no kiosk mode, and only a phone vibrates", () => {
   const keys = (kind: "household" | "personal", form?: DeviceForm) =>
     groupsOf(kind, form).flatMap((group) => group.lines.map((one) => one.key));
@@ -157,10 +190,14 @@ test("a computer has no kiosk mode, and only a phone vibrates", () => {
     "vibration",
     "chat_text_size",
     "conversation_silence_seconds",
+    "turn_end_silence_ms",
+    "interruption_numbers",
   ]);
   expect(keys("personal", "desktop")).toEqual([
     "chat_text_size",
     "conversation_silence_seconds",
+    "turn_end_silence_ms",
+    "interruption_numbers",
   ]);
   // Only its owner is shown whether their own device listens on.
   const own = groupsOf("personal", "phone", true).flatMap((group) =>

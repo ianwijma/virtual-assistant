@@ -1,12 +1,27 @@
 import type { DeviceForm, DeviceKind, SettingValue } from "@heem/bridge";
 import { keysToPinnedAreas, pinnedAreasToKeys } from "@heem/screens";
+import {
+  COUNTS_WHEN_IDLE,
+  DEFAULT_TURN_END_MS,
+  INTERRUPTION_KEY,
+  type InterruptionTexts,
+  interruptionTexts,
+  interruptionToWire,
+  TURN_END_KEY,
+} from "../../turnTaking/turnTaking";
 import { CONVERSATION_MODES } from "../features/features";
 
 /**
- * The value of one device setting: a choice, a switch, a number of seconds, or
- * the keys of the pinned areas by place ("" is a place with nothing picked).
+ * The value of one device setting: a choice, a switch, a number, the keys of
+ * the pinned areas by place ("" is a place with nothing picked), or the three
+ * interruption numbers.
  */
-export type SettingState = string | boolean | number | string[];
+export type SettingState =
+  | string
+  | boolean
+  | number
+  | string[]
+  | InterruptionTexts;
 export type SettingsState = Record<string, SettingState>;
 
 export type SettingLine = {
@@ -18,7 +33,9 @@ export type SettingLine = {
     | "switch"
     | "seconds"
     | "time"
-    | "pinned_areas";
+    | "pinned_areas"
+    | "turn_end"
+    | "interruption_numbers";
   options?: { value: string; label: string }[];
   description?: string;
   /** The least and the most that a number of seconds can be. */
@@ -61,8 +78,27 @@ const CONVERSATION_SILENCE: SettingLine = {
   fallback: 30,
 };
 
+/** When a person is done talking, and when they talk over an answer. */
+const TURN_TAKING: SettingLine[] = [
+  {
+    key: TURN_END_KEY,
+    title: "How long Heem waits when you pause",
+    control: "turn_end",
+    followsHousehold: true,
+    fallback: DEFAULT_TURN_END_MS,
+  },
+  {
+    key: INTERRUPTION_KEY,
+    title: "When you talk over an answer",
+    control: "interruption_numbers",
+    followsHousehold: true,
+    fallback: interruptionTexts(undefined),
+  },
+];
+
 const CONVERSATIONS: SettingGroup = {
   heading: "Spoken conversations",
+  sentence: COUNTS_WHEN_IDLE,
   lines: [
     {
       key: "conversation_mode",
@@ -75,6 +111,7 @@ const CONVERSATIONS: SettingGroup = {
       fallback: "assistant_decides",
     },
     CONVERSATION_SILENCE,
+    ...TURN_TAKING,
   ],
 };
 
@@ -284,10 +321,12 @@ export function groupsOf(
       lines: form === "phone" ? [VIBRATION, CHAT_TEXT_SIZE] : [CHAT_TEXT_SIZE],
     },
     {
-      heading: CONVERSATIONS.heading,
-      lines: own
-        ? [OWN_CONVERSATION_MODE, CONVERSATION_SILENCE]
-        : [CONVERSATION_SILENCE],
+      ...CONVERSATIONS,
+      lines: [
+        ...(own ? [OWN_CONVERSATION_MODE] : []),
+        CONVERSATION_SILENCE,
+        ...TURN_TAKING,
+      ],
     },
   ];
 }
@@ -328,6 +367,10 @@ export function stateOf(
       state[line.key] = keys
         ? [0, 1, 2, 3].map((at) => keys[at] ?? "")
         : line.fallback;
+      continue;
+    }
+    if (line.control === "interruption_numbers") {
+      state[line.key] = interruptionTexts(found);
       continue;
     }
     const sent =
@@ -392,22 +435,26 @@ export function changedWithFollowing(
     if (draft.following[key] === saved.following[key]) continue;
     if (draft.following[key]) {
       changed.push({ setting_key: key, value: null });
-    } else if (saved.settings[key] === draft.settings[key]) {
+    } else if (isSameState(saved.settings[key], draft.settings[key])) {
       // Stopped following without a new value: the shown value becomes the device's own.
-      changed.push({ setting_key: key, value: draft.settings[key] });
+      changed.push({ setting_key: key, value: toWire(draft.settings[key]) });
     }
   }
   return changed;
 }
 
-/** Whether two values of a line are the same, a list by its entries. */
+/** Whether two values of a line are the same, a list or the numbers by what they hold. */
 export function isSameState(
   one: SettingState | undefined,
   other: SettingState | undefined,
 ): boolean {
-  return Array.isArray(one) && Array.isArray(other)
-    ? one.length === other.length && one.every((key, at) => key === other[at])
-    : one === other;
+  return JSON.stringify(one) === JSON.stringify(other);
+}
+
+/** The value of a line as the server takes it. */
+function toWire(value: SettingState): unknown {
+  if (Array.isArray(value)) return keysToPinnedAreas(value);
+  return typeof value === "object" ? interruptionToWire(value) : value;
 }
 
 /** The values that differ from what is saved, to send with `settings.write`. */
@@ -420,13 +467,7 @@ export function changedValues(
   );
   const changed: SettingValue[] = differing
     .filter((key) => !NIGHT_FIELDS.includes(key))
-    .map((key) => {
-      const value = draft[key];
-      return {
-        setting_key: key,
-        value: Array.isArray(value) ? keysToPinnedAreas(value) : value,
-      };
-    });
+    .map((key) => ({ setting_key: key, value: toWire(draft[key]) }));
   // All three fields go together, so one changed field does not blank the others.
   // Night screen is also the server's own key for the group, so it is a field here too.
   if (differing.some((key) => NIGHT_FIELDS.includes(key))) {

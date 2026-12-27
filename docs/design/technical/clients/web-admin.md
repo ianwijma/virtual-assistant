@@ -325,11 +325,23 @@ are a plain list under the search field.
   `speech_to_text_provider` and text to speech in
   `text_to_speech_provider` (the provider of the chosen voice). The keys
   of the cloud voice companies are given there too, see
-  [cloud voices](../voice/text-to-speech.md#cloud-voices). An advanced part of the page, folded
-  at first, holds the interruption numbers (700 ms, 500 ms and
-  4000 ms), which an admin sets there. See
+  [cloud voices](../voice/text-to-speech.md#cloud-voices). See
   [speech to text](../voice/speech-to-text.md) and
   [text to speech](../voice/text-to-speech.md).
+- **How long Heem waits when a person pauses** stands in the open on the
+  Speech page, as three choices: Short (0.4 seconds), Normal (0.6, the
+  default) and Long (1.5). A line under it says that every answer comes
+  that much later. A value that is none of the three is shown in words,
+  with no choice marked.
+- **An advanced part of the Speech page, folded at first,** holds the
+  interruption numbers, shown in seconds (0.7, 0.5 and 4), and the switch
+  that keeps the sound of a wrong voice match. An admin sets them there.
+- **A save of the Speech page sends only what was edited.** The three
+  interruption numbers are one value, so the edited ones go over what the
+  server has at that moment.
+- **A device's page has the same pause and interruption numbers,** in
+  "Spoken conversations". A device follows the household until it gets its
+  own; the owner of a personal device can set them too.
 - **The AI providers page has no list column,** like Speech and Feedback;
   its page takes the room of the second column.
 - **The vendors' AI tools have an own side-bar entry, "AI tools",** right

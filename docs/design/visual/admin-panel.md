@@ -139,9 +139,11 @@ Status: agreed.
   background in its own proportions, with the centre kept.
 - **The Speech page holds** provider, language and voice, the sensitivity
   of the wake word, and a button to test each. The sensitivity slider
-  wakes more easily the higher it is set. An advanced part of the page,
-  folded at first, holds the interruption numbers (2000 ms, 500 ms and
-  4000 ms), which an admin sets there. Small changes may follow
+  wakes more easily the higher it is set. How long Heem waits when a
+  person pauses is three choices in the open: Short, Normal and Long. An
+  advanced part of the page, folded at first, holds the interruption
+  numbers and the switch for the sound clips of wrong voice matches. See
+  [the admin panel](../technical/clients/web-admin.md). Small changes may follow
   from the earlier voice assistant. The voice is chosen with the voice
   and model selector below.
 - **The voice and the model of an assistant are chosen with one

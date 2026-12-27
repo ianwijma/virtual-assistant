@@ -1,6 +1,7 @@
 import type { Bridge } from "@heem/bridge";
 import {
   Button,
+  FieldMessage,
   PageHead,
   Select,
   Setting,
@@ -16,11 +17,22 @@ import { DownloadFailure } from "../../models/ModelRows";
 import { ReferralLink } from "../../ReferralLink";
 import { ELEVENLABS_LINK } from "../../referralLinks";
 import {
+  FoldedSettings,
+  InterruptionNumbers,
+  TurnEndChoice,
+} from "../../turnTaking/TurnTakingFields";
+import {
+  COUNTS_WHEN_IDLE,
+  interruptionFits,
+} from "../../turnTaking/turnTaking";
+import { keptTyped } from "../../typed/keptTyped";
+import { useKeptWhileOpen } from "../../typed/useTyped";
+import {
   LANGUAGES,
   SPEECH_TO_TEXT,
   type SpeechApi,
   type SpeechChoice,
-  withSpeechDefaults,
+  type SpeechSettingName,
 } from "./api";
 import { CloudVoicesGroup } from "./CloudVoicesGroup";
 import { useVoiceList } from "./cloudVoices";
@@ -28,8 +40,13 @@ import { useFavourites } from "./favourites";
 import { MissingListeningModels } from "./MissingListeningModels";
 import {
   changedDevices,
+  draftWithKept,
+  SPEECH_FORM,
   type SpeechDraft,
   speechChangeCount,
+  type UnsavedSpeech,
+  unsavedSpeech,
+  untouchedDraft,
   withDeviceSensitivity,
   withVoice,
 } from "./speechDraft";
@@ -44,6 +61,20 @@ export type SpeechResults = {
 };
 
 const TEST_SENTENCE = "Hello, I am your assistant.";
+
+/** Each setting by its name on the page, for a line that says it was not saved. */
+const TITLES: Record<SpeechSettingName, string> = {
+  speechToText: "Speech to text",
+  textToSpeech: "The provider of the voice",
+  language: "Language",
+  voice: "Household voice",
+  wakeSensitivity: "Household sensitivity",
+  turnEndMs: "How long Heem waits when you pause",
+  interruption: "When you talk over an answer",
+  keepWrongMatchClips: "Keep the sound of a wrong voice match",
+};
+
+const NOT_SAVED = "The server did not save this.";
 
 const toOptions = (choices: readonly SpeechChoice[]) =>
   choices.map((choice) => ({ value: choice.value, label: choice.title }));
@@ -100,6 +131,8 @@ export function SpeechPage(props: {
   onChangedChange?: (changed: boolean) => void;
   /** The host asks for a save by raising this number. */
   saveRequest?: number;
+  /** A save failed, or could not start: the changes are still on the page. */
+  onSaveFailed?: () => void;
 }) {
   const { speechApi, onChangedChange } = props;
   const [saved, setSaved] = useState<SpeechDraft | undefined>();
@@ -109,6 +142,13 @@ export function SpeechPage(props: {
   );
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState("");
+  // The settings the server did not take at the last save.
+  const [refused, setRefused] = useState<readonly SpeechSettingName[]>([]);
+  // The advanced part is folded at first; a number that does not fit opens it.
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [showNumberProblems, setShowNumberProblems] = useState(false);
+  // What was edited before the browser loaded the page again.
+  const [kept] = useState(() => keptTyped<UnsavedSpeech>(SPEECH_FORM));
   // The cloud voice keys typed and not saved, by provider name.
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
   const voiceList = useVoiceList(speechApi);
@@ -124,17 +164,20 @@ export function SpeechPage(props: {
         if (!current) return;
         setSaved({ settings, devices });
         setDraft(
-          props.initialDraft ?? {
-            settings: withSpeechDefaults(settings),
-            devices,
-          },
+          props.initialDraft ?? draftWithKept({ settings, devices }, kept),
         );
       },
     );
     return () => {
       current = false;
     };
-  }, [speechApi, props.initialDraft]);
+  }, [speechApi, props.initialDraft, kept]);
+
+  // Until the page is loaded, what was kept stays kept.
+  useKeptWhileOpen(
+    SPEECH_FORM,
+    saved && draft ? unsavedSpeech(saved, draft) : kept,
+  );
 
   const typedKeys = companies.filter((one) =>
     keyDrafts[one.providerName]?.trim(),
@@ -165,10 +208,25 @@ export function SpeechPage(props: {
 
   const setSettings = (next: SpeechDraft["settings"]) =>
     setDraft({ ...draft, settings: next });
+  const interruptionChanged =
+    JSON.stringify(settings.interruption) !==
+    JSON.stringify(saved.settings.interruption);
+  const clipsChanged =
+    settings.keepWrongMatchClips !== saved.settings.keepWrongMatchClips;
+  const notSaved = (name: SpeechSettingName) =>
+    refused.includes(name) ? NOT_SAVED : undefined;
 
   const save = async () => {
-    setSaving(true);
     setProblem("");
+    setRefused([]);
+    if (interruptionChanged && !interruptionFits(settings.interruption)) {
+      setAdvancedOpen(true);
+      setShowNumberProblems(true);
+      setProblem("One of the advanced numbers does not fit.");
+      props.onSaveFailed?.();
+      return;
+    }
+    setSaving(true);
     try {
       for (const company of typedKeys) {
         const { providerName } = company;
@@ -176,13 +234,41 @@ export function SpeechPage(props: {
         setKeyDrafts((now) => ({ ...now, [providerName]: "" }));
       }
       if (typedKeys.length > 0) await voiceList.reload();
-      const savedSettings = await speechApi.saveSettings(settings);
+      const result = await speechApi.saveSettings(saved.settings, settings);
+      const { interruption = settings.interruption } = result;
+      // What was refused stays a change on the page.
+      const now = {
+        ...settings,
+        interruption,
+        ...Object.fromEntries(
+          result.refused.map((name) => [name, saved.settings[name]]),
+        ),
+      };
+      setSaved({ settings: now, devices: saved.devices });
+      // Another admin may have saved another of the three numbers meanwhile.
+      setDraft((shown) =>
+        shown && shown.settings.interruption === settings.interruption
+          ? { ...shown, settings: { ...shown.settings, interruption } }
+          : shown,
+      );
+      setRefused(result.refused);
       for (const device of changedDevices(saved.devices, devices)) {
         await speechApi.saveDevice(device);
       }
-      setSaved({ settings: savedSettings, devices });
+      setSaved({ settings: now, devices });
+      if (result.refused.length > 0) {
+        if (
+          result.refused.includes("interruption") ||
+          result.refused.includes("keepWrongMatchClips")
+        )
+          setAdvancedOpen(true);
+        const titles = result.refused.map((name) => TITLES[name]);
+        throw new Error(`The server did not save: ${titles.join(", ")}.`);
+      }
+      setShowNumberProblems(false);
     } catch (error) {
       setProblem(error instanceof Error ? error.message : String(error));
+      props.onSaveFailed?.();
     } finally {
       setSaving(false);
     }
@@ -231,6 +317,18 @@ export function SpeechPage(props: {
             onDownload={speechModels.download}
           />
         </SettingsLine>
+      </SettingsGroup>
+
+      <SettingsGroup
+        heading="When you pause"
+        sentence={`For every device without its own choice, on its page under Devices. ${COUNTS_WHEN_IDLE}`}
+      >
+        <TurnEndChoice
+          value={settings.turnEndMs}
+          changed={settings.turnEndMs !== saved.settings.turnEndMs}
+          message={notSaved("turnEndMs")}
+          onValueChange={(turnEndMs) => setSettings({ ...settings, turnEndMs })}
+        />
       </SettingsGroup>
 
       <SettingsGroup heading="Talking">
@@ -327,8 +425,8 @@ export function SpeechPage(props: {
               }
             />
             <span className="type-label flex justify-between text-text-3">
-              <span>Wakes more easily</span>
               <span>Wakes less easily</span>
+              <span>Wakes more easily</span>
             </span>
           </SettingsField>
           <TestLine
@@ -398,6 +496,46 @@ export function SpeechPage(props: {
         })}
       </SettingsGroup>
 
+      <SettingsGroup heading="Advanced">
+        <FoldedSettings
+          title="Advanced settings"
+          description="Talking over an answer, and sound clips."
+          changed={interruptionChanged || clipsChanged}
+          open={advancedOpen}
+          onOpenChange={setAdvancedOpen}
+        >
+          <InterruptionNumbers
+            texts={settings.interruption}
+            saved={saved.settings.interruption}
+            showProblems={showNumberProblems}
+            message={notSaved("interruption")}
+            onChange={(interruption) =>
+              setSettings({ ...settings, interruption })
+            }
+          />
+          <div className="border-0 border-t border-solid border-line">
+            <Setting
+              title={TITLES.keepWrongMatchClips}
+              description="When somebody reports that Heem took them for another person, admins can listen to what was said. A clip is kept for 30 days at most."
+              changed={clipsChanged}
+            >
+              <Toggle
+                aria-label={TITLES.keepWrongMatchClips}
+                checked={settings.keepWrongMatchClips}
+                onCheckedChange={(keepWrongMatchClips) =>
+                  setSettings({ ...settings, keepWrongMatchClips })
+                }
+              />
+            </Setting>
+            {refused.includes("keepWrongMatchClips") ? (
+              <SettingsLine>
+                <FieldMessage>{NOT_SAVED}</FieldMessage>
+              </SettingsLine>
+            ) : null}
+          </div>
+        </FoldedSettings>
+      </SettingsGroup>
+
       {favouriteProblem || speechModels.problem ? (
         <p className="type-body m-[0] text-danger">
           {favouriteProblem || speechModels.problem}
@@ -410,11 +548,10 @@ export function SpeechPage(props: {
         saving={saving}
         onDiscard={() => {
           setKeyDrafts({});
-          setDraft({
-            ...saved,
-            settings: withSpeechDefaults(saved.settings),
-          });
+          setDraft(untouchedDraft(saved));
           setProblem("");
+          setRefused([]);
+          setShowNumberProblems(false);
         }}
         onSave={save}
       />
