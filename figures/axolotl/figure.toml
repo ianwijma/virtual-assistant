@@ -137,7 +137,7 @@ fallback = "smile"
 [[tag]]
 name = "swish-tail"
 does = "Swishes its tail from side to side"
-when = "Pleased, playful, or waiting happily"
+when = "You are asked to swim or fly, or you are pleased, playful, or waiting happily"
 kind = "part"
 set = { tail-swish = 1.0 }
 hold = 2.0

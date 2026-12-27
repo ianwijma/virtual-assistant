@@ -21,6 +21,15 @@ describe("HeardLoudness", () => {
     expect(loudness.at(1.2, RATE)).toBe(0);
   });
 
+  it("tells a cut from the stop after an answer heard to its end", () => {
+    const loudness = new HeardLoudness();
+    loudness.report(16000, new Array(20).fill(0.4));
+    // The voice state changes before the device reports its stop.
+    loudness.clear();
+    expect(loudness.isCutAt(17600)).toBe(true);
+    expect(loudness.isCutAt(16000 + 20 * 320)).toBe(false);
+  });
+
   it("forgets the speech when it is cleared", () => {
     const loudness = new HeardLoudness();
     loudness.report(0, [0.4]);

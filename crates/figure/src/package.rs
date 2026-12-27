@@ -198,6 +198,19 @@ pub fn pack_folder(built_dir: &Path, manifest_path: &Path) -> Result<Vec<u8>, Fi
             files.push((format!("clips/{name}"), bytes));
         }
     }
+    // Every texture a choice names, once: the choices may share one, such as the face's.
+    let texture_paths: BTreeSet<&String> = manifest
+        .options
+        .iter()
+        .flat_map(|option| &option.choices)
+        .flat_map(|choice| choice.textures.values())
+        .collect();
+    for texture_path in texture_paths {
+        files.push((
+            texture_path.clone(),
+            read_file(&built_dir.join(texture_path))?,
+        ));
+    }
     if let Some(folder) = manifest_path.parent() {
         let licence = folder.join("LICENCE");
         if licence.is_file() {

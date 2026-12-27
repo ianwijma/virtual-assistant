@@ -21,6 +21,14 @@ declare module "#heem-figure-wasm" {
     modelBytes(): Uint8Array;
     /** The optional meshes to hide: those the chosen choices do not show. */
     hiddenParts(): string[];
+    /** The materials the chosen colours give another texture. */
+    texturedMaterials(): string[];
+    /** The PNG the chosen colours give this material. */
+    textureBytes(material: string): Uint8Array;
+    /** Show other choices on the figure as it stands: option name to choice name. */
+    changeChoices(packageBytes: Uint8Array, optionsJson: string): void;
+    /** Seconds that passed without a step, for a flight: it ends in time. */
+    passMissedTime(seconds: number): void;
     stateNames(): string[];
     /** A `VoiceState` as JSON. */
     setVoiceState(json: string): void;
