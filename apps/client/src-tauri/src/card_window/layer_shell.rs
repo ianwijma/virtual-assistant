@@ -121,20 +121,24 @@ pub fn show(width: f64, height: f64) -> bool {
         let Some(surface) = surface else {
             return false;
         };
-        // Not above the height of the smallest screen, so the list can scroll.
-        let display = WidgetExt::display(surface);
-        let lowest = (0..display.n_monitors())
-            .filter_map(|index| display.monitor(index))
-            .map(|monitor| monitor.workarea().height())
-            .min()
-            .filter(|height| *height > 0);
-        let height = lowest.map_or(height, |lowest| height.min(f64::from(lowest)));
+        let height = on_the_smallest_screen(surface, height);
         surface.set_size_request(width as i32, height as i32);
         surface.resize(width as i32, height as i32);
         super::take_clicks_on_cards_only(surface, width, height);
         surface.show_all();
         true
     })
+}
+
+/// The height, but not above that of the smallest screen, so the list can
+/// scroll. On Wayland an app does not know the screen its window comes on.
+pub fn on_the_smallest_screen(window: &impl IsA<gtk::Widget>, height: f64) -> f64 {
+    let display = WidgetExt::display(window);
+    (0..display.n_monitors())
+        .filter_map(|index| display.monitor(index))
+        .map(|monitor| f64::from(monitor.workarea().height()))
+        .filter(|screen| *screen > 0.0)
+        .fold(height, f64::min)
 }
 
 /// Hide the layer surface. False when there is none.

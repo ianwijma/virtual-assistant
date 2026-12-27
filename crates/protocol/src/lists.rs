@@ -200,8 +200,7 @@ pub struct ListMovedIn {
     pub items: Vec<MovedListItem>,
 }
 
-/// Admin to server: read every list of the household and of every person, with
-/// its items. Private lists are included.
+/// Admin to server: read which lists there are, in names and counts.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(type = "Record<string, never>")]
 pub struct HouseholdListsRead {}
@@ -210,7 +209,7 @@ impl Message for HouseholdListsRead {
     const TYPE: &'static str = "lists.household_read";
 }
 
-/// One line of a list, as the admin panel shows it.
+/// One line of a list, as a device's own copy gives it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct HouseholdListLine {
     /// The line's id.
@@ -227,7 +226,8 @@ pub struct HouseholdListLine {
     pub added_at: Timestamp,
 }
 
-/// One list with its lines, as the admin panel shows it.
+/// One list with its lines, as a device's own copy gives it. Never sent to the
+/// admin panel, which gets [`HouseholdLists`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct HouseholdList {
     /// The list's id.
@@ -241,19 +241,45 @@ pub struct HouseholdList {
     #[ts(optional)]
     pub owner: Option<PersonId>,
     /// The person signed in may make this list private: it is a household list they
-    /// made, and not the household's first "Shopping" list. Only a device's own
-    /// copy fills it; the admin read leaves it false.
+    /// made, and not the household's first "Shopping" list.
     #[serde(default)]
     pub may_make_private: bool,
     /// The lines, in the order they were added.
     pub lines: Vec<HouseholdListLine>,
 }
 
-/// Server to admin: every list, private ones included. Answers `lists.household_read`.
+/// One list of the household by name, for the admin panel. What is on it is not
+/// told.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct HouseholdListCount {
+    /// The list's id.
+    pub list_id: ListId,
+    /// Its name.
+    pub list_name: String,
+    /// How many entries it has, ticked ones too.
+    pub entry_count: u32,
+}
+
+/// How much a person keeps on lists of their own. Not a name of a list, and not
+/// an entry.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PersonListCount {
+    /// The person the lists belong to.
+    pub person: PersonId,
+    /// How many lists they have.
+    pub list_count: u32,
+    /// How many entries those lists have together.
+    pub entry_count: u32,
+}
+
+/// Server to admin: which lists there are, in names and counts. Answers
+/// `lists.household_read`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct HouseholdLists {
-    /// The lists.
-    pub lists: Vec<HouseholdList>,
+    /// The household's own lists.
+    pub lists: Vec<HouseholdListCount>,
+    /// The private lists of each person who has any.
+    pub person_counts: Vec<PersonListCount>,
 }
 
 impl Message for HouseholdLists {
@@ -347,19 +373,15 @@ mod tests {
     #[test]
     fn household_lists_round_trip() {
         let reply = HouseholdLists {
-            lists: vec![HouseholdList {
+            lists: vec![HouseholdListCount {
                 list_id: ListId("l1".into()),
                 list_name: "Shopping".into(),
-                list_kind: "checklist".into(),
-                owner: Some(PersonId("p1".into())),
-                may_make_private: false,
-                lines: vec![HouseholdListLine {
-                    item_id: "i1".into(),
-                    item_text: "milk".into(),
-                    ticked: false,
-                    added_by: None,
-                    added_at: Timestamp(5),
-                }],
+                entry_count: 1,
+            }],
+            person_counts: vec![PersonListCount {
+                person: PersonId("p1".into()),
+                list_count: 2,
+                entry_count: 3,
             }],
         };
         let json = serde_json::to_string(&reply).unwrap();

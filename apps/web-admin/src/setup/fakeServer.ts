@@ -129,6 +129,9 @@ export function createFakeServerTransport(
           { credential: "mock-credential", ...SIGNED_IN_AS },
           sent.id,
         );
+        if (!tab.setUp) {
+          send("setup.needed", { mail_account_set: tab.mailSet ?? false });
+        }
         break;
       case "setup.household":
       case "setup.speech":

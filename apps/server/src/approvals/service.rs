@@ -3,14 +3,16 @@
 use std::sync::Arc;
 
 use heem_core::approvals::{
-    Answerer, ApprovalAnswer, ApprovalItems, ApprovalRequest, ApprovalTurns, SettledApproval,
-    Settlement, answer_fits_form, is_expired, may_answer, server_kind,
+    Answerer, ApprovalAnswer, ApprovalItems, ApprovalKind, ApprovalOrigin, ApprovalRequest,
+    ApprovalTurns, SettledApproval, Settlement, answer_fits_form, is_expired, may_answer,
+    server_kind,
 };
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_protocol::ids::{DeviceId, Timestamp};
 
 use super::store::{FollowUp, SqliteApprovalStore, StoredApproval};
+use crate::conversation::CONVERSATION_STOPS_AFTER;
 use crate::db::Database;
 use crate::identity::secrets::new_id;
 
@@ -123,18 +125,58 @@ impl ApprovalService {
         Ok(self.finish_all(expired, Settlement::Expired).await)
     }
 
-    /// A conversation stopped. Its pending personal approvals count as No,
-    /// without a word: the item is settled and no turn is started. Each
-    /// approval is handled; a failure does not stop the others. Only reading
+    /// A conversation stopped. Its pending approvals run out without a word: the
+    /// item is settled and no turn is started, since the conversation is over. A
+    /// personal one counts as No, one for the household or an admin as expired.
+    /// Each approval is handled; a failure does not stop the others. Only reading
     /// the list can fail the whole call.
+    ///
+    /// One that was asked less than [`CONVERSATION_STOPS_AFTER`] ago still waits: a
+    /// turn that works long saves its entries only later, and the person gets their
+    /// full time from the moment they were asked.
     pub async fn conversation_stopped(
         &self,
         conversation_id: &str,
     ) -> Result<SettleReport, PortError> {
-        let ignored = self
+        let mut report = SettleReport::default();
+        let oldest = self.clock.now().0 - CONVERSATION_STOPS_AFTER.as_millis() as i64;
+        for stored in self.store.list_pending_in_conversation(conversation_id)? {
+            if stored.asked_at.0 >= oldest {
+                continue;
+            }
+            let settlement = match stored.request.kind {
+                ApprovalKind::Personal => Settlement::CountedAsNo,
+                ApprovalKind::Household | ApprovalKind::Admin => Settlement::Expired,
+            };
+            let settled =
+                self.store
+                    .settle_silently(&stored.approval_id, &settlement, self.clock.now());
+            match settled {
+                Ok(()) => {
+                    self.try_owed_follow_ups(&stored.approval_id).await;
+                    report.settled.push(stored.approval_id);
+                }
+                Err(error) => report.failed.push((stored.approval_id, error)),
+            }
+        }
+        Ok(report)
+    }
+
+    /// The conversation an approval that waits was asked in. `None` when it was
+    /// asked by background work, is settled or is unknown.
+    pub fn conversation_of_pending(&self, approval_id: &str) -> Result<Option<String>, PortError> {
+        if !self.is_pending(approval_id)? {
+            return Ok(None);
+        }
+        Ok(self
             .store
-            .list_pending_personal_in_conversation(conversation_id)?;
-        Ok(self.finish_all(ignored, Settlement::CountedAsNo).await)
+            .get(approval_id)?
+            .and_then(|stored| match stored.request.origin {
+                ApprovalOrigin::Conversation {
+                    conversation_id, ..
+                } => Some(conversation_id),
+                ApprovalOrigin::Background => None,
+            }))
     }
 
     /// Whether the approval exists and has no settlement yet.

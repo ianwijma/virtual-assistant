@@ -90,6 +90,10 @@ pub struct Capabilities {
     /// It can show an idle screen.
     #[ts(as = "Option<bool>", optional)]
     pub idle_screen: bool,
+    /// It is the admin panel in a browser. Nobody talks to it, so the server sends
+    /// it no assistants, no figures and no state of a voice.
+    #[ts(as = "Option<bool>", optional)]
+    pub admin_panel: bool,
 }
 
 /// Device to server: the first message on every connection.

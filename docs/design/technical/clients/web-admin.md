@@ -51,9 +51,8 @@ and clipboard in milestone 3, once their backends are merged.
   [the visual design](../../visual/admin-panel.md).
 - **The timers and lists pages finish read-only in "Admin pages:
   features".** The real server has only the admin reads
-  `timers.household_read` and `lists.household_read`. On the Timers page
-  an admin only looks. Admin writes for lists, if any, come with the
-  design of that page. "Save a change" with
+  `timers.household_read` and `lists.household_read`. On both pages an
+  admin only looks. "Save a change" with
   the save bar holds for the routing and feedback pages (decision 1459).
 
 ## What it keeps in the browser
@@ -162,7 +161,9 @@ costs what was typed.
   in a later package. The server leaves the voice assignment snapshot
   (the household assistant's id, name and wake phrases) out for
   admin-panel sessions, so a member's panel never receives it; voice
-  devices keep it (decision 1541). The settings search finds only the settings that the member
+  devices keep it (decision 1541). The panel says what it is with
+  `admin_panel` in its capabilities. It gets no figures and no state of a
+  voice either. The settings search finds only the settings that the member
   can reach. The role comes from the server when the session starts, as
   a `role` in the session welcome message (`session.welcome`), added in a
   small protocol and server pull request that is merged first. The
@@ -628,7 +629,7 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   an entry. The same rule holds for timers, email and the clipboard. Of
   timers, every timer and alarm has its name there, also one a person set,
   as everyone at home can see those; a person's reminders are only
-  counted. How the Timers page looks is in
+  counted. How the Timers and Lists pages look is in
   [the visual design](../../visual/admin-panel.md).
 - **Each admin read of timers and lists that returns another person's
   reminders or lists writes one access-log entry for each such
@@ -639,6 +640,10 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
+- The admin panel does not get the assistants of its device (decision
+  1541). What about their figures and the state of the person's voice,
+  which names wake phrases?
+  Reading: it gets neither. No page of the panel uses them. (To confirm.)
 - In the package "Claude Code and Codex": what can an admin do with an
   installed tool besides install, sign in and update? The owner decided
   that updating to the new fixed version is built in the package, and

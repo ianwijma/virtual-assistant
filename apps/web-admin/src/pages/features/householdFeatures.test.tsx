@@ -44,11 +44,14 @@ describe("household pages", () => {
     ).toContain("Timer without a name");
   });
 
-  it("ListsView shows the entries", async () => {
-    const lists = await createFakeFeaturesInterface().loadLists();
-    expect(render(<ListsView draft={lists} onChange={noChange} />)).toContain(
-      "Oat milk",
-    );
+  it("ListsView names the household's lists and counts a person's own", async () => {
+    const household = await createFakeFeaturesInterface().loadLists();
+    const page = render(<ListsView household={household} />);
+    expect(page).toContain("Groceries");
+    expect(page).toContain("3 entries");
+    expect(page).toContain("3 lists, 14 entries");
+    expect(page).toContain("1 list, 1 entry<");
+    expect(page).toContain("No lists");
   });
 
   it("ClipboardView warns only when the time gets shorter than the saved one", async () => {

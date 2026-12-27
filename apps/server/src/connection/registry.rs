@@ -60,6 +60,8 @@ struct Entry {
     host: Option<String>,
     /// Whether this connection announced an idle screen.
     idle_screen: bool,
+    /// Whether this connection is the admin panel in a browser.
+    admin_panel: bool,
     /// The time zone the device said it is in.
     time_zone: Option<String>,
     commands: UnboundedSender<Command>,
@@ -89,6 +91,7 @@ impl Registry {
                 device: None,
                 host: None,
                 idle_screen: false,
+                admin_panel: false,
                 time_zone: None,
                 commands,
             },
@@ -174,6 +177,23 @@ impl Registry {
             }
         }
         taken
+    }
+
+    /// Say whether a connection is the admin panel.
+    pub fn set_admin_panel(&self, connection: ConnectionId, admin_panel: bool) {
+        if let Some(entry) = self.entries.lock().unwrap().get_mut(&connection) {
+            entry.admin_panel = admin_panel;
+        }
+    }
+
+    /// Send what only a device to talk to needs (its assistants, the voice of its
+    /// person) to every live connection of a device that is not the admin panel.
+    pub fn send_to_voice_device(&self, device: &DeviceId, envelope: Envelope) {
+        for entry in self.entries.lock().unwrap().values() {
+            if entry.device.as_ref() == Some(device) && !entry.admin_panel {
+                let _ = entry.commands.send(Command::Send(envelope.clone()));
+            }
+        }
     }
 
     /// The devices that have a live connection.

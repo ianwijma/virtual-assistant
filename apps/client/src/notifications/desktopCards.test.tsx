@@ -3,10 +3,11 @@
 import type { Bridge, HouseholdTimer } from "@heem/bridge";
 import { act, renderHook } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
+import { type CardDetail, hiddenLine } from "./cardDetail";
 import { CARD_STAY_MS, createCardShelf, type SentItemCard } from "./cardShelf";
 import { sampleQuestion } from "./feed.fake";
 import { cardEntry } from "./NotificationCards";
-import { ringingHere } from "./ringingTimers";
+import { ringingEntry, ringingHere } from "./ringingTimers";
 import { NAME_WAIT_MS, useSentItems } from "./useSentItems";
 import { useSignInEnded } from "./useSignInEnded";
 
@@ -122,6 +123,37 @@ test("the cards go when the sign-in is removed or somebody else signs in", () =>
   expect(ends("session.welcome", { device: "desktop" })).toBe(false);
   expect(ends("session.welcome", {})).toBe(true);
   expect(ends("signin.granted", { device: "desktop" })).toBe(true);
+});
+
+test("while the screen is shared a card has no text of what it is about", () => {
+  const read = (detail: CardDetail) => {
+    const { title, text, state } = cardEntry(sampleQuestion, 0, detail);
+    return [title, text, state];
+  };
+  expect(read("everything")).toEqual([
+    "Assistant",
+    "Add milk to the shopping list?",
+    "asking",
+  ]);
+  expect(read("who")).toEqual(["Assistant", hiddenLine, "asking"]);
+  expect(read("new_notification")).toEqual([
+    "New notification",
+    hiddenLine,
+    undefined,
+  ]);
+
+  // The label of a timer is the person's own words. A click still works.
+  const stop = vi.fn();
+  const ring = {
+    timerId: "t",
+    kind: "timer",
+    label: "Pills",
+    dueAt: 1,
+  } as const;
+  const hidden = ringingEntry(ring, stop, "who");
+  expect(hidden).toMatchObject({ title: "Timer", time: "Ringing" });
+  expect(hidden.onClick).toBe(stop);
+  expect(ringingEntry(ring, stop).title).toBe("Pills");
 });
 
 test("a card that comes while the computer is locked has its full time after", () => {
