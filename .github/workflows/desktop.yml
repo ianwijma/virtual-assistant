@@ -14,7 +14,8 @@ on:
       - packaging/desktop/**
       - apps/client/src-tauri/tauri.linux.conf.json
       - .github/workflows/desktop.yml
-      # Its proof runs on the AppImage of the pull request.
+      # Their proofs run on the AppImage of the pull request.
+      - scripts/linux-glue/assistant-window/**
       - scripts/linux-glue/gnome-cards/**
   workflow_call:
     inputs:

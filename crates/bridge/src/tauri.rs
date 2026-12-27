@@ -17,8 +17,8 @@
 //! core has one subscription, started by the main page; each message is
 //! emitted to every page that called `bridge_ready`, by its webview label,
 //! except an answer (`re`), which goes only to the page that sent the message
-//! it answers. The messages that tell the state of the session go to every
-//! page even as an answer, and the latest of each is handed to a page that
+//! it answers. That a conversation is over goes to every page. The messages that
+//! tell the state of the session go to every page even as an answer, and the latest of each is handed to a page that
 //! becomes ready once forwarding has begun. The core is unsubscribed only when
 //! no page is left.
 //!
@@ -53,6 +53,10 @@ const SESSION_STATE_TYPES: [&str; 5] = [
     "assistants.assigned",
     "session.page_location",
 ];
+
+/// What every page hears also when it answers one page's message: a conversation
+/// is over, and each window that shows it has to know. It is not kept.
+const EVERY_PAGE_TYPES: [&str; 1] = ["voice.closed"];
 
 /// The messages that alert the person once. One of these is kept for an awaited
 /// page that is not ready: nobody sends it again.
@@ -173,7 +177,12 @@ impl ServedPages {
                 }
             }
         }
-        if let Some(kind) = kind
+        let for_every_page = kind
+            .as_deref()
+            .is_some_and(|kind| EVERY_PAGE_TYPES.contains(&kind));
+        if for_every_page {
+            // Nothing to keep.
+        } else if let Some(kind) = kind
             && SESSION_STATE_TYPES.contains(&kind.as_str())
         {
             served.latest_state.retain(|(kept, _)| *kept != kind);
@@ -346,6 +355,21 @@ mod tests {
             vec!["launcher".to_owned(), "main".to_owned()]
         );
         assert_eq!(pages.receivers(r#"{"type":"c","id":3,"body":{}}"#).len(), 2);
+    }
+
+    #[test]
+    fn every_page_hears_that_the_conversation_of_one_page_is_over() {
+        let pages = ServedPages::default();
+        pages
+            .served()
+            .labels
+            .extend(["main".into(), "assistant".into()]);
+        pages.note_sender("assistant", r#"{"type":"call.start","id":7,"body":{}}"#);
+        assert_eq!(
+            pages.receivers(r#"{"type":"voice.closed","id":1,"re":7,"body":{}}"#),
+            vec!["assistant".to_owned(), "main".to_owned()]
+        );
+        assert!(pages.served().latest_state.is_empty());
     }
 
     #[test]

@@ -28,8 +28,42 @@ export type NotificationHub = {
   bridge: Bridge;
 };
 
-export function createNotificationHub(bridge: Bridge): NotificationHub {
+/** The most notifications a page keeps that keeps only the newest state. */
+const MOST_KEPT = 200;
+
+/** The notification a message is about, by its id. */
+function idOf({ type, body }: Held): string | undefined {
+  return type === "notifications.removed"
+    ? (body as Messages["notifications.removed"]).notification_id
+    : (body as Messages["notifications.changed"]).notification?.notification_id;
+}
+
+export function createNotificationHub(
+  bridge: Bridge,
+  {
+    newestOnly = false,
+  }: {
+    /**
+     * Keep only the newest state of each notification, and not all of them:
+     * for a page that has no list of them and lives as long as the app.
+     */
+    newestOnly?: boolean;
+  } = {},
+): NotificationHub {
   const held: Held[] = [];
+  /** Drops what the newest message, the last one, made old. */
+  const forgetOlder = () => {
+    const newest = held.at(-1);
+    if (!newest) return;
+    const id = idOf(newest);
+    const older = held.findIndex(
+      (message) => message !== newest && idOf(message) === id,
+    );
+    if (older >= 0) held.splice(older, 1);
+    // One that is gone needs no word any more: no card here was drawn from it.
+    if (newest.type === "notifications.removed") held.pop();
+    if (held.length > MOST_KEPT) held.shift();
+  };
   const readers = new Set<(message: Held) => void>();
   for (const type of TYPES)
     bridge.on(type, (body, envelope) => {
@@ -44,6 +78,7 @@ export function createNotificationHub(bridge: Bridge): NotificationHub {
         return;
       }
       held.push(message);
+      if (newestOnly) forgetOlder();
       for (const reader of [...readers]) reader(message);
     });
 

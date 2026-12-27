@@ -732,6 +732,14 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_heem_client_lib_checksum_func_server_search_gone(
+    ): Int
+    external fun uniffi_heem_client_lib_checksum_func_server_search_resolved(
+    ): Int
+    external fun uniffi_heem_client_lib_checksum_func_server_search_started(
+    ): Int
+    external fun uniffi_heem_client_lib_checksum_func_wanted_server_search(
+    ): Int
     external fun uniffi_heem_client_lib_checksum_func_listens_without_screens(
     ): Int
     external fun uniffi_heem_client_lib_checksum_func_start_relay_without_screens(
@@ -754,6 +762,14 @@ internal object UniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_heem_client_lib_fn_func_server_search_gone(`number`: Int,`instanceName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_heem_client_lib_fn_func_server_search_resolved(`number`: Int,`service`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_heem_client_lib_fn_func_server_search_started(`number`: Int,`running`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_heem_client_lib_fn_func_wanted_server_search(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_heem_client_lib_fn_func_listens_without_screens(uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_heem_client_lib_fn_func_start_relay_without_screens(`dataDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -879,6 +895,18 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_heem_client_lib_checksum_func_server_search_gone() and 0xFFFF) != 2133) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_heem_client_lib_checksum_func_server_search_resolved() and 0xFFFF) != 25098) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_heem_client_lib_checksum_func_server_search_started() and 0xFFFF) != 9007) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_heem_client_lib_checksum_func_wanted_server_search() and 0xFFFF) != 60381) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_heem_client_lib_checksum_func_listens_without_screens() and 0xFFFF) != 38119) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -984,6 +1012,56 @@ object NoHandle
 /**
  * @suppress
  */
+public object FfiConverterUShort: FfiConverter<UShort, Short> {
+    override fun lift(value: Short): UShort {
+        return value.toUShort()
+    }
+
+    fun lift(value: Int): UShort {
+        return value.toUShort()
+    }
+
+    override fun read(buf: ByteBuffer): UShort {
+        return lift(buf.getShort())
+    }
+
+    override fun lower(value: UShort): Short {
+        return value.toShort()
+    }
+
+    override fun allocationSize(value: UShort) = 2UL
+
+    override fun write(value: UShort, buf: ByteBuffer) {
+        buf.putShort(value.toShort())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterUInt: FfiConverter<UInt, Int> {
+    override fun lift(value: Int): UInt {
+        return value.toUInt()
+    }
+
+    override fun read(buf: ByteBuffer): UInt {
+        return lift(buf.getInt())
+    }
+
+    override fun lower(value: UInt): Int {
+        return value.toInt()
+    }
+
+    override fun allocationSize(value: UInt) = 4UL
+
+    override fun write(value: UInt, buf: ByteBuffer) {
+        buf.putInt(value.toInt())
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
     override fun lift(value: Byte): Boolean {
         return value.toInt() != 0
@@ -1064,6 +1142,111 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 
 
 /**
+ * A `_heem._tcp` service as Android resolved it.
+ */
+data class ResolvedServer (
+    var `instanceName`: kotlin.String
+    , 
+    var `addresses`: List<ServerAddress>
+    , 
+    var `port`: kotlin.UShort
+    , 
+    var `fingerprint`: kotlin.String?
+    , 
+    var `householdName`: kotlin.String?
+    , 
+    var `protocolVersion`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeResolvedServer: FfiConverterRustBuffer<ResolvedServer> {
+    override fun read(buf: ByteBuffer): ResolvedServer {
+        return ResolvedServer(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeServerAddress.read(buf),
+            FfiConverterUShort.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ResolvedServer) = (
+            FfiConverterString.allocationSize(value.`instanceName`) +
+            FfiConverterSequenceTypeServerAddress.allocationSize(value.`addresses`) +
+            FfiConverterUShort.allocationSize(value.`port`) +
+            FfiConverterOptionalString.allocationSize(value.`fingerprint`) +
+            FfiConverterOptionalString.allocationSize(value.`householdName`) +
+            FfiConverterOptionalString.allocationSize(value.`protocolVersion`)
+    )
+
+    override fun write(value: ResolvedServer, buf: ByteBuffer) {
+            FfiConverterString.write(value.`instanceName`, buf)
+            FfiConverterSequenceTypeServerAddress.write(value.`addresses`, buf)
+            FfiConverterUShort.write(value.`port`, buf)
+            FfiConverterOptionalString.write(value.`fingerprint`, buf)
+            FfiConverterOptionalString.write(value.`householdName`, buf)
+            FfiConverterOptionalString.write(value.`protocolVersion`, buf)
+    }
+}
+
+
+
+/**
+ * One address of a resolved service, without its zone.
+ */
+data class ServerAddress (
+    var `address`: kotlin.String
+    , 
+    /**
+     * The interface of a link-local address; 0 when there is none.
+     */
+    var `interfaceIndex`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeServerAddress: FfiConverterRustBuffer<ServerAddress> {
+    override fun read(buf: ByteBuffer): ServerAddress {
+        return ServerAddress(
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ServerAddress) = (
+            FfiConverterString.allocationSize(value.`address`) +
+            FfiConverterUInt.allocationSize(value.`interfaceIndex`)
+    )
+
+    override fun write(value: ServerAddress, buf: ByteBuffer) {
+            FfiConverterString.write(value.`address`, buf)
+            FfiConverterUInt.write(value.`interfaceIndex`, buf)
+    }
+}
+
+
+
+/**
  * What came of a start without the screens.
  */
 
@@ -1107,6 +1290,148 @@ public object FfiConverterTypeRelayStart: FfiConverterRustBuffer<RelayStart> {
     }
 }
 
+
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
+    override fun read(buf: ByteBuffer): kotlin.UInt? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUInt.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UInt?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UInt?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
+    override fun read(buf: ByteBuffer): kotlin.String? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterString.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.String?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.String?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeServerAddress: FfiConverterRustBuffer<List<ServerAddress>> {
+    override fun read(buf: ByteBuffer): List<ServerAddress> {
+        val len = buf.getInt()
+        return List<ServerAddress>(len) {
+            FfiConverterTypeServerAddress.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ServerAddress>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeServerAddress.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ServerAddress>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeServerAddress.write(it, buf)
+        }
+    }
+} fun `serverSearchGone`(`number`: kotlin.UInt, `instanceName`: kotlin.String)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_client_lib_fn_func_server_search_gone(
+    
+        
+        FfiConverterUInt.lower(`number`),
+        FfiConverterString.lower(`instanceName`),_status)
+}
+    
+    
+ fun `serverSearchResolved`(`number`: kotlin.UInt, `service`: ResolvedServer)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_client_lib_fn_func_server_search_resolved(
+    
+        
+        FfiConverterUInt.lower(`number`),
+        FfiConverterTypeResolvedServer.lower(`service`),_status)
+}
+    
+    
+
+        /**
+         * Kotlin tells whether the search runs.
+         */ fun `serverSearchStarted`(`number`: kotlin.UInt, `running`: kotlin.Boolean)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_client_lib_fn_func_server_search_started(
+    
+        
+        FfiConverterUInt.lower(`number`),
+        FfiConverterBoolean.lower(`running`),_status)
+}
+    
+    
+
+        /**
+         * The number of the search that is to run; none after a stop. Kotlin asks on
+         * every `updateServerSearch`, so the order of those calls does not matter.
+         */ fun `wantedServerSearch`(): kotlin.UInt? {
+            return FfiConverterOptionalUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_client_lib_fn_func_wanted_server_search(
+    
+        _status)
+}
+    )
+    }
+    
 
         /**
          * Whether the voice service goes on when the screens close: only on a phone

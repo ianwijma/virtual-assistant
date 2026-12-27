@@ -12,6 +12,9 @@
 mod app_log_lines;
 #[cfg(desktop)]
 mod applications;
+// The assistant's own window, in its three sizes.
+#[cfg(desktop)]
+mod assistant_window;
 // "Open settings" on the phone: the app's page in the system settings.
 #[cfg(mobile)]
 mod app_settings;
@@ -41,7 +44,7 @@ mod device_list_writes;
 mod device_lists;
 mod device_refused_changes;
 mod device_timer_writes;
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "android"))]
 mod discovery;
 // The enrolment recorder's commands and events: the same on both apps.
 mod enrolment;
@@ -89,6 +92,9 @@ mod system_calendar;
 mod timers;
 #[cfg(desktop)]
 mod voice;
+// What the app's own windows tell each other.
+#[cfg(desktop)]
+mod window_messages;
 #[cfg(desktop)]
 mod windows;
 
@@ -173,6 +179,12 @@ fn main_window<'a, M: Manager<tauri::Wry>>(
     #[cfg(desktop)]
     let window = match manager.get_webview_window(card_window::CARDS_WINDOW) {
         Some(_) => window.initialization_script(card_window::CARDS_APART_SCRIPT),
+        None => window,
+    };
+    // The assistant too: this page has no area for it then.
+    #[cfg(desktop)]
+    let window = match manager.get_webview_window(assistant_window::ASSISTANT_WINDOW) {
+        Some(_) => window.initialization_script(assistant_window::ASSISTANT_APART_SCRIPT),
         None => window,
     };
     // After a wipe, the page storage is cleared too.
@@ -941,6 +953,8 @@ pub fn run() {
                 enrolment::page_gone(webview.app_handle(), webview.label());
                 #[cfg(desktop)]
                 listening::call::page_gone(webview.app_handle(), webview.label());
+                #[cfg(desktop)]
+                assistant_window::page_gone(webview.app_handle(), webview.label());
             }
         })
         .on_window_event(|window, event| {
@@ -1051,6 +1065,9 @@ pub fn run() {
             if !household {
                 card_text::start(app.handle());
                 card_window::create(app);
+                // Also before the main window, which keeps the assistant's
+                // page where there is no such window.
+                assistant_window::create(app);
             }
             build_main_window(app, &page)?;
             #[cfg(target_os = "linux")]
@@ -1069,19 +1086,20 @@ pub fn run() {
             }
             Ok(())
         });
-    // Finding servers is the desktop's own; Android uses the system's API.
+    // Finding servers: the desktop browses itself, Android uses the system's
+    // API (`discovery`).
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(computer_comfort::ComputerControls::default())
-        .manage(discovery::Searching::default());
+        .manage(discovery::desktop::Searching::default());
     #[cfg(desktop)]
     let builder = builder.invoke_handler(card_window::guarded(tauri::generate_handler![
         heem_bridge::tauri::bridge_send,
         heem_bridge::tauri::bridge_ready,
         heem_bridge::tauri::bridge_closed,
-        discovery::discovery_start,
-        discovery::discovery_stop,
+        discovery::desktop::discovery_start,
+        discovery::desktop::discovery_stop,
         listening::commands::listening_setting,
         listening::commands::listening_set_muted,
         listening::commands::listening_set_conversation_muted,
@@ -1119,6 +1137,17 @@ pub fn run() {
         applications::launcher_applications,
         mail_opener::open_email_in_mail,
         open_page::open_page,
+        assistant_window::assistant_window_open,
+        window_messages::window_message_send,
+        assistant_window::assistant_window_ready,
+        assistant_window::assistant_window_close_taken,
+        assistant_window::main_window_is_open,
+        listening::call::conversation_end,
+        assistant_window::assistant_window_show,
+        assistant_window::assistant_window_arrange,
+        assistant_window::assistant_window_hide,
+        assistant_window::assistant_window_settings,
+        assistant_window::assistant_window_settings_save,
         launcher::launcher_action_scores,
         launcher::launcher_action_used,
         launcher::launcher_hide,
@@ -1142,6 +1171,10 @@ pub fn run() {
         heem_bridge::tauri::bridge_send,
         heem_bridge::tauri::bridge_ready,
         heem_bridge::tauri::bridge_closed,
+        #[cfg(target_os = "android")]
+        discovery::android::discovery_start,
+        #[cfg(target_os = "android")]
+        discovery::android::discovery_stop,
         enrolment::enrolment_recorder_start,
         enrolment::enrolment_recorder_pause,
         enrolment::enrolment_recorder_cancel,

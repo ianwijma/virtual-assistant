@@ -1,8 +1,8 @@
 //! The tray icon (decisions 313, 366, 451): the solid small logo, and a menu
-//! with the launcher, the mute, the switch that hides the text of the cards, the
-//! settings, the state of the connection and quit. The launcher and the mute name
-//! the key that does the same. While the microphone is muted the icon is a red
-//! slashed microphone.
+//! with the launcher, the assistant, the mute, the switch that hides the text of
+//! the cards, the settings, the state of the connection and quit. The launcher
+//! and the mute name the key that does the same. While the microphone is muted
+//! the icon is a red slashed microphone.
 //! On Linux it needs `libayatana-appindicator3` at run time.
 
 use std::sync::{Mutex, OnceLock};
@@ -13,6 +13,7 @@ use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
+use crate::assistant_window;
 use crate::card_text::{self, CardDetail, CardTextChoices};
 use crate::command_keys::{CommandKeys, KeyCommand};
 use crate::launcher::{LauncherCommand, bring_launcher_forward, launcher_hand_over};
@@ -20,6 +21,7 @@ use crate::listening::ListeningControl;
 
 const TRAY_ID: &str = "heem";
 const MENU_LAUNCHER: &str = "tray-launcher";
+const MENU_ASSISTANT: &str = "tray-assistant";
 const MENU_MUTE: &str = "tray-mute";
 const MENU_UNMUTE: &str = "tray-unmute";
 const MENU_HIDE_CARD_TEXT: &str = "tray-hide-card-text";
@@ -126,8 +128,8 @@ struct MuteLines {
     unmute: MenuItem<Wry>,
 }
 
-/// Where the shown one stands, below the launcher.
-const MUTE_PLACE: usize = 1;
+/// Where the shown one stands, below the launcher and the assistant.
+const MUTE_PLACE: usize = 2;
 
 /// What a click on a line of the mute asks for, whatever holds by then.
 fn mute_asked_for(line: &str) -> Option<bool> {
@@ -221,7 +223,8 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
     )?;
     let line = PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?;
     let quit = item(MENU_QUIT, "Quit", true)?;
-    let menu = Menu::with_items(app, &[&launcher]).map_err(|e| e.to_string())?;
+    let assistant = item(MENU_ASSISTANT, "Open the assistant", true)?;
+    let menu = Menu::with_items(app, &[&launcher, &assistant]).map_err(|e| e.to_string())?;
     // The refresh below puts the other one there when it is muted already.
     if let Some(mutes) = &mutes {
         menu.append(&mutes.mute).map_err(|e| e.to_string())?;
@@ -253,6 +256,7 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
 fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
         MENU_LAUNCHER => bring_launcher_forward(app),
+        MENU_ASSISTANT => assistant_window::open(app, false),
         line @ (MENU_MUTE | MENU_UNMUTE) => {
             if let (Some(muted), Some(control)) =
                 (mute_asked_for(line), app.try_state::<ListeningControl>())

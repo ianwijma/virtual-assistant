@@ -113,8 +113,8 @@ release, because starting it needs a choice of terminal program
 (decision 1922).
 
 Talking to an assistant is an action like any other, chosen from the
-list. Its "Talk" row has no key of its own at first. Until the compact
-chat bar is built, Talk opens the assistant area in the main window. Tab
+list. Its "Talk" row has no key of its own at first. It opens
+[the assistant's window](#the-assistants-window) in the size used last. Tab
 is not its key, since Tab moves between the chips. Apart from that row, push-to-talk with
 a global shortcut is the default way to start talking. No keys are set
 for it at first. Where the desktop lets an application register a
@@ -280,10 +280,8 @@ item. A new feature adds commands, and they can be bound at once.
   Voice group of the settings below. The three commands of the setting
   are called by that screen, and there is no other way to switch
   listening on.
-  Each person chooses. See [voice](../voice/README.md). While a person
-  talks, the launcher widens: the character stands on the left at about a
-  third of the width, and the conversation and the field to type are on
-  the right.
+  Each person chooses. See [voice](../voice/README.md). A conversation is
+  in [the assistant's window](#the-assistants-window), not in the launcher.
 - **Settings:** the settings of this device are a view of the launcher,
   opened from the launcher and from the tray icon. There is no separate
   application. They are laid out like the
@@ -292,6 +290,73 @@ item. A new feature adds commands, and they can be bound at once.
   the Save bar. A person's own settings open in the admin panel, through
   a link that is already signed in: "Admin panel", the last entry of the
   main window's side bar.
+
+### The assistant's window
+
+The assistant has a window of its own in three sizes: the bar, the small
+window and the large one. How they look, and what each does, is in
+[the visual design](../../visual/desktop.md#the-assistants-window).
+
+- **It is one window with one page.** The page is made hidden when the app
+  starts and lives as long as the app. A size is a new size of the same
+  window, and closing hides it. So a conversation goes on while the size
+  changes, and while the window is closed when the person chose that.
+- **This page owns the conversation, and the main window only shows it.** The
+  main window has no assistant area, and its ways to start a conversation,
+  such as the microphone in Chat, open this window. A card that is pressed
+  in the main window's Chat is answered by this page, once, and is off in
+  both. New values of a card wait for a finger in either window. When the
+  page is gone, the call it had is ended on the server too.
+- **A press on a card in Chat is never lost in silence.** It has a number,
+  and this page confirms it and takes it once. Without that within 2.5
+  seconds the card says "Not sent. Try again." and can be pressed again. This
+  page does not take a press that is older than 1.5 seconds, so one that was
+  called not sent does not go later.
+- **What the two windows tell each other about the conversation names the
+  sign-in it came from.** A window with another sign-in drops it, and both
+  drop the conversation when the sign-in changes.
+- **A conversation is on from the moment that the server or this computer
+  listens,** before any words are recognised.
+- **Ending really ends the listening:** a held talk key and the toggle let go
+  of the microphone and the server is told, and only then does the window
+  hide. The server hears that the key was let go before it hears the end.
+  Listening always goes on, for the next wake word.
+- **Closing works when the page hangs.** The page takes each request of the
+  desktop to close. Without that within 1.5 seconds the app itself ends the
+  listening and hides the window.
+- **A conversation starts only while it is still wanted:** once the window
+  shows, and within 15 seconds after the click. Closing the window, or a
+  window that cannot show, cancels it.
+- **What the page holds is of one person.** When the server no longer knows
+  the device, or another person is signed in, the window hides and the
+  words, the drafts, the cards and the music of that person are dropped.
+- **It does not open while the computer is locked.** One that is open stays,
+  behind the lock screen.
+- **The page may call only the commands it uses,** as the page of the
+  notification cards. It shows words and cards that come from outside. It
+  cannot send events to other windows either: one command passes on the few
+  messages there are, and the app says who sent them and who hears them.
+- **A household computer has no such window.** It keeps the assistant in its
+  full screen. The same holds when the window cannot be made.
+- **The window keeps its corner at the top right** when its size changes. It
+  opens at the top right of the screen with the pointer. On Wayland the
+  desktop places it, and may not keep it on top.
+- **A window that comes by itself does not take the keyboard,** though a
+  person can go to it: the bar after the window was closed. It goes away when the conversation is over, and it is
+  not the size used last.
+- **Both windows show the same conversation,** and the assistant picked in one
+  shows in the other. One window sounds at a time: music that starts in one
+  stops in the other. A card plays by itself once, in one window: its music
+  in the main window, and in the assistant's window while the main one is
+  closed.
+- **The choices are kept on this computer:** `assistant_window_choices` has
+  one row for the window as a whole, and `assistant_window_sizes` a row for
+  each size, with whether it stays on top and when it was used last. Signing
+  out keeps them.
+- **It has no title bar.** It is moved by any part that is not a button.
+- **Known limits:** the large window opens in its own size again, not in the
+  one a person dragged it to. When Chat is open in both windows and a video
+  card arrives, each may stop the other, and a person presses play.
 
 ### Notifications
 
@@ -489,10 +554,10 @@ The client puts an icon in the system tray: the solid small form of the
 logo, in one colour that follows the tray. It is drawn from the butterfly
 figure, in the drawing "A Chibi Front" (decision 1793); the files are
 `apps/client/src-tauri/icons/tray.svg` and `tray.png`. While the microphone
-is muted it is `tray-muted.svg`. Its menu holds six things: open the
-launcher, mute the microphone, hide the text of cards, the settings, the
-state of the connection, and quit. The first two name their key behind
-them, such as "Open the launcher (Ctrl Space)".
+is muted it is `tray-muted.svg`. Its menu holds seven things: open the
+launcher, open the assistant, mute the microphone, hide the text of cards,
+the settings, the state of the connection, and quit. The launcher and the
+mute name their key behind them, such as "Open the launcher (Ctrl Space)".
 
 ## Glass over the desktop
 

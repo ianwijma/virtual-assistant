@@ -190,9 +190,11 @@ export function LauncherRoot() {
               keys: workingKeys(commandKeys, "toggle_mute")?.join(" "),
             }
           }
-          onOpenArea={(key) =>
-            host.handOver({ command: "open_area", area_key: key })
-          }
+          onOpenArea={(key) => {
+            // The assistant has a window of its own.
+            if (key === "assistant") host.openAssistant();
+            else host.handOver({ command: "open_area", area_key: key });
+          }}
           onOpenSettings={() => setSettingsOpen(true)}
           onClose={() => host.hide()}
           onWideChange={setWide}
@@ -205,6 +207,7 @@ export function LauncherRoot() {
             householdDevices={householdDevices}
             assistants={shownAssistant.assistants}
             commandKeysApi={settings.commandKeysApi}
+            assistantWindowApi={settings.assistantWindowApi}
             listeningApi={settings.listeningApi}
             cardTextApi={settings.cardTextApi}
             voiceRecorded={voiceRecorded}
