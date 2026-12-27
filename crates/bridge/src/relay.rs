@@ -22,7 +22,7 @@ use futures_timer::Delay;
 use heem_core::ports::Stream;
 use heem_core::ports::network::{Connection, Frame, Network};
 use heem_core::ports::storage::{KeptSignIn, LastPageStore, SignInStore};
-use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
+use heem_core::ports::{PortError, PortErrorKind, SendOutsideWasm, SyncOutsideWasm};
 use heem_core::sync::SyncClient;
 use heem_protocol::admin_confirmation::{
     AdminConfirmationAccepted, AdminConfirmationCheckCode, AdminConfirmationNeeded,
@@ -39,8 +39,8 @@ use heem_protocol::notifications::{
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{
-    Capabilities, Connect, ConnectFailed, ForgetSignIn, Hello, PROTOCOL_VERSION, PageLocation,
-    SessionRetry, Welcome,
+    Capabilities, Connect, ConnectFailed, ConnectFailure, ForgetSignIn, Hello, PROTOCOL_VERSION,
+    PageLocation, SessionRetry, Welcome,
 };
 use heem_protocol::signin::{Granted, WaitingForApproval};
 use heem_protocol::sync::{Change, Events, Push, PushResult, RefusedChange};
@@ -405,6 +405,27 @@ type CodeCheckObserver = Arc<dyn Fn(OwnCodeCheck) + Send + Sync>;
 
 /// What the host does when a pause before the next try begins.
 type PauseObserver = Arc<dyn Fn() + Send + Sync>;
+
+/// How the relay stands with the server this device is signed in to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// Connected and signed in. `in_call`: a call of this app is on.
+    SignedIn { in_call: bool },
+    /// Not connected; it is trying, or waits before the next try.
+    Trying,
+    /// There is no server this device is signed in to, as in the set-up.
+    NoSignIn,
+}
+
+/// What kept a connection from being made, from the kind of the network's error.
+fn connect_failure(error: &PortError) -> ConnectFailure {
+    match error.kind {
+        PortErrorKind::Unavailable => ConnectFailure::Unreachable,
+        PortErrorKind::NotFound => ConnectFailure::NotHeem,
+        PortErrorKind::Refused => ConnectFailure::OtherServer,
+        PortErrorKind::Other => ConnectFailure::AddressInvalid,
+    }
+}
 
 /// What happened with this app's own `admin_confirmation.check_code`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -794,6 +815,21 @@ impl RelayCore {
         drop_attempt.is_some_and(|drop_attempt| drop_attempt.send(()).is_ok())
     }
 
+    /// How the relay stands with the server this device is signed in to, for a
+    /// host that looks for a better way there.
+    pub fn standing(&self) -> Standing {
+        let state = lock(&self.state);
+        if state.signed_in {
+            Standing::SignedIn {
+                in_call: state.own_call.is_some(),
+            }
+        } else if state.retry_url.is_some() {
+            Standing::Trying
+        } else {
+            Standing::NoSignIn
+        }
+    }
+
     /// Whether this attempt is still the newest and has not signed in.
     fn may_drop(&self, attempt: u64) -> bool {
         let state = lock(&self.state);
@@ -1116,6 +1152,19 @@ impl RelayCore {
     /// An attempt that a newer `session.connect` replaced says nothing and
     /// leaves the newer attempt's state alone.
     fn connect_failed(&self, ui: &Ui, connect_id: Option<MessageId>, attempt: u64, reason: String) {
+        self.tell_connect_failed(ui, connect_id, attempt, reason, None);
+    }
+
+    /// Like [`connect_failed`](Self::connect_failed), with what kept the
+    /// connection from being made.
+    fn tell_connect_failed(
+        &self,
+        ui: &Ui,
+        connect_id: Option<MessageId>,
+        attempt: u64,
+        reason: String,
+        failure: Option<ConnectFailure>,
+    ) {
         let id = {
             let mut state = lock(&self.state);
             if state.attempt != attempt {
@@ -1132,7 +1181,7 @@ impl RelayCore {
             state.ui_ids.clear();
             state.wire_ids.next()
         };
-        if let Ok(mut envelope) = Envelope::new(id, &ConnectFailed { reason }) {
+        if let Ok(mut envelope) = Envelope::new(id, &ConnectFailed { reason, failure }) {
             envelope.re = connect_id;
             let _ = ui.forward(&envelope);
         }
@@ -1259,7 +1308,8 @@ impl RelayCore {
         let connection = match dialed {
             Ok(connection) => connection,
             Err(error) => {
-                self.connect_failed(ui, connect_id, attempt, error.to_string());
+                let failure = Some(connect_failure(&error));
+                self.tell_connect_failed(ui, connect_id, attempt, error.to_string(), failure);
                 return None;
             }
         };

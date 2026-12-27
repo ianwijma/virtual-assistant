@@ -51,6 +51,8 @@ mod enrolment;
 #[cfg(debug_assertions)]
 mod fake_core;
 mod figures;
+// The way to the server, at home and away.
+mod home_finder;
 // Leaving kiosk mode on a household tablet: the server's yes to an admin's code.
 #[cfg(any(mobile, test))]
 mod kiosk_exit;
@@ -140,6 +142,7 @@ use heem_protocol::session::Capabilities;
 use heem_protocol::session::CharacterView;
 #[cfg(desktop)]
 use heem_voice::audio::device::{DeviceSoundIn, DeviceSoundOut};
+use home_finder::HomeFinder;
 use storage::DeviceStore;
 use stored_server::StoredServer;
 use tauri::{App, Manager, WebviewUrl, WebviewWindowBuilder};
@@ -228,9 +231,9 @@ fn fake_bridge() -> Bridge {
     Bridge::new(Arc::new(FakeCore::new(run.steps)))
 }
 
-/// The pinned network, which tells the host after every connection it made.
+/// The way home, which tells the host after every connection it made.
 struct KeepingNetwork {
-    inner: Arc<PinnedNetwork>,
+    inner: Arc<HomeFinder>,
     on_connected: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -302,7 +305,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let kiosk_exit = app.state::<kiosk_exit::KioskExit>().inner().clone();
     #[cfg(mobile)]
     let taps = feed_kiosk_exit(taps, kiosk_exit.clone());
-    let (core, store, copy) = relay_core_with_copy(&app.path().app_data_dir()?, taps)?;
+    let ((core, store, copy), finder) = relay_core_with_finder(&app.path().app_data_dir()?, taps)?;
     // Pairing states the same capabilities as connecting.
     app.manage(stated_capabilities::StatedCapabilities::of(&core));
     // A reset waits on a household tablet, which the kept sign-in tells.
@@ -401,6 +404,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let bridge = Bridge::new(core.clone());
     let ui = bridge.ui();
     tell_page_of_copy_changes(&core, &ui, &copy);
+    tauri::async_runtime::spawn(finder.follow(Arc::downgrade(&core)));
     tauri::async_runtime::spawn(async move { core.run(ui).await });
     Ok(bridge)
 }
@@ -813,7 +817,17 @@ type CoreParts = (RelayCore, Arc<DeviceStore>, Arc<device_copy::DeviceCopy>);
 
 /// Like [`relay_core_with`], and the device's copy the page reads
 /// (`device_copy.*`), which the relay answers from.
+#[cfg(test)]
 fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, Box<dyn Error>> {
+    relay_core_with_finder(data_dir, voice).map(|(parts, _finder)| parts)
+}
+
+/// Like [`relay_core_with_copy`], and the finder of the way home, which has to
+/// follow the network once the relay runs.
+fn relay_core_with_finder(
+    data_dir: &Path,
+    voice: VoiceTaps,
+) -> Result<(CoreParts, Arc<HomeFinder>), Box<dyn Error>> {
     let file = stored_server::path(data_dir);
     let (store, sync) = device_sync(data_dir)?;
     let stored = stored_server::read(&file);
@@ -826,10 +840,13 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
     // connect to another address does not lose it.
     let kept = Arc::new(Mutex::new(stored.clone().unwrap_or_default()));
     let saved = Arc::new(Mutex::new(stored.clone().unwrap_or_default()));
+    // The way there, over whichever of the server's addresses works.
+    let finder = Arc::new(HomeFinder::new(pinned.clone(), store.clone()));
     // The first successful connection has shown the server's key: keep the
-    // address and the pin.
+    // address and the pin. The address is the one of the set-up, which stands
+    // for the server, also when another one was used.
     let network = Arc::new(KeepingNetwork {
-        inner: pinned.clone(),
+        inner: finder.clone(),
         on_connected: {
             let pinned = pinned.clone();
             let kept = kept.clone();
@@ -858,7 +875,10 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
     // The figure files service acts on the figures the server tells, one
     // message at a time in the order they came. It knows the server the app is
     // connected to, and only with a pinned key.
-    let connection = figures::connection_source(kept.clone(), store.clone());
+    let connection = figures::connection_source(kept.clone(), store.clone(), {
+        let finder = finder.clone();
+        move || finder.reached_address()
+    });
     // The page's reads of the device's copy: answered from the store, and told
     // about the server's push results.
     let copy = Arc::new(device_copy::DeviceCopy::new(
@@ -875,7 +895,9 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
     let voice_text = voice.text;
     let copy_text = copy.clone();
     let mut core = core.with_device_copy(copy.clone());
+    let finder_text = finder.clone();
     core = core.with_server_message_observer(move |text| {
+        finder_text.on_server_text(text);
         figure_queue.push(text);
         // What the device store could not take is not confirmed by the phone,
         // so the server sends it again: a delivery is still shown, a change
@@ -896,7 +918,9 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
     // on; the voice hears the same events.
     let copy_session = copy.clone();
     let voice_session = voice.session;
+    let finder_session = finder.clone();
     core = core.with_session_observer(move |event| {
+        finder_session.on_session_event(&event);
         copy_session.on_session_event(&event);
         #[cfg(desktop)]
         windows::on_session_event(&event);
@@ -943,7 +967,7 @@ fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, 
         }
     });
 
-    Ok((core, store, copy))
+    Ok(((core, store, copy), finder))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

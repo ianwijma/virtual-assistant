@@ -1,5 +1,6 @@
 //! Pairing: how a device finds the server and becomes one of its devices.
 
+pub mod addresses;
 pub mod announce;
 pub mod announcer;
 pub mod codes;

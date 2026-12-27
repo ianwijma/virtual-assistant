@@ -8,7 +8,7 @@
 //! and database work of the store does not block the async runtime.
 //!
 //! A download is made by a fetcher built from the snapshot's own connection:
-//! its address, pinned key and credential never change, so a request cannot go
+//! its pinned key and credential never change, so a request cannot go
 //! to another server than the one the figures came from. The worker owns the
 //! map of downloads under way, keyed by connection and package hash. A task is
 //! aborted when its entry leaves the map, so none runs detached.
@@ -88,6 +88,10 @@ fn origin_of(address: &str) -> String {
 pub struct CurrentConnection {
     pub identity: ConnectionIdentity,
     pub credential: String,
+    /// The `host:port` the server is reached at now. It is another one than the
+    /// identity's when the device is away, and it says nothing about who the
+    /// server is: the pinned key does.
+    pub reached_at: String,
 }
 
 /// Reads the connection the app is on now. `None` when there is none, it has no
@@ -109,6 +113,7 @@ pub fn current_connection(
         return None;
     }
     Some(CurrentConnection {
+        reached_at: origin.clone(),
         identity: ConnectionIdentity {
             origin,
             pinned_key,
@@ -118,15 +123,20 @@ pub fn current_connection(
     })
 }
 
-/// The source of the connection of the app: the server it chose, and the device
-/// store it is signed in in.
+/// The source of the connection of the app: the server it chose, the device
+/// store it is signed in in, and the address it reached the server at last.
 pub fn connection_source(
     chosen: Arc<StdMutex<StoredServer>>,
     store: Arc<DeviceStore>,
+    reached_at: impl Fn() -> Option<String> + Send + Sync + 'static,
 ) -> ConnectionSource {
     Arc::new(move || {
         let signed_in = store.kept_now().ok().flatten();
-        current_connection(&lock(&chosen), signed_in)
+        let mut current = current_connection(&lock(&chosen), signed_in)?;
+        if let Some(address) = reached_at() {
+            current.reached_at = address;
+        }
+        Some(current)
     })
 }
 
@@ -166,7 +176,7 @@ impl SnapshotFetcher {
             .build()
             .map_err(|e| PortError::other(e.to_string()))?;
         Ok(Self {
-            origin: connection.identity.origin.clone(),
+            origin: connection.reached_at.clone(),
             credential: connection.credential.clone(),
             client,
         })
@@ -857,6 +867,7 @@ mod tests {
                 credential_id: credential_id_of(credential),
             },
             credential: credential.to_owned(),
+            reached_at: origin.to_owned(),
         }
     }
 
@@ -940,7 +951,7 @@ mod tests {
         let chosen_server = Arc::new(StdMutex::new(
             crate::stored_server::read(&file).unwrap_or_default(),
         ));
-        let source = connection_source(chosen_server, Arc::new(store.clone()));
+        let source = connection_source(chosen_server, Arc::new(store.clone()), || None);
         let network = FakeNetwork::new(false);
         let queue = start(FigureService::with_fetcher_builder(
             source,

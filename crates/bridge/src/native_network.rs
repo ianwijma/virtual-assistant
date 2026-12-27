@@ -6,10 +6,11 @@
 //! no pin, it trusts the key of the first connection and keeps it (trust on
 //! first use). The handshake signatures are still verified.
 
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use futures::stream::SplitSink;
+use futures::stream::{FuturesUnordered, SplitSink};
 use futures::{SinkExt, StreamExt};
 use heem_core::ports::network::{Connection, Frame, Network};
 use heem_core::ports::{PortError, Stream, boxed};
@@ -86,6 +87,22 @@ fn certificate_fingerprint(certificate: &CertificateDer<'_>) -> Result<String, r
         .ok_or_else(|| rustls::Error::General("the server certificate cannot be read".into()))
 }
 
+/// What the verifier answers to a key that is not the pinned one.
+const OTHER_KEY: rustls::Error =
+    rustls::Error::InvalidCertificate(rustls::CertificateError::ApplicationVerificationFailure);
+
+/// Why a TLS handshake failed, on a connection that something had accepted.
+fn handshake_error(error: &std::io::Error) -> PortError {
+    let cause = error
+        .get_ref()
+        .and_then(|cause| cause.downcast_ref::<rustls::Error>());
+    if cause == Some(&OTHER_KEY) {
+        PortError::refused("the server's key is not the pinned key")
+    } else {
+        PortError::not_found(format!("not a Heem server: {error}"))
+    }
+}
+
 /// Accepts the certificate whose key has the pinned fingerprint. With no pin it
 /// accepts any well-formed certificate: the caller keeps the key afterwards.
 #[derive(Debug)]
@@ -105,9 +122,7 @@ impl ServerCertVerifier for PinVerifier {
     ) -> Result<ServerCertVerified, rustls::Error> {
         let seen = certificate_fingerprint(end_entity)?;
         match &self.pin {
-            Some(pin) if !pin.eq_ignore_ascii_case(&seen) => Err(rustls::Error::General(
-                "the server's key is not the pinned key".into(),
-            )),
+            Some(pin) if !pin.eq_ignore_ascii_case(&seen) => Err(OTHER_KEY),
             _ => Ok(ServerCertVerified::assertion()),
         }
     }
@@ -359,20 +374,133 @@ fn socket_address(host: &str, port: u16) -> Result<Option<std::net::SocketAddr>,
 #[async_trait::async_trait]
 impl Network for PinnedNetwork {
     async fn connect(&self, address: &str) -> Result<Box<dyn Connection>, PortError> {
-        tokio::time::timeout(self.timing.dial_within, self.dial(address))
+        self.dial_in_time(address)
             .await
-            .unwrap_or_else(|_| Err(PortError::unavailable("the dial took too long")))
             .map(|connection| Box::new(connection) as Box<dyn Connection>)
     }
 }
 
+/// The two ends of an open connection. When the device would now go to the same
+/// server from another address of its own, the network under it has changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Path {
+    /// The server's end.
+    pub server: SocketAddr,
+    /// The device's own address.
+    pub own: IpAddr,
+}
+
+/// The device's own address towards `server`, as the system would choose it
+/// now. None when there is no way there. Nothing is sent: connecting a UDP
+/// socket only looks the way up.
+pub fn own_address_towards(server: SocketAddr) -> Option<IpAddr> {
+    let any: IpAddr = match server {
+        SocketAddr::V4(_) => Ipv4Addr::UNSPECIFIED.into(),
+        SocketAddr::V6(_) => Ipv6Addr::UNSPECIFIED.into(),
+    };
+    let socket = std::net::UdpSocket::bind((any, 0)).ok()?;
+    socket.connect(server).ok()?;
+    Some(socket.local_addr().ok()?.ip())
+}
+
+/// The connection that [`PinnedNetwork::connect_first`] made.
+pub struct Arrived {
+    /// Which of the addresses it is, by its place in the list.
+    pub index: usize,
+    /// The two ends of the connection, when the system tells them.
+    pub path: Option<Path>,
+    pub connection: Box<dyn Connection>,
+}
+
 impl PinnedNetwork {
-    /// The dial, the TLS handshake and the WebSocket handshake.
-    async fn dial(&self, address: &str) -> Result<PinnedConnection, PortError> {
+    /// Connect to the first of these addresses (`wss` URLs, in the order to
+    /// prefer them) that answers with the pinned key. Each address gets
+    /// `head_start` before the next one is tried next to it, and the next one
+    /// starts at once when all that were tried have failed. The connections that
+    /// come too late are dropped, and nothing was sent on them.
+    ///
+    /// Without a pin only the first address is tried: the key of the first
+    /// connection is trusted then, and that may be only the one that was asked for.
+    ///
+    /// When all fail, the error is that of the first address.
+    pub async fn connect_first(
+        &self,
+        addresses: &[String],
+        head_start: Duration,
+    ) -> Result<Arrived, PortError> {
+        let addresses = match self.pinned() {
+            Some(_) => addresses,
+            None => &addresses[..addresses.len().min(1)],
+        };
+        let mut waiting = addresses.iter().enumerate();
+        let mut dials = FuturesUnordered::new();
+        let mut first_error: Option<(usize, PortError)> = None;
+        loop {
+            if let Some((index, address)) = waiting.next() {
+                dials.push(async move { (index, self.dial_in_time(address).await) });
+            }
+            let more = waiting.len() > 0;
+            let next_start = tokio::time::sleep(head_start);
+            tokio::pin!(next_start);
+            loop {
+                tokio::select! {
+                    dialed = dials.next() => match dialed {
+                        Some((index, Ok(connection))) => {
+                            return Ok(Arrived {
+                                index,
+                                path: connection.path,
+                                connection: Box::new(connection),
+                            });
+                        }
+                        Some((index, Err(error))) => {
+                            if first_error.as_ref().is_none_or(|(first, _)| index < *first) {
+                                first_error = Some((index, error));
+                            }
+                            if more && dials.is_empty() {
+                                break;
+                            }
+                        }
+                        None => {
+                            return Err(first_error.map_or_else(
+                                || PortError::other("no address to connect to"),
+                                |(_, error)| error,
+                            ));
+                        }
+                    },
+                    () = &mut next_start, if more => break,
+                }
+            }
+        }
+    }
+
+    /// Whether the server with the pinned key answers at this address (a `wss`
+    /// URL) within this time. It ends after the TLS handshake: nothing is sent,
+    /// and the server does not see a device. Without a pin it is never so.
+    pub async fn answers(&self, address: &str, within: Duration) -> bool {
+        let Some(pin) = self.pinned() else {
+            return false;
+        };
+        matches!(
+            tokio::time::timeout(within, self.secure(address, Some(pin))).await,
+            Ok(Ok(_))
+        )
+    }
+
+    async fn dial_in_time(&self, address: &str) -> Result<PinnedConnection, PortError> {
+        tokio::time::timeout(self.timing.dial_within, self.dial(address))
+            .await
+            .unwrap_or_else(|_| Err(PortError::unavailable("the dial took too long")))
+    }
+
+    /// The dial and the TLS handshake, which checks the key.
+    async fn secure(
+        &self,
+        address: &str,
+        pin: Option<String>,
+    ) -> Result<TlsStream<TcpStream>, PortError> {
         let (host, port) = host_and_port(address)?;
-        let pin = self.pinned();
         let verifier = PinVerifier {
-            pin: pin.clone(),
+            pin,
             algorithms: self.provider.signature_verification_algorithms,
         };
         let config = rustls::ClientConfig::builder_with_provider(Arc::clone(&self.provider))
@@ -388,10 +516,26 @@ impl PinnedNetwork {
         .map_err(|e| PortError::unavailable(e.to_string()))?;
         let name = ServerName::try_from(without_scope(&host))
             .map_err(|e| PortError::other(e.to_string()))?;
-        let tls = tokio_rustls::TlsConnector::from(Arc::new(config))
+        tokio_rustls::TlsConnector::from(Arc::new(config))
             .connect(name, tcp)
             .await
-            .map_err(|e| PortError::unavailable(e.to_string()))?;
+            .map_err(|e| handshake_error(&e))
+    }
+
+    /// The dial, the TLS handshake and the WebSocket handshake.
+    async fn dial(&self, address: &str) -> Result<PinnedConnection, PortError> {
+        let pin = self.pinned();
+        let tls = self.secure(address, pin.clone()).await?;
+        let path = {
+            let tcp = tls.get_ref().0;
+            match (tcp.peer_addr(), tcp.local_addr()) {
+                (Ok(server), Ok(own)) => Some(Path {
+                    server,
+                    own: own.ip(),
+                }),
+                _ => None,
+            }
+        };
 
         // Trust on first use: keep the key that this connection showed.
         if pin.is_none() {
@@ -409,7 +553,7 @@ impl PinnedNetwork {
 
         let (socket, _): (Socket, _) = tokio_tungstenite::client_async(without_scope(address), tls)
             .await
-            .map_err(|e| PortError::unavailable(e.to_string()))?;
+            .map_err(|e| PortError::not_found(format!("not a Heem server: {e}")))?;
         let (write, mut read) = socket.split();
         let stop = Arc::new(Notify::new());
         let reader_ended = Arc::new(Notify::new());
@@ -491,11 +635,13 @@ impl PinnedNetwork {
             stop,
             write_within: timing.write_within,
             incoming: Mutex::new(Some(incoming)),
+            path,
         })
     }
 }
 
 struct PinnedConnection {
+    path: Option<Path>,
     jobs: mpsc::UnboundedSender<Write>,
     stop: Arc<Notify>,
     write_within: Duration,
@@ -554,6 +700,7 @@ impl Connection for PinnedConnection {
 
 #[cfg(test)]
 mod tests {
+    use heem_core::ports::PortErrorKind;
     use rcgen::{KeyPair, PublicKeyData};
     use rustls::pki_types::PrivateKeyDer;
     use tokio::net::TcpListener;
@@ -645,6 +792,119 @@ mod tests {
         let (port, _) = echo_server().await;
         let network = PinnedNetwork::new(Some("0".repeat(64)));
         assert!(echo(&network, port).await.is_err());
+    }
+
+    /// An address that accepts a connection and then says nothing, such as the
+    /// page of a hotel's network.
+    async fn silent_address() -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let _held = listener.accept().await;
+            std::future::pending::<()>().await;
+        });
+        format!("wss://127.0.0.1:{port}/connection")
+    }
+
+    fn url(port: u16) -> String {
+        format!("wss://127.0.0.1:{port}/connection")
+    }
+
+    #[tokio::test]
+    async fn the_next_address_is_tried_when_the_first_is_silent_or_a_stranger() {
+        let head_start = Duration::from_millis(50);
+        let (home, pin) = echo_server().await;
+        let (stranger, _) = echo_server().await;
+        let network = PinnedNetwork::new(Some(pin));
+
+        let silent = [silent_address().await, url(home)];
+        let arrived = network.connect_first(&silent, head_start).await.unwrap();
+        assert_eq!(arrived.index, 1);
+        assert_eq!(arrived.path.unwrap().server.port(), home);
+
+        // A stranger's key is refused, also when the stranger is first.
+        let strange = [url(stranger), url(home)];
+        let arrived = network.connect_first(&strange, head_start).await.unwrap();
+        assert_eq!(arrived.index, 1);
+    }
+
+    #[tokio::test]
+    async fn the_first_address_wins_when_all_answer() {
+        let (home, pin) = echo_server().await;
+        let network = PinnedNetwork::new(Some(pin));
+        let both = [url(home), url(home)];
+        let arrived = network.connect_first(&both, Duration::from_secs(5)).await;
+        assert_eq!(arrived.unwrap().index, 0);
+    }
+
+    #[tokio::test]
+    async fn when_all_fail_the_first_address_says_why() {
+        let (stranger, _) = echo_server().await;
+        let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let nothing = closed.local_addr().unwrap().port();
+        drop(closed);
+        let network = PinnedNetwork::new(Some("0".repeat(64)));
+        let failed = network
+            .connect_first(&[url(stranger), url(nothing)], Duration::from_millis(50))
+            .await;
+        assert_eq!(failed.err().unwrap().kind, PortErrorKind::Refused);
+        let failed = network
+            .connect_first(&[url(nothing), url(stranger)], Duration::from_millis(50))
+            .await;
+        assert_eq!(failed.err().unwrap().kind, PortErrorKind::Unavailable);
+    }
+
+    #[tokio::test]
+    async fn without_a_pin_only_the_first_address_is_tried() {
+        let (home, _) = echo_server().await;
+        let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let nothing = closed.local_addr().unwrap().port();
+        drop(closed);
+        let network = PinnedNetwork::new(None);
+        let addresses = [url(nothing), url(home)];
+        let failed = network
+            .connect_first(&addresses, Duration::from_millis(50))
+            .await;
+        assert!(failed.is_err());
+        assert_eq!(network.pinned(), None);
+    }
+
+    #[tokio::test]
+    async fn what_is_no_heem_server_is_told_apart() {
+        // Answers with something that is not TLS, as a web server on port 80.
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            use tokio::io::AsyncWriteExt;
+            let (mut tcp, _) = listener.accept().await.unwrap();
+            let _ = tcp.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").await;
+            std::future::pending::<()>().await;
+        });
+        let network = PinnedNetwork::new(None);
+        let failed = network.connect(&url(port)).await;
+        assert_eq!(failed.err().unwrap().kind, PortErrorKind::NotFound);
+        let failed = network.connect("wss://host:port/connection").await;
+        assert_eq!(failed.err().unwrap().kind, PortErrorKind::Other);
+    }
+
+    #[tokio::test]
+    async fn only_the_pinned_server_answers() {
+        let (home, pin) = echo_server().await;
+        let within = Duration::from_secs(5);
+        let network = PinnedNetwork::new(Some(pin));
+        assert!(network.answers(&url(home), within).await);
+        let (stranger, _) = echo_server().await;
+        assert!(!network.answers(&url(stranger), within).await);
+        assert!(!PinnedNetwork::new(None).answers(&url(home), within).await);
+    }
+
+    #[test]
+    fn the_own_address_towards_a_server_is_found_without_sending() {
+        let server = "127.0.0.1:9".parse().unwrap();
+        assert_eq!(
+            own_address_towards(server),
+            Some(IpAddr::V4(Ipv4Addr::LOCALHOST))
+        );
     }
 
     #[tokio::test]

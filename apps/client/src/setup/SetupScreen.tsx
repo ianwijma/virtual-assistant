@@ -36,6 +36,12 @@ import { deviceForm } from "./device-form";
 import { PairingScreen } from "./PairingScreen";
 import { SetupPane } from "./Pane";
 import {
+  ADDRESS_HINT,
+  CONNECT_PROBLEMS,
+  readServerAddress,
+  UPDATE_PROBLEMS,
+} from "./serverAddress";
+import {
   canChoose,
   type FoundServer,
   firstChoosable,
@@ -46,6 +52,9 @@ import { readVoiceState, showsVoiceStep } from "./voiceStep";
 
 // English is the only language at first.
 const LANGUAGES = [{ value: "en", label: "English" }];
+
+// Longer than the core takes to give up on an address that does not answer.
+const ANSWER_WITHIN_MS = 15_000;
 
 type Pane =
   | "welcome"
@@ -101,9 +110,15 @@ export function SetupScreen(props: {
     walkVariant === "household" ? "household" : "personal",
   );
   const [email, setEmail] = useState(walk ? "alex@example.com" : "");
-  // Why the last `session.connect` failed. Shown on the server pane.
+  // Why the server cannot be joined. Shown on the server pane.
   const [connectProblem, setConnectProblem] = useState("");
   const connectId = useRef<MessageId | null>(null);
+  // The server pane waits for the server's answer before the next pane opens.
+  const [checking, setChecking] = useState(false);
+  const stopChecking = useCallback((problem: string) => {
+    setChecking(false);
+    setConnectProblem(problem);
+  }, []);
   // The grant of the registered device, kept while the voice step runs. The
   // app opens only after it.
   const [grantedNow, setGrantedNow] = useState<Granted>();
@@ -127,11 +142,46 @@ export function SetupScreen(props: {
       bridge.on("session.connect_failed", (body, envelope) => {
         if (connectId.current === null || envelope.re !== connectId.current)
           return;
-        setConnectProblem(body.reason);
+        stopChecking(CONNECT_PROBLEMS[body.failure ?? "lost"]);
         setPane("server");
       }),
-    [bridge],
+    [bridge, stopChecking],
   );
+
+  // The server answers the check: it is a Heem server, or one of the two has
+  // to be updated. What accepts the connection and then stays silent is no
+  // Heem server.
+  useEffect(() => {
+    if (!checking) return;
+    const giveUp = (problem: string) => {
+      connectId.current = null;
+      stopChecking(problem);
+    };
+    const stops = [
+      bridge.on("session.welcome", () => {
+        setChecking(false);
+        setPane("kind");
+      }),
+      bridge.on("session.update_needed", (body) =>
+        giveUp(UPDATE_PROBLEMS[body.behind]),
+      ),
+    ];
+    const silence = setTimeout(
+      () => giveUp(CONNECT_PROBLEMS.not_heem),
+      ANSWER_WITHIN_MS,
+    );
+    return () => {
+      clearTimeout(silence);
+      for (const stop of stops) stop();
+    };
+  }, [bridge, checking, stopChecking]);
+
+  // Another address or server is another question: the check that runs and the
+  // problem of the last one no longer count.
+  const forgetCheck = useCallback(() => {
+    connectId.current = null;
+    stopChecking("");
+  }, [stopChecking]);
 
   // The device is registered. A person's own device then gets the voice step,
   // unless the server has the voice already or its state is not known: then
@@ -171,21 +221,40 @@ export function SetupScreen(props: {
         walk={walk}
         address={serverAddress}
         fingerprint={serverFingerprint}
-        onChoose={chooseServer}
-        onAddressChange={typeAddress}
+        onChoose={(address, fingerprint) => {
+          forgetCheck();
+          chooseServer(address, fingerprint);
+        }}
+        onAddressChange={(address) => {
+          forgetCheck();
+          typeAddress(address);
+        }}
         problem={connectProblem}
-        onBack={() => setPane("welcome")}
+        checking={checking}
+        onBack={() => {
+          forgetCheck();
+          setPane("welcome");
+        }}
         onContinue={() => {
+          // An address from the list is as the server announced it.
+          const address = serverFingerprint
+            ? serverAddress
+            : readServerAddress(serverAddress);
+          if (address === undefined) {
+            setConnectProblem(CONNECT_PROBLEMS.address_invalid);
+            return;
+          }
           // Tell the core which server to join. A typed address has no
           // fingerprint: it trusts the key of the first connection.
+          setServerAddress(address);
           setConnectProblem("");
+          setChecking(true);
           connectId.current = connectServer(bridge, {
-            address: serverAddress.trim(),
+            address,
             ...(serverFingerprint
               ? { server_key_fingerprint: serverFingerprint }
               : {}),
           });
-          setPane("kind");
         }}
       />
     );
@@ -306,8 +375,10 @@ function ServerPane(props: {
   onChoose: (address: string, fingerprint: string) => void;
   /** An address is typed: it has no fingerprint. */
   onAddressChange: (address: string) => void;
-  /** Why the last try to connect failed. Empty: none. */
+  /** Why the server cannot be joined. Empty: none. */
   problem: string;
+  /** The server is asked whether it can be joined. */
+  checking: boolean;
   onBack: () => void;
   onContinue: () => void;
 }) {
@@ -316,8 +387,8 @@ function ServerPane(props: {
   const [typing, setTyping] = useState(false);
   // No search could run: the address is typed, as it was with no result.
   const [searchFailed, setSearchFailed] = useState(false);
-  const chosen = useRef({ address, fingerprint });
-  chosen.current = { address, fingerprint };
+  const chosen = useRef({ address, fingerprint, onChoose, onAddressChange });
+  chosen.current = { address, fingerprint, onChoose, onAddressChange };
 
   useEffect(
     () =>
@@ -336,21 +407,22 @@ function ServerPane(props: {
                 server.fingerprint === now.fingerprint,
             )
           ) {
-            onAddressChange("");
+            now.onAddressChange("");
             return;
           }
           // Walk mode picks the first server found.
           const first = firstChoosable(servers);
           if (walk && first && now.address === "")
-            onChoose(first.address, first.fingerprint);
+            now.onChoose(first.address, first.fingerprint);
         },
         () => setSearchFailed(true),
       ),
-    [walk, onChoose, onAddressChange],
+    [walk],
   );
 
   const confirm = () => props.onContinue();
   useWalk(walk, address ? "chosen" : null, confirm);
+  const typingAddress = typing || searchFailed;
 
   return (
     <SetupPane
@@ -361,6 +433,7 @@ function ServerPane(props: {
       lead="Choose the server this device joins."
       onBack={props.onBack}
       continueOff={address.trim() === ""}
+      waiting={props.checking}
       onContinue={confirm}
       quietLink={
         searchFailed
@@ -371,9 +444,15 @@ function ServerPane(props: {
             }
       }
     >
-      {typing || searchFailed ? (
+      {typingAddress ? (
         <Field
           label="Server address"
+          hint={ADDRESS_HINT}
+          message={props.problem || undefined}
+          inputMode="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           value={address}
           onValueChange={onAddressChange}
         />
@@ -400,10 +479,8 @@ function ServerPane(props: {
           })}
         </List>
       )}
-      {props.problem && (
-        <Banner kind="error">
-          Could not connect to this server. {props.problem}
-        </Banner>
+      {props.problem && !typingAddress && (
+        <Banner kind="error">{props.problem}</Banner>
       )}
     </SetupPane>
   );
