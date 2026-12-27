@@ -20,10 +20,7 @@ export type FoldedCallProps = Omit<
   /** The assistant's name. */
   name: string;
   /** What the call is doing. Muted rests the level and slashes the microphone. */
-  state: Extract<
-    CallState,
-    "ready" | "listening" | "speaking" | "thinking" | "asking" | "muted"
-  >;
+  state: Exclude<CallState, "closing">;
   /** A touch on the header unfolds the call to the full figure. */
   onUnfold?: () => void;
   onMute?: () => void;

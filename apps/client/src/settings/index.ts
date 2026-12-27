@@ -16,6 +16,6 @@ export {
 export * from "./store";
 export { useCommandKeysStatus } from "./useCommandKeys";
 export { useHouseholdDevices } from "./useHouseholdDevices";
+export { useListeningNow } from "./useListeningNow";
 export { type MicrophoneMute, useMicrophoneMute } from "./useMicrophoneMute";
 export { useSettingsDraft } from "./useSettingsDraft";
-export { useTalkKeyOn } from "./useTalkKeyOn";

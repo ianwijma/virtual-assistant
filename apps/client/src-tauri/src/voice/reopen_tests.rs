@@ -17,6 +17,7 @@ use super::far_end::FarEnd;
 use super::mute_gate::MuteGate;
 use super::outbox::Outgoing;
 use super::playback::PlaybackMachine;
+use super::recovery::Recovery;
 use super::{EchoCancelling, Incoming, SharedOutbox, Speech, voice_loop};
 
 /// What a stream of the counting microphone does.
@@ -86,6 +87,7 @@ async fn opens_after(behaviour: Behaviour, messages: Vec<Incoming>, wait: Durati
         incoming,
         speech_into(Arc::default(), MuteGate::default()),
         None,
+        Recovery::new(None),
     );
     let _ = tokio::time::timeout(wait, voice).await;
     opens.load(Ordering::SeqCst)
@@ -137,6 +139,7 @@ fn listening_voice(
         incoming,
         speech,
         None,
+        Recovery::new(None),
     ));
     (sender, gate, move || outbox.take_all())
 }
@@ -210,6 +213,32 @@ async fn a_microphone_that_ended_opens_again_after_a_wait() {
     let messages = vec![Incoming::Listening(true)];
     let opens = opens_after(Behaviour::FirstEnds, messages, Duration::from_millis(500)).await;
     assert_eq!(opens, 2);
+}
+
+/// The microphone is lost, and a retry waits. Then listening goes off, for a
+/// lock, a mute or the person: the retry must not open it.
+#[tokio::test]
+async fn a_lost_microphone_is_not_opened_again_once_listening_is_off() {
+    let opens = Arc::new(AtomicUsize::new(0));
+    let (sender, incoming) = unbounded();
+    let voice = tokio::spawn(voice_loop(
+        Arc::new(CountingMicrophone {
+            opens: opens.clone(),
+            behaviour: Behaviour::FirstEnds,
+        }),
+        EchoCancelling::Off,
+        incoming,
+        speech_into(Arc::default(), MuteGate::default()),
+        None,
+        Recovery::new(None),
+    ));
+    sender.unbounded_send(Incoming::Listening(true)).unwrap();
+    // Lost at once; the first retry comes 250 ms later.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    sender.unbounded_send(Incoming::Listening(false)).unwrap();
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert_eq!(opens.load(Ordering::SeqCst), 1);
+    voice.abort();
 }
 
 #[tokio::test]

@@ -11,7 +11,14 @@ import {
  * through the draft: the choice is kept on this desktop and an open microphone
  * switches to it.
  */
-export function MicrophoneSetting({ api }: { api: MicrophoneApi }) {
+export function MicrophoneSetting({
+  api,
+  missing = [],
+}: {
+  api: MicrophoneApi;
+  /** What of this computer's sound does not work now, in whole sentences. */
+  missing?: string[];
+}) {
   const [listed, setListed] = useState<MicrophoneInput[]>([]);
   const [chosen, setChosen] = useState<MicrophoneInput | null>(null);
   useEffect(() => {
@@ -45,6 +52,11 @@ export function MicrophoneSetting({ api }: { api: MicrophoneApi }) {
             .catch(() => setChosen(before));
         }}
       />
+      {missing.map((words) => (
+        <span key={words} role="status" className="type-caption text-danger">
+          {words}
+        </span>
+      ))}
     </SettingsField>
   );
 }

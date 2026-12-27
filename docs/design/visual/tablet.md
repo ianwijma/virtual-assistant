@@ -69,6 +69,10 @@ Status: agreed.
   change them.
 - **A touch anywhere on the idle screen shows the areas:** the side bar
   slides in. Nothing is added to the idle screen for it.
+- **A household computer whose microphone is gone says so on the idle
+  screen,** in one line at the top right: "The microphone is not available.
+  Trying again…" (decision 2429). One that never had a microphone that worked
+  shows nothing.
 - **The tablet's welcome step has no language choice.** The tablet takes
   the household's language, chosen at the first set-up.
 - **When home cannot be reached, a bar across the top of the screen says
