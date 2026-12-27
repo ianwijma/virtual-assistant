@@ -1042,7 +1042,6 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
     admin.invite_person("q@example.org", Role::Member).await;
     let mut owner = TestClient::connect(&server).await;
     owner.hello(None).await;
-    // A phone holds no copy of the timers of its own, so the server rings it.
     let granted_owner = owner
         .sign_in_personal_as(
             &sink,
@@ -1064,6 +1063,12 @@ async fn only_a_real_acknowledgment_stops_a_ringing_timer_and_followers_see_it()
         .identity
         .actor(&granted_owner.device, Some(&owner_id))
         .unwrap();
+    // Not set on the phone, which rings its own: on a device that is away, so
+    // the server rings the phone of the person who set it.
+    let actor = heem_core::ports::permission::Actor {
+        device: DeviceId("away".to_string()),
+        ..actor
+    };
     let timer = server
         .state
         .timers

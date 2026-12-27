@@ -1525,6 +1525,8 @@ alarms_proof() {
   check "and stops there" 10 quiet
   adb shell cmd connectivity airplane-mode disable
   check "both reminders sound" 150 '[ "$(alert_beeps)" -ge 2 ]'
+  adb logcat -b events -d | grep notification_alert >"$EVIDENCE/notification-alerts.txt" || true
+  adb shell dumpsys notification --noredact >"$EVIDENCE/notifications-after-reminders.txt"
 
   # A restart that nobody unlocks: the store of the app cannot be read yet.
   adb shell locksettings set-pin 1234 >/dev/null
