@@ -313,15 +313,21 @@ A shortcut also mutes the microphone for the assistant.
   [speaker identification](speaker-identification.md).
 - **The owner's voice is checked on the wake word and the request after
   it, together** (decision 2358). The wake word alone is about one second
-  of speech, too little to know a voice by. A follow-up after a "keep
+  of speech, too little to know a voice by. A request that is clearly
+  somebody else's gets no rights from the owner's wake word, see [the match
+  on a person's own computer](speaker-identification.md#the-match-on-a-persons-own-computer). A follow-up after a "keep
   listening" tag may come from anyone, as on any device. Once the
   conversation ends, the wake word is needed again, and the owner's voice
   with it.
 - **A voice that is not recognised is asked once to say it again**
   (decision 2357): "Can you say that again?". The device then listens for
   8 seconds, and the wake word may be left out. Whoever speaks is matched,
-  on what they say then only. This does not happen while a question of the
-  assistant waits: that stays open as it is, see below.
+  on what they say then only, also when the recording of the owner's voice
+  is deleted meanwhile. "Stop" ends it. This does not happen while a
+  question of the assistant waits: that stays open as it is, see below.
+- **A call gives no rights to what was said before it.** Words that are
+  still being matched when the call starts are dropped. Words that were
+  not matched yet are matched, and speak for their own voice only.
 - **A second miss gets a short refusal** (decision 2261): "Sorry, I
   don't recognise your voice.", spoken and in the conversation on the
   screen. Nobody carries on as a guest there, also where guests are

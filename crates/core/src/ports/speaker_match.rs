@@ -28,9 +28,22 @@ pub enum SpeakerMatch {
 pub struct ScoredMatch {
     /// Who spoke.
     pub matched: SpeakerMatch,
-    /// How alike the closest voiceprint is, compared with the strictness. `None` when there
-    /// was nothing to compare with.
-    pub closest_score: Option<f32>,
+    /// How alike each voiceprint is, the closest first, to compare with the strictness. Empty
+    /// when there was nothing to compare with.
+    pub scores: Vec<(PersonId, f32)>,
+}
+
+impl ScoredMatch {
+    /// How alike the closest voiceprint is.
+    pub fn closest_score(&self) -> Option<f32> {
+        self.scores.first().map(|(_, score)| *score)
+    }
+
+    /// How alike the voiceprint of this person is.
+    pub fn score_of(&self, person: &PersonId) -> Option<f32> {
+        let mut scores = self.scores.iter();
+        scores.find(|(of, _)| of == person).map(|(_, score)| *score)
+    }
 }
 
 /// A speaker matcher.
@@ -50,8 +63,13 @@ pub trait SpeakerMatcher: SendOutsideWasm + SyncOutsideWasm {
         enrolled: &[Voiceprint],
         strictness: f32,
     ) -> Result<SpeakerMatch, PortError>;
-    /// The same, and how alike the closest voiceprint is. A matcher that keeps no score
-    /// gives none.
+    /// Whether this matcher made the voiceprint and can compare with it. One it did not make is
+    /// made again from the recordings.
+    fn can_compare(&self, _voiceprint: &Voiceprint) -> bool {
+        false
+    }
+    /// The same as `identify`, and how alike the voiceprints are. A matcher that keeps no
+    /// scores gives none.
     async fn identify_with_score(
         &self,
         utterance: &[AudioFrame],
@@ -61,7 +79,7 @@ pub trait SpeakerMatcher: SendOutsideWasm + SyncOutsideWasm {
         let matched = self.identify(utterance, enrolled, strictness).await?;
         Ok(ScoredMatch {
             matched,
-            closest_score: None,
+            scores: Vec::new(),
         })
     }
 }

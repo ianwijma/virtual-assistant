@@ -11,7 +11,7 @@ use heem_protocol::ids::PersonId;
 use sherpa_onnx::{SpeakerEmbeddingExtractor, SpeakerEmbeddingExtractorConfig};
 
 use super::trim::without_silence_around;
-use super::voiceprint::{average_and_normalise, encode, normalise, scored_match};
+use super::voiceprint::{average_and_normalise, encode, is_of_model, normalise, scored_match};
 use crate::audio::{i16_to_f32, join_frames};
 
 /// How the sound is prepared for the model: the silence around the speech is cut. A
@@ -69,12 +69,27 @@ impl LocalSpeakerMatcher {
     }
 }
 
-/// The length-one embedding of the speech in one clip.
+/// The length-one embedding of the speech in one clip. A clip whose speech alone is too short
+/// for the model is taken whole, so no recording that was good before is refused.
 fn embed(
     extractor: &SpeakerEmbeddingExtractor,
     frames: &[AudioFrame],
 ) -> Result<Vec<f32>, PortError> {
-    let samples = i16_to_f32(&join_frames(without_silence_around(frames)));
+    let speech = without_silence_around(frames);
+    embed_whole(extractor, speech).or_else(|error| {
+        if speech.len() < frames.len() {
+            embed_whole(extractor, frames)
+        } else {
+            Err(error)
+        }
+    })
+}
+
+fn embed_whole(
+    extractor: &SpeakerEmbeddingExtractor,
+    frames: &[AudioFrame],
+) -> Result<Vec<f32>, PortError> {
+    let samples = i16_to_f32(&join_frames(frames));
     let stream = extractor
         .create_stream()
         .ok_or_else(|| PortError::unavailable("cannot start a speaker stream"))?;
@@ -133,6 +148,10 @@ impl SpeakerMatcher for LocalSpeakerMatcher {
             .identify_with_score(utterance, enrolled, strictness)
             .await?;
         Ok(scored.matched)
+    }
+
+    fn can_compare(&self, voiceprint: &Voiceprint) -> bool {
+        is_of_model(&self.model_tag, &voiceprint.data)
     }
 
     async fn identify_with_score(

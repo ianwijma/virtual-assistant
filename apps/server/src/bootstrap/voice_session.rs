@@ -9,7 +9,7 @@ use std::time::Duration;
 use heem_core::character::{TagLogContext, TagOffer, figure_tags_from_manifest};
 use heem_core::notifications::Directory;
 use heem_core::ports::clock::Clock;
-use heem_core::ports::speaker_match::{ScoredMatch, SpeakerMatch, SpeakerMatcher};
+use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher};
 use heem_core::ports::speech_to_text::{SpeechToText, SttSettings};
 use heem_core::ports::text_to_speech::{TextToSpeech, Voice};
 use heem_core::ports::wake_word::{WakeDetection, WakePhrase};
@@ -27,7 +27,6 @@ use heem_protocol::signin::{DeviceForm, DeviceKind};
 use heem_protocol::speaker::{SpeakerGuest, SpeakerRecognised};
 use heem_protocol::voice::{Closed, DeviceState, Speaker as LineSpeaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
-use heem_voice::speaker::without_silence_around;
 use heem_voice::stream::{
     AnnouncementEnd, AnswerOutcome, AnswerStart, InterruptionSettings, KeptSpeech, SpeechGate,
     SpeechOrigin, SummonCheck, SummonVerdict, VoiceAssistant,
@@ -69,6 +68,12 @@ const SAY_IT_AGAIN_SENTENCE: &str = "Can you say that again?";
 
 /// How far below the sensitivity a score is still written down as nearly the wake word.
 const NEARLY_HEARD_MARGIN: f32 = 0.15;
+
+/// Below this it is ordinary talk and never written down, however easily the device wakes.
+const LOWEST_NEARLY_HEARD: f32 = 0.5;
+
+/// How many of the compared words are written down at most.
+const MOST_WORDS_LOGGED: usize = 6;
 
 /// The same when no voice of that person is recorded: there is nothing to recognise.
 const VOICE_NOT_RECORDED_SENTENCE: &str =
@@ -544,6 +549,7 @@ impl VoiceWiring {
             // The late End of an older connection: the conversation is not its own.
             return false;
         }
+        self.summoner.lock().unwrap().on_end_pressed(device);
         self.conversations.ended_on_device(device);
         let Some(link) = self.link_of(device, connection) else {
             return false;
@@ -634,6 +640,24 @@ impl VoiceWiring {
             Ok(Some(DeviceForm::Desktop))
         );
         has_speaker && self.can_announce(device, is_desktop)
+    }
+
+    /// Whose the reply to a card is that is pressed on the device now. `recognised` is the
+    /// person a household device recognised, when the card is theirs.
+    pub fn card_reply_for(
+        &self,
+        device: &DeviceId,
+        is_household: bool,
+        recognised: Option<PersonId>,
+    ) -> CardReplyFor {
+        let summoner = self.summoner.lock().unwrap();
+        CardReplyFor {
+            ends_before: summoner.ends_pressed(device),
+            conversation_serial: summoner
+                .open_conversation_serial(device)
+                .filter(|_| is_household),
+            recognised,
+        }
     }
 
     /// Whether the device is in no turn, call or open conversation.
@@ -1422,13 +1446,28 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         } else {
             self.assistant.clone()
         };
-        let request_id = (notice.card_reply == Some(CardReplyFor::RecognisedPerson)).then(new_id);
+        let request_id = notice
+            .card_reply
+            .as_ref()
+            .and_then(|reply_for| reply_for.recognised.as_ref())
+            .map(|_| new_id());
         let text = {
             let mut summoner = self.summoner.lock().unwrap();
-            let may_speak = match notice.card_reply {
+            let may_speak = match &notice.card_reply {
                 Some(_) => waits_for_person(&mut summoner, device),
                 None => is_free(&mut summoner, device),
             };
+            // Under the lock a report of a wrong match and End are taken under: one that came
+            // before is seen here, and one that comes later finds the reply to cut.
+            let is_over = notice
+                .card_reply
+                .as_ref()
+                .is_some_and(|reply_for| !self.link.still_holds(reply_for, &summoner));
+            if is_over {
+                drop(summoner);
+                notice.end(AnnouncementEnd::NotSpoken);
+                return None;
+            }
             if self.link.is_closed() || !may_speak {
                 drop(summoner);
                 notice.end(AnnouncementEnd::Busy);
@@ -1743,6 +1782,22 @@ impl SessionLink {
             .set_conversation_rules(&self.device, rules);
     }
 
+    /// Whether the reply to a card may still be said: its conversation was not ended, and the
+    /// person it is for is still the recognised one.
+    fn still_holds(&self, reply_for: &CardReplyFor, summoner: &Summoner) -> bool {
+        let open_serial = summoner.open_conversation_serial(&self.device);
+        let is_recognised = |person: &PersonId| {
+            let (Some((turns, connection)), Some(serial)) = (self.turns.get(), open_serial) else {
+                return false;
+            };
+            turns.person(&self.device, *connection, serial).as_ref() == Some(person)
+        };
+        summoner.ends_pressed(&self.device) == reply_for.ends_before
+            && (reply_for.conversation_serial.is_none()
+                || reply_for.conversation_serial == open_serial)
+            && reply_for.recognised.as_ref().is_none_or(is_recognised)
+    }
+
     /// Whether a voice of the person is recorded, so that it can be matched.
     fn voice_recorded(&self, person: &PersonId) -> Result<bool, PortError> {
         let voices = DatabaseVoiceStore::new(self.database.clone());
@@ -1781,8 +1836,9 @@ impl SessionLink {
         }
         match &self.owner {
             // Any voice counts as the owner's on their own phone or tablet, as long as no
-            // voice of them is recorded (decision 2297).
-            Some(owner) if !self.wake_is_for_owner_only(owner) => {
+            // voice of them is recorded (decision 2297). Not one that was refused just before:
+            // the recording can have been deleted since.
+            Some(owner) if !origin.second_try && !self.wake_is_for_owner_only(owner) => {
                 KeptRights::Of(Speaker::Person(owner.clone()))
             }
             _ => KeptRights::Matched,
@@ -2121,16 +2177,24 @@ impl SummonerCheck {
 
     /// The device is Listening and the text is the request: identify the speaker and end
     /// the request.
-    async fn take_request(&self, request_text: String, utterance: &[AudioFrame]) -> SummonVerdict {
+    /// `calls_before` is how many calls had started when the words were taken up: a call that
+    /// starts since is its caller's, and the words before it are dropped.
+    async fn take_request(
+        &self,
+        request_text: String,
+        utterance: &[AudioFrame],
+        calls_before: u64,
+    ) -> SummonVerdict {
         // A request ends the wait of a lone wake word or of a talk-over.
         self.link.cancel_listen_timer();
         // How the turn began says whose voice it can be, not the settings as they are now:
         // it is asked before those are read.
-        let (voice_is_checked, began_by_wake_word) = {
+        let (voice_is_checked, began_by_wake_word, is_second_try) = {
             let summoner = self.summoner.lock().unwrap();
             (
                 summoner.voice_is_checked(&self.device),
                 summoner.began_by_wake_word(&self.device),
+                summoner.is_second_try(&self.device),
             )
         };
         let owner_must_wake = began_by_wake_word
@@ -2138,12 +2202,11 @@ impl SummonerCheck {
                 .speaker
                 .owner
                 .as_ref()
-                .is_some_and(|owner| self.link.wake_is_for_owner_only(owner));
+                .is_some_and(|owner| is_second_try || self.link.wake_is_for_owner_only(owner));
         self.link.read_conversation_rules();
         // A lone wake phrase before the request is matched and reported with it: one second of
-        // speech is too little to know a voice by. The silence between the two goes.
-        let mut frames = without_silence_around(&self.link.take_wake_utterance()).to_vec();
-        frames.extend_from_slice(without_silence_around(utterance));
+        // speech is too little to know a voice by.
+        let wake_utterance = self.link.take_wake_utterance();
         // The guest switches of this request, read now, for the assistant of the turn.
         let turn_assistant = self
             .summoner
@@ -2175,20 +2238,22 @@ impl SummonerCheck {
             (owner, Some(household)) => {
                 // The strictness of the assistant of the turn, read now.
                 let strictness = strictness_of(&household.database, &turn_assistant);
-                let ScoredMatch {
-                    matched,
-                    closest_score,
-                } = household
+                let scored = household
                     .enrolment
-                    .identify_with_score(&frames, strictness)
+                    .identify_after_wake_word(&wake_utterance, utterance, strictness)
                     .await;
-                voice_score = closest_score.map(|score| DecisionScore {
+                // On somebody's own device only how alike they are counts.
+                let score = match owner {
+                    Some(owner) => scored.score_of(owner),
+                    None => scored.closest_score(),
+                };
+                voice_score = score.map(|score| DecisionScore {
                     score,
                     needed: strictness,
                     heard_words: None,
                 });
                 // Another member is no better known on somebody's own device than a guest.
-                Some(match (owner, matched) {
+                Some(match (owner, scored.matched) {
                     (Some(owner), SpeakerMatch::Person(person)) if person != *owner => {
                         SpeakerMatch::Unrecognised
                     }
@@ -2224,6 +2289,11 @@ impl SummonerCheck {
             let mut summoner = self.summoner.lock().unwrap();
             // The call ended while this request waited: it moves nothing of a later call.
             if self.link.is_closed() {
+                return SummonVerdict::NotForAssistant;
+            }
+            // A call began while the voice was matched: the turn is the caller's now, and
+            // these words were said before it, maybe by somebody else.
+            if summoner.calls_started(&self.device) != calls_before {
                 return SummonVerdict::NotForAssistant;
             }
             if let Some(owner) = self.speaker.owner.as_ref().filter(|_| !owner_is_checked) {
@@ -2281,7 +2351,7 @@ impl SummonerCheck {
                                             .cloned()
                                             .unwrap_or_else(|| self.assistant.clone()),
                                         person: matched,
-                                        matched_utterance: frames,
+                                        matched_utterance: [&wake_utterance, utterance].concat(),
                                     },
                                 );
                                 announce = Some(Announce::Recognised(message));
@@ -2330,14 +2400,17 @@ impl SummonerCheck {
         DecisionScore {
             score: found.score,
             needed: self.sensitivity(),
-            heard_words: heard_text.get(found.heard_at.clone()).map(str::to_string),
+            heard_words: heard_text.get(found.heard_at.clone()).map(|heard| {
+                let words: Vec<&str> = heard.split_whitespace().take(MOST_WORDS_LOGGED).collect();
+                words.join(" ")
+            }),
         }
     }
 
     /// Nobody called the device. When it was close, that is written down, so an admin can see
     /// why the device did not react.
     fn note_nearly_heard(&self, heard_text: &str) {
-        let limit = self.sensitivity() - NEARLY_HEARD_MARGIN;
+        let limit = (self.sensitivity() - NEARLY_HEARD_MARGIN).max(LOWEST_NEARLY_HEARD);
         let Some(found) =
             best_match(heard_text, &self.wake_phrases()).filter(|found| found.score >= limit)
         else {
@@ -2373,6 +2446,7 @@ impl SummonerCheck {
         found: WakeMatch,
         heard_text: &str,
         utterance: &[AudioFrame],
+        calls_before: u64,
     ) -> SummonVerdict {
         let request_text = text_after(heard_text, found.heard_at.end);
         let score = self.wake_score(&found, heard_text);
@@ -2399,8 +2473,10 @@ impl SummonerCheck {
             // The call ended during the round: the device belongs to a later session.
             return SummonVerdict::NotForAssistant;
         }
-        if state != SummoningState::Listening {
-            // Another device answers.
+        if state != SummoningState::Listening
+            || self.summoner.lock().unwrap().calls_started(&self.device) != calls_before
+        {
+            // Another device answers, or a call took over.
             return SummonVerdict::NotForAssistant;
         }
         // The device now listens, wherever the request comes from.
@@ -2411,7 +2487,8 @@ impl SummonerCheck {
             self.link.start_listen_timer();
             SummonVerdict::NotForAssistant
         } else {
-            self.take_request(request_text, utterance).await
+            self.take_request(request_text, utterance, calls_before)
+                .await
         }
     }
 
@@ -2471,7 +2548,18 @@ impl SummonCheck for SummonerCheck {
         self.summoner.lock().unwrap().speech_origin(&self.device)
     }
 
+    async fn check_said(&self, heard_text: &str, speech: KeptSpeech<'_>) -> SummonVerdict {
+        let calls_before = self.calls_started();
+        if speech.origin.call != self.speech_origin().call {
+            // A call began or ended since it was said: it has the rights of its own moment.
+            return self.check_kept(heard_text, speech).await;
+        }
+        self.check_words(heard_text, speech.frames, calls_before)
+            .await
+    }
+
     async fn check_kept(&self, heard_text: &str, speech: KeptSpeech<'_>) -> SummonVerdict {
+        let calls_before = self.calls_started();
         let speaker = match self.link.rights_of_kept(&speech.origin) {
             KeptRights::Of(speaker) => Some(speaker),
             KeptRights::Matched => None,
@@ -2489,7 +2577,8 @@ impl SummonCheck for SummonerCheck {
             }
             summoner.on_kept_words(&self.device, speaker);
         }
-        self.check(heard_text, speech.frames).await
+        self.check_words(heard_text, speech.frames, calls_before)
+            .await
     }
 
     async fn kept_after_stop(&self, stop: KeptSpeech<'_>, turns: &[KeptSpeech<'_>]) -> Vec<bool> {
@@ -2608,6 +2697,23 @@ impl SummonCheck for SummonerCheck {
     }
 
     async fn check(&self, heard_text: &str, utterance: &[AudioFrame]) -> SummonVerdict {
+        let calls_before = self.calls_started();
+        self.check_words(heard_text, utterance, calls_before).await
+    }
+}
+
+impl SummonerCheck {
+    fn calls_started(&self) -> u64 {
+        self.summoner.lock().unwrap().calls_started(&self.device)
+    }
+
+    /// See [`Self::take_request`] for `calls_before`.
+    async fn check_words(
+        &self,
+        heard_text: &str,
+        utterance: &[AudioFrame],
+        calls_before: u64,
+    ) -> SummonVerdict {
         // An old session after a reconnect: its late words must not wake or move the device.
         if self.link.is_closed_locked() {
             return SummonVerdict::NotForAssistant;
@@ -2632,7 +2738,7 @@ impl SummonCheck for SummonerCheck {
             SummoningState::Idle | SummoningState::FollowUp
                 if let Some(found) = self.wake_phrase_in(heard_text) =>
             {
-                self.wake(found, heard_text, utterance).await
+                self.wake(found, heard_text, utterance, calls_before).await
             }
             SummoningState::Idle => {
                 self.note_nearly_heard(heard_text);
@@ -2642,13 +2748,15 @@ impl SummonCheck for SummonerCheck {
             // whole text is the request.
             SummoningState::Listening => {
                 self.match_wake_word_over_answer(heard_text);
-                self.take_request(heard_text.to_string(), utterance).await
+                self.take_request(heard_text.to_string(), utterance, calls_before)
+                    .await
             }
             // Speech in a follow-up window is a request without the wake phrase.
             SummoningState::FollowUp => {
                 self.summoner.lock().unwrap().on_speech(&self.device);
                 if self.state_now() == SummoningState::Listening {
-                    self.take_request(heard_text.to_string(), utterance).await
+                    self.take_request(heard_text.to_string(), utterance, calls_before)
+                        .await
                 } else {
                     SummonVerdict::NotForAssistant
                 }
@@ -2659,7 +2767,8 @@ impl SummonCheck for SummonerCheck {
                 self.summoner.lock().unwrap().on_talked_over(&self.device);
                 self.link.mark_talked_over_early();
                 self.match_wake_word_over_answer(heard_text);
-                self.take_request(heard_text.to_string(), utterance).await
+                self.take_request(heard_text.to_string(), utterance, calls_before)
+                    .await
             }
             // Busy with another turn, or choosing, refusing or ringing.
             _ => SummonVerdict::NotForAssistant,
@@ -4172,32 +4281,200 @@ mod tests {
 
     #[tokio::test]
     async fn a_cards_reply_is_said_in_an_open_conversation_and_never_over_an_answer() {
-        let (check, summoner, state_sink, _) = rig();
-        let (side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(1));
-        let hand_over = |for_recognised_person| {
-            let (notice, ended) = SpokenNotice::card_reply(
-                "It is done.".into(),
-                check.assistant.clone(),
-                for_recognised_person,
-            );
-            check.link().announcing.hand_over(notice);
-            ended
-        };
-        check.check("Hey Jeff what time is it", &[]).await;
-        answer_ready(&summoner);
-        let mut ended = hand_over(false);
+        let (check, summoner, side, _sent, _folder) = anas_card_rig().await;
+        let mut ended = hand_over_card_reply(&check, &summoner);
         assert!(side.start_announcement().await.is_none(), "it speaks");
         assert_eq!(ended.try_recv().unwrap(), AnnouncementEnd::Busy);
 
         end_turn(&summoner, completed(), true);
         assert_eq!(state_of(&summoner), SummoningState::FollowUp);
-        let mut ended = hand_over(true);
+        let mut ended = hand_over_card_reply(&check, &summoner);
         let start = side.start_announcement().await.expect("it is said");
         // A wrong match that is reported now can cut it.
         assert!(start.request_id.is_some());
+        // Another one that comes while it is said is told to wait, and this one goes on.
+        let mut other = hand_over_card_reply(&check, &summoner);
+        side.finish_announcement(AnnouncementEnd::Busy).await;
+        assert_eq!(other.try_recv().unwrap(), AnnouncementEnd::Busy);
+        assert!(ended.try_recv().is_err(), "it is still being said");
         side.finish_announcement(AnnouncementEnd::Spoken).await;
         assert_eq!(ended.try_recv().unwrap(), AnnouncementEnd::Spoken);
         assert_eq!(state_of(&summoner), SummoningState::FollowUp);
+    }
+
+    /// A household device that recognised Ana and speaks her answer.
+    async fn anas_card_rig() -> (
+        SummonerCheck,
+        Arc<Mutex<Summoner>>,
+        ConversationVoiceAssistant,
+        Arc<Sent>,
+        tempfile::TempDir,
+    ) {
+        let (check, summoner, state_sink, sent, _) = rig_with_matcher(None, Arc::new(TwoVoices));
+        ana_lives_here(&check, "member");
+        store_kitchen(&check);
+        let (side, folder) = answer_side_over(&check, &summoner, &state_sink, answering(1));
+        ask_as_ana(&check, &summoner).await;
+        answer_ready(&summoner);
+        (check, summoner, side, sent, folder)
+    }
+
+    /// The reply to a card that Ana pressed just now waits to be said.
+    fn hand_over_card_reply(
+        check: &SummonerCheck,
+        summoner: &Mutex<Summoner>,
+    ) -> tokio::sync::oneshot::Receiver<AnnouncementEnd> {
+        let reply_for = CardReplyFor {
+            ends_before: summoner.lock().unwrap().ends_pressed(&kitchen()),
+            conversation_serial: summoner
+                .lock()
+                .unwrap()
+                .open_conversation_serial(&kitchen()),
+            recognised: Some(PersonId("ana".into())),
+        };
+        let (notice, ended) =
+            SpokenNotice::card_reply("It is done.".into(), check.assistant.clone(), reply_for);
+        check.link().announcing.hand_over(notice);
+        ended
+    }
+
+    #[tokio::test]
+    async fn a_waiting_card_reply_is_not_said_after_a_wrong_match_or_the_end() {
+        for ended_by_report in [true, false] {
+            let (check, summoner, side, sent, _folder) = anas_card_rig().await;
+            end_turn(&summoner, completed(), true);
+            let mut ended = hand_over_card_reply(&check, &summoner);
+            if ended_by_report {
+                let chip = recognised_chips(&sent)[0];
+                let mut summoner = summoner.lock().unwrap();
+                let serial = summoner.open_conversation_serial(&kitchen()).unwrap();
+                let (turns, connection) = check.link.turns.get().unwrap();
+                assert!(turns.take(&kitchen(), *connection, chip, serial).is_some());
+                summoner.on_wrong_match(&kitchen());
+            } else {
+                summoner.lock().unwrap().on_end_pressed(&kitchen());
+            }
+            assert!(side.start_announcement().await.is_none());
+            assert_eq!(ended.try_recv().unwrap(), AnnouncementEnd::NotSpoken);
+        }
+    }
+
+    /// The two voices, and Ana starts a call while the first match after `is_armed` runs.
+    #[derive(Default)]
+    struct CallDuringMatch {
+        summoner: OnceLock<Arc<Mutex<Summoner>>>,
+        is_armed: AtomicBool,
+    }
+
+    #[async_trait::async_trait]
+    impl SpeakerMatcher for CallDuringMatch {
+        async fn enrol(
+            &self,
+            person: &PersonId,
+            recordings: Vec<Vec<AudioFrame>>,
+        ) -> Result<heem_core::ports::speaker_match::Voiceprint, PortError> {
+            TwoVoices.enrol(person, recordings).await
+        }
+
+        async fn identify(
+            &self,
+            utterance: &[AudioFrame],
+            enrolled: &[heem_core::ports::speaker_match::Voiceprint],
+            strictness: f32,
+        ) -> Result<SpeakerMatch, PortError> {
+            if self.is_armed.swap(false, Ordering::SeqCst) {
+                self.summoner
+                    .get()
+                    .unwrap()
+                    .lock()
+                    .unwrap()
+                    .on_call_started(&kitchen(), AssistantId("heem".into()), anas());
+            }
+            TwoVoices.identify(utterance, enrolled, strictness).await
+        }
+    }
+
+    /// A visitor says the wake word on Ana's device and is asked to say it again.
+    async fn refuse_a_visitor(check: &SummonerCheck, summoner: &Mutex<Summoner>) {
+        check
+            .check("Hey Jeff read my last email", &said_by_a_visitor())
+            .await;
+        assert_eq!(check.link().refusal_sentence(), SAY_IT_AGAIN_SENTENCE);
+        summoner.lock().unwrap().on_refusal_spoken(&kitchen());
+        assert_eq!(state_of(summoner), SummoningState::FollowUp);
+    }
+
+    #[tokio::test]
+    async fn a_call_gives_the_words_of_a_second_try_no_rights() {
+        // The call starts while the words are matched, and before they are.
+        for during_match in [true, false] {
+            let matcher = Arc::new(CallDuringMatch::default());
+            let (check, summoner, _, _, _) =
+                rig_with_matcher(Some(PersonId("ana".into())), matcher.clone());
+            ana_lives_here(&check, "member");
+            store_kitchen(&check);
+            let _ = matcher.summoner.set(summoner.clone());
+            refuse_a_visitor(&check, &summoner).await;
+            let visitors = said_by_a_visitor();
+            let speech = KeptSpeech {
+                frames: &visitors,
+                origin: check.speech_origin(),
+            };
+            if during_match {
+                matcher.is_armed.store(true, Ordering::SeqCst);
+            } else {
+                let ana = PersonId("ana".into());
+                check.link().start_call(check.assistant.clone(), Some(ana));
+            }
+            let verdict = check.check_said("read my last email", speech).await;
+            assert!(summoner.lock().unwrap().in_call(&kitchen()));
+            if during_match {
+                assert_eq!(verdict, SummonVerdict::NotForAssistant);
+                assert_eq!(state_of(&summoner), SummoningState::Listening);
+            } else {
+                assert_ne!(speaker_of(&summoner), anas());
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_second_try_is_matched_also_when_the_recording_is_gone() {
+        let ana_id = PersonId("ana".into());
+        let (check, summoner) = two_voices_rig(Some(ana_id.clone())).await;
+        let database = check.link().database.clone();
+        database
+            .with(|connection| {
+                connection.execute(
+                    "INSERT INTO device_forms (device_id, device_form, stated_at)
+                     VALUES ('kitchen', 'phone', 1)",
+                    [],
+                )
+            })
+            .unwrap();
+        refuse_a_visitor(&check, &summoner).await;
+        DatabaseVoiceStore::new(database)
+            .delete_person(&ana_id)
+            .unwrap();
+        check
+            .check("read my last email", &said_by_a_visitor())
+            .await;
+        assert_eq!(speaker_of(&summoner), None);
+        assert_eq!(state_of(&summoner), SummoningState::Refusing);
+        assert_eq!(check.link().refusal_sentence(), VOICE_NOT_RECORDED_SENTENCE);
+        summoner.lock().unwrap().on_refusal_spoken(&kitchen());
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+    }
+
+    #[tokio::test]
+    async fn stop_while_it_asks_to_say_it_again_ends_it() {
+        let (check, summoner) = two_voices_rig(Some(PersonId("ana".into()))).await;
+        check
+            .check("Hey Jeff read my last email", &said_by_a_visitor())
+            .await;
+        assert_eq!(check.link().refusal_sentence(), SAY_IT_AGAIN_SENTENCE);
+        check.on_stop_word().await;
+        summoner.lock().unwrap().on_refusal_spoken(&kitchen());
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
     }
 
     #[tokio::test]

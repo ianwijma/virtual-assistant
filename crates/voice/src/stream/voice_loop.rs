@@ -1567,7 +1567,11 @@ impl Runner {
                     self.keep_turn(text, frames);
                     self.next_words.speaking_since_ms = None;
                 } else {
-                    let verdict = self.config.summon_check.check(text, &frames).await;
+                    let speech = KeptSpeech {
+                        frames: &frames,
+                        origin: self.speech_origin,
+                    };
+                    let verdict = self.config.summon_check.check_said(text, speech).await;
                     self.follow_verdict(verdict).await?;
                 }
             }

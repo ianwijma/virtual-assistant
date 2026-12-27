@@ -15,14 +15,12 @@ use super::AppState;
 use crate::access_log::AccessLog;
 use crate::audit::SqliteAuditLog;
 use crate::db::Database;
-use crate::summoning::SqliteSummoningLog;
+use crate::summoning::{HEARD_WORDS_KEPT_MS, SqliteSummoningLog};
 use crate::voice::VoiceTimelines;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// How long a row of a log is kept: one year.
 const LOGS_KEPT_MS: i64 = 365 * DAY_MS;
-/// How long the words that were compared with a wake word are kept: 30 days.
-const HEARD_WORDS_KEPT_MS: i64 = 30 * DAY_MS;
 /// How often the old rows are removed.
 const LOG_EXPIRY_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// A clock that is this much further than it should be is not believed at once.

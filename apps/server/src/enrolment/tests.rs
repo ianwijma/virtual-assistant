@@ -676,6 +676,161 @@ async fn remade_voiceprints_come_from_kept_recordings() {
     );
 }
 
+/// Refuses the recordings of one voice, and counts the voiceprints it makes.
+struct OneBrokenVoice(std::sync::atomic::AtomicUsize);
+
+#[async_trait]
+impl SpeakerMatcher for OneBrokenVoice {
+    async fn enrol(
+        &self,
+        person: &PersonId,
+        recordings: Vec<Vec<AudioFrame>>,
+    ) -> Result<Voiceprint, PortError> {
+        if first_sample(&recordings[0]) == 100 {
+            return Err(PortError::refused("broken"));
+        }
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let made = FirstSampleMatcher.enrol(person, recordings).await?;
+        Ok(Voiceprint {
+            data: [b"new", made.data.as_slice()].concat(),
+            ..made
+        })
+    }
+
+    async fn identify(
+        &self,
+        _utterance: &[AudioFrame],
+        _enrolled: &[Voiceprint],
+        _strictness: f32,
+    ) -> Result<SpeakerMatch, PortError> {
+        Ok(SpeakerMatch::Unrecognised)
+    }
+
+    fn can_compare(&self, voiceprint: &Voiceprint) -> bool {
+        voiceprint.data.starts_with(b"new")
+    }
+}
+
+#[tokio::test]
+async fn a_broken_recording_does_not_keep_the_others_from_a_new_voiceprint() {
+    let store = memory_store();
+    let before = Enrolment::new(store.clone(), Arc::new(FirstSampleMatcher));
+    for (name, voice) in [("ana", 100), ("bo", 200), ("cy", 300)] {
+        before
+            .enrol(
+                &person(name),
+                &wake_words(),
+                recordings_of(voice, "heem", 5),
+                EnrolmentRequirements::default(),
+                Timestamp(1),
+            )
+            .await
+            .unwrap();
+    }
+    let matcher = Arc::new(OneBrokenVoice(Default::default()));
+    let after = Enrolment::new(store.clone(), matcher.clone());
+    // At the second start only the broken one is tried again.
+    for _ in 0..2 {
+        assert_eq!(after.remake_voiceprints().await.unwrap(), 1);
+        for name in ["bo", "cy"] {
+            let made = store.voiceprint(&person(name)).unwrap().unwrap();
+            assert!(matcher.can_compare(&made), "{name}");
+        }
+    }
+    assert_eq!(matcher.0.load(std::sync::atomic::Ordering::SeqCst), 2);
+    assert_eq!(store.recordings(&person("ana")).unwrap().len(), 10);
+}
+
+/// Scores by the share of frames of each voice: Ana's frames are 100, Bo's 200.
+struct ShareOfFrames;
+
+#[async_trait]
+impl SpeakerMatcher for ShareOfFrames {
+    async fn enrol(
+        &self,
+        person: &PersonId,
+        recordings: Vec<Vec<AudioFrame>>,
+    ) -> Result<Voiceprint, PortError> {
+        FirstSampleMatcher.enrol(person, recordings).await
+    }
+
+    async fn identify(
+        &self,
+        utterance: &[AudioFrame],
+        enrolled: &[Voiceprint],
+        strictness: f32,
+    ) -> Result<SpeakerMatch, PortError> {
+        let scored = self
+            .identify_with_score(utterance, enrolled, strictness)
+            .await?;
+        Ok(scored.matched)
+    }
+
+    async fn identify_with_score(
+        &self,
+        utterance: &[AudioFrame],
+        enrolled: &[Voiceprint],
+        strictness: f32,
+    ) -> Result<ScoredMatch, PortError> {
+        let share = |voice: &[u8]| {
+            let of_voice = utterance
+                .iter()
+                .filter(|frame| frame.samples[0].to_le_bytes() == voice);
+            of_voice.count() as f32 / utterance.len() as f32
+        };
+        let mut scores: Vec<(PersonId, f32)> = enrolled
+            .iter()
+            .map(|voiceprint| (voiceprint.person.clone(), share(&voiceprint.data)))
+            .collect();
+        scores.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let matched = match scores.first() {
+            Some((person, score)) if *score >= strictness => SpeakerMatch::Person(person.clone()),
+            _ => SpeakerMatch::Unrecognised,
+        };
+        Ok(ScoredMatch { matched, scores })
+    }
+}
+
+#[tokio::test]
+async fn a_request_of_another_voice_after_somebodys_wake_word_is_not_theirs() {
+    let said = |voice: i16, frames: usize| {
+        vec![
+            AudioFrame {
+                samples: vec![voice; 4],
+            };
+            frames
+        ]
+    };
+    for bo_is_recorded in [false, true] {
+        let enrolment = Enrolment::new(memory_store(), Arc::new(ShareOfFrames));
+        for (name, voice) in [("ana", 100), ("bo", 200)] {
+            if name == "bo" && !bo_is_recorded {
+                continue;
+            }
+            enrolment
+                .enrol(
+                    &person(name),
+                    &wake_words(),
+                    recordings_of(voice, "heem", 5),
+                    EnrolmentRequirements::default(),
+                    Timestamp(1),
+                )
+                .await
+                .unwrap();
+        }
+        // Most of the joined sound is Ana's in both.
+        let anas_wake_word = said(100, 80);
+        let request = async |voice| {
+            enrolment
+                .identify_after_wake_word(&anas_wake_word, &said(voice, 40), 0.6)
+                .await
+                .matched
+        };
+        assert_eq!(request(100).await, SpeakerMatch::Person(person("ana")));
+        assert_eq!(request(200).await, SpeakerMatch::Unrecognised);
+    }
+}
+
 #[tokio::test]
 async fn duplicate_sentence_ids_count_once() {
     let (enrolment, _) = service();

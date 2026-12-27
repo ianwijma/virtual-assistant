@@ -7,6 +7,9 @@ use rusqlite::params;
 use super::log::{SummoningLog, SummoningLogEntry, SummoningReason};
 use crate::db::Database;
 
+/// How long the words that were compared with a wake word are kept and shown: 30 days.
+pub const HEARD_WORDS_KEPT_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+
 /// One stored decision.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StoredDecision {

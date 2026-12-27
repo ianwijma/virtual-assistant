@@ -5,16 +5,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use heem_protocol::Envelope;
-use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
+use heem_protocol::ids::{AssistantId, DeviceId};
 use heem_protocol::voice::{Speaker, VoiceText};
 use heem_voice::stream::AnnouncementEnd;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::time::Instant;
 
-use super::ConnectionId;
 use crate::bootstrap::AppState;
 use crate::conversation::ReplySink;
-use crate::notifications::SpokenNotice;
+use crate::notifications::{CardReplyFor, SpokenNotice};
 
 /// How long a reply waits while the device is busy, such as with the reply before it. Later
 /// than this it would come out of the blue; it is on the screen.
@@ -31,9 +30,8 @@ pub(super) struct CardReply {
     pub assistant: AssistantId,
     /// The device the button was pressed on.
     pub device: DeviceId,
-    /// Set on a household device: the person who was recognised there. The reply is theirs, and
-    /// is said only while they still are.
-    pub recognised: Option<(ConnectionId, PersonId)>,
+    /// Whose it is. It is not said once their conversation is over.
+    pub reply_for: CardReplyFor,
 }
 
 /// The replies of one connection, said one after another in the order they came. In memory:
@@ -54,23 +52,11 @@ async fn say(state: &AppState, reply: CardReply) {
     }
     let too_late = Instant::now() + WAITS_AT_MOST;
     loop {
-        let is_theirs = reply
-            .recognised
-            .as_ref()
-            .is_none_or(|(connection, person)| {
-                state
-                    .voice
-                    .recognised_person(&reply.device, *connection)
-                    .as_ref()
-                    == Some(person)
-            });
-        if !is_theirs {
-            return;
-        }
+        // Whether it may still be said is looked at where it starts.
         let (notice, ended) = SpokenNotice::card_reply(
             reply.text.clone(),
             reply.assistant.clone(),
-            reply.recognised.is_some(),
+            reply.reply_for.clone(),
         );
         state.connections.speak_notification(&reply.device, notice);
         match ended.await {

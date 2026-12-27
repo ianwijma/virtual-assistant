@@ -570,8 +570,8 @@ fn spawn_reloads(
                                 });
                                 voice_ready = true;
                                 // A voiceprint of an earlier model, or of sound that was
-                                // prepared in another way, matches nobody. All are made
-                                // again from the kept recordings, once per start.
+                                // prepared in another way, matches nobody. Those are made
+                                // again from the kept recordings.
                                 if !had_voice_models && let Some(enrolment) = voice.enrolment() {
                                     tokio::spawn(async move {
                                         if let Err(error) = enrolment.remake_voiceprints().await {

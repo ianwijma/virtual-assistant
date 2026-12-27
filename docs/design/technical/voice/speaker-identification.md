@@ -90,8 +90,9 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   - The silence around the speech is cut first, in the recordings of the
     voice and in what is heard: the model hears the room in it. A
     voiceprint says how its sound was prepared. One that was made in
-    another way matches nobody, and the server makes all of them again
-    from the kept recordings when it starts.
+    another way matches nobody, and the server makes it again from the
+    kept recordings when it starts. A recording that cannot be used stops
+    only its own person's voiceprint, and no recording is removed.
 - **Licence.** The code and the weights are under Apache-2.0, see
   [the model's page](https://www.modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced).
   The publisher does not name the data it was trained on. This is
@@ -215,6 +216,27 @@ request after it, without the silence, and lets a voice try twice.
   test of the speaker model, and generated ones up to 0.76.
 - "Cheap microphone" is a voice recorded on a good microphone and heard on
   a bad one. Recording the voice on the computer itself helps there.
+
+**A request that is clearly somebody else's gets no rights from another
+person's wake word** (decision 2358). Ana says the wake word, waits, and Bo
+asks: the joined sound can match Ana. So a request of at least 0.7 seconds
+after a lone wake word is matched alone too. Ana is not recognised when the
+request alone is 0.25 or more under the strictness, or when it fits another
+recorded person better by more than 0.05. Measured the same day with 64
+generated voices, the wake word and the request joined:
+
+| | Ana before | Ana now | Bo before | Bo now, recorded | Bo now, not recorded |
+|---|---|---|---|---|---|
+| Quiet | 100% | 100% | 37% | 0.6% | 22% |
+| Noise at 10 dB | 91% | 91% | 13% | 0.3% | 7% |
+| Cheap microphone | 28% | 28% | 0.3% | 0% | 0.3% |
+| Speaking softly | 99% | 98% | 20% | 1.2% | 11% |
+
+- A shorter request, such as "yes", is too short to judge alone.
+- Somebody whose voice is not recorded still gets through at times, when
+  they ask right after the owner's own wake word. A stricter limit stops
+  more of them and refuses the owner more: at 0.15 under the strictness
+  Bo gets through 12% in quiet, and Ana in noise 81%.
 
 ## What a household device shows
 

@@ -2066,7 +2066,7 @@ fn speech_that_began_before_a_call_does_not_come_from_it() {
     let from = |call| {
         let origin = SpeechOrigin {
             call,
-            refusals_before: 0,
+            ..SpeechOrigin::default()
         };
         LoopInput::MicrophoneFrom(
             AudioFrame {

@@ -19,7 +19,7 @@ pub use state::{
     ConversationMode, ConversationRules, FollowUpReason, GuestPolicy, RingKind, Speaker,
     SummoningState,
 };
-pub use store::{SqliteSummoningLog, StoredDecision};
+pub use store::{HEARD_WORDS_KEPT_MS, SqliteSummoningLog, StoredDecision};
 
 #[cfg(test)]
 mod tests;

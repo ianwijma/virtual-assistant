@@ -5,6 +5,7 @@
 use std::sync::{Arc, Mutex};
 
 use heem_core::ports::PortError;
+use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
 use heem_core::ports::permission::Role;
 use heem_core::settings::SettingOwner;
@@ -26,12 +27,14 @@ use crate::audit::SqliteAuditLog;
 use crate::connection::Registry;
 use crate::db::Database;
 use crate::settings::{SettingsService, UndoError};
+use crate::summoning::HEARD_WORDS_KEPT_MS;
 
 /// The most entries one log read returns, newest first.
 pub const LOG_PAGE_SIZE: usize = 200;
 
 /// The handlers of the `logs.*` messages.
 pub struct AdminLogs {
+    clock: Arc<dyn Clock>,
     database: Database,
     settings: Arc<SettingsService>,
     access_log: AccessLog,
@@ -52,8 +55,10 @@ impl AdminLogs {
         settings: Arc<SettingsService>,
         access_log: AccessLog,
         registry: Arc<Registry>,
+        clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
+            clock,
             audit: SqliteAuditLog::new(database.clone()),
             database,
             settings,
@@ -330,6 +335,8 @@ impl AdminLogs {
         before: Option<&LogPagePosition>,
     ) -> Result<(Vec<SummoningDecisionEntry>, bool), PortError> {
         let page_size = self.page_size;
+        // Older words are not shown, also when the clean-up has not removed them yet.
+        let words_from = self.clock.now().0.saturating_sub(HEARD_WORDS_KEPT_MS);
         self.database.with(|connection| {
             let mut select = connection.prepare(
                 "SELECT decision_id, decided_at, device_id, assistant_id, person_id, \
@@ -348,12 +355,14 @@ impl AdminLogs {
             )?;
             let decisions = select
                 .query_map(page_params(filter, before, page_size), |row| {
+                    let decided_at: i64 = row.get(1)?;
+                    let heard_words: Option<String> = row.get(11)?;
                     let score_percent: Option<u8> = row.get(9)?;
                     let score = match score_percent {
                         Some(score_percent) => Some(SummoningDecisionScore {
                             score_percent,
                             needed_percent: row.get(10)?,
-                            heard_words: row.get(11)?,
+                            heard_words: heard_words.filter(|_| decided_at >= words_from),
                         }),
                         None => None,
                     };

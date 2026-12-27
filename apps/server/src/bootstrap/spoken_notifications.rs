@@ -116,6 +116,13 @@ impl Announcing {
     /// It ended. Gives what was said and the assistant for a question about it, when it was
     /// said to the end and no other one follows it.
     pub fn end(&self, end: AnnouncementEnd) -> Option<(String, AssistantId)> {
+        // The loop is busy, maybe with what is said now: only the one that waits hears of it.
+        if end == AnnouncementEnd::Busy {
+            if let Some(notice) = self.take_ready() {
+                notice.end(end);
+            }
+            return None;
+        }
         let said_now = self.said_now.lock().unwrap().take();
         if let Some((notice, assistant)) = said_now {
             let said = notice.said_for_follow_up.clone();

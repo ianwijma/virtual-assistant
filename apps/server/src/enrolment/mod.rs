@@ -23,6 +23,7 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::{ScoredMatch, SpeakerMatch, SpeakerMatcher, Voiceprint};
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::ids::{PersonId, Timestamp};
+use heem_voice::speaker::without_silence_around;
 
 pub use queue::{Attempt, EnrolmentQueue};
 pub(crate) use report::delete_snippet;
@@ -174,6 +175,28 @@ fn check_enough_recordings(
     Ok(())
 }
 
+/// A request of fewer frames than this is not matched alone: 0.7 seconds of speech.
+const FEWEST_FRAMES_OF_OWN_VOICE: usize = 35;
+
+/// A request that is this far under the strictness by itself is not the person's.
+const FAR_UNDER_STRICTNESS: f32 = 0.25;
+
+/// A request that is this much more like another recorded person is that person's.
+const CLEARLY_MORE_ALIKE: f32 = 0.05;
+
+/// Whether speech that was matched alone is clearly not this person's.
+fn is_somebody_else(alone: &ScoredMatch, person: &PersonId, strictness: f32) -> bool {
+    let Some(own) = alone.score_of(person) else {
+        // No score to weigh: another person who is recognised is somebody else.
+        return matches!(&alone.matched, SpeakerMatch::Person(other) if other != person);
+    };
+    own < strictness - FAR_UNDER_STRICTNESS
+        || alone
+            .scores
+            .iter()
+            .any(|(other, score)| other != person && *score > own + CLEARLY_MORE_ALIKE)
+}
+
 /// Makes voiceprints and tells people apart by them.
 pub struct Enrolment {
     store: Arc<dyn VoiceStore>,
@@ -297,27 +320,45 @@ impl Enrolment {
         self.store.delete_person(person)
     }
 
-    /// Make every voiceprint again from the kept recordings, for when the
-    /// model changes. Nobody enrols again.
-    pub async fn remake_voiceprints(&self) -> Result<(), EnrolmentError> {
+    /// Make the voiceprints again that the matcher cannot compare with, from the kept
+    /// recordings: for when the model or the preparation of the sound changes. Nobody enrols
+    /// again. A person whose recordings cannot be used does not stop the others; their
+    /// recordings stay as they are. Returns how many people that were.
+    pub async fn remake_voiceprints(&self) -> Result<usize, EnrolmentError> {
         let people = self
             .store
             .people_with_recordings()
             .map_err(EnrolmentError::Store)?;
+        let mut failed = 0;
         for person in people {
-            let Some((version, recordings)) = self
-                .store
-                .recordings_with_version(&person)
-                .map_err(EnrolmentError::Store)?
-            else {
-                continue;
-            };
-            let voiceprint = self.make_voiceprint(&person, &recordings).await?;
-            // Dropped when the person was deleted or enrolled again meanwhile.
-            self.store
-                .save_voiceprint_if_enrolment(version, voiceprint)
-                .map_err(EnrolmentError::Store)?;
+            if let Err(error) = self.remake_voiceprint(&person).await {
+                tracing::warn!(person = %person.0, "a voiceprint was not made again: {error}");
+                failed += 1;
+            }
         }
+        Ok(failed)
+    }
+
+    async fn remake_voiceprint(&self, person: &PersonId) -> Result<(), EnrolmentError> {
+        let kept = self
+            .store
+            .voiceprint(person)
+            .map_err(EnrolmentError::Store)?;
+        if kept.is_some_and(|voiceprint| self.matcher.can_compare(&voiceprint)) {
+            return Ok(());
+        }
+        let Some((version, recordings)) = self
+            .store
+            .recordings_with_version(person)
+            .map_err(EnrolmentError::Store)?
+        else {
+            return Ok(());
+        };
+        let voiceprint = self.make_voiceprint(person, &recordings).await?;
+        // Dropped when the person was deleted or enrolled again meanwhile.
+        self.store
+            .save_voiceprint_if_enrolment(version, voiceprint)
+            .map_err(EnrolmentError::Store)?;
         Ok(())
     }
 
@@ -336,7 +377,7 @@ impl Enrolment {
     ) -> ScoredMatch {
         let nobody = ScoredMatch {
             matched: SpeakerMatch::Unrecognised,
-            closest_score: None,
+            scores: Vec::new(),
         };
         let Ok(enrolled) = self.store.voiceprints() else {
             return nobody;
@@ -356,6 +397,40 @@ impl Enrolment {
             }
         }
         scored
+    }
+
+    /// Who said a request after a wake word that was said alone, matched on both together:
+    /// the wake word is too short to know a voice by. The request must not clearly be
+    /// somebody else's, who asked after another person's wake word (decision 2358).
+    pub async fn identify_after_wake_word(
+        &self,
+        wake_word: &[AudioFrame],
+        request: &[AudioFrame],
+        strictness: f32,
+    ) -> ScoredMatch {
+        let request = without_silence_around(request);
+        let mut together = without_silence_around(wake_word).to_vec();
+        together.extend_from_slice(request);
+        let joined = self.identify_with_score(&together, strictness).await;
+        let SpeakerMatch::Person(person) = &joined.matched else {
+            return joined;
+        };
+        if wake_word.is_empty() || request.len() < FEWEST_FRAMES_OF_OWN_VOICE {
+            return joined;
+        }
+        let alone = self.identify_with_score(request, strictness).await;
+        if !is_somebody_else(&alone, person, strictness) {
+            return joined;
+        }
+        ScoredMatch {
+            matched: SpeakerMatch::Unrecognised,
+            // How little the request sounds like them is why they are not recognised.
+            scores: alone
+                .score_of(person)
+                .map(|score| (person.clone(), score))
+                .into_iter()
+                .collect(),
+        }
     }
 
     async fn make_voiceprint(

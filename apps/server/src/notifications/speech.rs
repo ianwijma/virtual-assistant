@@ -17,7 +17,7 @@ use heem_core::notifications::{
     ToSpeak,
     spoken::{READ_IN_A_ROW, and_more, is_worth_speaking},
 };
-use heem_protocol::ids::{AssistantId, DeviceId, Timestamp};
+use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{Notification, NotificationId, NotificationOwner};
 use heem_voice::stream::AnnouncementEnd;
 use tokio::sync::oneshot;
@@ -63,14 +63,19 @@ pub struct SpokenNotice {
     ended: Option<EndGoesTo>,
 }
 
-/// Whose reply to a card's button it is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CardReplyFor {
-    /// The device's own person, or a guest.
-    WhoeverIsThere,
-    /// A person who was recognised by voice on a household device. It is cut when that turns
-    /// out to be wrong.
-    RecognisedPerson,
+/// Whose reply to a card's button it is, noted at the press. It is looked at again right
+/// before the reply is said.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardReplyFor {
+    /// How many times End was pressed on the device before it. One more, and the conversation
+    /// the reply belongs to is over.
+    pub ends_before: u64,
+    /// On a household device: the number of the conversation that was open. The reply is not
+    /// said in another one.
+    pub conversation_serial: Option<u64>,
+    /// The person who was recognised by voice on a household device. The reply is said only
+    /// while they still are, and is cut when that turns out to be wrong.
+    pub recognised: Option<PersonId>,
 }
 
 /// Who is told how it ended.
@@ -85,7 +90,7 @@ impl SpokenNotice {
     pub fn card_reply(
         text: String,
         assistant: AssistantId,
-        for_recognised_person: bool,
+        reply_for: CardReplyFor,
     ) -> (Self, oneshot::Receiver<AnnouncementEnd>) {
         let (ended, end) = oneshot::channel();
         let notice = Self {
@@ -93,11 +98,7 @@ impl SpokenNotice {
             sent_by_assistant: Some(assistant),
             said_for_follow_up: String::new(),
             more_follows: true,
-            card_reply: Some(if for_recognised_person {
-                CardReplyFor::RecognisedPerson
-            } else {
-                CardReplyFor::WhoeverIsThere
-            }),
+            card_reply: Some(reply_for),
             ended: Some(EndGoesTo::CardReply(ended)),
         };
         (notice, end)

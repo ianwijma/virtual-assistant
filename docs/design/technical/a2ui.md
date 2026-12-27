@@ -497,8 +497,10 @@ first release. Each has a spoken form.
   (decision 2360). It is shown as it is written, and said once it is
   complete, on the device where the button was pressed. A card that such a
   reply shows counts as spoken too. The reply waits while the device is
-  busy, for a minute at most, and replies are said in their order. It is
-  said only while the person it is for is still the recognised one. The
+  busy, for a minute at most, and replies are said in their order. Right
+  before it is said the server looks again: not after End, on a household
+  device not in another conversation, and not when the person it is for is
+  no longer the recognised one. The
   column `made_in_spoken_turn` of `composed_cards` holds where a card came
   from.
 - **A timer, alarm, reminder, checklist or note stays in use in an

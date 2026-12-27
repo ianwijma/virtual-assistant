@@ -132,9 +132,10 @@ were not measured.
   hundredths. An admin reads it in the admin panel, under Logs, Summoning.
 - **What nearly sounded like a wake word on an idle device is logged too**
   (decision 2359), with the few words that were compared: a score of at
-  most 15 hundredths below the sensitivity. What was said around them and
-  the sound are never kept.
-- **The words are removed after 30 days.** The score stays as long as its
+  most 15 hundredths below the sensitivity, and never below 50. At most
+  six words are kept. What was said around them and the sound never are.
+- **The words are removed after 30 days,** and not shown after that, also
+  when the clean-up is late. The score stays as long as its
   row in the log. The table is `summoning_decision_scores`.
 
 ## Verified and assumed

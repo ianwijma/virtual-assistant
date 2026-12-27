@@ -89,7 +89,7 @@ use crate::figures::assistants_and_figures_of_device;
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
-use crate::notifications::SpokenNotice;
+use crate::notifications::{CardReplyFor, SpokenNotice};
 use crate::pairing::codes::{EMAILED, VALID_MS};
 use crate::pairing::{LiveConnection, WaitingRequest};
 use crate::settings::SettingWrite;
@@ -199,6 +199,8 @@ enum TurnStart {
         assistant: AssistantId,
         card_id: CardId,
         pressed: PressedCard,
+        /// Noted at the press: the reply may be said long after it.
+        reply_for: CardReplyFor,
     },
 }
 
@@ -260,7 +262,7 @@ async fn run_card_answer(
     pressed: PressedCard,
     still_theirs: &(dyn Fn() -> bool + Sync),
     result_sent: &AtomicBool,
-    recognised: Option<(ConnectionId, PersonId)>,
+    reply_for: CardReplyFor,
     replies: &UnboundedSender<CardReply>,
 ) {
     let conversations = &state.conversations;
@@ -321,7 +323,7 @@ async fn run_card_answer(
         text: kept.text(),
         assistant,
         device,
-        recognised,
+        reply_for,
     });
 }
 
@@ -1537,6 +1539,15 @@ impl Session {
         let outcome = match checked {
             Err(outcome) => outcome,
             Ok(pressed) => {
+                let is_household = self
+                    .principal
+                    .as_ref()
+                    .is_some_and(|principal| principal.person.is_none());
+                let recognised = person.clone().filter(|_| recognised_on.is_some());
+                let reply_for = self
+                    .state
+                    .voice
+                    .card_reply_for(&device, is_household, recognised);
                 let mut pending = self.pending_turn(
                     device,
                     person,
@@ -1545,6 +1556,7 @@ impl Session {
                         assistant: answer.assistant.clone(),
                         card_id: answer.card_id.clone(),
                         pressed,
+                        reply_for,
                     },
                 );
                 pending.recognised_on = recognised_on;
@@ -1632,6 +1644,7 @@ impl Session {
                             assistant,
                             card_id,
                             pressed,
+                            reply_for,
                         } => {
                             let still_theirs = || {
                                 turn.recognised_on.is_none_or(|connection| {
@@ -1650,7 +1663,7 @@ impl Session {
                                 pressed,
                                 &still_theirs,
                                 &result_sent,
-                                turn.recognised_on.zip(turn.person.clone()),
+                                reply_for,
                                 &replies,
                             );
                             if turn.recognised_on.is_none() {

@@ -145,6 +145,8 @@ struct DeviceSlot {
     call_serial: u64,
     /// Counts the voices refused on the device. Not cleared.
     refusals: u64,
+    /// Counts the presses of End on the device. Not cleared.
+    ends_pressed: u64,
     /// The assistant and the speaker of a call that started during an answer. The
     /// answer goes on as it was, and they count from the moment the device listens.
     call_after_answer: Option<(AssistantId, Option<Speaker>)>,
@@ -195,6 +197,7 @@ impl DeviceSlot {
             call_speaker: None,
             call_serial: 0,
             refusals: 0,
+            ends_pressed: 0,
             call_after_answer: None,
             wake: None,
         }
@@ -922,6 +925,7 @@ impl Summoner {
         slot.assistant = Some(assistant);
         slot.without_wake = false;
         slot.by_wake_word = false;
+        slot.is_second_try = false;
         // A preset person is the speaker of the whole call: a later match keeps it.
         slot.keep_speaker = speaker.is_some();
         slot.call_speaker = speaker.clone();
@@ -1097,6 +1101,10 @@ impl Summoner {
             self.end_turn(device, SummoningReason::StopWord);
         } else if self.state(device) == SummoningState::FollowUp {
             self.close_conversation(device, SummoningReason::StopWord);
+        } else if self.state(device) == SummoningState::Refusing {
+            // "Can you say that again?" is cut: nothing is listened for after it.
+            self.slot(device).second_try_offered = false;
+            self.ignore_word(device);
         } else {
             self.ignore_word(device);
         }
@@ -1165,8 +1173,34 @@ impl Summoner {
             .map(|slot| SpeechOrigin {
                 call: slot.call.then_some(slot.call_serial),
                 refusals_before: slot.refusals,
+                second_try: slot.is_second_try,
             })
             .unwrap_or_default()
+    }
+
+    /// Whether the voice of this turn was asked to say it once more: it is matched, also when
+    /// nothing is recorded to match it with any more.
+    pub fn is_second_try(&self, device: &DeviceId) -> bool {
+        self.slots
+            .get(device)
+            .is_some_and(|slot| slot.is_second_try)
+    }
+
+    /// How many calls were started on the device. A request that was said before one is not
+    /// the caller's.
+    pub fn calls_started(&self, device: &DeviceId) -> u64 {
+        self.slots.get(device).map_or(0, |slot| slot.call_serial)
+    }
+
+    /// End was pressed on the device, also when nothing was open.
+    pub fn on_end_pressed(&mut self, device: &DeviceId) {
+        let slot = self.slot(device);
+        slot.ends_pressed = slot.ends_pressed.wrapping_add(1);
+    }
+
+    /// How many times End was pressed on the device.
+    pub fn ends_pressed(&self, device: &DeviceId) -> u64 {
+        self.slots.get(device).map_or(0, |slot| slot.ends_pressed)
     }
 
     /// The known person of the call this speech was said in, while that call goes on.
