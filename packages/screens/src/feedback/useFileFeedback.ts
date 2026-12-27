@@ -57,6 +57,15 @@ async function ask(
 }
 
 /**
+ * The words as the core keeps them (`cut_words`): trimmed as Rust trims, then
+ * cut to 4,000 characters.
+ */
+function keptWords(words: string): string {
+  const trimmed = words.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+  return Array.from(trimmed).slice(0, 4000).join("");
+}
+
+/**
  * The words of each report, and sending them to the app's core. The same words
  * keep their report key, so that home keeps one report however often Send is
  * pressed; changed words get a new one.
@@ -89,8 +98,9 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
     async (kind: FeedbackKind, words: string): Promise<boolean> => {
       if (busy.current.has(kind) || !words.trim()) return false;
       let kept = keys.current[kind];
-      if (kept?.words !== words) {
-        kept = { words, key: crypto.randomUUID() };
+      const same = keptWords(words);
+      if (kept?.words !== same) {
+        kept = { words: same, key: crypto.randomUUID() };
         keys.current[kind] = kept;
       }
       busy.current.add(kind);

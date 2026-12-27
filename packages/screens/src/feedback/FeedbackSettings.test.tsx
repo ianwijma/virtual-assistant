@@ -130,6 +130,35 @@ test("the same words keep their key, and changed ones replace a refused report",
   expect(screen.getByRole("status")).toBe(line);
 });
 
+test("words the core keeps the same keep their key", async () => {
+  const keys: string[] = [];
+  const bridge = {
+    send: () => 0,
+    on: () => () => {},
+    request: async (type: string, body: { device_report_key: string }) => {
+      if (type !== "device_copy.feedback_file") {
+        return { type: "none", id: 1, body: {} };
+      }
+      keys.push(body.device_report_key);
+      return {
+        type: "device_copy.feedback_outcome",
+        id: 1,
+        body: { outcome: { type: "not_sent" } },
+      };
+    },
+  } as unknown as Bridge;
+  render(<Settings bridge={bridge} />);
+
+  fireEvent.click(screen.getByText("Report a bug"));
+  for (const [sends, value] of ["It stops", " It stops \u0085"].entries()) {
+    fireEvent.change(screen.getByRole("textbox"), { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(keys).toHaveLength(sends + 1));
+    await screen.findByRole("alert");
+  }
+  expect(keys[1]).toBe(keys[0]);
+});
+
 test("a page that was left shows no refusal, and its report stays", async () => {
   const replaced: (string | undefined)[] = [];
   let answer: (outcome: FeedbackOutcome) => void = () => {};
