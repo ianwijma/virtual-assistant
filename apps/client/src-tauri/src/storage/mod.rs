@@ -19,6 +19,7 @@ pub mod phone_settings;
 pub mod refused_changes;
 pub mod room_light_readings;
 mod saved_copy_freshness;
+mod server_addresses;
 pub mod setting_values;
 pub mod signed_in_device;
 pub mod timers;
@@ -747,6 +748,8 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "signed_in_person",
         "own_voice_recorded",
         "sign_in_refusals",
+        // The server tells them again after the next sign-in.
+        "server_addresses",
         "person_photos",
         "device_wallpaper_pictures",
         // The assistants' figure assignments belong to the household of the

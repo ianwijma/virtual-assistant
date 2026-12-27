@@ -510,7 +510,20 @@ All of these are in [visual desktop](design/visual/desktop.md).
     Reading: a loader with "Connecting to your home", for at most 15
     seconds. When home stays away the main screens open, and the voice
     step comes at the next start.
-    (from the owner's answer "Voice step first") [pairing]
+    (from decision 2402) [pairing]
+
+### Finding home at home and away
+
+64. A device that is connected over Tailscale comes back home. When does it
+    change to the home address?
+    Reading: as soon as home answers there, but not in the middle of a
+    conversation or while a timer rings: then it waits for the end.
+    (from decision 2396) [networking](design/technical/server/networking.md)
+65. The owner wants a ticket "around the phone sensor later, so the
+    conversation can continue without interruption".
+    Reading: "the phone sends it later". Issue 890 asks that a
+    conversation goes on when the network changes.
+    (from decision 2397) [networking](design/technical/server/networking.md)
 
 ### Cards while the screen is shared
 

@@ -56,6 +56,7 @@ use crate::live_information::LiveInformationService;
 use crate::media::{MediaService, SqliteMediaSourceStore};
 use crate::models::Models;
 use crate::notifications::{NotificationService, SpeechPath};
+use crate::pairing::addresses::CurrentAddresses;
 use crate::pairing::{Announcer, DeviceInvites, SignInCodes, SignInLimits, WaitingDevices};
 use crate::settings::SqliteSettingStore;
 use crate::settings::{DeviceAccessOwners, SettingsService};
@@ -87,6 +88,8 @@ pub struct AppState {
     pub ca_certificate_fingerprint: Arc<str>,
     /// The address the HTTPS listener is bound to.
     pub https_addr: SocketAddr,
+    /// The addresses the server gives its devices.
+    pub server_addresses: CurrentAddresses,
     /// The time.
     pub clock: Arc<dyn Clock>,
     /// People, devices and the household's name.
@@ -582,6 +585,7 @@ impl AppState {
             ca_certificate_pem: ca_certificate_pem.into(),
             ca_certificate_fingerprint: ca_certificate_fingerprint.into(),
             https_addr,
+            server_addresses: CurrentAddresses::default(),
             clock,
             identity,
             permissions,

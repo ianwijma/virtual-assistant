@@ -16,7 +16,7 @@ use heem_core::notifications::schedule::LocalCalendar;
 use heem_core::ports::storage::ReadPositionStore;
 use heem_core::ports::{PortError, PortErrorKind};
 use heem_core::sync::SyncClient;
-use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
+use heem_core::timers::device::{DeviceRing, DeviceTimer, DeviceTimerStore};
 use heem_core::timers::{DeviceTimers, TimerId};
 use heem_protocol::Envelope;
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Timestamp};
@@ -143,6 +143,30 @@ impl RingSink for AlarmRingSink {
     }
 }
 
+/// What this timer rings on `device` now, if it does.
+fn ring_on(timer: &DeviceTimer, device: &DeviceId) -> Option<DeviceRing> {
+    let rings_on = timer.ring_on_device_id.as_ref();
+    let here = rings_on.unwrap_or(&timer.set_on_device_id) == device
+        && timer.snoozed.is_none()
+        && timer.timer_state != heem_core::timers::TimerState::Paused;
+    timer.ringing.filter(|_| here)
+}
+
+/// Whether any timer or alarm rings on this device now. A store that cannot be
+/// read says so too: nothing is ended for it.
+pub fn anything_rings(store: &DeviceStore) -> bool {
+    let read = store.signed_in_generation().and_then(|generation| {
+        let Some(generation) = generation else {
+            return Ok(false);
+        };
+        let timers = store.load_timers()?;
+        Ok(timers
+            .iter()
+            .any(|timer| ring_on(timer, &generation.device).is_some()))
+    });
+    read.unwrap_or(true)
+}
+
 /// Whether the occurrence due at `due_at` still rings on this device: nobody
 /// stopped, snoozed, paused or cancelled it, here or on another device, or
 /// moved it to another device, and this device is still signed in. With
@@ -164,12 +188,8 @@ fn rings_now(
             return Ok(false);
         };
         Ok(store.load_timers()?.iter().any(|timer| {
-            let rings_on = timer.ring_on_device_id.as_ref();
             timer.timer_id.0 == timer_id
-                && rings_on.unwrap_or(&timer.set_on_device_id) == &generation.device
-                && timer.snoozed.is_none()
-                && timer.timer_state != heem_core::timers::TimerState::Paused
-                && timer.ringing.is_some_and(|ring| {
+                && ring_on(timer, &generation.device).is_some_and(|ring| {
                     ring.due_at.0 == due_at && rang_after.is_none_or(|after| ring.rang_at > after)
                 })
         }))
@@ -828,10 +848,12 @@ mod tests {
         refused.set(true);
         step(70_000);
         assert!(sink.0.lock().unwrap().is_empty());
+        assert!(!anything_rings(&store));
         // Signed in again: it rings, until the sign-in is refused.
         refused.set(false);
         step(71_000);
         assert_eq!(sink.0.lock().unwrap().len(), 1);
+        assert!(anything_rings(&store));
         assert!(rings_now(&store, &refused, "a", 60_000, None));
         refused.set(true);
         assert!(!rings_now(&store, &refused, "a", 60_000, None));

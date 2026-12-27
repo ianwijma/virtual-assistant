@@ -30,11 +30,26 @@ fn normalize_host_name(raw: &str) -> String {
     }
 }
 
-/// Every address of the machine's network interfaces.
-pub fn interface_addresses() -> Vec<IpAddr> {
-    if_addrs::get_if_addrs()
-        .map(|interfaces| interfaces.into_iter().map(|i| i.ip()).collect())
-        .unwrap_or_default()
+/// One address of the machine, with the name of the network interface it is on.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct InterfaceAddress {
+    pub interface_name: String,
+    pub ip: IpAddr,
+}
+
+/// Every address of the machine's network interfaces, sorted, so that two
+/// readings can be compared. None when they cannot be read.
+pub fn interface_addresses() -> Option<Vec<InterfaceAddress>> {
+    let mut addresses: Vec<InterfaceAddress> = if_addrs::get_if_addrs()
+        .ok()?
+        .into_iter()
+        .map(|interface| InterfaceAddress {
+            ip: interface.ip(),
+            interface_name: interface.name,
+        })
+        .collect();
+    addresses.sort();
+    Some(addresses)
 }
 
 #[cfg(test)]

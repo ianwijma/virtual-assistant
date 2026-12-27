@@ -22,7 +22,7 @@ use futures_timer::Delay;
 use heem_core::ports::Stream;
 use heem_core::ports::network::{Connection, Frame, Network};
 use heem_core::ports::storage::{KeptSignIn, LastPageStore, SignInStore};
-use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
+use heem_core::ports::{PortError, PortErrorKind, SendOutsideWasm, SyncOutsideWasm};
 use heem_core::sync::SyncClient;
 use heem_protocol::admin_confirmation::{
     AdminConfirmationAccepted, AdminConfirmationCheckCode, AdminConfirmationNeeded,
@@ -40,8 +40,8 @@ use heem_protocol::notifications::{
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::rooms::ListRooms;
 use heem_protocol::session::{
-    Capabilities, Connect, ConnectFailed, ForgetSignIn, Hello, PROTOCOL_VERSION, PageLocation,
-    SessionRetry, Welcome,
+    Capabilities, Connect, ConnectFailed, ConnectFailure, ForgetSignIn, Hello, PROTOCOL_VERSION,
+    PageLocation, SessionRetry, Welcome,
 };
 use heem_protocol::signin::{
     Granted, Register, SignInCode, SignInEmail, SignInInvite, WaitingForApproval,
@@ -437,6 +437,27 @@ type CodeCheckObserver = Arc<dyn Fn(OwnCodeCheck) + Send + Sync>;
 /// What the host does when a pause before the next try begins.
 type PauseObserver = Arc<dyn Fn() + Send + Sync>;
 
+/// How the relay stands with the server this device is signed in to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// Connected and signed in. `in_call`: a call of this app is on.
+    SignedIn { in_call: bool },
+    /// Not connected; it is trying, or waits before the next try.
+    Trying,
+    /// There is no server this device is signed in to, as in the set-up.
+    NoSignIn,
+}
+
+/// What kept a connection from being made, from the kind of the network's error.
+fn connect_failure(error: &PortError) -> ConnectFailure {
+    match error.kind {
+        PortErrorKind::Unavailable => ConnectFailure::Unreachable,
+        PortErrorKind::NotFound => ConnectFailure::NotHeem,
+        PortErrorKind::Refused => ConnectFailure::OtherServer,
+        PortErrorKind::Other => ConnectFailure::AddressInvalid,
+    }
+}
+
 /// What happened with this app's own `admin_confirmation.check_code`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnCodeCheck {
@@ -543,6 +564,11 @@ impl SessionSender {
     fn is_ready(&self, state: &State) -> bool {
         state.session == Some(self.session)
             && (state.ready.as_ref()).is_some_and(|ready| Arc::ptr_eq(ready, &self.connection))
+    }
+
+    /// Whether this is still the open connection of the relay.
+    pub fn is_open(&self) -> bool {
+        self.is_ready(&lock(&self.state))
     }
 
     /// Send a binary frame. False when the connection is no longer the ready
@@ -838,6 +864,21 @@ impl RelayCore {
             state.drop_attempt.take()
         };
         drop_attempt.is_some_and(|drop_attempt| drop_attempt.send(()).is_ok())
+    }
+
+    /// How the relay stands with the server this device is signed in to, for a
+    /// host that looks for a better way there.
+    pub fn standing(&self) -> Standing {
+        let state = lock(&self.state);
+        if state.signed_in {
+            Standing::SignedIn {
+                in_call: state.own_call.is_some(),
+            }
+        } else if state.retry_url.is_some() {
+            Standing::Trying
+        } else {
+            Standing::NoSignIn
+        }
     }
 
     /// Whether this attempt is still the newest and has not signed in.
@@ -1162,6 +1203,19 @@ impl RelayCore {
     /// An attempt that a newer `session.connect` replaced says nothing and
     /// leaves the newer attempt's state alone.
     fn connect_failed(&self, ui: &Ui, connect_id: Option<MessageId>, attempt: u64, reason: String) {
+        self.tell_connect_failed(ui, connect_id, attempt, reason, None);
+    }
+
+    /// Like [`connect_failed`](Self::connect_failed), with what kept the
+    /// connection from being made.
+    fn tell_connect_failed(
+        &self,
+        ui: &Ui,
+        connect_id: Option<MessageId>,
+        attempt: u64,
+        reason: String,
+        failure: Option<ConnectFailure>,
+    ) {
         let id = {
             let mut state = lock(&self.state);
             if state.attempt != attempt {
@@ -1178,7 +1232,7 @@ impl RelayCore {
             state.ui_ids.clear();
             state.wire_ids.next()
         };
-        if let Ok(mut envelope) = Envelope::new(id, &ConnectFailed { reason }) {
+        if let Ok(mut envelope) = Envelope::new(id, &ConnectFailed { reason, failure }) {
             envelope.re = connect_id;
             let _ = ui.forward(&envelope);
         }
@@ -1309,7 +1363,8 @@ impl RelayCore {
         let connection = match dialed {
             Ok(connection) => connection,
             Err(error) => {
-                self.connect_failed(ui, connect_id, attempt, error.to_string());
+                let failure = Some(connect_failure(&error));
+                self.tell_connect_failed(ui, connect_id, attempt, error.to_string(), failure);
                 return None;
             }
         };
@@ -4592,6 +4647,54 @@ mod tests {
             bridge.ui().send(&Pong {}).unwrap();
             assert_eq!(count_of(&got, Pong::TYPE), 2 * usize::from(agrees));
         }
+    }
+
+    /// A new attempt in place of one that hangs, as after a change of the
+    /// network: the gate and the hold are the same on it.
+    #[test]
+    fn an_attempt_that_replaces_another_pairs_under_the_same_gate() {
+        let network = Arc::new(FakeNetwork::new());
+        let asked = Arc::new(Mutex::new(0));
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection").with_grant_gate({
+                let asked = asked.clone();
+                move |_, _| {
+                    *asked.lock().unwrap() += 1;
+                    false
+                }
+            }),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+        let granted = Granted {
+            credential: Credential("new".into()),
+            device: DeviceId("device-1".into()),
+            person: None,
+            role: None,
+        };
+        let granted = Envelope::new(MessageId(3), &granted).unwrap();
+        block_on(async {
+            let script = async {
+                wait_until(|| lock(&relay.state).ready.is_some()).await;
+                let mut replaced = network.take_server_end().unwrap();
+                assert_eq!(text(replaced.recv().await).kind, "session.hello");
+                assert!(relay.start_afresh());
+                assert!(replaced.recv().await.is_none());
+                wait_until(|| lock(&relay.state).ready.is_some()).await;
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                let ping = format!(r#"{{"type":"{}","id":4,"body":{{}}}}"#, Ping::TYPE);
+                bridge.send(&ping).await.unwrap();
+                let grant = Frame::Text(granted.to_json().unwrap());
+                server.send(grant).unwrap();
+                assert!(server.recv().await.is_none());
+            };
+            futures::join!(relay.run(bridge.ui()), script);
+        });
+        assert_eq!(*asked.lock().unwrap(), 1);
+        assert_eq!(count_of(&got, PermissionDenied::TYPE), 1);
+        assert_eq!(count_of(&got, Granted::TYPE), 0);
+        assert!(!relay.start_afresh());
     }
 
     #[test]

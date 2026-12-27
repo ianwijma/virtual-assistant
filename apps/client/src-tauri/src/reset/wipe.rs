@@ -334,6 +334,7 @@ mod tests {
                  INSERT INTO assistant_window_choices VALUES (1, 'ends', 1);
                  INSERT INTO assistant_window_sizes VALUES ('large', 1, 5);
                  INSERT INTO shared_screen_card_choices VALUES (1, 'nothing', 1, 5);
+                 INSERT INTO server_addresses VALUES ('pin', 'home:8443', 'home', 0, 5);
                  INSERT INTO kept_sign_in VALUES (1, 'home:8443', 'pin', 'secret');
                  INSERT INTO signed_in_device VALUES (1, 'device-2', 5);
                  INSERT INTO signed_in_person VALUES (1, 'robin', 0);
@@ -390,6 +391,8 @@ mod tests {
                 for table in SIGNED_IN_TABLES {
                     assert_eq!(rows(dir, table), sign_in_rows, "{table}");
                 }
+                // Home tells its addresses again after the next sign-in.
+                assert_eq!(rows(dir, "server_addresses"), 0);
                 assert_eq!(rows(dir, "waiting_feedback_reports"), 0);
                 assert_eq!(rows(dir, "waiting_feedback_report_log_lines"), 0);
             }

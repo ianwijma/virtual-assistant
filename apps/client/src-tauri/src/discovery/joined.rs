@@ -112,6 +112,35 @@ impl Ui {
         self.expect::<Welcome>().await;
     }
 
+    /// Set the mail account up and register as the first admin's own device, as
+    /// the admin panel does.
+    pub(crate) async fn become_first_admin(&mut self, sink: &SmtpSink) -> Granted {
+        let _: SetupSaved = self
+            .ask(
+                "setup.mail_account",
+                json!({
+                    "host": "127.0.0.1",
+                    "port": sink.port,
+                    "security": "none",
+                    "username": "",
+                    "password": "",
+                    "from_address": "heem@example.org",
+                }),
+            )
+            .await;
+        self.sign_in(sink).await;
+        self.ask(
+            "signin.register",
+            json!({
+                "kind": "personal",
+                "form": "desktop",
+                "name": "Admin desktop",
+                "capabilities": { "screen": true, "text_input": true },
+            }),
+        )
+        .await
+    }
+
     /// Ask for a sign-in code and confirm it with the mail that arrives.
     pub(crate) async fn sign_in(&mut self, sink: &SmtpSink) {
         self.sign_in_as(EMAIL, sink).await;
@@ -257,31 +286,7 @@ async fn the_desktop_finds_the_server_pairs_and_gets_its_rooms() {
     let admin_dir = tempfile::tempdir().unwrap();
     let mut admin = Ui::start(admin_dir.path());
     admin.connect(address, fingerprint).await;
-    let _: SetupSaved = admin
-        .ask(
-            "setup.mail_account",
-            json!({
-                "host": "127.0.0.1",
-                "port": sink.port,
-                "security": "none",
-                "username": "",
-                "password": "",
-                "from_address": "heem@example.org",
-            }),
-        )
-        .await;
-    admin.sign_in(&sink).await;
-    let _: Granted = admin
-        .ask(
-            "signin.register",
-            json!({
-                "kind": "personal",
-                "form": "desktop",
-                "name": "Admin desktop",
-                "capabilities": { "screen": true, "text_input": true },
-            }),
-        )
-        .await;
+    admin.become_first_admin(&sink).await;
 
     // A kitchen device waits for approval, and the admin approves it.
     let kitchen_dir = tempfile::tempdir().unwrap();

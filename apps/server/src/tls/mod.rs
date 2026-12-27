@@ -1,7 +1,8 @@
 //! The server's own certificate authority and the certificate it serves.
 //!
 //! On first start the server makes a certificate authority (`ca.key`, `ca.crt`)
-//! and its own key (`server.key`). They never change. On every start a fresh
+//! and its own key (`server.key`). They never change. On every start, and when
+//! the machine's addresses change (`pairing/addresses.rs`), a fresh
 //! certificate for the server's key is signed by the authority. Browsers trust
 //! the authority once; native apps pin the key's fingerprint instead.
 
@@ -21,7 +22,6 @@ use sha2::{Digest, Sha256};
 
 use crate::calendar::{civil_from_days, days_since_epoch_now};
 use crate::files::write_private_atomic;
-use crate::network::{host_name, interface_addresses};
 
 /// How many days the server's certificate is valid. Browsers refuse a
 /// privately-trusted certificate that lives much longer than a year.
@@ -69,12 +69,47 @@ pub struct TlsIdentity {
     /// The SHA-256 of the server key's public key (its SubjectPublicKeyInfo), as
     /// lowercase hex. It stays the same across restarts.
     pub server_key_fingerprint: String,
-    /// The configuration for the HTTPS listener.
-    pub server_config: Arc<rustls::ServerConfig>,
+    /// Signs the certificate the HTTPS listener serves.
+    pub signer: CertificateSigner,
+}
+
+/// Signs certificates for the server's key with the certificate authority.
+/// The key stays the same, so a device that pins it takes every one of them.
+pub struct CertificateSigner {
+    server_key: KeyPair,
+    ca_key: KeyPair,
+}
+
+impl CertificateSigner {
+    /// The configuration for the HTTPS listener, with a fresh certificate that
+    /// names the machine and these addresses.
+    pub fn server_config(
+        &self,
+        host: &str,
+        addresses: &[IpAddr],
+    ) -> Result<Arc<rustls::ServerConfig>, TlsError> {
+        let ca_parameters = ca_params();
+        let issuer = Issuer::from_params(&ca_parameters, &self.ca_key);
+        let mut leaf_parameters = server_params(host, addresses)?;
+        leaf_parameters.serial_number = Some(random_serial_number()?);
+        let certificate = leaf_parameters.signed_by(&self.server_key, &issuer)?;
+        let private_key =
+            PrivateKeyDer::from(PrivatePkcs8KeyDer::from(self.server_key.serialize_der()));
+        let mut server_config = rustls::ServerConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .map_err(|e| TlsError::Certificate(e.to_string()))?
+        .with_no_client_auth()
+        .with_single_cert(vec![certificate.der().clone()], private_key)
+        .map_err(|e| TlsError::Certificate(e.to_string()))?;
+        server_config.alpn_protocols = vec![b"http/1.1".to_vec()];
+        Ok(Arc::new(server_config))
+    }
 }
 
 /// Load the certificate authority and the server's key from the data folder,
-/// making them on first start, and sign a fresh certificate for the server.
+/// making them on first start.
 pub fn load_or_create(data_dir: &Path) -> Result<TlsIdentity, TlsError> {
     let server_key_path = data_dir.join("server.key");
     if !server_key_path.exists()
@@ -92,29 +127,12 @@ pub fn load_or_create(data_dir: &Path) -> Result<TlsIdentity, TlsError> {
     let ca_certificate_fingerprint = certificate_fingerprint(&ca_certificate_pem)?;
     tracing::info!("certificate authority fingerprint (SHA-256): {ca_certificate_fingerprint}");
 
-    let ca_parameters = ca_params();
-    let issuer = Issuer::from_params(&ca_parameters, &ca_key);
-    let mut leaf_parameters = server_params(&host_name(), &interface_addresses())?;
-    leaf_parameters.serial_number = Some(random_serial_number()?);
-    let server_certificate = leaf_parameters.signed_by(&server_key, &issuer)?;
-
     let server_key_fingerprint = fingerprint(&server_key.subject_public_key_info());
-    let private_key = PrivateKeyDer::from(PrivatePkcs8KeyDer::from(server_key.serialize_der()));
-    let mut server_config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .map_err(|e| TlsError::Certificate(e.to_string()))?
-    .with_no_client_auth()
-    .with_single_cert(vec![server_certificate.der().clone()], private_key)
-    .map_err(|e| TlsError::Certificate(e.to_string()))?;
-    server_config.alpn_protocols = vec![b"http/1.1".to_vec()];
-
     Ok(TlsIdentity {
         ca_certificate_pem,
         ca_certificate_fingerprint,
         server_key_fingerprint,
-        server_config: Arc::new(server_config),
+        signer: CertificateSigner { server_key, ca_key },
     })
 }
 
