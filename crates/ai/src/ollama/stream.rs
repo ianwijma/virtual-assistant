@@ -225,7 +225,7 @@ pub(super) fn events(
     stream::unfold(state, |mut state| async move {
         loop {
             if let Some(event) = state.pending.pop_front() {
-                state.clock.passed_on();
+                state.clock.passed_on(&event);
                 return Some((event, state));
             }
             if state.finished {

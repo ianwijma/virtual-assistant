@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use heem_core::ports::PortError;
+use heem_core::ports::ai::AiEvent;
 use tokio::time::Instant;
 
 /// How long a model may take, for each way it can be quiet.
@@ -84,8 +85,18 @@ impl AnswerClock {
         self.heard = true;
     }
 
-    /// A piece of the answer is passed on.
-    pub(crate) fn passed_on(&mut self) {
-        self.words_by = None;
+    /// A piece of the answer is passed on. White space alone is no progress: a model can
+    /// go on with empty lines for ever.
+    pub(crate) fn passed_on(&mut self, event: &AiEvent) {
+        let is_blank = match event {
+            AiEvent::Text(piece) => piece.trim().is_empty(),
+            AiEvent::ToolCallPiece {
+                arguments_piece, ..
+            } => arguments_piece.trim().is_empty(),
+            AiEvent::ToolCall(_) | AiEvent::Done { .. } => false,
+        };
+        if !is_blank {
+            self.words_by = None;
+        }
     }
 }

@@ -34,8 +34,8 @@ use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     ApprovalView, Arrival, DeliveryId, ForwardOrigin, ListRef, Notification, NotificationAction,
     NotificationChanged, NotificationDelivered, NotificationForwarded, NotificationId,
-    NotificationKind, NotificationOwner, NotificationRemoved, Section, SourceActionRequested,
-    SourceRequest, TimerRingRef,
+    NotificationKind, NotificationOwner, NotificationRemoved, Section, SourceActionOutcome,
+    SourceActionRequested, SourceRequest, TimerRingRef,
 };
 
 use crate::timers::SNOOZE_MS;
@@ -168,6 +168,7 @@ pub struct NewNotification {
     pub also_to_desktops: bool,
 }
 
+#[derive(Clone)]
 struct Stored {
     notification: Notification,
     delivered_to: BTreeSet<DeviceId>,
@@ -290,7 +291,8 @@ impl Unconfirmed {
     }
 }
 
-/// A request sent to a source device and not yet confirmed.
+/// A request sent to a source device that has not said how it ended.
+#[derive(Clone)]
 struct SentRequest {
     device: DeviceId,
     action: SourceActionRequested,
@@ -314,6 +316,7 @@ fn is_reply_to(action: &SourceActionRequested, id: &NotificationId) -> bool {
 }
 
 /// What waits for a device that is offline. Built into messages on connect.
+#[derive(Clone)]
 enum Queued {
     Delivered {
         notification_id: NotificationId,
@@ -375,6 +378,16 @@ pub struct NotificationHub {
     device_quiet: BTreeMap<DeviceId, WeeklySchedule>,
     morning_minutes: BTreeMap<PersonId, u16>,
     latest_now: Timestamp,
+}
+
+/// What the hub held at one moment: see [`NotificationHub::state`].
+pub struct HubState {
+    notifications: BTreeMap<NotificationId, Stored>,
+    possible_codes: BTreeSet<NotificationId>,
+    queues: BTreeMap<DeviceId, Vec<Queued>>,
+    held: Vec<Delivery>,
+    unconfirmed: Vec<Unconfirmed>,
+    source_requests: Vec<SentRequest>,
 }
 
 /// The most messages sent to one device and not yet confirmed that take a
@@ -629,23 +642,11 @@ impl NotificationHub {
         self.unconfirmed.retain(|unconfirmed| {
             &unconfirmed.sent.device != device || !ids.contains(&unconfirmed.sent.delivery_id)
         });
-        // The source is done with these requests.
-        let mut done = Vec::new();
-        self.source_requests.retain(|request| {
-            let is_done = &request.device == device && ids.contains(&request.action.delivery_id);
-            if is_done {
-                done.push(request.action.notification_id.clone());
-            }
-            !is_done
-        });
         let mut out = Vec::new();
-        if before == self.unconfirmed.len() && done.is_empty() {
+        if before == self.unconfirmed.len() {
             return (false, out);
         }
         self.latest_now = now;
-        for id in done {
-            self.set_waiting(&id, false, &mut out);
-        }
         self.send_queue(device, now, at, &mut out);
         (true, out)
     }
@@ -690,11 +691,14 @@ impl NotificationHub {
         out
     }
 
-    /// The notifications settled at `cutoff` or before, with what is kept of them.
+    /// The notifications settled at `cutoff` or before, with what is kept of them. Not one
+    /// with a request to its source that has not ended: a reply that fails opens it again.
     pub fn settled_until(&self, cutoff: Timestamp) -> Vec<NotificationRecord> {
         self.notifications
             .iter()
-            .filter(|(_, stored)| stored.settled_at.is_some_and(|settled| settled <= cutoff))
+            .filter(|(id, stored)| {
+                stored.settled_at.is_some_and(|settled| settled <= cutoff) && !self.has_request(id)
+            })
             .map(|(id, stored)| stored.record(self.possible_codes.contains(id)))
             .collect()
     }
@@ -1021,30 +1025,104 @@ impl NotificationHub {
         Some(out)
     }
 
-    /// The device `from` could not hand the reply to the application: the notification
-    /// opens again, new for who replied, with the text of the reply kept. `None` when
-    /// nothing changed.
-    pub fn reply_not_delivered(
+    /// The device `from` ended a request to the source: it is not sent again. When a reply
+    /// did not reach the application, the notification opens again in the same step, new
+    /// for who replied, with the text of the reply kept. Nothing for a request the hub does
+    /// not have, such as one that was answered before.
+    pub fn source_action_ended(
         &mut self,
         from: &DeviceId,
-        id: &NotificationId,
-        source_key: &str,
+        delivery_id: &DeliveryId,
+        outcome: SourceActionOutcome,
         now: Timestamp,
-    ) -> Option<Vec<Outgoing>> {
+    ) -> Vec<Outgoing> {
         self.latest_now = now;
-        let stored = self.notifications.get(id)?;
-        let from_its_source = stored
-            .notification
-            .forwarded_from
-            .as_ref()
-            .is_some_and(|origin| &origin.device == from && origin.source_key == source_key);
-        if !from_its_source || stored.notification.answer_text.is_none() {
-            return None;
-        }
-        self.reopen_unanswered(id);
         let mut out = Vec::new();
-        self.notify_changed(id, &mut out);
-        Some(out)
+        let Some(at) = self.source_requests.iter().position(|request| {
+            &request.device == from && &request.action.delivery_id == delivery_id
+        }) else {
+            return out;
+        };
+        let ended = self.source_requests.remove(at);
+        let id = ended.action.notification_id.clone();
+        let failed_reply = outcome != SourceActionOutcome::CarriedOut && ended.is_reply_to(&id);
+        self.end_request(&id, failed_reply, &mut out);
+        out
+    }
+
+    /// A request to the source of a notification is over. A reply that failed is taken
+    /// back, and the notification opens again.
+    fn end_request(&mut self, id: &NotificationId, failed_reply: bool, out: &mut Vec<Outgoing>) {
+        let answered = self
+            .notifications
+            .get(id)
+            .is_some_and(|stored| stored.notification.answer_text.is_some());
+        if failed_reply && answered {
+            self.reopen_unanswered(id);
+            self.notify_changed(id, out);
+        } else {
+            self.set_waiting(id, false, out);
+        }
+    }
+
+    /// The person of a device was removed: no request waits for it any more, and with that
+    /// no words of a reply. The rest stays, as the person can be restored with the device.
+    pub fn forget_source_requests(&mut self, device: &DeviceId, now: Timestamp) -> Vec<Outgoing> {
+        self.latest_now = now;
+        let mut ended: Vec<SourceActionRequested> = self
+            .source_requests
+            .extract_if(.., |request| &request.device == device)
+            .map(|request| request.action)
+            .collect();
+        if let Some(queue) = self.queues.remove(device) {
+            let mut rest = Vec::new();
+            for queued in queue {
+                match queued {
+                    Queued::SourceAction(action) => ended.push(action),
+                    other => rest.push(other),
+                }
+            }
+            self.queues.insert(device.clone(), rest);
+        }
+        let mut out = Vec::new();
+        for action in ended {
+            let id = &action.notification_id;
+            self.end_request(id, is_reply_to(&action, id), &mut out);
+        }
+        out
+    }
+
+    /// Whether a request to the source of this notification has not ended.
+    fn has_request(&self, id: &NotificationId) -> bool {
+        self.source_requests
+            .iter()
+            .any(|request| &request.action.notification_id == id)
+            || self.queues.values().flatten().any(|queued| {
+                matches!(queued, Queued::SourceAction(_)) && queued.notification_id() == id
+            })
+    }
+
+    /// All that changes when a person acts, to put back with [`Self::put_back`] when it
+    /// cannot be stored.
+    pub fn state(&self) -> HubState {
+        HubState {
+            notifications: self.notifications.clone(),
+            possible_codes: self.possible_codes.clone(),
+            queues: self.queues.clone(),
+            held: self.held.clone(),
+            unconfirmed: self.unconfirmed.clone(),
+            source_requests: self.source_requests.clone(),
+        }
+    }
+
+    /// Undo everything since `state` was taken. For before anything was sent.
+    pub fn put_back(&mut self, state: HubState) {
+        self.notifications = state.notifications;
+        self.possible_codes = state.possible_codes;
+        self.queues = state.queues;
+        self.held = state.held;
+        self.unconfirmed = state.unconfirmed;
+        self.source_requests = state.source_requests;
     }
 
     /// Take a reply back that its sender believes to be sent: the notification is new for

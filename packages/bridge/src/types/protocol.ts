@@ -1381,15 +1381,17 @@ source_key: string,
  */
 was_replaced: boolean, };
 
-export type NotificationReplyNotDelivered = { 
+export type SourceActionOutcome = "carried_out" | "notification_gone" | "not_offered" | "application_gone" | "not_handed_over";
+
+export type SourceActionEnded = { 
 /**
- * The notification.
+ * The request.
  */
-notification_id: NotificationId, 
+delivery_id: DeliveryId, 
 /**
- * The device's own key for it.
+ * How it ended.
  */
-source_key: string, };
+outcome: SourceActionOutcome, };
 
 export type WindowActionKind = "bring_forward" | "minimize" | "maximize" | "close";
 
@@ -6349,7 +6351,7 @@ export type Messages = {
   "notifications.source_action": SourceActionRequested,
   "notifications.source_started": NotificationSourceStarted,
   "notifications.source_closed": NotificationSourceClosed,
-  "notifications.reply_not_delivered": NotificationReplyNotDelivered,
+  "notifications.source_action_ended": SourceActionEnded,
   "device_control.command": DeviceCommand,
   "device_control.outcome": DeviceCommandOutcome,
   "layouts.held": LayoutsHeld,

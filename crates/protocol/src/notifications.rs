@@ -415,18 +415,35 @@ impl Message for NotificationSourceClosed {
     const TYPE: &'static str = "notifications.source_closed";
 }
 
-/// Source device to server: a reply asked with `notifications.source_action` did not
-/// reach the application.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-pub struct NotificationReplyNotDelivered {
-    /// The notification.
-    pub notification_id: NotificationId,
-    /// The device's own key for it.
-    pub source_key: String,
+/// How a request to the source of a notification ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceActionOutcome {
+    /// The application was told: it has the reply, or was asked to open.
+    CarriedOut,
+    /// It failed: the application has the notification no more, or another in its place.
+    NotificationGone,
+    /// It failed: the application did not offer this.
+    NotOffered,
+    /// It failed: the application has quit.
+    ApplicationGone,
+    /// It failed: the application could not be told.
+    NotHandedOver,
 }
 
-impl Message for NotificationReplyNotDelivered {
-    const TYPE: &'static str = "notifications.reply_not_delivered";
+/// Source device to server: a request asked with `notifications.source_action` ended, and
+/// how. The device keeps it until the server answers with `notifications.confirmed` and
+/// the same delivery id, and sends it again until then.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SourceActionEnded {
+    /// The request.
+    pub delivery_id: DeliveryId,
+    /// How it ended.
+    pub outcome: SourceActionOutcome,
+}
+
+impl Message for SourceActionEnded {
+    const TYPE: &'static str = "notifications.source_action_ended";
 }
 
 /// Device to server: the person did something with a notification.
@@ -458,8 +475,8 @@ impl Message for NotificationAnswerNotSent {
 }
 
 /// Server to source device: do this on the notification's source. The device answers with
-/// `notifications.received` once it is done with it, whether it worked or not. Until then
-/// it comes again, and the device never does the same request twice.
+/// `notifications.source_action_ended`, whether it worked or not. Until then it comes
+/// again, and the device never does the same request twice.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct SourceActionRequested {
     /// This request. Kept when it is sent again.

@@ -508,6 +508,7 @@ impl AppState {
         ));
         voice.set_request_screens(cards.clone());
         admin.set_summoner(summoner.clone());
+        admin.set_notifications(notifications.clone());
         // Weak, as the voice wiring holds the cards.
         let voice_of_cards = Arc::downgrade(&voice);
         cards.set_person_check(Box::new(move |device, person| {

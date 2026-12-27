@@ -180,6 +180,10 @@ impl Admin {
                         // Household devices lose the text they still show of them.
                         self.settings.tell_say_more(&message.person);
                         self.close_devices_of(&message.person)?;
+                        if let Some(notifications) = self.notifications.get() {
+                            notifications
+                                .person_removed(&self.identity.devices_of_person(&message.person)?);
+                        }
                     }
                     self.reply_person_change(actor, envelope, change)?;
                 }

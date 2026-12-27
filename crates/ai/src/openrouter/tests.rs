@@ -165,17 +165,24 @@ async fn a_model_that_goes_quiet_or_only_shows_that_it_lives_is_given_up() {
         without_words: short,
         ..quiet
     };
-    for (again, limits) in [("", quiet), (": OPENROUTER PROCESSING\n\n", wordless)] {
+    // Empty lines are no words either.
+    let blank = "data: {\"choices\":[{\"delta\":{\"content\":\"\\n\"}}]}\n\n";
+    for (again, limits) in [
+        ("", quiet),
+        (": OPENROUTER PROCESSING\n\n", wordless),
+        (blank, wordless),
+    ] {
         let base_url = stalling_openrouter(WORD, again).await;
         let provider =
             OpenRouterProvider::with_base_url("k".to_string(), base_url).with_limits(limits);
         let messages = vec![message(ChatRole::User, "Hi")];
-        let events = tokio::time::timeout(
+        let mut events = tokio::time::timeout(
             Duration::from_secs(10),
             collect(&provider, request("m", messages)),
         )
         .await
         .expect("the stream ends by itself");
+        events.retain(|event| event != &AiEvent::Text("\n".to_string()));
         assert_eq!(
             events,
             [AiEvent::Text("Well".to_string()), timed_out.clone()]

@@ -15,8 +15,8 @@ use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
     Arrival, DeliveryId, NotificationActed, NotificationAction, NotificationChanged,
     NotificationDelivered, NotificationForwarded, NotificationId, NotificationKind,
-    NotificationOwner, NotificationRemoved, NotificationReplyNotDelivered,
-    NotificationSourceClosed, NotificationSourceStarted, NotificationsReceived, Section,
+    NotificationOwner, NotificationRemoved, NotificationSourceClosed, NotificationSourceStarted,
+    NotificationsConfirmed, NotificationsReceived, Section, SourceActionEnded, SourceActionOutcome,
     SourceActionRequested, SourceRequest,
 };
 use heem_protocol::permission::PermissionDenied;
@@ -337,18 +337,25 @@ fn forwarded_notification_reaches_second_device_and_action_returns_to_source() {
     );
     // It waits until the desktop says that it is done with it.
     assert!(service.notification(&id).unwrap().waiting_for_source);
-    confirm(&service, "ian-desktop", &requests[0].delivery_id);
+    let done = SourceActionOutcome::CarriedOut;
+    ended(&service, "ian-desktop", &requests[0].delivery_id, done);
     assert!(!service.notification(&id).unwrap().waiting_for_source);
 }
 
-/// The device confirms one message.
-fn confirm(service: &NotificationService, from: &str, delivery_id: &DeliveryId) {
-    let taken_in = NotificationsReceived {
-        delivery_ids: vec![delivery_id.clone()],
+/// The device says how a request ended.
+fn ended(
+    service: &NotificationService,
+    from: &str,
+    delivery_id: &DeliveryId,
+    outcome: SourceActionOutcome,
+) {
+    let message = SourceActionEnded {
+        delivery_id: delivery_id.clone(),
+        outcome,
     };
     service.handle(
         &actor(from),
-        &Envelope::new(MessageId(1), &taken_in).unwrap(),
+        &Envelope::new(MessageId(1), &message).unwrap(),
     );
 }
 
@@ -389,12 +396,99 @@ fn a_reply_that_is_lost_with_the_connection_comes_again_until_it_is_confirmed() 
     assert_eq!(requests(&restarted), lost);
     assert!(waits(&restarted));
 
-    confirm(&restarted.service, "ian-desktop", &lost[0].delivery_id);
+    let done = SourceActionOutcome::CarriedOut;
+    ended(
+        &restarted.service,
+        "ian-desktop",
+        &lost[0].delivery_id,
+        done,
+    );
     assert!(!waits(&restarted));
+    let confirmed = restarted
+        .inboxes
+        .take_of::<NotificationsConfirmed>("ian-desktop");
+    assert_eq!(confirmed.len(), 1);
+    assert_eq!(confirmed[0].delivery_ids, [lost[0].delivery_id.clone()]);
     restarted.clock.advance(2 * HOUR_MS as u64);
     restarted.service.tick();
     restarted.service.device_connected(&device("ian-desktop"));
     assert!(requests(&restarted).is_empty());
+    assert!(requests(&setup_on(db)).is_empty());
+}
+
+#[test]
+fn a_reply_that_waits_keeps_its_notification_out_of_the_history() {
+    let db = Database::open_in_memory().unwrap();
+    let setup = setup_on(db.clone());
+    let id = chat_message(&setup, "k1");
+    let reply = NotificationAction::Reply {
+        text: "On my way".to_owned(),
+    };
+    let service = &setup.service;
+    service.device_disconnected(&device("ian-desktop"));
+    service.handle(&actor("ian-phone"), &acted(&id, reply));
+    service.set_settled_kept_days(2);
+    setup.clock.advance(72 * HOUR_MS as u64);
+    service.tick();
+
+    // The desktop is back after three days, and its program has the message no more.
+    let restarted = setup_on(db);
+    let asked = requests(&restarted);
+    assert_eq!(asked.len(), 1);
+    let gone = SourceActionOutcome::NotificationGone;
+    ended(
+        &restarted.service,
+        "ian-desktop",
+        &asked[0].delivery_id,
+        gone,
+    );
+    let open = restarted.service.notification(&id).unwrap();
+    assert_eq!(open.section, Section::NeedsAttention);
+}
+
+#[test]
+fn a_reply_that_cannot_be_stored_is_not_sent_and_the_person_is_told() {
+    let db = Database::open_in_memory().unwrap();
+    let setup = setup_on(db.clone());
+    let id = chat_message(&setup, "k1");
+    let before = setup.service.notification(&id);
+    db.with(|connection| connection.execute("DROP TABLE notification_source_requests", []))
+        .unwrap();
+    setup.inboxes.take("ian-phone");
+    let reply = NotificationAction::Reply {
+        text: "On my way".to_owned(),
+    };
+    setup
+        .service
+        .handle(&actor("ian-phone"), &acted(&id, reply));
+    assert!(requests(&setup).is_empty());
+    assert_eq!(setup.service.notification(&id), before);
+    let told = setup.inboxes.take("ian-phone");
+    assert_eq!(told.len(), 1);
+    assert!(told[0].is::<PermissionDenied>());
+}
+
+#[test]
+fn no_reply_of_a_removed_person_waits_any_longer() {
+    let db = Database::open_in_memory().unwrap();
+    let setup = setup_on(db.clone());
+    let service = &setup.service;
+    let (sent, queued) = (chat_message(&setup, "k1"), chat_message(&setup, "k2"));
+    let reply = || NotificationAction::Reply {
+        text: "On my way".to_owned(),
+    };
+    service.handle(&actor("ian-phone"), &acted(&sent, reply()));
+    service.device_disconnected(&device("ian-desktop"));
+    service.handle(&actor("ian-phone"), &acted(&queued, reply()));
+    requests(&setup);
+
+    service.person_removed(&[device("ian-desktop")]);
+    for id in [&sent, &queued] {
+        let open = service.notification(id).unwrap();
+        assert_eq!(open.answer_text, None);
+        assert!(!open.waiting_for_source);
+    }
+    // Restored, with the same devices: nothing goes out late.
     assert!(requests(&setup_on(db)).is_empty());
 }
 
@@ -407,13 +501,6 @@ fn a_reply_on_its_way_is_taken_back_only_when_the_desktop_says_so_or_is_removed(
         },
     )
     .unwrap();
-    let not_delivered = |id: &NotificationId| {
-        let message = NotificationReplyNotDelivered {
-            notification_id: id.clone(),
-            source_key: "k1".to_owned(),
-        };
-        Envelope::new(MessageId(3), &message).unwrap()
-    };
     for removed in [false, true] {
         let setup = setup();
         let service = &setup.service;
@@ -430,7 +517,9 @@ fn a_reply_on_its_way_is_taken_back_only_when_the_desktop_says_so_or_is_removed(
         if removed {
             service.device_revoked(&device("ian-desktop"));
         } else {
-            service.handle(&actor("ian-desktop"), &not_delivered(&id));
+            let asked = requests(&setup);
+            let gone = SourceActionOutcome::NotificationGone;
+            ended(service, "ian-desktop", &asked[0].delivery_id, gone);
         }
         let open = service.notification(&id).unwrap();
         assert_eq!(open.section, Section::NeedsAttention);
@@ -480,16 +569,6 @@ fn a_reply_that_reached_nobody_opens_the_notification_again_with_its_text() {
             },
         )
     };
-    let not_delivered = |from: &str| {
-        let message = NotificationReplyNotDelivered {
-            notification_id: id.clone(),
-            source_key: "k1".to_owned(),
-        };
-        service.handle(
-            &actor(from),
-            &Envelope::new(MessageId(3), &message).unwrap(),
-        );
-    };
     service.handle(&actor("ian-phone"), &reply("On my way"));
     // The first reply stands: the application gets one.
     service.handle(&actor("ian-phone"), &reply("No"));
@@ -503,9 +582,10 @@ fn a_reply_that_reached_nobody_opens_the_notification_again_with_its_text() {
     );
 
     // Only the device it came from can say so.
-    not_delivered("ian-phone");
+    let failed = SourceActionOutcome::ApplicationGone;
+    ended(service, "ian-phone", &asked[0].delivery_id, failed);
     assert!(service.notification(&id).unwrap().answer_text.is_some());
-    not_delivered("ian-desktop");
+    ended(service, "ian-desktop", &asked[0].delivery_id, failed);
     let open = service.notification(&id).unwrap();
     assert_eq!(open.section, Section::NeedsAttention);
     assert_eq!(open.answer_text, None);

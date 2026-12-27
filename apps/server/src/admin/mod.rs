@@ -44,6 +44,7 @@ use crate::db::Database;
 use crate::feedback::FeedbackService;
 use crate::identity::Identity;
 use crate::lists::SqliteListStore;
+use crate::notifications::NotificationService;
 use crate::pairing::{DeviceInvites, SignInCodes};
 use crate::settings::SettingsService;
 use crate::summoning::Summoner;
@@ -105,6 +106,8 @@ pub struct Admin {
     /// The vendor tools, set once they are built. Until then Claude Code and
     /// Codex count as not set up.
     vendor_tools: OnceLock<Arc<VendorTools>>,
+    /// The notifications, set once they are built. A removed person's requests go from them.
+    notifications: OnceLock<Arc<NotificationService>>,
     /// Knows who speaks on each device, set once it is built.
     summoner: OnceLock<Arc<Mutex<Summoner>>>,
     /// Loads a voice that is not saved yet, for a voice test.
@@ -146,6 +149,7 @@ impl Admin {
             timers: OnceLock::new(),
             clipboard: OnceLock::new(),
             vendor_tools: OnceLock::new(),
+            notifications: OnceLock::new(),
             summoner: OnceLock::new(),
             voice_loader: Mutex::new(None),
             vault,
@@ -168,6 +172,11 @@ impl Admin {
     /// Give the admin the clipboard service. Only the first call counts.
     pub fn set_clipboard(&self, clipboard: Arc<ClipboardService>) {
         let _ = self.clipboard.set(clipboard);
+    }
+
+    /// Give the admin the notifications. Only the first call counts.
+    pub fn set_notifications(&self, notifications: Arc<NotificationService>) {
+        let _ = self.notifications.set(notifications);
     }
 
     /// Give the admin the summoner. Only the first call counts.

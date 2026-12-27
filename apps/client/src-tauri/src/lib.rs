@@ -1053,8 +1053,9 @@ pub fn run() {
                 #[cfg(target_os = "linux")]
                 {
                     linux::tray::build_tray(app.handle());
-                    linux::notifications::start();
-                    if let Some(store) = app.try_state::<Arc<DeviceStore>>() {
+                    let store = app.try_state::<Arc<DeviceStore>>();
+                    linux::notifications::start(store.as_ref().map(|store| (**store).clone()));
+                    if let Some(store) = store {
                         settle_in_for_person(&store);
                     }
                 }
