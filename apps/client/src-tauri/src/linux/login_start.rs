@@ -24,10 +24,13 @@ fn is_our_exec_line(line: &str) -> bool {
 }
 
 fn content(program: &Path, on: bool) -> String {
+    content_with(&exec_line(program), on)
+}
+
+fn content_with(exec_line: &str, on: bool) -> String {
     format!(
-        "[Desktop Entry]\nType=Application\nName=Heem\n{}\nIcon=app.heem.client\n\
+        "[Desktop Entry]\nType=Application\nName=Heem\n{exec_line}\nIcon=app.heem.client\n\
          Terminal=false\nHidden={}\n",
-        exec_line(program),
         !on
     )
 }
@@ -60,6 +63,21 @@ fn keep_current(folder: &Path, program: &Path) -> io::Result<()> {
     let names_another = |line: &str| is_our_exec_line(line) && line != exec_line(program);
     if text.lines().any(names_another) {
         write(folder, program, says_on(&text))?;
+    }
+    Ok(())
+}
+
+/// Take away a file that is as the app wrote it and starts the app. One that a
+/// person changed or switched off stays.
+fn remove_own(folder: &Path) -> io::Result<()> {
+    let Some(text) = read(folder)? else {
+        return Ok(());
+    };
+    let Some(exec) = text.lines().find(|line| is_our_exec_line(line)) else {
+        return Ok(());
+    };
+    if text == content_with(exec, true) {
+        std::fs::remove_file(folder.join(FILE_NAME))?;
     }
     Ok(())
 }
@@ -105,9 +123,37 @@ pub fn keep_for_person() {
     }
 }
 
+/// A household computer: what the app wrote while it was a person's goes.
+pub fn remove_for_household() {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    if let Err(error) = autostart_folder().and_then(|folder| remove_own(&folder)) {
+        eprintln!("heem: could not take the start at login away: {error}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_household_computer_loses_only_the_file_the_app_wrote() {
+        let home = tempfile::tempdir().unwrap();
+        let folder = home.path();
+        let program = Path::new("/apps/Heem.AppImage");
+        remove_own(folder).unwrap();
+        write(folder, program, true).unwrap();
+        remove_own(folder).unwrap();
+        assert_eq!(read(folder).unwrap(), None);
+
+        let changed = content(program, true) + "X-GNOME-Autostart-Delay=5\n";
+        for kept in [content(program, false), changed] {
+            std::fs::write(folder.join(FILE_NAME), &kept).unwrap();
+            remove_own(folder).unwrap();
+            assert_eq!(read(folder).unwrap(), Some(kept));
+        }
+    }
 
     #[test]
     fn it_is_on_until_a_person_switches_it_off() {

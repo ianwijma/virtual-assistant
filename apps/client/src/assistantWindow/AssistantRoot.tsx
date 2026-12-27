@@ -197,6 +197,7 @@ function PersonsAssistant({
   const barByItself = useRef(false);
   /** The person closed the window during this conversation, and wants no bar. */
   const closedMeanwhile = useRef(false);
+  const [conversationsOver, setConversationsOver] = useState(0);
   /** Counts what the window was told to do: only the newest counts. */
   const changes = useRef(0);
   /** The window is on the screen, as far as the desktop said. */
@@ -292,7 +293,22 @@ function PersonsAssistant({
     }
     const timer = window.setTimeout(() => sign.current.hide(), signStaysMs);
     return () => window.clearTimeout(timer);
-  }, [talking]);
+  }, [talking, conversationsOver]);
+  // Closing the window counts until that conversation is over. The next one may
+  // begin at once.
+  const callNow = useRef({ live: talk.live, id: talk.buttonCall });
+  callNow.current = { live: talk.live, id: talk.buttonCall };
+  useEffect(
+    () =>
+      bridge.on("voice.closed", (_, { re }) => {
+        const { live, id } = callNow.current;
+        // A typed question that ends in a call leaves the call on.
+        if (live && (re === undefined || re !== id)) return;
+        closedMeanwhile.current = false;
+        setConversationsOver((count) => count + 1);
+      }),
+    [bridge],
+  );
   // The bar is longer with words: it takes its new size at once.
   const { wordsInBar, barOnTop, smallOnTop, largeOnTop } = kept;
   const shownSize = useRef(size);

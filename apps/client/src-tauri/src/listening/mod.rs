@@ -95,6 +95,8 @@ pub struct ListeningStatus {
     pub system_keys: BTreeMap<String, String>,
     /// Whether the lock state could be read.
     pub lock_state_known: bool,
+    /// The computer is known to be locked.
+    pub locked: bool,
     /// The other application that records while always listening waits for it.
     /// Empty when it has no name.
     pub paused_by: Option<String>,
@@ -210,6 +212,7 @@ impl ListeningState {
             unregistered_keys: self.unregistered_keys.clone(),
             system_keys: self.system_keys.clone(),
             lock_state_known: self.lock_state_known,
+            locked: self.lock_state_known && !self.unlocked,
             paused_by: match &self.other_recorder {
                 Some(OtherRecorder::Application(name)) => Some(name.clone()),
                 _ => None,

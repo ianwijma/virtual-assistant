@@ -197,8 +197,8 @@ test("closed to keep talking, no bar comes until the next conversation", async (
   await states("thinking", "speaking", "idle", "follow_up");
   expect(desktop.done).toEqual(["show small", "hide"]);
 
+  // The next one begins at once.
   bring("voice.closed", {});
-  await act(() => new Promise((done) => setTimeout(done, 900)));
   await states("listening");
   expect(desktop.done).toEqual(["show small", "hide", "show bar"]);
 });

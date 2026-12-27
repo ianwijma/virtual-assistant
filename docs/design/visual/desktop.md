@@ -152,9 +152,9 @@ Status: agreed.
   "Open the launcher (Ctrl Space)".
 - **(reading) The tray's menu says whether the computer listens, and why
   not:** "Listening", "Listening is paused by Zoom" or "Listening is off".
-  Off names its reason when the person did not choose it: "the microphone is
-  muted", "cannot see if the computer is locked" or "cannot see if another
-  app records".
+  Off names its reason when there is one: "the microphone is muted", "the
+  computer is locked", "cannot see if the computer is locked", "nobody is
+  signed in", "cannot reach home" or "cannot see if another app records".
 - **"Shortcuts" is a group of the settings,** after Look. A row for each
   command has its keys, Change and Remove, or "Add a key". Under the rows
   are the commands to bind in the desktop's own settings (decision 2341).

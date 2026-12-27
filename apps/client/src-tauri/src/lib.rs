@@ -635,7 +635,11 @@ fn feed_desktop_kind(
             app.request_restart();
         } else {
             #[cfg(target_os = "linux")]
-            settle_in_for_person(store);
+            {
+                settle_in_for_person(store);
+                // Whether somebody is signed in may have changed.
+                linux::tray::refresh_soon(&app);
+            }
         }
     }));
     taps
@@ -677,6 +681,22 @@ fn feed_sounds(mut taps: VoiceTaps, slot: Arc<OnceLock<Arc<sounds::Sounds>>>) ->
     taps
 }
 
+/// The speaker. At login the sound server may still be starting, and without a
+/// speaker the app has no voice until it starts again: so then it waits a while.
+#[cfg(desktop)]
+fn first_speaker() -> Result<DeviceSoundOut, PortError> {
+    #[cfg(target_os = "linux")]
+    if linux::login_start::started_in_tray() {
+        for _ in 0..20 {
+            if let Ok(speaker) = DeviceSoundOut::new() {
+                return Ok(speaker);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    }
+    DeviceSoundOut::new()
+}
+
 /// The desktop's voice and what the relay hands to it. None when the speaker
 /// cannot be opened: the app then runs without voice.
 #[cfg(desktop)]
@@ -686,7 +706,7 @@ fn desktop_voice_taps(
     VoiceTaps,
     Option<(voice::DesktopVoice, voice::ListeningSwitch)>,
 ) {
-    let speaker = match DeviceSoundOut::new() {
+    let speaker = match first_speaker() {
         Ok(speaker) => Arc::new(speaker),
         Err(error) => {
             eprintln!("heem: running without voice: {error}");
@@ -1082,6 +1102,7 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             if household {
                 linux::gnome_extension::remove_for_household();
+                linux::login_start::remove_for_household();
                 if let Some(window) = app.get_webview_window("main") {
                     linux::keep_awake::start(&window);
                 }

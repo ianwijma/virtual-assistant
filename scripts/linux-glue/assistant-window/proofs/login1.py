@@ -1,5 +1,8 @@
 """Stands in for the login manager, on a system bus of the proof's own: the
-computer is not locked. Without it the app counts as locked and never listens."""
+computer is locked while /tmp/locked is there. Without it the app cannot see that
+and never listens."""
+import os
+
 import gi
 
 gi.require_version("Gio", "2.0")
@@ -13,7 +16,7 @@ XML = f"""<node><interface name="{SESSION}">
 
 
 def read(*_):
-    return GLib.Variant("b", False)
+    return GLib.Variant("b", os.path.exists("/tmp/locked"))
 
 
 bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)

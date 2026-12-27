@@ -350,7 +350,8 @@ window and the large one. How they look, and what each does, is in
   listens. It stays while the assistant thinks, speaks and waits for a
   follow-up or a second try, and goes 0.7 seconds after the end, so it does
   not blink in between. A typed question and a spoken notification do not
-  show it.
+  show it. When the page loads again the window hides, and the bar does not
+  come back for the rest of that answer.
 - **Both windows show the same conversation,** and the assistant picked in one
   shows in the other. One window sounds at a time: music that starts in one
   stops in the other. A card plays by itself once, in one window: its music
@@ -375,13 +376,18 @@ a person is signed in, and the desktop starts it with `--in-tray`.
   desktop's own settings are the same one, and nothing about it is kept in
   the device store. Off is written as `Hidden=true`. A file that is deleted is
   written again at the next start of the app, so switching off is the way to
-  stop it.
+  stop it. The settings read the file again when they open or come back to the
+  front, and write it only when the person moves this switch.
 - **When the app has another path,** as after an update of the AppImage, the
   file is changed at its next start. A command the person wrote stays.
 - **`--in-tray` opens no window** while a person is signed in. Starting the app
   again opens the main window, as do the launcher and the tray.
-- **A development build writes no file,** and a household computer does not
-  use one.
+- **At login the sound server may still be starting.** Without a speaker the
+  app has no voice until its next start, so a start with `--in-tray` waits for
+  one, for about 10 seconds.
+- **A development build writes no file,** and a household computer has none:
+  when a person's computer becomes one, the file goes, unless the person
+  changed it.
 
 ### Notifications
 
@@ -539,8 +545,10 @@ name their key behind them, such as "Open the launcher (Ctrl Space)".
 
 (reading) The line about the listening says why the wake word does nothing:
 "Listening", "Listening is paused by Zoom", or "Listening is off" with the
-reason when the person did not choose it. It follows the status that the
-Listening page shows.
+reason: muted, locked, a lock state that cannot be read, nobody signed in,
+home out of reach, or recorders that cannot be read. It changes when they
+change. Without a voice, as with no sound device at the start, there is no such
+line.
 
 ## Glass over the desktop
 
