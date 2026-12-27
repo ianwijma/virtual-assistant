@@ -20,6 +20,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import app.heem.client.MainActivity
 import app.heem.client.R
+import app.heem.client.alarm.PhoneAlarms
+import app.heem.client.alarm.Ring
+import uniffi.heem_bridge.RingOccurrence
 import uniffi.heem_bridge.VoiceListener
 import uniffi.heem_bridge.voiceAlertSettings
 import uniffi.heem_bridge.voiceDeliveryWritten
@@ -27,6 +30,7 @@ import uniffi.heem_bridge.voiceEnrolmentFailed
 import uniffi.heem_bridge.voiceListen
 import uniffi.heem_bridge.voiceNotificationShown
 import uniffi.heem_bridge.voiceReceiptsAgain
+import uniffi.heem_client_lib.phoneRingIsAlarm
 
 // Registers the one voice listener, so notifications arrive whether or not the
 // microphone service runs (the two permissions are independent). Speech and
@@ -48,6 +52,10 @@ object VoiceNotifications {
   // The system notification of a notification is known by its tag, the full
   // notification id, and this one number.
   private const val SYSTEM_NOTIFICATION_ID = 1
+  // The app's own group (decision 2008). Without one Android makes one, and
+  // mutes a notification that joins it. The summary never makes a sound.
+  private const val GROUP = "app.heem.client.notifications"
+  private const val SUMMARY_TAG = "app.heem.client.summary"
   private const val TAG = "HeemNotifications"
 
   private val mainHandler = Handler(Looper.getMainLooper())
@@ -117,6 +125,7 @@ object VoiceNotifications {
     appliedGeneration = generation
     wantedRun = if (wanted) generation else 0uL
     if (!wanted) {
+      VoiceService.runEnded()
       if (ownsService) {
         ownsService = false
         VoiceService.stopForEnrolment(application)
@@ -214,6 +223,8 @@ object VoiceNotifications {
     // them there is nothing left to listen for.
     override fun signInRefused() {
       mainHandler.post {
+        // First: nothing of it may ring once the process is gone.
+        PhoneAlarms.signedOut(application)
         if (MainActivity.openScreens == 0) VoiceService.stopForGood(application)
       }
     }
@@ -247,7 +258,26 @@ object VoiceNotifications {
       title: String,
       body: String,
       arrival: String,
+      ring: RingOccurrence?,
     ) {
+      // An alarm or a timer always rings, whatever the sound settings say.
+      if (ring != null) {
+        inOrder {
+          val isAlarm = phoneRingIsAlarm(ring.timerId)
+          mainHandler.post {
+            val rings = Ring(
+              ring.timerId,
+              ring.dueAt,
+              System.currentTimeMillis(),
+              title.ifBlank { body },
+              isAlarm,
+              notificationId,
+            )
+            ringOnMain(application, deliveryId, rings)
+          }
+        }
+        return
+      }
       // Read now, on the relay's task, in order with the state changes: later
       // on the main thread the conversation may have moved on.
       val inConversation = conversation.inConversation()
@@ -278,11 +308,17 @@ object VoiceNotifications {
 
     // A notification deleted, or settled here or on another device: its system
     // notification comes down.
-    override fun removeNotification(notificationId: String, deliveryId: String) {
+    override fun removeNotification(
+      notificationId: String,
+      deliveryId: String,
+      ringSnoozed: Boolean,
+    ) {
       inOrder {
         mainHandler.post {
           // Also when it was never posted: confirmed, the server stops sending it.
           NotificationManagerCompat.from(application).cancel(notificationId, SYSTEM_NOTIFICATION_ID)
+          clearSummaryWithoutChildren(application, notificationId)
+          PhoneAlarms.serverRingGone(application, notificationId, ringSnoozed)
           voiceNotificationShown(deliveryId)
         }
       }
@@ -312,6 +348,13 @@ object VoiceNotifications {
         Log.e(TAG, "a notification step failed", error)
       }
     }
+  }
+
+  // Main thread. The server sent the ring of an alarm or a timer that was set
+  // on another device: it rings here as one of the phone's own does.
+  private fun ringOnMain(application: Context, deliveryId: String, ring: Ring) {
+    if (!wasShown(application, deliveryId)) PhoneAlarms.ringFromServer(application, ring)
+    if (remember(application, KEY_SHOWN, deliveryId)) confirmWritten(application, deliveryId)
   }
 
   // Main thread.
@@ -524,9 +567,43 @@ object VoiceNotifications {
       .setAutoCancel(true)
       .setSilent(silent)
       .setOnlyAlertOnce(silent)
+      .setGroup(GROUP)
+      .setGroupAlertBehavior(
+        if (silent) NotificationCompat.GROUP_ALERT_SUMMARY else NotificationCompat.GROUP_ALERT_CHILDREN
+      )
       .addExtras(Bundle().apply { putString(EXTRA_DELIVERY_ID, deliveryId) })
       .build()
+    // Before its first child, so that Android never groups the child itself.
+    showSummary(context, manager)
     manager.notify(notificationId, SYSTEM_NOTIFICATION_ID, notification)
     return true
+  }
+
+  // Silent, on the silent channel. Posted again it changes nothing.
+  private fun showSummary(context: Context, manager: NotificationManagerCompat) {
+    val summary = NotificationCompat.Builder(context, CHANNEL_NOTIFICATIONS_SILENT)
+      .setSmallIcon(android.R.drawable.ic_dialog_info)
+      .setContentTitle("Notifications")
+      .setGroup(GROUP)
+      .setGroupSummary(true)
+      .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+      .setOnlyAlertOnce(true)
+      .setSilent(true)
+      .setAutoCancel(true)
+      .build()
+    try {
+      manager.notify(SUMMARY_TAG, SYSTEM_NOTIFICATION_ID, summary)
+    } catch (error: SecurityException) {
+      Log.w(TAG, "the summary was not posted", error)
+    }
+  }
+
+  // The summary goes with the last notification. `gone` was cancelled just now
+  // and may still be in the list.
+  private fun clearSummaryWithoutChildren(context: Context, gone: String) {
+    val left = context.getSystemService(NotificationManager::class.java)
+      .activeNotifications
+      .any { it.notification.group == GROUP && it.tag != SUMMARY_TAG && it.tag != gone }
+    if (!left) NotificationManagerCompat.from(context).cancel(SUMMARY_TAG, SYSTEM_NOTIFICATION_ID)
   }
 }

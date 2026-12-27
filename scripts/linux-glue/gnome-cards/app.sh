@@ -18,10 +18,11 @@ unpack
 seed 22
 start_typing
 start
-if [ "$was" = 1 ]; then
+# None at all: an older extension that does not know this GNOME is not loaded.
+if [ "$was" != 2 ]; then
   until_true 40 "grep -q 'installed version 2' ~/app.log"
   check "the app brought the extension up to date" "grep -q '\"version\": 2' ~/.local/share/gnome-shell/extensions/$UUID/metadata.json"
-  check "GNOME runs the older one until the next sign-in" "[ \"\$(running_version)\" = 1 ]"
+  check "GNOME runs what it ran until the next sign-in" "[ \"\$(running_version)\" = \"$was\" ]"
   check "the main window keeps the cards" "grep -q 'the main window has them' ~/app.log"
   cp ~/app.log /tmp/app.log
   finish_proof

@@ -6,6 +6,7 @@ export * from "./draft";
 export * from "./listening";
 export * from "./listeningDraft";
 export * from "./microphone";
+export * from "./phoneSettings";
 export * from "./resetApi";
 export {
   type SettingsLeaveGate,

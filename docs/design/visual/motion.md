@@ -116,9 +116,11 @@ added to its address. The owner has approved them.
 - **On the phone Android plays our sound with the notification,** so the
   phone's volume and Do Not Disturb keep working. Every new notification
   that is not silent plays it, also while an earlier one is still in the
-  shade. For this the app is to make a group of its own, so that Android
-  16 does not mute the later one (decision 2008). That is not built yet:
-  see [issue 633](https://github.com/ianwijma/virtual-assistant/issues/633).
+  shade. For this the app has a group of its own, so that Android 16 does
+  not mute the later one (decision 2008).
+- **On the phone the alarm repeats on Android's alarm volume,** every 1.5
+  seconds and for 5 minutes at most, also on silent and on vibrate. See
+  [phone and tablet app](../technical/clients/mobile.md#a-ringing-alarm-or-timer).
 - **The phone can vibrate as part of the feel.** This is off unless
   switched on. It vibrates when a notification arrives that is not
   silent, and when an assistant starts to listen.

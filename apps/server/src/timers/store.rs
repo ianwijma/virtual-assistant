@@ -7,7 +7,7 @@ use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::event_log::{Appended, NewEvent};
 use heem_core::timers::{
-    DeviceRingRecord, RingRecord, Timer, TimerId, TimerKind, TimerRecords, TimerState,
+    DeviceRingRecord, RingRecord, SNOOZE_MS, Timer, TimerId, TimerKind, TimerRecords, TimerState,
 };
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Timestamp, Version};
 use heem_protocol::notifications::NotificationId;
@@ -245,7 +245,8 @@ impl SqliteTimerStore {
     }
 
     /// Where the log holds a person's `timer.stopped` for this occurrence. The
-    /// server's own stop after a device's ring report is not one.
+    /// server's own stop after a device's ring report is not one, nor is one
+    /// after which a device snoozed the occurrence: that is to be stopped still.
     pub fn stopped_seq(
         &self,
         log: &LogId,
@@ -255,12 +256,19 @@ impl SqliteTimerStore {
         self.db.with(|connection| {
             let seq: Option<i64> = connection
                 .query_row(
-                    "SELECT seq FROM events WHERE log = ?1 AND record_key = ?2 \
-                     AND kind = 'timer.stopped' \
-                     AND json_extract(event_json, '$.due_at') = ?3 \
-                     AND json_extract(event_json, '$.stopped_by_person') = 1 \
-                     ORDER BY seq LIMIT 1",
-                    params![log_key(log), record_key, due_at.0],
+                    "SELECT stop.seq FROM events stop \
+                     WHERE stop.log = ?1 AND stop.record_key = ?2 \
+                     AND stop.kind = 'timer.stopped' \
+                     AND json_extract(stop.event_json, '$.due_at') = ?3 \
+                     AND json_extract(stop.event_json, '$.stopped_by_person') = 1 \
+                     AND NOT EXISTS (SELECT 1 FROM events snooze \
+                       WHERE snooze.log = stop.log AND snooze.record_key = stop.record_key \
+                       AND snooze.kind = 'timer.snoozed_on_device' \
+                       AND json_extract(snooze.event_json, '$.due_at') = ?3 \
+                       AND json_extract(snooze.event_json, '$.snoozed_until') - ?4 \
+                           > json_extract(stop.event_json, '$.stopped_at')) \
+                     ORDER BY stop.seq LIMIT 1",
+                    params![log_key(log), record_key, due_at.0, SNOOZE_MS],
                     |row| row.get(0),
                 )
                 .optional()?;

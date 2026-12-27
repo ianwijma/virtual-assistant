@@ -38,6 +38,8 @@ use heem_protocol::notifications::{
     SourceRequest, TimerRingRef,
 };
 
+use crate::timers::SNOOZE_MS;
+
 use super::directory::Directory;
 use super::records::{
     AnswerRecord, DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord,
@@ -175,6 +177,9 @@ struct Stored {
     answer: Option<AnswerRecord>,
     /// When it was settled, while it is.
     settled_at: Option<Timestamp>,
+    /// When a person last snoozed it, also once it came back. In memory only:
+    /// after a restart it is worked out for one that is still snoozed.
+    snoozed_at: Option<Timestamp>,
     /// The assistant that sent it.
     sent_by_assistant: Option<AssistantId>,
 }
@@ -404,6 +409,12 @@ impl NotificationHub {
             hub.notifications.insert(
                 record.notification.notification_id.clone(),
                 Stored {
+                    // Right for a ring. Another one may be snoozed for longer,
+                    // such as until the morning, but never later than now.
+                    snoozed_at: record
+                        .notification
+                        .snoozed_until
+                        .map(|until| Timestamp(until.0 - SNOOZE_MS).min(records.latest_now)),
                     notification: record.notification,
                     delivered_to: record.delivered_to.into_iter().collect(),
                     reached_people: record.reached_people.into_iter().collect(),
@@ -1088,6 +1099,7 @@ impl NotificationHub {
                     calendar.next_day_at(now, morning)
                 });
                 self.edit(id, |n| n.snoozed_until = Some(until));
+                self.note_snoozed_at(id, now);
             }
             NotificationAction::Delete => {
                 self.remove(id, &mut out);
@@ -1100,6 +1112,26 @@ impl NotificationHub {
         }
         self.notify_changed(id, &mut out);
         Ok(out)
+    }
+
+    /// When a person last snoozed it, also once it came back. None when nobody
+    /// did, or when that is not known any more.
+    pub fn snoozed_at(&self, id: &NotificationId) -> Option<Timestamp> {
+        self.notifications.get(id)?.snoozed_at
+    }
+
+    /// The snooze was made at `at`: it waited for a connection since.
+    pub fn note_snoozed_at(&mut self, id: &NotificationId, at: Timestamp) {
+        if let Some(stored) = self.notifications.get_mut(id) {
+            stored.snoozed_at = Some(at);
+        }
+    }
+
+    /// Tell its devices how it stands, for one that acted on an older state.
+    pub fn tell_again(&mut self, id: &NotificationId) -> Vec<Outgoing> {
+        let mut out = Vec::new();
+        self.notify_changed(id, &mut out);
+        out
     }
 
     /// Let time pass: bring snoozed notifications back and release held deliveries.
@@ -1500,6 +1532,7 @@ impl NotificationHub {
                 reached_people: BTreeSet::new(),
                 answer: None,
                 settled_at: None,
+                snoozed_at: None,
                 sent_by_assistant: None,
             },
         );

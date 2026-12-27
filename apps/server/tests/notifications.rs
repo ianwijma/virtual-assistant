@@ -148,6 +148,7 @@ async fn a_notification_from_the_tool_reaches_the_device_and_its_action_comes_ba
         .send(&NotificationActed {
             notification_id: notification_id.clone(),
             action: NotificationAction::Delete,
+            acted_at: None,
         })
         .await;
     let (removed, _) = setup.admin.expect::<NotificationRemoved>().await;
@@ -301,6 +302,7 @@ async fn a_tool_that_needs_an_approval_waits_for_the_device_answer() {
         .send(&NotificationActed {
             notification_id: delivered.notification.notification_id,
             action: NotificationAction::Approve,
+            acted_at: None,
         })
         .await;
     loop {
@@ -639,6 +641,7 @@ async fn an_admin_approval_reaches_every_admin_and_the_first_answer_settles_it_f
         .send(&NotificationActed {
             notification_id: first.notification.notification_id.clone(),
             action: NotificationAction::Approve,
+            acted_at: None,
         })
         .await;
     let (changed, _) = second.expect::<NotificationChanged>().await;

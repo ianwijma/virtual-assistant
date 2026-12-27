@@ -444,25 +444,20 @@ the owner.
     after End, it stays text.
     (from feedback 31) [a2ui](design/technical/a2ui.md)
 
-### Cards while the screen is shared
+### Alarms and listening on the phone
 
-49. The owner made what a card shows a choice of four, one of them
-    "Everything". What does the switch that hides the text do then, and is
-    it still on after a restart?
-    Reading: with "Everything" there is nothing to hide, so the switch is
-    off and the tray menu has no line for it. After a restart it is as the
-    person left it, so that nothing shows by surprise.
-    (from decision 2379) [desktop](design/technical/clients/desktop.md)
-50. With the choice "Nothing until sharing stops", does a ringing timer
-    show?
-    Reading: no card at all, as the choice says. Its sound still comes, and
-    it is stopped in the launcher or on another device.
-    (from decision 2379) [desktop](design/technical/clients/desktop.md)
-51. Do the notifications in the launcher and the main window hide their
-    text too while the screen is shared?
-    Reading: no. The cards come by themselves; the launcher and the main
-    window are opened by the person.
-    (from decision 2277) [desktop](design/technical/clients/desktop.md)
+49. How long does an alarm sound on a phone when nobody stops it?
+    Reading: 5 minutes, as on the desktop. After that a quiet notification
+    stays, with Stop and Snooze.
+    (from feedback 12) [phone and tablet app](design/technical/clients/mobile.md)
+50. Two alarms or timers ring on a phone at once. What does Stop do?
+    Reading: they are one ring with both names, and Stop ends both. So does
+    Snooze.
+    (from feedback 12) [phone and tablet app](design/technical/clients/mobile.md)
+51. May a phone listen during a call with Heem when its switches are off?
+    Reading: yes. The person started the call, so it has the microphone
+    until the call ends, also when the phone is locked meanwhile.
+    (from feedback 26) [phone and tablet app](design/technical/clients/mobile.md)
 
 ### The assistant's own window
 
@@ -499,6 +494,26 @@ All of these are in [visual desktop](design/visual/desktop.md).
     Reading: for one day in the household's time zone, for everyone
     together.
     (from feedback 15) [live information]
+
+### Cards while the screen is shared
+
+58. The owner made what a card shows a choice of four, one of them
+    "Everything". What does the switch that hides the text do then, and is
+    it still on after a restart?
+    Reading: with "Everything" there is nothing to hide, so the switch is
+    off and the tray menu has no line for it. After a restart it is as the
+    person left it, so that nothing shows by surprise.
+    (from decision 2379) [desktop](design/technical/clients/desktop.md)
+59. With the choice "Nothing until sharing stops", does a ringing timer
+    show?
+    Reading: no card at all, as the choice says. Its sound still comes, and
+    it is stopped in the launcher or on another device.
+    (from decision 2379) [desktop](design/technical/clients/desktop.md)
+60. Do the notifications in the launcher and the main window hide their
+    text too while the screen is shared?
+    Reading: no. The cards come by themselves; the launcher and the main
+    window are opened by the person.
+    (from decision 2277) [desktop](design/technical/clients/desktop.md)
 
 ## 1. Now
 

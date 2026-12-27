@@ -57,6 +57,11 @@ import {
 } from "./CardTextSettings";
 import type { CardTextApi } from "./cardText";
 import type { CommandKeysApi } from "./commandKeys";
+import {
+  AlarmsHiddenRow,
+  DoNotDisturbSetting,
+  doNotDisturbWords,
+} from "./DoNotDisturbSetting";
 import { DraftAccentPage } from "./DraftAccentPage";
 import type { SettingsDraft } from "./draft";
 import { HouseholdDevicesRows } from "./HouseholdDevicesRows";
@@ -65,6 +70,8 @@ import { type ListeningApi, sharesAChord } from "./listening";
 import type { ListeningDraft } from "./listeningDraft";
 import { MicrophoneSetting } from "./MicrophoneSetting";
 import type { MicrophoneApi } from "./microphone";
+import { PhoneListeningPage, usePhoneListening } from "./PhoneListeningPage";
+import { type PhoneSettingsApi, phoneListeningValue } from "./phoneSettings";
 import { SettingNotices } from "./SettingNotices";
 import { ShortcutsPage } from "./ShortcutsPage";
 import {
@@ -161,6 +168,11 @@ export type SettingsViewProps = {
    */
   hideListening?: boolean;
   /**
+   * What a phone or tablet keeps itself: a Listening page of its own in the
+   * Voice group, and in Sound whether alarms ring through Do Not Disturb.
+   */
+  phoneSettingsApi?: PhoneSettingsApi;
+  /**
    * The page "Your voice" in the Voice group. Without it there is no such
    * page (the launcher's settings leave it out).
    */
@@ -253,6 +265,7 @@ export function SettingsView({
   initialListeningDraft,
   initialGroupId,
   hideListening = false,
+  phoneSettingsApi,
   showOpeningScreen = false,
   showVibration = false,
   hideDesktopOnly = false,
@@ -272,6 +285,7 @@ export function SettingsView({
     initialListeningDraft,
   );
   const commandKeys = useCommandKeys(commandKeysApi);
+  const phoneListening = usePhoneListening(phoneSettingsApi);
   const assistantWindow = useAssistantWindowDraft(assistantWindowApi);
   const [search, setSearch] = useState("");
   const [asking, setAsking] = useState(false);
@@ -332,7 +346,7 @@ export function SettingsView({
   const [yourVoiceKind, setYourVoiceKind] = useState<
     EnrolmentScreen["kind"] | undefined
   >();
-  const voiceGroupShown = !hideListening || !!yourVoice;
+  const voiceGroupShown = !hideListening || !!yourVoice || !!phoneSettingsApi;
   // The accent's page, in place of the Look group's settings.
   const [accentPageOpen, setAccentPageOpen] = useState(false);
   // Raised by Discard, so the accent's page starts again from what is saved.
@@ -446,9 +460,12 @@ export function SettingsView({
       if (search) setSearch("");
       // The accent's page goes back to its group first.
       else if (accentShown) setAccentPageOpen(false);
-      // The phone's page "Your voice" goes back to the Voice list first.
+      // The phone's page "Your voice" goes back to the Voice list first, and
+      // so does its page "Listening".
       else if (yourVoice?.app === "phone" && voicePage === "your_voice")
         leaveYourVoice(() => setChosenVoicePage(undefined));
+      else if (phoneSettingsApi && voicePage === "listening")
+        setChosenVoicePage(undefined);
       // A narrow page goes back to the list first. What was changed stays.
       else if (narrow && !onList) leaveYourVoice(showList);
       else if (saving) return;
@@ -466,6 +483,7 @@ export function SettingsView({
     hasUnsavedChanges,
     onLeave,
     yourVoice?.app,
+    phoneSettingsApi,
     voicePage,
     leaveYourVoice,
     narrow,
@@ -606,6 +624,12 @@ export function SettingsView({
     !!cardTextApi &&
     (!search.trim() ||
       cardTextSearchTexts.some((text) => matches(text, search)));
+  // The same for a phone's own row.
+  const doNotDisturbFound =
+    !!phoneSettingsApi &&
+    (!search.trim() ||
+      matches(doNotDisturbWords.title, search) ||
+      matches(doNotDisturbWords.description, search));
   // Voice holds the listening page and About the licences; a search does not
   // look through either.
   const visibleGroups = settingsGroups.filter((group) =>
@@ -626,7 +650,8 @@ export function SettingsView({
                   : found.some(
                       (definition) => definition.group_id === group.group_id,
                     ) ||
-                    (group.group_id === "sound" && microphoneFound),
+                    (group.group_id === "sound" &&
+                      (microphoneFound || doNotDisturbFound)),
   );
   // While searching, every group that has a hit is shown; otherwise the chosen one.
   const shownGroups = search.trim()
@@ -885,6 +910,25 @@ export function SettingsView({
                       }
                     />
                   )}
+                  {phoneSettingsApi ? (
+                    <Row
+                      title="Listening"
+                      selected={voicePage === "listening"}
+                      onClick={() =>
+                        leaveYourVoice(() => setChosenVoicePage("listening"))
+                      }
+                      end={
+                        phoneListening.setting ? (
+                          <RowValue>
+                            {phoneListeningValue(
+                              phoneListening.setting,
+                              voiceRecorded === true,
+                            )}
+                          </RowValue>
+                        ) : undefined
+                      }
+                    />
+                  ) : null}
                   {yourVoice ? (
                     <Row
                       title="Your voice"
@@ -927,6 +971,33 @@ export function SettingsView({
                       onDiscard={discardAll}
                     />
                   </SaveDock>
+                </div>
+              ) : null}
+              {phoneSettingsApi && voicePage === "listening" ? (
+                <div className="absolute inset-[0px] z-10 flex flex-col bg-bg">
+                  <TopDock className="pt-[calc(0.75rem+var(--safe-top,0px))]! pr-[var(--safe-right,0px)] pl-[var(--safe-left,0px)]">
+                    <div className="mx-3">
+                      <TopBar
+                        title="Listening"
+                        backLabel="Voice"
+                        onBack={() => setChosenVoicePage(undefined)}
+                      />
+                    </div>
+                  </TopDock>
+                  <div className="min-h-[0] flex-1 overflow-y-auto px-3">
+                    <TopRoom extra="var(--safe-top, 0px)">
+                      <PhoneListeningPage
+                        listening={phoneListening}
+                        tablet={accent?.device === "tablet"}
+                        voiceRecorded={voiceRecorded}
+                        onRecordVoice={
+                          yourVoice
+                            ? () => setChosenVoicePage("your_voice")
+                            : undefined
+                        }
+                      />
+                    </TopRoom>
+                  </div>
                 </div>
               ) : null}
               {/* The page "Your voice" stays mounted while the group shows, so the
@@ -1102,6 +1173,14 @@ export function SettingsView({
                       ) : null}
                       {group.group_id === "notifications" && cardTextApi ? (
                         <CardTextSettings api={cardTextApi} />
+                      ) : null}
+                      {group.group_id === "sound" &&
+                      phoneSettingsApi &&
+                      doNotDisturbFound ? (
+                        <>
+                          <DoNotDisturbSetting api={phoneSettingsApi} />
+                          <AlarmsHiddenRow api={phoneSettingsApi} />
+                        </>
                       ) : null}
                     </SettingsGroup>
                   ),

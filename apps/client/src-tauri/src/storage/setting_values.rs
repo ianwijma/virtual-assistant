@@ -4,7 +4,7 @@
 use heem_core::ports::PortError;
 use heem_core::settings::{SETTING_CHANGED, SettingChanged, SettingOwner};
 use heem_protocol::sync::LogEvent;
-use rusqlite::{Transaction, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 
 use super::{DeviceStore, from_sql_integer, json_error, port_error, to_sql_integer};
 
@@ -70,6 +70,22 @@ pub(super) fn apply_setting_events(
 }
 
 impl DeviceStore {
+    /// The household's time zone, such as `Europe/Amsterdam`, once it is known.
+    pub fn household_time_zone(&self) -> Result<Option<String>, PortError> {
+        let kept: Option<String> = self
+            .lock()?
+            .query_row(
+                "SELECT value_json FROM device_setting_values \
+                 WHERE owner_kind = 'household' AND setting_key = 'household_time_zone'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(port_error)?;
+        // A setting that was cleared holds null.
+        Ok(kept.and_then(|text| serde_json::from_str::<Option<String>>(&text).ok().flatten()))
+    }
+
     /// Every setting value the device holds.
     pub fn setting_values(&self) -> Result<Vec<StoredSettingValue>, PortError> {
         let connection = self.lock()?;

@@ -18,6 +18,7 @@ use heem_protocol::ids::{
 };
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationDelivered, NotificationId, NotificationKind,
+    Section,
 };
 use heem_protocol::timers::{TimerKind, TimerRangOnDevice, TimerSet, TimerStopped, Weekday};
 use heem_protocol::{Envelope, Message, MessageId};
@@ -82,12 +83,17 @@ fn actor(device_name: &str, recognised: bool) -> Actor {
 }
 
 /// The devices that hold their own copy, set by the test.
+/// The second set are the phones and tablets among them, which must report.
 #[derive(Default)]
-struct OwnCopies(Mutex<HashSet<DeviceId>>);
+struct OwnCopies(Mutex<HashSet<DeviceId>>, Mutex<HashSet<DeviceId>>);
 
 impl TimerCopyHolders for OwnCopies {
     fn holds_own_copy(&self, device: &DeviceId) -> bool {
         self.0.lock().unwrap().contains(device)
+    }
+
+    fn must_report(&self, device: &DeviceId) -> bool {
+        self.1.lock().unwrap().contains(device)
     }
 }
 
@@ -320,6 +326,7 @@ fn acknowledging_the_ring_stops_the_timer() {
         &NotificationActed {
             notification_id: delivered[0].notification.notification_id.clone(),
             action: NotificationAction::Acknowledge,
+            acted_at: None,
         },
     )
     .unwrap();
@@ -412,6 +419,7 @@ fn a_finished_timer_is_deleted_after_a_week_and_an_alarm_ahead_keeps_its_day() {
         &NotificationActed {
             notification_id: ring[0].notification.notification_id.clone(),
             action: NotificationAction::Acknowledge,
+            acted_at: None,
         },
     )
     .unwrap();
@@ -883,6 +891,203 @@ fn a_connected_device_with_its_own_copy_rings_itself_and_the_server_sends_nothin
     assert!(block_on(s.timers.list(&actor)).unwrap().is_empty());
 }
 
+/// The kitchen is a tablet: it holds its own copy, and must report its rings.
+fn setup_with_a_tablet() -> Setup {
+    let s = setup();
+    s.copies.0.lock().unwrap().insert(device("kitchen"));
+    s.copies.1.lock().unwrap().insert(device("kitchen"));
+    s
+}
+
+#[test]
+fn a_connected_tablet_that_does_not_report_its_ring_is_sent_it() {
+    let s = setup_with_a_tablet();
+    let log = event_log(&s);
+    block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
+    s.clock.advance(50_000);
+    block_on(s.timers.tick());
+    s.clock.advance(9_999);
+    block_on(s.timers.tick());
+    assert!(
+        s.inboxes
+            .take_of::<NotificationDelivered>("kitchen")
+            .is_empty()
+    );
+    s.clock.advance(1);
+    block_on(s.timers.tick());
+    block_on(s.timers.tick());
+    let sent = s.inboxes.take_of::<NotificationDelivered>("kitchen");
+    assert_eq!(sent.len(), 1);
+    // It rang after all: the report settles what was sent.
+    block_on(log.append(&LogId::Household, pushed_rang(ID1, START + 50_000))).unwrap();
+    let id = &sent[0].notification.notification_id;
+    assert_eq!(
+        s.notifications.notification(id).unwrap().section,
+        Section::Settled
+    );
+}
+
+#[test]
+fn a_late_report_of_a_tablet_keeps_the_snooze_made_on_a_phone() {
+    let s = setup_with_a_tablet();
+    let log = event_log(&s);
+    let mut set = pushed_set(ID1);
+    set.data["set_by"] = json!("ann");
+    set.by = Some(ann());
+    block_on(log.append(&LogId::Household, set)).unwrap();
+    // The tablet is away: it rings itself, and the server rings Ann's phone.
+    s.timers.device_disconnected(&device("kitchen"));
+    s.clock.advance(50_000);
+    block_on(s.timers.tick());
+    let sent = s.inboxes.take_of::<NotificationDelivered>("ann-phone");
+    let id = sent.last().unwrap().notification.notification_id.clone();
+    let until = Timestamp(START + 50_000 + 600_000);
+    let snooze = NotificationActed {
+        notification_id: id.clone(),
+        action: NotificationAction::Snooze { until: Some(until) },
+        acted_at: None,
+    };
+    s.notifications.handle(
+        &actor("ann-phone", true),
+        &Envelope::new(MessageId(1), &snooze).unwrap(),
+    );
+
+    // The tablet is back, and tells that it rang.
+    block_on(s.timers.tick());
+    block_on(log.append(&LogId::Household, pushed_rang(ID1, START + 50_000))).unwrap();
+    let held = s.notifications.notification(&id).unwrap();
+    assert_ne!(held.section, Section::Settled);
+    assert_eq!(held.snoozed_until, Some(until));
+
+    // The snooze is over and the phone rings again: that ring is not the one
+    // the tablet tells of, also when it tells once more.
+    s.clock.advance(600_000);
+    s.notifications.tick();
+    block_on(s.timers.tick());
+    assert_eq!(
+        s.notifications.notification(&id).unwrap().snoozed_until,
+        None
+    );
+    block_on(log.append(&LogId::Household, pushed_rang(ID1, START + 50_000))).unwrap();
+    assert_eq!(
+        s.notifications.notification(&id).unwrap().section,
+        Section::NeedsAttention
+    );
+}
+
+#[test]
+fn a_stop_from_before_a_snooze_leaves_that_snooze() {
+    let s = setup_with_a_tablet();
+    let log = event_log(&s);
+    let mut set = pushed_set(ID1);
+    set.data["set_by"] = json!("ann");
+    set.by = Some(ann());
+    block_on(log.append(&LogId::Household, set)).unwrap();
+    // The tablet is away: it rings itself, and the server rings Ann's phone.
+    s.timers.device_disconnected(&device("kitchen"));
+    s.clock.advance(50_000);
+    block_on(s.timers.tick());
+    let sent = s.inboxes.take_of::<NotificationDelivered>("ann-phone");
+    let id = sent.last().unwrap().notification.notification_id.clone();
+    let due = START + 50_000;
+    let act = |action, acted_at: Option<i64>| {
+        let acted = NotificationActed {
+            notification_id: id.clone(),
+            action,
+            acted_at: acted_at.map(Timestamp),
+        };
+        let envelope = Envelope::new(MessageId(1), &acted).unwrap();
+        s.notifications.handle(&actor("ann-phone", true), &envelope);
+    };
+    let stop = |change: &str, stopped_at: i64| {
+        let event = NewEvent {
+            change: Some(ChangeId(change.to_owned())),
+            kind: "timer.stopped".to_owned(),
+            record_key: Some(format!("timer:{ID1}")),
+            based_on: None,
+            creates_record: false,
+            by: None,
+            data: json!({
+                "timer_id": ID1, "due_at": due, "stopped_by_person": true,
+                "stopped_at": stopped_at,
+            }),
+        };
+        block_on(log.append(&LogId::Household, event)).unwrap()
+    };
+    let is_open = || s.notifications.notification(&id).unwrap().section != Section::Settled;
+
+    // Stopped on the tablet at 5 s, snoozed on the phone at 20 s. Then the
+    // tablet is back, and tells both of its ring and of its stop.
+    s.clock.advance(20_000);
+    let until = Timestamp(due + 20_000 + 600_000);
+    act(NotificationAction::Snooze { until: Some(until) }, None);
+    s.clock.advance(10_000);
+    block_on(log.append(&LogId::Household, pushed_rang(ID1, due))).unwrap();
+    assert!(matches!(stop("old", due + 5_000), Appended::Stored(_)));
+    let held = s.notifications.notification(&id).unwrap();
+    assert_eq!(held.snoozed_until, Some(until));
+    // An old stop on another phone of Ann's leaves it too, now and once it
+    // rings again.
+    act(NotificationAction::Acknowledge, Some(due + 6_000));
+    assert!(is_open());
+    s.clock.advance(600_000);
+    s.notifications.tick();
+    act(NotificationAction::Acknowledge, Some(due + 6_000));
+    assert!(is_open());
+    assert!(matches!(
+        stop("old-again", due + 7_000),
+        Appended::Duplicate(_)
+    ));
+    assert!(is_open());
+
+    // A stop of what rings now ends it, though the log has a stop already.
+    assert!(matches!(stop("new", due + 630_000), Appended::Stored(_)));
+    assert!(!is_open());
+}
+
+#[test]
+fn a_ring_that_a_device_snoozed_after_a_stop_can_be_stopped_again() {
+    let s = setup_with_a_tablet();
+    let log = event_log(&s);
+    let due = START + 50_000;
+    block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
+    s.clock.advance(100_000);
+    block_on(log.append(&LogId::Household, pushed_rang(ID1, due))).unwrap();
+    let push = |kind: &str, data: serde_json::Value| {
+        let event = NewEvent {
+            change: Some(ChangeId(data.to_string())),
+            kind: kind.to_owned(),
+            record_key: Some(format!("timer:{ID1}")),
+            based_on: None,
+            creates_record: false,
+            by: None,
+            data,
+        };
+        block_on(log.append(&LogId::Household, event)).unwrap()
+    };
+    let stop = |stopped_at: i64| {
+        push(
+            "timer.stopped",
+            json!({
+                "timer_id": ID1, "due_at": due, "stopped_by_person": true,
+                "stopped_at": stopped_at,
+            }),
+        )
+    };
+    assert!(matches!(stop(due + 5_000), Appended::Stored(_)));
+    let snoozed = push(
+        "timer.snoozed_on_device",
+        json!({
+            "timer_id": ID1, "due_at": due, "device": "kitchen",
+            "snoozed_until": due + 10_000 + 600_000,
+        }),
+    );
+    assert!(matches!(snoozed, Appended::Stored(_)));
+    // The tablet has to hear of the later stop. Once is enough.
+    assert!(matches!(stop(due + 20_000), Appended::Stored(_)));
+    assert!(matches!(stop(due + 21_000), Appended::Duplicate(_)));
+}
+
 /// A notification sender whose first send can be held open, to change things
 /// while a ring is on its way.
 #[derive(Default)]
@@ -925,6 +1130,10 @@ impl RingSettler for RecordingSettler {
     }
 
     fn snoozed_until(&self, _notification: &NotificationId) -> Option<Timestamp> {
+        None
+    }
+
+    fn snoozed_at(&self, _notification: &NotificationId) -> Option<Timestamp> {
         None
     }
 
@@ -978,6 +1187,7 @@ impl Gated {
             &NotificationActed {
                 notification_id: notification.clone(),
                 action: NotificationAction::Acknowledge,
+                acted_at: None,
             },
         )
         .unwrap();
