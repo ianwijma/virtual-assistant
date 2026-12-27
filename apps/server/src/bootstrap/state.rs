@@ -56,7 +56,7 @@ use crate::live_information::LiveInformationService;
 use crate::media::{MediaService, SqliteMediaSourceStore};
 use crate::models::Models;
 use crate::notifications::{NotificationService, SpeechPath};
-use crate::pairing::{Announcer, DeviceInvites, SignInCodes, WaitingDevices};
+use crate::pairing::{Announcer, DeviceInvites, SignInCodes, SignInLimits, WaitingDevices};
 use crate::settings::SqliteSettingStore;
 use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::summoning::{SqliteSummoningLog, Summoner};
@@ -95,6 +95,8 @@ pub struct AppState {
     pub permissions: Arc<dyn PermissionCheck>,
     /// The sign-in codes that were sent.
     pub sign_in_codes: Arc<SignInCodes>,
+    /// How often codes may be asked for and tried, across connections.
+    pub sign_in_limits: Arc<SignInLimits>,
     /// The admin confirmation codes and wrong tries per household device.
     pub confirmation_codes: Arc<ConfirmationCodes>,
     /// The invite codes for household devices.
@@ -572,6 +574,7 @@ impl AppState {
             config: Arc::new(config),
             device_invites,
             sign_in_codes,
+            sign_in_limits: Arc::new(SignInLimits::new(clock.clone())),
             confirmation_codes: Arc::new(ConfirmationCodes::new(clock.clone())),
             database,
             vault,

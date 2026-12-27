@@ -5,8 +5,8 @@
 // Native builds only need to compile. The browser glue is for wasm32.
 #[cfg(not(target_arch = "wasm32"))]
 use {
-    async_trait as _, futures as _, heem_bridge as _, heem_core as _, js_sys as _,
-    wasm_bindgen as _, wasm_bindgen_futures as _, web_sys as _,
+    async_trait as _, futures as _, heem_bridge as _, heem_core as _, heem_protocol as _,
+    js_sys as _, wasm_bindgen as _, wasm_bindgen_futures as _, web_sys as _,
 };
 
 #[cfg(target_arch = "wasm32")]
@@ -24,6 +24,7 @@ mod browser {
 
     use heem_bridge::relay::RelayCore;
     use heem_bridge::{Bridge, Core};
+    use heem_protocol::session::Capabilities;
 
     use crate::network::BrowserNetwork;
     use crate::storage::TabStorage;
@@ -71,6 +72,13 @@ mod browser {
             #[allow(clippy::arc_with_non_send_sync)]
             let relay = Arc::new(
                 RelayCore::new(Arc::new(BrowserNetwork), format!("wss://{host}/connection"))
+                    // The admin panel is the only page that runs this core.
+                    .with_capabilities(Capabilities {
+                        screen: true,
+                        text_input: true,
+                        admin_panel: true,
+                        ..Capabilities::default()
+                    })
                     .with_stores(tab.clone(), tab)
                     .retrying_start_address(),
             );

@@ -90,6 +90,11 @@ export function AssistantWindowPage({
           "Words in the bar",
           "Show what the assistant says in the bar.",
         )}
+        {row(
+          "startsAtLogin",
+          "Start Heem when you log in",
+          "In the tray, without a window.",
+        )}
       </SettingsGroup>
     </div>
   );

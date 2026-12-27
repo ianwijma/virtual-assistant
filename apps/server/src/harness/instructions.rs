@@ -150,6 +150,8 @@ fn device_section(capabilities: &Capabilities) -> String {
         start_applications,
         always_on,
         idle_screen,
+        // Nobody talks to an assistant there.
+        admin_panel: _,
     } = capabilities;
 
     let mut phrases: Vec<String> = Vec::new();

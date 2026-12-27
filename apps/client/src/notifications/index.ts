@@ -3,6 +3,7 @@ export {
   cardsApart,
   playNotificationSound,
   playSentItemSound,
+  useCardSurroundings,
   useTimersInSight,
 } from "./cardWindow";
 export { bridgeNotificationFeed, type NotificationFeed } from "./feed";

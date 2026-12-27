@@ -1,10 +1,11 @@
 //! The tray icon (decisions 313, 366, 451): the solid small logo, and a menu
-//! with the launcher, the assistant, the mute, the settings, the state of the
-//! connection and quit. The launcher and the mute name the key that does the same. While the
+//! with the launcher, the assistant, the mute, the switch that hides the text of
+//! the cards, the settings, whether it listens, the state of the connection and
+//! quit. The launcher and the mute name the key that does the same. While the
 //! microphone is muted the icon is a red slashed microphone.
 //! On Linux it needs `libayatana-appindicator3` at run time.
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use heem_bridge::relay::SessionEvent;
 use tauri::image::Image;
@@ -13,15 +14,19 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
 use crate::assistant_window;
+use crate::card_text::{self, CardDetail, CardTextChoices};
 use crate::command_keys::{CommandKeys, KeyCommand};
 use crate::launcher::{LauncherCommand, bring_launcher_forward, launcher_hand_over};
-use crate::listening::ListeningControl;
+use crate::listening::{ListeningControl, ListeningStatus};
+use crate::storage::DeviceStore;
 
 const TRAY_ID: &str = "heem";
 const MENU_LAUNCHER: &str = "tray-launcher";
 const MENU_ASSISTANT: &str = "tray-assistant";
 const MENU_MUTE: &str = "tray-mute";
 const MENU_UNMUTE: &str = "tray-unmute";
+const MENU_HIDE_CARD_TEXT: &str = "tray-hide-card-text";
+const MENU_SHOW_CARD_TEXT: &str = "tray-show-card-text";
 const MENU_SETTINGS: &str = "tray-settings";
 const MENU_QUIT: &str = "tray-quit";
 
@@ -65,6 +70,57 @@ struct CommandLines {
     launcher: MenuItem<Wry>,
     /// None without a voice: there is nothing to mute.
     mutes: Option<MuteLines>,
+    cards: CardLines,
+    /// Whether it listens. None without a voice.
+    listening: Option<MenuItem<Wry>>,
+}
+
+/// Two lines for the switch that hides the text of the cards, of which the menu
+/// shows one, as with the mute. None when the person chose that a card shows
+/// everything while the screen is shared: there is nothing to hide then.
+#[derive(Clone)]
+struct CardLines {
+    hide: MenuItem<Wry>,
+    show: MenuItem<Wry>,
+}
+
+impl CardLines {
+    fn of(&self, line: CardLine) -> &MenuItem<Wry> {
+        match line {
+            CardLine::Hide => &self.hide,
+            CardLine::Show => &self.show,
+        }
+    }
+}
+
+/// Which of the two shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CardLine {
+    Hide,
+    Show,
+}
+
+fn card_line(choices: CardTextChoices) -> Option<CardLine> {
+    match choices {
+        CardTextChoices {
+            detail_while_shared: CardDetail::Everything,
+            ..
+        } => None,
+        CardTextChoices {
+            treated_as_shared: true,
+            ..
+        } => Some(CardLine::Show),
+        _ => Some(CardLine::Hide),
+    }
+}
+
+/// What a click on a line of the cards asks for, whatever holds by then.
+fn hiding_asked_for(line: &str) -> Option<bool> {
+    match line {
+        MENU_HIDE_CARD_TEXT => Some(true),
+        MENU_SHOW_CARD_TEXT => Some(false),
+        _ => None,
+    }
 }
 
 /// Two lines, each with one meaning, of which the menu shows one. A click does
@@ -94,6 +150,66 @@ struct CommandLabels {
     mute: String,
     unmute: String,
     muted: bool,
+    card_line: Option<CardLine>,
+    listening: String,
+}
+
+/// Whether this computer has a home that hears it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Home {
+    NobodySignedIn,
+    OutOfReach,
+    Connected,
+}
+
+/// Why nothing at all is heard, whatever the person does. The first reason that
+/// holds is told.
+fn nothing_heard_because(status: &ListeningStatus, home: Home) -> Option<&'static str> {
+    [
+        (status.muted, "the microphone is muted"),
+        (
+            !status.lock_state_known,
+            "cannot see if the computer is locked",
+        ),
+        (status.locked, "the computer is locked"),
+        (status.microphone_missing, "the microphone is not available"),
+        (home == Home::NobodySignedIn, "nobody is signed in"),
+        (home == Home::OutOfReach, "cannot reach home"),
+    ]
+    .into_iter()
+    .find_map(|(holds, reason)| holds.then_some(reason))
+}
+
+/// Whether the computer listens, and why not. A person who says the wake word
+/// and gets no answer finds the reason here.
+fn listening_label(status: &ListeningStatus, home: Home) -> String {
+    let off = |reason: &str| format!("Listening is off: {reason}");
+    if let Some(reason) = nothing_heard_because(status, home) {
+        off(reason)
+    } else if status.talk_key_on || status.call_on {
+        "Listening".to_owned()
+    } else if !status.always_listening_on {
+        "Listening is off".to_owned()
+    } else if let Some(name) = &status.paused_by {
+        let name = if name.is_empty() { "another app" } else { name };
+        format!("Listening is paused by {name}")
+    } else if !status.recorders_known {
+        off("cannot see if another app records")
+    } else {
+        "Listening".to_owned()
+    }
+}
+
+fn home_of(app: &AppHandle) -> Home {
+    let signed_in = app
+        .try_state::<Arc<DeviceStore>>()
+        .is_some_and(|store| store.signed_in_person().ok().flatten().is_some());
+    let connection = *LAST_STATE.lock().unwrap_or_else(|e| e.into_inner());
+    match connection {
+        _ if !signed_in => Home::NobodySignedIn,
+        ConnectionState::Connected => Home::Connected,
+        ConnectionState::Disconnected => Home::OutOfReach,
+    }
 }
 
 /// What it shows now. Held while it changes, so the last change wins.
@@ -113,14 +229,19 @@ fn command_labels(app: &AppHandle) -> CommandLabels {
             .and_then(|keys| keys.shortcut(command))
             .and_then(|shortcut| shortcut.key_words())
     };
-    let muted = app
+    let status = app
         .try_state::<ListeningControl>()
-        .is_some_and(|control| control.status().muted);
+        .map(|control| control.status());
     CommandLabels {
         launcher: with_key("Open the launcher", key(KeyCommand::OpenLauncher)),
         mute: with_key("Mute the microphone", key(KeyCommand::ToggleMute)),
         unmute: with_key("Unmute the microphone", key(KeyCommand::ToggleMute)),
-        muted,
+        muted: status.as_ref().is_some_and(|status| status.muted),
+        card_line: card_line(card_text::choices(app)),
+        listening: status
+            .as_ref()
+            .map(|status| listening_label(status, home_of(app)))
+            .unwrap_or_default(),
     }
 }
 
@@ -156,6 +277,14 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
         }),
         None => None,
     };
+    let cards = CardLines {
+        hide: item(MENU_HIDE_CARD_TEXT, "Hide the text of cards", true)?,
+        show: item(MENU_SHOW_CARD_TEXT, "Show the text of cards", true)?,
+    };
+    let listening = match &mutes {
+        Some(_) => Some(item("tray-listening", &labels.listening, false)?),
+        None => None,
+    };
     let settings = item(MENU_SETTINGS, "Settings", true)?;
     let connection = item(
         "tray-connection",
@@ -170,7 +299,11 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
     if let Some(mutes) = &mutes {
         menu.append(&mutes.mute).map_err(|e| e.to_string())?;
     }
-    menu.append_items(&[&settings, &connection, &line, &quit])
+    menu.append(&settings).map_err(|e| e.to_string())?;
+    if let Some(listening) = &listening {
+        menu.append(listening).map_err(|e| e.to_string())?;
+    }
+    menu.append_items(&[&connection, &line, &quit])
         .map_err(|e| e.to_string())?;
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(picture(ICON_PNG)?)
@@ -184,6 +317,8 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
         menu,
         launcher,
         mutes,
+        cards,
+        listening,
     });
     let _ = APP.set(app.clone());
     // Apply what the relay already told, before the tray existed.
@@ -202,6 +337,13 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
                 (mute_asked_for(line), app.try_state::<ListeningControl>())
             {
                 control.set_muted(muted);
+            }
+        }
+        line @ (MENU_HIDE_CARD_TEXT | MENU_SHOW_CARD_TEXT) => {
+            if let Some(hide) = hiding_asked_for(line)
+                && let Err(error) = card_text::treat_as_shared(app, hide)
+            {
+                eprintln!("heem: could not keep the switch of the cards: {error}");
             }
         }
         MENU_SETTINGS => {
@@ -240,6 +382,9 @@ fn refresh(app: &AppHandle) -> Result<(), String> {
     }
     let text = |error: tauri::Error| error.to_string();
     lines.launcher.set_text(&labels.launcher).map_err(text)?;
+    if let Some(listening) = &lines.listening {
+        listening.set_text(&labels.listening).map_err(text)?;
+    }
     let changed = shown.as_ref().is_some_and(|before| before.muted) != labels.muted;
     if let Some(MuteLines { mute, unmute }) = &lines.mutes {
         mute.set_text(&labels.mute).map_err(text)?;
@@ -252,6 +397,20 @@ fn refresh(app: &AppHandle) -> Result<(), String> {
             };
             lines.menu.remove(old).map_err(text)?;
             lines.menu.insert(new, MUTE_PLACE).map_err(text)?;
+        }
+    }
+    // Below the mute. The tray is made without it, so the first time it comes.
+    let card_line_before = shown.as_ref().and_then(|before| before.card_line);
+    if card_line_before != labels.card_line {
+        if let Some(line) = card_line_before {
+            lines.menu.remove(lines.cards.of(line)).map_err(text)?;
+        }
+        if let Some(line) = labels.card_line {
+            let place = MUTE_PLACE + usize::from(lines.mutes.is_some());
+            lines
+                .menu
+                .insert(lines.cards.of(line), place)
+                .map_err(text)?;
         }
     }
     if changed && let Some(tray) = app.tray_by_id(TRAY_ID) {
@@ -277,6 +436,7 @@ pub fn on_session_event(event: &SessionEvent) {
     *LAST_STATE.lock().unwrap_or_else(|e| e.into_inner()) = state;
     if let Some(app) = APP.get() {
         set_connection_state(app, state);
+        refresh_soon(app);
     }
 }
 
@@ -312,6 +472,91 @@ mod tests {
         assert_eq!(mute_asked_for(MENU_MUTE), Some(true));
         assert_eq!(mute_asked_for(MENU_UNMUTE), Some(false));
         assert_eq!(mute_asked_for(MENU_QUIT), None);
+    }
+
+    #[test]
+    fn the_line_of_the_cards_says_what_a_click_does() {
+        let line = |detail_while_shared, treated_as_shared| {
+            card_line(CardTextChoices {
+                detail_while_shared,
+                treated_as_shared,
+            })
+        };
+        assert_eq!(line(CardDetail::Who, false), Some(CardLine::Hide));
+        assert_eq!(line(CardDetail::Nothing, true), Some(CardLine::Show));
+        assert_eq!(line(CardDetail::Everything, true), None);
+        assert_eq!(hiding_asked_for(MENU_HIDE_CARD_TEXT), Some(true));
+        assert_eq!(hiding_asked_for(MENU_SHOW_CARD_TEXT), Some(false));
+    }
+
+    #[test]
+    fn the_menu_says_whether_it_listens_and_why_not() {
+        let on = ListeningStatus {
+            muted: false,
+            always_listening_on: true,
+            push_to_talk_keys: Vec::new(),
+            unregistered_keys: Vec::new(),
+            system_keys: Default::default(),
+            lock_state_known: true,
+            locked: false,
+            paused_by: None,
+            recorders_known: true,
+            key_choice: crate::listening::KeyChoice::InApp,
+            talk_key_on: false,
+            call_on: false,
+            microphone_missing: false,
+            speaker_missing: false,
+        };
+        let label = |status: &ListeningStatus| listening_label(status, Home::Connected);
+        assert_eq!(label(&on), "Listening");
+        let zoom = ListeningStatus {
+            paused_by: Some("Zoom".to_owned()),
+            ..on.clone()
+        };
+        assert_eq!(label(&zoom), "Listening is paused by Zoom");
+        // A held key or a call is heard all the same.
+        let talking = ListeningStatus {
+            call_on: true,
+            ..zoom
+        };
+        assert_eq!(label(&talking), "Listening");
+        // Unless there is nobody to hear it.
+        for (home, line) in [
+            (
+                Home::NobodySignedIn,
+                "Listening is off: nobody is signed in",
+            ),
+            (Home::OutOfReach, "Listening is off: cannot reach home"),
+        ] {
+            assert_eq!(listening_label(&talking, home), line);
+        }
+        let locked = ListeningStatus {
+            locked: true,
+            ..on.clone()
+        };
+        assert_eq!(label(&locked), "Listening is off: the computer is locked");
+        let unplugged = ListeningStatus {
+            microphone_missing: true,
+            talk_key_on: true,
+            ..on.clone()
+        };
+        assert_eq!(
+            label(&unplugged),
+            "Listening is off: the microphone is not available"
+        );
+        let unknown = ListeningStatus {
+            lock_state_known: false,
+            ..on.clone()
+        };
+        assert_eq!(
+            label(&unknown),
+            "Listening is off: cannot see if the computer is locked"
+        );
+        let off = ListeningStatus {
+            always_listening_on: false,
+            ..on
+        };
+        assert_eq!(label(&off), "Listening is off");
     }
 
     #[test]

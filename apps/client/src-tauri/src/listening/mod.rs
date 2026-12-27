@@ -51,6 +51,7 @@ use std::time::Instant;
 
 use futures::channel::oneshot;
 use heem_core::ports::PortError;
+use heem_protocol::ids::Timestamp;
 use heem_protocol::push_to_talk::PushToTalkChange;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -95,6 +96,8 @@ pub struct ListeningStatus {
     pub system_keys: BTreeMap<String, String>,
     /// Whether the lock state could be read.
     pub lock_state_known: bool,
+    /// The computer is known to be locked.
+    pub locked: bool,
     /// The other application that records while always listening waits for it.
     /// Empty when it has no name.
     pub paused_by: Option<String>,
@@ -103,6 +106,13 @@ pub struct ListeningStatus {
     pub key_choice: KeyChoice,
     /// A push-to-talk key is held, or the toggle is on: the server listens.
     pub talk_key_on: bool,
+    /// A call is on, which holds the microphone open too.
+    pub call_on: bool,
+    /// The microphone should be open, and no sound comes from it. A household
+    /// computer on which none ever worked does not say so.
+    pub microphone_missing: bool,
+    /// There is no speaker to play on.
+    pub speaker_missing: bool,
 }
 
 /// What a registration of the keys says about the keys the system reports.
@@ -186,6 +196,13 @@ struct ListeningState {
     /// an older one are ignored.
     generation: u64,
     key_choice: KeyChoice,
+    /// What the voice said last of the microphone. It stays while the
+    /// microphone is closed, so the next press of a key shows it at once.
+    microphone_missing: bool,
+    /// A missing microphone is worth telling: this is a person's computer, on
+    /// which somebody asked for it, or one that worked before.
+    microphone_expected: bool,
+    speaker_missing: bool,
     /// What the voice was last told.
     microphone_on: bool,
     /// Whether the voice was last told that a recording of the person's voice
@@ -208,6 +225,7 @@ impl ListeningState {
             unregistered_keys: self.unregistered_keys.clone(),
             system_keys: self.system_keys.clone(),
             lock_state_known: self.lock_state_known,
+            locked: self.lock_state_known && !self.unlocked,
             paused_by: match &self.other_recorder {
                 Some(OtherRecorder::Application(name)) => Some(name.clone()),
                 _ => None,
@@ -215,6 +233,11 @@ impl ListeningState {
             recorders_known: self.other_recorder != Some(OtherRecorder::Unreadable),
             key_choice: self.key_choice,
             talk_key_on: self.push_to_talk_on,
+            call_on: self.call_on,
+            microphone_missing: self.microphone_missing
+                && self.microphone_on
+                && (self.microphone_expected || self.call_on || self.push_to_talk_on),
+            speaker_missing: self.speaker_missing,
         }
     }
 
@@ -300,8 +323,14 @@ impl ListeningControl {
             push_to_talk_keys: Vec::new(),
             system_keys: BTreeMap::new(),
         };
+        // Not known counts as worked before: then it is said.
+        let heard_before = store.heard_a_microphone().unwrap_or(true);
         let control = Self::with_setting(store, switch, setting);
-        control.state().can_mute = false;
+        {
+            let mut state = control.state();
+            state.can_mute = false;
+            state.microphone_expected = heard_before;
+        }
         control
     }
 
@@ -338,6 +367,9 @@ impl ListeningControl {
                 pending_toggle: false,
                 generation: 0,
                 key_choice: KeyChoice::InApp,
+                microphone_missing: false,
+                microphone_expected: true,
+                speaker_missing: false,
                 microphone_on: false,
                 recording_allowed_told: false,
                 push_to_talk_on: false,
@@ -389,6 +421,24 @@ impl ListeningControl {
     pub fn set_notifier(&self, notifier: Notifier) {
         let mut state = self.state();
         state.notifier = Some(notifier);
+        self.notify(&mut state);
+    }
+
+    /// The voice found that the microphone is missing, or that it works.
+    pub fn on_microphone_missing(&self, missing: bool) {
+        if !missing && let Err(error) = self.store.keep_heard_microphone(Timestamp(now_ms())) {
+            eprintln!("heem: could not keep that a microphone works: {error}");
+        }
+        let mut state = self.state();
+        state.microphone_missing = missing;
+        state.microphone_expected |= !missing;
+        self.notify(&mut state);
+    }
+
+    /// The speaker went away, or came back.
+    pub fn on_speaker_missing(&self, missing: bool) {
+        let mut state = self.state();
+        state.speaker_missing = missing;
         self.notify(&mut state);
     }
 

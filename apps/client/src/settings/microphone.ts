@@ -2,6 +2,20 @@
 // the commands of apps/client/src-tauri/src/microphone.rs. An empty id is the
 // system default. The id is the sound library's own, so two inputs with the
 // same name differ.
+import type { ListeningStatus } from "./listening";
+
+/** The words of the phone's notification too (decision 2207). */
+export const microphoneMissingWords =
+  "The microphone is not available. Trying again…";
+const speakerMissingWords = "The speaker is not available. Trying again…";
+
+/** What of this computer's sound does not work now, in whole sentences. */
+export function missingSound(status: ListeningStatus | null): string[] {
+  return [
+    ...(status?.microphoneMissing ? [microphoneMissingWords] : []),
+    ...(status?.speakerMissing ? [speakerMissingWords] : []),
+  ];
+}
 
 export interface MicrophoneInput {
   microphone_device_id: string;

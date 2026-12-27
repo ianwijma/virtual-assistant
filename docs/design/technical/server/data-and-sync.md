@@ -261,7 +261,11 @@ assistant.
   restored.
 - **Notification routing-rule events go only to admins' sessions.** The
   server does the routing, so a member's devices get none of them, though
-  the rules sit in the household log (decision 1540).
+  the rules sit in the household log (decision 1540). A household device
+  gets none either. The role counts at each read, so it holds at once for
+  a person who becomes or stops being an admin. A new admin's device gets
+  the rules that are written from then on, and the admin panel asks for
+  the whole list.
 - A household device gets a person's own data only for the length of a
   request that person made with a recognised voice. It does not keep it.
 

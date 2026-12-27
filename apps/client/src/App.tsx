@@ -30,6 +30,7 @@ import {
   openCardList,
   playNotificationSound,
   playSentItemSound,
+  useCardSurroundings,
   useNotificationCards,
   useRingingTimers,
   useSentItems,
@@ -50,6 +51,7 @@ import { useSession, watchSession } from "./screens/useSession";
 import {
   bridgeSettingsStore,
   commandKeysFromUrl,
+  fakeCardTextApi,
   fakeCommandKeysApi,
   fakeListeningApi,
   fakeMicrophoneApi,
@@ -60,12 +62,14 @@ import {
   type SettingsLeaveGate,
   type SettingsStore,
   SettingsView,
+  tauriCardTextApi,
   tauriCommandKeysApi,
   tauriListeningApi,
   tauriMicrophoneApi,
   tauriPhoneSettingsApi,
   tauriResetApi,
   useHouseholdDevices,
+  useListeningNow,
   useMicrophoneMute,
 } from "./settings";
 import { deviceForm } from "./setup/device-form";
@@ -140,6 +144,12 @@ const commandKeysApi = phone
     : tauriCommandKeysApi();
 const microphoneApi =
   import.meta.env.DEV && inMock ? fakeMicrophoneApi() : tauriMicrophoneApi();
+// What the cards of this computer show while the screen is shared.
+const cardTextApi = phone
+  ? undefined
+  : import.meta.env.DEV && inMock
+    ? fakeCardTextApi()
+    : tauriCardTextApi();
 // What a phone or tablet keeps itself. A desktop has none of it.
 const phoneSettingsApi = !phone
   ? undefined
@@ -417,7 +427,22 @@ export function App(props: { walk?: boolean }) {
   const microphoneMute = useMicrophoneMute(
     phone || kiosk ? undefined : listeningApi,
   );
-  const ringing = useRingingTimers(notificationHub.bridge, ownCards);
+  const listeningNow = useListeningNow(phone ? undefined : listeningApi);
+  const surroundings = useCardSurroundings();
+  const cardDetail = ownCards ? surroundings.detail : "everything";
+  const cardsWait = cardDetail === "nothing";
+  // Only a change of it: opening the card list holds the cards too.
+  const cardsWaited = useRef(false);
+  useEffect(() => {
+    if (cardsWait === cardsWaited.current) return;
+    cardsWaited.current = cardsWait;
+    holdCards(cardsWait);
+  }, [cardsWait, holdCards]);
+  const ringing = useRingingTimers(
+    notificationHub.bridge,
+    ownCards,
+    cardDetail,
+  );
   useSentItems(notificationHub.bridge, showCard, playSentItemSound, ownCards);
   useSignInEnded(notificationHub.bridge, clearCards);
   // The household tablet keeps a person's accent for a conversation only
@@ -505,6 +530,7 @@ export function App(props: { walk?: boolean }) {
           {awaitingIdentity ? null : kiosk ? (
             <TabletRoot
               bridge={notificationHub.bridge}
+              listeningNow={listeningNow}
               playback={playback}
               onCard={onCard}
               reset={dangerous}
@@ -554,6 +580,7 @@ export function App(props: { walk?: boolean }) {
             assistantWindowApi={assistantWindowApi}
             listeningApi={listeningApi}
             microphoneApi={microphoneApi}
+            cardTextApi={kiosk ? undefined : cardTextApi}
             // The household tablet's accent is in its own settings (TabletRoot).
             accent={
               kiosk
@@ -625,6 +652,7 @@ export function App(props: { walk?: boolean }) {
       )}
       <NotificationCards
         cards={cards}
+        detail={cardDetail}
         ringing={timersInSight ? undefined : ringing}
         listOpen={cardListOpen}
         held={cardsHeld}

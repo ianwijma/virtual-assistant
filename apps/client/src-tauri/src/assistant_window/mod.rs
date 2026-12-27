@@ -21,6 +21,8 @@ use tauri::{
 };
 
 use crate::launcher::{LauncherCommand, launcher_hand_over, launcher_hide};
+#[cfg(target_os = "linux")]
+use crate::linux::login_start;
 use crate::listening::ListeningControl;
 use crate::listening::call::end_conversation;
 use crate::storage::DeviceStore;
@@ -182,6 +184,9 @@ pub struct AssistantWindowSettings {
     pub bar_on_top: bool,
     pub small_on_top: bool,
     pub large_on_top: bool,
+    /// The app starts when the person logs in. The desktop keeps this one, not
+    /// the device store: see `linux::login_start`.
+    pub starts_at_login: bool,
 }
 
 impl Default for AssistantWindowSettings {
@@ -192,6 +197,7 @@ impl Default for AssistantWindowSettings {
             bar_on_top: true,
             small_on_top: false,
             large_on_top: false,
+            starts_at_login: true,
         }
     }
 }
@@ -415,13 +421,16 @@ pub fn assistant_window_ready(app: AppHandle) -> Option<OpenRequest> {
     app.try_state::<OpenRequests>()?.page_listens(now_ms())
 }
 
-/// The page of the window `label` went away or loads again.
+/// The page of the window `label` went away or loads again. A new page knows of
+/// no window that shows, so nothing could close it: it is hidden.
 pub fn page_gone(app: &AppHandle, label: &str) {
-    if label == ASSISTANT_WINDOW
-        && let Some(requests) = app.try_state::<OpenRequests>()
-    {
+    if label != ASSISTANT_WINDOW {
+        return;
+    }
+    if let Some(requests) = app.try_state::<OpenRequests>() {
         requests.page_gone();
     }
+    assistant_window_hide(app.clone());
 }
 
 /// Whether the computer is known to be locked: no window opens then.
@@ -669,20 +678,33 @@ pub fn assistant_window_hide(app: AppHandle) {
 /// The choices as they are kept.
 #[tauri::command]
 pub fn assistant_window_settings(app: AppHandle) -> AssistantWindowSettings {
-    settings_of(&app)
+    AssistantWindowSettings {
+        #[cfg(target_os = "linux")]
+        starts_at_login: login_start::is_on(),
+        ..settings_of(&app)
+    }
 }
 
-/// Keep the choices, and tell every page.
+/// Keep the choices, and tell every page. `starts_at_login`: the person moved
+/// that switch. Without it the desktop's own choice stays, which may have
+/// changed since the page read it.
 #[tauri::command]
 pub fn assistant_window_settings_save(
     app: AppHandle,
     settings: AssistantWindowSettings,
+    starts_at_login: Option<bool>,
 ) -> Result<(), String> {
     let store = app
         .try_state::<Arc<DeviceStore>>()
         .ok_or("this app keeps no settings")?;
+    #[cfg(target_os = "linux")]
+    if let Some(on) = starts_at_login {
+        login_start::set(on).map_err(|error| error.to_string())?;
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = starts_at_login;
     store::write_settings(&store, &settings).map_err(|error| error.to_string())?;
-    app.emit(SETTINGS_EVENT, settings)
+    app.emit(SETTINGS_EVENT, assistant_window_settings(app.clone()))
         .map_err(|error| error.to_string())
 }
 

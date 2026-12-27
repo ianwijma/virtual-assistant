@@ -280,16 +280,16 @@ impl SqliteApprovalStore {
         )
     }
 
-    /// Pending personal approvals asked in this conversation.
-    pub fn list_pending_personal_in_conversation(
+    /// Pending approvals of every kind asked in this conversation.
+    pub fn list_pending_in_conversation(
         &self,
         conversation_id: &str,
     ) -> Result<Vec<StoredApproval>, PortError> {
         self.query(
             &format!(
                 "{SELECT_APPROVALS} WHERE s.approval_id IS NULL \
-                 AND a.approval_kind = 'personal' AND a.origin = 'conversation' \
-                 AND a.conversation_id = ?1 ORDER BY a.asked_at, a.approval_id"
+                 AND a.origin = 'conversation' AND a.conversation_id = ?1 \
+                 ORDER BY a.asked_at, a.approval_id"
             ),
             |statement| {
                 statement
@@ -299,11 +299,9 @@ impl SqliteApprovalStore {
         )
     }
 
-    /// Settle an approval and owe its follow-ups, in one transaction. Refused
-    /// when it is already settled: an answer is final.
-    ///
-    /// The item is always owed a settle. A turn is owed unless the approval
-    /// counted as No, which is silent.
+    /// Settle an approval and owe its follow-ups, in one transaction: its item is
+    /// settled and a turn starts. Refused when it is already settled: an answer
+    /// is final.
     pub fn settle(
         &self,
         approval_id: &str,
@@ -311,6 +309,42 @@ impl SqliteApprovalStore {
         settled_by: Option<&PersonId>,
         settled_on: Option<&DeviceId>,
         settled_at: Timestamp,
+    ) -> Result<(), PortError> {
+        self.settle_and_owe(
+            approval_id,
+            settlement,
+            settled_by,
+            settled_on,
+            settled_at,
+            &[FollowUp::SettleItem, FollowUp::StartTurn],
+        )
+    }
+
+    /// [`Self::settle`] for an approval nobody answered, without a turn.
+    pub fn settle_silently(
+        &self,
+        approval_id: &str,
+        settlement: &Settlement,
+        settled_at: Timestamp,
+    ) -> Result<(), PortError> {
+        self.settle_and_owe(
+            approval_id,
+            settlement,
+            None,
+            None,
+            settled_at,
+            &[FollowUp::SettleItem],
+        )
+    }
+
+    fn settle_and_owe(
+        &self,
+        approval_id: &str,
+        settlement: &Settlement,
+        settled_by: Option<&PersonId>,
+        settled_on: Option<&DeviceId>,
+        settled_at: Timestamp,
+        owed: &[FollowUp],
     ) -> Result<(), PortError> {
         let answer_text = match settlement {
             Settlement::Answered(text) => Some(text.as_str()),
@@ -332,16 +366,11 @@ impl SqliteApprovalStore {
                 ],
             )?;
             if inserted == 1 {
-                transaction.execute(
-                    "INSERT INTO approval_owed_follow_ups (approval_id, follow_up) \
-                     VALUES (?1, ?2)",
-                    params![approval_id, FollowUp::SettleItem.text()],
-                )?;
-                if *settlement != Settlement::CountedAsNo {
+                for follow_up in owed {
                     transaction.execute(
                         "INSERT INTO approval_owed_follow_ups (approval_id, follow_up) \
                          VALUES (?1, ?2)",
-                        params![approval_id, FollowUp::StartTurn.text()],
+                        params![approval_id, follow_up.text()],
                     )?;
                 }
             }

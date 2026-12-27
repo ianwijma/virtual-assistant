@@ -1,19 +1,21 @@
-//! The admin's read of every list with its lines. Admins only. Private lists
-//! are included (decision 1393). And the read of the names of the household's
-//! own lists, which leaves the private ones alone.
+//! The admin's read of which lists there are, in names and counts: the
+//! household's lists by name, and of a person's own lists only how many there
+//! are (decision 1673). Admins only. And the read of the names of the
+//! household's own lists alone.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 
-use heem_core::lists::kind_name;
 use heem_core::ports::PortError;
+use heem_core::ports::lists::ListSummary;
 use heem_core::ports::permission::{Actor, Owner};
 use heem_protocol::admin::AdminRefusedReason;
 use heem_protocol::admin_logs::AdminAccessKind;
+use heem_protocol::ids::PersonId;
 use heem_protocol::lists::{
-    HouseholdList, HouseholdListLine, HouseholdListName, HouseholdListNames,
-    HouseholdListNamesRead, HouseholdLists, HouseholdListsRead,
+    HouseholdListCount, HouseholdListName, HouseholdListNames, HouseholdListNamesRead,
+    HouseholdLists, HouseholdListsRead, PersonListCount,
 };
-use heem_protocol::{Envelope, Message, ids::PersonId};
+use heem_protocol::{Envelope, Message};
 
 use super::Admin;
 use super::permit::admin_only;
@@ -37,40 +39,37 @@ impl Admin {
         if self.decode::<HouseholdListsRead>(envelope).is_none() {
             return Ok(true);
         }
-        match self.household_lists() {
-            Ok(lists) => {
-                // One access entry for each person whose private lists are shown.
-                let owners: BTreeSet<&PersonId> = lists
-                    .iter()
-                    .filter_map(|list| list.owner.as_ref())
-                    .collect();
+        match self.names_and_counts_of_lists() {
+            Ok(reply) => {
+                // One access entry for each person whose private lists are counted.
+                let owners: BTreeSet<&PersonId> =
+                    reply.person_counts.iter().map(|one| &one.person).collect();
                 // No entry, no private reply.
                 if let Err(error) =
                     self.access_log
                         .note_all(actor, owners, AdminAccessKind::Read, &envelope.kind)
                 {
                     tracing::warn!("cannot write the access entries: {error}");
-                    self.refuse(
-                        actor,
-                        envelope.id,
-                        AdminRefusedReason::ServiceFailed,
-                        Some("the lists cannot be read".to_string()),
-                    );
+                    self.refuse_lists(actor, envelope);
                     return Ok(true);
                 }
-                self.reply(actor, envelope.id, &HouseholdLists { lists });
+                self.reply(actor, envelope.id, &reply);
             }
             Err(error) => {
                 tracing::warn!("cannot read the lists: {error}");
-                self.refuse(
-                    actor,
-                    envelope.id,
-                    AdminRefusedReason::ServiceFailed,
-                    Some("the lists cannot be read".to_string()),
-                );
+                self.refuse_lists(actor, envelope);
             }
         }
         Ok(true)
+    }
+
+    fn refuse_lists(&self, actor: &Actor, envelope: &Envelope) {
+        self.refuse(
+            actor,
+            envelope.id,
+            AdminRefusedReason::ServiceFailed,
+            Some("the lists cannot be read".to_string()),
+        );
     }
 
     /// The names of the household's own lists. Nobody's private list is read,
@@ -89,56 +88,50 @@ impl Admin {
             }
             Err(error) => {
                 tracing::warn!("cannot read the names of the lists: {error}");
-                self.refuse(
-                    actor,
-                    envelope.id,
-                    AdminRefusedReason::ServiceFailed,
-                    Some("the lists cannot be read".to_string()),
-                );
+                self.refuse_lists(actor, envelope);
             }
         }
     }
 
-    /// Every list with its lines.
-    ///
-    /// The list store has no read of all lists, and its folder is not this
-    /// thread's. So read the household's lists (`visible_lists(None)`) and the
-    /// private lists of every person (`visible_lists(Some(person))`), and drop
-    /// the lists seen twice by id.
-    fn household_lists(&self) -> Result<Vec<HouseholdList>, PortError> {
-        let mut summaries = self.list_store.visible_lists(None)?;
-        for person in self.identity.list_people()? {
-            summaries.extend(self.list_store.visible_lists(Some(&person.id))?);
-        }
-        let mut seen = HashSet::new();
-        summaries.retain(|summary| seen.insert(summary.id.clone()));
-        summaries
+    /// What the Lists page may show. The lists of a removed person are not counted.
+    fn names_and_counts_of_lists(&self) -> Result<HouseholdLists, PortError> {
+        let entry_count = |list: &ListSummary| -> Result<u32, PortError> {
+            let entries = self.list_store.items(&list.id)?.len();
+            Ok(u32::try_from(entries).unwrap_or(u32::MAX))
+        };
+        let lists = self
+            .list_store
+            .visible_lists(None)?
             .into_iter()
-            .map(|summary| {
-                let lines = self
-                    .list_store
-                    .items(&summary.id)?
-                    .into_iter()
-                    .map(|line| HouseholdListLine {
-                        item_id: line.id,
-                        item_text: line.text,
-                        ticked: line.done,
-                        added_by: line.added_by,
-                        added_at: line.added_at,
-                    })
-                    .collect();
-                Ok(HouseholdList {
-                    list_id: summary.id,
-                    list_name: summary.name,
-                    list_kind: kind_name(summary.kind).to_string(),
-                    owner: match summary.owner {
-                        Owner::Person(person) => Some(PersonId(person.0)),
-                        Owner::Household => None,
-                    },
-                    may_make_private: false,
-                    lines,
+            .map(|list| {
+                Ok(HouseholdListCount {
+                    entry_count: entry_count(&list)?,
+                    list_id: list.id,
+                    list_name: list.name,
                 })
             })
-            .collect()
+            .collect::<Result<_, PortError>>()?;
+        let mut person_counts = Vec::new();
+        for person in self.identity.list_people()? {
+            let mut counts = PersonListCount {
+                person: person.id.clone(),
+                list_count: 0,
+                entry_count: 0,
+            };
+            // A person sees the household's lists too: only their own are counted.
+            for list in self.list_store.visible_lists(Some(&person.id))? {
+                if matches!(&list.owner, Owner::Person(owner) if *owner == person.id) {
+                    counts.list_count += 1;
+                    counts.entry_count = counts.entry_count.saturating_add(entry_count(&list)?);
+                }
+            }
+            if counts.list_count > 0 {
+                person_counts.push(counts);
+            }
+        }
+        Ok(HouseholdLists {
+            lists,
+            person_counts,
+        })
     }
 }

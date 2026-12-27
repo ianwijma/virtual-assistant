@@ -19,6 +19,7 @@ import {
   sharesAChord,
   toggleMicrophoneCommand,
 } from "./listening";
+import { microphoneMissingWords } from "./microphone";
 import type { useListening } from "./useListening";
 
 export type ListeningState = ReturnType<typeof useListening>;
@@ -98,6 +99,9 @@ export function ListeningPage({
   return (
     <>
       {saved.muted ? <MutedBanner onUnmute={listening.unmute} /> : null}
+      {saved.microphoneMissing ? (
+        <Banner kind="warning">{microphoneMissingWords}</Banner>
+      ) : null}
       {firstUnregistered ? (
         <Banner
           kind="warning"

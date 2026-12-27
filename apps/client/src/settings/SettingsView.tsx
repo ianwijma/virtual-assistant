@@ -50,6 +50,12 @@ import type { AssistantWindowApi } from "../assistantWindow/assistantWindow";
 import { useAssistantWindowDraft } from "../assistantWindow/useAssistantWindowSettings";
 import { AccentRow } from "./AccentRow";
 import { AssistantWindowPage } from "./AssistantWindowPage";
+import {
+  CardTextSettings,
+  cardTextSearchTexts,
+  NewSignInBanner,
+} from "./CardTextSettings";
+import type { CardTextApi } from "./cardText";
 import type { CommandKeysApi } from "./commandKeys";
 import {
   AlarmsHiddenRow,
@@ -63,7 +69,7 @@ import { ListeningPage, MutedBanner } from "./ListeningPage";
 import { type ListeningApi, sharesAChord } from "./listening";
 import type { ListeningDraft } from "./listeningDraft";
 import { MicrophoneSetting } from "./MicrophoneSetting";
-import type { MicrophoneApi } from "./microphone";
+import { type MicrophoneApi, missingSound } from "./microphone";
 import { PhoneListeningPage, usePhoneListening } from "./PhoneListeningPage";
 import { type PhoneSettingsApi, phoneListeningValue } from "./phoneSettings";
 import { SettingNotices } from "./SettingNotices";
@@ -110,6 +116,11 @@ export type SettingsViewProps = {
   leaveGate?: Ref<SettingsLeaveGate>;
   /** The desktop's microphone choice, shown in the Sound group. Without it no Microphone row. */
   microphoneApi?: MicrophoneApi;
+  /**
+   * What the cards of this computer show while the screen is shared. Without it
+   * there is no group "Notifications" (the phone, a household computer).
+   */
+  cardTextApi?: CardTextApi;
   /**
    * The accent of this device: its kind, the household's accent, and what the
    * device shows while it follows that. Without it no Accent row.
@@ -259,6 +270,7 @@ export function SettingsView({
   showVibration = false,
   hideDesktopOnly = false,
   microphoneApi,
+  cardTextApi,
   accent,
   yourVoice,
   voiceRecorded,
@@ -274,7 +286,7 @@ export function SettingsView({
   );
   const commandKeys = useCommandKeys(commandKeysApi);
   const phoneListening = usePhoneListening(phoneSettingsApi);
-  const assistantWindow = useAssistantWindowDraft(assistantWindowApi);
+  const assistantWindow = useAssistantWindowDraft(assistantWindowApi, active);
   const [search, setSearch] = useState("");
   const [asking, setAsking] = useState(false);
   const [leaveAfterSave, setLeaveAfterSave] = useState(false);
@@ -585,11 +597,16 @@ export function SettingsView({
       )
     : undefined;
   const notices = (
-    <SettingNotices
-      settings={settings}
-      assistants={assistants}
-      householdDevices={householdDevices.devices}
-    />
+    <>
+      {cardTextApi ? (
+        <NewSignInBanner api={cardTextApi} active={active} />
+      ) : null}
+      <SettingNotices
+        settings={settings}
+        assistants={assistants}
+        householdDevices={householdDevices.devices}
+      />
+    </>
   );
   const allChangeCount =
     settings.changeCount +
@@ -602,6 +619,11 @@ export function SettingsView({
     !!microphoneApi &&
     !hideDesktopOnly &&
     (!search.trim() || matches("Microphone", search));
+  // The rows of the cards are local too.
+  const cardTextFound =
+    !!cardTextApi &&
+    (!search.trim() ||
+      cardTextSearchTexts.some((text) => matches(text, search)));
   // The same for a phone's own row.
   const doNotDisturbFound =
     !!phoneSettingsApi &&
@@ -623,11 +645,13 @@ export function SettingsView({
               ? !search.trim()
               : group.group_id === "danger"
                 ? dangerFound
-                : found.some(
-                    (definition) => definition.group_id === group.group_id,
-                  ) ||
-                  (group.group_id === "sound" &&
-                    (microphoneFound || doNotDisturbFound)),
+                : group.group_id === "notifications"
+                  ? cardTextFound
+                  : found.some(
+                      (definition) => definition.group_id === group.group_id,
+                    ) ||
+                    (group.group_id === "sound" &&
+                      (microphoneFound || doNotDisturbFound)),
   );
   // While searching, every group that has a hit is shown; otherwise the chosen one.
   const shownGroups = search.trim()
@@ -1145,7 +1169,13 @@ export function SettingsView({
                       {group.group_id === "sound" &&
                       microphoneApi &&
                       microphoneFound ? (
-                        <MicrophoneSetting api={microphoneApi} />
+                        <MicrophoneSetting
+                          api={microphoneApi}
+                          missing={missingSound(listening.saved)}
+                        />
+                      ) : null}
+                      {group.group_id === "notifications" && cardTextApi ? (
+                        <CardTextSettings api={cardTextApi} />
                       ) : null}
                       {group.group_id === "sound" &&
                       phoneSettingsApi &&

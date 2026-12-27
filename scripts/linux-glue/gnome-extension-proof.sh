@@ -57,7 +57,7 @@ echo "(a) app.heem.Shell Version:"
 gdbus call --session --dest app.heem.Shell --object-path /app/heem/Shell \
   --method org.freedesktop.DBus.Properties.Get app.heem.Shell Version \
   | tee "$SANDBOX/version.txt"
-grep -q "uint32 1" "$SANDBOX/version.txt" || fail "app.heem.Shell did not answer Version 1"
+grep -q "uint32 2" "$SANDBOX/version.txt" || fail "app.heem.Shell did not answer Version 2"
 
 echo "(b) enabled: owner of org.freedesktop.Notifications = '$(owner org.freedesktop.Notifications)'"
 has_owner org.freedesktop.Notifications && fail "Notifications still has an owner while enabled"

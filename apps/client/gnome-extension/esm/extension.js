@@ -2,7 +2,8 @@
 // The build before GNOME 45 is in ../legacy. Keep the two in step.
 //
 // While it is enabled, the extension:
-// - exports the interface `app.heem.Shell` on the session bus, and
+// - exports the interface `app.heem.Shell` on the session bus,
+// - keeps windows of the Heem client in their place (`windows.js`), and
 // - releases `org.freedesktop.Notifications`, so the Heem client can own it.
 // When it is disabled, GNOME Shell gets the name back.
 //
@@ -15,6 +16,7 @@
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
+import { WindowKeeper } from "./windows.js";
 
 const BUS_NAME = "app.heem.Shell";
 const OBJECT_PATH = "/app/heem/Shell";
@@ -27,6 +29,10 @@ const INTERFACE_XML = `
 <node>
   <interface name="app.heem.Shell">
     <property name="Version" type="u" access="read"/>
+    <method name="KeepWindow">
+      <arg type="s" direction="in" name="title"/>
+      <arg type="a{sv}" direction="in" name="rule"/>
+    </method>
   </interface>
 </node>`;
 
@@ -60,9 +66,32 @@ export default class HeemExtension extends Extension {
   enable() {
     // A quick disable then enable: the helper restart of that disable is off.
     this._cancelHelperRestart();
+    this._windows = new WindowKeeper();
     this._exported = Gio.DBusExportedObject.wrapJSObject(INTERFACE_XML, {
       // The version of this interface. It grows when a method is added.
-      Version: 1,
+      Version: 2,
+      // The `Async` form is the one that says who calls.
+      KeepWindowAsync: ([title, rule], invocation) => {
+        try {
+          const processId = callBus(
+            "GetConnectionUnixProcessID",
+            "(s)",
+            [invocation.get_sender()],
+            "(u)",
+          );
+          const values = Object.entries(rule).map(([name, value]) => [
+            name,
+            value.deepUnpack(),
+          ]);
+          this._windows.keep(processId, title, Object.fromEntries(values));
+          invocation.return_value(null);
+        } catch (error) {
+          invocation.return_dbus_error(
+            "org.freedesktop.DBus.Error.InvalidArgs",
+            String(error.message),
+          );
+        }
+      },
     });
     this._exported.export(Gio.DBus.session, OBJECT_PATH);
     this._nameOwnerId = Gio.bus_own_name_on_connection(
@@ -85,6 +114,8 @@ export default class HeemExtension extends Extension {
       this._nameOwnerId = null;
       this._exported.unexport();
       this._exported = null;
+      this._windows.destroy();
+      this._windows = null;
     }
   }
 

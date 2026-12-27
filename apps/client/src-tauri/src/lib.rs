@@ -18,6 +18,9 @@ mod assistant_window;
 // "Open settings" on the phone: the app's page in the system settings.
 #[cfg(mobile)]
 mod app_settings;
+// How much a notification card shows, while the screen is shared and otherwise.
+#[cfg(desktop)]
+mod card_text;
 // The window of the notification cards, apart from the main window.
 #[cfg(desktop)]
 mod card_window;
@@ -272,8 +275,7 @@ fn device_sync(data_dir: &Path) -> Result<(Arc<DeviceStore>, SyncClient), Box<dy
 /// the first successful connection. Android's is in `phone_relay`.
 #[cfg(not(target_os = "android"))]
 fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
-    // A desktop has a microphone and a speaker, and streams its voice. With
-    // no speaker it runs without voice.
+    // A desktop has a microphone and a speaker, and streams its voice.
     #[cfg(desktop)]
     let microphone = microphone::MicrophoneChoice::default();
     #[cfg(desktop)]
@@ -350,7 +352,12 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         &refused,
     );
     #[cfg(desktop)]
-    if let Some((voice, listening)) = voice {
+    {
+        let DeviceVoice {
+            voice,
+            listening,
+            speaker,
+        } = voice;
         // A new microphone choice reopens an open microphone through the switch.
         microphone.attach(listening.clone());
         // The own sounds play on the voice's second speaker. Settings are
@@ -374,6 +381,12 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         // The enrolment screens record takes from the same microphone.
         app.manage(listening.enrolment());
         let control = listening::start_in_app(app.handle(), store.clone(), listening, household)?;
+        // Both are shown wherever the listening is shown.
+        let shows = control.clone();
+        speaker.watch(Arc::new(move |missing| shows.on_speaker_missing(missing)));
+        let shows = control.clone();
+        let voice =
+            voice.with_microphone_watcher(move |missing| shows.on_microphone_missing(missing));
         // A call opens the microphone for as long as it lasts.
         listening::call::follow_in_app(app.handle(), &core, control);
         // The pages also get each report of how much speech was heard, as a
@@ -644,17 +657,23 @@ fn feed_desktop_kind(
             app.request_restart();
         } else {
             #[cfg(target_os = "linux")]
-            install_extension_for_person(store);
+            {
+                settle_in_for_person(store);
+                // Whether somebody is signed in may have changed.
+                linux::tray::refresh_soon(&app);
+            }
         }
     }));
     taps
 }
 
-/// The GNOME extension is only for a desktop that is known to be a person's.
+/// The GNOME extension and the start at login are only for a desktop that is
+/// known to be a person's.
 #[cfg(target_os = "linux")]
-fn install_extension_for_person(store: &DeviceStore) {
+fn settle_in_for_person(store: &DeviceStore) {
     if store.signed_in_person().ok().flatten().is_some() {
         linux::gnome_extension::install_for_person();
+        linux::login_start::keep_for_person();
     }
 }
 
@@ -684,28 +703,22 @@ fn feed_sounds(mut taps: VoiceTaps, slot: Arc<OnceLock<Arc<sounds::Sounds>>>) ->
     taps
 }
 
-/// The desktop's voice and what the relay hands to it. None when the speaker
-/// cannot be opened: the app then runs without voice.
+/// The desktop's voice, with the devices it runs on.
 #[cfg(desktop)]
-fn desktop_voice_taps(
-    microphone: &microphone::MicrophoneChoice,
-) -> (
-    VoiceTaps,
-    Option<(voice::DesktopVoice, voice::ListeningSwitch)>,
-) {
-    let speaker = match DeviceSoundOut::new() {
-        Ok(speaker) => Arc::new(speaker),
-        Err(error) => {
-            eprintln!("heem: running without voice: {error}");
-            // The screen still shows the live character, so the server sends
-            // the figure's tags.
-            let taps = VoiceTaps {
-                capabilities: Some(desktop_capabilities()),
-                ..VoiceTaps::default()
-            };
-            return (taps, None);
-        }
-    };
+struct DeviceVoice {
+    voice: voice::DesktopVoice,
+    listening: voice::ListeningSwitch,
+    /// The reply's speaker, which tells when it is missing.
+    speaker: Arc<DeviceSoundOut>,
+}
+
+/// The desktop's voice and what the relay hands to it. There need not be a
+/// microphone or a speaker yet: at login the sound server may still be starting,
+/// and each is found when it comes.
+#[cfg(desktop)]
+fn desktop_voice_taps(microphone: &microphone::MicrophoneChoice) -> (VoiceTaps, DeviceVoice) {
+    let speaker = Arc::new(DeviceSoundOut::new());
+    let own_sounds = Arc::new(DeviceSoundOut::after(&speaker));
     // The microphone stamps each frame with the enrolment recorder's capture
     // generation, so no sound of a recording run is streamed to the server.
     let capture_generation = heem_bridge::enrolment_run::CaptureGeneration::default();
@@ -715,21 +728,21 @@ fn desktop_voice_taps(
                 .with_capture_generation(capture_generation.clone())
                 .with_chosen_device(microphone.as_source()),
         ),
-        speaker,
+        speaker.clone(),
         voice::EchoCancelling::On,
     );
     // The app's own sounds have a second speaker, so they never touch the
-    // reply's. Without it they are ignored.
-    let voice = match DeviceSoundOut::new() {
-        Ok(second) => voice.with_own_sounds(Arc::new(second)),
-        Err(error) => {
-            eprintln!("heem: running without own sounds: {error}");
-            voice
-        }
-    };
+    // reply's.
+    let voice = voice
+        .with_own_sounds(own_sounds)
+        .with_capture_generation(capture_generation);
     (
         taps,
-        Some((voice.with_capture_generation(capture_generation), listening)),
+        DeviceVoice {
+            voice,
+            listening,
+            speaker,
+        },
     )
 }
 
@@ -976,7 +989,9 @@ pub fn run() {
             }
         });
     #[cfg(desktop)]
-    let builder = builder.manage(card_window::Surroundings::default());
+    let builder = builder
+        .manage(card_window::Surroundings::default())
+        .manage(card_text::CardText::default());
     #[cfg(mobile)]
     let builder = builder.manage(kiosk_exit::KioskExit::of_process());
     // Toggles that come before the controller exists are counted here.
@@ -991,6 +1006,7 @@ pub fn run() {
     // First of the plugins: a second start hands its command line to this
     // process and quits. `--toggle-microphone` opens or closes the microphone,
     // `--toggle-mute` mutes or unmutes it, `--open-launcher` opens the launcher.
+    // Without a flag the main window comes forward.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
         if argv
@@ -1059,7 +1075,7 @@ pub fn run() {
                     linux::tray::build_tray(app.handle());
                     linux::notifications::start();
                     if let Some(store) = app.try_state::<Arc<DeviceStore>>() {
-                        install_extension_for_person(&store);
+                        settle_in_for_person(&store);
                     }
                 }
             }
@@ -1067,15 +1083,29 @@ pub fn run() {
             // A household computer has them in its full screen.
             #[cfg(desktop)]
             if !household {
+                card_text::start(app.handle());
                 card_window::create(app);
                 // Also before the main window, which keeps the assistant's
                 // page where there is no such window.
                 assistant_window::create(app);
             }
-            build_main_window(app, &page)?;
+            // A start at login opens no window. The tray, the launcher and a
+            // second start open it. With nobody signed in the window opens: a
+            // sign-out starts the app again with the same flag.
+            #[cfg(target_os = "linux")]
+            let in_tray = linux::login_start::started_in_tray()
+                && app
+                    .try_state::<Arc<DeviceStore>>()
+                    .is_some_and(|store| store.signed_in_person().ok().flatten().is_some());
+            #[cfg(not(target_os = "linux"))]
+            let in_tray = false;
+            if !in_tray {
+                build_main_window(app, &page)?;
+            }
             #[cfg(target_os = "linux")]
             if household {
                 linux::gnome_extension::remove_for_household();
+                linux::login_start::remove_for_household();
                 if let Some(window) = app.get_webview_window("main") {
                     linux::keep_awake::start(&window);
                 }
@@ -1112,6 +1142,10 @@ pub fn run() {
         command_keys::command_keys_set,
         sounds::player::notification_sound,
         sounds::player::clipboard_arrival_sound,
+        card_text::card_text_status,
+        card_text::card_text_choose_detail,
+        card_text::card_text_treat_as_shared,
+        card_text::cards_need_new_sign_in,
         card_window::card_surroundings,
         card_window::cards_show,
         card_window::cards_hide,

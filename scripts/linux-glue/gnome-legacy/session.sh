@@ -69,7 +69,7 @@ wait_for "the extension to own app.heem.Shell" has_owner app.heem.Shell
 echo "(a) app.heem.Shell Version:"
 gdbus call --session --dest app.heem.Shell --object-path /app/heem/Shell \
   --method org.freedesktop.DBus.Properties.Get app.heem.Shell Version | tee "$HOME/version.txt"
-grep -q "uint32 1" "$HOME/version.txt" || fail "app.heem.Shell did not answer Version 1"
+grep -q "uint32 2" "$HOME/version.txt" || fail "app.heem.Shell did not answer Version 2"
 
 wait_for "org.freedesktop.Notifications to be released" no_owner org.freedesktop.Notifications
 echo "(b) enabled: org.freedesktop.Notifications has no owner"

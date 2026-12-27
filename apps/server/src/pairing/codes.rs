@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use heem_core::ports::clock::Clock;
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 
 use crate::db::Database;
 use crate::identity::secrets::six_digits;
@@ -17,8 +17,9 @@ pub const VALID_MS: i64 = 10 * 60 * 1000;
 /// How many addresses may have a live code at once.
 const MAX_ENTRIES: usize = 10_000;
 
-/// How many wrong tries lock a code.
-const MAX_TRIES: u32 = 5;
+/// How many wrong tries lock a code, from everywhere together. One place on the
+/// network gets fewer, see [`super::limits`], so a stranger alone cannot lock it.
+const MAX_TRIES: u32 = 10;
 
 /// The longest address that is stored (the limit of an email address).
 const MAX_ADDRESS_LEN: usize = 254;
@@ -31,6 +32,15 @@ pub const ADMIN_ISSUED: &str = "admin_issued";
 
 /// The source of a code a signed-in device made for its own person.
 pub const FROM_DEVICE: &str = "from_device";
+
+/// A code that is to be mailed.
+pub struct CodeToMail {
+    /// The six digits.
+    pub code: String,
+    /// The number of a new issuance, to drop with [`SignInCodes::forget_code`] when
+    /// the mail fails. `None` for a code that was out already: it stays.
+    pub new: Option<u64>,
+}
 
 /// The sign-in codes that were sent and not used yet. The addresses must
 /// already be normalized (see [`crate::identity::normalize_email`]).
@@ -96,6 +106,36 @@ impl SignInCodes {
         }
     }
 
+    /// The code to mail to an address that asks for one: the code that still works,
+    /// good for its full time again and with its wrong tries kept, else a new one.
+    /// So nobody cancels a code by asking for another.
+    pub fn issue_for_mail(&self, email: &str) -> Option<CodeToMail> {
+        let now = self.clock.now().0;
+        let kept = self.db.with(|c| {
+            c.query_row(
+                "UPDATE sign_in_codes SET valid_until = ?2
+                 WHERE email = ?1 AND valid_until >= ?3 AND wrong_tries < ?4
+                 RETURNING sign_in_code",
+                params![email, now + VALID_MS, now, MAX_TRIES],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+        });
+        match kept {
+            Ok(Some(code)) => Some(CodeToMail { code, new: None }),
+            Ok(None) => self
+                .issue_numbered(email, EMAILED)
+                .map(|(code, number)| CodeToMail {
+                    code,
+                    new: Some(number),
+                }),
+            Err(error) => {
+                tracing::warn!(%error, "could not read a sign-in code");
+                None
+            }
+        }
+    }
+
     /// Drop the code of an address, so an old one cannot be used.
     pub fn forget(&self, email: &str) {
         let result = self.db.with(|c| {
@@ -111,11 +151,13 @@ impl SignInCodes {
 
     /// Drop one issuance only: the code of the address is removed when it is still
     /// this issuance, so a newer code issued meanwhile stays, even with the same digits.
+    /// One that was mailed again meanwhile stays too: that mail may have arrived.
     pub fn forget_code(&self, email: &str, number: u64) {
         let result = self.db.with(|c| {
             c.execute(
-                "DELETE FROM sign_in_codes WHERE email = ?1 AND sign_in_code_id = ?2",
-                params![email, number as i64],
+                "DELETE FROM sign_in_codes WHERE email = ?1 AND sign_in_code_id = ?2
+                 AND valid_until = issued_at + ?3",
+                params![email, number as i64, VALID_MS],
             )
         });
         if let Err(error) = result {
@@ -124,7 +166,7 @@ impl SignInCodes {
     }
 
     /// Check a code. `true` for a right one, which is used up. A wrong one counts
-    /// as a try, and the fifth wrong try locks the entry until it expires.
+    /// as a try, and the last one it may have locks the entry until it expires.
     pub fn check(&self, email: &str, code: &str) -> bool {
         let now = self.clock.now().0;
         let code = code.trim();
@@ -220,16 +262,42 @@ mod tests {
     }
 
     #[test]
-    fn five_wrong_tries_lock_the_code() {
+    fn ten_wrong_tries_lock_the_code() {
         let (_, codes) = codes();
-        let code = codes.issue("a@example.org").unwrap();
-        for _ in 0..5 {
+        let code = codes.issue_for_mail("a@example.org").unwrap().code;
+        for _ in 0..MAX_TRIES {
             assert!(!codes.check("a@example.org", "x"));
         }
         assert!(!codes.check("a@example.org", &code));
-        // A new code starts again.
-        let fresh = codes.issue("a@example.org").unwrap();
-        assert!(codes.check("a@example.org", &fresh));
+        // A locked code is not mailed again: a new one starts again.
+        let fresh = codes.issue_for_mail("a@example.org").unwrap();
+        assert!(fresh.new.is_some());
+        assert!(codes.check("a@example.org", &fresh.code));
+    }
+
+    #[test]
+    fn asking_again_mails_the_same_code_and_keeps_its_tries() {
+        let (clock, codes) = codes();
+        let first = codes.issue_for_mail("a@example.org").unwrap();
+        for _ in 1..MAX_TRIES {
+            assert!(!codes.check("a@example.org", "x"));
+        }
+        clock.advance(9 * 60 * 1000);
+        let again = codes.issue_for_mail("a@example.org").unwrap();
+        assert_eq!(again.code, first.code);
+        assert!(again.new.is_none());
+        // Good for ten minutes again, and one try away from its lock.
+        clock.advance(9 * 60 * 1000);
+        assert!(!codes.check("a@example.org", "x"));
+        assert!(!codes.check("a@example.org", &first.code));
+    }
+
+    #[test]
+    fn asking_by_mail_keeps_the_code_an_admin_gave() {
+        let (_, codes) = codes();
+        let (given, _) = codes.issue_numbered("a@example.org", ADMIN_ISSUED).unwrap();
+        assert_eq!(codes.issue_for_mail("a@example.org").unwrap().code, given);
+        assert!(codes.check("a@example.org", &given));
     }
 
     #[test]
@@ -237,7 +305,7 @@ mod tests {
         let (clock, codes) = codes();
         codes.issue("old@example.org").unwrap();
         codes.issue("locked@example.org").unwrap();
-        for _ in 0..5 {
+        for _ in 0..MAX_TRIES {
             codes.check("locked@example.org", "x");
         }
         assert_eq!(rows(&codes, None), 2);
@@ -268,6 +336,16 @@ mod tests {
         assert!(codes.issue("one-more@example.org").is_none());
         // An address that has a code can still get a new one.
         assert!(codes.issue("u0@example.org").is_some());
+    }
+
+    #[test]
+    fn a_late_mail_failure_keeps_a_code_that_was_mailed_again() {
+        let (clock, codes) = codes();
+        let first = codes.issue_for_mail("a@example.org").unwrap();
+        clock.advance(40_000);
+        let again = codes.issue_for_mail("a@example.org").unwrap();
+        codes.forget_code("a@example.org", first.new.unwrap());
+        assert!(codes.check("a@example.org", &again.code));
     }
 
     #[test]

@@ -318,7 +318,12 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         spawn_listener(
             "HTTPS",
             https_router(state.clone()),
-            move |router| async move { https_server.serve(router.into_make_service()).await },
+            // With the address each connection comes from, for the sign-in limits.
+            move |router| async move {
+                https_server
+                    .serve(router.into_make_service_with_connect_info::<SocketAddr>())
+                    .await
+            },
         ),
         spawn_listener(
             "HTTP",
@@ -416,7 +421,6 @@ fn spawn_notification_ticks(state: AppState) -> JoinHandle<()> {
             if let Err(error) = state.approvals.settle_expired().await {
                 tracing::error!("cannot settle the expired approvals: {error}");
             }
-            settle_ignored_approvals_of_stopped_conversations(&state).await;
             complete_owed_approval_follow_ups(&state).await;
         }
     })
@@ -470,19 +474,21 @@ fn spawn_clipboard_expiry(state: AppState) -> JoinHandle<()> {
 /// How often the approval reminders look at the silence.
 const APPROVAL_REMINDER_TICK: Duration = Duration::from_secs(5);
 
-/// Every few seconds, and at once at start: remind the conversations that are
-/// silent, and forget the ones that stopped or have nothing left to answer.
+/// Every few seconds, and at once at start: let the approvals of conversations that
+/// stopped run out, remind the conversations that are silent, and forget the ones
+/// that stopped or have nothing left to answer.
 fn spawn_approval_reminder_ticks(state: AppState) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(APPROVAL_REMINDER_TICK);
         loop {
             interval.tick().await;
+            settle_ignored_approvals_of_stopped_conversations(&state).await;
             send_due_approval_reminders(&state);
         }
     })
 }
 
-/// A conversation that has stopped counts its ignored personal approvals as No.
+/// The approvals nobody answered run out with their conversation, of every kind.
 /// Public so a test can run the step at once.
 pub async fn settle_ignored_approvals_of_stopped_conversations(state: &AppState) {
     let pending = match state.approvals.pending() {
@@ -515,7 +521,8 @@ pub async fn settle_ignored_approvals_of_stopped_conversations(state: &AppState)
         match state.approvals.conversation_stopped(&conversation_id).await {
             Ok(report) => {
                 for (approval_id, error) in report.failed {
-                    tracing::error!("approval {approval_id} cannot count as no: {error}");
+                    // One that was answered at this very moment is settled: it stands.
+                    tracing::warn!("approval {approval_id} did not run out: {error}");
                 }
             }
             Err(error) => tracing::error!("cannot settle the ignored approvals: {error}"),

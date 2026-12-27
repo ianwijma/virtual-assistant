@@ -1146,6 +1146,37 @@ async fn a_household_computer_listens_always_and_has_no_keys_whatever_is_stored(
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_missing_microphone_shows_only_while_it_should_be_open() {
+    let (desk, control) = desk_with_control().await;
+    control.on_lock_changed(false);
+    control.on_microphone_missing(true);
+    assert!(!control.status().microphone_missing, "nobody asked for it");
+    control.push_to_talk(control.generation(), KEY, true);
+    assert!(control.status().microphone_missing, "at once at a press");
+    control.on_microphone_missing(false);
+    assert!(!control.status().microphone_missing);
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_household_computer_misses_only_a_microphone_that_worked() {
+    let (desk, store) = Desk::start_through_app_unswitched(Desk::standard_script(None)).await;
+    let start = || {
+        let control = ListeningControl::start_household(store.clone(), desk.switch.clone());
+        control.on_lock_changed(false);
+        control.on_microphone_missing(true);
+        control
+    };
+    let control = start();
+    assert!(!control.status().microphone_missing, "there never was one");
+    control.on_microphone_missing(false);
+    control.on_microphone_missing(true);
+    assert!(control.status().microphone_missing);
+    assert!(start().status().microphone_missing, "also after a restart");
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_setting_survives_a_restart() {
     let (desk, control) = desk_with_control().await;
     control.set_always_listening(true).unwrap();
