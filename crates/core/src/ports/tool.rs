@@ -1,5 +1,7 @@
 //! A tool an assistant can call. Each module of the server (S3 and later) fills in its own.
 
+use std::time::Duration;
+
 use heem_protocol::ids::AssistantId;
 use heem_protocol::session::Capabilities;
 
@@ -44,6 +46,9 @@ pub trait MarkedTurnRule {
     fn refusal(&self, args: &serde_json::Value) -> Option<String>;
 }
 
+/// How long a tool may run when it does not say otherwise (decision 2436).
+pub const TOOL_TIME_LIMIT: Duration = Duration::from_secs(30);
+
 /// A tool that does one thing.
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
@@ -56,6 +61,12 @@ pub trait Tool: SendOutsideWasm + SyncOutsideWasm {
         ctx: &ToolContext,
         args: serde_json::Value,
     ) -> Result<serde_json::Value, PortError>;
+
+    /// How long a call may run before the assistant goes on without it. A tool that is
+    /// known to be slow gives its own. The wait for an approval does not count.
+    fn time_limit(&self) -> Duration {
+        TOOL_TIME_LIMIT
+    }
 
     /// Whether the tool is offered to a device with these capabilities. A tool
     /// that does not fit is not listed for the model, and a call to it is refused.

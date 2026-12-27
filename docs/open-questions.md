@@ -570,6 +570,29 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     at a push-to-talk key or in a call. With all of these off nothing shows.
     (from issue 602)
 
+### An answer that takes too long
+
+All of these are in [tools](design/technical/harness/tools.md).
+
+94. How long may a tool take before the assistant goes on without it?
+    Suggested answer: 30 seconds. A tool that is known to be slow has its
+    own limit: 60 seconds to search a mailbox, two minutes to send an email.
+    (from issue 644)
+95. How long may a model give no sign of life?
+    Suggested answer: 60 seconds.
+    (from issue 644)
+96. How long may a model be busy, such as thinking, without a word?
+    Suggested answer: 3 minutes.
+    (from issue 644)
+97. A model on the household's own computer is loaded at the first question.
+    How long may that take?
+    Suggested answer: 3 minutes for the first sign of life, then 60 seconds
+    as for the others.
+    (from issue 644)
+98. What does the assistant say when a model took too long?
+    Suggested answer: "Sorry, that took too long. Please try again."
+    (from issue 644)
+
 ## 1. Now
 
 ## 2. Next

@@ -62,6 +62,11 @@ pub enum ToolOutcome {
         /// What went wrong, in one line.
         reason: String,
     },
+    /// The tool ran longer than it may, and is no longer waited for.
+    TimedOut {
+        /// The tool does something that lasts: it can have happened.
+        may_have_happened: bool,
+    },
     /// The tool needs an approval of this kind first, and it did not run.
     NeedsApproval {
         /// The kind of approval the call needs.
@@ -80,7 +85,24 @@ impl ToolOutcome {
         match self {
             Self::Done(value) => value.clone(),
             Self::Refused { reason } | Self::Failed { reason } => json!({ "error": reason }),
+            Self::TimedOut {
+                may_have_happened: true,
+            } => json!({ "error": "the tool took too long. It may have happened, or not. Do not \
+                do it again: say that it is not certain, so the person can check" }),
+            Self::TimedOut {
+                may_have_happened: false,
+            } => json!({ "error": "the tool took too long and was stopped: say so in a few words" }),
             Self::NeedsApproval { .. } => json!({ "approval": "asked" }),
+        }
+    }
+
+    /// The outcome of a call to a tool that ran out of time earlier in the same turn. It is
+    /// not started again: what it does may have happened, and the person waited already.
+    pub fn not_started_again() -> Self {
+        Self::Failed {
+            reason: "not done: this tool took too long before in this turn, and is not tried \
+                     again. Answer the person in words"
+                .to_string(),
         }
     }
 }
