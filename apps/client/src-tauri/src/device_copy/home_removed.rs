@@ -17,9 +17,7 @@ use heem_protocol::device_copy::{
     DeviceTimersRead, DeviceWallpaper, DeviceWallpaperPictureBytes, DeviceWallpaperPictureRead,
     DeviceWallpaperRead,
 };
-use heem_protocol::feedback::{
-    DeviceFeedbackDrop, DeviceFeedbackFile, DeviceFeedbackOutcome, FeedbackOutcome,
-};
+use heem_protocol::feedback::{DeviceFeedbackFile, DeviceFeedbackOutcome, FeedbackOutcome};
 use heem_protocol::ids::{ListId, TimerId};
 
 use super::{photo_answer, read_failed};
@@ -122,10 +120,6 @@ pub(super) fn answer(message: &Envelope) -> Option<DeviceCopyReply> {
         return DeviceCopyReply::of(&DeviceFeedbackOutcome {
             outcome: FeedbackOutcome::NotSent,
         });
-    }
-    // Nobody waits for an answer to this one.
-    if message.is::<DeviceFeedbackDrop>() {
-        return None;
     }
     if message.is::<DeviceRefusedChangeUseMine>() || message.is::<DeviceRefusedChangeDismiss>() {
         return DeviceCopyReply::of(&DeviceRefusedChangeSettled { settled: false });
