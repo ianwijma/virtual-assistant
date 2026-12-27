@@ -143,6 +143,30 @@ export function announceShownAssistant(assistantId: string) {
     );
 }
 
+/** The event a window sends to the others when a person picks an assistant. */
+const PICKED_ASSISTANT_EVENT = "picked-assistant";
+
+/**
+ * The person picked another assistant in this window: the main window and the
+ * assistant's own window show the same one.
+ */
+export function announcePickedAssistant(assistantId: string) {
+  if (!("__TAURI_INTERNALS__" in window)) return;
+  import("@tauri-apps/api/event")
+    .then(({ emit }) => emit(PICKED_ASSISTANT_EVENT, assistantId))
+    .catch((error) =>
+      console.warn("could not tell the other windows of the pick", error),
+    );
+}
+
+/** Hear a pick made in any window, this one too. */
+export function onAssistantPicked(
+  listener: (assistantId: string) => void,
+): () => void {
+  if (!("__TAURI_INTERNALS__" in window)) return () => {};
+  return listenTo<string>(PICKED_ASSISTANT_EVENT, listener);
+}
+
 /** The launcher hears which assistant the main window shows. */
 export function onShownAssistantChanged(
   listener: (assistantId: string) => void,
