@@ -75,6 +75,12 @@ pub trait Tool: SendOutsideWasm + SyncOutsideWasm {
         false
     }
 
+    /// The tool runs as for a guest while it is not certain who spoke, such as another
+    /// voice in a member's conversation. For a tool that gives a member more than a guest.
+    fn runs_as_guest_when_unsure(&self) -> bool {
+        false
+    }
+
     /// The result holds text from outside the house, such as an email or copied
     /// text. Reading it marks the turn.
     fn result_comes_from_outside(&self) -> bool {

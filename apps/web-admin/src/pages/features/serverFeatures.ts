@@ -38,6 +38,7 @@ import {
   type WallpaperGallery,
 } from "./features";
 import { createHomeSettings } from "./serverHome";
+import { createLiveInformation } from "./serverLiveInformation";
 import { createMailboxes } from "./serverMailboxes";
 import { createRouting } from "./serverRouting";
 import { PartialSaveError } from "./useDraft";
@@ -1137,6 +1138,7 @@ export function createServerFeaturesInterface(
   const clipboard = createClipboard(bridge);
   const conversations = createConversations(bridge);
   const home = createHomeSettings(bridge);
+  const liveInformation = createLiveInformation(bridge);
   return {
     canEdit: { lists: false },
     ...routing,
@@ -1165,6 +1167,8 @@ export function createServerFeaturesInterface(
     saveConversations: changing(conversations.saveConversations),
     ...home,
     saveHome: changing(home.saveHome),
+    ...liveInformation,
+    saveLiveInformation: changing(liveInformation.saveLiveInformation),
     async saveLists() {
       throw new Error(NO_WRITE);
     },
