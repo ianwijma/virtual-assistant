@@ -8,8 +8,8 @@ pub use events::{
     FIRST_SHOPPING_LIST, LIST_CREATED, LIST_DELETED, LIST_EVENT_PREFIX, LIST_ITEM_ADDED,
     LIST_ITEM_CHANGED, LIST_ITEM_REMOVED, LIST_KIND_CHANGED, LIST_MOVED_IN, LIST_MOVED_OUT,
     LIST_RENAMED, ListCreated, ListDeleted, ListItemAdded, ListItemChanged, ListItemRemoved,
-    ListKindChanged, ListMovedIn, ListMovedOut, ListRenamed, MovedListItem, item_key, kind_name,
-    list_key, parse_kind, valid_id,
+    ListKindChanged, ListMovedIn, ListMovedOut, ListRenamed, MovedListItem, is_item_change,
+    item_key, kind_name, list_key, parse_kind, valid_id,
 };
 pub use port::{ListEditor, SharePerson};
 pub use view::{

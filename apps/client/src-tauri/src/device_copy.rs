@@ -1608,11 +1608,12 @@ impl DeviceCopyHost for DeviceCopy {
                 eprintln!("heem: could not fold the clipboard: {error}");
             }
             self.tell_arrivals(&saved.events);
-            // A list that was made private takes its values off the cards.
+            // A list that was made private, or is not shared any more, takes its values
+            // off the cards.
             if saved
                 .events
                 .iter()
-                .any(|event| event.kind == LIST_MOVED_OUT)
+                .any(|event| event.kind == LIST_MOVED_OUT || event.kind == SHARE_ENDED)
                 && let Err(error) = self.store.withdraw_values_out_of_sight()
             {
                 eprintln!("heem: could not take a value off a refused change: {error}");
@@ -4082,6 +4083,31 @@ mod tests {
         .await;
         assert_eq!(store.stored_lists().unwrap().len(), 1);
 
+        // A change of the person's own was refused: the card shows what Sam wrote.
+        let rename = heem_core::lists::rename_list_change(
+            ChangeId("rename".into()),
+            theirs.clone(),
+            &heem_protocol::ids::ListId("l1".into()),
+            "Mine",
+            Version(1),
+            None,
+        );
+        copy.sync.change(rename).await.unwrap();
+        copy.sync
+            .on_push_result(PushResult {
+                accepted: Vec::new(),
+                refused: vec![RefusedChange {
+                    change: ChangeId("rename".into()),
+                    current: json!({ "list_name": "Secret plan" }),
+                    version: Version(2),
+                    reason: None,
+                }],
+            })
+            .await
+            .unwrap();
+        let card = || store.refused_changes().unwrap().remove(0).0;
+        assert!(card().standing.is_some());
+
         handle(
             &LogId::Person(PersonId("p1".into())),
             None,
@@ -4090,6 +4116,10 @@ mod tests {
         )
         .await;
         assert!(store.stored_lists().unwrap().is_empty());
+        // Only the person's own words are left on it.
+        let card = card();
+        assert_eq!((card.standing, card.record_name), (None, None));
+        assert_eq!(card.own.fields["list_name"], json!("Mine"));
         assert!(
             SavedEventStore::after(&*store, &theirs, Seq(0))
                 .await

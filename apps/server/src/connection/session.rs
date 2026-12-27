@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use heem_core::approvals::{Answerer, ApprovalAnswer};
-use heem_core::lists::ListEditor;
+use heem_core::lists::{ListEditor, is_item_change};
 use heem_core::ports::event_log::EventLog;
 use heem_core::ports::permission::{Action, Actor, Decision, Owner, Risk, Role as CheckRole};
 use heem_core::ports::sound::PlaybackPosition;
@@ -3231,6 +3231,18 @@ impl Session {
             for change in push.changes {
                 if change.kind == SETTING_CHANGED {
                     settings.push(change);
+                    continue;
+                }
+                // In another person's log only the items of a list they share are changed,
+                // whatever the role. Whether they share it is checked where it is written.
+                if let LogId::Person(owner) = &change.log
+                    && actor.person.as_ref() != Some(owner)
+                {
+                    if actor.person.is_some() && is_item_change(&change.kind) {
+                        others.push(change);
+                    } else {
+                        not_allowed.push(change.change);
+                    }
                     continue;
                 }
                 let action = Action {

@@ -70,7 +70,9 @@ Status: draft. Only the outline is decided.
   `lists.share`, which names the list, the person and whether they may
   change it. `lists.end_share` ends it. Both are answered by `done` or
   `permission.denied`, and need a connection to home. The person gets a
-  notification when a share starts. Who may do what is in
+  notification when a share starts, on their own devices only: no routing
+  rule passes it on to another person or a household device. It is taken
+  back when the share ends before they saw it. Who may do what is in
   [identity and sharing](identity-and-sharing.md#ownership-and-sharing).
 - **The assistant shares a list by the names of the list and the person.**
   A name that two people have finds neither: it shares nothing and sends

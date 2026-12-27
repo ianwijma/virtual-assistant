@@ -25,6 +25,7 @@ use crate::db::devices::{DeviceAccess, MemoryDevices};
 use crate::db::event_log::SqliteEventLog;
 
 struct World {
+    db: Database,
     log: Arc<ListsEventLog>,
     shares: Arc<SqliteEventLog>,
     service: Arc<ListService>,
@@ -47,9 +48,9 @@ fn world_with_people(people: &[&str]) -> World {
     }
     let clock = Arc::new(FakeClock::new(Timestamp(1000)));
     let inner = Arc::new(SqliteEventLog::new(db.clone(), devices, clock.clone()));
-    let store = Arc::new(SqliteListStore::new(db, clock));
-    let service = Arc::new(ListService::new(store.clone()));
-    let log = Arc::new(ListsEventLog::new(inner.clone(), store));
+    let store = Arc::new(SqliteListStore::new(db.clone(), clock));
+    let service = Arc::new(ListService::new(store));
+    let log = Arc::new(ListsEventLog::new(inner.clone(), service.clone()));
     let mut tools = heem_modules::lists::tools(service.clone());
     tools.push(Arc::new(AddListItem::new(service.clone())));
     let context = ToolContext {
@@ -62,6 +63,7 @@ fn world_with_people(people: &[&str]) -> World {
         capabilities: Default::default(),
     };
     World {
+        db,
         log,
         shares: inner,
         service,
@@ -93,6 +95,11 @@ impl World {
             .unwrap();
         let mut context = self.context.clone();
         context.actor.person = person.map(|id| PersonId(id.to_string()));
+        // As the gateway does for a tool that asks for an approval, given at once.
+        let args = match tool.spec().approval {
+            Some(_) => tool.settle_arguments(&context, args).await?,
+            None => args,
+        };
         tool.call(&context, args).await
     }
 
@@ -822,6 +829,58 @@ fn a_list_is_shared_to_look_at_then_to_change_and_goes_when_the_share_ends() {
         let left = json!({ "list_name": "Gifts" });
         let left = w.tool_as(ada, "lists.read_list", left).await.unwrap();
         assert_eq!(left["items"].as_array().unwrap().len(), 2);
+    });
+}
+
+#[test]
+fn an_approved_share_goes_to_the_person_it_was_asked_for_whoever_has_the_name_now() {
+    block_on(async {
+        let w = world_with_people(&["ada", "sam", "jo"]);
+        let made = json!({ "name": "Gifts", "private": true });
+        let made = w
+            .tool_as(Some("ada"), "lists.create_list", made)
+            .await
+            .unwrap();
+        let list = ListId(made["list_id"].as_str().unwrap().to_string());
+        let mut tools = w.tools.iter();
+        let tool = tools
+            .find(|tool| tool.spec().name == "lists.share_list")
+            .unwrap();
+        let mut context = w.context.clone();
+        context.actor.person = Some(PersonId("ada".to_string()));
+        let asked = json!({ "list_name": "gifts", "person_name": "SAM" });
+        let settled = tool.settle_arguments(&context, asked).await.unwrap();
+        let read_back = tool.approval_read_back(&context, &settled).unwrap();
+        assert_eq!(
+            read_back,
+            "Share the list “Gifts” with sam. sam can change what is on it."
+        );
+
+        // Before the answer the names change hands.
+        w.db.with(|c| {
+            c.execute_batch(
+                "UPDATE people SET person_name = 'samuel' WHERE person_id = 'sam';
+                 UPDATE people SET person_name = 'sam' WHERE person_id = 'jo';",
+            )
+        })
+        .unwrap();
+        tool.call(&context, settled.clone()).await.unwrap();
+        let sees = |id: &str| {
+            let person = PersonId(id.to_string());
+            w.service.store.is_visible_to(&list, &person).unwrap()
+        };
+        assert!(sees("sam"));
+        assert!(!sees("jo"));
+
+        // Somebody who left meanwhile gets nothing.
+        w.db.with(|c| {
+            c.execute(
+                "UPDATE people SET removed_at = 1 WHERE person_id = 'sam'",
+                [],
+            )
+        })
+        .unwrap();
+        assert!(tool.call(&context, settled).await.is_err());
     });
 }
 

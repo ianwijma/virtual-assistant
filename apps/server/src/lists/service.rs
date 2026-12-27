@@ -13,12 +13,13 @@ use heem_core::ports::event_log::{Appended, NewEvent};
 use heem_core::ports::lists::{ListItem, ListKind, ListSummary, Lists};
 use heem_core::ports::permission::{Actor, Owner};
 use heem_protocol::ids::{ListId, LogId, PersonId};
-use heem_protocol::notifications::{ListRef, NotificationKind};
+use heem_protocol::notifications::{ListRef, Notification, NotificationKind, NotificationOwner};
 
 use super::store::SqliteListStore;
 use crate::connection::Registry;
 use crate::db::shares::ShareChange;
 use crate::identity::secrets::new_id;
+use crate::notifications::NotificationService;
 
 /// The lists, for the assistant. Every change goes through the store, so it is in the
 /// event log for the devices and in the tables for the assistant.
@@ -29,7 +30,7 @@ pub struct ListService {
     connections: Option<Arc<Registry>>,
     /// Tells a person that a list is shared with them. Set once, when the server starts:
     /// the notifications are made after the lists.
-    notifications: OnceLock<Arc<dyn NotificationSender>>,
+    notifications: OnceLock<Arc<NotificationService>>,
 }
 
 impl ListService {
@@ -43,7 +44,7 @@ impl ListService {
     }
 
     /// Tell a person through these notifications that a list is shared with them.
-    pub fn set_notifications(&self, notifications: Arc<dyn NotificationSender>) {
+    pub fn set_notifications(&self, notifications: Arc<NotificationService>) {
         let _ = self.notifications.set(notifications);
     }
 
@@ -159,6 +160,41 @@ impl ListService {
         };
         if let Err(error) = notifications.send(actor, request).await {
             tracing::warn!("a person could not be told of a shared list: {error}");
+        }
+        // The share may have ended while the notice was made.
+        self.take_back_notices();
+    }
+
+    /// Take back every notice a person has not seen that names a list they do not see any
+    /// more: its share ended, it was deleted, or its owner was removed. Call it after any of
+    /// these.
+    pub fn take_back_notices(&self) {
+        let Some(notifications) = self.notifications.get() else {
+            return;
+        };
+        let unseen = |notice: &Notification| match &notice.owner {
+            NotificationOwner::Person { person } => {
+                notice.list_ref.is_some() && !notice.seen_by.contains(person)
+            }
+            NotificationOwner::Household => false,
+        };
+        for id in notifications.ids_where(unseen) {
+            let Some(notice) = notifications.notification(&id) else {
+                continue;
+            };
+            let (NotificationOwner::Person { person }, Some(list)) =
+                (&notice.owner, &notice.list_ref)
+            else {
+                continue;
+            };
+            let taken_back = match self.store.is_visible_to(&list.list_id, person) {
+                Ok(true) => Ok(()),
+                Ok(false) => notifications.remove_notification(&id),
+                Err(error) => Err(error),
+            };
+            if let Err(error) = taken_back {
+                tracing::warn!("the notice of a list could not be taken back: {error}");
+            }
         }
     }
 
@@ -441,6 +477,7 @@ impl ListEditor for ListService {
         }
         let ended = self.store.end_share(list, owner, with, person)?;
         if ended {
+            self.take_back_notices();
             self.wake();
         }
         Ok(ended)

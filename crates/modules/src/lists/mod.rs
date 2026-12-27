@@ -589,6 +589,7 @@ impl Tool for ShareList {
                         "list_name": { "type": "string", "description": "The list's name." },
                         "list_id": { "type": "string", "description": "The list's id. Only when the person has two lists with this name." },
                         "person_name": { "type": "string", "description": "The name of the person it is shared with." },
+                        "person_id": { "type": "string", "description": "Leave this out: it is filled in from the name." },
                         "may_change": { "type": "boolean", "default": true, "description": "They may also change the items. False: they can only look." }
                     },
                     "required": ["list_name", "person_name"]
@@ -602,8 +603,52 @@ impl Tool for ShareList {
         true
     }
 
-    async fn call(&self, ctx: &ToolContext, args: Value) -> Result<Value, PortError> {
+    /// The names become the ids of the list and the person they mean now, so a name that
+    /// changes hands before the answer shares nothing with somebody else.
+    async fn settle_arguments(&self, ctx: &ToolContext, args: Value) -> Result<Value, PortError> {
         let (list, person) = list_and_person(&self.lists, ctx, &args).await?;
+        Ok(json!({
+            "list_id": list.id.0, "list_name": list.name,
+            "person_id": person.person.0, "person_name": person.name,
+            "may_change": args["may_change"].as_bool().unwrap_or(true)
+        }))
+    }
+
+    fn approval_read_back(&self, _ctx: &ToolContext, args: &Value) -> Option<String> {
+        // On one line, so that no name can pass for a line of the approval.
+        let name = |arg: &str| {
+            let words: Vec<&str> = args[arg].as_str()?.split_whitespace().collect();
+            Some(words.join(" "))
+        };
+        let (list, person) = (name("list_name")?, name("person_name")?);
+        let may = if args["may_change"].as_bool() == Some(false) {
+            "can look at it"
+        } else {
+            "can change what is on it"
+        };
+        Some(format!(
+            "Share the list “{list}” with {person}. {person} {may}."
+        ))
+    }
+
+    async fn call(&self, ctx: &ToolContext, args: Value) -> Result<Value, PortError> {
+        // By the approved ids alone, looked up again: the list may have moved, and the
+        // person may have left, since the approval was asked.
+        let (list_id, person_id) = (text_arg(&args, "list_id")?, text_arg(&args, "person_id")?);
+        let list = self
+            .lists
+            .lists(&ctx.actor)
+            .await?
+            .into_iter()
+            .find(|list| list.id.0 == list_id)
+            .ok_or_else(|| PortError::not_found("the person does not have that list any more"))?;
+        let person = self
+            .lists
+            .share_people(&ctx.actor)
+            .await?
+            .into_iter()
+            .find(|person| person.person.0 == person_id)
+            .ok_or_else(|| PortError::not_found("that person is not in the household any more"))?;
         let may_change = args["may_change"].as_bool().unwrap_or(true);
         self.lists
             .share_list(&ctx.actor, &list.id, &person.person, may_change)

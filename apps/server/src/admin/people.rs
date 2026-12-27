@@ -181,6 +181,9 @@ impl Admin {
                         self.settings.tell_say_more(&message.person);
                         self.close_devices_of(&message.person)?;
                         // What they shared goes off the others' devices now.
+                        if let Some(lists) = self.lists.get() {
+                            lists.take_back_notices();
+                        }
                         self.registry.wake_all();
                     }
                     self.reply_person_change(actor, envelope, change)?;

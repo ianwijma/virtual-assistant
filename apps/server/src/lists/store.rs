@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use heem_core::lists::SharePerson;
 use heem_core::lists::{
     FIRST_SHOPPING_LIST, LIST_CREATED, LIST_DELETED, LIST_EVENT_PREFIX, LIST_ITEM_ADDED,
     LIST_ITEM_CHANGED, LIST_ITEM_REMOVED, LIST_KIND_CHANGED, LIST_MOVED_IN, LIST_MOVED_OUT,
@@ -10,6 +9,7 @@ use heem_core::lists::{
     ListKindChanged, ListMovedIn, ListMovedOut, ListRenamed, MovedListItem, item_key, kind_name,
     list_key, parse_kind, valid_id,
 };
+use heem_core::lists::{SharePerson, is_item_change};
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::event_log::{Appended, NewEvent};
@@ -473,6 +473,18 @@ impl SqliteListStore {
         self.db.may_change_shared(owner, &list_key(list), person)
     }
 
+    /// Whether a person sees this list now: it is the household's, theirs, or shared with
+    /// them.
+    pub fn is_visible_to(&self, list: &ListId, person: &PersonId) -> Result<bool, PortError> {
+        Ok(match self.list(list)?.map(|found| found.owner) {
+            None => false,
+            Some(Owner::Household) => true,
+            Some(Owner::Person(owner)) => {
+                owner == *person || self.may_change_shared(list, &owner, person)?.is_some()
+            }
+        })
+    }
+
     /// The people of the household who are not removed.
     pub fn members(&self) -> Result<Vec<SharePerson>, PortError> {
         self.db.with(|connection| {
@@ -582,13 +594,12 @@ fn may_write_in(
     if by == owner {
         return Ok(true);
     }
-    let about_an_item = matches!(
-        event.kind.as_str(),
-        LIST_ITEM_ADDED | LIST_ITEM_CHANGED | LIST_ITEM_REMOVED
-    );
-    let Some(record_key) = event.record_key.as_deref().filter(|_| about_an_item) else {
+    let Some(record_key) = event.record_key.as_deref() else {
         return Ok(false);
     };
+    if !is_item_change(&event.kind) {
+        return Ok(false);
+    }
     Ok(may_change_in(transaction, owner, record_key, by)? == Some(true))
 }
 
