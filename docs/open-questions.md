@@ -444,6 +444,26 @@ the owner.
     after End, it stays text.
     (from feedback 31) [a2ui](design/technical/a2ui.md)
 
+### The assistant's own window
+
+All of these are in [visual desktop](design/visual/desktop.md).
+
+52. What does "conversation as call instead of call" mean?
+    Reading: a person reads the word "conversation" everywhere on the
+    desktop where it says "call" now, such as "Start a conversation". What
+    it does stays the same: it is open until the person ends it.
+    (from feedback 17)
+53. What does closing the bar do, when closing the window folds it to the
+    bar?
+    Reading: it ends the conversation. The setting is about closing the
+    small and the large window.
+    (from feedback 16)
+54. Does the launcher still get a chat bar of its own, in place of the
+    search line (decision 687)?
+    Reading: no. "Talk to" and "Ask" open the assistant's window, so the
+    launcher needs no conversation of its own.
+    (from feedback 21 and 22)
+
 ## 1. Now
 
 ## 2. Next

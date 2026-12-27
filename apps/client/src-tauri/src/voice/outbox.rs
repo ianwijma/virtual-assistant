@@ -8,9 +8,10 @@
 //! change stays between the frames it was made between.
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::task::Poll;
 
+use futures::channel::oneshot;
 use futures::task::AtomicWaker;
 use heem_bridge::relay::{SessionEvent, SessionId};
 use heem_protocol::push_to_talk::PushToTalkChange;
@@ -34,10 +35,38 @@ pub enum Outgoing {
     /// The push-to-talk key was pressed or let go. It is never dropped, merged
     /// or overtaken, and it does not count against the microphone frames.
     PushToTalk(PushToTalkChange),
+    /// The person ended the conversation. Behind the end of a hold, which would
+    /// otherwise open a new one.
+    EndConversation(EndSent),
     /// Not for the server: the microphone was muted here. Once this comes out,
     /// every frame recorded before the mute has gone out. It needs no
     /// connection, and the end of one keeps it.
     Muted(u64),
+}
+
+/// Says that the end of a conversation went out: its receiver hears it, or that
+/// it was dropped with its connection, which ended the conversation too.
+#[derive(Clone, Debug)]
+pub struct EndSent(Arc<Mutex<Option<oneshot::Sender<()>>>>);
+
+impl EndSent {
+    pub fn new() -> (Self, oneshot::Receiver<()>) {
+        let (sender, receiver) = oneshot::channel();
+        (Self(Arc::new(Mutex::new(Some(sender)))), receiver)
+    }
+
+    fn tell(&self) {
+        let sender = self.0.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some(sender) = sender {
+            let _ = sender.send(());
+        }
+    }
+}
+
+impl PartialEq for EndSent {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 /// The queue of one connection at a time.
@@ -140,6 +169,15 @@ impl Outbox {
         self.items.push_back(Outgoing::PushToTalk(change));
     }
 
+    /// Queue the end of the conversation, in order with the rest. With no
+    /// signed-in connection it is dropped: there is no conversation.
+    pub fn push_end(&mut self, sent: EndSent) {
+        if self.session.is_none() {
+            return;
+        }
+        self.items.push_back(Outgoing::EndConversation(sent));
+    }
+
     /// The next item, with the connection it was made for.
     pub fn pop(&mut self) -> Option<(SessionId, Outgoing)> {
         let session = self.session?;
@@ -175,6 +213,10 @@ impl SharedOutbox {
 
     pub fn push_push_to_talk(&self, change: PushToTalkChange) {
         self.with(|outbox| outbox.push_push_to_talk(change));
+    }
+
+    pub fn push_end(&self, sent: EndSent) {
+        self.with(|outbox| outbox.push_end(sent));
     }
 
     pub fn push_muted(&self, number: u64) {
@@ -245,6 +287,11 @@ pub async fn send_outgoing(
                 Outgoing::Mic(bytes) => link.send_binary(session, bytes).await,
                 Outgoing::Report { played, .. } => link.send_played(session, played).await,
                 Outgoing::PushToTalk(change) => link.send_push_to_talk(session, change).await,
+                Outgoing::EndConversation(sent) => {
+                    let ended = link.end_conversation(session).await;
+                    sent.tell();
+                    ended
+                }
                 // `next` keeps these to itself.
                 Outgoing::Muted(_) => true,
             }
@@ -291,7 +338,7 @@ mod tests {
             match item {
                 Outgoing::Mic(bytes) => mic.push(bytes[0]),
                 Outgoing::Report { played, .. } => reports.push(played),
-                Outgoing::PushToTalk(_) | Outgoing::Muted(_) => {}
+                Outgoing::PushToTalk(_) | Outgoing::EndConversation(_) | Outgoing::Muted(_) => {}
             }
         }
         assert!(mic.len() <= MIC_FRAMES_MAX);
@@ -339,6 +386,9 @@ mod tests {
             async fn send_push_to_talk(&self, _: SessionId, _: PushToTalkChange) -> bool {
                 true
             }
+            async fn end_conversation(&self, _: SessionId) -> bool {
+                true
+            }
         }
 
         let outbox = SharedOutbox::default();
@@ -368,6 +418,51 @@ mod tests {
         outbox.push_mic(vec![2]);
         assert!(sender.as_mut().poll(&mut cx).is_pending());
         assert_eq!(*link.sent.lock().unwrap(), vec![(SessionId(2), vec![2])]);
+    }
+
+    #[test]
+    fn the_end_of_a_conversation_goes_out_behind_the_end_of_the_hold() {
+        /// Writes down what it is asked to send.
+        #[derive(Default)]
+        struct WritingLink(Mutex<Vec<String>>);
+        #[async_trait::async_trait]
+        impl VoiceLink for WritingLink {
+            async fn send_binary(&self, _: SessionId, _: Vec<u8>) -> bool {
+                true
+            }
+            async fn send_played(&self, _: SessionId, _: Played) -> bool {
+                true
+            }
+            async fn send_push_to_talk(&self, _: SessionId, change: PushToTalkChange) -> bool {
+                self.0.lock().unwrap().push(format!("{change:?}"));
+                true
+            }
+            async fn end_conversation(&self, _: SessionId) -> bool {
+                self.0.lock().unwrap().push("End".to_owned());
+                true
+            }
+        }
+        let outbox = SharedOutbox::default();
+        let link = WritingLink::default();
+        outbox.on_session_event(SessionEvent::SignedIn(SessionId(1)));
+        outbox.push_push_to_talk(PushToTalkChange::Pressed);
+        outbox.push_push_to_talk(PushToTalkChange::Cancelled);
+        let (sent, mut told) = EndSent::new();
+        outbox.push_end(sent);
+        assert_eq!(told.try_recv(), Ok(None), "it has not gone out");
+
+        let mut sender = std::pin::pin!(send_outgoing(&outbox, &link, &|_| {}));
+        let waker = futures::task::noop_waker();
+        let mut cx = std::task::Context::from_waker(&waker);
+        assert!(sender.as_mut().poll(&mut cx).is_pending());
+        assert_eq!(*link.0.lock().unwrap(), ["Pressed", "Cancelled", "End"]);
+        assert_eq!(told.try_recv(), Ok(Some(())));
+
+        // Without a connection there is nothing to end: nobody waits for it.
+        outbox.on_session_event(SessionEvent::Ended(SessionId(1)));
+        let (sent, mut told) = EndSent::new();
+        outbox.push_end(sent);
+        assert!(told.try_recv().is_err());
     }
 
     #[test]

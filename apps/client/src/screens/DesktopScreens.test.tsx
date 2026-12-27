@@ -49,10 +49,10 @@ function fakeBridge() {
       return () => all.delete(listener);
     },
   } as unknown as Bridge;
-  const bring = (type: string, body: unknown) =>
+  const bring = (type: string, body: unknown, envelope: { re?: number } = {}) =>
     act(() => {
       for (const listener of [...(listeners.get(type) ?? [])])
-        listener(body, {});
+        listener(body, envelope);
     });
   return { bridge, sent, bring };
 }
@@ -163,4 +163,54 @@ test("a call keeps its Mute and End in another area and in Settings", () => {
     "call.end",
   ]);
   expect(screen.queryByRole("button", { name: "End" })).toBeNull();
+});
+
+test("an assistant with its own window has no area here, and Chat starts there", () => {
+  const { bridge, sent, bring } = fakeBridge();
+  const opened: (boolean | undefined)[] = [];
+  const assistantWindow = {
+    open: (start?: boolean) => void opened.push(start),
+  };
+  render(
+    <ReducedMotionProvider reduced>
+      <DesktopScreens
+        bridge={bridge}
+        startArea="chat"
+        assistantWindow={assistantWindow}
+        playback={playback}
+        onCard={() => {}}
+        onOpenPlayer={() => {}}
+      />
+    </ReducedMotionProvider>,
+  );
+  bring("session.welcome", { device: "d1", person: "p1" });
+  bring("assistants.assigned", {
+    assistants: [{ assistant: "a1", name: "Juno", wake_phrases: [] }],
+  });
+  expect(screen.queryByRole("button", { name: "Assistant" })).toBeNull();
+  // A conversation of the other window: no other assistant can be picked here
+  // until it is over, also when its end answers a message of that window.
+  bring("assistants.assigned", {
+    assistants: [
+      { assistant: "a1", name: "Juno", wake_phrases: [] },
+      { assistant: "a2", name: "Heem", wake_phrases: [] },
+    ],
+  });
+  const canPick = () =>
+    screen.queryAllByRole("button", { name: "Juno" }).length > 0;
+  expect(canPick()).toBe(true);
+  bring("voice.text", {
+    line: 1,
+    from: "heard",
+    append: "Hello",
+    done: true,
+    assistant: "a1",
+  });
+  expect(canPick()).toBe(false);
+  bring("voice.closed", {}, { re: 1_000_001 });
+  expect(canPick()).toBe(true);
+
+  press("Start a conversation");
+  expect(opened).toEqual([true]);
+  expect(sent).not.toContain("call.start");
 });
