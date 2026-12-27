@@ -1,10 +1,34 @@
 //! The device's own id, kept so it survives a restart.
 
+use std::sync::atomic::Ordering;
+
 use heem_core::ports::PortError;
 use heem_protocol::ids::{DeviceId, PersonId};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
-use super::{DeviceStore, port_error};
+use super::{DeviceStore, empty_sync_state, port_error};
+
+/// What stands before the kept person id once home no longer signs the device
+/// in as that person.
+const FORMER_PERSON_PREFIX: &str = "former:";
+
+/// The kept row as written, with the mark of a former person.
+fn person_row(connection: &Connection) -> Result<Option<String>, PortError> {
+    connection
+        .query_row(
+            "SELECT person_id FROM signed_in_person WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(port_error)
+}
+
+/// The id of the person the device is signed in as, empty for a household
+/// device. None when nothing is kept, or only a former person.
+pub(super) fn kept_person_id_in(connection: &Connection) -> Result<Option<String>, PortError> {
+    Ok(person_row(connection)?.filter(|id| !id.starts_with(FORMER_PERSON_PREFIX)))
+}
 
 /// One sign-in of this device: its id and the moment the id was kept. A reset
 /// followed by a new sign-in with the same id is a new generation.
@@ -47,12 +71,75 @@ impl DeviceStore {
             .map_err(port_error)
     }
 
-    /// Keep nothing about whose this device is.
+    /// Home no longer says whose this device is: nobody is told any more. The
+    /// row stays, marked, for [`Self::empty_for_another_person`] to compare.
     pub fn forget_signed_in_person(&self) -> Result<(), PortError> {
         self.lock()?
-            .execute("DELETE FROM signed_in_person", [])
+            .execute(
+                "UPDATE signed_in_person SET person_id = ?1 || person_id \
+                 WHERE substr(person_id, 1, length(?1)) <> ?1",
+                [FORMER_PERSON_PREFIX],
+            )
             .map(|_| ())
             .map_err(port_error)
+    }
+
+    /// Home signed this device in as `person`, or as a household device. When
+    /// the store holds what belongs to another one, it is emptied, as a pairing
+    /// with another home does. With `unknown_is_another`, a store that does not
+    /// know whose it is counts as another's. Without a kept sign-in there is
+    /// nothing to compare. True when it was emptied.
+    ///
+    /// When this fails, the store answers nothing (see [`Self::lock`]) until a
+    /// later check succeeds, so nothing of the other person is sent or shown.
+    pub fn empty_for_another_person(
+        &self,
+        person: Option<&PersonId>,
+        unknown_is_another: bool,
+    ) -> Result<bool, PortError> {
+        let emptied = {
+            let mut connection = self.lock_unchecked()?;
+            let emptied = self.empty_if_another(&mut connection, person, unknown_is_another);
+            // Set before the connection is free again.
+            self.holds_another_person
+                .store(emptied.is_err(), Ordering::SeqCst);
+            emptied?
+        };
+        if emptied {
+            self.sync_state_emptied();
+        }
+        Ok(emptied)
+    }
+
+    fn empty_if_another(
+        &self,
+        connection: &mut Connection,
+        person: Option<&PersonId>,
+        unknown_is_another: bool,
+    ) -> Result<bool, PortError> {
+        let transaction = connection.transaction().map_err(port_error)?;
+        let signed_in: bool = transaction
+            .query_row("SELECT EXISTS (SELECT 1 FROM kept_sign_in)", [], |row| {
+                row.get(0)
+            })
+            .map_err(port_error)?;
+        let previous = person_row(&transaction)?;
+        let another = signed_in
+            && match &previous {
+                Some(previous) => {
+                    let previous = previous
+                        .strip_prefix(FORMER_PERSON_PREFIX)
+                        .unwrap_or(previous);
+                    previous != person.map_or("", |person| person.0.as_str())
+                }
+                None => unknown_is_another,
+            };
+        if another {
+            empty_sync_state(&transaction)?;
+            self.reset_generation.fetch_add(1, Ordering::SeqCst);
+            transaction.commit().map_err(port_error)?;
+        }
+        Ok(another)
     }
 
     /// The kept person of this device.
@@ -69,14 +156,7 @@ impl DeviceStore {
     }
 
     fn kept_person_id(&self) -> Result<Option<String>, PortError> {
-        self.lock()?
-            .query_row(
-                "SELECT person_id FROM signed_in_person WHERE id = 1",
-                [],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(port_error)
+        kept_person_id_in(&*self.lock()?)
     }
 
     /// The kept id with its sign-in time, when this device has signed in.

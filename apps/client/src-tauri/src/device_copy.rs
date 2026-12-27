@@ -487,6 +487,7 @@ impl DeviceCopy {
         let Ok(envelope) = Envelope::from_json(text) else {
             return;
         };
+        self.make_room_for_person(&envelope);
         if let Some(Ok(update)) = envelope.decode::<LayoutUpdate>() {
             let screen = update.screen.clone();
             if self.layouts.on_update(update) {
@@ -541,6 +542,32 @@ impl DeviceCopy {
             self.keep_person();
             self.ask_for_people();
         }
+    }
+
+    /// A grant or a welcome that signs the device in is where its person is
+    /// first known: what another person left goes now, before the relay keeps
+    /// the sign-in and starts a sender, and before a page reads as this person.
+    /// Only a grant is a new pairing, so only there an unknown one counts as
+    /// another; a reconnect of an app that never kept its person empties nothing.
+    fn make_room_for_person(&self, envelope: &Envelope) {
+        let (person, paired) = match (envelope.decode::<Welcome>(), envelope.decode::<Granted>()) {
+            (Some(Ok(welcome)), _) if welcome.device.is_some() => (welcome.person, false),
+            (_, Some(Ok(granted))) => (granted.person, true),
+            _ => return,
+        };
+        match self.store.empty_for_another_person(person.as_ref(), paired) {
+            Ok(false) => return,
+            Ok(true) => {}
+            Err(error) => eprintln!("heem: could not empty the store of another person: {error}"),
+        }
+        self.stop_feedback_sender();
+        *lock(&self.own_person) = None;
+        *lock(&self.household) = None;
+        // An open page reads again, and finds the copy empty.
+        self.lists_notice.fire(());
+        self.timers_notice.fire();
+        self.settings_notice.fire(Vec::new());
+        self.wallpaper_notice.fire(());
     }
 
     /// Keep a delivered, changed or removed notification of the server in the
@@ -1837,6 +1864,7 @@ mod tests {
 
     mod feedback_waits;
     mod list_moves;
+    mod pair_again;
     mod refused_changes;
 
     struct Silent;

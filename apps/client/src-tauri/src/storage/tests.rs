@@ -847,6 +847,104 @@ fn sync_state_is_emptied_on_forget_or_another_server() {
     });
 }
 
+/// A store with a kept sign-in and one waiting change.
+fn store_with_a_waiting_change(path: &Path) -> Arc<DeviceStore> {
+    let store = open(path);
+    let sign_in = KeptSignIn {
+        address: "wss://a".to_string(),
+        server_key_fingerprint: None,
+        credential: Credential("c".to_string()),
+    };
+    block_on(SignInStore::keep(&*store, sign_in)).unwrap();
+    block_on(OutboxStore::add(&*store, change("c1"))).unwrap();
+    store
+}
+
+#[test]
+fn another_person_or_kind_of_device_empties_the_store() {
+    let sam = PersonId("sam".to_string());
+    let robin = PersonId("robin".to_string());
+    // Who the store is of (none: not known), who signs in, whether it is a new
+    // pairing, and whether the store is emptied. A person of none is a
+    // household device.
+    let cases = [
+        (Some(Some(&sam)), Some(&sam), true, false),
+        (Some(Some(&sam)), Some(&robin), true, true),
+        (Some(Some(&sam)), Some(&robin), false, true),
+        (Some(Some(&sam)), None, true, true),
+        (Some(None), Some(&sam), true, true),
+        (Some(None), None, true, false),
+        (None, Some(&sam), true, true),
+        (None, Some(&sam), false, false),
+    ];
+    for (previous, person, paired, emptied) in cases {
+        for rejected_first in [false, true] {
+            let (_dir, path) = store_file();
+            let store = store_with_a_waiting_change(&path);
+            if let Some(previous) = previous {
+                store.keep_signed_in_person(previous).unwrap();
+                store
+                    .keep_person_photo(None, "sam", "image/png", &[1])
+                    .unwrap();
+            }
+            if rejected_first {
+                // Twice: home may answer more than one hello before the pairing.
+                store.forget_signed_in_person().unwrap();
+                store.forget_signed_in_person().unwrap();
+                assert_eq!(store.signed_in_person().unwrap(), None);
+                assert!(!store.signed_in_household().unwrap());
+            }
+            let generation = store.reset_generation();
+            let case = format!("{previous:?} {person:?} {paired} {rejected_first}");
+            assert_eq!(
+                store.empty_for_another_person(person, paired).unwrap(),
+                emptied,
+                "{case}"
+            );
+            assert_eq!(store.reset_generation() != generation, emptied, "{case}");
+            assert_eq!(
+                block_on(OutboxStore::waiting(&*store)).unwrap().is_empty(),
+                emptied,
+                "{case}"
+            );
+            if previous.is_some() {
+                let photo = path.with_file_name("person_photos").join("sam.photo");
+                assert_eq!(photo.exists(), !emptied, "{case}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_store_that_could_not_be_emptied_answers_nothing() {
+    let (_dir, path) = store_file();
+    let store = store_with_a_waiting_change(&path);
+    store
+        .keep_signed_in_person(Some(&PersonId("sam".to_string())))
+        .unwrap();
+    store
+        .lock()
+        .unwrap()
+        .execute_batch(
+            "CREATE TEMP TRIGGER no_delete BEFORE DELETE ON main.outbox_changes \
+             BEGIN SELECT RAISE(ABORT, 'no'); END",
+        )
+        .unwrap();
+    let robin = PersonId("robin".to_string());
+    assert!(store.empty_for_another_person(Some(&robin), true).is_err());
+    assert!(block_on(OutboxStore::waiting(&*store)).is_err());
+    assert!(store.waiting_feedback_reports().is_err());
+
+    // The next check succeeds: the store works again, without the change.
+    store
+        .lock_unchecked()
+        .unwrap()
+        .execute_batch("DROP TRIGGER no_delete")
+        .unwrap();
+    assert!(store.empty_for_another_person(Some(&robin), false).unwrap());
+    assert!(block_on(OutboxStore::waiting(&*store)).unwrap().is_empty());
+}
+
 #[test]
 fn a_sign_out_drops_the_waiting_reports_and_their_lines() {
     block_on(async {

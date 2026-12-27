@@ -26,7 +26,7 @@ mod wallpaper_pictures;
 mod tests;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
@@ -127,6 +127,9 @@ pub struct DeviceStore {
     /// Counts the resets of the sync state, so a fold that read events before
     /// a reset writes nothing after it.
     reset_generation: Arc<AtomicU64>,
+    /// The store could not be emptied of another person's data: it answers
+    /// nothing. See [`DeviceStore::empty_for_another_person`].
+    holds_another_person: Arc<AtomicBool>,
     /// See [`DeviceStore::timer_fold`]. Taken before the connection.
     timer_folds: Arc<Mutex<()>>,
     /// Told after the outbox got or lost a change.
@@ -195,6 +198,7 @@ impl DeviceStore {
             wallpapers_folder: path.with_file_name("wallpapers"),
             clipboard_contents_folder: path.with_file_name("clipboard_contents"),
             reset_generation: Arc::new(AtomicU64::new(0)),
+            holds_another_person: Arc::default(),
             timer_folds: Arc::default(),
             outbox_observer: Arc::default(),
         })
@@ -209,8 +213,29 @@ impl DeviceStore {
         }
     }
 
+    /// The connection. An error while the store holds another person's data
+    /// that could not be removed.
     pub(crate) fn lock(&self) -> Result<MutexGuard<'_, Connection>, PortError> {
+        let connection = self.lock_unchecked()?;
+        if self.holds_another_person.load(Ordering::SeqCst) {
+            return Err(PortError::other(
+                "device store: it still holds another person's data",
+            ));
+        }
+        Ok(connection)
+    }
+
+    /// The connection, whoever's data the store holds: only to empty it.
+    fn lock_unchecked(&self) -> Result<MutexGuard<'_, Connection>, PortError> {
         self.connection.lock().map_err(poisoned)
+    }
+
+    /// The rows are gone: the files go too, and the outbox is told.
+    fn sync_state_emptied(&self) {
+        self.outbox_changed();
+        self.remove_person_photo_files();
+        self.remove_wallpaper_picture_files();
+        self.remove_clipboard_content_files();
     }
 }
 
@@ -537,7 +562,9 @@ impl SignInStore for DeviceStore {
 
     /// Replaces the sign-in. Pairing with a server whose address or pinned key
     /// differs from the kept one empties the sync state, in the same transaction.
-    /// With no kept sign-in, or the same server and key, the state stays.
+    /// With no kept sign-in, or the same server and key, the state stays. Another
+    /// person of the same home is seen before this, when the grant comes in
+    /// ([`DeviceStore::empty_for_another_person`]).
     async fn keep(&self, sign_in: KeptSignIn) -> Result<(), PortError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
@@ -575,10 +602,7 @@ impl SignInStore for DeviceStore {
         transaction.commit().map_err(port_error)?;
         drop(connection);
         if switched {
-            self.outbox_changed();
-            self.remove_person_photo_files();
-            self.remove_wallpaper_picture_files();
-            self.remove_clipboard_content_files();
+            self.sync_state_emptied();
         }
         Ok(())
     }
@@ -586,7 +610,7 @@ impl SignInStore for DeviceStore {
     /// Forgets the sign-in and empties the sync state, in one transaction.
     async fn forget(&self) -> Result<(), PortError> {
         {
-            let mut connection = self.lock()?;
+            let mut connection = self.lock_unchecked()?;
             let transaction = connection.transaction().map_err(port_error)?;
             transaction
                 .execute("DELETE FROM kept_sign_in", [])
@@ -594,11 +618,9 @@ impl SignInStore for DeviceStore {
             empty_sync_state(&transaction)?;
             self.reset_generation.fetch_add(1, Ordering::SeqCst);
             transaction.commit().map_err(port_error)?;
+            self.holds_another_person.store(false, Ordering::SeqCst);
         }
-        self.outbox_changed();
-        self.remove_person_photo_files();
-        self.remove_wallpaper_picture_files();
-        self.remove_clipboard_content_files();
+        self.sync_state_emptied();
         Ok(())
     }
 }
