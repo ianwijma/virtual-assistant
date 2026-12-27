@@ -679,6 +679,25 @@ fn notifications_survive_a_restart() {
 }
 
 #[test]
+fn one_snoozed_until_the_morning_is_acknowledged_after_a_restart() {
+    let db = Database::open_in_memory().unwrap();
+    let first = setup_on(db.clone());
+    let id = send_by_tool(&first.service, "Later");
+    let snooze = acted(&id, NotificationAction::Snooze { until: None });
+    first.service.handle(&actor("ian-phone"), &snooze);
+
+    let second = setup_on(db);
+    let held = second.service.notification(&id).unwrap();
+    assert!(held.snoozed_until.unwrap() > Timestamp(START + heem_core::timers::SNOOZE_MS));
+    let acknowledge = acted(&id, NotificationAction::Acknowledge);
+    second.service.handle(&actor("ian-phone"), &acknowledge);
+    assert_eq!(
+        second.service.notification(&id).unwrap().section,
+        Section::Settled
+    );
+}
+
+#[test]
 fn a_failed_repost_of_an_email_keeps_the_saved_notification() {
     let Setup { service, .. } = setup();
     let id = NotificationId("email-1".to_owned());

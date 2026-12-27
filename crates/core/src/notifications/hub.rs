@@ -409,10 +409,12 @@ impl NotificationHub {
             hub.notifications.insert(
                 record.notification.notification_id.clone(),
                 Stored {
+                    // Right for a ring. Another one may be snoozed for longer,
+                    // such as until the morning, but never later than now.
                     snoozed_at: record
                         .notification
                         .snoozed_until
-                        .map(|until| Timestamp(until.0 - SNOOZE_MS)),
+                        .map(|until| Timestamp(until.0 - SNOOZE_MS).min(records.latest_now)),
                     notification: record.notification,
                     delivered_to: record.delivered_to.into_iter().collect(),
                     reached_people: record.reached_people.into_iter().collect(),
