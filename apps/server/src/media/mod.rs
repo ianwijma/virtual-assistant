@@ -32,6 +32,7 @@ use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
 use crate::connection::Registry;
 use crate::vault::Vault;
+pub(crate) use admin::is_plain_http_address;
 use play_tokens::PlayTokens;
 use source::SourceClient;
 #[cfg(test)]

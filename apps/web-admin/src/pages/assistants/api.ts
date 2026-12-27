@@ -114,6 +114,10 @@ const MODULE_TEXTS: Record<string, { title: string; description: string }> = {
     title: "Clipboard",
     description: "Moves text between devices.",
   },
+  live_information: {
+    title: "Live information",
+    description: "Searches the web and tells the weather.",
+  },
 };
 
 function moduleOf(moduleName: string): AssistantModule {
