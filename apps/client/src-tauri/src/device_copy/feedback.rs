@@ -182,6 +182,7 @@ async fn send_rows<F, Fut>(
                 let sent_as = Arc::new(OnceLock::new());
                 let mut sending = std::pin::pin!(send(message_of(report), sent_as.clone()));
                 let mut enqueued = false;
+                let mut noted = false;
                 let sent = poll_fn(|context| {
                     // Only the end of the session or the sign-in matters here:
                     // the rows are read again after this send anyway.
@@ -213,9 +214,11 @@ async fn send_rows<F, Fut>(
                         }
                     }
                     let polled = sending.as_mut().poll(context);
-                    // Noted under the same lock, so before its answer is read.
-                    if let Some(id) = sent_as.get() {
+                    // Noted once, under the same lock, so before its answer is
+                    // read. A later Send waits for the next message's id.
+                    if !noted && let Some(id) = sent_as.get() {
                         feedback.went_out(&key, *id);
+                        noted = true;
                     }
                     polled.map(|went| if went { RowSend::Next } else { RowSend::Failed })
                 })
@@ -363,8 +366,12 @@ impl DeviceCopy {
         {
             return;
         }
-        // A refusal may be of an automatic retry from before the person's Send;
-        // filed is true for every Send of the report.
+        // A refusal may be of an automatic retry from before the person's Send,
+        // so one that names no message answers nobody. Filed is true for every
+        // Send of the report.
+        if refused.is_some() && envelope.re.is_none() {
+            return;
+        }
         let re = refused.as_ref().and(envelope.re);
         let outcome = match refused {
             Some(reason) => FeedbackOutcome::Refused { reason },
@@ -570,7 +577,9 @@ mod tests {
     #[tokio::test]
     async fn a_refusal_of_an_earlier_retry_does_not_answer_a_new_send() {
         let (copy, _store, _dir) = copy_with(&["one"]).await;
-        let mut sent = sender(&copy, 1, open_gate());
+        // The first message is still being written when the person sends.
+        let gate = Arc::new(Semaphore::new(0));
+        let mut sent = sender(&copy, 1, gate.clone());
         assert_eq!(sent.recv().await.as_deref(), Some("one"));
         let page = copy.clone();
         let send = tokio::spawn(async move {
@@ -583,6 +592,9 @@ mod tests {
             };
             page.file_feedback(again).await.outcome
         });
+        // Time for the Send to wake the sender, which polls the write again.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        gate.add_permits(10);
         assert_eq!(sent.recv().await.as_deref(), Some("one"));
         for (re, reason) in [(1, "the retry"), (2, "the send")] {
             let refused = FeedbackRefused {
@@ -594,6 +606,26 @@ mod tests {
         }
         let reason = "the send".to_owned();
         assert_eq!(send.await.unwrap(), FeedbackOutcome::Refused { reason });
+    }
+
+    #[tokio::test]
+    async fn a_refusal_without_re_answers_nobody() {
+        let (copy, store, _dir) = copy_with(&["one"]).await;
+        let mut sent = sender(&copy, 1, open_gate());
+        assert_eq!(sent.recv().await.as_deref(), Some("one"));
+        let (answer, mut answered) = oneshot::channel();
+        lock(&copy.feedback).waiters.push(Waiter {
+            device_report_key: "one".to_owned(),
+            sent_as: Some(MessageId(1)),
+            answer,
+        });
+        let refused = FeedbackRefused {
+            device_report_key: "one".to_owned(),
+            reason: "no".to_owned(),
+        };
+        copy.feedback_answered(&Envelope::new(MessageId(9), &refused).unwrap());
+        assert!(matches!(answered.try_recv(), Ok(None)));
+        assert_eq!(store.waiting_feedback_reports().unwrap().len(), 1);
     }
 
     #[tokio::test]
