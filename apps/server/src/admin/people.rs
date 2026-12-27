@@ -180,6 +180,11 @@ impl Admin {
                         // Household devices lose the text they still show of them.
                         self.settings.tell_say_more(&message.person);
                         self.close_devices_of(&message.person)?;
+                        // What they shared goes off the others' devices now.
+                        if let Some(lists) = self.lists.get() {
+                            lists.take_back_notices();
+                        }
+                        self.registry.wake_all();
                     }
                     self.reply_person_change(actor, envelope, change)?;
                 }
@@ -193,6 +198,8 @@ impl Admin {
                     let change = self.identity.restore_person(&message.person)?;
                     if matches!(change, PersonChange::Changed(_)) {
                         self.settings.tell_say_more(&message.person);
+                        // What they shared comes back on the others' devices.
+                        self.registry.wake_all();
                     }
                     self.reply_person_change(actor, envelope, change)?;
                 }

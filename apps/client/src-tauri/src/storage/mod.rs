@@ -19,6 +19,7 @@ pub mod phone_settings;
 pub mod refused_changes;
 pub mod room_light_readings;
 mod saved_copy_freshness;
+mod server_addresses;
 pub mod setting_values;
 pub mod signed_in_device;
 pub mod timers;
@@ -525,7 +526,8 @@ impl SavedEventStore for DeviceStore {
     async fn drop_record(&self, log: &LogId, record_key: &str) -> Result<(), PortError> {
         self.lock()?
             .execute(
-                "DELETE FROM saved_log_events WHERE log_id = ?1 AND record_key = ?2",
+                "DELETE FROM saved_log_events WHERE log_id = ?1
+                 AND (record_key = ?2 OR substr(record_key, 1, length(?2) + 1) = ?2 || '/')",
                 params![log_id_text(log), record_key],
             )
             .map_err(port_error)?;
@@ -633,6 +635,8 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "signed_in_person",
         "own_voice_recorded",
         "sign_in_refusals",
+        // The server tells them again after the next sign-in.
+        "server_addresses",
         "person_photos",
         "device_wallpaper_pictures",
         // The assistants' figure assignments belong to the household of the

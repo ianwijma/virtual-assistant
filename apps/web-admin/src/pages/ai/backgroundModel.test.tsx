@@ -94,9 +94,9 @@ it("does not keep an Ollama address that was not edited", async () => {
   await fake.saveAddress("ollama", "http://old:11434");
   const user = show(fake);
   await user.click(await screen.findByRole("button", { name: /^Ollama/ }));
-  await user.type(screen.getByLabelText("Address"), "x");
+  await user.type(screen.getByLabelText("Address"), "/");
   const kept = () => sessionStorage.getItem("heem.typed");
-  expect(kept()).toContain("http://old:11434x");
+  expect(kept()).toContain("http://old:11434/");
   await user.type(screen.getByLabelText("Address"), "{Backspace}");
   expect(kept()).toBeNull();
   cleanup();

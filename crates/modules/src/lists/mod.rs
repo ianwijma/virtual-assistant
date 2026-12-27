@@ -1,9 +1,11 @@
 //! The module `lists`: tools that make, read and rename lists, tick, edit, remove and put
-//! back their items, and remember a note. Adding an item stays with `lists.add_item` in the base tools.
+//! back their items, share a list with a person, and remember a note. Adding an item stays
+//! with `lists.add_item` in the base tools.
 
 use std::sync::Arc;
 
-use heem_core::lists::{ListEditor, kind_name, parse_kind};
+use heem_core::approvals::ApprovalKind;
+use heem_core::lists::{ListEditor, SharePerson, kind_name, parse_kind};
 use heem_core::ports::PortError;
 use heem_core::ports::lists::{ListItem, ListKind, ListSummary};
 use heem_core::ports::permission::{Owner, Risk};
@@ -29,6 +31,12 @@ pub fn tools(lists: Arc<dyn ListEditor>) -> Vec<Arc<dyn Tool>> {
             lists: lists.clone(),
         }),
         Arc::new(RenameList {
+            lists: lists.clone(),
+        }),
+        Arc::new(ShareList {
+            lists: lists.clone(),
+        }),
+        Arc::new(StopSharingList {
             lists: lists.clone(),
         }),
         Arc::new(Remember { lists }),
@@ -113,9 +121,12 @@ async fn find_list(
             let candidates: Vec<String> = matching
                 .iter()
                 .map(|list| {
-                    let owner = match list.owner {
+                    let owner = match &list.owner {
                         Owner::Household => "household",
-                        Owner::Person(_) => "private",
+                        Owner::Person(person) if ctx.actor.person.as_ref() == Some(person) => {
+                            "private"
+                        }
+                        Owner::Person(_) => "shared by somebody else",
                     };
                     format!("{} ({}, {owner})", list.id.0, list.name)
                 })
@@ -478,6 +489,220 @@ impl Tool for RenameList {
         Ok(json!({
             "list_id": renamed.id.0, "old_name": list.name, "list": renamed.name
         }))
+    }
+}
+
+/// The private list of the person asking with this name, and the person of the household
+/// with the other name. A name that two share finds neither. `list_id` tells two lists
+/// with one name apart; the name must be that list's all the same, since it is what the
+/// person approved.
+async fn list_and_person(
+    lists: &Arc<dyn ListEditor>,
+    ctx: &ToolContext,
+    args: &Value,
+) -> Result<(ListSummary, SharePerson), PortError> {
+    let Some(speaker) = &ctx.actor.person else {
+        return Err(PortError::refused(
+            "only a person the assistant recognises may share a list",
+        ));
+    };
+    let list_name = text_arg(args, "list_name")?;
+    let own = Owner::Person(speaker.clone());
+    let named: Vec<ListSummary> = lists
+        .lists(&ctx.actor)
+        .await?
+        .into_iter()
+        .filter(|list| same_text(&list.name, list_name))
+        .filter(|list| args["list_id"].as_str().is_none_or(|id| list.id.0 == id))
+        .collect();
+    let mine: Vec<&ListSummary> = named.iter().filter(|list| list.owner == own).collect();
+    let list = match mine.as_slice() {
+        [list] => (*list).clone(),
+        [_, _, ..] => {
+            let ids: Vec<&str> = mine.iter().map(|list| list.id.0.as_str()).collect();
+            return Err(PortError::other(format!(
+                "the person has {} private lists called {list_name}: {}; ask which one, and \
+                 name it with `list_id` as well",
+                mine.len(),
+                ids.join(", ")
+            )));
+        }
+        [] if named.iter().any(|list| list.owner == Owner::Household) => {
+            return Err(PortError::refused(format!(
+                "{list_name} is a list of the household: everybody has it already"
+            )));
+        }
+        [] if !named.is_empty() => {
+            return Err(PortError::refused(format!(
+                "{list_name} belongs to somebody else: only its owner may share it"
+            )));
+        }
+        [] => {
+            return Err(PortError::not_found(format!(
+                "the person has no list called {list_name}"
+            )));
+        }
+    };
+    let person_name = text_arg(args, "person_name")?;
+    let people = lists.share_people(&ctx.actor).await?;
+    let mut matching = people
+        .iter()
+        .filter(|person| !person.name.is_empty() && same_text(&person.name, person_name));
+    match (matching.next(), matching.next()) {
+        (Some(person), None) => Ok((list, person.clone())),
+        (Some(_), Some(_)) => Err(PortError::other(format!(
+            "two people in the household are called {person_name}, so nothing is changed: \
+             the person can choose the right one under Share in the menu of the list"
+        ))),
+        (None, _) => {
+            let names: Vec<&str> = people
+                .iter()
+                .map(|person| person.name.as_str())
+                .filter(|name| !name.is_empty())
+                .collect();
+            Err(PortError::not_found(format!(
+                "nobody else in the household is called {person_name}; the others are: {}",
+                names.join(", ")
+            )))
+        }
+    }
+}
+
+/// `lists.share_list`: share a private list with one person, after an approval.
+struct ShareList {
+    lists: Arc<dyn ListEditor>,
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+impl Tool for ShareList {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            // It shows something private to another person: its owner says yes first.
+            approval: Some(ApprovalKind::Personal),
+            ..spec(
+                "lists.share_list",
+                "Share a private list of the person you are talking to with one other person of the household, or change what that person may do with it. The person is asked to approve it first.",
+                json!({
+                    "type": "object",
+                    "properties": {
+                        "list_name": { "type": "string", "description": "The list's name." },
+                        "list_id": { "type": "string", "description": "The list's id. Only when the person has two lists with this name." },
+                        "person_name": { "type": "string", "description": "The name of the person it is shared with." },
+                        "person_id": { "type": "string", "description": "Leave this out: it is filled in from the name." },
+                        "may_change": { "type": "boolean", "default": true, "description": "They may also change the items. False: they can only look." }
+                    },
+                    "required": ["list_name", "person_name"]
+                }),
+                Risk::Change,
+            )
+        }
+    }
+
+    fn means_the_speaker(&self, _args: &Value) -> bool {
+        true
+    }
+
+    /// The names become the ids of the list and the person they mean now, so a name that
+    /// changes hands before the answer shares nothing with somebody else.
+    async fn settle_arguments(&self, ctx: &ToolContext, args: Value) -> Result<Value, PortError> {
+        let (list, person) = list_and_person(&self.lists, ctx, &args).await?;
+        Ok(json!({
+            "list_id": list.id.0, "list_name": list.name,
+            "person_id": person.person.0, "person_name": person.name,
+            "may_change": args["may_change"].as_bool().unwrap_or(true)
+        }))
+    }
+
+    fn approval_read_back(&self, _ctx: &ToolContext, args: &Value) -> Option<String> {
+        // On one line, so that no name can pass for a line of the approval.
+        let name = |arg: &str| {
+            let words: Vec<&str> = args[arg].as_str()?.split_whitespace().collect();
+            Some(words.join(" "))
+        };
+        let (list, person) = (name("list_name")?, name("person_name")?);
+        let may = if args["may_change"].as_bool() == Some(false) {
+            "can look at it"
+        } else {
+            "can change what is on it"
+        };
+        Some(format!(
+            "Share the list “{list}” with {person}. {person} {may}."
+        ))
+    }
+
+    async fn call(&self, ctx: &ToolContext, args: Value) -> Result<Value, PortError> {
+        // By the approved ids alone, looked up again: the list may have moved, and the
+        // person may have left, since the approval was asked.
+        let (list_id, person_id) = (text_arg(&args, "list_id")?, text_arg(&args, "person_id")?);
+        let list = self
+            .lists
+            .lists(&ctx.actor)
+            .await?
+            .into_iter()
+            .find(|list| list.id.0 == list_id)
+            .ok_or_else(|| PortError::not_found("the person does not have that list any more"))?;
+        let person = self
+            .lists
+            .share_people(&ctx.actor)
+            .await?
+            .into_iter()
+            .find(|person| person.person.0 == person_id)
+            .ok_or_else(|| PortError::not_found("that person is not in the household any more"))?;
+        let may_change = args["may_change"].as_bool().unwrap_or(true);
+        self.lists
+            .share_list(&ctx.actor, &list.id, &person.person, may_change)
+            .await?;
+        Ok(json!({
+            "list_id": list.id.0, "list": list.name, "shared_with": person.name,
+            "may_change": may_change
+        }))
+    }
+}
+
+/// `lists.stop_sharing_list`: take one person off a private list. It shows nobody
+/// anything, so it needs no approval.
+struct StopSharingList {
+    lists: Arc<dyn ListEditor>,
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+impl Tool for StopSharingList {
+    fn spec(&self) -> ToolSpec {
+        spec(
+            "lists.stop_sharing_list",
+            "Stop sharing a private list of the person you are talking to with one other person.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "list_name": { "type": "string", "description": "The list's name." },
+                    "list_id": { "type": "string", "description": "The list's id. Only when the person has two lists with this name." },
+                    "person_name": { "type": "string", "description": "The name of the person it is shared with." }
+                },
+                "required": ["list_name", "person_name"]
+            }),
+            Risk::Change,
+        )
+    }
+
+    fn means_the_speaker(&self, _args: &Value) -> bool {
+        true
+    }
+
+    async fn call(&self, ctx: &ToolContext, args: Value) -> Result<Value, PortError> {
+        let (list, person) = list_and_person(&self.lists, ctx, &args).await?;
+        let ended = self
+            .lists
+            .end_list_share(&ctx.actor, &list.id, &person.person)
+            .await?;
+        let mut result = json!({
+            "list_id": list.id.0, "list": list.name, "no_longer_shared_with": person.name
+        });
+        if !ended {
+            result["notice"] = json!("It was not shared with them.");
+        }
+        Ok(result)
     }
 }
 

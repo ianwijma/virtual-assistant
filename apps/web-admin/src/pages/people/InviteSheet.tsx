@@ -2,6 +2,7 @@ import type { Role } from "@heem/bridge";
 import {
   Banner,
   Button,
+  changedNames,
   Field,
   Label,
   Segmented,
@@ -53,7 +54,16 @@ export function InviteSheet(props: {
   return (
     <div className="fixed inset-[0px] z-[10]">
       <SheetLayer onDismiss={onClose}>
-        <Sheet kind="form" title="Invite a person" onClose={onClose}>
+        <Sheet
+          kind="form"
+          title="Invite a person"
+          onClose={onClose}
+          unsaved={changedNames(
+            { "Email address": "", Role: "member" },
+            { "Email address": email, Role: role },
+          )}
+          save={sending ? "running" : problem ? "failed" : undefined}
+        >
           {problem ? <Banner kind="error">{problem}</Banner> : null}
           <Field
             label="Email address"
@@ -81,7 +91,7 @@ export function InviteSheet(props: {
             kind="primary"
             block
             waiting={sending}
-            disabled={sending || email.trim() === ""}
+            disabled={email.trim() === ""}
             onClick={send}
           >
             Send invite

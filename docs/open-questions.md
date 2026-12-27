@@ -278,17 +278,17 @@ the owner.
 
 ### Sharing
 
-27. Does a share end when its list moves to the household? It matters once
-    there is a screen for sharing.
-    Suggested answer: yes. Otherwise, when the list is made private again
-    later, the other person sees it anew.
-    (from the review of #845) [data]
-28. Can others still read a shared record while its owner is a removed
-    person? It matters once there is a screen for sharing.
-    Suggested answer: no, the share pauses while the person is removed.
-    Removing a person puts what is theirs out of sight, and brings it back
-    when they return.
-    (from the review of #845) [data]
+70. The owner of a list chooses per person whether they may look or also
+    change it. What may somebody do who may change it?
+    Reading: add, tick, edit and remove items. The owner alone renames,
+    deletes and shares the list, and switches it between a checklist and
+    a note.
+    (from issue #852) [identity]
+71. What may somebody do with a list that was just shared with them, when
+    the owner chose nothing?
+    Reading: change it. The switch starts as "Can change", and so does
+    sharing by voice, where the approval shows it.
+    (from issue #852) [identity]
 
 ### The folded call
 
@@ -502,6 +502,19 @@ All of these are in [visual desktop](design/visual/desktop.md).
     Reading: for one day in the household's time zone, for everyone
     together.
     (from feedback 15) [live information]
+
+### Finding home at home and away
+
+64. A device that is connected over Tailscale comes back home. When does it
+    change to the home address?
+    Reading: as soon as home answers there, but not in the middle of a
+    conversation or while a timer rings: then it waits for the end.
+    (from decision 2396) [networking](design/technical/server/networking.md)
+65. The owner wants a ticket "around the phone sensor later, so the
+    conversation can continue without interruption".
+    Reading: "the phone sends it later". Issue 890 asks that a
+    conversation goes on when the network changes.
+    (from decision 2397) [networking](design/technical/server/networking.md)
 
 ### Cards while the screen is shared
 

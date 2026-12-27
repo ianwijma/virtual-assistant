@@ -12,7 +12,7 @@ use heem_protocol::sync::LogEvent;
 use rusqlite::{OptionalExtension, params};
 
 use super::devices::{DeviceAccess, Devices};
-use super::shares::owners_sharing_with;
+use super::shares::{event_is_in_share, owner_is_here, owners_sharing_with};
 use super::{Database, log_key};
 
 /// The [`EventLog`] and [`Positions`] on top of the SQLite database.
@@ -46,6 +46,25 @@ impl SqliteEventLog {
                     change.0,
                     person.map(|person| &person.0)
                 ],
+                |row| row.get(0),
+            )
+            .optional()
+        })?;
+        Ok(seq.map(|seq| Seq(seq as u64)))
+    }
+
+    /// The same, for a change this person made in another person's log: it stands also after
+    /// the share that let them make it ended.
+    pub fn stored_before_in(
+        &self,
+        log: &LogId,
+        person: &PersonId,
+        change: &ChangeId,
+    ) -> Result<Option<Seq>, PortError> {
+        let seq: Option<i64> = self.db.with(|c| {
+            c.query_row(
+                "SELECT seq FROM events WHERE log = ?1 AND change_id = ?2 AND by_person = ?3",
+                params![log_key(log), change.0, person.0],
                 |row| row.get(0),
             )
             .optional()
@@ -234,9 +253,12 @@ impl EventLog for SqliteEventLog {
                         .collect()
                 }
                 Some((owner, me)) => {
+                    let in_share = event_is_in_share!();
+                    let owner_is_here = owner_is_here!();
                     let mut statement = c.prepare(&format!(
                         "SELECT {columns} FROM events WHERE log = ?1 AND seq > ?2
-                         AND record_key IN (SELECT record_key FROM shares WHERE owner = ?4 AND shared_with = ?5)
+                         AND EXISTS (SELECT 1 FROM shares WHERE owner = ?4 AND shared_with = ?5
+                                     AND {in_share} AND {owner_is_here})
                          ORDER BY seq LIMIT ?3"
                     ))?;
                     statement
@@ -464,7 +486,9 @@ mod tests {
         // Not shared yet: B cannot read A's log.
         assert!(block_on(s.log.read(&device("b-phone"), &a, Seq(0), 10)).is_err());
 
-        s.db.share(&person("a"), "shared", &person("b")).unwrap();
+        let at = Timestamp(2000);
+        s.db.share(&person("a"), "shared", &person("b"), false, at)
+            .unwrap();
         assert!(
             block_on(s.log.logs_for(&device("b-phone")))
                 .unwrap()
@@ -476,7 +500,7 @@ mod tests {
             vec![Seq(1), Seq(3)]
         );
 
-        s.db.end_share(&person("a"), "shared", &person("b"), Timestamp(2000))
+        s.db.end_share(&person("a"), "shared", &person("b"), &person("a"), at)
             .unwrap();
         assert!(block_on(s.log.read(&device("b-phone"), &a, Seq(0), 10)).is_err());
     }

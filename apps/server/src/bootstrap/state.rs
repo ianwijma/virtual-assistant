@@ -56,6 +56,7 @@ use crate::live_information::LiveInformationService;
 use crate::media::{MediaService, SqliteMediaSourceStore};
 use crate::models::Models;
 use crate::notifications::{NotificationService, SpeechPath};
+use crate::pairing::addresses::CurrentAddresses;
 use crate::pairing::{Announcer, DeviceInvites, SignInCodes, SignInLimits, WaitingDevices};
 use crate::settings::SqliteSettingStore;
 use crate::settings::{DeviceAccessOwners, SettingsService};
@@ -87,6 +88,8 @@ pub struct AppState {
     pub ca_certificate_fingerprint: Arc<str>,
     /// The address the HTTPS listener is bound to.
     pub https_addr: SocketAddr,
+    /// The addresses the server gives its devices.
+    pub server_addresses: CurrentAddresses,
     /// The time.
     pub clock: Arc<dyn Clock>,
     /// People, devices and the household's name.
@@ -211,10 +214,9 @@ impl AppState {
         ));
         let list_store = Arc::new(SqliteListStore::new(database.clone(), clock.clone()));
         let connections = Arc::new(Registry::new());
-        let lists =
-            Arc::new(ListService::new(list_store.clone()).with_connections(connections.clone()));
+        let lists = Arc::new(ListService::new(list_store).with_connections(connections.clone()));
         lists.create_household_shopping()?;
-        let lists_log = Arc::new(ListsEventLog::new(sqlite_log.clone(), list_store));
+        let lists_log = Arc::new(ListsEventLog::new(sqlite_log.clone(), lists.clone()));
         let clipboard_store = Arc::new(
             SqliteClipboardStore::new(database.clone(), Arc::new(identity.clone()), clock.clone())
                 .with_content_dir(crate::clipboard::content_dir(&config.data_dir)),
@@ -235,6 +237,7 @@ impl AppState {
             notification_calendar.clone(),
             Arc::new(RegistryDeviceSender::new(connections.clone())),
         )?);
+        lists.set_notifications(notifications.clone());
         let timers = Arc::new(
             TimerService::new(
                 database.clone(),
@@ -441,6 +444,7 @@ impl AppState {
         ));
         admin.set_timers(timers.clone());
         admin.set_clipboard(clipboard.clone());
+        admin.set_lists(lists.clone());
         let wallpapers = Arc::new(WallpaperService::new(
             database.clone(),
             identity.clone(),
@@ -582,6 +586,7 @@ impl AppState {
             ca_certificate_pem: ca_certificate_pem.into(),
             ca_certificate_fingerprint: ca_certificate_fingerprint.into(),
             https_addr,
+            server_addresses: CurrentAddresses::default(),
             clock,
             identity,
             permissions,

@@ -986,8 +986,11 @@ client. See [the figure framework](../figure/README.md).
   server_key_fingerprint? }`. The core handles this message itself and
   never sends it to the server.
 - **Trust is on first use.** When a person types an address and there is
-  no key fingerprint yet, the key seen at the first connection is pinned
-  and kept.
+  no key fingerprint yet, the key seen at the first connection is pinned.
+  It is kept once the server has welcomed the device. An address that is
+  kept already, of the set-up or told by the server, keeps its key,
+  however the person writes it: with or without the default port, in
+  capitals or with a last dot.
 - **The core sends `session.hello`,** with the stored credential. The UI
   does not.
 - **The desktop keeps the server address and the pinned key** in a
@@ -996,6 +999,17 @@ client. See [the figure framework](../figure/README.md).
   sign-in table. The operating system's secure storage comes later.
 - **The core tells the host the pinned key at connect time,** and the host
   sets the pin on the network.
+- **The address in `server.json` is the one of the set-up.** It stands for
+  the server. The connection goes to whichever of the server's addresses
+  works; they are in the table `server_addresses`. See
+  [networking](../server/networking.md#finding-home-at-home-and-away).
+- **When none of them answers,** the desktop searches the home network for
+  the server's key for 3 seconds, at most once a minute. That finds a
+  server that got another home address while the desktop was off. A phone
+  has the server's `.local` name for that.
+- **A failed connect says what was wrong:** `session.connect_failed` has a
+  `failure`, which is `address_invalid`, `unreachable`, `not_heem` or
+  `other_server`. It has none when a connection that was made is lost.
 
 ## Verified and assumed
 

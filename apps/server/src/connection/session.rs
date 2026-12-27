@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use heem_core::approvals::{Answerer, ApprovalAnswer};
+use heem_core::lists::{ListEditor, is_item_change};
 use heem_core::ports::event_log::EventLog;
 use heem_core::ports::permission::{Action, Actor, Decision, Owner, Risk, Role as CheckRole};
 use heem_core::ports::sound::PlaybackPosition;
@@ -40,7 +41,7 @@ use heem_protocol::feedback::{FeedbackFiled, FeedbackKind, FeedbackRefused, File
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{AssistantId, CardId, DeviceId, ListId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
-use heem_protocol::lists::{ListsSend, ListsSendTargetsRead};
+use heem_protocol::lists::{ListsEndShare, ListsSend, ListsSendTargetsRead, ListsShare};
 use heem_protocol::models::{ModelsDownload, ModelsList};
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationOwner, Section,
@@ -113,6 +114,7 @@ struct SignInAttempt {
 }
 
 /// The device a connection is, once it is a registered device.
+#[derive(Clone)]
 struct Principal {
     device: DeviceId,
     person: Option<PersonId>,
@@ -952,6 +954,16 @@ impl Session {
                     self.on_lists_send(re, send).await;
                 }
             }
+            ListsShare::TYPE => {
+                if let Some(Ok(share)) = envelope.decode::<ListsShare>() {
+                    self.on_lists_share(re, share).await;
+                }
+            }
+            ListsEndShare::TYPE => {
+                if let Some(Ok(end)) = envelope.decode::<ListsEndShare>() {
+                    self.on_lists_end_share(re, end).await;
+                }
+            }
             ListRooms::TYPE => self.on_list_rooms(re)?,
             Register::TYPE => {
                 if let Some(Ok(register)) = envelope.decode::<Register>() {
@@ -1392,6 +1404,45 @@ impl Session {
             Err(error) => {
                 tracing::warn!("the list send targets could not be read: {error}");
                 self.deny(re, "the devices cannot be read");
+            }
+        }
+    }
+
+    /// Share a list with a person, or change what they may do.
+    async fn on_lists_share(&mut self, re: MessageId, share: ListsShare) {
+        let shared = match self.actor_and_list(&share.list_id) {
+            Ok((actor, _)) => {
+                let (list, with) = (&share.list_id, &share.person_id);
+                let lists = self.state.lists.clone();
+                lists.share_list(&actor, list, with, share.may_change).await
+            }
+            Err(reason) => Err(PortError::refused(reason)),
+        };
+        self.reply_shared(re, shared);
+    }
+
+    /// End the share of a list with a person.
+    async fn on_lists_end_share(&mut self, re: MessageId, end: ListsEndShare) {
+        let ended = match self.actor_and_list(&end.list_id) {
+            Ok((actor, _)) => {
+                let lists = self.state.lists.clone();
+                lists
+                    .end_list_share(&actor, &end.list_id, &end.person_id)
+                    .await
+            }
+            Err(reason) => Err(PortError::refused(reason)),
+        };
+        // A share that had ended already is as asked for.
+        self.reply_shared(re, ended.map(|_| ()));
+    }
+
+    fn reply_shared(&mut self, re: MessageId, result: Result<(), PortError>) {
+        match result {
+            Ok(()) => self.reply(re, &WireDone {}),
+            Err(error) if error.kind == PortErrorKind::Refused => self.deny(re, &error.message),
+            Err(error) => {
+                tracing::warn!("the share of a list could not be changed: {error}");
+                self.deny(re, "the share of the list cannot be changed");
             }
         }
     }
@@ -1953,15 +2004,22 @@ impl Session {
             .any(|assistant| assistant.owner.is_none()))
     }
 
-    /// Tell a device its assistants. Nothing is sent to a connection that is
-    /// not a registered device, nor to the admin panel, which nobody talks to: a
-    /// member does not get the household assistant's wake phrases there (decision 1541).
+    /// Tell a device that just signed in what it needs from the start: its
+    /// assistants, and where the server can be reached. Nothing is sent to a
+    /// connection that is not a registered device, nor to the admin panel, which
+    /// nobody talks to: a member does not get the household assistant's wake
+    /// phrases there (decision 1541).
     fn send_assistants(&mut self) -> Result<(), PortError> {
-        let Some(principal) = &self.principal else {
+        let Some(principal) = self.principal.clone() else {
             return Ok(());
         };
         if self.capabilities.admin_panel {
             return Ok(());
+        }
+        // Read after the device is known by its connection, so a change that
+        // comes now is told by the watch and none is missed.
+        if let Some(addresses) = self.state.server_addresses.get() {
+            self.send(&addresses);
         }
         // One read, so the list and the figures describe the same assistants.
         let (assigned, figures) =
@@ -3170,9 +3228,32 @@ impl Session {
             let mut settings = Vec::new();
             let mut others = Vec::new();
             let mut not_allowed = Vec::new();
+            let mut stored_earlier = Vec::new();
             for change in push.changes {
                 if change.kind == SETTING_CHANGED {
                     settings.push(change);
+                    continue;
+                }
+                // In another person's log only the items of a list they share are changed,
+                // whatever the role. Whether they share it is checked where it is written.
+                if let LogId::Person(owner) = &change.log
+                    && actor.person.as_ref() != Some(owner)
+                {
+                    let person = actor.person.as_ref();
+                    let Some(person) = person.filter(|_| is_item_change(&change.kind)) else {
+                        not_allowed.push(change.change);
+                        continue;
+                    };
+                    // Stored before, and the answer was lost: it stands, also when the
+                    // share has ended since.
+                    let stored = &self.state.shared_history;
+                    match stored.stored_before_in(&change.log, person, &change.change)? {
+                        Some(seq) => stored_earlier.push(Accepted {
+                            change: change.change,
+                            seq,
+                        }),
+                        None => others.push(change),
+                    }
                     continue;
                 }
                 let action = Action {
@@ -3197,6 +3278,7 @@ impl Session {
                 return Ok(());
             };
             let mut result = sync.on_push(Push { changes: others }).await?;
+            result.accepted.extend(stored_earlier);
             let mut writes = Vec::new();
             for change in settings {
                 let refused = RefusedChange {

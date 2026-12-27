@@ -1,7 +1,12 @@
 // What the Timers screen and a timer's card read and do: the rows of the
 // copy's timers, and the messages their buttons send.
 
-import type { Bridge, HouseholdTimer, Notification } from "@heem/bridge";
+import type {
+  Bridge,
+  HouseholdTimer,
+  Messages,
+  Notification,
+} from "@heem/bridge";
 import { useCallback, useMemo } from "react";
 import {
   type TimerRowData,
@@ -10,6 +15,7 @@ import {
 } from "../../layouts";
 import { isSnoozed } from "../overview/sections";
 import { useQuiet } from "../quiet/QuietProvider";
+import { requestSave } from "../saving/useFormSave";
 import type { TimerSheetAction } from "./TimerSheet";
 import type { TimersCopy } from "./useTimersCopy";
 
@@ -125,6 +131,10 @@ export function useTimerActions(
     [bridge],
   );
 
+  /** What a form saves: true once the core says so. */
+  const save = (type: keyof Messages, body: unknown) =>
+    requestSave(bridge, type, body);
+
   /** Stop or Snooze on a ringing timer, alarm or reminder. */
   const answerRing = (action: "stop" | "snooze", timerId: string) => {
     const entry = byId.get(timerId);
@@ -201,5 +211,5 @@ export function useTimerActions(
     }
   };
 
-  return { write, perform, switchAlarm };
+  return { save, perform, switchAlarm };
 }

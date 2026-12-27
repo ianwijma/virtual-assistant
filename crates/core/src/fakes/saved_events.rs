@@ -47,7 +47,11 @@ impl SavedEventStore for MemorySavedEvents {
 
     async fn drop_record(&self, log: &LogId, record_key: &str) -> Result<(), PortError> {
         if let Some(saved) = self.events.lock().unwrap().get_mut(log) {
-            saved.retain(|_, event| event.record_key.as_deref() != Some(record_key));
+            let is_in_record = |key: &str| {
+                key.strip_prefix(record_key)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+            };
+            saved.retain(|_, event| !event.record_key.as_deref().is_some_and(is_in_record));
         }
         Ok(())
     }

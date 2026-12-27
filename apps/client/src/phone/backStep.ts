@@ -4,6 +4,7 @@ import type { OpeningScreen } from "./openingScreen";
 export type BackStep =
   | "close-sheet"
   | "close-card-list"
+  | "close-area-sheet"
   | "leave-settings"
   | "to-opening-screen"
   | "leave-app";
@@ -13,6 +14,8 @@ export type BackState = {
   sheetOpen: boolean;
   /** The card list is open. */
   cardListOpen: boolean;
+  /** Any other sheet is open, such as a note or a new timer. */
+  areaSheetOpen: boolean;
   /** The Settings screen is shown. */
   inSettings: boolean;
   /** The key of the area that is open. */
@@ -24,13 +27,15 @@ export type BackState = {
 };
 
 /**
- * What back does: close the sheet, then the card list, then leave Settings, then go to the
- * opening screen, then leave the app (the system's own back).
+ * What back does: close the all-areas sheet, then the card list, then any other
+ * sheet, then leave Settings, then go to the opening screen, then leave the app
+ * (the system's own back).
  */
 export function backStep(state: BackState): BackStep {
   if (state.inSetup) return "leave-app";
   if (state.sheetOpen) return "close-sheet";
   if (state.cardListOpen) return "close-card-list";
+  if (state.areaSheetOpen) return "close-area-sheet";
   if (state.inSettings) return "leave-settings";
   if (state.openKey !== state.openingScreen) return "to-opening-screen";
   return "leave-app";

@@ -3,6 +3,7 @@
 import type { Bridge, Envelope, HouseholdTimer } from "@heem/bridge";
 import { ReducedMotionProvider } from "@heem/ui";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -11,6 +12,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { bundledLayouts, timersDataModel } from "../../layouts";
+import { SAVE_WAIT_MS } from "../saving/useFormSave";
 import { NewAlarmSheet } from "./NewAlarmSheet";
 import { TimersArea } from "./TimersArea";
 
@@ -131,17 +133,57 @@ const alarmSheet = (over: Partial<Parameters<typeof NewAlarmSheet>[0]>) => (
       devices={[]}
       // Saturday 26 December 2026, 10:00.
       now={new Date(2026, 11, 26, 10).getTime()}
-      onSave={() => {}}
+      onSave={async () => true}
       {...over}
     />
   </ReducedMotionProvider>
 );
 
-test("a new alarm is for tomorrow once its time has passed, and takes another date", () => {
-  const onSave = vi.fn();
+/** Lets the answer to a save come in: the sheet of a test stays open. */
+const answered = () => act(async () => {});
+
+test("a form closes only once it is saved, and is not locked without an answer", async () => {
+  vi.useFakeTimers();
+  try {
+    const onClose = vi.fn();
+    let answer = (_: boolean) => {};
+    const onSave = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    render(alarmSheet({ onSave, onClose }));
+    const save = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    save();
+    // A second press while it waits is no second alarm.
+    save();
+    expect(onSave).toHaveBeenCalledTimes(1);
+    await act(async () => answer(false));
+    expect(screen.getByRole("alert").textContent).toContain("was not saved");
+    save();
+    await act(async () => vi.advanceTimersByTime(SAVE_WAIT_MS));
+    expect(screen.getByRole("alert").textContent).toContain("No answer yet");
+    expect(onClose).not.toHaveBeenCalled();
+    // The first may still go through: another press makes no second alarm.
+    expect(onSave).toHaveBeenCalledTimes(2);
+    save();
+    expect(onSave).toHaveBeenCalledTimes(2);
+    // The answer comes late, and nothing was changed since.
+    await act(async () => answer(true));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a new alarm is for tomorrow once its time has passed, and takes another date", async () => {
+  const onSave = vi.fn(async () => true);
   render(alarmSheet({ onSave }));
   const save = () => screen.getByRole("button", { name: "Save" });
   fireEvent.click(save());
+  await answered();
   expect(onSave).toHaveBeenLastCalledWith(
     expect.objectContaining({ minute_of_day: 420, due_date: "2026-12-27" }),
   );
@@ -168,8 +210,8 @@ test("a new alarm is for tomorrow once its time has passed, and takes another da
   );
 });
 
-test("changing an alarm starts from its day, and a repeat without a day sends none", () => {
-  const onSave = vi.fn();
+test("changing an alarm starts from its day, and a repeat without a day sends none", async () => {
+  const onSave = vi.fn(async () => true);
   const start = {
     label: "Airport",
     minuteOfDay: 330,
@@ -186,6 +228,7 @@ test("changing an alarm starts from its day, and a repeat without a day sends no
   expect(onSave).toHaveBeenLastCalledWith(
     expect.objectContaining({ due_date: undefined }),
   );
+  await answered();
   fireEvent.change(screen.getByLabelText("Time"), {
     target: { value: "06:00" },
   });

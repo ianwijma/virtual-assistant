@@ -248,7 +248,7 @@ impl PhoneRelay {
         let taps = feed_kiosk_release(voice_taps(), app.clone(), kiosk_store.clone());
         let taps = crate::feed_removal(taps, removal.clone());
         let taps = crate::feed_kiosk_exit(taps, kiosk_exit.clone());
-        let (core, store, copy) = crate::relay_core_with_copy(data_dir, taps)?;
+        let ((core, store, copy), finder) = crate::relay_core_with_finder(data_dir, taps)?;
         let capabilities = StatedCapabilities::of(&core);
         let _ = kiosk_store.set(store.clone());
         // A reset waits on a household tablet, which the kept sign-in tells.
@@ -296,6 +296,8 @@ impl PhoneRelay {
         let bridge = Bridge::new(core.clone());
         let ui = bridge.ui();
         crate::tell_page_of_copy_changes(&core, &ui, &copy);
+        // Also without the screens: the voice service needs the server too.
+        tauri::async_runtime::spawn(finder.follow(Arc::downgrade(&core)));
         tauri::async_runtime::spawn(async move { core.run(ui).await });
         Ok(Self {
             bridge,

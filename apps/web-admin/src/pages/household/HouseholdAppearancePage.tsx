@@ -2,7 +2,12 @@ import { AccentChooser, isSameAccent, type StoredAccent } from "@heem/screens";
 import { Banner, PageHead, SettingsGroup, SettingsLine } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import { PageSaveBar } from "../../frame/PageSaveBar";
+import { keptTyped } from "../../typed/keptTyped";
+import { useKeptWhileOpen } from "../../typed/useTyped";
 import type { HouseholdAccentApi } from "./api";
+
+/** The name of the unsaved accent, kept for the tab. */
+export const APPEARANCE_FORM = "panel/appearance";
 
 const problemOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -22,7 +27,9 @@ export function HouseholdAppearancePage(props: {
   const { api, onChangedChange, onSaveFailed } = props;
   // Undefined until the stored accent is read.
   const [saved, setSaved] = useState<StoredAccent | undefined>();
-  const [draft, setDraft] = useState(builtInFallback);
+  // What was chosen before the browser loaded the page again.
+  const [kept] = useState(() => keptTyped<StoredAccent>(APPEARANCE_FORM));
+  const [draft, setDraft] = useState(kept ?? builtInFallback);
   // Raised by Discard, so the chooser starts again from what is saved.
   const [discards, setDiscards] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -38,7 +45,7 @@ export function HouseholdAppearancePage(props: {
           if (!current || loaded) return;
           loaded = true;
           setSaved(found ?? builtInFallback);
-          setDraft(found ?? builtInFallback);
+          setDraft(kept ?? found ?? builtInFallback);
           setProblem("");
         },
         (error: unknown) => {
@@ -54,9 +61,14 @@ export function HouseholdAppearancePage(props: {
       current = false;
       stopReconnect();
     };
-  }, [api]);
+  }, [api, kept]);
 
   const changed = saved !== undefined && !isSameAccent(draft, saved);
+  // Until the page is loaded, what was kept stays kept.
+  useKeptWhileOpen(
+    APPEARANCE_FORM,
+    saved === undefined ? kept : changed ? draft : undefined,
+  );
   useEffect(() => {
     onChangedChange?.(changed);
   }, [changed, onChangedChange]);

@@ -9,17 +9,39 @@ use crate::ids::{ChangeId, LogId, PersonId, Seq, Timestamp, Version};
 /// The kind prefix of the events about shares. Only the server writes them.
 pub const SHARE_EVENT_PREFIX: &str = "share.";
 
-/// The kind of the event that ends a share. It is in the log of the person the
-/// share was with, and its data is [`ShareEnded`].
+/// The kind of the event that starts a share, or changes what the person may do.
+/// It is in the log of the owner and in that of the person the share is with, and
+/// its data is [`ShareStarted`].
+pub const SHARE_STARTED: &str = "share.started";
+
+/// The kind of the event that ends a share. It is in the same two logs, and its
+/// data is [`ShareEnded`].
 pub const SHARE_ENDED: &str = "share.ended";
 
-/// The data of `share.ended`: the device drops its copy of this record's events.
+/// The data of `share.started`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShareStarted {
+    /// The person whose log holds the record.
+    pub owner: PersonId,
+    /// The key of the shared record.
+    pub record_key: String,
+    /// The person the record is shared with.
+    pub shared_with: PersonId,
+    /// They may also change what is in the record, and not only look.
+    pub may_change: bool,
+}
+
+/// The data of `share.ended`: a device of the person it was shared with drops its
+/// copy of this record's events. The event's `by` is who ended it, absent when
+/// nobody did (its owner was removed from the household).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShareEnded {
     /// The person whose log holds the record.
     pub owner: PersonId,
     /// The key of the record that is no longer shared.
     pub record_key: String,
+    /// The person the record was shared with.
+    pub shared_with: PersonId,
 }
 
 /// One change from a device's outbox.

@@ -2,6 +2,7 @@ import type { Weekday } from "@heem/bridge";
 import { Button, Field, Select, Sheet, SheetLayer } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import { dateFromText } from "../../layouts";
+import { useFormSave } from "../saving/useFormSave";
 import { clockWords, parseClock, weekdays } from "./clock";
 import { DaySelect, passedMessage, useDayChoice } from "./DaySelect";
 
@@ -28,7 +29,8 @@ export type NewReminderSheetProps = {
   onClose: () => void;
   /** The time now, in milliseconds: the days on offer count from it. */
   now: number;
-  onSave: (form: ReminderForm) => void;
+  /** True once it is saved: then the sheet closes. */
+  onSave: (form: ReminderForm) => Promise<boolean>;
   /** Changing a reminder: the sheet says "Edit reminder" and starts from this one. */
   start?: ReminderFormStart;
   editing?: boolean;
@@ -71,12 +73,23 @@ export function NewReminderSheet({
   // The form takes its start when it opens, not when the copy changes under it.
   const startRef = useRef(start);
   startRef.current = start;
+  const [before, setBefore] = useState({
+    label: "",
+    time: "",
+    repeat: "never",
+  });
   useEffect(() => {
     if (!open) return;
     const first = startRef.current;
-    setLabel(first?.label ?? "");
-    setTime(first ? clockWords(first.minuteOfDay) : "");
-    setRepeat(first ? repeatOf(first.repeatDays) : "never");
+    const opened = {
+      label: first?.label ?? "",
+      time: first ? clockWords(first.minuteOfDay) : "",
+      repeat: first ? repeatOf(first.repeatDays) : "never",
+    };
+    setBefore(opened);
+    setLabel(opened.label);
+    setTime(opened.time);
+    setRepeat(opened.repeat);
   }, [open]);
 
   const minuteOfDay = parseClock(time);
@@ -94,6 +107,23 @@ export function NewReminderSheet({
     minuteOfDay !== undefined &&
     choice.day !== undefined &&
     !passed;
+  const saving = useFormSave({
+    open,
+    onClose,
+    makesNew: !editing,
+    before: {
+      "Remind me to": before.label,
+      Day: false,
+      Time: before.time,
+      Repeats: before.repeat,
+    },
+    form: {
+      "Remind me to": label,
+      Day: choice.changed,
+      Time: time,
+      Repeats: repeat,
+    },
+  });
   const save = () => {
     const { day } = choice;
     if (!ready || minuteOfDay === undefined || day === undefined) return;
@@ -109,7 +139,7 @@ export function NewReminderSheet({
               ? [...start.repeatDays]
               : [weekdayOf(day)]
             : [];
-    onSave({
+    const form: ReminderForm = {
       label: label.trim(),
       minute_of_day: minuteOfDay,
       repeat_days: repeatDays,
@@ -122,7 +152,8 @@ export function NewReminderSheet({
           : repeats
             ? choice.chosenDay
             : day,
-    });
+    };
+    saving.run(() => onSave(form));
   };
   return (
     <SheetLayer open={open} onDismiss={onClose}>
@@ -130,8 +161,15 @@ export function NewReminderSheet({
         kind="form"
         title={editing ? "Edit reminder" : "New reminder"}
         onClose={onClose}
+        unsaved={saving.unsaved}
+        save={saving.state}
         actions={
-          <Button kind="primary" disabled={!ready} onClick={save}>
+          <Button
+            kind="primary"
+            disabled={!ready}
+            waiting={saving.waiting}
+            onClick={save}
+          >
             Save
           </Button>
         }
@@ -162,6 +200,7 @@ export function NewReminderSheet({
             onValueChange={setRepeat}
             options={repeatOptions}
           />
+          {saving.notice}
         </div>
       </Sheet>
     </SheetLayer>

@@ -1,4 +1,5 @@
 import type { HouseholdList } from "@heem/bridge";
+import { changedNames } from "@heem/ui";
 import { lineChanges } from "./noteChanges";
 
 /** One line of a note's edit form, with its tick. */
@@ -137,6 +138,21 @@ export function settledItems(draft: NoteDraft): DraftItem[] {
   return items
     .map((item) => ({ ...item, text: item.text.trim() }))
     .filter((item) => item.text !== "");
+}
+
+/** The names of the fields that hold something else than the list did. */
+export function unsavedNames(draft: NoteDraft): string[] {
+  const linesOf = (of: NoteDraft) =>
+    settledItems(of).map(({ text, ticked }) => [text, ticked]);
+  const lines = draft.kind === "note" ? "Text" : "Items";
+  return changedNames(
+    {
+      Title: draft.before.list_name,
+      Kind: draft.before.list_kind,
+      [lines]: linesOf(draftOf(draft.before)),
+    },
+    { Title: draft.name, Kind: draft.kind, [lines]: linesOf(draft) },
+  );
 }
 
 /** The same lines as a note or as a checklist. */

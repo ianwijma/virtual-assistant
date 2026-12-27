@@ -1,5 +1,6 @@
 import { Button, Field, Sheet, SheetLayer } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useFormSave } from "../saving/useFormSave";
 
 export type TextSheetProps = {
   open: boolean;
@@ -10,8 +11,12 @@ export type TextSheetProps = {
   /** The words the field starts with. */
   initial: string;
   onClose: () => void;
-  /** Save was pressed with words that are not empty. */
-  onSave: (text: string) => void;
+  /** Save was pressed with words. True once they are saved: then the sheet closes. */
+  onSave: (text: string) => Promise<boolean>;
+  /** The list was deleted meanwhile: the words stay, but have no place to go. */
+  gone?: boolean;
+  /** Whether it holds words that are not saved. */
+  onUnsavedChange?: (unsaved: boolean) => void;
 };
 
 /** A small form sheet with one field: renames a list, or changes the words of an item. */
@@ -22,14 +27,30 @@ export function TextSheet({
   initial,
   onClose,
   onSave,
+  gone,
+  onUnsavedChange,
 }: TextSheetProps) {
   const [text, setText] = useState(initial);
+  const [before, setBefore] = useState(initial);
+  // The form takes its start when it opens, not when the copy changes under it.
+  const initialRef = useRef(initial);
+  initialRef.current = initial;
   useEffect(() => {
-    if (open) setText(initial);
-  }, [open, initial]);
+    if (!open) return;
+    setText(initialRef.current);
+    setBefore(initialRef.current);
+  }, [open]);
+  const saving = useFormSave({
+    open,
+    onClose,
+    before: { [fieldLabel]: before },
+    form: { [fieldLabel]: text },
+  });
+  const isUnsaved = open && saving.unsaved.length > 0;
+  useEffect(() => onUnsavedChange?.(isUnsaved), [isUnsaved, onUnsavedChange]);
   const save = () => {
     const words = text.trim();
-    if (words) onSave(words);
+    if (words && !gone) saving.run(() => onSave(words));
   };
   return (
     <SheetLayer open={open} onDismiss={onClose}>
@@ -37,8 +58,15 @@ export function TextSheet({
         kind="form"
         title={title}
         onClose={onClose}
+        unsaved={saving.unsaved}
+        save={saving.state}
         actions={
-          <Button kind="primary" disabled={!text.trim()} onClick={save}>
+          <Button
+            kind="primary"
+            disabled={gone || !text.trim()}
+            waiting={saving.waiting}
+            onClick={save}
+          >
             Save
           </Button>
         }
@@ -47,11 +75,13 @@ export function TextSheet({
           label={fieldLabel}
           autoFocus
           value={text}
+          message={gone ? "This list was deleted." : undefined}
           onValueChange={setText}
           onKeyDown={(event) => {
             if (event.key === "Enter") save();
           }}
         />
+        {gone ? null : saving.notice}
       </Sheet>
     </SheetLayer>
   );

@@ -63,6 +63,17 @@ pub trait Tool: SendOutsideWasm + SyncOutsideWasm {
         true
     }
 
+    /// Settle what a call is about before its approval is asked: a name becomes the id of
+    /// what it means now. The approval shows and keeps the settled arguments, and they are
+    /// what runs. An error is told to the model, and nothing is asked.
+    async fn settle_arguments(
+        &self,
+        _ctx: &ToolContext,
+        args: serde_json::Value,
+    ) -> Result<serde_json::Value, PortError> {
+        Ok(args)
+    }
+
     /// The final text of a call, to read back in the approval prompt, for a tool
     /// that sends something out. `None`: the prompt only names the tool.
     fn approval_read_back(&self, _ctx: &ToolContext, _args: &serde_json::Value) -> Option<String> {
