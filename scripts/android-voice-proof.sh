@@ -1510,6 +1510,8 @@ alarms_proof() {
   ringer NORMAL
 
   # The two reminders come a minute apart, and the first one stays in the shade.
+  # The phone's own cooldown is off: it would count the many alarms before.
+  adb shell settings put system notification_cooldown_enabled 0
   adb logcat -b events -c
   local now
   now="$(date +%s%3N)"

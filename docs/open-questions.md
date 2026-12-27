@@ -419,15 +419,15 @@ the owner.
 
 ### Alarms and listening on the phone
 
-46. How long does an alarm sound on a phone when nobody stops it?
+49. How long does an alarm sound on a phone when nobody stops it?
     Reading: 5 minutes, as on the desktop. After that a quiet notification
     stays, with Stop and Snooze.
     (from feedback 12) [phone and tablet app](design/technical/clients/mobile.md)
-47. Two alarms or timers ring on a phone at once. What does Stop do?
+50. Two alarms or timers ring on a phone at once. What does Stop do?
     Reading: they are one ring with both names, and Stop ends both. So does
     Snooze.
     (from feedback 12) [phone and tablet app](design/technical/clients/mobile.md)
-48. May a phone listen during a call with Heem when its switches are off?
+51. May a phone listen during a call with Heem when its switches are off?
     Reading: yes. The person started the call, so it has the microphone
     until the call ends, also when the phone is locked meanwhile.
     (from feedback 26) [phone and tablet app](design/technical/clients/mobile.md)

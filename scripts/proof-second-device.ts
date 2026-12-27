@@ -21,8 +21,8 @@
 //   bun scripts/proof-second-device.ts <https-port> <admin-file> timer <label> <duration-ms> <device-id>
 //       the same, ringing on that device.
 //   bun scripts/proof-second-device.ts <https-port> <admin-file> reminder <label> <time>
-//       a reminder of the admin's person for the minute of that time (in
-//       milliseconds since 1970), by the clock of this computer.
+//       a reminder of the admin's person, due at that time (in milliseconds
+//       since 1970).
 //   bun scripts/proof-second-device.ts <https-port> <admin-file> list <name> <item>
 //       sync.push of a list.created and one list.item_added (household log).
 //   bun scripts/proof-second-device.ts <https-port> <admin-file> lists
@@ -205,7 +205,6 @@ if (mode === "route") {
 } else if (mode === "reminder") {
   const timerId = crypto.randomUUID();
   const due = new Date(Number(argumentTwo));
-  const two = (part: number) => String(part).padStart(2, "0");
   const result = await ask(
     "sync.push",
     {
@@ -222,8 +221,9 @@ if (mode === "route") {
             set_by: admin.person,
             set_on: admin.device,
             minute_of_day: due.getHours() * 60 + due.getMinutes(),
-            due_date: `${due.getFullYear()}-${two(due.getMonth() + 1)}-${two(due.getDate())}`,
             repeat_days: [],
+            // The moment itself, whatever time zone the household has.
+            next_due_at: due.getTime(),
           },
         },
       ],
