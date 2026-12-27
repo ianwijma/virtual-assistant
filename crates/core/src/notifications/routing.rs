@@ -96,16 +96,18 @@ impl RuleTarget {
 }
 
 /// The person who alone may get a notification, when it is a personal
-/// approval, question or voice match report: it never reaches another person,
-/// whatever the rules say. An approval's or question's values never reach
-/// someone who may not answer it, and a voice match report is for admins only.
+/// approval, question or voice match report, or names a list: it never reaches
+/// another person, whatever the rules say. An approval's or question's values never
+/// reach someone who may not answer it, a voice match report is for admins only, and
+/// a list may be shared with this person alone.
 pub fn only_for_owner(notification: &Notification) -> Option<&PersonId> {
-    let owner_only = matches!(
-        notification.kind,
-        NotificationKind::Approval
-            | NotificationKind::Question
-            | NotificationKind::VoiceMatchReport
-    );
+    let owner_only = notification.list_ref.is_some()
+        || matches!(
+            notification.kind,
+            NotificationKind::Approval
+                | NotificationKind::Question
+                | NotificationKind::VoiceMatchReport
+        );
     match &notification.owner {
         NotificationOwner::Person { person } if owner_only => Some(person),
         _ => None,

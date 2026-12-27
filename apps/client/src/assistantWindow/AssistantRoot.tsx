@@ -13,7 +13,13 @@ import {
   useConversation,
   useEmailWords,
 } from "@heem/screens";
-import { Banner, CardHost, type CardHostParts } from "@heem/ui";
+import {
+  Banner,
+  CardHost,
+  type CardHostParts,
+  leaveSheets,
+  sheetsHoldInput,
+} from "@heem/ui";
 import { invoke } from "@tauri-apps/api/core";
 import {
   type RefObject,
@@ -274,6 +280,17 @@ function PersonsAssistant({
     else if (after.shows) show(after.shows, false);
     else hide();
   };
+  // What a person does to the window waits while a sheet asks about words that
+  // are not saved. By the time of the answer the conversation may be another.
+  const ways = useRef({ close, show });
+  ways.current = { close, show };
+  const askToClose = () => leaveSheets(() => ways.current.close());
+  const askToShow = (next: WindowSize) => {
+    // The question has to be in sight.
+    if (size !== undefined && next !== size && sheetsHoldInput())
+      show(size, true);
+    leaveSheets(() => ways.current.show(next, true));
+  };
   // While the window is closed the bar is the sign that the assistant hears
   // the person. It goes once the assistant is done, and not in the short pause
   // before a follow-up.
@@ -321,10 +338,13 @@ function PersonsAssistant({
   requests.current = {
     open: ({ size: asked, startAskedAt: startAsked }) => {
       if (startAsked !== null) startAskedAt.current = startAsked;
-      show(asked, true);
+      // In the size it has, the sheets stay as they are.
+      if (asked === size) show(asked, true);
+      else askToShow(asked);
     },
-    // The desktop did it already: this page follows.
-    close: (by) => (by === "page" ? close() : void endAndHide()),
+    // The request is taken before this is called, so a question has all the
+    // time it needs. "desktop": it is closed already, and this page follows.
+    close: (by) => (by === "page" ? askToClose() : void endAndHide()),
   };
 
   const [now, setNow] = useState(Date.now());
@@ -463,8 +483,8 @@ function PersonsAssistant({
             onStart={talk.start}
             onMute={talk.toggleMute}
             onEnd={() => void end()}
-            onSize={(next) => show(next, true)}
-            onClose={close}
+            onSize={askToShow}
+            onClose={askToClose}
             belowFigure={notice}
             conversation={{ entries: conversation.entries }}
             aboutRow={

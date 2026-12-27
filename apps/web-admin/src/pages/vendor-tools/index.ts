@@ -4,4 +4,4 @@ export {
   TOOL_TITLES,
   type VendorToolsApi,
 } from "./api";
-export { VendorToolsPage } from "./VendorToolsPage";
+export { VENDOR_CODE_FORMS, VendorToolsPage } from "./VendorToolsPage";

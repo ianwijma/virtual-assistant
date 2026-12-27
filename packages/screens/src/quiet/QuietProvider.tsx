@@ -37,11 +37,19 @@ export function useQuiet(): Quiet {
  * For what sits under a frame that draws the banner and the wait line itself:
  * the screens in it draw neither again.
  */
-export function QuietFramed({ children }: { children: ReactNode }) {
+export function QuietFramed({
+  drawn = true,
+  children,
+}: {
+  /** The frame draws them now. When not, the screens in it do. */
+  drawn?: boolean;
+  children: ReactNode;
+}) {
   const quiet = useQuiet();
   const framed = useMemo(
-    () => ({ ...quiet, bannerShown: false, waitLineShown: false }),
-    [quiet],
+    () =>
+      drawn ? { ...quiet, bannerShown: false, waitLineShown: false } : quiet,
+    [quiet, drawn],
   );
   return (
     <QuietContext.Provider value={framed}>{children}</QuietContext.Provider>

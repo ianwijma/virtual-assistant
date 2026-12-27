@@ -250,10 +250,24 @@ assistant.
   | A personal device | Its person's log, the household log, and what is shared with that person |
   | A household device | The household log only |
 
+- **A share covers what is in the record.** The share of a list, with the
+  key `list:l1`, covers its items, with keys such as `list:l1/item:i1`.
+- **The start of a share is told in both persons' logs,** the owner's and
+  that of the person it is with, with an event `share.started`: the owner,
+  the record, the person, and whether they may change it. The same event
+  tells a change of what they may do.
 - **Ending a share** tells the other person's devices to drop what they
-  held of it. The server adds an event `share.ended` to the log of the
-  person the share was with, naming the owner and the record. A device
-  that reads it drops its copy of that record's events.
+  held of it. The server adds an event `share.ended` to both logs, naming
+  the owner, the record and the person. A device of that person that reads
+  it drops its copy of that record's events.
+- **A change in somebody else's log is checked where it is written,** in
+  the same transaction. One that arrives after the share ended, or from
+  somebody who may only look, is refused.
+- **A share ends when its list moves to the household.** Everyone has the
+  list then. When it is made private again later, only its owner sees it.
+- **A share pauses while its owner is a removed person.** The others do
+  not see the record in that time. It comes back when the owner is
+  restored.
 - **Notification routing-rule events go only to admins' sessions.** The
   server does the routing, so a member's devices get none of them, though
   the rules sit in the household log (decision 1540). A household device
@@ -346,12 +360,4 @@ own. See [timers](timers.md).
 
 ## Open questions
 
-- Does a share end when its list moves to the household? It matters once
-  there is a screen for sharing.
-  Suggested answer: yes. Otherwise, when the list is made private again
-  later, the other person sees it anew.
-- Can others still read a shared record while its owner is a removed
-  person? It matters once there is a screen for sharing.
-  Suggested answer: no, the share pauses while the person is removed.
-  Removing a person puts what is theirs out of sight, and brings it back
-  when they return.
+None at the moment.

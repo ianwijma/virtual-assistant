@@ -60,6 +60,8 @@ pub enum StopReason {
     ToolCalls,
     /// The answer was cut off.
     Length,
+    /// The model gave no sign of life, or no words, for too long.
+    TimedOut,
     /// Something went wrong.
     Error(String),
 }

@@ -12,7 +12,7 @@ import {
   SheetLayer,
   WaitLine,
 } from "@heem/ui";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { listDataModel, listsDataModel, peopleById } from "../../layouts";
 import { AnchoredMenu, ItemMenuItems } from "../lists/ListMenu";
 import { NoteSheet } from "../lists/NoteSheet";
@@ -43,13 +43,31 @@ export function ListEntryCard({
   const presence = useStillThere(list !== undefined);
   const byId = useMemo(() => peopleById(people, photos), [people, photos]);
   const [place, setPlace] = useState<HTMLDivElement | null>(null);
+  // While a sheet of it holds words that are not saved, what happens to the
+  // list elsewhere does not take that sheet away.
+  const [typing, setTyping] = useState(false);
+  const drawn = useRef<HouseholdList>(undefined);
+  const shown = !typing
+    ? list
+    : list
+      ? { ...list, list_kind: drawn.current?.list_kind ?? list.list_kind }
+      : drawn.current;
+  drawn.current = shown;
+  if (!shown) return presence === "gone" ? <CardGoneLine /> : <WaitLine />;
 
-  if (!list) return presence === "gone" ? <CardGoneLine /> : <WaitLine />;
-
-  const parts = { bridge, list, byId, locked, large, over: place };
+  const parts = {
+    bridge,
+    list: shown,
+    gone: list === undefined,
+    byId,
+    locked: locked && !typing,
+    large,
+    over: place,
+    onUnsavedChange: setTyping,
+  };
   return (
     <div ref={setPlace} className="flex min-w-[0] flex-col">
-      {list.list_kind === "note" ? (
+      {shown.list_kind === "note" ? (
         <NoteParts {...parts} />
       ) : (
         <ChecklistParts {...parts} />
@@ -61,6 +79,10 @@ export function ListEntryCard({
 type PartsProps = {
   bridge: Bridge;
   list: HouseholdList;
+  /** The list was deleted; a sheet with words in it is still open. */
+  gone: boolean;
+  /** A sheet holds words that are not saved, or no longer does. */
+  onUnsavedChange: (unsaved: boolean) => void;
   byId: ReturnType<typeof peopleById>;
   locked: boolean;
   /** It was asked for: the content of its sheet, in its place. */
@@ -68,7 +90,16 @@ type PartsProps = {
   over: HTMLElement | null;
 };
 
-function NoteParts({ bridge, list, byId, locked, large, over }: PartsProps) {
+function NoteParts({
+  bridge,
+  list,
+  gone,
+  onUnsavedChange,
+  byId,
+  locked,
+  large,
+  over,
+}: PartsProps) {
   const actions = useListActions(bridge);
   const [sheet, setSheet] = useState<"read" | "edit">("read");
   const [open, setOpen] = useState(false);
@@ -123,7 +154,15 @@ function NoteParts({ bridge, list, byId, locked, large, over }: PartsProps) {
           changedBy={changedBy}
           startEditing={sheet === "edit"}
           onClose={() => setOpen(false)}
-          onSave={(before, edit) => actions.saveNote(before, edit, list.lines)}
+          gone={gone}
+          onUnsavedChange={onUnsavedChange}
+          onSave={(before, edit) => {
+            if (!gone) return actions.saveNote(before, edit, list.lines);
+            // The new note was made already, by a save that stopped half way.
+            return before.list_id === list.list_id
+              ? actions.saveAsNew(before, edit)
+              : actions.saveNote(before, edit, before.lines);
+          }}
           onSend={() => {
             setOpen(false);
             setSending(true);
@@ -142,6 +181,8 @@ function NoteParts({ bridge, list, byId, locked, large, over }: PartsProps) {
 function ChecklistParts({
   bridge,
   list,
+  gone,
+  onUnsavedChange,
   byId,
   locked,
   large,
@@ -212,10 +253,12 @@ function ChecklistParts({
             ""
           }
           onClose={() => setTextOpen(false)}
-          onSave={(words) => {
-            if (editingId) actions.editItem(list.list_id, editingId, words);
-            setTextOpen(false);
-          }}
+          gone={gone}
+          onUnsavedChange={onUnsavedChange}
+          onSave={async (words) =>
+            editingId !== undefined &&
+            actions.saveItemText(list, editingId, words)
+          }
         />
       </OverWindow>
       <AnchoredMenu

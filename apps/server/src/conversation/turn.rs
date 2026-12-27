@@ -10,8 +10,8 @@ use heem_core::approvals::{
     ApprovalForm, ApprovalKind, ApprovalOrigin, ApprovalRequest, SettledApproval, Settlement,
     WaitingToolCall, approval_rows, plain_lines,
 };
-use heem_core::ports::PortError;
 use heem_core::ports::ai::{AiEvent, AiRequest, ChatMessage, ChatRole, StopReason, ToolCall};
+use heem_core::ports::{PortError, PortErrorKind};
 use heem_modules::{Caller, Gateway, ToolOutcome};
 use heem_protocol::ids::AssistantId;
 use heem_protocol::voice::DeviceState;
@@ -21,9 +21,11 @@ use tokio::task::JoinHandle;
 use super::on_device::TypedTurnGuard;
 use super::output::{Output, RunningEffects};
 use super::store::NewEntry;
+use super::used_tools::TimedOutTools;
 use super::{
     Conversations, FAILED_SENTENCE, GUESTS_REFUSED_SENTENCE, NOT_SHARED_SENTENCE, PersonsWords,
-    ReplySink, STEP_LIMIT, SavedAnswer, ToolInputWatcher, TurnOrigin, WatchedTurn,
+    ReplySink, STEP_LIMIT, SavedAnswer, TOOK_TOO_LONG_SENTENCE, ToolInputWatcher, TurnOrigin,
+    WatchedTurn,
 };
 use crate::assistants::Assistant;
 use crate::harness::instructions::{instructions, turn_note};
@@ -95,13 +97,18 @@ impl Drop for AbortOnDrop {
 }
 
 /// Start a tool call on its own task. A call with an effect is noted in `effects` until it
-/// is saved, and is not started any more once the turn is cut.
+/// is saved, and is not started any more once the turn is cut. A tool that ran out of time
+/// in this turn is not started again.
 fn start_call(
     gateway: &Arc<Gateway>,
     caller: &Caller,
     call: &ToolCall,
     effects: &Arc<RunningEffects>,
+    timed_out: &Arc<TimedOutTools>,
 ) -> CallState {
+    if let Some(refusal) = timed_out.refusal(&call.name) {
+        return CallState::Finished(refusal);
+    }
     let effect = if gateway.has_effect(&call.name) {
         if effects.is_cut() {
             return CallState::Finished(not_started_after_cut());
@@ -113,13 +120,17 @@ fn start_call(
     let gateway = gateway.clone();
     let caller = caller.clone();
     let call = call.clone();
+    let timed_out = timed_out.clone();
     CallState::Started(AbortOnDrop(tokio::spawn(async move {
         let Some(effect) = effect else {
-            return gateway.call(&caller, &call).await;
+            let outcome = gateway.call(&caller, &call).await;
+            timed_out.note(&call.name, &outcome);
+            return outcome;
         };
         let outcome = gateway
             .call_noting_start(&caller, &call, || effect.started())
             .await;
+        timed_out.note(&call.name, &outcome);
         effect.ended(&outcome);
         outcome
     })))
@@ -322,6 +333,10 @@ impl Conversations {
         if let Some(conversation) = &conversation {
             self.save_unsaved_effects(from, conversation, &out);
         }
+        let apology = match &outcome {
+            Ok(Err(error)) if error.kind == PortErrorKind::TimedOut => TOOK_TOO_LONG_SENTENCE,
+            _ => FAILED_SENTENCE,
+        };
         let failed = match outcome {
             Ok(Ok(())) => false,
             Ok(Err(error)) => {
@@ -343,7 +358,7 @@ impl Conversations {
             self.tell_tools_used(from, &out);
         }
         if failed {
-            let shown = out.fail(FAILED_SENTENCE);
+            let shown = out.fail(apology);
             self.tell_tools_used(from, &out);
             if let Some(conversation) = &conversation {
                 self.save_said(from, conversation, &shown);
@@ -601,6 +616,7 @@ impl Conversations {
             let mut caller = caller_for(from, &assistant);
             caller.turn_read_outside = self.conversation_is_marked(conversation)?;
             let outcome = self.gateway.call_approved(&caller, &call).await;
+            out.timed_out.note(&call.name, &outcome);
             let mut outside: Vec<(usize, Option<String>)> = Vec::new();
             if matches!(outcome, ToolOutcome::Done(_)) {
                 out.used_tools.note(&call.name);
@@ -793,12 +809,13 @@ impl Conversations {
                     // unmarked, a call that could cause a harm waits for the reads
                     // of its batch: one of them may mark the turn.
                     AiEvent::ToolCall(call) if !last => {
-                        let state =
-                            if !caller.turn_read_outside && self.gateway.mark_matters(&call.name) {
-                                CallState::Held
-                            } else {
-                                start_call(&self.gateway, &caller, &call, &out.effects)
-                            };
+                        let state = if !caller.turn_read_outside
+                            && self.gateway.mark_matters(&call.name)
+                        {
+                            CallState::Held
+                        } else {
+                            start_call(&self.gateway, &caller, &call, &out.effects, &out.timed_out)
+                        };
                         running.push(RunningCall { call, state });
                     }
                     AiEvent::ToolCall(_) => {}
@@ -826,6 +843,10 @@ impl Conversations {
                 None => {
                     wait_for(running, out).await;
                     return Err(PortError::other("the model stream ended without a Done"));
+                }
+                Some(StopReason::TimedOut) => {
+                    wait_for(running, out).await;
+                    return Err(PortError::timed_out("the model did not answer in time"));
                 }
                 Some(StopReason::Error(message)) => {
                     wait_for(running, out).await;
@@ -882,6 +903,7 @@ impl Conversations {
                             &held_caller,
                             &running_call.call,
                             &out.effects,
+                            &out.timed_out,
                         );
                     }
                 }
@@ -927,7 +949,9 @@ impl Conversations {
                 }
                 if matches!(
                     outcome,
-                    ToolOutcome::Failed { .. } | ToolOutcome::Refused { .. }
+                    ToolOutcome::Failed { .. }
+                        | ToolOutcome::Refused { .. }
+                        | ToolOutcome::TimedOut { .. }
                 ) && let Some(watched) = &watched
                 {
                     watched

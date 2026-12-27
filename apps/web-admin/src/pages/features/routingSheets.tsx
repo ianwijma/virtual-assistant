@@ -3,7 +3,6 @@ import {
   Button,
   ChoiceChip,
   Field,
-  LeaveSheetLayer,
   Row,
   RowChevron,
   Segmented,
@@ -84,10 +83,7 @@ const newRuleTime = (windows: readonly WeekWindow[]) =>
     WORK_HOURS,
   );
 
-/**
- * A form sheet over the panel. A touch outside, or Esc, asks first when
- * something changed.
- */
+/** A form sheet over the panel. It asks before it closes when something changed. */
 function EditSheet({
   title,
   changed,
@@ -109,13 +105,13 @@ function EditSheet({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const [asking, setAsking] = useState(false);
   return (
     <div className="fixed inset-[0px] z-[10]">
-      <SheetLayer onDismiss={() => (changed ? setAsking(true) : onClose())}>
+      <SheetLayer onDismiss={onClose}>
         <Sheet
           kind="form"
           title={title}
+          unsaved={changed ? [title] : []}
           // Glass on glass does not blur: an open list needs a solid ground.
           className="[&_[role=listbox]]:bg-glass-solid!"
           onClose={onClose}
@@ -136,14 +132,6 @@ function EditSheet({
           {children}
         </Sheet>
       </SheetLayer>
-      {asking ? (
-        <LeaveSheetLayer
-          changes={[title]}
-          onSave={() => (ready ? onDone() : setAsking(false))}
-          onDiscard={onClose}
-          onStay={() => setAsking(false)}
-        />
-      ) : null}
     </div>
   );
 }

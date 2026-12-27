@@ -194,11 +194,14 @@ export function LiveInformationView({
   onChange,
   saved,
   unsaved,
+  keyLost,
   findTowns,
   onTest,
 }: ViewProps<LiveInformation> & {
   saved: LiveInformation;
   unsaved: boolean;
+  /** A key was typed before the browser loaded the page again. */
+  keyLost?: boolean;
   findTowns: (nameStart: string) => Promise<Town[]>;
   onTest: (
     kind: LiveInformationKind,
@@ -270,6 +273,7 @@ export function LiveInformationView({
                   . It stays on your server, and nobody sees it again.
                 </>
               }
+              message={keyLost ? "Enter the API key again." : undefined}
               changed={changed("newOpenweatherKey")}
               value={draft.newOpenweatherKey}
               onValueChange={(newOpenweatherKey) => set({ newOpenweatherKey })}
@@ -317,8 +321,7 @@ export function LiveInformationPage(props: PageProps<FeaturesInterface>) {
     () => features.loadLiveInformation(),
     (draft, saved) => features.saveLiveInformation(draft, saved),
     "",
-    // Without a form name nothing is kept in the browser: the draft can hold a key.
-    undefined,
+    "features/live-information",
     // Another admin's change of another field is not taken away.
     true,
   );
@@ -336,6 +339,7 @@ export function LiveInformationPage(props: PageProps<FeaturesInterface>) {
           onChange={onChange}
           saved={state.saved ?? draft}
           unsaved={state.changeCount > 0}
+          keyLost={state.secretLost}
           findTowns={features.findTowns}
           onTest={features.testLiveInformation}
         />

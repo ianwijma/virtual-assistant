@@ -6,6 +6,8 @@ pub mod clipboard;
 mod closed_cards;
 mod closed_wake_word_cards;
 mod delivered_notifications;
+#[cfg(target_os = "linux")]
+mod ended_source_requests;
 mod figure_packages;
 #[cfg(desktop)]
 mod heard_microphones;
@@ -630,7 +632,8 @@ impl SavedEventStore for DeviceStore {
     async fn drop_record(&self, log: &LogId, record_key: &str) -> Result<(), PortError> {
         self.lock()?
             .execute(
-                "DELETE FROM saved_log_events WHERE log_id = ?1 AND record_key = ?2",
+                "DELETE FROM saved_log_events WHERE log_id = ?1
+                 AND (record_key = ?2 OR substr(record_key, 1, length(?2) + 1) = ?2 || '/')",
                 params![log_id_text(log), record_key],
             )
             .map_err(port_error)?;
@@ -732,6 +735,7 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "device_setting_values",
         "delivered_notifications",
         "unconfirmed_receipts",
+        "ended_source_requests",
         // A report that waits is dropped, like every waiting change.
         "waiting_feedback_report_log_lines",
         "waiting_feedback_reports",

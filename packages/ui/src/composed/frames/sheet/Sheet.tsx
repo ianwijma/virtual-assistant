@@ -15,18 +15,29 @@ import { Button } from "../../../core/button/Button";
 import { Icon } from "../../../core/icon/Icon";
 import { cx } from "../../../core/shared/hooks";
 import { Glass, Scrim } from "../../../core/surface/Surface";
+import { LeaveSheetLayer } from "../leave-sheet/LeaveSheet";
 import { type FocusLayer, removeFocusLayer } from "./layer-stack";
+import { addOpenSheet } from "./open-sheets";
 import {
   type SheetLook,
   sheetAwayTransform,
   sheetFrames,
   sheetPhase,
 } from "./sheet-motion";
+import { holdsTyping, noteTyping, type TypedFields } from "./unsaved";
+
+type Unsaved = readonly string[] | false | undefined;
+type SaveState = "running" | "failed" | undefined;
 
 // What the layer tells the sheet in it. `shared`: controls outside the sheet
 // (marked `data-sheet-interactive`) are part of the task, so the sheet is not
-// the only thing a screen reader may reach.
-const SheetScope = createContext({ shared: false });
+// the only thing a screen reader may reach. `leave`: runs the close, after the
+// question when something is not saved. `declare`: the sheet's `unsaved`.
+const SheetScope = createContext<{
+  shared: boolean;
+  leave: (close: () => void) => void;
+  declare: (unsaved: Unsaved, save: SaveState) => void;
+}>({ shared: false, leave: (close) => close(), declare: () => {} });
 
 /** The widest a sheet gets: a card 384, a form 448, the leave sheet 320. */
 export type SheetKind = "card" | "form" | "leave";
@@ -43,6 +54,19 @@ export type SheetProps = {
   closeLabel?: string;
   /** The button row at the foot. */
   actions?: ReactNode;
+  /**
+   * What is changed here and not saved, by the names of the fields: with any,
+   * the layer asks before it closes. See `changedNames`. Left out, the layer
+   * notices typed words by itself, but not a choice. `false`: never ask, for a
+   * sheet whose input is not something to save, such as a code.
+   */
+  unsaved?: Unsaved;
+  /**
+   * A save is on its way: until its answer the input counts as not saved, also
+   * when the fields are empty already. `failed`: it was refused or got no
+   * answer, so what waited for it does not go on, and the sheet stays to say so.
+   */
+  save?: SaveState;
   className?: string;
   children?: ReactNode;
 };
@@ -112,12 +136,16 @@ export function Sheet({
   onClose,
   closeLabel = "Close",
   actions,
+  unsaved,
+  save,
   className,
   children,
 }: SheetProps) {
   const leave = kind === "leave";
   const titleId = useId();
-  const { shared } = useContext(SheetScope);
+  const scope = useContext(SheetScope);
+  const { shared } = scope;
+  useLayoutEffect(() => scope.declare(unsaved, save));
   return (
     <Glass
       thick
@@ -150,7 +178,7 @@ export function Sheet({
           size="small"
           iconOnly
           aria-label={closeLabel}
-          onClick={onClose}
+          onClick={() => scope.leave(onClose)}
           className="absolute! top-2 right-2 z-[1]"
         >
           <Icon icon={X} small />
@@ -202,6 +230,105 @@ const focusable =
 // How far down a touch must travel, and how little sideways, to count as a swipe down.
 const swipeDistance = 56;
 
+/** The question over a sheet: what changed, and the close that waits for it. */
+type Question = {
+  changes: readonly string[];
+  /** The word on the sheet's own primary button, such as "Start". */
+  saveLabel?: string;
+  close: () => void;
+};
+
+// The question before a sheet with unsaved input closes, for every way out of
+// it. Its first button has the word of the sheet's own primary button and
+// presses that one; when that one is off, the person is back in the sheet. The
+// close then waits until nothing is unsaved, or the sheet is gone.
+function useLeaveQuestion(dialogOf: () => HTMLElement | null | undefined) {
+  const primaryOf = () =>
+    dialogOf()?.querySelector<HTMLButtonElement>("[data-primary]");
+  const [question, setQuestion] = useState<Question>();
+  const [asking, setAsking] = useState(false);
+  const declared = useRef<Unsaved>(undefined);
+  const saveState = useRef<SaveState>(undefined);
+  const typed = useRef<TypedFields>(new Map());
+  const afterSave = useRef<(() => void) | undefined>(undefined);
+
+  const changes = (): readonly string[] => {
+    if (declared.current === false) return [];
+    if (declared.current?.length) return declared.current;
+    const isSaving = saveState.current === "running";
+    if (!isSaving && (declared.current || !holdsTyping(typed.current)))
+      return [];
+    // The sheet did not say what its fields are: it goes by its own name.
+    const dialog = dialogOf();
+    const titleId = dialog?.getAttribute("aria-labelledby");
+    const name =
+      dialog?.getAttribute("aria-label") ??
+      (titleId && document.getElementById(titleId)?.textContent);
+    return [name?.trim() || "This"];
+  };
+  const finish = () => {
+    const close = afterSave.current;
+    afterSave.current = undefined;
+    close?.();
+  };
+  const [stable] = useState(() => ({
+    leave: (close: () => void) => {
+      afterSave.current = undefined;
+      const unsaved = changes();
+      if (unsaved.length === 0) {
+        close();
+        return;
+      }
+      const saveLabel = primaryOf()?.textContent?.trim() || undefined;
+      setQuestion({ changes: unsaved, saveLabel, close });
+      setAsking(true);
+    },
+    declare: (unsaved: Unsaved, save: SaveState) => {
+      declared.current = unsaved;
+      saveState.current = save;
+      if (save === "failed") afterSave.current = undefined;
+      if (save) return;
+      if (unsaved && unsaved.length === 0) finish();
+    },
+    finish,
+    isUnsaved: () => changes().length > 0,
+    /** The person went on in the sheet: nothing waits for its save any more. */
+    goOn: () => {
+      afterSave.current = undefined;
+    },
+    noteTyping: (target: EventTarget) => noteTyping(typed.current, target),
+    startAgain: () => {
+      typed.current = new Map();
+      setAsking(false);
+    },
+  }));
+
+  return {
+    ...stable,
+    layer: (open: boolean, className?: string) =>
+      question ? (
+        <LeaveSheetLayer
+          open={open && asking}
+          className={className}
+          changes={question.changes}
+          saveLabel={question.saveLabel}
+          onSave={() => {
+            setAsking(false);
+            const primary = primaryOf();
+            if (!primary || primary.disabled) return;
+            afterSave.current = question.close;
+            primary.click();
+          }}
+          onDiscard={() => {
+            setAsking(false);
+            question.close();
+          }}
+          onStay={() => setAsking(false)}
+        />
+      ) : null,
+  };
+}
+
 /**
  * Fills its positioned parent: the dimmed layer (the page colour at 55%, a
  * slight blur) and the sheet, in the middle or, when lower, flush at the
@@ -210,6 +337,10 @@ const swipeDistance = 56;
  * `data-sheet-interactive` in the parent, such as the numbered slots of the
  * tab bar) and returns to where it was when the layer goes. A sheet opens
  * growing out of `origin`, the card or button that was touched, when given.
+ *
+ * A sheet with unsaved input asks first, with the leave sheet, whichever way
+ * it is closed: see `unsaved` of `Sheet`. A button of the sheet itself, such as
+ * Cancel, does what it says.
  *
  * The layer owns its presence. While `open` is false it stays until the
  * closing motion has ended (the sheet shrinks back into `origin`, or with
@@ -234,8 +365,15 @@ export function SheetLayer({
   children: ReactNode;
 }) {
   const layer = useRef<HTMLDivElement>(null);
-  const dismiss = useRef(onDismiss);
-  dismiss.current = onDismiss;
+  const question = useLeaveQuestion(() =>
+    layer.current?.querySelector<HTMLElement>('[role="dialog"]'),
+  );
+  const { leave, declare, finish, startAgain, isUnsaved } = question;
+  const owner = useRef(onDismiss);
+  owner.current = onDismiss;
+  const dismiss = useRef(() => {
+    if (owner.current) leave(() => owner.current?.());
+  });
   const tokens = useMotionTokens();
   const reduced = tokens.fast === 0;
   const motion = useRef({ reduced, tokens, origin, lower });
@@ -351,6 +489,31 @@ export function SheetLayer({
     };
   });
 
+  // The rest of the page can ask this sheet to go. Each opening starts with
+  // nothing typed, and a sheet that closed after its Save lets go of what waits.
+  useEffect(() => {
+    if (!active) return;
+    startAgain();
+    const remove = addOpenSheet({
+      leave: (go) => {
+        let isAsked = false;
+        leave(() => {
+          // Only a sheet that asked is closed here: the others go with the
+          // screen they are on.
+          if (isAsked) owner.current?.();
+          go();
+        });
+        isAsked = true;
+      },
+      drop: () => owner.current?.(),
+      isUnsaved,
+    });
+    return () => {
+      remove();
+      finish();
+    };
+  }, [active, startAgain, leave, finish, isUnsaved]);
+
   // Esc and Tab belong to the newest layer only; focus goes in and comes back.
   useEffect(() => {
     const element = layer.current;
@@ -385,7 +548,7 @@ export function SheetLayer({
       if (event.key === "Escape") {
         // Tells listeners further up (the window) that the sheet took the key.
         event.preventDefault();
-        dismiss.current?.();
+        dismiss.current();
         return;
       }
       if (event.key !== "Tab") return;
@@ -442,17 +605,20 @@ export function SheetLayer({
     if (!start || !touch || phase !== "open") return;
     const down = touch.clientY - start.y;
     if (down >= swipeDistance && Math.abs(touch.clientX - start.x) < down) {
-      dismiss.current?.();
+      dismiss.current();
     }
   };
 
   if (phase === "gone") return null;
   return (
-    <SheetScope.Provider value={{ shared: active && shared }}>
+    <SheetScope.Provider value={{ shared: active && shared, leave, declare }}>
       <div
         ref={layer}
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
+        onInputCapture={(event) => question.noteTyping(event.target)}
+        onPointerDownCapture={question.goOn}
+        onKeyDownCapture={question.goOn}
         className={cx(
           "absolute inset-[0px] z-[5] flex justify-center",
           lower ? "items-end p-[0px]" : "items-center p-3",
@@ -462,7 +628,7 @@ export function SheetLayer({
         <Scrim
           aria-hidden="true"
           inert={closing}
-          onClick={onDismiss}
+          onClick={dismiss.current}
           className="absolute inset-[0px] [backdrop-filter:blur(calc(var(--s-1)*.75))]"
         />
         {/* While it closes the dimmed layer and the sheet take no touch or
@@ -472,6 +638,7 @@ export function SheetLayer({
           {children}
         </div>
       </div>
+      {question.layer(open, className)}
     </SheetScope.Provider>
   );
 }

@@ -214,10 +214,9 @@ impl AppState {
         ));
         let list_store = Arc::new(SqliteListStore::new(database.clone(), clock.clone()));
         let connections = Arc::new(Registry::new());
-        let lists =
-            Arc::new(ListService::new(list_store.clone()).with_connections(connections.clone()));
+        let lists = Arc::new(ListService::new(list_store).with_connections(connections.clone()));
         lists.create_household_shopping()?;
-        let lists_log = Arc::new(ListsEventLog::new(sqlite_log.clone(), list_store));
+        let lists_log = Arc::new(ListsEventLog::new(sqlite_log.clone(), lists.clone()));
         let clipboard_store = Arc::new(
             SqliteClipboardStore::new(database.clone(), Arc::new(identity.clone()), clock.clone())
                 .with_content_dir(crate::clipboard::content_dir(&config.data_dir)),
@@ -238,6 +237,7 @@ impl AppState {
             notification_calendar.clone(),
             Arc::new(RegistryDeviceSender::new(connections.clone())),
         )?);
+        lists.set_notifications(notifications.clone());
         let timers = Arc::new(
             TimerService::new(
                 database.clone(),
@@ -444,6 +444,7 @@ impl AppState {
         ));
         admin.set_timers(timers.clone());
         admin.set_clipboard(clipboard.clone());
+        admin.set_lists(lists.clone());
         let wallpapers = Arc::new(WallpaperService::new(
             database.clone(),
             identity.clone(),
@@ -508,6 +509,7 @@ impl AppState {
         ));
         voice.set_request_screens(cards.clone());
         admin.set_summoner(summoner.clone());
+        admin.set_notifications(notifications.clone());
         // Weak, as the voice wiring holds the cards.
         let voice_of_cards = Arc::downgrade(&voice);
         cards.set_person_check(Box::new(move |device, person| {

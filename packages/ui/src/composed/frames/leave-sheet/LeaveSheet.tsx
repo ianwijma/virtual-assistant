@@ -5,6 +5,8 @@ import { leaveSentence } from "./leaveSentence";
 export type LeaveSheetProps = {
   /** The names of what changed, such as ["Wake word", "Night dimming"]. */
   changes: readonly string[];
+  /** The word on the first button, when it does something else than save, such as "Start". */
+  saveLabel?: string;
   onSave?: () => void;
   onDiscard?: () => void;
   /** Stay is its way out: there is no X. */
@@ -18,6 +20,7 @@ export type LeaveSheetProps = {
  */
 export function LeaveSheet({
   changes,
+  saveLabel = "Save",
   onSave,
   onDiscard,
   onStay,
@@ -31,7 +34,7 @@ export function LeaveSheet({
       </div>
       <div className="flex flex-col gap-2">
         <Button kind="primary" block onClick={onSave}>
-          Save
+          {saveLabel}
         </Button>
         <Button block onClick={onDiscard}>
           Discard

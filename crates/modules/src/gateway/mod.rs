@@ -2,7 +2,8 @@
 //!
 //! This builds three of the designed checks, in the designed order: the person
 //! (check 2), the module (check 3) and the role and risk permission (check 4).
-//! The others (approvals, audit log, time limit, result cutting) come later.
+//! A tool also has a time limit (check 7). The others (audit log, result
+//! cutting) come later.
 
 mod arguments;
 mod caller;
@@ -10,6 +11,8 @@ mod caller;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use futures::future::{Either, select};
+use futures_timer::Delay;
 use heem_core::approvals::ApprovalKind;
 use heem_core::ports::ai::ToolCall;
 use heem_core::ports::permission::{Action, Decision, Owner, PermissionCheck, Risk};
@@ -194,6 +197,19 @@ impl Gateway {
                 Some(kind) => kind,
                 None => ApprovalKind::Personal,
             };
+            let ctx = ToolContext {
+                actor: caller.actor.clone(),
+                assistant: caller.assistant.clone(),
+                capabilities: caller.capabilities.clone(),
+            };
+            let arguments = match tool.settle_arguments(&ctx, arguments).await {
+                Ok(arguments) => arguments,
+                Err(error) => {
+                    return ToolOutcome::Failed {
+                        reason: error.message,
+                    };
+                }
+            };
             return ToolOutcome::NeedsApproval {
                 kind,
                 touches_admin_matters: spec.touches_admin_matters,
@@ -205,7 +221,6 @@ impl Gateway {
             actor.person = None;
             actor.role = None;
         }
-        // The time limit (7) comes later.
         let ctx = ToolContext {
             actor,
             assistant: caller.assistant.clone(),
@@ -213,11 +228,20 @@ impl Gateway {
         };
         // Later checks go after the call: result cutting (8), audit log (9).
         on_start();
-        match tool.call(&ctx, arguments).await {
-            Ok(value) => ToolOutcome::Done(value),
-            Err(error) => ToolOutcome::Failed {
+        // Check 7: the time limit. Only the tool itself is timed: a call that waits for an
+        // approval has returned above.
+        let limit = Delay::new(tool.time_limit());
+        match select(tool.call(&ctx, arguments), limit).await {
+            Either::Left((Ok(value), _)) => ToolOutcome::Done(value),
+            Either::Left((Err(error), _)) => ToolOutcome::Failed {
                 reason: error.message,
             },
+            Either::Right(_) => {
+                tracing::warn!(tool = %call.name, "a tool ran out of time");
+                ToolOutcome::TimedOut {
+                    may_have_happened: spec.risk != Risk::Read,
+                }
+            }
         }
     }
 

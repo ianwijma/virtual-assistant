@@ -106,7 +106,10 @@ pub(super) fn keep_refused(
     }
     let record_key = record.key();
     let mut refusal = refusal_in(answer);
-    if history.out_of_sight(signed_in_person_in(transaction)?.as_ref()) {
+    let person = signed_in_person_in(transaction)?;
+    if history.out_of_sight(person.as_ref())
+        || share_has_ended(&change.log, &history, person.as_ref())
+    {
         // The list left what this person can see, such as made private by its owner.
         refusal = DeviceChangeRefusal::NotAllowed;
     }
@@ -326,6 +329,19 @@ fn signed_in_person_in(connection: &Connection) -> Result<Option<PersonId>, Port
     Ok(person.filter(|id| !id.is_empty()).map(PersonId))
 }
 
+/// Whether a list, or a line of one, in another person's log is not shared with this person
+/// any more: the end of a share drops every saved event of its list. Only lists are shared,
+/// so an empty history of anything else, such as a setting, says nothing.
+fn share_has_ended(log: &LogId, history: &RecordHistory, own_person: Option<&PersonId>) -> bool {
+    let of_another = match (log, own_person) {
+        (LogId::Person(owner), Some(own)) => owner != own,
+        _ => false,
+    };
+    of_another
+        && matches!(history.record, Record::List(_) | Record::Line(..))
+        && history.events.is_empty()
+}
+
 /// The saved events of one record, and of the list a line is in, in log order.
 pub(super) fn history_in(
     connection: &Connection,
@@ -371,10 +387,14 @@ impl DeviceStore {
                 continue;
             };
             let history = history_in(&connection, &stored.log, &record)?;
-            if history.out_of_sight(person.as_ref()) {
+            let ended = share_has_ended(&stored.log, &history, person.as_ref());
+            if ended || history.out_of_sight(person.as_ref()) {
                 stored.refusal = DeviceChangeRefusal::NotAllowed;
                 stored.standing = None;
                 stored.standing_version = None;
+            }
+            if ended {
+                stored.record_name = None;
             }
             found.push((stored, history));
         }
@@ -420,7 +440,9 @@ impl DeviceStore {
     }
 
     /// A record that left what this person can see, such as a list its owner made
-    /// private: the value that stands is dropped from its refused change.
+    /// private or does not share any more: the value that stands is dropped from its
+    /// refused change. The end of a share takes the record's name too, which can be the
+    /// text of a line. What the person wrote themselves stays.
     pub fn withdraw_values_out_of_sight(&self) -> Result<(), PortError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
@@ -429,14 +451,18 @@ impl DeviceStore {
             let Some(record) = Record::of_key(&stored.record_key) else {
                 continue;
             };
-            if !history_in(&transaction, &stored.log, &record)?.out_of_sight(person.as_ref()) {
+            let history = history_in(&transaction, &stored.log, &record)?;
+            let ended = share_has_ended(&stored.log, &history, person.as_ref());
+            if !ended && !history.out_of_sight(person.as_ref()) {
                 continue;
             }
             transaction
                 .execute(
                     "UPDATE refused_changes SET refusal = 'not_allowed', \
-                     standing_fields_json = NULL, standing_version = NULL WHERE record_key = ?1",
-                    params![stored.record_key],
+                     standing_fields_json = NULL, standing_version = NULL, \
+                     record_name = CASE WHEN ?2 THEN NULL ELSE record_name END \
+                     WHERE record_key = ?1",
+                    params![stored.record_key, ended],
                 )
                 .map_err(port_error)?;
         }

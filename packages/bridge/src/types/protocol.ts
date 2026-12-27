@@ -1345,6 +1345,10 @@ export type NotificationAnswerNotSent = Record<symbol, never>;
 
 export type SourceActionRequested = { 
 /**
+ * This request. Kept when it is sent again.
+ */
+delivery_id: DeliveryId, 
+/**
  * The notification.
  */
 notification_id: NotificationId, 
@@ -1377,15 +1381,17 @@ source_key: string,
  */
 was_replaced: boolean, };
 
-export type NotificationReplyNotDelivered = { 
+export type SourceActionOutcome = "carried_out" | "notification_gone" | "not_offered" | "application_gone" | "not_handed_over";
+
+export type SourceActionEnded = { 
 /**
- * The notification.
+ * The request.
  */
-notification_id: NotificationId, 
+delivery_id: DeliveryId, 
 /**
- * The device's own key for it.
+ * How it ended.
  */
-source_key: string, };
+outcome: SourceActionOutcome, };
 
 export type WindowActionKind = "bring_forward" | "minimize" | "maximize" | "close";
 
@@ -3131,6 +3137,30 @@ list_id: ListId,
  * The device it is sent to.
  */
 device_id: DeviceId, };
+
+export type ListsShare = { 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * The person it is shared with.
+ */
+person_id: PersonId, 
+/**
+ * They may also change the items, and not only look.
+ */
+may_change: boolean, };
+
+export type ListsEndShare = { 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * The person it is no longer shared with.
+ */
+person_id: PersonId, };
 
 export type ClipboardItemId = string;
 
@@ -6345,7 +6375,7 @@ export type Messages = {
   "notifications.source_action": SourceActionRequested,
   "notifications.source_started": NotificationSourceStarted,
   "notifications.source_closed": NotificationSourceClosed,
-  "notifications.reply_not_delivered": NotificationReplyNotDelivered,
+  "notifications.source_action_ended": SourceActionEnded,
   "device_control.command": DeviceCommand,
   "device_control.outcome": DeviceCommandOutcome,
   "layouts.held": LayoutsHeld,
@@ -6447,6 +6477,8 @@ export type Messages = {
   "lists.send_targets_read": ListsSendTargetsRead,
   "lists.send_targets": ListsSendTargets,
   "lists.send": ListsSend,
+  "lists.share": ListsShare,
+  "lists.end_share": ListsEndShare,
   "clipboard.search": ClipboardSearch,
   "clipboard.search_result": ClipboardSearchResult,
   "clipboard.retention_read": ClipboardRetentionRead,

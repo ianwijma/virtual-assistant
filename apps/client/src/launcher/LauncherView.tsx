@@ -262,6 +262,8 @@ export function LauncherView({
   >(undefined);
   // The keyboard is in the reply field.
   const [replyFocused, setReplyFocused] = useState(false);
+  // The notification whose reply the server refused, until it is sent again.
+  const [refusedReplyTo, setRefusedReplyTo] = useState<string | undefined>();
   const { timers, now } = useRunningTimers(bridge, active);
   // Approve and Deny of the notification that is open.
   const approval = useApprovalAnswer(bridge, readingId ?? "", signedIn);
@@ -284,6 +286,7 @@ export function LauncherView({
     // Somebody replied before, or a reply did not arrive: no other is taken.
     if (notification.answer_text !== undefined) return;
     if (undeliveredReply(notification) !== undefined) return;
+    setRefusedReplyTo(undefined);
     const id = sendActed(bridge, notification.notification_id, {
       type: "reply",
       text,
@@ -362,7 +365,8 @@ export function LauncherView({
     focusLine();
   }, [approvalAnswered]);
 
-  // The server refused the reply: the draft stays, the field is given back.
+  // The server refused the reply: the draft stays, the field is given back, and a line
+  // says that it was not sent.
   useEffect(
     () =>
       bridge.on("permission.denied", (_, envelope) => {
@@ -370,6 +374,7 @@ export function LauncherView({
         if (!sent || envelope.re !== sent.id) return;
         window.clearTimeout(sent.timeout);
         sentReply.current = undefined;
+        setRefusedReplyTo(sent.notificationId);
       }),
     [bridge],
   );
@@ -1021,6 +1026,14 @@ export function LauncherView({
         ) : (
           <p className="type-body text-text-2">This notification is gone.</p>
         )}
+        {replying &&
+        reading !== undefined &&
+        reading.notification_id === refusedReplyTo &&
+        reading.answer_text === undefined ? (
+          <Banner kind="error" className="mt-3 rounded-md">
+            Your reply was not sent. Please try again.
+          </Banner>
+        ) : null}
         {/* One place for every state, so a change never takes the keyboard. */}
         {replying ? (
           <div data-reply className="mt-3">

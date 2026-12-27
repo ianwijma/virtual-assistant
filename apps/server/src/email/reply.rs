@@ -7,6 +7,7 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
+use std::time::Duration;
 
 use heem_core::approvals::ApprovalKind;
 use heem_core::ports::PortError;
@@ -142,6 +143,12 @@ impl Tool for ReplyTool {
         })?;
         // Nothing from the incoming email or the mail server goes back to the model.
         Ok(json!({ "sent": true }))
+    }
+
+    /// The steps of sending have limits of their own, 110 seconds together. This one is
+    /// longer, so the tool itself says whether the mail went out.
+    fn time_limit(&self) -> Duration {
+        Duration::from_secs(120)
     }
 
     fn approval_read_back(&self, ctx: &ToolContext, args: &serde_json::Value) -> Option<String> {

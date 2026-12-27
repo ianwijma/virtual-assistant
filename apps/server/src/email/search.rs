@@ -19,7 +19,7 @@ use heem_protocol::email::MailboxOwner;
 use heem_protocol::ids::{PersonId, Timestamp};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout_at};
 
 use super::store::KeptSearch;
 use super::watch::{ImapCriteria, search_inbox};
@@ -36,6 +36,11 @@ const PROVIDER_TEXT_CHARS: usize = 8_000;
 
 /// How long the search of one mailbox at the provider may take, all of it.
 const PROVIDER_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long the mailboxes may take together: a little less than the tool, so that what
+/// was found in the others is still given.
+const ALL_PROVIDERS_TIMEOUT: Duration = Duration::from_secs(55);
+const TOOL_TIME_LIMIT: Duration = Duration::from_secs(60);
 
 /// The most query words, and the longest word.
 const MOST_WORDS: usize = 8;
@@ -90,6 +95,11 @@ impl Tool for SearchTool {
         };
         let search = Search::from_args(args)?;
         self.service.search(person, &search).await
+    }
+
+    /// The mail provider is asked over the internet, one mailbox after the other.
+    fn time_limit(&self) -> Duration {
+        TOOL_TIME_LIMIT
     }
 
     fn result_comes_from_outside(&self) -> bool {
@@ -257,6 +267,7 @@ impl EmailService {
         // What each mailbox gave, with the generation it was searched at.
         let mut by_mailbox: Vec<(String, i64, Vec<Value>)> = Vec::new();
         let mut not_reached = 0;
+        let all_by = Instant::now() + ALL_PROVIDERS_TIMEOUT;
         for stored in self.store.mailboxes()? {
             let (mailbox, generation) = (stored.settings, stored.generation);
             let is_theirs = match &mailbox.owner {
@@ -272,8 +283,8 @@ impl EmailService {
             else {
                 continue;
             };
-            let found = timeout(
-                PROVIDER_TIMEOUT,
+            let found = timeout_at(
+                all_by.min(Instant::now() + PROVIDER_TIMEOUT),
                 search_inbox(
                     &mailbox,
                     &password,

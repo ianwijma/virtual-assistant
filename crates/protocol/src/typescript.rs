@@ -224,7 +224,8 @@ pub fn protocol_ts() -> String {
     o.message::<notifications::SourceActionRequested>();
     o.message::<notifications::NotificationSourceStarted>();
     o.message::<notifications::NotificationSourceClosed>();
-    o.message::<notifications::NotificationReplyNotDelivered>();
+    o.plain::<notifications::SourceActionOutcome>();
+    o.message::<notifications::SourceActionEnded>();
     // Device control.
     o.plain::<device_control::WindowActionKind>();
     o.plain::<device_control::DeviceCommandKind>();
@@ -400,6 +401,8 @@ pub fn protocol_ts() -> String {
     o.message::<lists::ListsSendTargetsRead>();
     o.message::<lists::ListsSendTargets>();
     o.message::<lists::ListsSend>();
+    o.message::<lists::ListsShare>();
+    o.message::<lists::ListsEndShare>();
     // Clipboard.
     o.plain::<clipboard::ClipboardItemId>();
     o.plain::<clipboard::ClipboardCopied>();

@@ -182,13 +182,16 @@ function TokenSheet(props: {
         kind="form"
         title={props.replaces ? "Replace your token" : "Add your GitHub token"}
         onClose={props.onClose}
+        unsaved={secret.trim() === "" ? [] : ["Token"]}
+        save={waiting ? "running" : problem ? "failed" : undefined}
         actions={
           <>
             <Button onClick={props.onClose}>Cancel</Button>
             <Button
               kind="primary"
               waiting={waiting}
-              disabled={secret.trim() === ""}
+              // The field is empty already while the token is sent.
+              disabled={!waiting && secret.trim() === ""}
               onClick={() => void save()}
             >
               Save token

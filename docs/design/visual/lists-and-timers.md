@@ -51,6 +51,28 @@ an approved screen counts as approved with it.
 - **The menu of a held row holds Rename, Pin list, Send to a device and
   Make private, and Delete last,** in the danger colour. "Pin list" puts
   the list on the tab bar as one of the person's four.
+- **A private list is shared in a sheet with a switch per person.** The
+  menu of the list opens it. It holds everyone else of the household, and
+  "Share with the household" last. A switch works at once. The same sheet
+  shows who has the list and takes somebody off. The owner chose "B. A
+  switch per person" from three designs.
+- **What a person may do stands on the second line under their name,**
+  "Can change" or "Can look" in the accent, with a caret. A touch on it
+  opens a small menu with the two. The owner chose "B. On the second line"
+  from three designs.
+- **A shared private list shows the people who have it at its end,** in
+  place of the lock. It stays in the section "Private" of its owner.
+- **What others share with a person is in a section "Shared with you",**
+  between Household and Private. Its second line starts with the owner's
+  name, and the owner's avatar is at its end.
+- **An open list that somebody else shared says so above its items:**
+  "Shared by Alex", and "You can look" when that is all. Its menu holds
+  Pin list and "Remove from my lists", in the danger colour.
+- **A share that starts sends a notification,** "Alex shared a list with
+  you" with the name of the list. When it ends, a banner in the lists area
+  says "Alex stopped sharing" with the name.
+- **While home cannot be reached the share sheet says so in a banner,**
+  and its switches are off for a touch.
 - **An empty lists area says "No lists yet."** with the "New list" row
   under it.
 - **While home cannot be reached an open list shows the banner,** a
@@ -129,3 +151,7 @@ an approved screen counts as approved with it.
   from its end where the window is too narrow.
 - **A new timer in the launcher is the same form in place of the list,**
   with Enter Start and Esc Back in the foot.
+
+## Open questions
+
+None at the moment.

@@ -255,7 +255,10 @@ Status: draft.
     null keeps an explicit null. A person or device name that two share
     finds neither, so the send fails instead of picking one, and the
     model is told to ask which one is meant. A device id wins over a
-    device name.
+    device name. A tool can settle its names before the approval is
+    asked: sharing a list keeps the ids of the list and the person, shows
+    what those are, and runs with them, so a name that changes hands
+    before the answer shares nothing with somebody else.
   - **The description is kept with the waiting tool call** in
     `approval_waiting_tool_calls.tool_description`; the rows are made
     again from the kept arguments. The item keeps its view in

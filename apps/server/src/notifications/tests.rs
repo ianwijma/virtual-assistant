@@ -13,10 +13,11 @@ use heem_core::ports::permission::{Actor, Role};
 use heem_core::ports::tool::ToolContext;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
-    Arrival, NotificationActed, NotificationAction, NotificationChanged, NotificationDelivered,
-    NotificationForwarded, NotificationId, NotificationKind, NotificationOwner,
-    NotificationRemoved, NotificationReplyNotDelivered, NotificationSourceClosed,
-    NotificationsReceived, Section, SourceActionRequested, SourceRequest,
+    Arrival, DeliveryId, NotificationActed, NotificationAction, NotificationChanged,
+    NotificationDelivered, NotificationForwarded, NotificationId, NotificationKind,
+    NotificationOwner, NotificationRemoved, NotificationSourceClosed, NotificationSourceStarted,
+    NotificationsConfirmed, NotificationsReceived, Section, SourceActionEnded, SourceActionOutcome,
+    SourceActionRequested, SourceRequest,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId};
@@ -334,7 +335,239 @@ fn forwarded_notification_reaches_second_device_and_action_returns_to_source() {
             text: "on my way".to_owned()
         }
     );
+    // It waits until the desktop says that it is done with it.
+    assert!(service.notification(&id).unwrap().waiting_for_source);
+    let done = SourceActionOutcome::CarriedOut;
+    ended(&service, "ian-desktop", &requests[0].delivery_id, done);
     assert!(!service.notification(&id).unwrap().waiting_for_source);
+}
+
+/// The device says how a request ended.
+fn ended(
+    service: &NotificationService,
+    from: &str,
+    delivery_id: &DeliveryId,
+    outcome: SourceActionOutcome,
+) {
+    let message = SourceActionEnded {
+        delivery_id: delivery_id.clone(),
+        outcome,
+    };
+    service.handle(
+        &actor(from),
+        &Envelope::new(MessageId(1), &message).unwrap(),
+    );
+}
+
+/// The requests the desktop of Ian got since the last look.
+fn requests(setup: &Setup) -> Vec<SourceActionRequested> {
+    setup
+        .inboxes
+        .take_of::<SourceActionRequested>("ian-desktop")
+}
+
+#[test]
+fn a_reply_that_is_lost_with_the_connection_comes_again_until_it_is_confirmed() {
+    let db = Database::open_in_memory().unwrap();
+    let setup = setup_on(db.clone());
+    let service = &setup.service;
+    let id = chat_message(&setup, "k1");
+    let reply = NotificationAction::Reply {
+        text: "On my way".to_owned(),
+    };
+    service.handle(&actor("ian-phone"), &acted(&id, reply));
+    let lost = requests(&setup);
+    assert_eq!(lost.len(), 1);
+    let waits = |setup: &Setup| setup.service.notification(&id).unwrap().waiting_for_source;
+    assert!(!waits(&setup));
+
+    // The connection was gone already, and the person is told that it waits.
+    service.device_disconnected(&device("ian-desktop"));
+    service.tick();
+    assert!(waits(&setup));
+    assert!(requests(&setup).is_empty());
+
+    // The server restarts, and the desktop is back: the same request.
+    let restarted = setup_on(db.clone());
+    assert_eq!(requests(&restarted), lost);
+    // No receipt comes on the live connection: once more after a minute.
+    restarted.clock.advance(61_000);
+    restarted.service.tick();
+    assert_eq!(requests(&restarted), lost);
+    assert!(waits(&restarted));
+
+    let done = SourceActionOutcome::CarriedOut;
+    ended(
+        &restarted.service,
+        "ian-desktop",
+        &lost[0].delivery_id,
+        done,
+    );
+    assert!(!waits(&restarted));
+    let confirmed = restarted
+        .inboxes
+        .take_of::<NotificationsConfirmed>("ian-desktop");
+    assert_eq!(confirmed.len(), 1);
+    assert_eq!(confirmed[0].delivery_ids, [lost[0].delivery_id.clone()]);
+    restarted.clock.advance(2 * HOUR_MS as u64);
+    restarted.service.tick();
+    restarted.service.device_connected(&device("ian-desktop"));
+    assert!(requests(&restarted).is_empty());
+    assert!(requests(&setup_on(db)).is_empty());
+}
+
+#[test]
+fn a_reply_that_waits_keeps_its_notification_out_of_the_history() {
+    let db = Database::open_in_memory().unwrap();
+    let setup = setup_on(db.clone());
+    let id = chat_message(&setup, "k1");
+    let reply = NotificationAction::Reply {
+        text: "On my way".to_owned(),
+    };
+    let service = &setup.service;
+    service.device_disconnected(&device("ian-desktop"));
+    service.handle(&actor("ian-phone"), &acted(&id, reply));
+    service.set_settled_kept_days(2);
+    setup.clock.advance(72 * HOUR_MS as u64);
+    service.tick();
+
+    // The desktop is back after three days, and its program has the message no more.
+    let restarted = setup_on(db);
+    let asked = requests(&restarted);
+    assert_eq!(asked.len(), 1);
+    let gone = SourceActionOutcome::NotificationGone;
+    ended(
+        &restarted.service,
+        "ian-desktop",
+        &asked[0].delivery_id,
+        gone,
+    );
+    let open = restarted.service.notification(&id).unwrap();
+    assert_eq!(open.section, Section::NeedsAttention);
+}
+
+#[test]
+fn a_reply_that_cannot_be_stored_is_not_sent_and_the_person_is_told() {
+    let db = Database::open_in_memory().unwrap();
+    let setup = setup_on(db.clone());
+    let id = chat_message(&setup, "k1");
+    let before = setup.service.notification(&id);
+    db.with(|connection| connection.execute("DROP TABLE notification_source_requests", []))
+        .unwrap();
+    setup.inboxes.take("ian-phone");
+    let reply = NotificationAction::Reply {
+        text: "On my way".to_owned(),
+    };
+    setup
+        .service
+        .handle(&actor("ian-phone"), &acted(&id, reply));
+    assert!(requests(&setup).is_empty());
+    assert_eq!(setup.service.notification(&id), before);
+    let told = setup.inboxes.take("ian-phone");
+    assert_eq!(told.len(), 1);
+    assert!(told[0].is::<PermissionDenied>());
+}
+
+#[test]
+fn an_end_that_cannot_be_stored_is_asked_for_again() {
+    let db = Database::open_in_memory().unwrap();
+    let setup = setup_on(db.clone());
+    let service = &setup.service;
+    let id = chat_message(&setup, "k1");
+    let reply = NotificationAction::Reply {
+        text: "On my way".to_owned(),
+    };
+    service.handle(&actor("ian-phone"), &acted(&id, reply));
+    let asked = requests(&setup);
+    let run = |sql: &'static str| {
+        db.with(|connection| connection.execute_batch(sql)).unwrap();
+    };
+    run("CREATE TRIGGER full_disk BEFORE DELETE ON notifications \
+         BEGIN SELECT RAISE(ABORT, 'full'); END;");
+    setup.inboxes.take("ian-phone");
+    let gone = SourceActionOutcome::NotificationGone;
+    ended(service, "ian-desktop", &asked[0].delivery_id, gone);
+    // Nothing is confirmed or told, and the reply still stands.
+    assert!(setup.inboxes.take("ian-desktop").is_empty());
+    assert!(setup.inboxes.take("ian-phone").is_empty());
+    assert!(service.notification(&id).unwrap().answer_text.is_some());
+
+    run("DROP TRIGGER full_disk;");
+    setup.clock.advance(61_000);
+    service.tick();
+    assert_eq!(requests(&setup), asked);
+    ended(service, "ian-desktop", &asked[0].delivery_id, gone);
+    let confirmed = setup
+        .inboxes
+        .take_of::<NotificationsConfirmed>("ian-desktop");
+    assert_eq!(confirmed.len(), 1);
+    let open = service.notification(&id).unwrap();
+    assert_eq!(open.section, Section::NeedsAttention);
+    assert_eq!(open.answer_text, None);
+}
+
+#[test]
+fn no_reply_of_a_removed_person_waits_any_longer() {
+    let db = Database::open_in_memory().unwrap();
+    let setup = setup_on(db.clone());
+    let service = &setup.service;
+    let (sent, queued) = (chat_message(&setup, "k1"), chat_message(&setup, "k2"));
+    let reply = || NotificationAction::Reply {
+        text: "On my way".to_owned(),
+    };
+    service.handle(&actor("ian-phone"), &acted(&sent, reply()));
+    service.device_disconnected(&device("ian-desktop"));
+    service.handle(&actor("ian-phone"), &acted(&queued, reply()));
+    requests(&setup);
+
+    service.person_removed(&[device("ian-desktop")]);
+    for id in [&sent, &queued] {
+        let open = service.notification(id).unwrap();
+        assert_eq!(open.answer_text, None);
+        assert!(!open.waiting_for_source);
+    }
+    // Restored, with the same devices: nothing goes out late.
+    assert!(requests(&setup_on(db)).is_empty());
+}
+
+#[test]
+fn a_reply_on_its_way_is_taken_back_only_when_the_desktop_says_so_or_is_removed() {
+    let started = Envelope::new(
+        MessageId(2),
+        &NotificationSourceStarted {
+            key_prefix: "later-run:".to_owned(),
+        },
+    )
+    .unwrap();
+    for removed in [false, true] {
+        let setup = setup();
+        let service = &setup.service;
+        let id = chat_message(&setup, "k1");
+        let reply = NotificationAction::Reply {
+            text: "On my way".to_owned(),
+        };
+        service.handle(&actor("ian-phone"), &acted(&id, reply));
+        // The app started again before it confirmed: the reply may have arrived.
+        service.handle(&actor("ian-desktop"), &started);
+        let sent = service.notification(&id).unwrap();
+        assert_eq!(sent.answer_text.as_deref(), Some("On my way"));
+
+        if removed {
+            service.device_revoked(&device("ian-desktop"));
+        } else {
+            let asked = requests(&setup);
+            let gone = SourceActionOutcome::NotificationGone;
+            ended(service, "ian-desktop", &asked[0].delivery_id, gone);
+        }
+        let open = service.notification(&id).unwrap();
+        assert_eq!(open.section, Section::NeedsAttention);
+        let origin = open.forwarded_from.unwrap();
+        assert_eq!(origin.undelivered_reply.as_deref(), Some("On my way"));
+        // It is not sent again.
+        requests(&setup);
+        service.device_connected(&device("ian-desktop"));
+        assert!(requests(&setup).is_empty());
+    }
 }
 
 /// The desktop of Ian forwards a chat message that takes a reply. Gives its id.
@@ -374,16 +607,6 @@ fn a_reply_that_reached_nobody_opens_the_notification_again_with_its_text() {
             },
         )
     };
-    let not_delivered = |from: &str| {
-        let message = NotificationReplyNotDelivered {
-            notification_id: id.clone(),
-            source_key: "k1".to_owned(),
-        };
-        service.handle(
-            &actor(from),
-            &Envelope::new(MessageId(3), &message).unwrap(),
-        );
-    };
     service.handle(&actor("ian-phone"), &reply("On my way"));
     // The first reply stands: the application gets one.
     service.handle(&actor("ian-phone"), &reply("No"));
@@ -397,9 +620,10 @@ fn a_reply_that_reached_nobody_opens_the_notification_again_with_its_text() {
     );
 
     // Only the device it came from can say so.
-    not_delivered("ian-phone");
+    let failed = SourceActionOutcome::ApplicationGone;
+    ended(service, "ian-phone", &asked[0].delivery_id, failed);
     assert!(service.notification(&id).unwrap().answer_text.is_some());
-    not_delivered("ian-desktop");
+    ended(service, "ian-desktop", &asked[0].delivery_id, failed);
     let open = service.notification(&id).unwrap();
     assert_eq!(open.section, Section::NeedsAttention);
     assert_eq!(open.answer_text, None);
