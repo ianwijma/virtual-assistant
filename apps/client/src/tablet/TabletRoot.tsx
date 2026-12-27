@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AssistantFigure } from "../screens/AssistantFigure";
 import { DesktopScreens } from "../screens/DesktopScreens";
 import { useShownAssistant } from "../screens/useShownAssistant";
+import { type ListeningStatus, microphoneMissingWords } from "../settings";
 import { deviceForm } from "../setup/device-form";
 import { LeaveKioskSheet } from "./LeaveKioskSheet";
 import type { TabletAccent } from "./TabletAccentPage";
@@ -52,8 +53,11 @@ export function TabletRoot({
   onCard,
   reset,
   accent,
+  listeningNow,
 }: {
   bridge: Bridge;
+  /** Whether a household computer hears. A tablet does not tell the page. */
+  listeningNow?: ListeningStatus;
   /** What "Reset this app" and "Sign out" in the settings need. */
   reset: TabletReset;
   /** What the accent's page in the settings needs. */
@@ -207,6 +211,9 @@ export function TabletRoot({
       night={night.isNight}
       nightScreen={night.nightScreen}
       onTouch={() => setMode("areas")}
+      fault={
+        listeningNow?.microphoneMissing ? microphoneMissingWords : undefined
+      }
     />
   ) : (
     // A touch anywhere in the areas starts the wait again.
@@ -222,6 +229,7 @@ export function TabletRoot({
         bridge={bridge}
         wakeHintShown={false}
         householdDevice
+        listeningNow={listeningNow}
         onButtonCallChange={setButtonCall}
         chatTextSize={comfort.chatTextSize}
         conversationOpen={conversationOpen}

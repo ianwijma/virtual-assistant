@@ -82,6 +82,7 @@ import {
   settleAction,
   snoozeAction,
 } from "./notificationActions";
+import { type MissingSound, stateOfTalking } from "./stateOfTalking";
 import { usePeople } from "./usePeople";
 import { usePinnedAreas } from "./usePinnedAreas";
 import { signInOf, useSession } from "./useSession";
@@ -118,6 +119,8 @@ export type DesktopScreensProps = {
    * and no person at its foot. Default false.
    */
   householdDevice?: boolean;
+  /** Whether the microphone and the speaker of a household computer work. */
+  listeningNow?: MissingSound;
   /**
    * A conversation is open that this screen did not start (a wake-word turn):
    * the assistant opens on the stage with the transcript column, Mute and End.
@@ -221,6 +224,7 @@ export function DesktopScreens({
   speakerChip,
   wakeHintShown,
   householdDevice = false,
+  listeningNow,
   conversationOpen = false,
   onButtonCallChange,
   chatTextSize,
@@ -578,13 +582,11 @@ export function DesktopScreens({
       seenCards={seenCards}
     />
   );
-  const callState: "listening" | "speaking" | "thinking" | "muted" = muted
-    ? "muted"
-    : conversation.deviceState === "speaking"
-      ? "speaking"
-      : conversation.deviceState === "thinking"
-        ? "thinking"
-        : "listening";
+  const callState = stateOfTalking(
+    conversation.deviceState,
+    { muted, listens: true },
+    listeningNow,
+  );
   const time = call.startedAt ? callTimeLabel(now - call.startedAt) : undefined;
   const startCall = () => {
     // Its own window has the conversation.

@@ -69,7 +69,7 @@ import { ListeningPage, MutedBanner } from "./ListeningPage";
 import { type ListeningApi, sharesAChord } from "./listening";
 import type { ListeningDraft } from "./listeningDraft";
 import { MicrophoneSetting } from "./MicrophoneSetting";
-import type { MicrophoneApi } from "./microphone";
+import { type MicrophoneApi, missingSound } from "./microphone";
 import { PhoneListeningPage, usePhoneListening } from "./PhoneListeningPage";
 import { type PhoneSettingsApi, phoneListeningValue } from "./phoneSettings";
 import { SettingNotices } from "./SettingNotices";
@@ -1169,7 +1169,10 @@ export function SettingsView({
                       {group.group_id === "sound" &&
                       microphoneApi &&
                       microphoneFound ? (
-                        <MicrophoneSetting api={microphoneApi} />
+                        <MicrophoneSetting
+                          api={microphoneApi}
+                          missing={missingSound(listening.saved)}
+                        />
                       ) : null}
                       {group.group_id === "notifications" && cardTextApi ? (
                         <CardTextSettings api={cardTextApi} />

@@ -10,6 +10,7 @@ describe("callStateLine", () => {
   it("takes the dot colour from the state", () => {
     expect(callStateLine("thinking").dot).toBe("accent");
     expect(callStateLine("closing").dot).toBe("neutral");
-    expect(callStateLine("muted").dot).toBe("danger");
+    for (const state of ["muted", "no_microphone", "no_speaker"] as const)
+      expect(callStateLine(state).dot).toBe("danger");
   });
 });

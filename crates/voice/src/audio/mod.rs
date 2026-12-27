@@ -4,6 +4,8 @@
 pub mod device;
 pub mod frames;
 pub mod resample;
+#[cfg(any(test, feature = "device-sound"))]
+mod speaker;
 pub mod wav;
 #[cfg(any(test, feature = "device-sound"))]
 mod workers;
