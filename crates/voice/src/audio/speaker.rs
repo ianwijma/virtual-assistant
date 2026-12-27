@@ -156,6 +156,7 @@ pub struct Pace {
     pub longest: Duration,
 }
 
+#[cfg(feature = "device-sound")]
 impl Pace {
     pub const DEVICE: Self = Self {
         look: Duration::from_millis(50),
