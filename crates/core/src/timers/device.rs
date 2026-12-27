@@ -54,6 +54,23 @@ pub struct DeviceRing {
     pub due_at: Timestamp,
     /// When this device rang it.
     pub rang_at: Timestamp,
+    /// When the person snoozed it, if it rings again after a snooze.
+    pub snoozed_at: Option<Timestamp>,
+}
+
+impl DeviceSnooze {
+    /// When the person pressed Snooze.
+    pub fn snoozed_at(&self) -> Timestamp {
+        Timestamp(self.snoozed_until.0 - SNOOZE_MS)
+    }
+}
+
+/// Whether a snooze was made after a stop: a person's stop may arrive late, and
+/// is about what rang when it was pressed. False when a moment is not known.
+fn snoozed_after(stopped_at: Option<Timestamp>, snoozed_at: Option<Timestamp>) -> bool {
+    stopped_at
+        .zip(snoozed_at)
+        .is_some_and(|(stopped, snoozed)| snoozed > stopped)
 }
 
 /// One timer, alarm or reminder as the device holds it.
@@ -573,27 +590,27 @@ impl DeviceTimers {
                     stopped.next_due_at,
                     version,
                 )?;
-                // A stopped occurrence does not ring again.
                 self.fold(&stopped.timer_id.0, version, |timer| {
-                    if timer
-                        .snoozed
-                        .is_some_and(|snooze| snooze.due_at == stopped.due_at)
-                    {
-                        timer.snoozed = None;
-                    }
-                    // The ring on this device ends only on a person's stop: the
-                    // server logs its own stop of an occurrence right after the
-                    // device's report of that ring, and that stop is not a
-                    // person's. A person's stop from another device or client
-                    // ends the ring of that occurrence here, and the timer is no
-                    // longer one that nobody stopped. Otherwise a ring ends by
-                    // this device's stop or snooze, a cancel, or an edit that
-                    // moves the occurrence.
+                    // The ring and the snooze on this device end only on a
+                    // person's stop: the server logs its own stop of an
+                    // occurrence right after the device's report of that ring,
+                    // and that stop is not a person's. A person's stop from
+                    // another device or client ends both here, and the timer is
+                    // no longer one that nobody stopped. It leaves a snooze that
+                    // was made after it, also once that rings again. Otherwise a
+                    // ring ends by this device's stop or snooze, a cancel, or an
+                    // edit that moves the occurrence.
                     if stopped.stopped_by_person {
-                        if timer
-                            .ringing
-                            .is_some_and(|ring| ring.due_at == stopped.due_at)
-                        {
+                        if timer.snoozed.is_some_and(|snooze| {
+                            snooze.due_at == stopped.due_at
+                                && !snoozed_after(stopped.stopped_at, Some(snooze.snoozed_at()))
+                        }) {
+                            timer.snoozed = None;
+                        }
+                        if timer.ringing.is_some_and(|ring| {
+                            ring.due_at == stopped.due_at
+                                && !snoozed_after(stopped.stopped_at, ring.snoozed_at)
+                        }) {
                             timer.ringing = None;
                         }
                         if timer.last_rang_due_at == Some(stopped.due_at) {
@@ -770,6 +787,7 @@ impl DeviceTimers {
         timer.ringing = timer.snoozed.map(|snooze| DeviceRing {
             due_at: snooze.due_at,
             rang_at: now,
+            snoozed_at: Some(snooze.snoozed_at()),
         });
         timer.snoozed = None;
         Ok(timer)
@@ -1050,6 +1068,7 @@ impl DeviceTimers {
         timer.ringing = Some(DeviceRing {
             due_at,
             rang_at: now,
+            snoozed_at: None,
         });
         let rang = TimerRangOnDevice {
             timer_id: heem_protocol::ids::TimerId(timer_id.0.clone()),
@@ -1089,11 +1108,12 @@ impl DeviceTimers {
     /// confirmed). The row is done, or running on its next repeat. It returns
     /// `None`, a stop that changes nothing, when the timer has moved on since
     /// that occurrence rang: a pause, or a restart or edit that left it
-    /// waiting for a new due time.
+    /// waiting for a new due time. `stopped_at` is when the person pressed Stop.
     pub fn plan_local_stop(
         &self,
         timer_id: &TimerId,
         due_at: Timestamp,
+        stopped_at: Timestamp,
         change: ChangeId,
     ) -> Result<Option<LocalStop>, PortError> {
         let mut timer = self
@@ -1126,6 +1146,7 @@ impl DeviceTimers {
             due_at,
             next_due_at: None,
             stopped_by_person: true,
+            stopped_at: Some(stopped_at),
         };
         Ok(Some(LocalStop {
             change: stop_timer_change(change, LogId::Household, timer.version, &stopped),
@@ -1321,6 +1342,7 @@ mod tests {
             due_at: first,
             next_due_at: Some(server_next),
             stopped_by_person: false,
+            stopped_at: None,
         };
         let event = LogEvent {
             seq: Seq(2),
@@ -1375,6 +1397,7 @@ mod tests {
             due_at: Timestamp(60_000),
             next_due_at: None,
             stopped_by_person: false,
+            stopped_at: None,
         };
         for (seq, kind, data) in [
             (2, TIMER_RESTARTED, serde_json::to_value(restarted).unwrap()),
@@ -1610,7 +1633,7 @@ mod tests {
 
         // The occurrence is still the one this device rang, so Stop works.
         let stop = timers
-            .plan_local_stop(&id, Timestamp(60_000), ChangeId("x1".into()))
+            .plan_local_stop(&id, Timestamp(60_000), back, ChangeId("x1".into()))
             .unwrap()
             .unwrap();
         assert_eq!(stop.timer_after.timer_state, TimerState::Done);
@@ -1651,7 +1674,7 @@ mod tests {
         assert_eq!(held().snoozed, None);
 
         let stop = timers
-            .plan_local_stop(&id, due, ChangeId("x1".into()))
+            .plan_local_stop(&id, due, back, ChangeId("x1".into()))
             .unwrap()
             .unwrap();
         store.save_timer(&stop.timer_after).unwrap();
@@ -1689,6 +1712,7 @@ mod tests {
             due_at: due,
             next_due_at: None,
             stopped_by_person: false,
+            stopped_at: None,
         };
         for event in [
             event(2, TIMER_RANG_ON_DEVICE, serde_json::to_value(rang).unwrap()),
@@ -1706,6 +1730,7 @@ mod tests {
             due_at: due,
             next_due_at: None,
             stopped_by_person: true,
+            stopped_at: Some(Timestamp(70_500)),
         };
         timers
             .apply(
@@ -1717,6 +1742,59 @@ mod tests {
         let held = store.load_timers().unwrap().remove(0);
         assert_eq!(held.ringing, None);
         assert!(!held.finished_by_device_ring);
+    }
+
+    #[test]
+    fn only_a_persons_stop_from_after_the_snooze_ends_the_snooze() {
+        let store = Arc::new(MemoryDeviceTimerStore::new());
+        let timers = DeviceTimers::new(store.clone(), device());
+        let id = TimerId("a".into());
+        let due = Timestamp(60_000);
+        timers.apply(&set_event("a"), Timestamp(0), &CAL).unwrap();
+        timers
+            .rang_locally(&id, due, Timestamp(60_010), ChangeId("c1".into()), &CAL)
+            .unwrap();
+        let snooze = timers
+            .plan_local_snooze(&id, due, Timestamp(70_000), ChangeId("s1".into()))
+            .unwrap();
+        store.save_timer(&snooze.timer_after).unwrap();
+        let held = || store.load_timers().unwrap().remove(0);
+        let stop = |seq, stopped_at: Option<i64>| {
+            let stopped = TimerStopped {
+                timer_id: heem_protocol::ids::TimerId("a".into()),
+                due_at: due,
+                next_due_at: None,
+                stopped_by_person: stopped_at.is_some(),
+                stopped_at: stopped_at.map(Timestamp),
+            };
+            let event = LogEvent {
+                seq: Seq(seq),
+                kind: TIMER_STOPPED.into(),
+                record_key: Some("timer:a".into()),
+                by: None,
+                at: Timestamp(80_000),
+                data: serde_json::to_value(stopped).unwrap(),
+            };
+            timers.apply(&event, Timestamp(80_000), &CAL).unwrap();
+        };
+        // The server's own, after the report of the ring, before the snooze
+        // reached it. Then one pressed on another phone before the snooze.
+        for (seq, stopped_at) in [(2, None), (3, Some(65_000))] {
+            stop(seq, stopped_at);
+            assert!(held().snoozed.is_some(), "event {seq}");
+        }
+        // It rings again, and that old stop comes once more.
+        let back = Timestamp(70_000 + SNOOZE_MS);
+        assert_eq!(timers.due(back).unwrap().len(), 1);
+        store
+            .save_timer(&timers.plan_snooze_return(&id, back).unwrap())
+            .unwrap();
+        stop(4, Some(65_000));
+        assert!(held().ringing.is_some());
+
+        store.save_timer(&snooze.timer_after).unwrap();
+        stop(5, Some(75_000));
+        assert_eq!(held().snoozed, None);
     }
 
     #[test]

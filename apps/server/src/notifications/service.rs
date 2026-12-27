@@ -286,6 +286,21 @@ impl NotificationService {
                         return true;
                     }
                     let snoozes = matches!(message.action, NotificationAction::Snooze { .. });
+                    // An act may have waited on a device without a connection.
+                    let acted_at = message.acted_at.map_or(now, |at| at.min(now));
+                    // It was about the ring before the snooze: that snooze stays.
+                    if matches!(message.action, NotificationAction::Acknowledge)
+                        && hub
+                            .snoozed_at(&message.notification_id)
+                            .is_some_and(|snoozed_at| snoozed_at > acted_at)
+                    {
+                        let out = hub.tell_again(&message.notification_id);
+                        let sends = self.envelopes(out);
+                        self.save(&hub);
+                        drop(hub);
+                        self.send_envelopes(sends);
+                        return true;
+                    }
                     // The snippet goes only with the notice of someone who is
                     // an admin now; a former admin removes only the notice.
                     let removed_report = matches!(message.action, NotificationAction::Delete)
@@ -326,6 +341,7 @@ impl NotificationService {
                     match result {
                         Ok(mut out) => {
                             if snoozes {
+                                hub.note_snoozed_at(&message.notification_id, acted_at);
                                 // One step with the snooze: the rings end at one time.
                                 out.extend(self.snooze_siblings_in(
                                     &mut hub,
@@ -424,6 +440,7 @@ impl NotificationService {
         let Some(until) = hub.notification(ring).and_then(|n| n.snoozed_until) else {
             return out;
         };
+        let snoozed_at = hub.snoozed_at(ring).unwrap_or(now);
         for sibling in siblings.open_siblings(ring) {
             let Some(item) = hub.notification(&sibling) else {
                 continue;
@@ -443,7 +460,10 @@ impl NotificationService {
                 now,
                 self.calendar.as_ref(),
             ) {
-                Ok(more) => out.extend(more),
+                Ok(more) => {
+                    hub.note_snoozed_at(&sibling, snoozed_at);
+                    out.extend(more);
+                }
                 Err(error) => tracing::warn!("cannot snooze a ring with its sibling: {error}"),
             }
         }
@@ -1063,6 +1083,11 @@ impl NotificationService {
     /// One notification.
     pub fn notification(&self, id: &NotificationId) -> Option<Notification> {
         self.hub.lock().unwrap().notification(id).cloned()
+    }
+
+    /// When a person last snoozed it, also once it came back, if that is known.
+    pub fn snoozed_at(&self, id: &NotificationId) -> Option<Timestamp> {
+        self.hub.lock().unwrap().snoozed_at(id)
     }
 
     /// Build the envelopes for what the hub handed out. Does not send. A delivery that arrives

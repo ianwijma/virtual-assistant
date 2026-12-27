@@ -127,6 +127,9 @@ pub trait VoiceListener: Send + Sync {
     /// the device confirms it: alert once per `delivery_id`, also after a
     /// restart. Once the system notification is posted (or was posted for
     /// this `delivery_id` before), call [`voice_notification_shown`].
+    ///
+    /// With `ring` it is the ring of an alarm or a timer that this phone does
+    /// not hold as its own: it rings until it is stopped, snoozed or removed.
     fn show_notification(
         &self,
         notification_id: String,
@@ -134,6 +137,7 @@ pub trait VoiceListener: Send + Sync {
         title: String,
         body: String,
         arrival: String,
+        ring: Option<RingOccurrence>,
     );
 
     /// A notification changed. Update its system notification, if it is
@@ -151,13 +155,24 @@ pub trait VoiceListener: Send + Sync {
     /// A notification was deleted. Take its system notification down, if
     /// there is one, then call [`voice_notification_shown`] with
     /// `delivery_id`. The server sends it again until it is confirmed.
-    fn remove_notification(&self, notification_id: String, delivery_id: String);
+    ///
+    /// `ring_snoozed`: it is the ring of an alarm that was snoozed, here or on
+    /// another device. It is delivered again when the snooze ends.
+    fn remove_notification(&self, notification_id: String, delivery_id: String, ring_snoozed: bool);
 
     /// The server saved the receipts of these deliveries, changes and
     /// removals, and never sends them again: forget them as shown. Keep a
     /// shown delivery until then, however long, so one sent again never
     /// alerts twice.
     fn deliveries_confirmed(&self, delivery_ids: Vec<String>);
+}
+
+/// The occurrence of an alarm or a timer that a notification rings for.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct RingOccurrence {
+    pub timer_id: String,
+    /// When it was due, in milliseconds since 1970.
+    pub due_at: i64,
 }
 
 /// Sends one item through the handle of the session it was queued in. False
@@ -177,6 +192,7 @@ enum NotificationCall {
         title: String,
         body: String,
         arrival: String,
+        ring: Option<RingOccurrence>,
     },
     Change {
         notification_id: String,
@@ -187,6 +203,7 @@ enum NotificationCall {
     Remove {
         notification_id: String,
         delivery_id: String,
+        ring_snoozed: bool,
     },
 }
 
@@ -233,7 +250,17 @@ impl NotificationCall {
                 title,
                 body,
                 arrival,
-            } => listener.show_notification(notification_id, delivery_id, title, body, arrival),
+                ring,
+            } => {
+                listener.show_notification(
+                    notification_id,
+                    delivery_id,
+                    title,
+                    body,
+                    arrival,
+                    ring,
+                );
+            }
             NotificationCall::Change {
                 notification_id,
                 delivery_id,
@@ -243,7 +270,8 @@ impl NotificationCall {
             NotificationCall::Remove {
                 notification_id,
                 delivery_id,
-            } => listener.remove_notification(notification_id, delivery_id),
+                ring_snoozed,
+            } => listener.remove_notification(notification_id, delivery_id, ring_snoozed),
         }
     }
 }
@@ -966,6 +994,10 @@ impl Hub {
                 title: notification.title,
                 body: notification.body,
                 arrival: arrival.to_owned(),
+                ring: notification.timer_ring.map(|ring| RingOccurrence {
+                    timer_id: ring.timer_id.0,
+                    due_at: ring.due_at.0,
+                }),
             });
         } else if let Some(Ok(changed)) = envelope.decode::<NotificationChanged>() {
             // A change or a removal the app's list could not take is not
@@ -976,11 +1008,16 @@ impl Hub {
             self.note_stored(&changed.delivery_id.0);
             let notification = changed.notification;
             // Settled, here or on another device: its system notification
-            // comes down, as for a removal (decision 1719).
-            let call = if notification.section == Section::Settled {
+            // comes down, as for a removal (decision 1719). So does a ring that
+            // was snoozed: it is delivered again when it returns.
+            let snoozed_ring =
+                notification.timer_ring.is_some() && notification.snoozed_until.is_some();
+            let settled = notification.section == Section::Settled;
+            let call = if settled || snoozed_ring {
                 NotificationCall::Remove {
                     notification_id: notification.notification_id.0,
                     delivery_id: changed.delivery_id.0,
+                    ring_snoozed: !settled,
                 }
             } else {
                 NotificationCall::Change {
@@ -999,6 +1036,7 @@ impl Hub {
             self.notification_call(NotificationCall::Remove {
                 notification_id: removed.notification_id.0,
                 delivery_id: removed.delivery_id.0,
+                ring_snoozed: false,
             });
         } else if let Some(Ok(confirmed)) = envelope.decode::<NotificationsConfirmed>() {
             // In order after the deliveries before it, so one sent again just
@@ -1325,6 +1363,7 @@ mod tests {
             title: String,
             body: String,
             arrival: String,
+            ring: Option<RingOccurrence>,
         ) {
             self.shown
                 .send(NotificationCall::Show {
@@ -1333,6 +1372,7 @@ mod tests {
                     title,
                     body,
                     arrival,
+                    ring,
                 })
                 .unwrap();
         }
@@ -1354,11 +1394,17 @@ mod tests {
                 .unwrap();
         }
 
-        fn remove_notification(&self, notification_id: String, delivery_id: String) {
+        fn remove_notification(
+            &self,
+            notification_id: String,
+            delivery_id: String,
+            ring_snoozed: bool,
+        ) {
             self.shown
                 .send(NotificationCall::Remove {
                     notification_id,
                     delivery_id,
+                    ring_snoozed,
                 })
                 .unwrap();
         }
@@ -1481,6 +1527,7 @@ mod tests {
                 title: "Title".into(),
                 body: "Body".into(),
                 arrival: "sound".into(),
+                ring: None,
             }
         );
         assert!(shown.try_recv().is_err());
@@ -1598,10 +1645,12 @@ mod tests {
                 NotificationCall::Remove {
                     notification_id: "n1".into(),
                     delivery_id: "r-n1".into(),
+                    ring_snoozed: false,
                 },
                 NotificationCall::Remove {
                     notification_id: "n2".into(),
                     delivery_id: "c-n2".into(),
+                    ring_snoozed: false,
                 },
                 NotificationCall::Confirmed {
                     delivery_ids: vec!["d-n1".into()],

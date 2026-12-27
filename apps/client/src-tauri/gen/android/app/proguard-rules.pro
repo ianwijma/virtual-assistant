@@ -10,6 +10,11 @@
     public void openAppSettings();
 }
 
+# And MainActivity.openDoNotDisturbSettings the same way.
+-keepclassmembers class app.heem.client.MainActivity {
+    public void openDoNotDisturbSettings();
+}
+
 # And MainActivity.restartApp the same way (reset/mod.rs).
 -keepclassmembers class app.heem.client.MainActivity {
     public void restartApp();

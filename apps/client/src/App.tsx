@@ -53,6 +53,7 @@ import {
   fakeCommandKeysApi,
   fakeListeningApi,
   fakeMicrophoneApi,
+  fakePhoneSettingsApi,
   fakeResetApi,
   personOfDevice,
   previewFromUrl,
@@ -62,6 +63,7 @@ import {
   tauriCommandKeysApi,
   tauriListeningApi,
   tauriMicrophoneApi,
+  tauriPhoneSettingsApi,
   tauriResetApi,
   useHouseholdDevices,
   useMicrophoneMute,
@@ -138,6 +140,12 @@ const commandKeysApi = phone
     : tauriCommandKeysApi();
 const microphoneApi =
   import.meta.env.DEV && inMock ? fakeMicrophoneApi() : tauriMicrophoneApi();
+// What a phone or tablet keeps itself. A desktop has none of it.
+const phoneSettingsApi = !phone
+  ? undefined
+  : import.meta.env.DEV && inMock
+    ? fakePhoneSettingsApi()
+    : tauriPhoneSettingsApi();
 const resetApi =
   import.meta.env.DEV && inMock ? fakeResetApi() : tauriResetApi();
 // One for the whole run, so leaving the settings loses nothing of a reset or a
@@ -579,6 +587,7 @@ export function App(props: { walk?: boolean }) {
               ) : undefined
             }
             hideListening={phone}
+            phoneSettingsApi={phoneSettingsApi}
             openYourVoiceRequest={yourVoiceRequest}
             voiceRecorded={voiceRecorded}
             yourVoice={{

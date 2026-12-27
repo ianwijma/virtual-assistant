@@ -436,6 +436,11 @@ pub struct NotificationActed {
     pub notification_id: NotificationId,
     /// What was done.
     pub action: NotificationAction,
+    /// When, if it may have waited for a connection. Absent: just now. An
+    /// acknowledgment from before the last snooze changes nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub acted_at: Option<Timestamp>,
 }
 
 impl Message for NotificationActed {

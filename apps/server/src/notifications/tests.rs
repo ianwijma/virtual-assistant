@@ -146,6 +146,7 @@ fn acted(id: &NotificationId, action: NotificationAction) -> Envelope {
         &NotificationActed {
             notification_id: id.clone(),
             action,
+            acted_at: None,
         },
     )
     .unwrap()
@@ -675,6 +676,25 @@ fn notifications_survive_a_restart() {
     // A new notification does not take an old id.
     let new_id = send_by_tool(&second.service, "New");
     assert!(new_id != held_id && new_id != snoozed_id && new_id != answered_id);
+}
+
+#[test]
+fn one_snoozed_until_the_morning_is_acknowledged_after_a_restart() {
+    let db = Database::open_in_memory().unwrap();
+    let first = setup_on(db.clone());
+    let id = send_by_tool(&first.service, "Later");
+    let snooze = acted(&id, NotificationAction::Snooze { until: None });
+    first.service.handle(&actor("ian-phone"), &snooze);
+
+    let second = setup_on(db);
+    let held = second.service.notification(&id).unwrap();
+    assert!(held.snoozed_until.unwrap() > Timestamp(START + heem_core::timers::SNOOZE_MS));
+    let acknowledge = acted(&id, NotificationAction::Acknowledge);
+    second.service.handle(&actor("ian-phone"), &acknowledge);
+    assert_eq!(
+        second.service.notification(&id).unwrap().section,
+        Section::Settled
+    );
 }
 
 #[test]
