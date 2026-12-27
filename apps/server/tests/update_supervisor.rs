@@ -329,6 +329,7 @@ async fn accept_and_wait(
         .send(&NotificationActed {
             notification_id: notice.notification.notification_id,
             action: NotificationAction::Accept,
+            acted_at: None,
         })
         .await;
     // The server stops for the new program and the supervisor starts it.

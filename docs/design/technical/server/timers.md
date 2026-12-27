@@ -133,19 +133,43 @@ Status: draft. Only the outline is decided.
   record. A timer the assistant sets or cancels reaches the copy of each
   device that holds its own copy right away: the server wakes those devices.
 - **Which devices hold their own copy of timers:** every device with a
-  device store, which are the desktop client and the household tablet, not
-  the web clients. The device kind decides: a household device, or a
-  personal device whose stated form is `desktop`, since the stored kind is
-  only personal or household.
+  device store, which are the desktop client, the phone and the tablet,
+  not the web clients (decision 2356). A household device does, and a
+  personal device that stated its form: the apps do so, a page in a
+  browser does not.
+- **A phone or tablet must say that it rang.** It may not have the alarm
+  yet, run an older app, or be kept from ringing by Android. Without its
+  report within 10 seconds of the moment, the server delivers the ring to
+  it as a notification, which rings the same. When it is not connected the
+  ring waits for it, and goes to no other device. An alarm that rings
+  twice is better than one that nobody hears.
+- **A device reports a ring only once it is heard,** and the phone does not
+  ring again for one that rings, waits or was stopped there.
+- **A late report never takes a snooze away.** A ring that was snoozed on
+  another device stays open and returns, and the report does not settle it
+  once it is back: it tells of the ring before the snooze.
+- **A stop counts for what rang when it was pressed.** It says when that was,
+  since it may arrive much later. A snooze made after that moment, on any
+  device, stays and rings again. The server's own stop, which follows a
+  device's report, ends no snooze.
+- **The server's own ring ends nothing on a phone.** An occurrence leaves
+  the phone only when it was heard there, or when a person ended it: by a
+  stop or a snooze, an edit of when it rings, or by removing the timer.
+- **A phone that holds the alarm and is offline** does not hold the ring
+  back: it goes to the phone of the person who set it. When the first one
+  reports a stop later, the other stops too.
+- **A device works out its repeats in the household's time zone,** which it
+  holds as a synced setting, also while it is offline in another zone.
 - **A device that holds its own copy rings a due timer by itself.** The
-  server does not queue a timer ring for it. The ring still falls back to
+  server queues no timer ring for a computer, and one for a phone or tablet
+  only when its report does not come, as above. The ring still falls back to
   the setter's phone. When the device's `timer.rang_on_device` arrives,
   the server acknowledges its other rings of that occurrence, which is the
   timer id and its due time. The device's report on reconnect settles the
   server's other rings of that occurrence.
 - **A device that holds its own copy always rings from its own copy,**
-  also while it is connected. The server never sends it a timer ring. It
-  falls back to other devices only when that device is not connected. The
+  also while it is connected. The server never sends a computer a timer ring,
+  and a phone or tablet only the late one above. It falls back to other devices only when that device is not connected. The
   owner's words: "the device's timer, because you are at the device".
 - **The desktop app rings timers from its own copy.** The package "Timer
   and list messages" wires the device tables, the event apply, the due

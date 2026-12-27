@@ -544,6 +544,7 @@ async fn open_item<O: Opener>(
     opener: &O,
     clipboard_item_id: &ClipboardItemId,
 ) -> Result<(), PortError> {
+    let generation = store.reset_generation();
     let row = row_of(store, clipboard_item_id)?;
     if row.item.content.is_none() {
         let link = link_of(&row.item.plain_text)
@@ -552,6 +553,8 @@ async fn open_item<O: Opener>(
     }
     let picked = picked_content(store, connection, &row).await?;
     let path = named_file(store, &row, picked)?;
+    // Home may have removed the device while it was fetched.
+    store.may_still_hand_out(generation)?;
     opener.open(path.as_os_str())
 }
 
@@ -562,6 +565,7 @@ async fn save_item(
     downloads: Option<&std::path::Path>,
     clipboard_item_id: &ClipboardItemId,
 ) -> Result<String, PortError> {
+    let generation = store.reset_generation();
     let row = row_of(store, clipboard_item_id)?;
     if row.item.content.is_none() {
         return Err(PortError::other("only an image or a file can be saved"));
@@ -572,6 +576,8 @@ async fn save_item(
     let name = source
         .file_name()
         .ok_or_else(|| PortError::other("clipboard file has no name"))?;
+    // Home may have removed the device while it was fetched.
+    store.may_still_hand_out(generation)?;
     std::fs::create_dir_all(folder)
         .map_err(|error| PortError::other(format!("Downloads folder: {error}")))?;
     let downloads_error =

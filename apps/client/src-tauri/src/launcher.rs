@@ -155,7 +155,7 @@ pub fn launcher_hide(app: AppHandle) {
 #[tauri::command]
 pub fn launcher_hand_over(app: AppHandle, command: LauncherCommand) -> Result<(), String> {
     launcher_hide(app.clone());
-    let Some(main) = app.get_webview_window(MAIN_WINDOW) else {
+    if app.get_webview_window(MAIN_WINDOW).is_none() {
         // Closed with X: make it again. Its page is not listening yet, so the
         // command goes in its address.
         // Before the set-up is done (no kept sign-in) it opens the plain page,
@@ -170,12 +170,23 @@ pub fn launcher_hand_over(app: AppHandle, command: LauncherCommand) -> Result<()
         };
         crate::build_main_window(&app, &page).map_err(|error| error.to_string())?;
         return Ok(());
+    }
+    bring_main_window_forward(&app);
+    app.emit_to(MAIN_WINDOW, LAUNCHER_COMMAND_EVENT, command)
+        .map_err(|error| error.to_string())
+}
+
+/// Bring the main window forward, or make it when there is none.
+pub(crate) fn bring_main_window_forward(app: &AppHandle) {
+    let Some(main) = app.get_webview_window(MAIN_WINDOW) else {
+        if let Err(error) = crate::build_main_window(app, &crate::page()) {
+            eprintln!("heem: could not open the main window: {error}");
+        }
+        return;
     };
     let _ = main.unminimize();
     let _ = main.show();
     let _ = main.set_focus();
-    app.emit_to(MAIN_WINDOW, LAUNCHER_COMMAND_EVENT, command)
-        .map_err(|error| error.to_string())
 }
 
 /// The page of a main window made again, opened where the command asks.

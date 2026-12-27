@@ -118,9 +118,15 @@ test("the cards go when the sign-in is removed or somebody else signs in", () =>
     heard.get(type)?.(body);
     return shelf.cards().length === 0;
   };
-  // A reconnect of the same device keeps them.
+  // A reconnect of the same device keeps them, and so does a broken welcome.
   expect(ends("session.welcome", { device: "desktop" })).toBe(false);
-  expect(ends("session.welcome", {})).toBe(true);
+  expect(ends("session.welcome", {})).toBe(false);
+  const unknown = {
+    version: { major: 1, minor: 0 },
+    server_version: "1",
+    household_name: "Home",
+  };
+  expect(ends("session.welcome", unknown)).toBe(true);
   expect(ends("signin.granted", { device: "desktop" })).toBe(true);
 });
 

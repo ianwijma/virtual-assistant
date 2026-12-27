@@ -1,10 +1,11 @@
 //! The tray icon (decisions 313, 366, 451): the solid small logo, and a menu
-//! with the launcher, the assistant, the mute, the settings, the state of the
-//! connection and quit. The launcher and the mute name the key that does the same. While the
-//! microphone is muted the icon is a red slashed microphone.
+//! with the launcher, the assistant, the mute, the settings, whether it
+//! listens, the state of the connection and quit. The launcher and the mute
+//! name the key that does the same. While the microphone is muted the icon is a
+//! red slashed microphone.
 //! On Linux it needs `libayatana-appindicator3` at run time.
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use heem_bridge::relay::SessionEvent;
 use tauri::image::Image;
@@ -15,7 +16,8 @@ use tauri::{AppHandle, Manager, Wry};
 use crate::assistant_window;
 use crate::command_keys::{CommandKeys, KeyCommand};
 use crate::launcher::{LauncherCommand, bring_launcher_forward, launcher_hand_over};
-use crate::listening::ListeningControl;
+use crate::listening::{ListeningControl, ListeningStatus};
+use crate::storage::DeviceStore;
 
 const TRAY_ID: &str = "heem";
 const MENU_LAUNCHER: &str = "tray-launcher";
@@ -65,6 +67,8 @@ struct CommandLines {
     launcher: MenuItem<Wry>,
     /// None without a voice: there is nothing to mute.
     mutes: Option<MuteLines>,
+    /// Whether it listens. None without a voice.
+    listening: Option<MenuItem<Wry>>,
 }
 
 /// Two lines, each with one meaning, of which the menu shows one. A click does
@@ -94,6 +98,64 @@ struct CommandLabels {
     mute: String,
     unmute: String,
     muted: bool,
+    listening: String,
+}
+
+/// Whether this computer has a home that hears it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Home {
+    NobodySignedIn,
+    OutOfReach,
+    Connected,
+}
+
+/// Why nothing at all is heard, whatever the person does. The first reason that
+/// holds is told.
+fn nothing_heard_because(status: &ListeningStatus, home: Home) -> Option<&'static str> {
+    [
+        (status.muted, "the microphone is muted"),
+        (
+            !status.lock_state_known,
+            "cannot see if the computer is locked",
+        ),
+        (status.locked, "the computer is locked"),
+        (home == Home::NobodySignedIn, "nobody is signed in"),
+        (home == Home::OutOfReach, "cannot reach home"),
+    ]
+    .into_iter()
+    .find_map(|(holds, reason)| holds.then_some(reason))
+}
+
+/// Whether the computer listens, and why not. A person who says the wake word
+/// and gets no answer finds the reason here.
+fn listening_label(status: &ListeningStatus, home: Home) -> String {
+    let off = |reason: &str| format!("Listening is off: {reason}");
+    if let Some(reason) = nothing_heard_because(status, home) {
+        off(reason)
+    } else if status.talk_key_on || status.call_on {
+        "Listening".to_owned()
+    } else if !status.always_listening_on {
+        "Listening is off".to_owned()
+    } else if let Some(name) = &status.paused_by {
+        let name = if name.is_empty() { "another app" } else { name };
+        format!("Listening is paused by {name}")
+    } else if !status.recorders_known {
+        off("cannot see if another app records")
+    } else {
+        "Listening".to_owned()
+    }
+}
+
+fn home_of(app: &AppHandle) -> Home {
+    let signed_in = app
+        .try_state::<Arc<DeviceStore>>()
+        .is_some_and(|store| store.signed_in_person().ok().flatten().is_some());
+    let connection = *LAST_STATE.lock().unwrap_or_else(|e| e.into_inner());
+    match connection {
+        _ if !signed_in => Home::NobodySignedIn,
+        ConnectionState::Connected => Home::Connected,
+        ConnectionState::Disconnected => Home::OutOfReach,
+    }
 }
 
 /// What it shows now. Held while it changes, so the last change wins.
@@ -113,14 +175,18 @@ fn command_labels(app: &AppHandle) -> CommandLabels {
             .and_then(|keys| keys.shortcut(command))
             .and_then(|shortcut| shortcut.key_words())
     };
-    let muted = app
+    let status = app
         .try_state::<ListeningControl>()
-        .is_some_and(|control| control.status().muted);
+        .map(|control| control.status());
     CommandLabels {
         launcher: with_key("Open the launcher", key(KeyCommand::OpenLauncher)),
         mute: with_key("Mute the microphone", key(KeyCommand::ToggleMute)),
         unmute: with_key("Unmute the microphone", key(KeyCommand::ToggleMute)),
-        muted,
+        muted: status.as_ref().is_some_and(|status| status.muted),
+        listening: status
+            .as_ref()
+            .map(|status| listening_label(status, home_of(app)))
+            .unwrap_or_default(),
     }
 }
 
@@ -156,6 +222,10 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
         }),
         None => None,
     };
+    let listening = match &mutes {
+        Some(_) => Some(item("tray-listening", &labels.listening, false)?),
+        None => None,
+    };
     let settings = item(MENU_SETTINGS, "Settings", true)?;
     let connection = item(
         "tray-connection",
@@ -170,7 +240,11 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
     if let Some(mutes) = &mutes {
         menu.append(&mutes.mute).map_err(|e| e.to_string())?;
     }
-    menu.append_items(&[&settings, &connection, &line, &quit])
+    menu.append(&settings).map_err(|e| e.to_string())?;
+    if let Some(listening) = &listening {
+        menu.append(listening).map_err(|e| e.to_string())?;
+    }
+    menu.append_items(&[&connection, &line, &quit])
         .map_err(|e| e.to_string())?;
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(picture(ICON_PNG)?)
@@ -184,6 +258,7 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
         menu,
         launcher,
         mutes,
+        listening,
     });
     let _ = APP.set(app.clone());
     // Apply what the relay already told, before the tray existed.
@@ -240,6 +315,9 @@ fn refresh(app: &AppHandle) -> Result<(), String> {
     }
     let text = |error: tauri::Error| error.to_string();
     lines.launcher.set_text(&labels.launcher).map_err(text)?;
+    if let Some(listening) = &lines.listening {
+        listening.set_text(&labels.listening).map_err(text)?;
+    }
     let changed = shown.as_ref().is_some_and(|before| before.muted) != labels.muted;
     if let Some(MuteLines { mute, unmute }) = &lines.mutes {
         mute.set_text(&labels.mute).map_err(text)?;
@@ -277,6 +355,7 @@ pub fn on_session_event(event: &SessionEvent) {
     *LAST_STATE.lock().unwrap_or_else(|e| e.into_inner()) = state;
     if let Some(app) = APP.get() {
         set_connection_state(app, state);
+        refresh_soon(app);
     }
 }
 
@@ -312,6 +391,65 @@ mod tests {
         assert_eq!(mute_asked_for(MENU_MUTE), Some(true));
         assert_eq!(mute_asked_for(MENU_UNMUTE), Some(false));
         assert_eq!(mute_asked_for(MENU_QUIT), None);
+    }
+
+    #[test]
+    fn the_menu_says_whether_it_listens_and_why_not() {
+        let on = ListeningStatus {
+            muted: false,
+            always_listening_on: true,
+            push_to_talk_keys: Vec::new(),
+            unregistered_keys: Vec::new(),
+            system_keys: Default::default(),
+            lock_state_known: true,
+            locked: false,
+            paused_by: None,
+            recorders_known: true,
+            key_choice: crate::listening::KeyChoice::InApp,
+            talk_key_on: false,
+            call_on: false,
+        };
+        let label = |status: &ListeningStatus| listening_label(status, Home::Connected);
+        assert_eq!(label(&on), "Listening");
+        let zoom = ListeningStatus {
+            paused_by: Some("Zoom".to_owned()),
+            ..on.clone()
+        };
+        assert_eq!(label(&zoom), "Listening is paused by Zoom");
+        // A held key or a call is heard all the same.
+        let talking = ListeningStatus {
+            call_on: true,
+            ..zoom
+        };
+        assert_eq!(label(&talking), "Listening");
+        // Unless there is nobody to hear it.
+        for (home, line) in [
+            (
+                Home::NobodySignedIn,
+                "Listening is off: nobody is signed in",
+            ),
+            (Home::OutOfReach, "Listening is off: cannot reach home"),
+        ] {
+            assert_eq!(listening_label(&talking, home), line);
+        }
+        let locked = ListeningStatus {
+            locked: true,
+            ..on.clone()
+        };
+        assert_eq!(label(&locked), "Listening is off: the computer is locked");
+        let unknown = ListeningStatus {
+            lock_state_known: false,
+            ..on.clone()
+        };
+        assert_eq!(
+            label(&unknown),
+            "Listening is off: cannot see if the computer is locked"
+        );
+        let off = ListeningStatus {
+            always_listening_on: false,
+            ..on
+        };
+        assert_eq!(label(&off), "Listening is off");
     }
 
     #[test]

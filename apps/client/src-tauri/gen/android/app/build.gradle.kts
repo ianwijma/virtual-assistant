@@ -15,10 +15,10 @@ val tauriProperties = Properties().apply {
     }
 }
 
-// The notification sound and the listening tone are the shared WAVs of
-// packages/assets: copied into res/raw of the build folder, never a second
-// copy in git. Code refers to them as R.raw.notification and R.raw.listening,
-// which also keeps them when a release build shrinks resources.
+// The notification sound, the listening tone and the alarm are the shared WAVs
+// of packages/assets: copied into res/raw of the build folder, never a second
+// copy in git. Code refers to them as R.raw.notification, R.raw.listening and
+// R.raw.alarm, which also keeps them when a release build shrinks resources.
 abstract class CopyHeemSounds : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -43,6 +43,7 @@ val copyHeemSounds = tasks.register<CopyHeemSounds>("copyHeemSounds") {
     sounds.from(
         rootProject.file("../../../../../packages/assets/sounds/notification.wav"),
         rootProject.file("../../../../../packages/assets/sounds/listening.wav"),
+        rootProject.file("../../../../../packages/assets/sounds/alarm.wav"),
     )
 }
 

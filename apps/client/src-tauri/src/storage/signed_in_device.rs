@@ -19,14 +19,20 @@ pub(super) fn kept_person_id_in(connection: &Connection) -> Result<Option<String
         .map_err(port_error)
 }
 
-/// Whether home removed this device and nobody has paired it since.
+/// The condition for a device that keeps a sign-in which counts no more: home
+/// removed it, and nobody has paired it since. A kept sign-in without a person
+/// counts as one too: whose it is nobody knows, as on a device that was removed
+/// before the mark was there, until home names the device again.
+pub(super) const HOME_REMOVED_DEVICE: &str = "(EXISTS (SELECT 1 FROM signed_in_person WHERE home_removed_device = 1) \
+      OR (EXISTS (SELECT 1 FROM kept_sign_in) \
+          AND NOT EXISTS (SELECT 1 FROM signed_in_person)))";
+
+/// Whether [`HOME_REMOVED_DEVICE`] holds.
 pub(super) fn home_removed_device_in(connection: &Connection) -> Result<bool, PortError> {
     connection
-        .query_row(
-            "SELECT EXISTS (SELECT 1 FROM signed_in_person WHERE home_removed_device = 1)",
-            [],
-            |row| row.get(0),
-        )
+        .query_row(&format!("SELECT {HOME_REMOVED_DEVICE}"), [], |row| {
+            row.get(0)
+        })
         .map_err(port_error)
 }
 
@@ -104,9 +110,26 @@ impl DeviceStore {
             .map_err(port_error)
     }
 
-    /// Whether home removed this device and nobody has paired it since.
+    /// Whether home removed this device and nobody has paired it since, or it
+    /// is not known whose kept sign-in this is.
     pub fn home_removed_device(&self) -> Result<bool, PortError> {
         home_removed_device_in(&*self.lock()?)
+    }
+
+    /// The person home told before the sign-in is kept: written together with
+    /// it, so that it is never there without its person.
+    pub fn keep_person_with_sign_in(&self, person: Option<&PersonId>) {
+        *self.waiting_person() = Some(person.cloned());
+    }
+
+    /// Whether something fetched for the person may still leave the store, such
+    /// as to the clipboard: an error when the sign-in was forgotten or switched
+    /// since `reset_generation` was read, or home removed the device.
+    pub fn may_still_hand_out(&self, reset_generation: u64) -> Result<(), PortError> {
+        if self.reset_generation() != reset_generation || self.home_removed_device()? {
+            return Err(PortError::other("the sign-in changed"));
+        }
+        Ok(())
     }
 
     /// Whose data this device holds, also after home removed the device: the

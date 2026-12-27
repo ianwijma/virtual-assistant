@@ -27,7 +27,7 @@ use tauri::{AppHandle, Listener};
 
 use crate::storage::DeviceStore;
 use crate::storage::signed_in_device::SignedInGeneration;
-use crate::system_calendar::system_calendar;
+use crate::system_calendar::{household_calendar, system_calendar};
 
 /// How often the runner looks for a timer that is due.
 const STEP_EVERY: Duration = Duration::from_secs(1);
@@ -61,14 +61,13 @@ const SOUND_AT_MOST: Duration = Duration::from_secs(5 * 60);
 #[derive(Clone, Default)]
 pub struct RefusedSignIn(Arc<AtomicBool>);
 
-#[cfg_attr(target_os = "android", allow(dead_code))]
 impl RefusedSignIn {
     /// The server refused the sign-in (true), or signed the device in (false).
     pub fn set(&self, refused: bool) {
         self.0.store(refused, Ordering::Relaxed);
     }
 
-    fn is_refused(&self) -> bool {
+    pub fn is_refused(&self) -> bool {
         self.0.load(Ordering::Relaxed)
     }
 }
@@ -252,11 +251,21 @@ pub struct DesktopTimers {
     sink: Arc<dyn RingSink>,
     /// Told after a step changed the timer copy.
     on_changed: Option<Arc<crate::device_copy::TimersNotice>>,
-    /// False on a phone: it keeps the copy up to date but rings nothing.
-    rings: bool,
     /// While the server refuses the sign-in, a step does nothing.
     refused: RefusedSignIn,
+    /// Whether an occurrence is really heard, where something else makes the
+    /// sound. Until then it is not rung: nothing is written or reported.
+    heard: Option<Arc<Heard>>,
+    /// Told of each event once it is in the timer copy.
+    on_event: Option<Arc<OnEvent>>,
 }
+
+/// Hears of an event of a log.
+pub type OnEvent = dyn Fn(&LogEvent) + Send + Sync;
+
+/// Whether the occurrence of a timer that was due at the first moment is heard
+/// since the second.
+pub type Heard = dyn Fn(&TimerId, Timestamp, Timestamp) -> bool + Send + Sync;
 
 impl DesktopTimers {
     pub fn new(store: Arc<DeviceStore>, sink: Arc<dyn RingSink>) -> Self {
@@ -266,22 +275,35 @@ impl DesktopTimers {
             sync,
             sink,
             on_changed: None,
-            rings: true,
             refused: RefusedSignIn::default(),
+            heard: None,
+            on_event: None,
         }
     }
 
-    /// Do nothing while the server refuses this device's sign-in.
-    #[cfg_attr(target_os = "android", allow(dead_code))]
-    pub fn with_refused_sign_in(mut self, refused: RefusedSignIn) -> Self {
-        self.refused = refused;
+    /// Tell `on_event` of each event that was taken in.
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    pub fn with_events(mut self, on_event: Arc<OnEvent>) -> Self {
+        self.on_event = Some(on_event);
         self
     }
 
-    /// Only keep the copy up to date from the saved events; ring nothing.
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-    pub fn without_rings(mut self) -> Self {
-        self.rings = false;
+    /// Ring only what `heard` says is heard.
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    pub fn with_heard(mut self, heard: Arc<Heard>) -> Self {
+        self.heard = Some(heard);
+        self
+    }
+
+    fn is_heard(&self, timer_id: &TimerId, due_at: Timestamp, since: Timestamp) -> bool {
+        self.heard
+            .as_ref()
+            .is_none_or(|heard| heard(timer_id, due_at, since))
+    }
+
+    /// Do nothing while the server refuses this device's sign-in.
+    pub fn with_refused_sign_in(mut self, refused: RefusedSignIn) -> Self {
+        self.refused = refused;
         self
     }
 
@@ -320,9 +342,6 @@ impl DesktopTimers {
                 return Ok(());
             }
         }
-        if !self.rings {
-            return Ok(());
-        }
 
         let timers = DeviceTimers::new(self.store.clone(), generation.device.clone());
         for timer in timers.due(now)? {
@@ -333,6 +352,7 @@ impl DesktopTimers {
                 // A snoozed occurrence rings again, once. The server knows the
                 // snooze already, so nothing goes to the outbox.
                 if let Some(snooze) = timer.snoozed
+                    && self.is_heard(&timer.timer_id, snooze.due_at, snooze.snoozed_until)
                     && self.store.end_snooze(
                         &timer.timer_id,
                         snooze.snoozed_until,
@@ -348,6 +368,9 @@ impl DesktopTimers {
                 }
                 continue;
             };
+            if !self.is_heard(&timer.timer_id, due_at, due_at) {
+                continue;
+            }
             // The same occurrence always has the same change id, so a resend is harmless.
             let change_id = ChangeId(format!("rang-{}-{}", timer.timer_id.0, due_at.0));
             let ring = timers.plan_local_ring(&timer.timer_id, due_at, now, change_id, cal)?;
@@ -408,8 +431,13 @@ impl DesktopTimers {
             .filter(|timer_id| !after_rows.contains_key(*timer_id))
             .map(|timer_id| TimerId(timer_id.clone()))
             .collect();
-        self.store
-            .apply_timer_batch(generation, log, &saved, &removed, last.max(after))
+        let applied =
+            self.store
+                .apply_timer_batch(generation, log, &saved, &removed, last.max(after))?;
+        if applied && let Some(on_event) = &self.on_event {
+            events.iter().for_each(|event| on_event(event));
+        }
+        Ok(applied)
     }
 }
 
@@ -419,11 +447,12 @@ impl DesktopTimers {
 /// Returns false and writes nothing when that occurrence is not the one rung
 /// here now (the timer has not rung here, or a later ring came since), has
 /// moved on, or the sign-in changed. The page's `device_copy.timer_stop` calls
-/// this.
+/// this. `stopped_at` is when the person pressed Stop.
 pub fn stop_timer(
     store: &Arc<DeviceStore>,
     timer_id: &TimerId,
     due_at: Timestamp,
+    stopped_at: Timestamp,
 ) -> Result<bool, PortError> {
     let Some(generation) = store.signed_in_generation()? else {
         return Ok(false);
@@ -439,9 +468,11 @@ pub fn stop_timer(
         return Ok(false);
     }
     let timers = DeviceTimers::new(store.clone(), generation.device.clone());
-    // The same occurrence always has the same change id, so a resend is harmless.
-    let change_id = ChangeId(format!("stop-{}-{}", timer_id.0, due_at.0));
-    let stop = match timers.plan_local_stop(timer_id, due_at, change_id) {
+    // One change for each stop, so a resend is harmless, and one of what was
+    // snoozed after an earlier stop is a new change. The server takes a second
+    // stop of what is over for the first.
+    let change_id = ChangeId(format!("stop-{}-{}-{}", timer_id.0, due_at.0, stopped_at.0));
+    let stop = match timers.plan_local_stop(timer_id, due_at, stopped_at, change_id) {
         Ok(Some(stop)) => stop,
         // Another repeat rang, or the timer went, between the two reads:
         // that occurrence is not the one ringing here any more.
@@ -543,32 +574,53 @@ pub fn start(
     );
 }
 
-/// The sink of a phone, which rings nothing.
+/// The sink of a phone: Kotlin makes the sound, and hears what rings from the
+/// list that follows each step (`phone_alarms`).
 #[cfg(target_os = "android")]
-struct NoRings;
+struct ToldAfterTheStep;
 
 #[cfg(target_os = "android")]
-impl RingSink for NoRings {
-    fn ring(&self, _ringing: Ringing) {}
+impl RingSink for ToldAfterTheStep {
+    fn ring(&self, ringing: Ringing) {
+        eprintln!(
+            "heem: timer {} rings, due at {}",
+            ringing.timer_id, ringing.due_at
+        );
+    }
 }
 
-/// Starts the timers runner of a phone: it only keeps the copy up to date for
-/// the Timers area, also without the screens. The server rings its timers.
+/// Starts the timers runner of a phone: it rings its timers from its own copy,
+/// with or without the screens, and tells `listener` what rings and what waits.
 #[cfg(target_os = "android")]
-pub fn start_without_rings(store: Arc<DeviceStore>, notice: Arc<crate::device_copy::TimersNotice>) {
-    run_every_second(
-        DesktopTimers::new(store, Arc::new(NoRings))
-            .with_notice(notice)
-            .without_rings(),
-    );
+pub fn start_on_a_phone(
+    store: Arc<DeviceStore>,
+    notice: Arc<crate::device_copy::TimersNotice>,
+    refused: RefusedSignIn,
+    from_kotlin: Arc<crate::phone_alarms::FromKotlin>,
+    listener: Arc<dyn crate::phone_alarms::AlarmsTold>,
+) {
+    let timers = DesktopTimers::new(store.clone(), Arc::new(ToldAfterTheStep)).with_notice(notice);
+    let mut runner =
+        crate::phone_alarms::PhoneAlarmRunner::new(store.clone(), timers, refused, from_kotlin);
+    tauri::async_runtime::spawn_blocking(move || {
+        loop {
+            let calendar = household_calendar(&store);
+            let step = runner.step(now(), &calendar, &*listener);
+            if let Err(error) = futures::executor::block_on(step) {
+                eprintln!("heem: timer step failed: {error}");
+            }
+            std::thread::sleep(STEP_EVERY);
+        }
+    });
 }
 
 /// Runs a step of the runner every second.
+#[cfg(desktop)]
 fn run_every_second(runner: DesktopTimers) {
     tauri::async_runtime::spawn_blocking(move || {
         loop {
-            if let Err(error) = futures::executor::block_on(runner.step(now(), &system_calendar()))
-            {
+            let calendar = household_calendar(&runner.store);
+            if let Err(error) = futures::executor::block_on(runner.step(now(), &calendar)) {
                 eprintln!("heem: timer step failed: {error}");
             }
             std::thread::sleep(STEP_EVERY);
@@ -670,12 +722,13 @@ mod tests {
         futures::executor::block_on(async {
             // A stop before the timer rang changes nothing.
             let due_at = Timestamp(60_000);
-            assert!(!stop_timer(&store, &TimerId("a".into()), due_at).unwrap());
+            let at = Timestamp(71_000);
+            assert!(!stop_timer(&store, &TimerId("a".into()), due_at, at).unwrap());
 
             runner.step(Timestamp(70_000), &CAL).await.unwrap();
             // A stop meant for another occurrence changes nothing.
-            assert!(!stop_timer(&store, &TimerId("a".into()), Timestamp(1_000)).unwrap());
-            assert!(stop_timer(&store, &TimerId("a".into()), due_at).unwrap());
+            assert!(!stop_timer(&store, &TimerId("a".into()), Timestamp(1_000), at).unwrap());
+            assert!(stop_timer(&store, &TimerId("a".into()), due_at, at).unwrap());
 
             let timers = store.load_timers().unwrap();
             assert_eq!(timers[0].timer_state, heem_core::timers::TimerState::Done);
@@ -715,7 +768,7 @@ mod tests {
             // The re-ring queued nothing.
             assert_eq!(OutboxStore::waiting(&*store).await.unwrap().len(), 2);
 
-            assert!(stop_timer(&store, &id, due_at).unwrap());
+            assert!(stop_timer(&store, &id, due_at, back).unwrap());
             assert!(store.load_timers().unwrap()[0].snoozed.is_none());
         });
     }

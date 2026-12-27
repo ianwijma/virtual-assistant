@@ -10,6 +10,7 @@ import type {
 } from "@heem/bridge";
 import { Icon } from "@heem/ui";
 import { useEffect, useState } from "react";
+import { rejectsDevice } from "../rejectsDevice";
 import type { CardEntry } from "./NotificationCards";
 
 /** An occurrence that rings on this device. */
@@ -120,7 +121,9 @@ export function useRingingTimers(bridge: Bridge, enabled = true): CardEntry[] {
     };
     const stops = [
       bridge.on("device_copy.timers_changed", read),
-      bridge.on("session.welcome", (body) => signedIn(!!body.device)),
+      bridge.on("session.welcome", (body) => {
+        if (body.device || rejectsDevice(body)) signedIn(!!body.device);
+      }),
       bridge.on("signin.granted", () => signedIn(true)),
     ];
     return () => {

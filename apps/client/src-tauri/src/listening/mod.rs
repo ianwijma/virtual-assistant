@@ -95,6 +95,8 @@ pub struct ListeningStatus {
     pub system_keys: BTreeMap<String, String>,
     /// Whether the lock state could be read.
     pub lock_state_known: bool,
+    /// The computer is known to be locked.
+    pub locked: bool,
     /// The other application that records while always listening waits for it.
     /// Empty when it has no name.
     pub paused_by: Option<String>,
@@ -103,6 +105,8 @@ pub struct ListeningStatus {
     pub key_choice: KeyChoice,
     /// A push-to-talk key is held, or the toggle is on: the server listens.
     pub talk_key_on: bool,
+    /// A call is on, which holds the microphone open too.
+    pub call_on: bool,
 }
 
 /// What a registration of the keys says about the keys the system reports.
@@ -208,6 +212,7 @@ impl ListeningState {
             unregistered_keys: self.unregistered_keys.clone(),
             system_keys: self.system_keys.clone(),
             lock_state_known: self.lock_state_known,
+            locked: self.lock_state_known && !self.unlocked,
             paused_by: match &self.other_recorder {
                 Some(OtherRecorder::Application(name)) => Some(name.clone()),
                 _ => None,
@@ -215,6 +220,7 @@ impl ListeningState {
             recorders_known: self.other_recorder != Some(OtherRecorder::Unreadable),
             key_choice: self.key_choice,
             talk_key_on: self.push_to_talk_on,
+            call_on: self.call_on,
         }
     }
 

@@ -66,8 +66,17 @@ mod mail_opener;
 // Opening the page a card in Chat points at.
 mod open_page;
 // The phone's one relay, which also runs without the screens.
+// The alarms and timers a phone rings from its own copy.
+#[cfg(any(target_os = "android", test))]
+mod phone_alarms;
+// When a phone hears the wake word.
+#[cfg(any(target_os = "android", test))]
+mod phone_listening;
 #[cfg(target_os = "android")]
 mod phone_relay;
+// What the page asks of the phone's own settings, and Kotlin of both.
+#[cfg(mobile)]
+mod phone_voice;
 // Whether a phone goes on listening without its screens.
 #[cfg(any(target_os = "android", test))]
 mod phone_sign_in;
@@ -402,6 +411,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
 /// stays in them. The main window's page does so itself (`followSession.ts`).
 #[cfg(desktop)]
 fn start_side_windows_again(app: &tauri::AppHandle) {
+    heem_bridge::tauri::drop_waiting_alerts(app);
     for label in [
         launcher::LAUNCHER_WINDOW,
         card_window::CARDS_WINDOW,
@@ -669,18 +679,31 @@ fn feed_desktop_kind(
             app.request_restart();
         } else {
             #[cfg(target_os = "linux")]
-            install_extension_for_person(store);
+            {
+                settle_in_for_person(store);
+                // Whether somebody is signed in may have changed.
+                linux::tray::refresh_soon(&app);
+            }
         }
     }));
     taps
 }
 
-/// The GNOME extension is only for a desktop that is known to be a person's.
+/// The GNOME extension and the start at login are only for a desktop that is
+/// known to be a person's.
 #[cfg(target_os = "linux")]
-fn install_extension_for_person(store: &DeviceStore) {
+fn settle_in_for_person(store: &DeviceStore) {
     if store.signed_in_person().ok().flatten().is_some() {
         linux::gnome_extension::install_for_person();
+        linux::login_start::keep_for_person();
     }
+}
+
+/// Whether this start goes on with the voice step of the set-up.
+#[cfg(target_os = "linux")]
+fn voice_step_is_left(store: &DeviceStore) -> bool {
+    let page = futures::executor::block_on(LastPageStore::kept(store));
+    page.is_ok_and(|page| page.as_deref() == Some(storage::VOICE_STEP_PAGE))
 }
 
 /// The voice's taps, which also tell the own sounds (once they exist) about
@@ -709,6 +732,22 @@ fn feed_sounds(mut taps: VoiceTaps, slot: Arc<OnceLock<Arc<sounds::Sounds>>>) ->
     taps
 }
 
+/// The speaker. At login the sound server may still be starting, and without a
+/// speaker the app has no voice until it starts again: so then it waits a while.
+#[cfg(desktop)]
+fn first_speaker() -> Result<DeviceSoundOut, PortError> {
+    #[cfg(target_os = "linux")]
+    if linux::login_start::started_in_tray() {
+        for _ in 0..20 {
+            if let Ok(speaker) = DeviceSoundOut::new() {
+                return Ok(speaker);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    }
+    DeviceSoundOut::new()
+}
+
 /// The desktop's voice and what the relay hands to it. None when the speaker
 /// cannot be opened: the app then runs without voice.
 #[cfg(desktop)]
@@ -718,7 +757,7 @@ fn desktop_voice_taps(
     VoiceTaps,
     Option<(voice::DesktopVoice, voice::ListeningSwitch)>,
 ) {
-    let speaker = match DeviceSoundOut::new() {
+    let speaker = match first_speaker() {
         Ok(speaker) => Arc::new(speaker),
         Err(error) => {
             eprintln!("heem: running without voice: {error}");
@@ -1016,6 +1055,7 @@ pub fn run() {
     // First of the plugins: a second start hands its command line to this
     // process and quits. `--toggle-microphone` opens or closes the microphone,
     // `--toggle-mute` mutes or unmutes it, `--open-launcher` opens the launcher.
+    // Without a flag the main window comes forward.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
         if argv
@@ -1084,7 +1124,7 @@ pub fn run() {
                     linux::tray::build_tray(app.handle());
                     linux::notifications::start();
                     if let Some(store) = app.try_state::<Arc<DeviceStore>>() {
-                        install_extension_for_person(&store);
+                        settle_in_for_person(&store);
                     }
                 }
             }
@@ -1097,10 +1137,24 @@ pub fn run() {
                 // page where there is no such window.
                 assistant_window::create(app);
             }
-            build_main_window(app, &page)?;
+            // A start at login opens no window. The tray, the launcher and a
+            // second start open it. With nobody signed in the window opens: a
+            // sign-out starts the app again with the same flag. So it does with
+            // the voice step left, after another person paired the computer.
+            #[cfg(target_os = "linux")]
+            let in_tray = linux::login_start::started_in_tray()
+                && app.try_state::<Arc<DeviceStore>>().is_some_and(|store| {
+                    store.signed_in_person().ok().flatten().is_some() && !voice_step_is_left(&store)
+                });
+            #[cfg(not(target_os = "linux"))]
+            let in_tray = false;
+            if !in_tray {
+                build_main_window(app, &page)?;
+            }
             #[cfg(target_os = "linux")]
             if household {
                 linux::gnome_extension::remove_for_household();
+                linux::login_start::remove_for_household();
                 if let Some(window) = app.get_webview_window("main") {
                     linux::keep_awake::start(&window);
                 }
@@ -1208,6 +1262,12 @@ pub fn run() {
         closed_cards::closed_wake_word_phrases,
         closed_cards::wake_word_card_close,
         app_settings::open_app_settings,
+        app_settings::open_do_not_disturb_settings,
+        phone_voice::phone_listening_read,
+        phone_voice::phone_listening_choose,
+        phone_voice::phone_alarm_can_show,
+        phone_voice::phone_alarm_rings_through_do_not_disturb,
+        phone_voice::phone_alarm_ring_through_do_not_disturb,
         open_page::open_page,
         kiosk_exit::leave_kiosk,
         kiosk_exit::leave_kiosk_if_switched_off,

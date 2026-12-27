@@ -56,7 +56,7 @@ test("after the restart only the voice step is left, and Not now skips it", asyn
       body: { state: { parts: [] } },
     }),
   } as unknown as Bridge;
-  const shown = vi.fn();
+  const done = vi.fn();
   const finished = vi.fn();
   const setUp = (signedIn: boolean) => (
     <SetupScreen
@@ -64,20 +64,49 @@ test("after the restart only the voice step is left, and Not now skips it", asyn
       walk={false}
       onlyVoiceStep
       signedIn={signedIn}
-      onVoiceStepShown={shown}
+      onVoiceStepDone={done}
       onFinished={finished}
     />
   );
   const { rerender } = render(setUp(false));
   expect(screen.queryByText("Hello")).toBeNull();
-  expect(shown).not.toHaveBeenCalled();
+  expect(done).not.toHaveBeenCalled();
 
   rerender(setUp(true));
   const notNow = await screen.findByText("Not now");
-  expect(shown).toHaveBeenCalledOnce();
+  expect(done).toHaveBeenCalledOnce();
   expect(finished).not.toHaveBeenCalled();
   fireEvent.click(notNow);
   expect(finished).toHaveBeenCalledOnce();
+});
+
+test("while home stays away the app opens, and the voice step is not done", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.mocked(deviceForm).mockReturnValue("desktop");
+    const bridge = {
+      on: () => () => {},
+      request: async () => ({ type: "device_copy.enrolment", body: {} }),
+    } as unknown as Bridge;
+    const done = vi.fn();
+    const finished = vi.fn();
+    render(
+      <SetupScreen
+        bridge={bridge}
+        walk={false}
+        onlyVoiceStep
+        onVoiceStepDone={done}
+        onFinished={finished}
+      />,
+    );
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(finished).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(finished).toHaveBeenCalledOnce();
+    expect(done).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test.each([

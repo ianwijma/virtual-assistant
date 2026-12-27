@@ -1,11 +1,15 @@
 import type { Bridge } from "@heem/bridge";
+import { rejectsDevice } from "../rejectsDevice";
 
 /**
  * The page location of a device that another person has just paired: after the
- * clearing the set-up goes on with the voice step, once. The core keeps it for
- * the next start (`VOICE_STEP_PAGE` in `storage/mod.rs`).
+ * clearing the set-up goes on with the voice step. The core keeps it for the
+ * next starts (`VOICE_STEP_PAGE` in `storage/mod.rs`), whatever else the page
+ * says, until the page says that the step is done: it was shown once, or home
+ * has the voice already.
  */
 const voiceStepLocation = "setup_voice";
+export const voiceStepDoneLocation = "setup_voice_done";
 
 /** What the main window does as the core says who is signed in. */
 export type SessionSteps = {
@@ -23,24 +27,37 @@ export type SessionSteps = {
  * Follow the sign-in of this device. A device with a kept sign-in opens the
  * main screens: on an authenticated welcome (a kept credential resumed), and,
  * offline, on the page location the core replays at start. An unpaired device
- * keeps the set-up. One that home does not know any more goes back to it.
- * A lost connection changes nothing.
+ * keeps the set-up, which gets welcomes that name no device. One that was
+ * signed in and that home does not know any more goes back to the beginning,
+ * also from the voice step at the end of the set-up. A lost connection changes
+ * nothing.
  */
 export function followSession(bridge: Bridge, steps: SessionSteps): () => void {
   let voiceStepLeft = false;
+  let signedIn = false;
   const stops = [
-    bridge.on("session.page_location", (body) => {
+    bridge.on("session.page_location", ({ location }) => {
       if (!steps.inSetup()) return;
-      if (body.location === "main") steps.toMain();
-      if (body.location === voiceStepLocation) {
+      if (location === voiceStepLocation) {
         voiceStepLeft = true;
+        signedIn = true;
         steps.toVoiceStep();
+      } else if (location === "main" || location === voiceStepDoneLocation) {
+        signedIn = true;
+        steps.toMain();
       }
     }),
-    bridge.on("session.welcome", (body) => {
-      if (!body.device) {
-        if (!steps.inSetup()) steps.startAgain();
-      } else if (steps.inSetup() && !voiceStepLeft) steps.toMain();
+    bridge.on("signin.granted", () => {
+      signedIn = true;
+    }),
+    bridge.on("session.welcome", (welcome) => {
+      if (welcome.device) {
+        signedIn = true;
+        if (steps.inSetup() && !voiceStepLeft) steps.toMain();
+      } else if (rejectsDevice(welcome) && (signedIn || !steps.inSetup())) {
+        signedIn = false;
+        steps.startAgain();
+      }
     }),
   ];
   return () => {

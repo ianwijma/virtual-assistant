@@ -33,6 +33,8 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use ::tauri::plugin::{Builder, TauriPlugin};
 use ::tauri::webview::PageLoadEvent;
 use ::tauri::{AppHandle, Emitter, Manager, Runtime, State, Webview};
+use heem_protocol::Envelope;
+use heem_protocol::session::Welcome;
 
 use crate::Bridge;
 
@@ -54,12 +56,10 @@ const SESSION_STATE_TYPES: [&str; 5] = [
     "session.page_location",
 ];
 
+const PAGE_LOCATION: &str = "session.page_location";
+
 /// Those of them that hold only while the device is signed in.
-const SIGN_IN_STATE_TYPES: [&str; 3] = [
-    "signin.granted",
-    "assistants.assigned",
-    "session.page_location",
-];
+const SIGN_IN_STATE_TYPES: [&str; 3] = ["signin.granted", "assistants.assigned", PAGE_LOCATION];
 
 /// What every page hears also when it answers one page's message: a conversation
 /// is over, and each window that shows it has to know. It is not kept.
@@ -155,9 +155,19 @@ impl ServedPages {
     }
 
     /// Note which page sent the message, so its answer goes back to that page.
+    /// The place a page says it is at takes the place of the kept one: a page
+    /// that comes later does not go back to a step that was done.
     fn note_sender(&self, label: &str, message: &str) {
+        let mut served = self.served();
         if let Some(id) = envelope_number(message, "id") {
-            self.served().asked.insert(id, label.to_owned());
+            served.asked.insert(id, label.to_owned());
+        }
+        if envelope_type(message).as_deref() == Some(PAGE_LOCATION) {
+            for (kind, kept) in &mut served.latest_state {
+                if kind == PAGE_LOCATION {
+                    message.clone_into(kept);
+                }
+            }
         }
     }
 
@@ -194,10 +204,13 @@ impl ServedPages {
         {
             // Home does not know this device: what was told of its last
             // sign-in is not for a page that comes later.
-            let ends_sign_in = kind == "session.welcome" && !names_a_device(message);
+            let ends_sign_in = rejects_the_device(message);
             served.latest_state.retain(|(kept, _)| {
                 *kept != kind && !(ends_sign_in && SIGN_IN_STATE_TYPES.contains(&kept.as_str()))
             });
+            if ends_sign_in {
+                served.awaited.values_mut().for_each(VecDeque::clear);
+            }
             served.latest_state.push((kind, message.to_owned()));
         } else if let Some(label) = asker {
             return vec![label];
@@ -212,10 +225,13 @@ fn envelope_type(message: &str) -> Option<String> {
     envelope.get("type")?.as_str().map(str::to_owned)
 }
 
-/// Whether the body of this `session.welcome` names a device.
-fn names_a_device(message: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(message)
-        .is_ok_and(|envelope| envelope["body"]["device"].is_string())
+/// Whether home says here that it does not know this device: a whole welcome
+/// that names none. A broken one says nothing.
+fn rejects_the_device(message: &str) -> bool {
+    let welcome = Envelope::from_json(message)
+        .ok()
+        .and_then(|envelope| envelope.decode::<Welcome>());
+    matches!(welcome, Some(Ok(welcome)) if welcome.device.is_none())
 }
 
 /// A number field of the envelope's JSON text, such as `id` or `re`.
@@ -239,6 +255,18 @@ pub fn attach_pages<R: Runtime>(app: &AppHandle<R>, bridge: Bridge, pages: Serve
     }));
     app.manage(pages);
     app.manage(bridge);
+}
+
+/// Home removed this device: the alerts that wait for a page are of its last
+/// person, and no page gets them. Call it before the pages load again.
+pub fn drop_waiting_alerts<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(pages) = app.try_state::<ServedPages>() {
+        pages
+            .served()
+            .awaited
+            .values_mut()
+            .for_each(VecDeque::clear);
+    }
 }
 
 /// The main window is gone. When that happened before its page was ready,
@@ -470,6 +498,19 @@ mod tests {
     }
 
     #[test]
+    fn a_page_that_comes_later_starts_where_the_last_one_said_it_was() {
+        let at = |id: u32, place: &str| {
+            format!(
+                r#"{{"type":"session.page_location","id":{id},"body":{{"location":"{place}"}}}}"#
+            )
+        };
+        let pages = ServedPages::default();
+        pages.receivers(&at(1, "setup_voice"));
+        pages.note_sender("main", &at(2, "main"));
+        assert_eq!(pages.served().latest_state[0].1, at(2, "main"));
+    }
+
+    #[test]
     fn session_state_goes_to_every_page_and_the_latest_is_kept() {
         let pages = ServedPages::default();
         pages
@@ -507,11 +548,17 @@ mod tests {
         assert_eq!(kept(), [second, failed, again]);
 
         // Home removed the device: a page that loads again hears nothing of
-        // the last sign-in.
-        pages.receivers(r#"{"type":"assistants.assigned","id":7,"body":{}}"#);
-        pages.receivers(r#"{"type":"session.page_location","id":8,"body":{}}"#);
-        let removed = r#"{"type":"session.welcome","id":9,"body":{}}"#;
+        // the last sign-in, and gets none of its alerts.
+        pages.await_page("cards");
+        pages.receivers(r#"{"type":"notifications.delivered","id":7,"body":{}}"#);
+        pages.receivers(r#"{"type":"assistants.assigned","id":8,"body":{}}"#);
+        // A broken welcome says nothing about that.
+        pages.receivers(r#"{"type":"session.welcome","id":9,"body":{"device":1}}"#);
+        assert_eq!(kept().len(), 4);
+        assert_eq!(pages.served().awaited["cards"].len(), 1);
+        let removed = r#"{"type":"session.welcome","id":10,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h"}}"#;
         pages.receivers(removed);
         assert_eq!(kept(), [failed, removed]);
+        assert!(pages.served().awaited["cards"].is_empty());
     }
 }

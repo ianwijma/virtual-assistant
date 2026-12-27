@@ -78,8 +78,11 @@ export function SetupScreen(props: {
   onlyVoiceStep?: boolean;
   /** Home has signed this device in: that step can begin. */
   signedIn?: boolean;
-  /** The voice step shows. It is offered once, also when the app closes now. */
-  onVoiceStepShown?: () => void;
+  /**
+   * The voice step shows, or home has the voice already. It is offered once,
+   * also when the app closes now.
+   */
+  onVoiceStepDone?: () => void;
   /** The set-up is over: the app opens. */
   onFinished: () => void;
 }) {
@@ -148,19 +151,21 @@ export function SetupScreen(props: {
     handled.current = true;
     const state =
       kind === "personal" ? await readVoiceState(bridge) : undefined;
+    // Not known: a step that is left stays for the next start.
+    if (state) props.onVoiceStepDone?.();
     if (!showsVoiceStep(kind, state)) {
       onFinished();
       return;
     }
     setWakeWords(state ? wakeWordNames(state, "all") : []);
     setPane("voice");
-    props.onVoiceStepShown?.();
   };
   const afterGrantedNow = useRef(afterGranted);
   afterGrantedNow.current = afterGranted;
 
   // Paired before the restart: the voice step comes once home is back. A home
-  // that stays away does not hold the app up.
+  // that stays away does not hold the app up: the step then comes at the next
+  // start.
   useEffect(() => {
     if (!onlyVoiceStep) return;
     const goOn = () => void afterGrantedNow.current();

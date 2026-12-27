@@ -928,6 +928,7 @@ mod tests {
             },
         )
         .unwrap();
+        store.keep_person_with_sign_in(None);
         block_on(SignInStore::keep(
             &store,
             KeptSignIn {

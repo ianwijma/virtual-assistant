@@ -53,6 +53,7 @@ import {
   fakeCommandKeysApi,
   fakeListeningApi,
   fakeMicrophoneApi,
+  fakePhoneSettingsApi,
   fakeResetApi,
   personOfDevice,
   previewFromUrl,
@@ -62,12 +63,13 @@ import {
   tauriCommandKeysApi,
   tauriListeningApi,
   tauriMicrophoneApi,
+  tauriPhoneSettingsApi,
   tauriResetApi,
   useHouseholdDevices,
   useMicrophoneMute,
 } from "./settings";
 import { deviceForm } from "./setup/device-form";
-import { followSession } from "./setup/followSession";
+import { followSession, voiceStepDoneLocation } from "./setup/followSession";
 import { SetupScreen } from "./setup/SetupScreen";
 import { TabletRoot } from "./tablet/TabletRoot";
 
@@ -139,6 +141,12 @@ const commandKeysApi = phone
     : tauriCommandKeysApi();
 const microphoneApi =
   import.meta.env.DEV && inMock ? fakeMicrophoneApi() : tauriMicrophoneApi();
+// What a phone or tablet keeps itself. A desktop has none of it.
+const phoneSettingsApi = !phone
+  ? undefined
+  : import.meta.env.DEV && inMock
+    ? fakePhoneSettingsApi()
+    : tauriPhoneSettingsApi();
 const resetApi =
   import.meta.env.DEV && inMock ? fakeResetApi() : tauriResetApi();
 // One for the whole run, so leaving the settings loses nothing of a reset or a
@@ -442,6 +450,8 @@ export function App(props: { walk?: boolean }) {
 
   // Only the set-up is left for the main screens; a visit to Settings stays.
   const [onlyVoiceStep, setOnlyVoiceStep] = useState(false);
+  // The page is about to load anew: what the set-up still finishes is nobody's.
+  const startsAgain = useRef(false);
   useEffect(
     () =>
       followSession(bridge, {
@@ -452,19 +462,19 @@ export function App(props: { walk?: boolean }) {
         // The page holds what it showed of the last person in many places, so
         // it loads anew. The mock's welcome never names a device.
         startAgain: () => {
-          if (!inMock) location.replace(location.pathname);
+          if (inMock) return;
+          startsAgain.current = true;
+          location.replace(location.pathname);
         },
       }),
     [],
   );
 
   // The main screens are where a restart returns to: tell the core, which
-  // keeps it with the sign-in and forgets it with the sign-in. Also once the
-  // voice step shows, so that it does not come back at the next start.
-  const returnsToMain = () =>
-    bridge.send("session.page_location", { location: "main" });
+  // keeps it with the sign-in and forgets it with the sign-in.
   useEffect(() => {
-    if (screen === "main") returnsToMain();
+    if (screen === "main")
+      bridge.send("session.page_location", { location: "main" });
   }, [screen]);
 
   // Ctrl+, opens Settings (Settings handles its own Escape).
@@ -491,8 +501,15 @@ export function App(props: { walk?: boolean }) {
             commandKeysApi={commandKeysApi}
             onlyVoiceStep={onlyVoiceStep}
             signedIn={signedIn}
-            onVoiceStepShown={returnsToMain}
-            onFinished={() => setScreen("main")}
+            onVoiceStepDone={() => {
+              if (startsAgain.current) return;
+              bridge.send("session.page_location", {
+                location: voiceStepDoneLocation,
+              });
+            }}
+            onFinished={() => {
+              if (!startsAgain.current) setScreen("main");
+            }}
           />
         </div>
       )}
@@ -583,6 +600,7 @@ export function App(props: { walk?: boolean }) {
               ) : undefined
             }
             hideListening={phone}
+            phoneSettingsApi={phoneSettingsApi}
             openYourVoiceRequest={yourVoiceRequest}
             voiceRecorded={voiceRecorded}
             yourVoice={{

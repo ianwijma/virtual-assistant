@@ -12,6 +12,8 @@ pub mod installed_applications;
 pub mod launcher_action_uses;
 pub mod lists;
 mod person_photos;
+#[cfg(any(target_os = "android", test))]
+pub mod phone_settings;
 pub mod refused_changes;
 pub mod room_light_readings;
 mod saved_copy_freshness;
@@ -132,6 +134,9 @@ pub struct DeviceStore {
     /// Another person pairs this device: the store answers nothing until the
     /// next start has cleared it. See [`DeviceStore::close`].
     closed: Arc<AtomicBool>,
+    /// See [`DeviceStore::keep_person_with_sign_in`]. Taken after the
+    /// connection.
+    waiting_person: Arc<Mutex<Option<Option<PersonId>>>>,
     /// See [`DeviceStore::timer_fold`]. Taken before the connection.
     timer_folds: Arc<Mutex<()>>,
     /// Told after the outbox got or lost a change.
@@ -210,6 +215,7 @@ impl DeviceStore {
             clipboard_contents_folder: path.with_file_name("clipboard_contents"),
             reset_generation: Arc::new(AtomicU64::new(0)),
             closed: Arc::default(),
+            waiting_person: Arc::default(),
             timer_folds: Arc::default(),
             outbox_observer: Arc::default(),
         })
@@ -231,6 +237,12 @@ impl DeviceStore {
             return Err(PortError::other("device store: closed"));
         }
         Ok(connection)
+    }
+
+    fn waiting_person(&self) -> MutexGuard<'_, Option<Option<PersonId>>> {
+        self.waiting_person
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// Answer nothing from now on, to anybody. What runs now ends first. It is
@@ -265,9 +277,11 @@ impl DeviceStore {
     }
 }
 
-/// The page location that opens the voice step of the set-up, once: the page
-/// keeps `main` as soon as it shows the step (`src/setup/followSession.ts`).
+/// The page location that opens the voice step of the set-up, until the page
+/// says that it was shown or is not needed (`src/setup/followSession.ts`).
 pub const VOICE_STEP_PAGE: &str = "setup_voice";
+/// What the page says then. The main screens are kept in its place.
+const VOICE_STEP_DONE_PAGE: &str = "setup_voice_done";
 
 /// Replaces the kept sign-in, on the caller's connection or transaction.
 fn write_kept_sign_in(connection: &Connection, sign_in: &KeptSignIn) -> Result<(), PortError> {
@@ -619,7 +633,8 @@ impl SignInStore for DeviceStore {
 
     /// Replaces the sign-in. Pairing with a server whose address or pinned key
     /// differs from the kept one empties the sync state, in the same transaction.
-    /// With no kept sign-in, or the same server and key, the state stays.
+    /// With no kept sign-in, or the same server and key, the state stays. The
+    /// person of the sign-in, told just before, is written with it and stays.
     async fn keep(&self, sign_in: KeptSignIn) -> Result<(), PortError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
@@ -639,12 +654,23 @@ impl SignInStore for DeviceStore {
             };
             address != sign_in.address || !same_key
         });
+        let waiting = self.waiting_person().clone();
+        let person = match waiting {
+            Some(person) => Some(person),
+            // The empty id is a household device.
+            None => signed_in_device::kept_person_id_in(&transaction)?
+                .map(|id| (!id.is_empty()).then_some(PersonId(id))),
+        };
         if switched {
             empty_sync_state(&transaction)?;
             self.reset_generation.fetch_add(1, Ordering::SeqCst);
         }
         write_kept_sign_in(&transaction, &sign_in)?;
+        if let Some(person) = person {
+            signed_in_device::write_signed_in_person(&transaction, person.as_ref())?;
+        }
         transaction.commit().map_err(port_error)?;
+        *self.waiting_person() = None;
         drop(connection);
         if switched {
             self.outbox_changed();
@@ -666,6 +692,7 @@ impl SignInStore for DeviceStore {
             empty_sync_state(&transaction)?;
             self.reset_generation.fetch_add(1, Ordering::SeqCst);
             transaction.commit().map_err(port_error)?;
+            *self.waiting_person() = None;
         }
         self.outbox_changed();
         self.remove_person_photo_files();
@@ -699,6 +726,8 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "timer_applied_positions",
         "signed_in_device",
         "signed_in_person",
+        "own_voice_recorded",
+        "sign_in_refusals",
         "person_photos",
         "device_wallpaper_pictures",
         // The assistants' figure assignments belong to the household of the
@@ -742,8 +771,24 @@ impl LastPageStore for DeviceStore {
             .map_err(port_error)
     }
 
+    /// A voice step that is left stays so while the page is elsewhere, such as
+    /// when home could not be reached, until the page says that it is done.
     async fn keep(&self, location: String) -> Result<(), PortError> {
-        write_last_page(&*self.lock()?, &location)
+        let connection = self.lock()?;
+        if location == VOICE_STEP_DONE_PAGE {
+            return write_last_page(&connection, "main");
+        }
+        let step_is_left: bool = connection
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM last_page WHERE page_location = ?1)",
+                [VOICE_STEP_PAGE],
+                |row| row.get(0),
+            )
+            .map_err(port_error)?;
+        if step_is_left {
+            return Ok(());
+        }
+        write_last_page(&connection, &location)
     }
 
     async fn forget(&self) -> Result<(), PortError> {

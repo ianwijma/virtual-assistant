@@ -54,6 +54,51 @@ async fn told(copy: &DeviceCopy) -> (usize, usize, bool) {
     )
 }
 
+/// Such as a device that home removed before the mark was there.
+#[tokio::test]
+async fn a_sign_in_without_a_person_counts_only_once_home_names_the_device() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(DeviceStore::open(dir.path().join("device.sqlite")).unwrap());
+    let copy = DeviceCopy::new(store.clone(), Arc::new(|| None));
+    assert!(!store.home_removed_device().unwrap());
+    // An ordinary first pairing: the sign-in is kept together with its person.
+    copy.on_server_text(&welcome(Some("d1")));
+    assert!(!store.home_removed_device().unwrap());
+    sign_in(&store, "credential");
+    assert!(!store.home_removed_device().unwrap());
+    assert_eq!(
+        store.signed_in_person().unwrap(),
+        Some(PersonId("sam".into()))
+    );
+
+    store
+        .lock()
+        .unwrap()
+        .execute("DELETE FROM signed_in_person", [])
+        .unwrap();
+    assert_eq!(store.kept_now().unwrap(), None);
+    copy.on_server_text(&welcome(None));
+    assert!(store.home_removed_device().unwrap());
+    copy.on_server_text(&welcome(Some("d1")));
+    assert!(store.kept_now().unwrap().is_some());
+}
+
+/// The step stays while the page is elsewhere, such as without home.
+#[tokio::test]
+async fn the_voice_step_is_left_until_the_page_says_that_it_is_done() {
+    let (_copy, store, _dir) = offline_copy();
+    let page = || async { LastPageStore::kept(&*store).await.unwrap().unwrap() };
+    for (said, kept) in [
+        ("setup_voice", "setup_voice"),
+        ("main", "setup_voice"),
+        ("setup_voice_done", "main"),
+        ("lists", "lists"),
+    ] {
+        LastPageStore::keep(&*store, said.into()).await.unwrap();
+        assert_eq!(page().await, kept, "{said}");
+    }
+}
+
 #[tokio::test]
 async fn a_removed_device_tells_and_saves_nothing_until_home_knows_it_again() {
     let (copy, store, dir) = offline_copy();

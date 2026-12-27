@@ -237,9 +237,6 @@ pub struct DeviceCopy {
     waiting: Mutex<HashMap<ChangeId, WaitingChange>>,
     /// The person this device belongs to, once the server has said so.
     own_person: Mutex<Option<PersonId>>,
-    /// The own person was told before the sign-in was kept, so it is not in the
-    /// store yet.
-    person_unkept: Mutex<bool>,
     /// The people of the household, once the server has told them.
     household: Mutex<Option<Vec<HouseholdMember>>>,
     /// Page reads that wait for the household's answer.
@@ -295,7 +292,6 @@ impl DeviceCopy {
             connection,
             waiting: Mutex::new(HashMap::new()),
             own_person: Mutex::new(None),
-            person_unkept: Mutex::new(false),
             household: Mutex::new(None),
             people_waiting: Mutex::new(PeopleWaiting::default()),
             session: Mutex::new(None),
@@ -662,21 +658,17 @@ impl DeviceCopy {
     }
 
     /// Keep the own person in the store, so it is known offline after a
-    /// restart. Only while a sign-in is kept: the store empties the person with
-    /// the sign-in, so one written before the first sign-in is kept would be
-    /// lost. The relay keeps the sign-in just after it shows a grant to the
-    /// host, so the person then waits (`person_unkept`) and is written by
-    /// [`Self::keep_waiting_person`] once the sign-in is kept.
-    /// A device that home removed still holds the last sign-in: its new person
-    /// is written at once, which ends the removal.
+    /// restart. The relay keeps the sign-in just after it shows a grant to the
+    /// host: before the first one the person waits, and the store writes both
+    /// together. A device that home removed still holds the last sign-in: its
+    /// new person is written at once, which ends the removal.
     fn keep_person(&self) {
+        let person = lock(&self.own_person).clone();
         let holds_sign_in = self.store.last_kept_sign_in().ok().flatten().is_some();
         if !holds_sign_in {
-            *lock(&self.person_unkept) = true;
+            self.store.keep_person_with_sign_in(person.as_ref());
             return;
         }
-        *lock(&self.person_unkept) = false;
-        let person = lock(&self.own_person).clone();
         if let Err(error) = self.store.keep_signed_in_person(person.as_ref()) {
             eprintln!("heem: could not keep the person: {error}");
         }
@@ -687,21 +679,12 @@ impl DeviceCopy {
     fn forget_person(&self) {
         *lock(&self.own_person) = None;
         *lock(&self.household) = None;
-        *lock(&self.person_unkept) = false;
         match self.store.mark_home_removed_device() {
             Ok(true) => self.home_removed_notice.fire(()),
             Ok(false) => {}
             Err(error) => {
                 eprintln!("heem: could not note that home removed this device: {error}");
             }
-        }
-    }
-
-    /// Write the person that was told before the sign-in was kept.
-    fn keep_waiting_person(&self) {
-        let waiting = *lock(&self.person_unkept);
-        if waiting {
-            self.keep_person();
         }
     }
 
@@ -1059,7 +1042,6 @@ impl DeviceCopy {
     /// An error when the store cannot be read, or when the sign-in ended while
     /// the photo was fetched (it is then not kept, nor answered).
     async fn photo(&self, person_id: PersonId) -> Result<DevicePersonPhoto, PortError> {
-        self.keep_waiting_person();
         // The sign-in this read belongs to: a write after a forget or a switch
         // is refused by the store itself.
         let generation = self.store.signed_in_generation()?;
@@ -1315,7 +1297,6 @@ impl DeviceCopy {
     /// person and the assistant of the kept assignments. Each is absent when not
     /// kept, so a device that is not signed in answers none.
     fn identity(&self) -> Result<DeviceIdentity, PortError> {
-        self.keep_waiting_person();
         if self.store.kept_now()?.is_none() {
             // Not signed in: nothing of an earlier sign-in is told.
             return Ok(DeviceIdentity {
@@ -1580,13 +1561,11 @@ impl DeviceCopyHost for DeviceCopy {
     async fn sign_in_forgotten(&self) {
         self.stop_feedback_sender();
         *lock(&self.own_person) = None;
-        *lock(&self.person_unkept) = false;
         *lock(&self.household) = None;
         lock(&self.last_up_to_date).forget();
     }
 
     async fn sync_handled(&self, message: &Envelope, refused: &[(Change, RefusedChange)]) {
-        self.keep_waiting_person();
         if let Some(Ok(mut result)) = message.decode::<PushResult>() {
             // A newer value of the person's own that is sent again is not refused.
             if !result.refused.is_empty()
@@ -2011,6 +1990,7 @@ mod tests {
     fn offline_copy() -> (Arc<DeviceCopy>, Arc<DeviceStore>, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
         let store = Arc::new(DeviceStore::open(dir.path().join("device.sqlite")).unwrap());
+        store.keep_person_with_sign_in(Some(&PersonId("p1".into())));
         sign_in(&store, "credential");
         let mut copy = DeviceCopy::new(store.clone(), Arc::new(|| None));
         copy.save_wait = Duration::from_secs(60);
@@ -3298,6 +3278,12 @@ mod tests {
             .identity
             .actor(&one.id, Some(&one.person))
             .unwrap();
+        // Set on a device that is away, so the server rings the person's phone.
+        // Its own timers a phone rings itself.
+        let actor = heem_core::ports::permission::Actor {
+            device: DeviceId("away".to_owned()),
+            ..actor
+        };
         let set = |label: &str| {
             server.state.timers.set(
                 &actor,
