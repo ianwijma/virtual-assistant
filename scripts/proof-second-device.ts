@@ -212,7 +212,7 @@ if (mode === "route") {
       changes: [
         {
           change: `proof-reminder-${timerId}`,
-          log: `person:${admin.person}`,
+          log: { person: admin.person },
           record_key: `timer:${timerId}`,
           kind: "timer.set",
           data: {

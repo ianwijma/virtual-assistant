@@ -48,10 +48,10 @@
 # SCENARIO=alarms proves the phone's alarms and its microphone: a timer rings on
 # a phone that is on silent and locked, and Stop and Snooze work; it rings with
 # airplane mode on, with the process gone, and after a restart of the phone that
-# nobody unlocked; a stop on another device ends it; it rings through Do Not
-# Disturb by the setting. The microphone is open only while the app is, and a
-# second notification sounds while the first is still in the shade. It needs no
-# AI, so an Ollama of the machine may run. It restarts the emulator's Android.
+# nobody unlocked; a stop on another device ends it. The microphone is open only
+# while the app is, and a second notification sounds while the first is still in
+# the shade. It needs no AI, so an Ollama of the machine may run. It restarts
+# the emulator's Android.
 #
 # Needs: the AVD `heem-phone`, the voice models, bun, adb, sqlite3 and cargo. The
 # debug x86_64 APK is built from this checkout, unless APK=<path> names one.
@@ -1453,8 +1453,16 @@ recorder_open() { [ -n "$(adb shell dumpsys audio | tr -d '\r' | grep 'pack:app.
 check() { # clause name, seconds, condition
   if wait_for "$2" "$1" "$3"; then clause "$1" ok; else clause "$1" failed; fi
 }
-press() { # Stop or Snooze, on the alarm screen
+press() { # Stop or Snooze: on the alarm screen, or on the notification
+  if alarm_screen; then
+    tap_text "$1" any
+    return
+  fi
+  # uiautomator does not see a card over another app, but it sees the shade.
+  adb shell cmd statusbar expand-notifications
+  sleep 2
   tap_text "$1" any
+  adb shell cmd statusbar collapse
 }
 lock_phone() { adb shell input keyevent KEYCODE_SLEEP; sleep 2; }
 unlock_phone() { adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard || true; sleep 2; }
@@ -1478,7 +1486,7 @@ alarms_proof() {
   press Snooze
   check "Snooze ends the ring" 10 quiet
   check "and it waits again" 5 waits_on_the_phone
-  second_device timer "Rice" 8000 "$phone_id" >/dev/null
+  phone_timer "Rice" 8
   check "the next one rings" 30 'rings && alarm_sounds'
   press Stop
   check "Stop ends the ring" 10 quiet
@@ -1486,8 +1494,9 @@ alarms_proof() {
   phone_timer "Tea" 10
   check "it rings again" 40 rings
   local tea due
-  tea="$(grep -o 'timer [0-9a-f-]*' "$EVIDENCE/timers.txt" | tail -n 1 | cut -d' ' -f2)"
-  due="$(db "select due_at from timer_device_rings where timer_id='$tea'" 2>/dev/null || true)"
+  tea="$(grep -oE 'timer [0-9a-f-]{36}' "$EVIDENCE/timers.txt" | tail -n 1 | cut -d' ' -f2)"
+  wait_for 10 "the server to hear of the ring" '[ -n "$(db "select due_at from timer_device_rings where timer_id='"'$tea'"'")" ]' || true
+  due="$(db "select due_at from timer_device_rings where timer_id='$tea'")"
   second_device stop "$tea" "$due" >/dev/null || true
   check "a stop on another device ends it here" 15 quiet
 
@@ -1496,10 +1505,40 @@ alarms_proof() {
   check "it rings while the phone is in use" 40 'rings && alarm_sounds'
   sleep 2
   shot alarm-2-in-use
-  adb shell am broadcast -n app.heem.client/.alarm.AlarmReceiver -a app.heem.client.alarm.STOP >/dev/null 2>&1 || true
-  if rings; then tap_text Stop any || true; fi
-  check "the card's Stop ends it" 10 quiet
+  press Stop
+  check "the notification's Stop ends it" 10 quiet
   ringer NORMAL
+
+  # The two reminders come a minute apart, and the first one stays in the shade.
+  adb logcat -b events -c
+  local now
+  now="$(date +%s%3N)"
+  second_device reminder "First" $((now + 60000)) >/dev/null
+  second_device reminder "Second" $((now + 120000)) >/dev/null
+
+  phone_timer "Bus" 25
+  sleep 5
+  adb shell cmd connectivity airplane-mode enable
+  adb shell run-as app.heem.client kill -9 "$(app_pid)"
+  check "it rings without a connection, after the process was killed" 40 'rings && alarm_sounds'
+  press Stop
+  check "and stops there" 10 quiet
+  adb shell cmd connectivity airplane-mode disable
+  check "both reminders sound" 150 '[ "$(alert_beeps)" -ge 2 ]'
+
+  # A restart that nobody unlocks: the store of the app cannot be read yet.
+  adb shell locksettings set-pin 1234 >/dev/null
+  phone_timer "Restart" 100
+  sleep 5
+  adb reboot
+  sleep 10
+  wait_for 120 "Android to be back" '[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]' || true
+  check "it rings after a restart, before the first unlock" 120 \
+    'adb shell dumpsys user | grep -q RUNNING_LOCKED && rings && alarm_sounds'
+  shot alarm-3-before-unlock
+  press Stop
+  check "and stops there too" 10 quiet
+  adb shell locksettings clear --old 1234 >/dev/null || true
 }
 if [ "$SCENARIO" = alarms ]; then
   alarms_proof || clause "the run went to its end" failed

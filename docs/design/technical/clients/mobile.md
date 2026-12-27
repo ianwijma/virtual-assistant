@@ -185,7 +185,10 @@ one relay, which belongs to the app's process and not to its screens:
 - **Do Not Disturb is followed as Android's own alarm clock does:** it
   rings, unless the person blocked alarms there. The switch "Ring through
   Do Not Disturb", off at first, makes it ring then too. It needs Android's
-  permission for Do Not Disturb (decision 2353).
+  permission for Do Not Disturb (decision 2353). Android mutes every alarm
+  sound while alarms are blocked, also of an app with that permission. So
+  only then it plays as an accessibility sound, on the phone's speaker,
+  with the media volume raised for as long as it rings.
 - **Over the lock screen it has a screen of its own** (decision 2354): the
   time in a ring that pulses, the name below it, and Snooze and Stop at the
   bottom. While the phone is in use it is a card at the top with the same

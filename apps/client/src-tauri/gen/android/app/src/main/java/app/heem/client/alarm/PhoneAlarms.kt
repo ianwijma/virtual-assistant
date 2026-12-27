@@ -235,14 +235,35 @@ object PhoneAlarms {
     PendingIntent.FLAG_IMMUTABLE,
   )
 
-  // An app with a channel that may pass Do Not Disturb is not muted by it. That
-  // takes the person's permission in Android's settings, so the channel is made
-  // once it is given.
+  // Whether the person let alarms through Do Not Disturb: here, and in
+  // Android's settings.
+  private fun mayPass(manager: NotificationManager) =
+    phoneRingsThroughDoNotDisturb() && manager.isNotificationPolicyAccessGranted
+
+  // Whether Do Not Disturb blocks alarms now, and this one is to ring anyway.
+  fun passesBlockedAlarms(context: Context): Boolean {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    if (!mayPass(manager)) return false
+    return when (manager.currentInterruptionFilter) {
+      NotificationManager.INTERRUPTION_FILTER_NONE -> true
+      NotificationManager.INTERRUPTION_FILTER_PRIORITY ->
+        manager.consolidatedNotificationPolicy.priorityCategories and
+          NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS == 0
+      else -> false
+    }
+  }
+
+  // The card passes Do Not Disturb on a channel of its own, which can only be
+  // made once Android's permission is given.
   private fun channel(context: Context): String {
     val manager = context.getSystemService(NotificationManager::class.java)
-    val through = phoneRingsThroughDoNotDisturb() && manager.isNotificationPolicyAccessGranted
-    if (!through) {
-      manager.deleteNotificationChannel(CHANNEL_THROUGH)
+    if (!mayPass(manager)) {
+      try {
+        manager.deleteNotificationChannel(CHANNEL_THROUGH)
+      } catch (error: SecurityException) {
+        // It rings on that channel now: Android keeps it until the next ring.
+        Log.w(TAG, "the channel through Do Not Disturb is in use", error)
+      }
       return CHANNEL
     }
     val channel = alarmChannel(CHANNEL_THROUGH, "Alarms and timers, through Do Not Disturb")

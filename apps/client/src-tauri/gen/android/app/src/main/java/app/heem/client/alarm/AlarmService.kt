@@ -42,7 +42,7 @@ class AlarmService : Service() {
       wakeLock = getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "heem:alarm")
         .apply { acquire(AlarmList.SOUND_AT_MOST_MILLIS * 2) }
-      sound = AlarmSound(this).also { it.start() }
+      sound = AlarmSound(this, PhoneAlarms.passesBlockedAlarms(this)).also { it.start() }
     }
     mainHandler.removeCallbacks(lookAgain)
     mainHandler.postDelayed(lookAgain, LOOK_AGAIN_MILLIS)
