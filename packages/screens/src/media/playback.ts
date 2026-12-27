@@ -19,8 +19,8 @@ export type PlaybackParts = {
   relay: MediaRelay;
   /** The one sound element. A test gives its own. */
   createAudio?: () => HTMLAudioElement;
-  /** Something starts to play, or goes on. */
-  onStart?: () => void;
+  /** This player starts to play, or goes on. */
+  onStart?: (playerId: string) => void;
 };
 
 /** How long the server may take to say how an item is played. */
@@ -82,7 +82,11 @@ export function createPlayback({
   relay,
   createAudio = () => new Audio(),
   onStart,
-}: PlaybackParts): MediaPlayback & { stop: () => void } {
+}: PlaybackParts): MediaPlayback & {
+  stop: () => void;
+  /** This player does not start by itself here: it did in another window. */
+  passOver: (playerId: string) => void;
+} {
   const states = new Map<string, PlayerState>();
   const appeared = new Set<string>();
   const onScreen = new Map<string, number>();
@@ -220,8 +224,8 @@ export function createPlayback({
   ) => {
     const item = player.items[itemIndex];
     if (!item) return;
-    onStart?.();
     const { playerId } = player;
+    onStart?.(playerId);
     // Music was playing, here or in the player it takes over from: the row
     // outside Chat stays while the next one loads.
     const wasHeard = running?.wasHeard ?? false;
@@ -467,7 +471,7 @@ export function createPlayback({
     const state = states.get(playerId);
     if (state?.status === "unplayable") return;
     if (running && runs(playerId) && running.hasSound && audio) {
-      onStart?.();
+      onStart?.(playerId);
       running.wantsPlay = true;
       // Before its metadata there is no place to go to: that event does it.
       if (audio.readyState > 0) putBack(running, audio);
@@ -581,5 +585,8 @@ export function createPlayback({
       });
     },
     stop: letGo,
+    passOver: (playerId) => {
+      appeared.add(playerId);
+    },
   };
 }

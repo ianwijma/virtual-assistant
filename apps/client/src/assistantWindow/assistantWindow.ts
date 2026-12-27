@@ -41,12 +41,29 @@ async function invokeCommand<Answer>(
   return invoke<Answer>(name, args);
 }
 
-/** Show the window; `asked`: the person asked for it, so it takes the keyboard. */
-export function showWindow(size: WindowSize, asked: boolean) {
-  invokeCommand("assistant_window_show", { size, asked }).catch((error) =>
-    console.warn("the assistant's window could not be shown", error),
-  );
+/**
+ * Show the window; `asked`: the person asked for it, so it takes the keyboard.
+ * Gives whether it shows: not on a locked computer.
+ */
+export function showWindow(size: WindowSize, asked: boolean): Promise<boolean> {
+  return invokeCommand<boolean>("assistant_window_show", {
+    size,
+    asked,
+  }).catch((error) => {
+    console.warn("the assistant's window could not be shown", error);
+    return false;
+  });
 }
+
+/**
+ * End whatever conversation is open: the talk key lets go of the microphone and
+ * the server is told. Rejects in an app without a voice.
+ */
+export const endConversation = () => invokeCommand<void>("conversation_end");
+
+/** Whether the main window is open. */
+export const mainWindowIsOpen = () =>
+  invokeCommand<boolean>("main_window_is_open");
 
 /** A choice changed: the window that shows takes it over. */
 export function arrangeWindow(size: WindowSize) {
@@ -74,8 +91,16 @@ export function openAssistantWindow(start = false) {
 /** The person asked for the window. */
 export type OpenRequest = { size: WindowSize; start: boolean };
 
+/** Hear each request, and the one that came before this page listened. */
 export const onOpenRequest = (callback: (request: OpenRequest) => void) =>
-  onDesktopEvent<OpenRequest>("assistant-window-open", callback);
+  onDesktopEvent<OpenRequest>("assistant-window-open", callback, () => {
+    invokeCommand<OpenRequest | null>("assistant_window_ready").then(
+      (request) => {
+        if (request) callback(request);
+      },
+      (error) => console.warn("the assistant could not be opened", error),
+    );
+  });
 
 /** The desktop asks to close the window, such as with Alt and F4. */
 export const onCloseRequest = (callback: () => void) =>

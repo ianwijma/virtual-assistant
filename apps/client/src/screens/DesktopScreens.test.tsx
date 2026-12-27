@@ -49,10 +49,10 @@ function fakeBridge() {
       return () => all.delete(listener);
     },
   } as unknown as Bridge;
-  const bring = (type: string, body: unknown) =>
+  const bring = (type: string, body: unknown, envelope: { re?: number } = {}) =>
     act(() => {
       for (const listener of [...(listeners.get(type) ?? [])])
-        listener(body, {});
+        listener(body, envelope);
     });
   return { bridge, sent, bring };
 }
@@ -188,6 +188,28 @@ test("an assistant with its own window has no area here, and Chat starts there",
     assistants: [{ assistant: "a1", name: "Juno", wake_phrases: [] }],
   });
   expect(screen.queryByRole("button", { name: "Assistant" })).toBeNull();
+  // A conversation of the other window: no other assistant can be picked here
+  // until it is over, also when its end answers a message of that window.
+  bring("assistants.assigned", {
+    assistants: [
+      { assistant: "a1", name: "Juno", wake_phrases: [] },
+      { assistant: "a2", name: "Heem", wake_phrases: [] },
+    ],
+  });
+  const canPick = () =>
+    screen.queryAllByRole("button", { name: "Juno" }).length > 0;
+  expect(canPick()).toBe(true);
+  bring("voice.text", {
+    line: 1,
+    from: "heard",
+    append: "Hello",
+    done: true,
+    assistant: "a1",
+  });
+  expect(canPick()).toBe(false);
+  bring("voice.closed", {}, { re: 1_000_001 });
+  expect(canPick()).toBe(true);
+
   press("Start a conversation");
   expect(opened).toEqual([true]);
   expect(sent).not.toContain("call.start");

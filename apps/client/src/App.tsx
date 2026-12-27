@@ -13,6 +13,7 @@ import {
 } from "./assistantWindow/assistantWindow";
 import { openBridge } from "./bridge";
 import { watchAssignedAssistant } from "./chat/conversation";
+import { windowPeer } from "./chat/windowPeer";
 import { devNotificationFeed } from "./devFeed";
 import {
   openAppSettings,
@@ -155,7 +156,7 @@ const settingsGroupAtStart = new URLSearchParams(location.search)
 
 // The assistant's own window, on a person's computer.
 const assistantWindow = assistantApart
-  ? { open: openAssistantWindow }
+  ? { open: openAssistantWindow, peer: windowPeer("mirror") }
   : undefined;
 const assistantWindowApi = assistantApart
   ? tauriAssistantWindowApi()

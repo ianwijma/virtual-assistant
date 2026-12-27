@@ -1,8 +1,26 @@
-import type { Bridge } from "@heem/bridge";
+import type { Bridge, DeviceState } from "@heem/bridge";
 import { useCall } from "@heem/screens";
 import { useEffect, useRef, useState } from "react";
 import type { MicrophoneMute } from "../settings/useMicrophoneMute";
 import type { ShownAssistant } from "./useShownAssistant";
+
+/** The states in which the server takes what is said for the assistant. */
+const hearing: ReadonlySet<DeviceState> = new Set([
+  "listening",
+  "follow_up",
+  "refusing",
+]);
+
+/** The window that owns the conversation, on a person's computer. */
+export type ConversationOwner = {
+  /** A push-to-talk key is held, or the toggle is on. */
+  talkKeyOn: boolean;
+  /**
+   * Ends whatever is open: the talk key and the toggle let go, and the server
+   * is told. It is over once this resolves.
+   */
+  end: () => Promise<void>;
+};
 
 /**
  * The spoken conversation of a page: the call a button of this page started,
@@ -16,6 +34,7 @@ export function useTalking(
     signedIn,
     conversationOpen = false,
     microphoneMute,
+    owner,
   }: {
     /** The assistant the device shows: a call is started with that one. */
     shown: ShownAssistant;
@@ -23,6 +42,12 @@ export function useTalking(
     /** A conversation is open that this page did not start. */
     conversationOpen?: boolean;
     microphoneMute?: MicrophoneMute;
+    /**
+     * This page owns the conversation: it is on from the moment the server or
+     * this computer listens, before any words are recognised. Without it, from
+     * the first words that are heard.
+     */
+    owner?: ConversationOwner;
   },
 ) {
   // A call keeps its assistant until it ends, also when that one is taken off
@@ -49,6 +74,8 @@ export function useTalking(
   // Words were spoken, and the conversation has not closed since: by the wake
   // phrase or the key, also where it does not open the stage.
   const [spokenOpen, setSpokenOpen] = useState(false);
+  // The server listens for the assistant now, whether words came or not.
+  const [serverHears, setServerHears] = useState(false);
   // The mute of a conversation this page did not start. Each begins unmuted.
   const [turnMuted, setTurnMuted] = useState(false);
   useEffect(() => {
@@ -62,13 +89,18 @@ export function useTalking(
   const muteConversation = microphoneMute?.setConversationMuted;
   const [mutedOnServer, setMutedOnServer] = useState(false);
   useEffect(() => {
+    const over = () => {
+      setMutedOnServer(false);
+      setServerHears(false);
+    };
     const stops = [
-      bridge.on("voice.state", (state) =>
-        setMutedOnServer(state.muted === true),
-      ),
+      bridge.on("voice.state", (state) => {
+        setMutedOnServer(state.muted === true);
+        setServerHears(hearing.has(state.state));
+      }),
       // The conversation is gone with its session.
-      bridge.on("session.connect_failed", () => setMutedOnServer(false)),
-      bridge.on("session.welcome", () => setMutedOnServer(false)),
+      bridge.on("session.connect_failed", over),
+      bridge.on("session.welcome", over),
     ];
     return () => {
       for (const stop of stops) stop();
@@ -94,10 +126,16 @@ export function useTalking(
     setTurnMuted(!turnMuted);
     bridge.send("call.mute", { muted: !turnMuted });
   };
-  const end = () => {
-    if (call.callOn) call.endCall();
+  const endOwned = owner?.end;
+  /** Ends the conversation. It is over once this resolves. */
+  const end = async () => {
+    if (endOwned) {
+      await endOwned();
+      resetCall();
+    } else if (call.callOn) call.endCall();
     else bridge.send("call.end", {});
     setSpokenOpen(false);
+    setServerHears(false);
     setTurnMuted(false);
   };
   // The server refused the start, or the call is gone with the session: drop
@@ -114,6 +152,7 @@ export function useTalking(
       bridge.on("voice.closed", (_, envelope) => {
         if (ofThisCall(envelope.re)) resetCall();
         setSpokenOpen(false);
+        setServerHears(false);
         setTurnMuted(false);
       }),
       bridge.on("voice.text", (message) => {
@@ -136,6 +175,7 @@ export function useTalking(
   }, [bridge, resetCall]);
 
   const live = call.callOn || conversationOpen;
+  const heard = owner !== undefined && (serverHears || owner.talkKeyOn);
   return {
     assistantId,
     assistantName,
@@ -146,12 +186,16 @@ export function useTalking(
     /** A call, or a conversation that opens the stage. */
     live,
     /** Also a conversation of the wake phrase or the key. */
-    talking: live || spokenOpen,
+    talking: live || spokenOpen || heard,
+    /** The assistant listens now: the key, the wake phrase or a follow-up. */
+    heard,
     spokenOpen,
     muted,
     toggleMute,
     end,
-    /** Start a call. False when it cannot: no assistant, or home is away. */
+    /** Whether a call can start: there is an assistant, and home is there. */
+    canStart: assistantId !== "" && signedIn,
+    /** Start a call. False when it cannot. */
     start: () => {
       if (assistantId === "" || !signedIn) return false;
       setCallAssistant({ assistantId, name: assistantName });

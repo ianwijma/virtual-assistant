@@ -12,6 +12,7 @@ import {
   AssistantScreen,
   CallScreen,
   ChatScreen,
+  type ConversationPeer,
   callTimeLabel,
   EmailCard,
   EmailSheetLayer,
@@ -145,7 +146,11 @@ export type DesktopScreensProps = {
    * have no area and no call for it, and open that window instead. `start`
    * also starts a conversation. The same object as long as the page lives.
    */
-  assistantWindow?: { open: (start?: boolean) => void };
+  assistantWindow?: {
+    open: (start?: boolean) => void;
+    /** That window owns the conversation: Chat here is its mirror. */
+    peer?: ConversationPeer;
+  };
   /** The one playback of the app, kept above every page. */
   playback: MediaPlayback;
   /** Called for each card that arrives. */
@@ -363,7 +368,12 @@ export function DesktopScreens({
     assistantId,
     session.signedIn,
     onCard,
-    { advanced, largeSeconds, onCardSeen: seenCards.tell },
+    {
+      advanced,
+      largeSeconds,
+      onCardSeen: seenCards.tell,
+      peer: assistantWindow?.peer,
+    },
   );
   const emailWords = useEmailWords(bridge, assistantId, conversation.sendTyped);
   const { drop: dropEmail } = emailWords;

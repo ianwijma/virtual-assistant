@@ -1,0 +1,207 @@
+// @vitest-environment jsdom
+
+import type { Bridge } from "@heem/bridge";
+import { ReducedMotionProvider } from "@heem/ui";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { AssistantWindowSettings, OpenRequest } from "./assistantWindow";
+
+type Listener = (body: unknown, envelope: { re?: number }) => void;
+
+/** What the page asked of the desktop, in order, and what the test brings. */
+const desktop = vi.hoisted(() => ({
+  done: [] as string[],
+  closing: "bar" as AssistantWindowSettings["closing"],
+  open: (_: OpenRequest) => {},
+  close: () => {},
+  listeners: new Map<string, Set<Listener>>(),
+}));
+
+const bridge = vi.hoisted(
+  () =>
+    ({
+      send: () => 1,
+      request: () => new Promise(() => {}),
+      on: (type: string, listener: Listener) => {
+        const all = desktop.listeners.get(type) ?? new Set();
+        desktop.listeners.set(type, all.add(listener));
+        return () => all.delete(listener);
+      },
+    }) as unknown as Bridge,
+);
+
+vi.mock("../bridge", () => ({ openBridge: () => bridge }));
+// No event of the desktop comes here but those the test brings.
+vi.mock("../settings/desktopEvent", () => ({
+  onDesktopEvent: () => () => {},
+}));
+// The figure needs a graphics card and the built figure core.
+vi.mock("../screens/AssistantFigure", () => ({ AssistantFigure: () => null }));
+vi.mock("../launcher/settingsWiring", async () => {
+  const { fakeListeningApi } = await import("../settings");
+  return {
+    wireSettings: () => ({
+      deviceOwner: new Promise(() => {}),
+      listeningApi: fakeListeningApi(),
+    }),
+  };
+});
+vi.mock("./assistantWindow", async (original) => ({
+  ...(await original<typeof import("./assistantWindow")>()),
+  tauriAssistantWindowApi: () => ({
+    read: async () => ({
+      closing: desktop.closing,
+      wordsInBar: false,
+      barOnTop: true,
+      smallOnTop: false,
+      largeOnTop: false,
+    }),
+    save: async () => {},
+    onChange: (_: unknown, onSubscribed?: () => void) => {
+      onSubscribed?.();
+      return () => {};
+    },
+  }),
+  onOpenRequest: (open: typeof desktop.open) => {
+    desktop.open = open;
+    return () => {};
+  },
+  onCloseRequest: (close: () => void) => {
+    desktop.close = close;
+    return () => {};
+  },
+  showWindow: async (size: string) => {
+    desktop.done.push(`show ${size}`);
+    return true;
+  },
+  hideWindow: () => desktop.done.push("hide"),
+  arrangeWindow: () => {},
+  mainWindowIsOpen: async () => false,
+  endConversation: async () => {
+    desktop.done.push("end");
+  },
+}));
+
+const bring = (type: string, body: unknown, envelope: { re?: number } = {}) =>
+  act(() => {
+    for (const listener of [...(desktop.listeners.get(type) ?? [])])
+      listener(body, envelope);
+  });
+
+beforeEach(() => {
+  desktop.done.length = 0;
+  desktop.closing = "bar";
+  desktop.listeners.clear();
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }) as unknown as MediaQueryList;
+  // The page is in the app: it opens and hides a real window.
+  Object.assign(window, { __TAURI_INTERNALS__: {} });
+  vi.resetModules();
+});
+afterEach(() => {
+  cleanup();
+  Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
+});
+
+const assigned = (...names: string[]) => ({
+  assistants: names.map((name) => ({
+    assistant: name.toLowerCase(),
+    name,
+    wake_phrases: [],
+  })),
+});
+
+/** The window of a signed-in person, open in this size. */
+async function openWindow(size: OpenRequest["size"]) {
+  const { AssistantRoot } = await import("./AssistantRoot");
+  render(
+    <ReducedMotionProvider reduced>
+      <AssistantRoot />
+    </ReducedMotionProvider>,
+  );
+  await act(async () => {});
+  bring("session.welcome", { device: "d1", person: "ada" });
+  bring("assistants.assigned", assigned("Juno"));
+  await act(async () => desktop.open({ size, start: false }));
+}
+
+test("with only the wake word said, closing ends the listening before it hides", async () => {
+  desktop.closing = "ends";
+  await openWindow("small");
+  // The server listens, and no words were recognised yet.
+  bring("voice.state", { state: "listening" });
+  expect(screen.getByRole("button", { name: "End" })).toBeTruthy();
+  await act(async () => desktop.close());
+  await waitFor(() =>
+    expect(desktop.done).toEqual(["show small", "end", "hide"]),
+  );
+});
+
+test("with only the wake word said, closing shows the bar until it is over", async () => {
+  await openWindow("small");
+  bring("voice.state", { state: "listening" });
+  await act(async () => desktop.close());
+  expect(desktop.done).toEqual(["show small", "show bar"]);
+  bring("voice.closed", {});
+  expect(desktop.done).toEqual(["show small", "show bar", "hide"]);
+});
+
+test.each([
+  ["the server no longer knows the device", {}],
+  ["another person is signed in", { device: "d1", person: "bob" }],
+])(
+  "when %s, the window hides and nothing of the person stays",
+  async (_, welcome) => {
+    await openWindow("large");
+    bring("voice.text", {
+      line: 1,
+      from: "assistant",
+      append: "Your secret",
+      done: true,
+      assistant: "juno",
+    });
+    const draftOf = () =>
+      screen.getByPlaceholderText<HTMLTextAreaElement>("Message Juno");
+    fireEvent.change(draftOf(), { target: { value: "My words" } });
+    expect(screen.getByText("Your secret")).toBeTruthy();
+
+    bring("session.welcome", welcome);
+    await act(async () => {});
+    expect(desktop.done).toContain("hide");
+    expect(screen.queryByText("Your secret")).toBeNull();
+
+    // Whoever opens it next finds it empty.
+    bring("session.welcome", { device: "d1", person: "bob" });
+    bring("assistants.assigned", assigned("Juno"));
+    await act(async () => desktop.open({ size: "large", start: false }));
+    expect(screen.queryByText("Your secret")).toBeNull();
+    expect(draftOf().value).toBe("");
+  },
+);
+
+test("without an assistant nothing can be started", async () => {
+  await openWindow("small");
+  bring("assistants.assigned", assigned());
+  expect(screen.queryByText("Juno")).toBeNull();
+  const start = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Start a conversation",
+  });
+  expect(start.disabled).toBe(true);
+});

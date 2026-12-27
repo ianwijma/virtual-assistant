@@ -69,8 +69,17 @@ export function watchSession(bridge: Bridge): SessionStore {
     update((current) => {
       // A welcome with no device is not signed in: it says nothing about who
       // this device is, so it never turns an absent person into a household.
+      // What was that person's goes: nobody is known here now.
       if (body.device === undefined)
-        return { ...current, signedIn: false, unauthenticated: true };
+        return {
+          ...current,
+          signedIn: false,
+          unauthenticated: true,
+          personId: undefined,
+          assistantId: undefined,
+          assistantName: undefined,
+          assistants: undefined,
+        };
       // A household device has no person: the authenticated welcome replaces
       // any kept person, and a device ID is what marks the session signed in.
       return {
@@ -101,12 +110,12 @@ export function watchSession(bridge: Bridge): SessionStore {
     })),
   );
   bridge.on("assistants.assigned", (body) => {
+    // None any more: the last one was taken off this device.
     const first = body.assistants[0];
-    if (first === undefined) return;
     update((current) => ({
       ...current,
-      assistantId: first.assistant,
-      assistantName: first.name,
+      assistantId: first?.assistant,
+      assistantName: first?.name,
       assistants: body.assistants.map((entry) => ({
         assistantId: entry.assistant,
         name: entry.name,

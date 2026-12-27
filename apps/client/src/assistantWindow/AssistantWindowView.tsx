@@ -41,6 +41,8 @@ export type AssistantWindowViewProps = {
   words?: string;
   /** Home cannot be reached: nothing can be started. */
   unreachable?: boolean;
+  /** This computer has no assistant: there is nobody to talk or type to. */
+  noAssistant?: boolean;
   /** A conversation is on: Mute and End show in place of the start button. */
   talking: boolean;
   muted: boolean;
@@ -52,6 +54,8 @@ export type AssistantWindowViewProps = {
   /** A card under the figure of the large window. */
   belowFigure?: ReactNode;
   conversation: StageColumnProps["conversation"];
+  /** What the next words are about, above the chat bar. */
+  aboutRow?: ReactNode;
   chatBar: StageColumnProps["chatBar"];
 };
 
@@ -61,13 +65,18 @@ const drag = { "data-tauri-drag-region": "" };
 /** The assistant's window in one of its three sizes. It fills the window. */
 export function AssistantWindowView(props: AssistantWindowViewProps) {
   const { size, assistantName, state, time, unreachable, talking } = props;
+  // Why nothing can be started, in a few words.
+  const blocked = unreachable
+    ? "Cannot reach home"
+    : props.noAssistant && !talking
+      ? "No assistant here"
+      : undefined;
+  const cannotStart = blocked !== undefined;
   const stateLine = (
     // A screen reader says each change of the state.
     <span role="status" className="flex min-w-[0]" {...drag}>
-      {unreachable ? (
-        <span className="truncate type-label text-text-2">
-          Cannot reach home
-        </span>
+      {blocked ? (
+        <span className="truncate type-label text-text-2">{blocked}</span>
       ) : (
         <CallStateLine
           state={state}
@@ -138,7 +147,7 @@ export function AssistantWindowView(props: AssistantWindowViewProps) {
               icon={<Microphone />}
               aria-label="Start a conversation"
               title="Start a conversation"
-              disabled={unreachable}
+              disabled={cannotStart}
               onClick={props.onStart}
             />
           )}
@@ -208,7 +217,7 @@ export function AssistantWindowView(props: AssistantWindowViewProps) {
           <button
             type="button"
             aria-label={`Start a conversation with ${assistantName}`}
-            disabled={unreachable}
+            disabled={cannotStart}
             onClick={props.onStart}
             className="flex max-h-full max-w-full cursor-pointer border-0 bg-transparent p-[0px] outline-solid outline-transparent outline-focus focus-visible:outline-accent disabled:cursor-default"
           >
@@ -238,7 +247,7 @@ export function AssistantWindowView(props: AssistantWindowViewProps) {
             kind="wide"
             className="mt-2"
             icon={<Microphone />}
-            disabled={unreachable}
+            disabled={cannotStart}
             onClick={props.onStart}
           >
             Start a conversation
@@ -261,9 +270,19 @@ export function AssistantWindowView(props: AssistantWindowViewProps) {
           <StageColumn
             className="w-[clamp(280px,45%,400px)]! flex-none select-text portrait:h-1/2 portrait:w-full!"
             conversation={props.conversation}
-            chatBar={props.chatBar}
-            unreachable={unreachable}
-          />
+            chatBar={
+              props.noAssistant && !unreachable
+                ? {
+                    ...props.chatBar,
+                    unreachable: true,
+                    unreachablePlaceholder: "No assistant here",
+                  }
+                : props.chatBar
+            }
+            unreachable={unreachable || undefined}
+          >
+            {props.aboutRow}
+          </StageColumn>
         </div>
       ) : (
         <div className="flex min-h-[0] flex-1 flex-col pb-3">{assistant}</div>

@@ -1033,9 +1033,20 @@ impl RelayCore {
     /// locked. Nothing is sent without one. The hook hears of the end before
     /// the server does, and the server's `voice.closed` tells the UI.
     pub async fn end_call(&self) {
+        self.end(true).await;
+    }
+
+    /// End whatever conversation is open: the call, or one of the wake word or
+    /// the push-to-talk key, which only the server knows of. The server does
+    /// nothing when none is open.
+    pub async fn end_conversation(&self) {
+        self.end(false).await;
+    }
+
+    async fn end(&self, only_a_call: bool) {
         let session = {
             let mut state = lock(&self.state);
-            if !state.call_over() {
+            if !state.call_over() && only_a_call {
                 return;
             }
             if state.call_start_going_out {
@@ -3023,6 +3034,13 @@ mod tests {
                 relay.end_call().await;
                 assert_eq!(heard_so_far(), [true, false], "page gone");
                 assert_eq!(text(server.recv().await).kind, "call.end");
+
+                // A conversation of the wake word is no call: only the server
+                // knows of it, so it is told anyway.
+                relay.end_call().await;
+                relay.end_conversation().await;
+                assert_eq!(text(server.recv().await).kind, "call.end");
+                assert!(heard_so_far().is_empty(), "no call was on");
 
                 // The connection is lost.
                 start(&mut server).await;

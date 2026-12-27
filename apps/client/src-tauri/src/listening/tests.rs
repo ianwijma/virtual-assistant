@@ -793,6 +793,29 @@ async fn the_system_key_stays_when_the_rebind_fails_or_reports_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn ending_a_conversation_lets_go_of_the_microphone() {
+    let (desk, control) = desk_with_control().await;
+    let open = || control.state().microphone_on;
+    control.on_lock_changed(false);
+
+    control.toggle_microphone();
+    assert!(open() && control.status().talk_key_on);
+    control.end_hold();
+    assert!(!open() && !control.status().talk_key_on);
+    // The next use opens it again: the toggle is not half on.
+    control.toggle_microphone();
+    assert!(open());
+    control.end_hold();
+
+    // Listening always goes on for the next wake word.
+    control.set_always_listening(true).unwrap();
+    control.toggle_microphone();
+    control.end_hold();
+    assert!(open() && !control.status().talk_key_on);
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_toggle_opens_and_closes_and_locking_clears_it() {
     let (desk, control) = desk_with_control().await;
     let open = || control.state().microphone_on;

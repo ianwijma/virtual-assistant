@@ -77,6 +77,27 @@ pub fn follow_in_app(app: &AppHandle, relay: &Arc<RelayCore>, control: Listening
     app.manage(CallRelay(relay.clone()));
 }
 
+/// End the conversation that is open, whoever started it: the talk key and the
+/// toggle let go of the microphone, and the server is told. An error when this
+/// app has no voice, and so no such conversation.
+pub async fn end_conversation(app: &AppHandle) -> Result<(), String> {
+    if let Some(control) = app.try_state::<ListeningControl>() {
+        control.end_hold();
+    }
+    let relay = app
+        .try_state::<CallRelay>()
+        .map(|relay| relay.0.clone())
+        .ok_or("this app has no voice")?;
+    relay.end_conversation().await;
+    Ok(())
+}
+
+/// End in the assistant's window. It is over here once this returns.
+#[tauri::command]
+pub async fn conversation_end(app: AppHandle) -> Result<(), String> {
+    end_conversation(&app).await
+}
+
 /// The page of the window `label` went away (closed or loaded again). The new
 /// page knows of no call, so a call it had is ended.
 pub fn page_gone(app: &AppHandle, label: &str) {

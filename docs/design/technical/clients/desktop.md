@@ -301,22 +301,37 @@ window and the large one. How they look, and what each does, is in
   starts and lives as long as the app. A size is a new size of the same
   window, and closing hides it. So a conversation goes on while the size
   changes, and while the window is closed when the person chose that.
-- **This page has the conversation, and not the main window.** The main
-  window has no assistant area, and its ways to start a conversation, such
-  as the microphone in Chat, open this window. When the page is gone, the
-  conversation it had is ended on the server too.
+- **This page owns the conversation, and the main window only shows it.** The
+  main window has no assistant area, and its ways to start a conversation,
+  such as the microphone in Chat, open this window. A card that is pressed
+  in the main window's Chat is answered by this page, once, and is off in
+  both. New values of a card wait for a finger in either window. When the
+  page is gone, the call it had is ended on the server too.
+- **A conversation is on from the moment that the server or this computer
+  listens,** before any words are recognised.
+- **Ending really ends the listening:** a held talk key and the toggle let go
+  of the microphone and the server is told, and only then does the window
+  hide. Listening always goes on, for the next wake word.
+- **What the page holds is of one person.** When the server no longer knows
+  the device, or another person is signed in, the window hides and the
+  words, the drafts, the cards and the music of that person are dropped.
+- **It does not open while the computer is locked.** One that is open stays,
+  behind the lock screen.
+- **The page may call only the commands it uses,** as the page of the
+  notification cards. It shows words and cards that come from outside.
 - **A household computer has no such window.** It keeps the assistant in its
   full screen. The same holds when the window cannot be made.
 - **The window keeps its corner at the top right** when its size changes. It
   opens at the top right of the screen with the pointer. On Wayland the
   desktop places it, and may not keep it on top.
-- **A window that comes by itself takes no keyboard:** the bar after the
-  window was closed. It goes away when the conversation is over, and it is
+- **A window that comes by itself does not take the keyboard,** though a
+  person can go to it: the bar after the window was closed. It goes away when the conversation is over, and it is
   not the size used last.
 - **Both windows show the same conversation,** and the assistant picked in one
   shows in the other. One window sounds at a time: music that starts in one
-  stops in the other. The music of a card starts in the main window, and in
-  the assistant's window while the main one is closed.
+  stops in the other. A card plays by itself once, in one window: its music
+  in the main window, and in the assistant's window while the main one is
+  closed.
 - **The choices are kept on this computer:** `assistant_window_choices` has
   one row for the window as a whole, and `assistant_window_sizes` a row for
   each size, with whether it stays on top and when it was used last. Signing

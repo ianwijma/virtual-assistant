@@ -100,6 +100,8 @@ pub struct ListeningStatus {
     /// Whether the desktop can tell that another application records.
     pub recorders_known: bool,
     pub key_choice: KeyChoice,
+    /// A push-to-talk key is held, or the toggle is on: the server listens.
+    pub talk_key_on: bool,
 }
 
 /// What a registration of the keys says about the keys the system reports.
@@ -211,6 +213,7 @@ impl ListeningState {
             },
             recorders_known: self.other_recorder != Some(OtherRecorder::Unreadable),
             key_choice: self.key_choice,
+            talk_key_on: self.push_to_talk_on,
         }
     }
 
@@ -413,6 +416,23 @@ impl ListeningControl {
         state.call_on = on;
         state.end_call_if_locked();
         self.apply(&mut state, PushToTalkChange::Released);
+    }
+
+    /// The person ends the conversation: a talk key that is held, and the
+    /// toggle, no longer keep the microphone open. What was said since is
+    /// dropped. Listening always goes on, for the next wake word.
+    pub fn end_hold(&self) {
+        let mut state = self.state();
+        state.toggled_open = false;
+        state.pending_toggle = false;
+        state.held_keys.clear();
+        self.apply(&mut state, PushToTalkChange::Cancelled);
+    }
+
+    /// Whether the computer is known to be locked.
+    pub fn known_locked(&self) -> bool {
+        let state = self.state();
+        state.lock_state_known && !state.unlocked
     }
 
     fn set_call_ender(&self, call_ender: CallEnder) {

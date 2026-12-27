@@ -11,7 +11,7 @@
 
 mod store;
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -20,6 +20,8 @@ use tauri::{
 };
 
 use crate::launcher::{LauncherCommand, launcher_hand_over, launcher_hide};
+use crate::listening::ListeningControl;
+use crate::listening::call::end_conversation;
 use crate::storage::DeviceStore;
 
 /// The label of the assistant's window.
@@ -27,6 +29,29 @@ pub const ASSISTANT_WINDOW: &str = "assistant";
 
 /// Tells the main window's page that the assistant has a window of its own.
 pub const ASSISTANT_APART_SCRIPT: &str = "window.__HEEM_ASSISTANT_APART__ = true;";
+
+/// The commands the page of the window calls. It gets no other one of the
+/// app's: it shows words and cards that come from outside.
+pub const ASSISTANT_COMMANDS: [&str; 18] = [
+    "bridge_send",
+    "bridge_ready",
+    "bridge_closed",
+    "app_log_lines_keep",
+    "assistant_window_ready",
+    "assistant_window_show",
+    "assistant_window_arrange",
+    "assistant_window_hide",
+    "assistant_window_settings",
+    "main_window_is_open",
+    "conversation_end",
+    "listening_setting",
+    "listening_set_muted",
+    "listening_set_conversation_muted",
+    "media_relay_address",
+    "media_relay_youtube_address",
+    "open_page",
+    "open_email_in_mail",
+];
 
 /// The page of the window: the same bundle as the main window.
 const ASSISTANT_PAGE: &str = "index.html?window=assistant";
@@ -200,6 +225,16 @@ impl Placed {
         .iter()
         .all(|off| off.abs() <= Self::SLACK)
     }
+
+    /// The nearest place that lies in an area of a screen, at `start` with this
+    /// `size`. A window larger than the area keeps its top right in sight,
+    /// where its buttons are.
+    fn within(self, start: (i32, i32), size: (i32, i32), height: i32) -> Self {
+        let right = start.0 + size.0;
+        let left = self.left.max(start.0).min(right - self.width);
+        let top = self.top.min(start.1 + size.1 - height).max(start.1);
+        Self { left, top, ..self }
+    }
 }
 
 /// The last place, in the app's state. In memory only.
@@ -207,17 +242,86 @@ impl Placed {
 struct LastPlace(Mutex<Option<Placed>>);
 
 /// What the page hears when the person asks for the window.
-#[derive(Clone, Copy, Debug, Serialize)]
-struct OpenRequest {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct OpenRequest {
     size: WindowSize,
     /// A conversation starts too.
     start: bool,
+}
+
+/// A request to open the window is kept until the page listens: at the start of
+/// the app, or while the page loads again. In memory only.
+#[derive(Default)]
+struct OpenRequests(Mutex<Listening>);
+
+#[derive(Default)]
+struct Listening {
+    page_listens: bool,
+    kept: Option<OpenRequest>,
+}
+
+impl OpenRequests {
+    fn lock(&self) -> MutexGuard<'_, Listening> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// What to send to the page now. Nothing when it does not listen yet: the
+    /// request is kept, and one that asked to start stays one.
+    fn ask(&self, request: OpenRequest) -> Option<OpenRequest> {
+        let mut requests = self.lock();
+        if requests.page_listens {
+            return Some(request);
+        }
+        let start = request.start || requests.kept.is_some_and(|kept| kept.start);
+        requests.kept = Some(OpenRequest { start, ..request });
+        None
+    }
+
+    /// The page listens from now on. Gives what was asked before.
+    fn page_listens(&self) -> Option<OpenRequest> {
+        let mut requests = self.lock();
+        requests.page_listens = true;
+        requests.kept.take()
+    }
+
+    fn page_gone(&self) {
+        self.lock().page_listens = false;
+    }
+}
+
+/// The page listens: it gets the request that came before, once.
+#[tauri::command]
+pub fn assistant_window_ready(app: AppHandle) -> Option<OpenRequest> {
+    app.try_state::<OpenRequests>()?.page_listens()
+}
+
+/// The page of the window `label` went away or loads again.
+pub fn page_gone(app: &AppHandle, label: &str) {
+    if label == ASSISTANT_WINDOW
+        && let Some(requests) = app.try_state::<OpenRequests>()
+    {
+        requests.page_gone();
+    }
+}
+
+/// Whether the computer is known to be locked: no window opens then.
+fn known_locked(app: &AppHandle) -> bool {
+    app.try_state::<ListeningControl>()
+        .is_some_and(|control| control.known_locked())
+}
+
+/// Whether the main window is open, for the page: it has a conversation of its
+/// own to show, and its music.
+#[tauri::command]
+pub fn main_window_is_open(app: AppHandle) -> bool {
+    app.get_webview_window("main").is_some()
 }
 
 /// Create the window, hidden, so its page listens from the start. Without it
 /// the main window keeps the assistant.
 pub fn create(app: &tauri::App) {
     app.manage(LastPlace::default());
+    app.manage(OpenRequests::default());
     let Err(error) = build(app) else { return };
     eprintln!("heem: could not make the assistant's window: {error}");
     if let Some(window) = app.get_webview_window(ASSISTANT_WINDOW) {
@@ -245,7 +349,14 @@ fn build(app: &tauri::App) -> tauri::Result<()> {
             api.prevent_close();
             if let Err(error) = closing.emit_to(ASSISTANT_WINDOW, CLOSE_EVENT, ()) {
                 eprintln!("heem: could not ask the assistant's page to close: {error}");
-                let _ = closing.hide();
+                // Nobody could end it any more once the window is gone.
+                let window = closing.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = end_conversation(window.app_handle()).await {
+                        eprintln!("heem: could not end the conversation: {error}");
+                    }
+                    let _ = window.hide();
+                });
             }
         }
     });
@@ -267,6 +378,9 @@ fn settings_of(app: &AppHandle) -> AssistantWindowSettings {
 /// Ask the page to show the window in the size that was used last. Before the
 /// set-up is done, or without the window, the main window comes forward.
 pub fn open(app: &AppHandle, start: bool) {
+    if known_locked(app) {
+        return;
+    }
     let signed_in = app
         .try_state::<Arc<DeviceStore>>()
         .is_none_or(|store| store.kept_now().ok().flatten().is_some());
@@ -283,7 +397,10 @@ pub fn open(app: &AppHandle, start: bool) {
         .try_state::<Arc<DeviceStore>>()
         .and_then(|store| store::read_last_size(&store).ok())
         .unwrap_or(WindowSize::Small);
-    if let Err(error) = app.emit_to(ASSISTANT_WINDOW, OPEN_EVENT, OpenRequest { size, start }) {
+    let request = app.state::<OpenRequests>().ask(OpenRequest { size, start });
+    if let Some(request) = request
+        && let Err(error) = app.emit_to(ASSISTANT_WINDOW, OPEN_EVENT, request)
+    {
         eprintln!("heem: could not open the assistant: {error}");
     }
 }
@@ -298,12 +415,17 @@ pub fn assistant_window_open(app: AppHandle, start: bool) {
 
 /// Show the window in this size. `asked`: the person asked for it, so it gets
 /// the keyboard and is the size used last. Without it the window comes by
-/// itself, as the sign that the assistant hears, and takes no keyboard.
+/// itself, as the sign that the assistant hears: it does not take the keyboard,
+/// and a person can go to it. False when it does not show, as on a locked
+/// computer.
 #[tauri::command]
-pub fn assistant_window_show(app: AppHandle, size: WindowSize, asked: bool) {
+pub fn assistant_window_show(app: AppHandle, size: WindowSize, asked: bool) -> bool {
     let Some(window) = app.get_webview_window(ASSISTANT_WINDOW) else {
-        return;
+        return false;
     };
+    if known_locked(&app) {
+        return false;
+    }
     if asked
         && let Some(store) = app.try_state::<Arc<DeviceStore>>()
         && let Err(error) =
@@ -312,7 +434,10 @@ pub fn assistant_window_show(app: AppHandle, size: WindowSize, asked: bool) {
         eprintln!("heem: could not keep the assistant window's size: {error}");
     }
     let place = arrange(&app, &window, size);
-    let _ = window.set_focusable(asked);
+    #[cfg(target_os = "linux")]
+    if let Ok(gtk_window) = window.gtk_window() {
+        gtk::prelude::GtkWindowExt::set_focus_on_map(&gtk_window, asked);
+    }
     // Placed before and after it is shown, as the launcher is.
     let _ = window.show();
     if let Some(place) = place {
@@ -322,6 +447,7 @@ pub fn assistant_window_show(app: AppHandle, size: WindowSize, asked: bool) {
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+    true
 }
 
 /// Give the window that shows in this size what was chosen for it: a choice
@@ -355,11 +481,26 @@ fn arrange(
     let _ = window.set_skip_taskbar(size == WindowSize::Bar);
     let (right, top, scale) = corner?;
     let width = (width * scale).round() as i32;
-    let placed = Placed {
+    let mut placed = Placed {
         left: right - width,
         top,
         width,
     };
+    // The screen it was on may be gone, or the larger size may not fit.
+    let middle = f64::from(placed.left + width / 2);
+    let monitor = app
+        .monitor_from_point(middle, f64::from(top))
+        .ok()
+        .flatten()
+        .or_else(|| app.primary_monitor().ok().flatten());
+    if let Some(monitor) = monitor {
+        let area = monitor.work_area();
+        placed = placed.within(
+            (area.position.x, area.position.y),
+            (area.size.width as i32, area.size.height as i32),
+            (height * scale).round() as i32,
+        );
+    }
     if let Some(last) = app.try_state::<LastPlace>() {
         *last.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(placed);
     }
@@ -449,6 +590,36 @@ mod tests {
         // Moved, or resized from its right edge.
         assert!(!told(700, 16, 300));
         assert!(!told(964, 16, 340));
+    }
+
+    #[test]
+    fn a_window_whose_screen_is_gone_comes_back_into_sight() {
+        let placed = |left, top, width| Placed { left, top, width };
+        let within = |place: Placed| place.within((0, 30), (1280, 770), 380);
+        assert_eq!(within(placed(964, 46, 300)), placed(964, 46, 300));
+        assert_eq!(within(placed(3000, -900, 300)), placed(980, 30, 300));
+        assert_eq!(within(placed(-500, 2000, 300)), placed(0, 420, 300));
+        // Wider than the screen: its right edge, with the buttons, shows.
+        assert_eq!(within(placed(100, 46, 1400)).left, -120);
+    }
+
+    #[test]
+    fn a_request_is_kept_until_the_page_listens() {
+        let requests = OpenRequests::default();
+        let small = |start| OpenRequest {
+            size: WindowSize::Small,
+            start,
+        };
+        assert_eq!(requests.ask(small(true)), None);
+        // Opened once more meanwhile: the conversation still starts.
+        assert_eq!(requests.ask(small(false)), None);
+        assert_eq!(requests.page_listens(), Some(small(true)));
+        assert_eq!(requests.page_listens(), None);
+        assert_eq!(requests.ask(small(false)), Some(small(false)));
+        // The page loads again.
+        requests.page_gone();
+        assert_eq!(requests.ask(small(true)), None);
+        assert_eq!(requests.page_listens(), Some(small(true)));
     }
 
     #[test]

@@ -947,6 +947,8 @@ pub fn run() {
                 enrolment::page_gone(webview.app_handle(), webview.label());
                 #[cfg(desktop)]
                 listening::call::page_gone(webview.app_handle(), webview.label());
+                #[cfg(desktop)]
+                assistant_window::page_gone(webview.app_handle(), webview.label());
             }
         })
         .on_window_event(|window, event| {
@@ -1122,6 +1124,9 @@ pub fn run() {
         mail_opener::open_email_in_mail,
         open_page::open_page,
         assistant_window::assistant_window_open,
+        assistant_window::assistant_window_ready,
+        assistant_window::main_window_is_open,
+        listening::call::conversation_end,
         assistant_window::assistant_window_show,
         assistant_window::assistant_window_arrange,
         assistant_window::assistant_window_hide,

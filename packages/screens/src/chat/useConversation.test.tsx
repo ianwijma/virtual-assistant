@@ -9,9 +9,11 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { ChatScreen } from "./ChatScreen";
+import type { ConversationPeer, PeerMessage } from "./conversationPeer";
 import { useConversation } from "./useConversation";
 
 const basicId =
@@ -98,16 +100,20 @@ function Chat({
   open,
   connected,
   assistantId = "juno",
+  peer,
 }: {
   bridge: Bridge;
   open: boolean;
   connected?: boolean;
   assistantId?: string;
+  peer?: ConversationPeer;
 }) {
   const { entries, sendTyped } = useConversation(
     bridge,
     assistantId,
     connected,
+    undefined,
+    { peer },
   );
   return (
     <ReducedMotionProvider reduced>
@@ -358,6 +364,102 @@ test("new values wait for a finger, for a field in use, and not for ever", async
     vi.advanceTimersByTime(1_000);
     await press("Save");
     expect(sent[2]?.[0]).toBe("a2ui.answer");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+/** The two windows of a computer: each hears what the server says. */
+function openTwoWindows() {
+  const listeners = {
+    owner: new Set<(message: PeerMessage) => void>(),
+    mirror: new Set<(message: PeerMessage) => void>(),
+  };
+  const peerOf = (role: "owner" | "mirror"): ConversationPeer => ({
+    role,
+    // As between windows: later, and in order.
+    send: (message) =>
+      queueMicrotask(() =>
+        act(() => {
+          const other = role === "owner" ? "mirror" : "owner";
+          for (const listener of [...listeners[other]]) listener(message);
+        }),
+      ),
+    on: (listener) => {
+      listeners[role].add(listener);
+      return () => listeners[role].delete(listener);
+    },
+    isThere: async () => true,
+  });
+  const open = (role: "owner" | "mirror") => {
+    const fake = fakeBridge();
+    const view = render(<Chat bridge={fake.bridge} open peer={peerOf(role)} />);
+    return { ...fake, window: within(view.container) };
+  };
+  const owner = open("owner");
+  const mirror = open("mirror");
+  const bring = (type: string, body: unknown) => {
+    owner.bring(type, body);
+    mirror.bring(type, body);
+  };
+  return { owner, mirror, bring };
+}
+
+test("a card pressed in the mirror is answered by the owner, once, and is off in both", async () => {
+  const { owner, mirror, bring } = openTwoWindows();
+  bring("a2ui.card", composed);
+  const saveOf = ({ window }: typeof owner) =>
+    window.findByRole<HTMLButtonElement>("button", { name: "Save" });
+  const name = await mirror.window.findByLabelText<HTMLInputElement>("Name");
+  fireEvent.change(name, { target: { value: "Ada" } });
+  fireEvent.click(await saveOf(mirror));
+  await waitFor(() => expect(owner.sent).toHaveLength(1));
+  expect(owner.sent[0]).toEqual([
+    "a2ui.answer",
+    {
+      card_id: "card-1",
+      assistant: "juno",
+      action_name: "save",
+      action_values: {},
+      entered_values: { name: "Ada" },
+    },
+  ]);
+  // The server's result comes to the window that asked.
+  owner.bring("a2ui.answer_result", {
+    card_id: "card-1",
+    outcome: "accepted",
+  });
+  for (const one of [owner, mirror])
+    await waitFor(async () =>
+      expect(
+        (await one.window.findByLabelText<HTMLInputElement>("Name")).disabled,
+      ).toBe(true),
+    );
+  expect(mirror.sent).toEqual([]);
+  expect(owner.sent).toHaveLength(1);
+});
+
+test("new values wait for a finger in the other window, and are told once", async () => {
+  vi.useFakeTimers({ toFake: ["performance"] });
+  try {
+    const { owner, mirror, bring } = openTwoWindows();
+    bring("a2ui.card", composed);
+    const fieldOf = ({ window }: typeof owner) =>
+      window.findByLabelText<HTMLInputElement>("Name");
+    const held = await fieldOf(mirror);
+    fireEvent.pointerDown(held, { pointerId: 1 });
+    bring("a2ui.values", values("u1"));
+    await act(async () => {});
+    expect(owner.sent).toEqual([]);
+    expect((await fieldOf(owner)).value).toBe("");
+
+    fireEvent.pointerUp(held, { pointerId: 1 });
+    for (const one of [owner, mirror])
+      await waitFor(async () => expect((await fieldOf(one)).value).toBe("Sam"));
+    expect(owner.sent).toEqual([
+      ["a2ui.values_result", { update_id: "u1", shown: true }],
+    ]);
+    expect(mirror.sent).toEqual([]);
   } finally {
     vi.useRealTimers();
   }

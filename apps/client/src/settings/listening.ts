@@ -30,6 +30,8 @@ export type ListeningStatus = {
   /** Whether the desktop can tell that another application records. */
   recordersKnown: boolean;
   keyChoice: "inApp" | "systemDialog";
+  /** A push-to-talk key is held, or the toggle is on: the server listens. */
+  talkKeyOn: boolean;
 };
 
 /** The event of `STATUS_EVENT` of the desktop. */
@@ -99,6 +101,7 @@ export const firstStartStatus: ListeningStatus = {
   pausedBy: null,
   recordersKnown: true,
   keyChoice: "inApp",
+  talkKeyOn: false,
 };
 
 /**
