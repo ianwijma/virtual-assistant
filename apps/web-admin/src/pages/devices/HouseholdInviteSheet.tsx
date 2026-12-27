@@ -1,7 +1,12 @@
 import { Banner, Button, Code, Field, Sheet } from "@heem/ui";
 import { useEffect, useState } from "react";
+import { keptTyped } from "../../typed/keptTyped";
+import { useKeptWhileOpen } from "../../typed/useTyped";
 import type { DevicesApi } from "./api";
 import { problemLine, SheetOverlay } from "./SheetOverlay";
+
+/** The name of what is typed here, kept for the tab. */
+export const HOUSEHOLD_INVITE_FORM = "panel/devices/invite";
 
 const CHECK_MILLISECONDS = 3000;
 
@@ -20,8 +25,13 @@ export function HouseholdInviteSheet(props: {
   onMade: () => void;
 }) {
   const { api, onClose, onMade } = props;
-  const [typedCount, setTypedCount] = useState("1");
+  const [typedCount, setTypedCount] = useState(
+    () => keptTyped<string>(HOUSEHOLD_INVITE_FORM) ?? "1",
+  );
   const [code, setCode] = useState<string>();
+  const changed = code === undefined && typedCount !== "1";
+  // One that closes has made its invite or dropped it.
+  useKeptWhileOpen(HOUSEHOLD_INVITE_FORM, changed ? typedCount : undefined);
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
 
@@ -79,6 +89,9 @@ export function HouseholdInviteSheet(props: {
         kind="form"
         title="Invite a household device"
         onClose={onClose}
+        // Undefined once the code shows: it stays to be read, also after the
+        // question before leaving made the invite.
+        unsaved={changed ? ["Devices it may add"] : undefined}
         actions={
           code === undefined ? (
             <>

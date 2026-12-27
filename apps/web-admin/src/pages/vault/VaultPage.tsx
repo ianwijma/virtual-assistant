@@ -2,6 +2,7 @@ import { Plus } from "@heem/assets/icons";
 import {
   Banner,
   Button,
+  changedNames,
   EmptyLine,
   Field,
   List,
@@ -17,6 +18,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { keptTyped } from "../../typed/keptTyped";
+import { useKeptWhileOpen } from "../../typed/useTyped";
 import type { VaultApi } from "./api";
 import { type Draft, emptyDraft, failed, submit } from "./draft";
 
@@ -25,6 +28,12 @@ type Open =
   | { kind: "add" }
   | { kind: "replace"; secretName: string }
   | { kind: "remove"; secretName: string };
+
+/** The name of what is typed here, kept for the tab. */
+export const VAULT_FORM = "panel/vault";
+
+/** What is kept of the open sheet: of a value only that one was typed. */
+type KeptSheet = { open: Open; typedName: string; valueTyped: boolean };
 
 /** A sheet over the whole panel: the dimmed layer fills the window. */
 function Layer(props: { onDismiss: () => void; children: ReactNode }) {
@@ -52,10 +61,23 @@ export function VaultPage(props: { api: VaultApi }) {
   const [names, setNames] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loadProblem, setLoadProblem] = useState("");
-  const [open, setOpen] = useState<Open | undefined>();
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  // What the browser threw away with the page is put back. A value never is.
+  const [kept] = useState(() => keptTyped<KeptSheet>(VAULT_FORM));
+  const [open, setOpen] = useState<Open | undefined>(kept?.open);
+  const [draft, setDraft] = useState<Draft>({
+    ...emptyDraft,
+    typedName: kept?.typedName ?? "",
+  });
+  const [valueLost, setValueLost] = useState(kept?.valueTyped ?? false);
   const { typedName, typedValue, problem } = draft;
   const sending = draft.waiting;
+  const valueTyped = typedValue !== "" || valueLost;
+  useKeptWhileOpen(
+    VAULT_FORM,
+    open && open.kind !== "remove" && (typedName !== "" || valueTyped)
+      ? ({ open, typedName, valueTyped } satisfies KeptSheet)
+      : undefined,
+  );
   // Which sheet is open now, and which list request is the newest.
   const sheetId = useRef(0);
   const listId = useRef(0);
@@ -86,6 +108,7 @@ export function VaultPage(props: { api: VaultApi }) {
     sheetId.current += 1;
     setOpen(undefined);
     setDraft(emptyDraft);
+    setValueLost(false);
   };
 
   const begin = (next: Open) => {
@@ -192,6 +215,10 @@ export function VaultPage(props: { api: VaultApi }) {
                 : `Replace ${open.secretName}`
             }
             onClose={close}
+            unsaved={changedNames(
+              { Name: "", Value: "" },
+              { Name: typedName, Value: typedValue },
+            )}
             actions={
               <>
                 <Button onClick={close}>Cancel</Button>
@@ -220,9 +247,11 @@ export function VaultPage(props: { api: VaultApi }) {
               autoComplete="off"
               disabled={sending}
               value={typedValue}
-              onValueChange={(typed) =>
-                setDraft((current) => ({ ...current, typedValue: typed }))
-              }
+              message={valueLost ? "Type the value again." : undefined}
+              onValueChange={(typed) => {
+                setValueLost(false);
+                setDraft((current) => ({ ...current, typedValue: typed }));
+              }}
             />
           </Sheet>
         </Layer>

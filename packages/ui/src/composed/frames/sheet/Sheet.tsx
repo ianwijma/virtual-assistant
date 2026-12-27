@@ -223,13 +223,20 @@ const focusable =
 const swipeDistance = 56;
 
 /** The question over a sheet: what changed, and the close that waits for it. */
-type Question = { changes: readonly string[]; close: () => void };
+type Question = {
+  changes: readonly string[];
+  /** The word on the sheet's own primary button, such as "Start". */
+  saveLabel?: string;
+  close: () => void;
+};
 
 // The question before a sheet with unsaved input closes, for every way out of
-// it. Save presses the sheet's own primary button, so it does what that button
-// does; when that one is off, the person is back in the sheet. The close then
-// waits until nothing is unsaved, or the sheet is gone.
+// it. Its first button has the word of the sheet's own primary button and
+// presses that one; when that one is off, the person is back in the sheet. The
+// close then waits until nothing is unsaved, or the sheet is gone.
 function useLeaveQuestion(dialogOf: () => HTMLElement | null | undefined) {
+  const primaryOf = () =>
+    dialogOf()?.querySelector<HTMLButtonElement>("[data-primary]");
   const [question, setQuestion] = useState<Question>();
   const [asking, setAsking] = useState(false);
   const declared = useRef<Unsaved>(undefined);
@@ -261,7 +268,8 @@ function useLeaveQuestion(dialogOf: () => HTMLElement | null | undefined) {
         close();
         return;
       }
-      setQuestion({ changes: unsaved, close });
+      const saveLabel = primaryOf()?.textContent?.trim() || undefined;
+      setQuestion({ changes: unsaved, saveLabel, close });
       setAsking(true);
     },
     declare: (unsaved: Unsaved) => {
@@ -289,10 +297,10 @@ function useLeaveQuestion(dialogOf: () => HTMLElement | null | undefined) {
           open={open && asking}
           className={className}
           changes={question.changes}
+          saveLabel={question.saveLabel}
           onSave={() => {
             setAsking(false);
-            const primary =
-              dialogOf()?.querySelector<HTMLButtonElement>("[data-primary]");
+            const primary = primaryOf();
             if (!primary || primary.disabled) return;
             afterSave.current = question.close;
             primary.click();

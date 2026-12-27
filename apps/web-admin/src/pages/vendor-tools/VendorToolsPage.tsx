@@ -12,7 +12,12 @@ import {
   SettingsLine,
 } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { keptTyped } from "../../typed/keptTyped";
+import { useKeptWhileOpen } from "../../typed/useTyped";
 import { TOOL_TITLES, type VendorToolsApi } from "./api";
+
+/** Before a tool's name: that a code was pasted for it, kept for the tab. */
+export const VENDOR_CODE_FORMS = "panel/ai-tools/";
 
 /** How often the list is asked again while a stage is under way. */
 export const RELIST_MS = 3000;
@@ -72,7 +77,19 @@ function ToolCard(props: {
     signIn.type === "waiting" ? signIn.sign_in_attempt_id : null;
   const [pasted, setPasted] = useState({ attemptId, code: "" });
   const pastedCode = pasted.attemptId === attemptId ? pasted.code : "";
-  const setPastedCode = (code: string) => setPasted({ attemptId, code });
+  // The code signs in, so it is never kept in the browser: only the attempt
+  // one was pasted for is, to ask for it again after the page was loaded again.
+  const formName = VENDOR_CODE_FORMS + toolName;
+  const [lostFor, setLostFor] = useState(() => keptTyped<string>(formName));
+  const codeLost = attemptId !== null && lostFor === attemptId;
+  useKeptWhileOpen(
+    formName,
+    pastedCode !== "" || codeLost ? attemptId : undefined,
+  );
+  const setPastedCode = (code: string) => {
+    setLostFor(undefined);
+    setPasted({ attemptId, code });
+  };
 
   const run = (action: () => Promise<VendorToolState>, before?: () => void) => {
     const startedOn = connection;
@@ -203,6 +220,7 @@ function ToolCard(props: {
                     label="Code from the page"
                     autoComplete="off"
                     value={pastedCode}
+                    message={codeLost ? "Paste the code again." : undefined}
                     onValueChange={setPastedCode}
                   />
                   <Button

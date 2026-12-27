@@ -143,8 +143,18 @@ drawn in
   drawn; the server sends their names to the device of a person who has
   the advanced mode on. It also shows on a household device while that
   device recognises the person's voice.
-- **A sheet with unsaved input asks before it closes by a touch outside
-  it.**
+- **A sheet with unsaved input asks before it closes,** with the leave
+  sheet: by a touch outside it, its X, Esc, a swipe down, the phone's back
+  button, or a way to another area. Cancel drops the input at once. A
+  chosen day or a switch counts as input too. A sheet that was not changed
+  closes without a question. The one place that does this is the sheet
+  itself, so a new sheet has it by itself.
+- **When the person signs out, an open sheet closes without a question,**
+  and what was typed in it goes.
+- **A change on another device never closes a sheet with unsaved input.**
+  When the note itself was deleted, its sheet says "This note was deleted.
+  Save makes a new note with your words." The new note is private when the
+  old one was.
 - **A card that was asked for stays large for 10 seconds.** The time is
   set for the household, and a device can differ. Its large form is the
   card grown large in place in its list or column, showing the content of
@@ -277,6 +287,10 @@ rules above hold for all of them. Each is drawn on its page in
 
 - **The leave sheet names up to two changes and counts the rest:** "Wake
   word, Night dimming and 2 more have changed."
+- **Over a sheet, its first button has the word of that sheet's own main
+  button,** such as Start, Create or Send invite, and does what that button
+  does. When that button is off because something is missing, it goes back
+  to the sheet.
 - **A touch outside the leave sheet, Esc or a swipe down mean Stay.**
 
 ### Save bar
@@ -1203,16 +1217,6 @@ dark, built from [components.css](examples/components.css).
 
 ## Open questions
 
-- Does the X of a sheet with unsaved input ask too?
-  Suggested answer: yes, and so do Esc, a swipe down and the back button.
-  Cancel drops the words at once, as it says.
-- What does Save in that question do when the sheet's own button says
-  something else, such as Start or Send invite?
-  Suggested answer: it does what that button does.
-- A note is deleted on another device while somebody edits it. What
-  happens to their words?
-  Suggested answer: the sheet stays open and says so, and Save makes a new
-  note with them.
 - Which component is the assistant's card on top of the Overview? The
   phone design and this page show it, but no component is named for it.
   The screens package draws it with a notification row for now.

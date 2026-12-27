@@ -75,12 +75,16 @@ state of the screen, and every visit loads from the server.
 - **What a person typed and has not saved is kept in the same temporary
   storage,** because a phone may throw a page away while another app is in
   front. It is cleared when it is saved or dropped, when the set-up is
-  done, and at sign-out. The set-up, the sign-in, and the People, Devices,
-  Assistants, AI providers, Email, Notifications, Clipboard and Backups
-  pages do this. The other pages follow.
+  done, and at sign-out. The set-up, the sign-in and every page with
+  something to edit do this.
 - **Passwords and keys are never kept.** After the browser loaded the page
   again a form asks for them again, with a line such as "Type the password
-  again." or "Enter the API key again." under the field.
+  again." or "Enter the API key again." under the field. The value of a
+  secret in the vault and a pasted sign-in code count as keys.
+- **New wallpaper pictures cannot be kept,** as they are files. The page
+  asks to add them again. The other edits of a gallery come back.
+- **Of a feedback report only which facts and log lines were removed is
+  kept,** never its words.
 - **Nothing else of the household's data and no setting of the system is
   stored in the browser.**
 

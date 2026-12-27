@@ -10,6 +10,8 @@ import {
 } from "@heem/ui";
 import { useEffect, useState } from "react";
 import { PageSaveBar } from "../../frame/PageSaveBar";
+import { keptTyped, unsavedFields } from "../../typed/keptTyped";
+import { useKeptWhileOpen } from "../../typed/useTyped";
 import { OWN_SETTINGS } from "./destinations";
 import { readOwnSettings, writeOwnSettings } from "./memberCalls";
 import {
@@ -18,6 +20,9 @@ import {
   ownSettingsOf,
   savedAfterWrite,
 } from "./ownSettings";
+
+/** The name of the unsaved settings, kept for the tab. */
+export const OWN_SETTINGS_FORM = "panel/member/settings";
 
 /** The title each setting has on the page, for the line about a refused save. */
 const TITLES: Record<keyof OwnSettings, string> = {
@@ -49,6 +54,15 @@ export function OwnSettingsPage(props: { bridge: Bridge; person: string }) {
   const [draft, setDraft] = useState<OwnSettings>();
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState("");
+  // What was changed before the browser loaded the page again.
+  const [kept] = useState(() =>
+    keptTyped<Partial<OwnSettings>>(OWN_SETTINGS_FORM),
+  );
+  // Until the page is loaded, what was kept stays kept.
+  useKeptWhileOpen(
+    OWN_SETTINGS_FORM,
+    saved && draft ? unsavedFields(saved, draft) : kept,
+  );
 
   useEffect(() => {
     let current = true;
@@ -57,14 +71,14 @@ export function OwnSettingsPage(props: { bridge: Bridge; person: string }) {
         if (!current) return;
         const settings = ownSettingsOf(values);
         setSaved(settings);
-        setDraft(settings);
+        setDraft({ ...settings, ...kept });
       },
       (error: Error) => current && setProblem(error.message),
     );
     return () => {
       current = false;
     };
-  }, [bridge, person]);
+  }, [bridge, person, kept]);
 
   if (!saved || !draft) {
     return problem ? <Banner kind="error">{problem}</Banner> : null;

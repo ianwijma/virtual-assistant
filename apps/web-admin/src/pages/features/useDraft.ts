@@ -83,8 +83,19 @@ export function countChanges(saved: object, draft: object): number {
   return count;
 }
 
-/** The field that is never kept for the tab: a password is typed again. */
-const SECRET_FIELD = "newAppPassword";
+/** The fields that are never kept for the tab: a password or a key is typed again. */
+const SECRET_FIELDS = ["newAppPassword", "newOpenweatherKey"];
+
+/**
+ * For a page whose draft holds files, or household data that may not stay in
+ * the browser: what to keep of it instead of the unsaved fields.
+ */
+export type KeptEdits<T, Kept> = {
+  /** Undefined: nothing is edited. */
+  editsOf: (saved: T, draft: T) => Kept | undefined;
+  /** The edits put back on what the server holds now. */
+  putBack: (loaded: T, kept: Kept) => T;
+};
 
 /**
  * What is kept of a draft: its unsaved fields, and whether a password was one.
@@ -98,8 +109,8 @@ type KeptDraft<T> = {
 
 function keptPartOf<T extends object>(saved: T, draft: T): KeptDraft<T> {
   const fields: Record<string, unknown> = { ...unsavedFields(saved, draft) };
-  const secretTyped = SECRET_FIELD in fields;
-  delete fields[SECRET_FIELD];
+  const secretTyped = SECRET_FIELDS.some((field) => field in fields);
+  for (const field of SECRET_FIELDS) delete fields[field];
   return { fields: fields as Partial<T>, secretTyped };
 }
 
@@ -176,7 +187,7 @@ export type DraftSnapshot<T> = Omit<
  * The state transitions of a draft, without React: load once, edit a copy,
  * save the copy. `useDraft` is a thin wrapper around it.
  */
-export function createDraftController<T extends object>(
+export function createDraftController<T extends object, Kept = never>(
   load: () => Promise<T>,
   /** Also given the saved value the draft was made from. */
   save: (draft: T, saved: T) => Promise<T>,
@@ -188,6 +199,7 @@ export function createDraftController<T extends object>(
    * stored, and load again on Discard after a save that failed.
    */
   keepsBase = false,
+  keptEdits?: KeptEdits<T, Kept>,
 ) {
   let snapshot: DraftSnapshot<T> = {
     saved: undefined,
@@ -210,16 +222,18 @@ export function createDraftController<T extends object>(
           ? 0
           : countChanges(merged.saved, merged.draft),
     };
-    if (formName !== undefined && !closed && merged.saved && merged.draft) {
-      const kept = keptPartOf(merged.saved, merged.draft);
+    const { saved, draft } = merged;
+    const keeps = formName !== undefined && !closed;
+    if (keeps && saved && draft && keptEdits) {
+      keepTyped(formName, keptEdits.editsOf(saved, draft));
+    } else if (keeps && saved && draft) {
+      const kept = keptPartOf(saved, draft);
       // Typed again: it is not lost any more.
       if (kept.secretTyped) snapshot.secretLost = false;
       kept.secretTyped ||= snapshot.secretLost;
       if (keepsBase) {
         kept.base = Object.fromEntries(
-          Object.entries(merged.saved).filter(
-            ([field]) => field in kept.fields,
-          ),
+          Object.entries(saved).filter(([field]) => field in kept.fields),
         ) as Partial<T>;
       }
       const nothing =
@@ -273,6 +287,15 @@ export function createDraftController<T extends object>(
       try {
         const loaded = await load();
         // Edits the browser threw away with the page are put back.
+        if (keptEdits && formName !== undefined && !closed) {
+          const edits = keptTyped<Kept>(formName);
+          const copy = structuredClone(loaded);
+          set({
+            saved: loaded,
+            draft: edits === undefined ? copy : keptEdits.putBack(copy, edits),
+          });
+          return;
+        }
         const kept =
           formName === undefined || closed
             ? undefined
@@ -408,30 +431,33 @@ export function createDraftController<T extends object>(
  * With a `formName`, such as `features/routing/`, the unsaved fields are kept
  * for the tab, so they are there when a phone's browser loads the page again.
  * The `reloadKey` is added to it: `keptFormAfter` gives it back, to open the
- * same person or mailbox again. Not for a page whose draft holds files, or
- * large parts of the household's data. A page whose save merges its changes with
+ * same person or mailbox again. A page whose draft holds files, or large parts of
+ * the household's data, says with `keptEdits` what is kept of it: a constant
+ * outside the page. A page whose save merges its changes with
  * those of another admin sets `keepsBase`: after a reload it still knows which
  * of the differences are its own.
  */
-export function useDraft<T extends object>(
+export function useDraft<T extends object, Kept = never>(
   load: () => Promise<T>,
   save: (draft: T, saved: T) => Promise<T>,
   reloadKey = "",
   formName?: string,
   keepsBase = false,
+  keptEdits?: KeptEdits<T, Kept>,
 ): DraftState<T> {
   // The functions of the page are new on every render: the latest are kept here.
   const latest = useRef({ load, save });
   latest.current = { load, save };
   const controller = useMemo(
     () =>
-      createDraftController<T>(
+      createDraftController<T, Kept>(
         () => latest.current.load(),
         (draft, saved) => latest.current.save(draft, saved),
         formName === undefined ? undefined : formName + reloadKey,
         keepsBase,
+        keptEdits,
       ),
-    [reloadKey, formName, keepsBase],
+    [reloadKey, formName, keepsBase, keptEdits],
   );
   useEffect(() => {
     void controller.load();

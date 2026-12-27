@@ -37,7 +37,7 @@ export function NarrowPage({
   const { bannerRef, style } = useBannerRoom();
   return (
     <div className="absolute inset-[0px]" style={style}>
-      <div className="h-full overflow-y-auto pr-[var(--safe-right,0px)] pb-[calc(var(--tab-bar-room,var(--s-16)+var(--s-8))+var(--safe-bottom,0px))] pl-[var(--safe-left,0px)]">
+      <div className="h-full overflow-y-auto pr-[var(--safe-right,0px)] pb-[calc(var(--tab-bar-room,calc(var(--s-16)_+_var(--s-8)))_+_var(--safe-bottom,0px))] pl-[var(--safe-left,0px)]">
         <TopRoom
           className="px-3"
           extra="var(--safe-top, 0px) + var(--quiet-room, 0px)"

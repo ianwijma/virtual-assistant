@@ -542,28 +542,6 @@ All of these are in [visual desktop](design/visual/desktop.md).
     Reading: it gets neither. No page of the panel uses them.
     (from issue 381) [admin panel]
 
-### Sheets with unsaved input
-
-88. A sheet with unsaved input asks before a touch outside closes it. Does
-    the X in its corner ask too?
-    Suggested answer: yes, and so do Esc, a swipe down and the back button.
-    Cancel drops the words at once, as it says.
-    (from issue 851) [components](design/visual/components.md)
-89. What does Save in that question do when the sheet's own button says
-    something else, such as Start or Send invite?
-    Suggested answer: it does what that button does.
-    (from issue 851) [components](design/visual/components.md)
-90. A note is deleted on another device while somebody edits it. What
-    happens to their words?
-    Suggested answer: the sheet stays open and says so, and Save makes a
-    new note with them.
-    (from issue 851) [components](design/visual/components.md)
-91. A household tablet goes back to its idle screen after a minute without
-    a touch. What if a sheet with unsaved words is open?
-    Suggested answer: the sheet stays on the screen until somebody saves or
-    drops the words.
-    (from issue 851) [tablet](design/visual/tablet.md)
-
 ## 1. Now
 
 ## 2. Next

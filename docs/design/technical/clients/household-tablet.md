@@ -136,7 +136,8 @@ device uses the roomy density.
 - **A touch anywhere on the idle screen shows the areas:** the side bar
   slides in. Nothing is added to the idle screen for it. The idle screen
   comes back after 60 seconds without a touch, when no conversation is
-  open.
+  open. While a sheet holds input that is not saved it does not come back:
+  the sheet stays until somebody saves or drops it.
 - **Several assistants.** A tablet shows one figure at a time. Only the
   assistants assigned to it appear. Small dots under the figure show that
   there are others. A touch on the dots changes the figure. The assistant
