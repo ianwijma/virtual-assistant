@@ -146,7 +146,14 @@ Status: draft. Only the outline is decided.
 - **A device reports a ring only once it is heard,** and the phone does not
   ring again for one that rings, waits or was stopped there.
 - **A late report never takes a snooze away.** A ring that was snoozed on
-  another device stays open and returns.
+  another device stays open and returns, and the report does not settle it
+  once it is back: it tells of the ring before the snooze.
+- **The server's own ring ends nothing on a phone.** An occurrence leaves
+  the phone only when it was heard there, or when a person ended it: by a
+  stop or a snooze, an edit of when it rings, or by removing the timer.
+- **A phone that holds the alarm and is offline** does not hold the ring
+  back: it goes to the phone of the person who set it. When the first one
+  reports a stop later, the other stops too.
 - **A device works out its repeats in the household's time zone,** which it
   holds as a synced setting, also while it is offline in another zone.
 - **A device that holds its own copy rings a due timer by itself.** The

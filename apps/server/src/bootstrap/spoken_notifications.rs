@@ -11,7 +11,7 @@ use super::VoiceWiring;
 use crate::assistants::AssistantStore;
 use crate::connection::Registry;
 use crate::identity::Identity;
-use crate::notifications::{SpeechPath, SpokenNotice};
+use crate::notifications::{CardReplyFor, SpeechPath, SpokenNotice};
 use crate::settings::SqliteSettingStore;
 
 /// The device setting that holds whether its sounds are on, other than in a conversation.
@@ -91,6 +91,8 @@ pub struct Announcing {
     ready: Mutex<Option<SpokenNotice>>,
     /// Being said, with the assistant a question about it goes to.
     said_now: Mutex<Option<(SpokenNotice, AssistantId)>>,
+    /// Whose card reply it is that is being said, until its first sound goes out.
+    unheard_card_reply: Mutex<Option<CardReplyFor>>,
     /// What was said last, for the conversation with this number that it opened.
     said_last: Mutex<Option<(u64, String)>>,
 }
@@ -109,13 +111,26 @@ impl Announcing {
     /// It is being said. Gives its text.
     pub fn begin(&self, notice: SpokenNotice, follow_up_assistant: AssistantId) -> String {
         let text = notice.text.clone();
+        *self.unheard_card_reply.lock().unwrap() = notice.card_reply.clone();
         *self.said_now.lock().unwrap() = Some((notice, follow_up_assistant));
         text
+    }
+
+    /// The first sound of a card reply is about to go out: whose it is, once.
+    pub fn take_unheard_card_reply(&self) -> Option<CardReplyFor> {
+        self.unheard_card_reply.lock().unwrap().take()
     }
 
     /// It ended. Gives what was said and the assistant for a question about it, when it was
     /// said to the end and no other one follows it.
     pub fn end(&self, end: AnnouncementEnd) -> Option<(String, AssistantId)> {
+        // The loop is busy, maybe with what is said now: only the one that waits hears of it.
+        if end == AnnouncementEnd::Busy {
+            if let Some(notice) = self.take_ready() {
+                notice.end(end);
+            }
+            return None;
+        }
         let said_now = self.said_now.lock().unwrap().take();
         if let Some((notice, assistant)) = said_now {
             let said = notice.said_for_follow_up.clone();

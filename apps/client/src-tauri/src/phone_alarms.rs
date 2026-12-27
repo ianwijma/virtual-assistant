@@ -11,8 +11,13 @@ use std::sync::{Arc, Mutex};
 use heem_core::notifications::schedule::LocalCalendar;
 use heem_core::ports::PortError;
 use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
-use heem_core::timers::{TimerId, TimerKind, TimerState, next_repeat};
+use heem_core::timers::{SNOOZE_MS, TimerId, TimerKind, TimerState, next_repeat};
 use heem_protocol::ids::{DeviceId, Timestamp};
+use heem_protocol::sync::LogEvent;
+use heem_protocol::timers::{
+    TIMER_CHANGED, TIMER_EXTENDED, TIMER_RESTARTED, TIMER_RESUMED, TIMER_STOPPED, TimerChanged,
+    TimerExtended, TimerRestarted, TimerResumed, TimerStopped,
+};
 
 use crate::lock;
 use crate::storage::DeviceStore;
@@ -45,6 +50,70 @@ pub struct PhoneAlarms {
     pub waiting: Vec<PhoneRing>,
     /// Whether they also ring while Do Not Disturb blocks alarms.
     pub through_do_not_disturb: bool,
+    /// Whether this phone is signed in. Without a sign-in nothing rings, and
+    /// what Kotlin holds goes.
+    pub signed_in: bool,
+    /// The timers that may still ring here. What is not among them was
+    /// cancelled, switched off, paused or moved to another device.
+    pub timers_here: Vec<String>,
+    /// What somebody ended since the last time. An occurrence that is only
+    /// missing from the lists above was not: the server may have rung it, and
+    /// then it still has to be heard here.
+    pub ended: Vec<EndedRing>,
+}
+
+/// An occurrence that a person ended.
+#[cfg_attr(target_os = "android", derive(uniffi::Record))]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EndedRing {
+    pub timer_id: String,
+    /// The occurrence. None: every one, but for `but_due_at`.
+    pub due_at: Option<i64>,
+    /// The one an edit gave the timer: that still rings.
+    pub but_due_at: Option<i64>,
+}
+
+/// What this event ends: a person's stop, or an edit of when it rings. The
+/// server's own ring or stop ends nothing, nor does a new name.
+fn ended_by(event: &LogEvent) -> Option<EndedRing> {
+    fn body<T: serde::de::DeserializeOwned>(event: &LogEvent) -> Option<T> {
+        serde_json::from_value(event.data.clone()).ok()
+    }
+    let edited = |timer_id: heem_protocol::ids::TimerId, next: Option<Timestamp>| EndedRing {
+        timer_id: timer_id.0,
+        due_at: None,
+        but_due_at: next.map(|next| next.0),
+    };
+    match event.kind.as_str() {
+        TIMER_STOPPED => {
+            let stopped: TimerStopped = body(event)?;
+            stopped.stopped_by_person.then_some(EndedRing {
+                timer_id: stopped.timer_id.0,
+                due_at: Some(stopped.due_at.0),
+                but_due_at: None,
+            })
+        }
+        TIMER_CHANGED => {
+            let changed: TimerChanged = body(event)?;
+            let when = changed.duration_ms.is_some()
+                || changed.minute_of_day.is_some()
+                || changed.repeat_days.is_some();
+            when.then(|| edited(changed.timer_id, changed.next_due_at))
+        }
+        TIMER_RESUMED => {
+            let resumed: TimerResumed = body(event)?;
+            Some(edited(resumed.timer_id, Some(resumed.next_due_at)))
+        }
+        TIMER_EXTENDED => {
+            let extended: TimerExtended = body(event)?;
+            Some(edited(extended.timer_id, extended.next_due_at))
+        }
+        TIMER_RESTARTED => {
+            let restarted: TimerRestarted = body(event)?;
+            Some(edited(restarted.timer_id, Some(restarted.next_due_at)))
+        }
+        _ => None,
+    }
 }
 
 /// An occurrence that Kotlin makes a sound for.
@@ -95,6 +164,7 @@ fn alarms_of(timers: &[DeviceTimer], device: &DeviceId, cal: &dyn LocalCalendar)
         {
             continue;
         }
+        alarms.timers_here.push(timer.timer_id.0.clone());
         let ring = |due_at: Timestamp, rings_at: Timestamp| PhoneRing {
             timer_id: timer.timer_id.0.clone(),
             label: timer.label.clone(),
@@ -145,8 +215,10 @@ pub struct PhoneAlarmRunner {
     timers: DesktopTimers,
     refused: RefusedSignIn,
     from_kotlin: Arc<FromKotlin>,
-    /// What was heard, as of the start of this step.
+    /// What counts as heard at this point of the step.
     heard: Arc<Mutex<Vec<SoundingRing>>>,
+    /// What was ended and not told yet.
+    ended: Arc<Mutex<Vec<EndedRing>>>,
     told: Option<PhoneAlarms>,
 }
 
@@ -166,21 +238,26 @@ impl PhoneAlarmRunner {
                 ring.timer_id == timer_id.0 && ring.due_at == due_at.0 && ring.since >= since.0
             })
         };
+        let ended: Arc<Mutex<Vec<EndedRing>>> = Arc::default();
+        let to_tell = ended.clone();
+        let on_event = move |event: &LogEvent| lock(&to_tell).extend(ended_by(event));
         Self {
             timers: timers
                 .with_refused_sign_in(refused.clone())
-                .with_heard(Arc::new(is_heard)),
+                .with_heard(Arc::new(is_heard))
+                .with_events(Arc::new(on_event)),
             store,
             refused,
             from_kotlin,
             heard,
+            ended,
             told: None,
         }
     }
 
-    /// One step: ring what is heard, then take in what the person did, and only
-    /// then tell. So a ring that Kotlin made and the person stopped before this
-    /// process ran is never told as ringing.
+    /// One step: take in the new events, then what the person did, then ring
+    /// what is heard, and only then tell. So a ring that Kotlin made and the
+    /// person stopped before this process ran is never told as ringing.
     pub async fn step(
         &mut self,
         now: Timestamp,
@@ -189,41 +266,68 @@ impl PhoneAlarmRunner {
     ) -> Result<(), PortError> {
         // Read once: an act that comes during the step waits for the next, when
         // its ring is known too.
-        let acts = lock(&self.from_kotlin.acts).clone();
-        // What was stopped or snoozed had been heard.
-        let acted = acts.iter().map(|act| SoundingRing {
-            timer_id: act.timer_id.clone(),
-            due_at: act.due_at,
-            since: act.acted_at,
-        });
-        let sounding = lock(&self.from_kotlin.sounding).clone();
-        *lock(&self.heard) = sounding.into_iter().chain(acted).collect();
-        self.timers.step(now, cal).await?;
+        let mut acts = lock(&self.from_kotlin.acts).clone();
         if !acts.is_empty() {
+            lock(&self.heard).clear();
+            self.timers.step(now, cal).await?;
+            // One after the other, each at the moment it was done: a stop on
+            // Monday moves the alarm on to Tuesday, which was snoozed.
+            acts.sort_by_key(|act| (act.acted_at, act.due_at));
+            let mut settled = Vec::new();
             for act in &acts {
-                self.take_in(act)?;
+                // What was stopped or snoozed had been heard, or was seen.
+                *lock(&self.heard) = vec![SoundingRing {
+                    timer_id: act.timer_id.clone(),
+                    due_at: act.due_at,
+                    since: act.acted_at,
+                }];
+                self.timers.step(Timestamp(act.acted_at), cal).await?;
+                if self.take_in(act)? || self.is_over(act, &acts, now) {
+                    settled.push(act.clone());
+                }
             }
-            lock(&self.from_kotlin.acts).retain(|act| !acts.contains(act));
-            listener.acts_settled(acts);
+            if !settled.is_empty() {
+                lock(&self.from_kotlin.acts).retain(|act| !settled.contains(act));
+                listener.acts_settled(settled);
+            }
         }
+        *lock(&self.heard) = lock(&self.from_kotlin.sounding).clone();
+        self.timers.step(now, cal).await?;
         let alarms = self.alarms(cal)?;
-        if self.told.as_ref() != Some(&alarms) {
-            self.told = Some(alarms.clone());
+        let unsaid = PhoneAlarms {
+            ended: Vec::new(),
+            ..alarms.clone()
+        };
+        if self.told.as_ref() != Some(&unsaid) || !alarms.ended.is_empty() {
+            self.told = Some(unsaid);
             listener.alarms(alarms);
         }
         Ok(())
     }
 
-    fn take_in(&self, act: &AlarmAct) -> Result<(), PortError> {
+    /// Carry out an act on the timers. False when that occurrence is not the
+    /// one the timer rang last.
+    fn take_in(&self, act: &AlarmAct) -> Result<bool, PortError> {
         let timer_id = TimerId(act.timer_id.clone());
         let due_at = Timestamp(act.due_at);
-        // False: that ring is over already, here or on another device.
-        let _ = if act.snoozed {
-            snooze_timer(&self.store, &timer_id, due_at, Timestamp(act.acted_at))?
+        if act.snoozed {
+            snooze_timer(&self.store, &timer_id, due_at, Timestamp(act.acted_at))
         } else {
-            stop_timer(&self.store, &timer_id, due_at)?
-        };
-        Ok(())
+            stop_timer(&self.store, &timer_id, due_at)
+        }
+    }
+
+    /// Whether an act that could not be carried out has nothing left to do. A
+    /// stop has: that ring is over. A snooze has once it ran out, when Kotlin
+    /// rang it again, or when the person did something else with the ring.
+    fn is_over(&self, act: &AlarmAct, acts: &[AlarmAct], now: Timestamp) -> bool {
+        !act.snoozed
+            || act.acted_at + SNOOZE_MS <= now.0
+            || acts.iter().any(|later| {
+                later.timer_id == act.timer_id
+                    && later.due_at == act.due_at
+                    && later.acted_at > act.acted_at
+            })
     }
 
     fn alarms(&self, cal: &dyn LocalCalendar) -> Result<PhoneAlarms, PortError> {
@@ -234,6 +338,8 @@ impl PhoneAlarmRunner {
             return Ok(PhoneAlarms::default());
         };
         Ok(PhoneAlarms {
+            signed_in: true,
+            ended: std::mem::take(&mut *lock(&self.ended)),
             through_do_not_disturb: self.store.rings_through_do_not_disturb()?,
             ..alarms_of(&self.store.load_timers()?, &generation.device, cal)
         })
@@ -245,10 +351,9 @@ mod tests {
     use futures::executor::block_on;
     use heem_core::notifications::schedule::FixedOffsetCalendar;
     use heem_core::sync::SyncClient;
-    use heem_core::timers::SNOOZE_MS;
     use heem_protocol::ids::{LogId, Seq, TimerId as WireTimerId};
-    use heem_protocol::sync::{Events, LogEvent};
-    use heem_protocol::timers::{TIMER_SET, TIMER_STOPPED, TimerSet};
+    use heem_protocol::sync::Events;
+    use heem_protocol::timers::{TIMER_RANG, TIMER_SET, TimerSet};
 
     use super::*;
     use crate::timers::{RingSink, Ringing};
@@ -412,7 +517,100 @@ mod tests {
             TIMER_STOPPED,
             serde_json::json!({ "timer_id": "a", "due_at": 60_000, "stopped_by_person": true }),
         );
-        assert_eq!(phone.step(62_000), PhoneAlarms::default());
+        let over = phone.step(62_000);
+        assert!(is_quiet(&over));
+        // Kotlin is told that somebody ended it, once.
+        assert_eq!(over.ended.len(), 1);
+        assert_eq!(over.ended[0].due_at, Some(60_000));
+        phone.step(63_000);
+        assert_eq!(lock(&phone.told.alarms).len(), 3);
+    }
+
+    /// Nothing rings, and nothing waits to.
+    fn is_quiet(alarms: &PhoneAlarms) -> bool {
+        alarms.ringing.is_empty() && alarms.waiting.is_empty()
+    }
+
+    #[test]
+    fn a_ring_of_the_server_does_not_end_one_that_was_not_heard_here() {
+        let mut phone = Phone::new();
+        phone.step(1_000);
+        // Android is late, so the server rang it after its ten seconds.
+        phone.server_says(
+            3,
+            TIMER_RANG,
+            serde_json::json!({
+                "timer_id": "a", "due_at": 60_000, "notification_id": "n1", "rang_at": 70_000,
+            }),
+        );
+        let told = phone.step(70_100);
+        assert!(is_quiet(&told));
+        // It may still ring here, and nobody ended it: Kotlin keeps it.
+        assert_eq!(told.timers_here, ["a"]);
+        assert!(told.ended.is_empty());
+        // Stopped here then, the server hears of it.
+        phone.act(false, 75_000);
+        phone.step(75_100);
+        assert_eq!(lock(&phone.told.settled).len(), 1);
+        assert_eq!(phone.waiting_changes(), 1);
+
+        // An edit of when it rings does end it, a new name does not.
+        for (seq, data, ended) in [
+            (4, serde_json::json!({ "timer_id": "a", "label": "x" }), 0),
+            (
+                5,
+                serde_json::json!({ "timer_id": "a", "duration_ms": 9, "next_due_at": 90_000 }),
+                1,
+            ),
+        ] {
+            phone.server_says(seq, TIMER_CHANGED, data);
+            let told = phone.step(80_000);
+            assert_eq!(told.ended.len(), ended, "event {seq}");
+        }
+    }
+
+    #[test]
+    fn each_morning_is_settled_by_itself() {
+        const DAY: i64 = 86_400_000;
+        let monday = 1_796_626_800_000; // 7 December 2026, 07:00 UTC
+        let mut phone = Phone::new();
+        let mut work = set("a", "d1");
+        work["timer_id"] = "w".into();
+        work["kind"] = "alarm".into();
+        work["duration_ms"] = serde_json::Value::Null;
+        work["minute_of_day"] = 420.into();
+        work["repeat_days"] = serde_json::json!(["monday", "tuesday", "wednesday"]);
+        work["next_due_at"] = monday.into();
+        phone.server_says(3, TIMER_SET, work);
+
+        // Both done before the phone was unlocked: Rust runs on Tuesday.
+        let act = |due_at: i64, snoozed| AlarmAct {
+            timer_id: "w".into(),
+            due_at,
+            snoozed,
+            acted_at: due_at + 30_000,
+        };
+        let tuesday = monday + DAY;
+        *lock(&phone.from_kotlin.acts) = vec![act(monday, false), act(tuesday, true)];
+        let told = phone.step(tuesday + 60_000);
+        assert_eq!(lock(&phone.told.settled).len(), 2);
+        let next: Vec<(i64, i64)> = told
+            .waiting
+            .iter()
+            .filter(|ring| ring.timer_id == "w")
+            .map(|ring| (ring.due_at, ring.rings_at))
+            .take(2)
+            .collect();
+        let back = tuesday + 30_000 + SNOOZE_MS;
+        assert_eq!(next, [(tuesday, back), (tuesday + DAY, tuesday + DAY)]);
+
+        // A snooze that cannot be carried out is kept until it ran out.
+        lock(&phone.told.settled).clear();
+        *lock(&phone.from_kotlin.acts) = vec![act(monday, true)];
+        phone.step(monday + 60_000);
+        assert!(lock(&phone.told.settled).is_empty());
+        phone.step(monday + 30_000 + SNOOZE_MS);
+        assert_eq!(lock(&phone.told.settled).len(), 1);
     }
 
     #[test]
@@ -422,7 +620,7 @@ mod tests {
         phone.act(true, 61_000);
         phone.act(false, 61_000 + SNOOZE_MS + 5);
         let alarms = phone.step(61_000 + SNOOZE_MS + 10);
-        assert_eq!(alarms, PhoneAlarms::default());
+        assert!(is_quiet(&alarms));
         assert_eq!(lock(&phone.told.settled).len(), 2);
         assert!(lock(&phone.from_kotlin.acts).is_empty());
     }
@@ -501,6 +699,8 @@ mod tests {
         let mut phone = Phone::new();
         phone.step(1_000);
         phone.runner.refused.set(true);
-        assert_eq!(phone.step(2_000), PhoneAlarms::default());
+        let told = phone.step(2_000);
+        assert_eq!(told, PhoneAlarms::default());
+        assert!(!told.signed_in);
     }
 }

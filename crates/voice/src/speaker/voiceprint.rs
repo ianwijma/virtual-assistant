@@ -1,7 +1,7 @@
 //! The maths of a voiceprint and how it is stored as bytes. No model needed.
 
 use heem_core::ports::PortError;
-use heem_core::ports::speaker_match::{SpeakerMatch, Voiceprint};
+use heem_core::ports::speaker_match::{ScoredMatch, SpeakerMatch, Voiceprint};
 use heem_protocol::ids::PersonId;
 
 /// Make a vector length one. A vector of only zeros stays as it is.
@@ -79,6 +79,13 @@ pub fn decode(
         .collect())
 }
 
+/// Whether the voiceprint is of this model, whatever its length.
+pub fn is_of_model(model_tag: &str, bytes: &[u8]) -> bool {
+    bytes
+        .strip_prefix(model_tag.as_bytes())
+        .is_some_and(|rest| rest.first() == Some(&0))
+}
+
 /// The closest voiceprint of this model, when its similarity is at least
 /// `strictness`. Voiceprints of other models are skipped.
 pub fn best_match(
@@ -87,26 +94,40 @@ pub fn best_match(
     model_tag: &str,
     strictness: f32,
 ) -> SpeakerMatch {
-    let scores: Vec<(&PersonId, f32)> = enrolled
+    scored_match(embedding, enrolled, model_tag, strictness).matched
+}
+
+/// The same as [`best_match`], with the similarity of every voiceprint of this model.
+pub fn scored_match(
+    embedding: &[f32],
+    enrolled: &[Voiceprint],
+    model_tag: &str,
+    strictness: f32,
+) -> ScoredMatch {
+    let mut scores: Vec<(PersonId, f32)> = enrolled
         .iter()
         .filter_map(|voiceprint| {
             let known = decode(model_tag, embedding.len(), &voiceprint.data).ok()?;
-            Some((&voiceprint.person, cosine_similarity(embedding, &known)))
+            Some((
+                voiceprint.person.clone(),
+                cosine_similarity(embedding, &known),
+            ))
         })
         .collect();
-    let Some(top) = scores.iter().map(|(_, s)| *s).max_by(f32::total_cmp) else {
-        return SpeakerMatch::Unrecognised;
+    scores.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let matched = match scores.first() {
+        // Two different people with exactly the same top score: no safe answer.
+        Some((leader, top))
+            if *top >= strictness
+                && scores
+                    .iter()
+                    .all(|(other, score)| score < top || other == leader) =>
+        {
+            SpeakerMatch::Person(leader.clone())
+        }
+        _ => SpeakerMatch::Unrecognised,
     };
-    let mut leaders = scores.iter().filter(|(_, s)| *s == top).map(|(p, _)| *p);
-    let Some(leader) = leaders.next() else {
-        return SpeakerMatch::Unrecognised;
-    };
-    // Two different people with exactly the same top score: no safe answer.
-    if top >= strictness && leaders.all(|other| other == leader) {
-        SpeakerMatch::Person(leader.clone())
-    } else {
-        SpeakerMatch::Unrecognised
-    }
+    ScoredMatch { matched, scores }
 }
 
 #[cfg(test)]

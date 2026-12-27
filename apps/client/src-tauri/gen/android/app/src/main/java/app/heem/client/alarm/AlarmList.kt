@@ -15,11 +15,30 @@ data class Ring(
   val isAlarm: Boolean,
   val notificationId: String = "",
   val soundedAt: Long = 0,
+  // Rust has it as ringing too. Gone from there, it was ended.
+  val rustHasIt: Boolean = false,
 ) {
   val isOwn get() = notificationId == ""
 
   fun sameOccurrence(other: Ring) = timerId == other.timerId && dueAt == other.dueAt
 }
+
+// An occurrence that a person ended: `dueAt`, or without it every one of the
+// timer but `butDueAt`, the one an edit gave it.
+data class Ended(val timerId: String, val dueAt: Long?, val butDueAt: Long?) {
+  fun isAbout(ring: Ring) = timerId == ring.timerId &&
+    if (dueAt != null) dueAt == ring.dueAt else butDueAt != ring.dueAt
+}
+
+// What Rust tells of the phone's own.
+class OwnRings(
+  val ringing: List<Ring> = emptyList(),
+  val waiting: List<Ring> = emptyList(),
+  // The timers that may still ring on this phone.
+  val timersHere: Set<String> = emptySet(),
+  val ended: List<Ended> = emptyList(),
+  val through: Boolean = false,
+)
 
 // What the person did with a ring. One of this phone's own is kept until Rust
 // took it in, one of the server until the server settled or snoozed it.
@@ -43,8 +62,9 @@ data class Stopped(val timerId: String, val dueAt: Long, val stoppedAt: Long)
 // the part that must work without it: when the process was not running, and
 // after a restart of the phone that nobody has unlocked yet.
 //
-// Nothing leaves this list because it should have rung. It goes when it was
-// heard and somebody stopped it, or when Rust or the server says that it is over.
+// Nothing leaves this list because it should have rung, here or on the server.
+// It goes when somebody ended it: stopped or snoozed it here or elsewhere, or
+// changed or removed the timer.
 class AlarmList(
   ringing: List<Ring> = emptyList(),
   waiting: List<Ring> = emptyList(),
@@ -67,21 +87,38 @@ class AlarmList(
 
   // Rust told all of the phone's own. An act it has not taken in yet still
   // holds, and so does the snooze it made. What came from the server stays.
-  fun fromRust(ownRinging: List<Ring>, ownWaiting: List<Ring>, through: Boolean) {
-    this.through = through
+  fun fromRust(own: OwnRings, now: Long) {
+    through = own.through
     val ownActs = acts.filter { it.isOwn }
     val acted = { ring: Ring -> ownActs.any { it.isAbout(ring) && it.actedAt >= ring.ringsAt } }
-    // Rust counts a ring only once it is heard, so one that rings here may
-    // still wait there. Snoozed in the app, it waits for a later moment.
-    ringing = ringing.filter { ring ->
-      !ring.isOwn || ownRinging.any(ring::sameOccurrence) ||
-        ownWaiting.any { it.sameOccurrence(ring) && it.ringsAt <= ring.ringsAt }
+    val isOver = { ring: Ring ->
+      ring.timerId !in own.timersHere || own.ended.any { it.isAbout(ring) }
     }
+    ringing = ringing.mapNotNull { ring ->
+      val waitsThere = own.waiting.firstOrNull(ring::sameOccurrence)
+      when {
+        !ring.isOwn -> ring
+        isOver(ring) -> null
+        own.ringing.any(ring::sameOccurrence) -> ring.copy(rustHasIt = true)
+        // Rust counts a ring only once it is heard: until then it waits there.
+        // Snoozed in the app, it waits for a later moment.
+        waitsThere != null -> if (waitsThere.ringsAt <= ring.ringsAt) ring else null
+        // Missing there, while nobody ended it: the server rang it first.
+        else -> if (ring.rustHasIt) null else ring
+      }
+    }
+    val told = own.ringing + own.waiting
     val kept = waiting.filter { ring ->
-      !ring.isOwn || ownActs.any { it.isAbout(ring) && it.snoozed }
+      when {
+        !ring.isOwn -> true
+        ownActs.any { it.isAbout(ring) && it.snoozed } -> true
+        // Due, and Android is late. The same goes for one that is missing.
+        else -> ring.ringsAt <= now && told.none(ring::sameOccurrence) &&
+          !isOver(ring) && !acted(ring)
+      }
     }
     // One that Rust has as ringing and that is not heard here rings again.
-    waiting = kept + (ownRinging + ownWaiting).filter { ring ->
+    waiting = kept + told.filter { ring ->
       !acted(ring) && kept.none(ring::sameOccurrence) && ringing.none(ring::sameOccurrence)
     }
   }
@@ -96,7 +133,7 @@ class AlarmList(
     waiting = waiting - due.toSet()
     ringing = ringing + due
       .filter { ring -> ringing.none(ring::sameOccurrence) }
-      .map { it.copy(ringsAt = now, soundedAt = 0) }
+      .map { it.copy(ringsAt = now, soundedAt = 0, rustHasIt = false) }
   }
 
   // The sound plays: everything that rings is heard.
@@ -104,17 +141,27 @@ class AlarmList(
     ringing = ringing.map { if (it.soundedAt == 0L) it.copy(soundedAt = now) else it }
   }
 
-  // The server sent a ring. This phone may know that occurrence: then it rings,
-  // waits or was stopped here already, and the server is told of the stop.
+  // The server sent a ring: it rings now. This phone may know that occurrence.
+  // One of its own that still waits rings now too, since Android is late with
+  // it. One that rings already, or that the person snoozed, is left alone. One
+  // that was stopped here stays so, and the server is told.
   fun ringFromServer(ring: Ring, now: Long) {
     if (acts.any { it.notificationId == ring.notificationId }) return
-    if ((ringing + waiting).any(ring::sameOccurrence)) return
+    if (ringing.any(ring::sameOccurrence)) return
+    val waits = waiting.firstOrNull(ring::sameOccurrence)
+    if (waits != null) {
+      val snoozed = waits.ringsAt > waits.dueAt && waits.ringsAt > now
+      if (snoozed) return
+      waiting = waiting - waits
+      ringing = ringing + waits.copy(ringsAt = now, soundedAt = 0)
+      return
+    }
     if (acts.any { it.isOwn && it.isAbout(ring) }) return
     val over = stopped.any { it.timerId == ring.timerId && it.dueAt == ring.dueAt }
     if (over) {
       acts = acts + Act(ring.timerId, ring.dueAt, false, now, ring.notificationId)
     } else {
-      waiting = waiting + ring.copy(ringsAt = now, soundedAt = 0)
+      ringing = ringing + ring.copy(ringsAt = now, soundedAt = 0)
     }
   }
 
@@ -138,7 +185,9 @@ class AlarmList(
       old.isOwn || made.none { it.notificationId == old.notificationId }
     } + made
     if (snoozed) {
-      waiting = waiting + over.map { it.copy(ringsAt = now + SNOOZE_MILLIS, soundedAt = 0) }
+      waiting = waiting + over.map {
+        it.copy(ringsAt = now + SNOOZE_MILLIS, soundedAt = 0, rustHasIt = false)
+      }
     } else {
       stopped = stopped.filter { now - it.stoppedAt < STOPPED_KEPT_MILLIS } +
         over.map { Stopped(it.timerId, it.dueAt, now) }
@@ -170,7 +219,7 @@ class AlarmList(
 
   private fun line(name: String, ring: Ring) = line(
     name, ring.timerId, ring.dueAt, ring.ringsAt, ring.label, ring.isAlarm,
-    ring.notificationId, ring.soundedAt,
+    ring.notificationId, ring.soundedAt, ring.rustHasIt,
   )
 
   private fun line(vararg fields: Any) =
@@ -191,9 +240,10 @@ class AlarmList(
         .filter { it.isNotEmpty() }
         .map { line -> line.split(' ').map { URLDecoder.decode(it, "UTF-8") } }
       fun named(name: String, size: Int) = lines.filter { it[0] == name && it.size == size }
-      fun rings(name: String) = named(name, 8).map {
+      fun rings(name: String) = named(name, 9).map {
         Ring(
           it[1], it[2].toLong(), it[3].toLong(), it[4], it[5].toBoolean(), it[6], it[7].toLong(),
+          it[8].toBoolean(),
         )
       }
       return AlarmList(

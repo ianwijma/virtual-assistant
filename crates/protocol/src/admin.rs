@@ -751,6 +751,32 @@ impl Message for TranscriptionTested {
     const TYPE: &'static str = "speech.transcription_tested";
 }
 
+/// Device to server: say a wake phrase with the household's voice and see how the server's
+/// speech to text writes it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct TryWakePhrase {
+    /// The phrase, as typed.
+    pub phrase: String,
+    /// The language, for example `en`.
+    pub language: String,
+}
+
+impl Message for TryWakePhrase {
+    const TYPE: &'static str = "speech.try_wake_phrase";
+}
+
+/// Server to device: how the phrase was written. Answers `speech.try_wake_phrase`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct WakePhraseTried {
+    /// The spellings it was heard as that would not wake the assistant. Each can be added as
+    /// another spelling. Empty when the phrase was understood each time.
+    pub suggested_spellings: Vec<String>,
+}
+
+impl Message for WakePhraseTried {
+    const TYPE: &'static str = "speech.wake_phrase_tried";
+}
+
 /// Device to server: the speech step of the first-run set-up. Answered with
 /// `setup.saved` or `setup.refused`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]

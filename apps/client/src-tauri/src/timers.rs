@@ -256,7 +256,12 @@ pub struct DesktopTimers {
     /// Whether an occurrence is really heard, where something else makes the
     /// sound. Until then it is not rung: nothing is written or reported.
     heard: Option<Arc<Heard>>,
+    /// Told of each event once it is in the timer copy.
+    on_event: Option<Arc<OnEvent>>,
 }
+
+/// Hears of an event of a log.
+pub type OnEvent = dyn Fn(&LogEvent) + Send + Sync;
 
 /// Whether the occurrence of a timer that was due at the first moment is heard
 /// since the second.
@@ -272,7 +277,15 @@ impl DesktopTimers {
             on_changed: None,
             refused: RefusedSignIn::default(),
             heard: None,
+            on_event: None,
         }
+    }
+
+    /// Tell `on_event` of each event that was taken in.
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    pub fn with_events(mut self, on_event: Arc<OnEvent>) -> Self {
+        self.on_event = Some(on_event);
+        self
     }
 
     /// Ring only what `heard` says is heard.
@@ -418,8 +431,13 @@ impl DesktopTimers {
             .filter(|timer_id| !after_rows.contains_key(*timer_id))
             .map(|timer_id| TimerId(timer_id.clone()))
             .collect();
-        self.store
-            .apply_timer_batch(generation, log, &saved, &removed, last.max(after))
+        let applied =
+            self.store
+                .apply_timer_batch(generation, log, &saved, &removed, last.max(after))?;
+        if applied && let Some(on_event) = &self.on_event {
+            events.iter().for_each(|event| on_event(event));
+        }
+        Ok(applied)
     }
 }
 

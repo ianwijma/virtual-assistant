@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
 use heem_bridge::relay::{RelayCore, SessionSender};
+use heem_core::ports::storage::OutboxStore;
 use heem_core::timers::device::DeviceTimerStore;
 use heem_core::timers::{SNOOZE_MS, TimerKind};
 use heem_protocol::Envelope;
@@ -157,6 +158,23 @@ pub fn phone_server_rings_acted(acts: Vec<ServerRingAct>) {
     if news && let Some(sender) = crate::phone_relay::session_sender() {
         send_server_ring_acts(sender);
     }
+}
+
+/// Whether something of this phone still has to reach the server: a stop, a
+/// snooze or a ring, or any other change. Reads the store: not on the main
+/// thread.
+#[uniffi::export]
+pub fn phone_has_unsent() -> bool {
+    // The server may never answer an act on a ring that is long gone.
+    let day_ago = now().0 - 86_400_000;
+    let acts = lock(&SERVER_RING_ACTS)
+        .iter()
+        .any(|act| act.acted_at > day_ago);
+    let changes = STORE.get().is_some_and(|store| {
+        futures::executor::block_on(OutboxStore::waiting(&**store))
+            .is_ok_and(|waiting| !waiting.is_empty())
+    });
+    acts || changes || !lock(&FROM_KOTLIN.acts).is_empty()
 }
 
 /// Whether Android lets the app show a ring: its notifications are allowed,

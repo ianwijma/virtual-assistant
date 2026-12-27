@@ -249,7 +249,7 @@ impl TimerBook {
     }
 
     /// The same, but for the rings in `kept`.
-    fn settle_occurrence_but(
+    pub fn settle_occurrence_but(
         &mut self,
         id: &TimerId,
         due_at: Timestamp,

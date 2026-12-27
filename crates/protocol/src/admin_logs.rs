@@ -119,6 +119,24 @@ pub struct SummoningDecisionEntry {
     pub reason_code: String,
     /// The reason, as text an admin can read.
     pub reason_text: String,
+    /// How close the wake word or the voice was, when the decision compared one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub score: Option<SummoningDecisionScore>,
+}
+
+/// How close a wake word or a voice was, and how close it had to be.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct SummoningDecisionScore {
+    /// How close it was, in hundredths.
+    pub score_percent: u8,
+    /// The lowest score that was enough then, in hundredths.
+    pub needed_percent: u8,
+    /// The few words that were compared with the wake word. Not there for a voice, nor once
+    /// the words are 30 days old.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub heard_words: Option<String>,
 }
 
 /// One change of a setting, as the log shows it.

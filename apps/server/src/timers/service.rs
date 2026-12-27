@@ -1,6 +1,6 @@
 //! The timer service: the book, joined to the clock, the directory and the notifications.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -108,6 +108,9 @@ pub struct TimerService {
     /// Acknowledged notifications that had no ring record yet, with when the
     /// acknowledgment came.
     early_acks: Mutex<HashMap<NotificationId, Timestamp>>,
+    /// The open rings that were snoozed since the server started. In memory
+    /// only: a ring from before the start counts as one of them.
+    snoozed_once: Mutex<HashSet<NotificationId>>,
     store: SqliteTimerStore,
     clock: Arc<dyn Clock>,
     directory: Arc<dyn Directory>,
@@ -193,6 +196,7 @@ impl TimerService {
             book: Mutex::new(TimerBook::restore(Box::new(new_id), records)),
             in_flight: Mutex::new(HashMap::new()),
             early_acks: Mutex::new(HashMap::new()),
+            snoozed_once: Mutex::new(HashSet::new()),
             store,
             started_at: clock.now(),
             clock,
@@ -361,8 +365,33 @@ impl TimerService {
         appended.is_ok_and(|appended| any_stored(&appended))
     }
 
-    /// The open rings that are snoozed, of the occurrence a device reports to
-    /// have rung. Asked of the hub before the book is locked for the change.
+    /// Remember which open rings are snoozed now. One that comes back later is
+    /// a ring of its own.
+    fn note_snoozed_rings(&self) {
+        let Some(settler) = &self.settler else {
+            return;
+        };
+        let open: Vec<NotificationId> = self
+            .rings()
+            .into_iter()
+            .filter(|ring| ring.settled_at.is_none())
+            .map(|ring| ring.notification_id)
+            .collect();
+        let snoozed: Vec<NotificationId> = open
+            .iter()
+            .filter(|ring| settler.snoozed_until(ring).is_some())
+            .cloned()
+            .collect();
+        let mut once = self.snoozed_once.lock().unwrap();
+        once.retain(|ring| open.contains(ring));
+        once.extend(snoozed);
+    }
+
+    /// The open rings of the occurrence a device reports to have rung that its
+    /// report does not describe: those that are snoozed, or that came back
+    /// from a snooze. A ring from before this server started may be one that
+    /// came back, so it stays too: ringing on is better than silence. Asked of
+    /// the hub before the book is locked for the change.
     fn snoozed_rings_reported_by(&self, event: &NewEvent) -> Vec<NotificationId> {
         let Some(settler) = self
             .settler
@@ -374,7 +403,7 @@ impl TimerService {
         let Ok(rang) = serde_json::from_value::<TimerRangOnDevice>(event.data.clone()) else {
             return Vec::new();
         };
-        let rings: Vec<NotificationId> = self
+        let rings: Vec<RingRecord> = self
             .rings()
             .into_iter()
             .filter(|ring| {
@@ -382,11 +411,16 @@ impl TimerService {
                     && ring.due_at == rang.due_at
                     && ring.settled_at.is_none()
             })
-            .map(|ring| ring.notification_id)
             .collect();
+        let once = self.snoozed_once.lock().unwrap().clone();
         rings
             .into_iter()
-            .filter(|ring| settler.snoozed_until(ring).is_some())
+            .filter(|ring| {
+                ring.rang_at < self.started_at
+                    || once.contains(&ring.notification_id)
+                    || settler.snoozed_until(&ring.notification_id).is_some()
+            })
+            .map(|ring| ring.notification_id)
             .collect()
     }
 
@@ -548,7 +582,7 @@ impl TimerService {
                     };
                     // A resend heals a report whose settling did not happen:
                     // the occurrence's open rings are settled now.
-                    let open = book.settle_occurrence(&id, rang.due_at, now);
+                    let open = book.settle_occurrence_but(&id, rang.due_at, &snoozed, now);
                     if !open.is_empty() {
                         self.commit(&mut live, book, &Events::new())?;
                     }
@@ -979,6 +1013,7 @@ impl TimerService {
         if !self.caught_up.swap(true, Ordering::AcqRel) {
             self.catch_up();
         }
+        self.note_snoozed_rings();
         let now = self.clock.now();
         self.early_acks
             .lock()

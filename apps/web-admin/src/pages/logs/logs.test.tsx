@@ -6,6 +6,7 @@ import {
   groupByDay,
   positionOf,
   rangeLabel,
+  scoreText,
   screenLabel,
   screensByStep,
   sinceOf,
@@ -48,6 +49,20 @@ describe("log rows", () => {
       ["Composed a screen at 0.40 s, written 2 times"],
       ["Composed a screen at 1.50 s, written 3 times"],
     ]);
+  });
+
+  it("says how close a wake word and a voice were", () => {
+    const needed_percent = 80;
+    expect(
+      scoreText({
+        score_percent: 68,
+        needed_percent,
+        heard_words: "Hey, chef",
+      }),
+    ).toBe("heard “Hey, chef”, 68% alike, 80% needed");
+    expect(scoreText({ score_percent: 74, needed_percent })).toBe(
+      "74% alike, 80% needed",
+    );
   });
 
   it("groups by day label and formats values", () => {

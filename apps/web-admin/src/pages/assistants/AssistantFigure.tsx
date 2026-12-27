@@ -32,8 +32,16 @@ const canvasBox = {
  * The whole figure an assistant has, for its card (decision 686). An icon
  * stands in for no figure, and for one that cannot be drawn here.
  */
-export function AssistantFigure({ figure }: { figure: string }) {
+export function AssistantFigure({
+  figure,
+  choices,
+}: {
+  figure: string;
+  /** What is chosen on the figure, such as its colour, by option name. */
+  choices: Record<string, string>;
+}) {
   const url = packageUrls[figure];
+  const chosen = JSON.stringify(choices);
   const stand = (
     <span
       className="flex items-center justify-center rounded-full bg-accent-soft text-accent-text"
@@ -42,15 +50,33 @@ export function AssistantFigure({ figure }: { figure: string }) {
       <Icon icon={Sparkle} />
     </span>
   );
-  // A canvas keeps its graphics context, so another figure gets a new one.
+  // A canvas keeps its graphics context, so another figure or colour gets a
+  // new one.
   return url === undefined ? (
     stand
   ) : (
-    <FigureCanvas key={url} url={url} stand={stand} />
+    <FigureCanvas
+      key={`${url} ${chosen}`}
+      figure={figure}
+      url={url}
+      chosen={chosen}
+      stand={stand}
+    />
   );
 }
 
-function FigureCanvas({ url, stand }: { url: string; stand: React.ReactNode }) {
+function FigureCanvas({
+  figure,
+  url,
+  chosen,
+  stand,
+}: {
+  figure: string;
+  url: string;
+  /** The choices as JSON, so that the same choices do not draw it again. */
+  chosen: string;
+  stand: React.ReactNode;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -60,9 +86,16 @@ function FigureCanvas({ url, stand }: { url: string; stand: React.ReactNode }) {
     const stillWanted = window.matchMedia("(prefers-reduced-motion: reduce)");
     let stopped = false;
     let stop: (() => void) | undefined;
+    // The panel carries the package, so its version and hash are not needed.
+    const reference = {
+      id: figure,
+      version: "",
+      hash: "",
+      options: JSON.parse(chosen) as Record<string, string>,
+    };
     import("@heem/figure-view")
       .then(({ createDrivePlayer }) =>
-        createDrivePlayer(canvas, url, null, { dark: dark.matches }, () =>
+        createDrivePlayer(canvas, url, reference, { dark: dark.matches }, () =>
           canvas.setAttribute("data-figure-drawn", "true"),
         ),
       )
@@ -89,7 +122,7 @@ function FigureCanvas({ url, stand }: { url: string; stand: React.ReactNode }) {
       stopped = true;
       stop?.();
     };
-  }, [url]);
+  }, [figure, url, chosen]);
   if (failed) return stand;
   return <canvas ref={canvasRef} style={canvasBox} />;
 }

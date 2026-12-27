@@ -950,10 +950,26 @@ fn a_late_report_of_a_tablet_keeps_the_snooze_made_on_a_phone() {
     );
 
     // The tablet is back, and tells that it rang.
+    block_on(s.timers.tick());
     block_on(log.append(&LogId::Household, pushed_rang(ID1, START + 50_000))).unwrap();
     let held = s.notifications.notification(&id).unwrap();
     assert_ne!(held.section, Section::Settled);
     assert_eq!(held.snoozed_until, Some(until));
+
+    // The snooze is over and the phone rings again: that ring is not the one
+    // the tablet tells of, also when it tells once more.
+    s.clock.advance(600_000);
+    s.notifications.tick();
+    block_on(s.timers.tick());
+    assert_eq!(
+        s.notifications.notification(&id).unwrap().snoozed_until,
+        None
+    );
+    block_on(log.append(&LogId::Household, pushed_rang(ID1, START + 50_000))).unwrap();
+    assert_eq!(
+        s.notifications.notification(&id).unwrap().section,
+        Section::NeedsAttention
+    );
 }
 
 /// A notification sender whose first send can be held open, to change things

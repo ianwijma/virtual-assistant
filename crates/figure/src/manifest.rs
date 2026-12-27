@@ -139,6 +139,9 @@ pub struct OptionChoice {
     /// The optional meshes this choice shows.
     #[serde(default)]
     pub show: Vec<String>,
+    /// Material name to the path of its texture, relative to the zip root.
+    #[serde(default)]
+    pub textures: BTreeMap<String, String>,
     /// Expressions held at a fixed weight while this choice is chosen.
     #[serde(default)]
     pub expressions: BTreeMap<String, f64>,

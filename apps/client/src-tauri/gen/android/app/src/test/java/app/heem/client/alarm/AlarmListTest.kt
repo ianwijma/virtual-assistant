@@ -10,6 +10,14 @@ class AlarmListTest {
   private val day = 86_400_000L
   private val work = Ring("a", 1_000, 1_000, "Work & gym\nearly", true)
   private val eggs = Ring("b", 5, 5, "Eggs", false, "n1")
+  private val heardWork = work.copy(soundedAt = 1_100)
+
+  // Rust knows the timer `a`, and has these.
+  private fun rust(
+    ringing: List<Ring> = emptyList(),
+    waiting: List<Ring> = emptyList(),
+    ended: List<Ended> = emptyList(),
+  ) = OwnRings(ringing, waiting, setOf("a"), ended)
 
   @Test
   fun aRingStaysArmedUntilItIsHeard() {
@@ -22,13 +30,47 @@ class AlarmListTest {
     assertEquals(1_600 + AlarmList.TRY_AGAIN_MILLIS, list.nextAt(1_600))
     assertTrue(AlarmList.read(list.write()).sounds(1_000 + day))
     // Rust still has it as waiting: it goes on here.
-    list.fromRust(emptyList(), listOf(work), false)
+    list.fromRust(rust(waiting = listOf(work)), 1_600)
     assertEquals(1, list.ringing.size)
     assertTrue(list.waiting.isEmpty())
 
     list.heard(1_700)
     assertNull(list.nextAt(1_700))
     assertEquals(1_700, list.ringing.single().soundedAt)
+  }
+
+  @Test
+  fun theServersRingNeverSilencesOneThatWasNotHeard() {
+    // Android is late with the alarm of 1 000. The server rang it, so Rust has
+    // moved on: it is still armed here, whichever comes first.
+    val told = AlarmList(waiting = listOf(work))
+    told.fromRust(rust(), 11_000)
+    assertEquals(1_000L, told.nextAt(11_000))
+    told.ringFromServer(work.copy(notificationId = "n2"), 11_100)
+    assertEquals(11_100, told.ringing.single().ringsAt)
+    assertTrue(told.waiting.isEmpty())
+
+    val sent = AlarmList(waiting = listOf(work))
+    sent.ringFromServer(work.copy(notificationId = "n2"), 11_100)
+    assertEquals(1, sent.ringing.size)
+    sent.fromRust(rust(), 11_200)
+    sent.heard(11_300)
+    sent.fromRust(rust(), 11_400)
+    assertEquals(11_300, sent.ringing.single().soundedAt)
+
+    // Somebody ends it: a stop of it, an edit, or the timer is gone.
+    for (over in listOf(
+      rust(ended = listOf(Ended("a", 1_000, null))),
+      rust(ended = listOf(Ended("a", null, 9_000))),
+      OwnRings(),
+    )) {
+      val list = AlarmList.read(sent.write())
+      list.fromRust(over, 12_000)
+      assertTrue(list.ringing.isEmpty())
+    }
+    // An edit that gave it this very moment does not, nor does another timer.
+    sent.fromRust(rust(ended = listOf(Ended("a", null, 1_000), Ended("x", null, null))), 12_000)
+    assertEquals(1, sent.ringing.size)
   }
 
   @Test
@@ -49,17 +91,17 @@ class AlarmListTest {
 
   @Test
   fun aSnoozeHoldsUntilRustTookItIn() {
-    val list = AlarmList(ringing = listOf(work.copy(soundedAt = 1_100)))
+    val list = AlarmList(ringing = listOf(heardWork))
     list.act(2_000, snoozed = true)
     val back = work.copy(ringsAt = 2_000 + AlarmList.SNOOZE_MILLIS)
     assertEquals(listOf(back), list.waiting)
     // Told before Rust took the snooze in: it does not ring again.
-    list.fromRust(listOf(work.copy(ringsAt = 1_600)), emptyList(), false)
+    list.fromRust(rust(ringing = listOf(work.copy(ringsAt = 1_600))), 2_100)
     assertTrue(list.ringing.isEmpty())
     assertEquals(listOf(back), list.waiting)
 
     list.settled(list.acts)
-    list.fromRust(emptyList(), listOf(back), false)
+    list.fromRust(rust(waiting = listOf(back)), 2_200)
     assertEquals(listOf(back), list.waiting)
     list.ringDue(back.ringsAt)
     assertEquals(0L, list.ringing.single().soundedAt)
@@ -67,26 +109,35 @@ class AlarmListTest {
 
   @Test
   fun aStopOrASnoozeElsewhereEndsItHere() {
-    val stopped = AlarmList(ringing = listOf(work.copy(soundedAt = 1_100)))
-    stopped.fromRust(emptyList(), emptyList(), false)
+    // Rust had it as ringing, and has it no more: stopped in the app.
+    val stopped = AlarmList(ringing = listOf(heardWork))
+    stopped.fromRust(rust(ringing = listOf(work)), 1_200)
+    assertTrue(stopped.ringing.single().rustHasIt)
+    stopped.fromRust(rust(), 1_300)
     assertTrue(stopped.ringing.isEmpty())
 
     // Snoozed in the app: Rust has it for a later moment.
-    val snoozed = AlarmList(ringing = listOf(work.copy(soundedAt = 1_100)))
-    snoozed.fromRust(emptyList(), listOf(work.copy(ringsAt = 9_000)), false)
+    val snoozed = AlarmList(ringing = listOf(heardWork))
+    snoozed.fromRust(rust(waiting = listOf(work.copy(ringsAt = 9_000))), 1_300)
     assertTrue(snoozed.ringing.isEmpty())
     assertEquals(9_000L, snoozed.nextAt(2_000))
+
+    // One that is not due yet and gone from Rust was moved or removed.
+    val moved = AlarmList(waiting = listOf(work))
+    moved.fromRust(rust(), 900)
+    assertNull(moved.nextAt(900))
   }
 
   @Test
-  fun aRingOfTheServerIsArmedAndItsActsAreKeptUntilTheServerHasThem() {
+  fun aRingOfTheServerRingsAtOnceAndItsActsAreKeptUntilTheServerHasThem() {
     var list = AlarmList()
     list.ringFromServer(eggs, 1_000)
     list.ringFromServer(eggs, 1_001)
-    assertEquals(1_000L, list.nextAt(1_000))
-    list.fromRust(emptyList(), emptyList(), false)
-    list.ringDue(1_000)
-    list.heard(1_000)
+    assertEquals(1_000L, list.ringing.single().ringsAt)
+    // Not heard yet: the system's alarm is behind it.
+    assertEquals(1_001 + AlarmList.TRY_AGAIN_MILLIS, list.nextAt(1_001))
+    list.fromRust(rust(), 1_002)
+    list.heard(1_003)
     list.act(2_000, snoozed = true)
 
     // The process dies: both the act and the snooze are there.
@@ -94,6 +145,9 @@ class AlarmListTest {
     assertEquals(listOf(Act("b", 5, true, 2_000, "n1")), list.acts)
     val back = 2_000 + AlarmList.SNOOZE_MILLIS
     assertEquals(back, list.nextAt(2_000))
+    // Sent again meanwhile: the snooze holds.
+    list.ringFromServer(eggs.copy(notificationId = "n9"), 2_500)
+    assertTrue(list.ringing.isEmpty())
     // The server has it. The snooze stays armed here.
     list.serverRingGone("n1", snoozed = true)
     assertTrue(list.acts.isEmpty())
@@ -111,7 +165,7 @@ class AlarmListTest {
 
   @Test
   fun oneThatWasStoppedHereIsNotRungAgainByTheServer() {
-    val list = AlarmList(ringing = listOf(work.copy(soundedAt = 1_100)))
+    val list = AlarmList(ringing = listOf(heardWork))
     list.act(2_000, snoozed = false)
     list.settled(list.acts)
     list.ringFromServer(work.copy(notificationId = "n2"), 3_000)
@@ -130,7 +184,7 @@ class AlarmListTest {
   @Test
   fun whatIsWrittenIsReadBack() {
     val list = AlarmList(
-      listOf(work.copy(soundedAt = 3)),
+      listOf(work.copy(soundedAt = 3, rustHasIt = true)),
       listOf(eggs),
       listOf(Act("a", 1_000, false, 7), Act("b", 5, true, 8, "n1")),
       listOf(Stopped("c", 1, 2)),

@@ -28,8 +28,24 @@ pub(crate) fn household_calendar(store: &DeviceStore) -> DeviceCalendar {
         .inspect_err(|error| eprintln!("heem: could not read the household's time zone: {error}"))
         .ok()
         .flatten();
-    let zone = name.and_then(|name| jiff::tz::TimeZone::get(&name).ok());
-    zone.map_or(DeviceCalendar::System, DeviceCalendar::Household)
+    let Some(name) = name else {
+        return DeviceCalendar::System;
+    };
+    match zone_named(&name) {
+        Some(zone) => DeviceCalendar::Household(zone),
+        None => {
+            static SAID: std::sync::Once = std::sync::Once::new();
+            SAID.call_once(|| eprintln!("heem: the household's time zone {name} is not known"));
+            DeviceCalendar::System
+        }
+    }
+}
+
+/// The zone, from the system or from the zones in the app.
+fn zone_named(name: &str) -> Option<jiff::tz::TimeZone> {
+    jiff::tz::TimeZone::get(name)
+        .or_else(|_| jiff::tz::TimeZoneDatabase::bundled().get(name))
+        .ok()
 }
 
 /// See [`household_calendar`].
@@ -157,6 +173,13 @@ impl LocalCalendar for SystemCalendar {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_zones_are_in_the_app() {
+        let zones = jiff::tz::TimeZoneDatabase::bundled();
+        assert!(zones.get("Europe/Amsterdam").is_ok());
+        assert!(zone_named("No/Such_Place").is_none());
+    }
 
     const IN_AMSTERDAM: &str = "HEEM_TEST_IN_AMSTERDAM";
     const RAN: &str = "ran in Amsterdam";

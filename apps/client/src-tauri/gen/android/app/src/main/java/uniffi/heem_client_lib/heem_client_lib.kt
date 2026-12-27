@@ -779,6 +779,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_heem_client_lib_checksum_func_phone_can_show_rings(
     ): Int
+    external fun uniffi_heem_client_lib_checksum_func_phone_has_unsent(
+    ): Int
     external fun uniffi_heem_client_lib_checksum_func_phone_listen(
     ): Int
     external fun uniffi_heem_client_lib_checksum_func_phone_listening_rule(
@@ -839,6 +841,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_heem_client_lib_fn_func_phone_can_show_rings(`can`: Byte,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_heem_client_lib_fn_func_phone_has_unsent(uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_heem_client_lib_fn_func_phone_listen(`listener`: Long,`acts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_client_lib_fn_func_phone_listening_rule(uniffi_out_err: Pointer, 
@@ -982,6 +986,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_heem_client_lib_checksum_func_phone_can_show_rings() and 0xFFFF) != 49618) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_heem_client_lib_checksum_func_phone_has_unsent() and 0xFFFF) != 60630) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_heem_client_lib_checksum_func_phone_listen() and 0xFFFF) != 10751) {
@@ -1754,6 +1761,58 @@ public object FfiConverterTypeAlarmAct: FfiConverterRustBuffer<AlarmAct> {
 
 
 /**
+ * An occurrence that a person ended.
+ */
+data class EndedRing (
+    var `timerId`: kotlin.String
+    , 
+    /**
+     * The occurrence. None: every one, but for `but_due_at`.
+     */
+    var `dueAt`: kotlin.Long?
+    , 
+    /**
+     * The one an edit gave the timer: that still rings.
+     */
+    var `butDueAt`: kotlin.Long?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEndedRing: FfiConverterRustBuffer<EndedRing> {
+    override fun read(buf: ByteBuffer): EndedRing {
+        return EndedRing(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EndedRing) = (
+            FfiConverterString.allocationSize(value.`timerId`) +
+            FfiConverterOptionalLong.allocationSize(value.`dueAt`) +
+            FfiConverterOptionalLong.allocationSize(value.`butDueAt`)
+    )
+
+    override fun write(value: EndedRing, buf: ByteBuffer) {
+            FfiConverterString.write(value.`timerId`, buf)
+            FfiConverterOptionalLong.write(value.`dueAt`, buf)
+            FfiConverterOptionalLong.write(value.`butDueAt`, buf)
+    }
+}
+
+
+
+/**
  * Everything that rings on this phone, now and next.
  */
 data class PhoneAlarms (
@@ -1773,6 +1832,25 @@ data class PhoneAlarms (
      * Whether they also ring while Do Not Disturb blocks alarms.
      */
     var `throughDoNotDisturb`: kotlin.Boolean
+    , 
+    /**
+     * Whether this phone is signed in. Without a sign-in nothing rings, and
+     * what Kotlin holds goes.
+     */
+    var `signedIn`: kotlin.Boolean
+    , 
+    /**
+     * The timers that may still ring here. What is not among them was
+     * cancelled, switched off, paused or moved to another device.
+     */
+    var `timersHere`: List<kotlin.String>
+    , 
+    /**
+     * What somebody ended since the last time. An occurrence that is only
+     * missing from the lists above was not: the server may have rung it, and
+     * then it still has to be heard here.
+     */
+    var `ended`: List<EndedRing>
     
 ){
     
@@ -1792,19 +1870,28 @@ public object FfiConverterTypePhoneAlarms: FfiConverterRustBuffer<PhoneAlarms> {
             FfiConverterSequenceTypePhoneRing.read(buf),
             FfiConverterSequenceTypePhoneRing.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeEndedRing.read(buf),
         )
     }
 
     override fun allocationSize(value: PhoneAlarms) = (
             FfiConverterSequenceTypePhoneRing.allocationSize(value.`ringing`) +
             FfiConverterSequenceTypePhoneRing.allocationSize(value.`waiting`) +
-            FfiConverterBoolean.allocationSize(value.`throughDoNotDisturb`)
+            FfiConverterBoolean.allocationSize(value.`throughDoNotDisturb`) +
+            FfiConverterBoolean.allocationSize(value.`signedIn`) +
+            FfiConverterSequenceString.allocationSize(value.`timersHere`) +
+            FfiConverterSequenceTypeEndedRing.allocationSize(value.`ended`)
     )
 
     override fun write(value: PhoneAlarms, buf: ByteBuffer) {
             FfiConverterSequenceTypePhoneRing.write(value.`ringing`, buf)
             FfiConverterSequenceTypePhoneRing.write(value.`waiting`, buf)
             FfiConverterBoolean.write(value.`throughDoNotDisturb`, buf)
+            FfiConverterBoolean.write(value.`signedIn`, buf)
+            FfiConverterSequenceString.write(value.`timersHere`, buf)
+            FfiConverterSequenceTypeEndedRing.write(value.`ended`, buf)
     }
 }
 
@@ -2096,6 +2183,66 @@ public object FfiConverterTypeRelayStart: FfiConverterRustBuffer<RelayStart> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
+    override fun read(buf: ByteBuffer): kotlin.Long? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterLong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Long?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterLong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Long?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterLong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
+    override fun read(buf: ByteBuffer): List<kotlin.String> {
+        val len = buf.getInt()
+        return List<kotlin.String>(len) {
+            FfiConverterString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.String>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeAlarmAct: FfiConverterRustBuffer<List<AlarmAct>> {
     override fun read(buf: ByteBuffer): List<AlarmAct> {
         val len = buf.getInt()
@@ -2114,6 +2261,34 @@ public object FfiConverterSequenceTypeAlarmAct: FfiConverterRustBuffer<List<Alar
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeAlarmAct.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeEndedRing: FfiConverterRustBuffer<List<EndedRing>> {
+    override fun read(buf: ByteBuffer): List<EndedRing> {
+        val len = buf.getInt()
+        return List<EndedRing>(len) {
+            FfiConverterTypeEndedRing.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<EndedRing>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeEndedRing.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<EndedRing>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeEndedRing.write(it, buf)
         }
     }
 }
@@ -2284,6 +2459,21 @@ public object FfiConverterSequenceTypeSoundingRing: FfiConverterRustBuffer<List<
         FfiConverterBoolean.lower(`can`),_status)
 }
     
+    
+
+        /**
+         * Whether something of this phone still has to reach the server: a stop, a
+         * snooze or a ring, or any other change. Reads the store: not on the main
+         * thread.
+         */ fun `phoneHasUnsent`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_client_lib_fn_func_phone_has_unsent(
+    
+        _status)
+}
+    )
+    }
     
 
         /**

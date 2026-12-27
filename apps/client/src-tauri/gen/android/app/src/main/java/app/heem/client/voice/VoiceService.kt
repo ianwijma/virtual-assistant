@@ -30,6 +30,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import app.heem.client.MainActivity
 import app.heem.client.alarm.AlarmService
+import app.heem.client.alarm.SendJob
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
@@ -1138,7 +1139,9 @@ class VoiceService : Service() {
     fun endProcessIfIdle(afterMillis: Long) {
       if (MainActivity.openScreens > 0) return
       companionHandler.postDelayed({
-        if (MainActivity.openScreens == 0 && active == null && !startPending && !AlarmService.rings) {
+        if (MainActivity.openScreens == 0 && active == null && !startPending &&
+          !AlarmService.rings && !SendJob.runs
+        ) {
           Log.i(TAG, "no screens and no voice service: ending the process")
           Process.killProcess(Process.myPid())
         }

@@ -195,9 +195,17 @@ one relay, which belongs to the app's process and not to its screens:
   two buttons.
 - **The phone rings from its own copy,** with an exact alarm of the system
   for the next one due, so it also rings without a connection, with the app
-  closed and after a restart of the phone. Only that alarm starts the
-  sound, since Android always allows it then. It stays armed until the
-  sound plays, and is tried again every 10 seconds.
+  closed and after a restart of the phone. It stays armed until the sound
+  plays, and is tried again every 10 seconds. A ring that the server sends
+  starts the sound at once, also when Android is late with the phone's own
+  alarm for it.
+- **A press on Stop or Snooze counts as heard,** also when the sound had
+  failed: the person saw the alarm and dealt with it.
+- **What is unsent is sent without the app.** While a ring, a stop or a
+  snooze has not reached the server, a job of Android waits for a network
+  and connects, again and again with a growing pause.
+- **A phone that the server signed out rings nothing any more,** also not
+  what was snoozed.
 - **What rings next is in storage that is readable before the first
   unlock,** the repeats of two weeks included, with what the person stopped
   or snoozed and the Do Not Disturb switch. After the first unlock the

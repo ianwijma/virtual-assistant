@@ -35,10 +35,11 @@ import uniffi.heem_client_lib.phoneServerRingsActed
 import uniffi.heem_client_lib.startRelayWithoutScreens
 
 // The alarms and timers of this phone. Rust tells what waits; this sets an
-// exact alarm of the system for the next one. Only that alarm makes something
-// ring, because Android always lets it start the sound: `AlarmService` has the
-// sound, `AlarmActivity` the screen over the lock screen. Rust hears of a ring
-// once it is heard, and only then does the server count it as rung.
+// exact alarm of the system for the next one, because Android always lets that
+// start the sound. A ring the server sends starts it at once, with the same
+// alarm behind it. `AlarmService` has the sound, `AlarmActivity` the screen
+// over the lock screen. Rust hears of a ring once it is heard, and only then
+// does the server count it as rung.
 //
 // The list is kept in storage that is readable before the first unlock, so it
 // also rings after a restart of the phone at night.
@@ -104,8 +105,26 @@ object PhoneAlarms {
     list(context).acts.filter { it.isOwn }
       .map { AlarmAct(it.timerId, it.dueAt, it.snoozed, it.actedAt) }
 
-  fun fromRust(context: Context, alarms: uniffi.heem_client_lib.PhoneAlarms) = change(context) {
-    it.fromRust(alarms.ringing.map(::ring), alarms.waiting.map(::ring), alarms.throughDoNotDisturb)
+  fun fromRust(context: Context, alarms: uniffi.heem_client_lib.PhoneAlarms) {
+    if (!alarms.signedIn) {
+      signedOut(context)
+      return
+    }
+    val own = OwnRings(
+      alarms.ringing.map(::ring),
+      alarms.waiting.map(::ring),
+      alarms.timersHere.toSet(),
+      alarms.ended.map { Ended(it.timerId, it.dueAt, it.butDueAt) },
+      alarms.throughDoNotDisturb,
+    )
+    change(context) { it.fromRust(own, System.currentTimeMillis()) }
+  }
+
+  // The server does not know this phone any more, or it signed out: nothing
+  // rings, nothing waits, also not what was snoozed.
+  fun signedOut(context: Context) {
+    list = AlarmList()
+    change(context) {}
   }
 
   fun settled(context: Context, acts: List<AlarmAct>) =
@@ -123,6 +142,7 @@ object PhoneAlarms {
   fun heard(context: Context) {
     if (ringing(context).none { it.soundedAt == 0L }) return
     change(context) { it.heard(System.currentTimeMillis()) }
+    SendJob.schedule(context)
   }
 
   // A ring the server sent for an alarm of another device, or of this phone
@@ -138,8 +158,10 @@ object PhoneAlarms {
   }
 
   // Stop or Snooze was pressed.
-  fun act(context: Context, snoozed: Boolean) =
+  fun act(context: Context, snoozed: Boolean) {
     change(context) { it.act(System.currentTimeMillis(), snoozed) }
+    SendJob.schedule(context)
+  }
 
   fun ringing(context: Context): List<Ring> = list(context).ringing
 

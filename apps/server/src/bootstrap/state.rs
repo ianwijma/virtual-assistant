@@ -423,6 +423,7 @@ impl AppState {
             settings.clone(),
             access_log.clone(),
             connections.clone(),
+            clock.clone(),
         ));
         admin.set_timers(timers.clone());
         admin.set_clipboard(clipboard.clone());

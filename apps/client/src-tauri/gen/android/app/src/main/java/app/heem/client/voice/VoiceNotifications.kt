@@ -223,6 +223,8 @@ object VoiceNotifications {
     // them there is nothing left to listen for.
     override fun signInRefused() {
       mainHandler.post {
+        // First: nothing of it may ring once the process is gone.
+        PhoneAlarms.signedOut(application)
         if (MainActivity.openScreens == 0) VoiceService.stopForGood(application)
       }
     }

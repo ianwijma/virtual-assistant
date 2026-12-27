@@ -272,6 +272,7 @@ fn of_two_answers_at_the_same_time_one_is_saved() {
             device: DeviceId("device".to_string()),
             card_text: "root = Text(\"x\")\n".to_string(),
             from_outside: false,
+            made_in_spoken_turn: false,
         })
         .unwrap();
     let answer = || {
@@ -391,6 +392,7 @@ fn running_turn(turn_id: &str, conversation: &str) -> WatchedTurn {
         conversation_id: conversation.to_string(),
         read_outside: false,
         request_id: None,
+        is_read_aloud: false,
     }
 }
 
@@ -750,6 +752,7 @@ async fn text_from_outside_marks_the_card_and_bars_one_with_an_address() {
         device: context.actor.device.clone(),
         card_text: picture.to_string(),
         from_outside: false,
+        made_in_spoken_turn: false,
     };
     on.service.open_cards.note_open(&with_address).unwrap();
     on.service.turn_read_outside("one");

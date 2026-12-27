@@ -55,6 +55,8 @@ pub enum FollowUpReason {
     KeepListening,
     /// A household device just spoke a notification.
     NotificationSpoken,
+    /// A voice that said the wake word was not recognised, and may say it once more.
+    SecondTry,
     /// The conversation listens on after each turn, until the long silence.
     Continuous,
 }

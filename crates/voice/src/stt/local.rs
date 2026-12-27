@@ -234,10 +234,23 @@ fn quietest_place(piece: &[f32]) -> usize {
         })
 }
 
+/// Sound shorter than this gets silence after it: 3 seconds.
+const SHORT_PIECE_SAMPLES: usize = 3 * SAMPLE_RATE_HZ as usize;
+
+/// The silence after a short piece: 1 second. Without it the model often writes nothing for a
+/// lone wake word: with generated voices for 27 of 100 in a quiet room, and for 8 with it.
+const SILENCE_AFTER_SHORT_PIECE: usize = SAMPLE_RATE_HZ as usize;
+
 /// Read one piece of sound.
 fn recognise(recogniser: &OfflineRecognizer, samples: &[f32]) -> String {
     let stream = recogniser.create_stream();
-    stream.accept_waveform(SAMPLE_RATE_HZ, samples);
+    if samples.len() < SHORT_PIECE_SAMPLES {
+        let mut longer = samples.to_vec();
+        longer.resize(samples.len() + SILENCE_AFTER_SHORT_PIECE, 0.0);
+        stream.accept_waveform(SAMPLE_RATE_HZ, &longer);
+    } else {
+        stream.accept_waveform(SAMPLE_RATE_HZ, samples);
+    }
     recogniser.decode(&stream);
     stream
         .get_result()

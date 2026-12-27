@@ -270,7 +270,8 @@ impl TagOffer {
             section.push_str(
                 "\nYou appear on this screen as a small character. You can make it act by\n\
                  putting a tag in your reply where the action should happen. Most\n\
-                 sentences need none; use at most one in a sentence.\n",
+                 sentences need none; use at most one in a sentence. When the person asks\n\
+                 you to do something a tag here shows, do it: put that tag in your reply.\n",
             );
             for tag in tags {
                 section.push_str(&format!(
