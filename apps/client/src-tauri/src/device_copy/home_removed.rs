@@ -54,7 +54,10 @@ pub(super) fn answer(message: &Envelope) -> Option<DeviceCopyReply> {
         return DeviceCopyReply::of(&DeviceTimers { timers: Vec::new() });
     }
     if message.is::<DeviceListsRead>() {
-        return DeviceCopyReply::of(&DeviceLists { lists: Vec::new() });
+        return DeviceCopyReply::of(&DeviceLists {
+            lists: Vec::new(),
+            ended_shares: Vec::new(),
+        });
     }
     if message.is::<DeviceSyncStateRead>() {
         return DeviceCopyReply::of(&DeviceSyncState {
