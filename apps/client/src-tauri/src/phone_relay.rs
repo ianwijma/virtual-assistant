@@ -124,7 +124,8 @@ fn sign_in_kept() -> bool {
 /// kiosk mode off.
 pub fn kiosk_switched_off() -> bool {
     lock(&RELAY).as_ref().is_some_and(|relay| {
-        let Ok(Some(signed_in)) = relay.store.signed_in_generation() else {
+        // Also of a tablet that home removed: it stays switched off.
+        let Ok(Some(signed_in)) = relay.store.last_signed_in_generation() else {
             return false;
         };
         relay
@@ -347,10 +348,13 @@ fn feed_kiosk_release(
     if let Some(text) = taps.text.take() {
         taps.text = Some(Box::new(move |message, stored| {
             text(message, stored);
+            // The copy has marked a removed device by now, so the kept sign-in
+            // is asked for whatever home said.
             let signed_in = || {
-                store
-                    .get()
-                    .is_some_and(|store| store.signed_in_generation().ok().flatten().is_some())
+                store.get().is_some_and(|store| {
+                    let generation = store.last_signed_in_generation();
+                    generation.ok().flatten().is_some()
+                })
             };
             if kiosk_exit::ends_kiosk(message, signed_in) {
                 // Asked first: a window that comes now takes it up itself.

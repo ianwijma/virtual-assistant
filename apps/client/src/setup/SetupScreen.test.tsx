@@ -39,13 +39,46 @@ beforeAll(() => {
 function pastServerPane(form: "desktop" | "tablet" | "phone") {
   vi.mocked(deviceForm).mockReturnValue(form);
   const bridge = { send: () => "m1", on: () => () => {} } as unknown as Bridge;
-  render(<SetupScreen bridge={bridge} walk={false} onGranted={() => {}} />);
+  render(<SetupScreen bridge={bridge} walk={false} onFinished={() => {}} />);
   fireEvent.click(screen.getByRole("button", { name: "Get started" }));
   fireEvent.change(screen.getByLabelText("Server address"), {
     target: { value: "heem.local" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 }
+
+test("after the restart only the voice step is left, and Not now skips it", async () => {
+  vi.mocked(deviceForm).mockReturnValue("desktop");
+  const bridge = {
+    on: () => () => {},
+    request: async () => ({
+      type: "device_copy.enrolment",
+      body: { state: { parts: [] } },
+    }),
+  } as unknown as Bridge;
+  const shown = vi.fn();
+  const finished = vi.fn();
+  const setUp = (signedIn: boolean) => (
+    <SetupScreen
+      bridge={bridge}
+      walk={false}
+      onlyVoiceStep
+      signedIn={signedIn}
+      onVoiceStepShown={shown}
+      onFinished={finished}
+    />
+  );
+  const { rerender } = render(setUp(false));
+  expect(screen.queryByText("Hello")).toBeNull();
+  expect(shown).not.toHaveBeenCalled();
+
+  rerender(setUp(true));
+  const notNow = await screen.findByText("Not now");
+  expect(shown).toHaveBeenCalledOnce();
+  expect(finished).not.toHaveBeenCalled();
+  fireEvent.click(notNow);
+  expect(finished).toHaveBeenCalledOnce();
+});
 
 test.each([
   ["tablet", "tablet"],

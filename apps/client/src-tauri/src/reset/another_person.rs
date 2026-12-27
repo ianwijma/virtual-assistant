@@ -48,7 +48,7 @@ pub fn grant_gate(
 /// Whether what the store holds may stay for whom the grant names: nobody was
 /// signed in, or it is the same person, or a household device again.
 fn may_stay(store: &DeviceStore, granted: &Granted) -> Result<bool, PortError> {
-    if store.kept_now()?.is_none() {
+    if store.last_kept_sign_in()?.is_none() {
         return Ok(true);
     }
     let person = granted
@@ -95,6 +95,7 @@ mod tests {
 
     use super::super::marker_path;
     use super::*;
+    use crate::storage::VOICE_STEP_PAGE;
 
     fn sign_in(credential: &str) -> KeptSignIn {
         KeptSignIn {
@@ -170,7 +171,7 @@ mod tests {
                 drop(store);
                 // The relay keeps the credential of a grant that goes on.
                 let store = open(dir);
-                let kept = store.kept_now().unwrap();
+                let kept = store.last_kept_sign_in().unwrap();
                 let credential = if goes_on { "old" } else { "new" };
                 assert_eq!(kept, Some(sign_in(credential)), "{case}");
                 if !goes_on {
@@ -179,7 +180,9 @@ mod tests {
                     let last = store.last_person_id().unwrap();
                     assert_eq!(last.as_deref(), Some(person.unwrap_or("")), "{case}");
                     let page = block_on(LastPageStore::kept(&*store)).unwrap();
-                    assert_eq!(page.as_deref(), Some("main"), "{case}");
+                    // Only a person's own device has the voice step.
+                    let wanted = person.map_or("main", |_| VOICE_STEP_PAGE);
+                    assert_eq!(page.as_deref(), Some(wanted), "{case}");
                 }
             }
         }

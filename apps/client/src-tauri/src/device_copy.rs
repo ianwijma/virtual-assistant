@@ -95,6 +95,8 @@ use crate::storage::signed_in_device::SignedInGeneration;
 
 /// Filing a bug report or a suggestion.
 mod feedback;
+/// The answers of a device that home removed.
+mod home_removed;
 /// When the copy was last up to date.
 mod last_up_to_date;
 use last_up_to_date::LastUpToDate;
@@ -266,6 +268,8 @@ pub struct DeviceCopy {
     wallpaper_wanted: Arc<Mutex<WallpaperWanted>>,
     /// An item another device sent here: the item, and the device it came from.
     clipboard_notice: Arc<Notice<(ClipboardItemId, DeviceId)>>,
+    /// Home said that it does not know this device any more.
+    home_removed_notice: Arc<Notice<()>>,
     /// Held while the person's choice for a refused change is carried out.
     refused_choice: futures::lock::Mutex<()>,
 }
@@ -306,6 +310,7 @@ impl DeviceCopy {
             wallpaper_notice: Arc::new(Notice::default()),
             wallpaper_wanted: Arc::default(),
             clipboard_notice: Arc::new(Notice::default()),
+            home_removed_notice: Arc::new(Notice::default()),
             refused_choice: futures::lock::Mutex::new(()),
         }
     }
@@ -313,6 +318,12 @@ impl DeviceCopy {
     /// The notice fired when another device sent a clipboard item to this one.
     pub fn clipboard_notice(&self) -> Arc<Notice<(ClipboardItemId, DeviceId)>> {
         self.clipboard_notice.clone()
+    }
+
+    /// The notice fired once when home does not know this device any more.
+    #[cfg_attr(not(desktop), allow(dead_code))]
+    pub fn home_removed_notice(&self) -> Arc<Notice<()>> {
+        self.home_removed_notice.clone()
     }
 
     /// The notice fired when the assigned wallpaper gallery changed.
@@ -641,7 +652,7 @@ impl DeviceCopy {
         });
     }
 
-    /// Whether the device holds a sign-in.
+    /// Whether the device holds a sign-in that home has not removed.
     fn is_signed_in(&self) -> bool {
         self.store.kept_now().ok().flatten().is_some()
     }
@@ -652,8 +663,11 @@ impl DeviceCopy {
     /// lost. The relay keeps the sign-in just after it shows a grant to the
     /// host, so the person then waits (`person_unkept`) and is written by
     /// [`Self::keep_waiting_person`] once the sign-in is kept.
+    /// A device that home removed still holds the last sign-in: its new person
+    /// is written at once, which ends the removal.
     fn keep_person(&self) {
-        if !self.is_signed_in() {
+        let holds_sign_in = self.store.last_kept_sign_in().ok().flatten().is_some();
+        if !holds_sign_in {
             *lock(&self.person_unkept) = true;
             return;
         }
@@ -670,8 +684,12 @@ impl DeviceCopy {
         *lock(&self.own_person) = None;
         *lock(&self.household) = None;
         *lock(&self.person_unkept) = false;
-        if let Err(error) = self.store.mark_home_removed_device() {
-            eprintln!("heem: could not note that home removed this device: {error}");
+        match self.store.mark_home_removed_device() {
+            Ok(true) => self.home_removed_notice.fire(()),
+            Ok(false) => {}
+            Err(error) => {
+                eprintln!("heem: could not note that home removed this device: {error}");
+            }
         }
     }
 
@@ -1380,9 +1398,9 @@ fn photo_answer(person_id: PersonId, kept: Option<(String, Vec<u8>)>) -> DeviceP
     }
 }
 
-#[async_trait::async_trait]
-impl DeviceCopyHost for DeviceCopy {
-    async fn answer(&self, message: &Envelope) -> Option<DeviceCopyReply> {
+impl DeviceCopy {
+    /// The answer from what the store holds.
+    async fn answer_from_store(&self, message: &Envelope) -> Option<DeviceCopyReply> {
         if message.is::<DeviceSettingsRead>() {
             return match self.settings().await {
                 Ok(settings) => DeviceCopyReply::of(&settings),
@@ -1523,6 +1541,28 @@ impl DeviceCopyHost for DeviceCopy {
             };
         }
         None
+    }
+}
+
+#[async_trait::async_trait]
+impl DeviceCopyHost for DeviceCopy {
+    async fn answer(&self, message: &Envelope) -> Option<DeviceCopyReply> {
+        // The layouts of our own screens are nobody's.
+        if message.is::<DeviceLayoutRead>() {
+            return self.answer_from_store(message).await;
+        }
+        match self.store.home_removed_device() {
+            Ok(false) => {}
+            Ok(true) => return home_removed::answer(message),
+            Err(error) => return read_failed(&error),
+        }
+        let reply = self.answer_from_store(message).await;
+        // Home may have removed the device while this was read.
+        match self.store.home_removed_device() {
+            Ok(false) => reply,
+            Ok(true) => home_removed::answer(message),
+            Err(error) => read_failed(&error),
+        }
     }
 
     async fn sign_in_connected(&self) {
@@ -1840,6 +1880,7 @@ mod tests {
     use crate::timers::{DesktopTimers, RingSink, Ringing};
 
     mod feedback_waits;
+    mod home_removed;
     mod list_moves;
     mod pair_again;
     mod refused_changes;

@@ -54,6 +54,13 @@ const SESSION_STATE_TYPES: [&str; 5] = [
     "session.page_location",
 ];
 
+/// Those of them that hold only while the device is signed in.
+const SIGN_IN_STATE_TYPES: [&str; 3] = [
+    "signin.granted",
+    "assistants.assigned",
+    "session.page_location",
+];
+
 /// What every page hears also when it answers one page's message: a conversation
 /// is over, and each window that shows it has to know. It is not kept.
 const EVERY_PAGE_TYPES: [&str; 1] = ["voice.closed"];
@@ -185,7 +192,12 @@ impl ServedPages {
         } else if let Some(kind) = kind
             && SESSION_STATE_TYPES.contains(&kind.as_str())
         {
-            served.latest_state.retain(|(kept, _)| *kept != kind);
+            // Home does not know this device: what was told of its last
+            // sign-in is not for a page that comes later.
+            let ends_sign_in = kind == "session.welcome" && !names_a_device(message);
+            served.latest_state.retain(|(kept, _)| {
+                *kept != kind && !(ends_sign_in && SIGN_IN_STATE_TYPES.contains(&kept.as_str()))
+            });
             served.latest_state.push((kind, message.to_owned()));
         } else if let Some(label) = asker {
             return vec![label];
@@ -198,6 +210,12 @@ impl ServedPages {
 fn envelope_type(message: &str) -> Option<String> {
     let envelope: serde_json::Value = serde_json::from_str(message).ok()?;
     envelope.get("type")?.as_str().map(str::to_owned)
+}
+
+/// Whether the body of this `session.welcome` names a device.
+fn names_a_device(message: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(message)
+        .is_ok_and(|envelope| envelope["body"]["device"].is_string())
 }
 
 /// A number field of the envelope's JSON text, such as `id` or `re`.
@@ -471,17 +489,21 @@ mod tests {
             vec![other.to_owned(), second.to_owned(), failed.to_owned()]
         );
         // A welcome after the failure comes last in the replay, so it wins.
-        let again = r#"{"type":"session.welcome","id":6,"body":{}}"#;
+        let again = r#"{"type":"session.welcome","id":6,"body":{"device":"b"}}"#;
         pages.receivers(again);
-        let kept: Vec<String> = pages
-            .served()
-            .latest_state
-            .iter()
-            .map(|(_, text)| text.clone())
-            .collect();
-        assert_eq!(
-            kept,
-            vec![second.to_owned(), failed.to_owned(), again.to_owned()]
-        );
+        let kept = || -> Vec<String> {
+            let served = pages.served();
+            let texts = served.latest_state.iter().map(|(_, text)| text.clone());
+            texts.collect()
+        };
+        assert_eq!(kept(), [second, failed, again]);
+
+        // Home removed the device: a page that loads again hears nothing of
+        // the last sign-in.
+        pages.receivers(r#"{"type":"assistants.assigned","id":7,"body":{}}"#);
+        pages.receivers(r#"{"type":"session.page_location","id":8,"body":{}}"#);
+        let removed = r#"{"type":"session.welcome","id":9,"body":{}}"#;
+        pages.receivers(removed);
+        assert_eq!(kept(), [failed, removed]);
     }
 }

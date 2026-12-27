@@ -153,9 +153,18 @@ impl DeviceStore {
         }
     }
 
-    /// The kept sign-in, read at once. `SignInStore::kept` is this, for code
-    /// that is not async.
+    /// The kept sign-in, read at once. None once home has removed the device,
+    /// until somebody pairs it.
     pub fn kept_now(&self) -> Result<Option<KeptSignIn>, PortError> {
+        if self.home_removed_device()? {
+            return Ok(None);
+        }
+        self.last_kept_sign_in()
+    }
+
+    /// The kept sign-in, also after home removed the device. `SignInStore::kept`
+    /// is this: only home can tell that it knows the device again.
+    pub fn last_kept_sign_in(&self) -> Result<Option<KeptSignIn>, PortError> {
         self.lock()?
             .query_row(
                 "SELECT server_address, server_key_fingerprint, credential \
@@ -245,10 +254,20 @@ impl DeviceStore {
         write_kept_sign_in(&transaction, sign_in)?;
         signed_in_device::write_signed_in_device(&transaction, device, signed_in_at_ms)?;
         signed_in_device::write_signed_in_person(&transaction, person)?;
-        write_last_page(&transaction, "main")?;
+        // The set-up goes on with the step for recording a voice, which only a
+        // person's own device has.
+        let page = match person {
+            Some(_) => VOICE_STEP_PAGE,
+            None => "main",
+        };
+        write_last_page(&transaction, page)?;
         transaction.commit().map_err(port_error)
     }
 }
+
+/// The page location that opens the voice step of the set-up, once: the page
+/// keeps `main` as soon as it shows the step (`src/setup/followSession.ts`).
+pub const VOICE_STEP_PAGE: &str = "setup_voice";
 
 /// Replaces the kept sign-in, on the caller's connection or transaction.
 fn write_kept_sign_in(connection: &Connection, sign_in: &KeptSignIn) -> Result<(), PortError> {
@@ -595,7 +614,7 @@ impl SavedEventStore for DeviceStore {
 #[async_trait::async_trait]
 impl SignInStore for DeviceStore {
     async fn kept(&self) -> Result<Option<KeptSignIn>, PortError> {
-        self.kept_now()
+        self.last_kept_sign_in()
     }
 
     /// Replaces the sign-in. Pairing with a server whose address or pinned key
@@ -706,8 +725,14 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
 
 #[async_trait::async_trait]
 impl LastPageStore for DeviceStore {
+    /// None once home has removed the device: the page then starts with the
+    /// set-up. It is still there for the same person.
     async fn kept(&self) -> Result<Option<String>, PortError> {
-        self.lock()?
+        let connection = self.lock()?;
+        if signed_in_device::home_removed_device_in(&connection)? {
+            return Ok(None);
+        }
+        connection
             .query_row(
                 "SELECT page_location FROM last_page WHERE id = 1",
                 [],

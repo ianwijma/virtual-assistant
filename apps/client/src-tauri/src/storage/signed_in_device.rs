@@ -19,6 +19,17 @@ pub(super) fn kept_person_id_in(connection: &Connection) -> Result<Option<String
         .map_err(port_error)
 }
 
+/// Whether home removed this device and nobody has paired it since.
+pub(super) fn home_removed_device_in(connection: &Connection) -> Result<bool, PortError> {
+    connection
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM signed_in_person WHERE home_removed_device = 1)",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(port_error)
+}
+
 /// Write the device's id, on the caller's connection or transaction.
 pub(super) fn write_signed_in_device(
     connection: &Connection,
@@ -79,13 +90,23 @@ impl DeviceStore {
         write_signed_in_person(&*self.lock()?, person)
     }
 
-    /// Home answered without knowing this device: nobody is told as its person
-    /// any more. The person stays, to compare with who pairs the device next.
-    pub fn mark_home_removed_device(&self) -> Result<(), PortError> {
+    /// Home answered without knowing this device: until somebody pairs it, it
+    /// behaves as not signed in, and what it holds is hidden. The person stays,
+    /// to compare with who pairs the device next. True when it was not so yet.
+    pub fn mark_home_removed_device(&self) -> Result<bool, PortError> {
         self.lock()?
-            .execute("UPDATE signed_in_person SET home_removed_device = 1", [])
-            .map(|_| ())
+            .execute(
+                "UPDATE signed_in_person SET home_removed_device = 1 \
+                 WHERE home_removed_device = 0",
+                [],
+            )
+            .map(|changed| changed > 0)
             .map_err(port_error)
+    }
+
+    /// Whether home removed this device and nobody has paired it since.
+    pub fn home_removed_device(&self) -> Result<bool, PortError> {
+        home_removed_device_in(&*self.lock()?)
     }
 
     /// Whose data this device holds, also after home removed the device: the
@@ -118,8 +139,17 @@ impl DeviceStore {
         kept_person_id_in(&*self.lock()?)
     }
 
-    /// The kept id with its sign-in time, when this device has signed in.
+    /// The kept id with its sign-in time, when this device has signed in. None
+    /// once home has removed the device.
     pub fn signed_in_generation(&self) -> Result<Option<SignedInGeneration>, PortError> {
+        if self.home_removed_device()? {
+            return Ok(None);
+        }
+        self.last_signed_in_generation()
+    }
+
+    /// The kept id with its sign-in time, also after home removed the device.
+    pub fn last_signed_in_generation(&self) -> Result<Option<SignedInGeneration>, PortError> {
         self.lock()?
             .query_row(
                 "SELECT device_id, signed_in_at FROM signed_in_device WHERE id = 1",

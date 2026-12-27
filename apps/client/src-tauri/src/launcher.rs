@@ -35,12 +35,16 @@ fn today() -> String {
 }
 
 /// The score of every action used in the last 90 days. Empty without a device
-/// store (the fake core).
+/// store (the fake core), and once home has removed the device: how often each
+/// was used is the last person's.
 #[tauri::command]
 pub fn launcher_action_scores(app: AppHandle) -> Result<Vec<LauncherActionScore>, String> {
     let Some(store) = app.try_state::<Arc<DeviceStore>>() else {
         return Ok(Vec::new());
     };
+    if home_removed_device(&store)? {
+        return Ok(Vec::new());
+    }
     let connection = store.lock().map_err(|error| error.to_string())?;
     let scores =
         uses::launcher_action_scores(&connection, &today()).map_err(|error| error.to_string())?;
@@ -56,8 +60,17 @@ pub fn launcher_action_used(app: AppHandle, action_name: String) -> Result<(), S
     let Some(store) = app.try_state::<Arc<DeviceStore>>() else {
         return Ok(());
     };
+    if home_removed_device(&store)? {
+        return Ok(());
+    }
     let connection = store.lock().map_err(|error| error.to_string())?;
     uses::record_launcher_action_use(&connection, &action_name, &today())
+        .map_err(|error| error.to_string())
+}
+
+fn home_removed_device(store: &DeviceStore) -> Result<bool, String> {
+    store
+        .home_removed_device()
         .map_err(|error| error.to_string())
 }
 

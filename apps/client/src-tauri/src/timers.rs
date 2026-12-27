@@ -56,8 +56,8 @@ const SOUND_AT_MOST: Duration = Duration::from_secs(5 * 60);
 
 /// Whether the server refused this device's sign-in, such as after an admin
 /// removed it. The store still holds the old sign-in and its timers then, and
-/// nothing of them rings until the next sign-in. In memory only: after a
-/// restart the server refuses it again at the first connection.
+/// nothing of them rings until the next sign-in. In memory only: the store
+/// marks a removed device too, and then tells no sign-in after a restart.
 #[derive(Clone, Default)]
 pub struct RefusedSignIn(Arc<AtomicBool>);
 

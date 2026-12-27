@@ -388,8 +388,33 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let bridge = Bridge::new(core.clone());
     let ui = bridge.ui();
     tell_page_of_copy_changes(&core, &ui, &copy);
+    #[cfg(desktop)]
+    copy.home_removed_notice().set({
+        let app = app.handle().clone();
+        move |()| start_side_windows_again(&app)
+    });
     tauri::async_runtime::spawn(async move { core.run(ui).await });
     Ok(bridge)
+}
+
+/// Home removed this device: the launcher, the cards and the assistant go out
+/// of sight, and their pages load again, so that nothing of the last person
+/// stays in them. The main window's page does so itself (`followSession.ts`).
+#[cfg(desktop)]
+fn start_side_windows_again(app: &tauri::AppHandle) {
+    for label in [
+        launcher::LAUNCHER_WINDOW,
+        card_window::CARDS_WINDOW,
+        assistant_window::ASSISTANT_WINDOW,
+    ] {
+        let Some(window) = app.get_webview_window(label) else {
+            continue;
+        };
+        let _ = window.hide();
+        if let Err(error) = window.reload() {
+            eprintln!("heem: could not load the page of the window {label} again: {error}");
+        }
+    }
 }
 
 /// The relay, which tells the reset (and on a phone the kiosk exit) what it
