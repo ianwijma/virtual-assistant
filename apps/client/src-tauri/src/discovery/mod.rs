@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::net::IpAddr;
 
-use heem_protocol::session::ProtocolVersion;
+use heem_protocol::session::{ProtocolVersion, ServerAddressKind};
 use serde::Serialize;
 
 #[cfg(target_os = "android")]
@@ -54,17 +54,19 @@ fn is_fingerprint(text: &str) -> bool {
 /// The `host:port` to connect to, from the addresses with their interface
 /// index (0 for IPv4 or an unknown one). A LAN IPv4 address first, then a
 /// routable IPv6 one (in brackets), then another IPv4 one, then a link-local
-/// IPv6 one written with its interface (`[fe80::1%2]:8443`), then loopback
-/// ones. A link-local IPv6 address without an interface is skipped: it cannot
-/// be dialled.
+/// IPv6 one written with its interface (`[fe80::1%2]:8443`), then a Tailscale
+/// one, which works only while Tailscale is on, then loopback ones. A
+/// link-local IPv6 address without an interface is skipped: it cannot be
+/// dialled.
 fn choose_address(addresses: &[(IpAddr, u32)], port: u16) -> Option<String> {
     let rank = |(address, scope): &(IpAddr, u32)| match address {
+        _ if ServerAddressKind::of_ip(*address) == ServerAddressKind::Tailscale => Some(4),
         IpAddr::V4(v4) if !v4.is_loopback() && !v4.is_link_local() => Some(0),
         IpAddr::V6(v6) if !v6.is_loopback() && (v6.segments()[0] & 0xffc0) != 0xfe80 => Some(1),
         IpAddr::V4(v4) if !v4.is_loopback() => Some(2),
         IpAddr::V6(v6) if !v6.is_loopback() && *scope != 0 => Some(3),
-        IpAddr::V4(_) => Some(4),
-        IpAddr::V6(v6) if v6.is_loopback() => Some(5),
+        IpAddr::V4(_) => Some(5),
+        IpAddr::V6(v6) if v6.is_loopback() => Some(6),
         IpAddr::V6(_) => None,
     };
     addresses
@@ -145,6 +147,19 @@ mod tests {
         assert_eq!(
             choose_address(&addresses, 8443).as_deref(),
             Some("192.168.1.5:8443")
+        );
+    }
+
+    #[test]
+    fn a_home_address_wins_over_a_lower_tailscale_one() {
+        let addresses = [
+            ("100.101.102.103".parse().unwrap(), 0),
+            ("fd7a:115c:a1e0::5".parse().unwrap(), 0),
+            ("192.168.1.68".parse().unwrap(), 0),
+        ];
+        assert_eq!(
+            choose_address(&addresses, 443).as_deref(),
+            Some("192.168.1.68:443")
         );
     }
 

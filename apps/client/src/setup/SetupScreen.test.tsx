@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 
 import type { Bridge } from "@heem/bridge";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { deviceForm } from "./device-form";
 import { SetupScreen } from "./SetupScreen";
@@ -35,16 +41,33 @@ beforeAll(() => {
     }) as unknown as MediaQueryList;
 });
 
-/** Start the set-up on such a device and go on from the server pane. */
-function pastServerPane(form: "desktop" | "tablet" | "phone") {
+type Listener = (body: unknown, envelope: { re?: string }) => void;
+
+/** Start the set-up on such a device, up to the typed address. */
+function onServerPane(form: "desktop" | "tablet" | "phone", typed: string) {
   vi.mocked(deviceForm).mockReturnValue(form);
-  const bridge = { send: () => "m1", on: () => () => {} } as unknown as Bridge;
+  const listeners = new Map<string, Set<Listener>>();
+  const send = vi.fn((_type: string, _body: unknown) => "m1");
+  const bridge = {
+    send,
+    on: (type: string, listener: Listener) => {
+      const all = listeners.get(type) ?? new Set();
+      listeners.set(type, all.add(listener));
+      return () => all.delete(listener);
+    },
+  } as unknown as Bridge;
   render(<SetupScreen bridge={bridge} walk={false} onGranted={() => {}} />);
   fireEvent.click(screen.getByRole("button", { name: "Get started" }));
   fireEvent.change(screen.getByLabelText("Server address"), {
-    target: { value: "heem.local" },
+    target: { value: typed },
   });
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  const tell = (type: string, body: unknown) =>
+    act(() => {
+      for (const listener of [...(listeners.get(type) ?? [])])
+        listener(body, { re: "m1" });
+    });
+  return { send, tell };
 }
 
 test.each([
@@ -52,10 +75,33 @@ test.each([
   ["phone", "phone"],
   ["desktop", "computer"],
 ] as const)("a %s is asked whose it is", (form, word) => {
-  pastServerPane(form);
+  const { tell } = onServerPane(form, "heem.local");
+  tell("session.welcome", {});
   expect(screen.getByRole("radio", { name: /Household/ })).toBeTruthy();
   expect(
     screen.getByRole("radio", { name: /Personal/, checked: true }),
   ).toBeTruthy();
   expect(screen.getByText(new RegExp(`My ${word}\\.`))).toBeTruthy();
+});
+
+test("the server step stays until the server answers, and says what is wrong", () => {
+  const { send, tell } = onServerPane("phone", "https://192.168.1.99/");
+  expect(send).toHaveBeenCalledWith("session.connect", {
+    address: "192.168.1.99",
+  });
+  expect(screen.queryByRole("radio")).toBeNull();
+  tell("session.connect_failed", { reason: "", failure: "unreachable" });
+  expect(screen.getByRole("alert").textContent).toMatch(/Nothing answers/);
+  const field = screen.getByLabelText("Server address");
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+
+  // Typing on takes the problem away. Its words fade out, so the field tells.
+  fireEvent.change(field, { target: { value: "192.168.1.2" } });
+  expect(field.getAttribute("aria-invalid")).toBeNull();
+});
+
+test("what is no address is not tried", () => {
+  const { send } = onServerPane("phone", "my server");
+  expect(send).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toMatch(/not a server address/);
 });

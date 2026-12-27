@@ -15,7 +15,10 @@ pub enum Frame {
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 pub trait Network: SendOutsideWasm + SyncOutsideWasm {
-    /// Connect to a server address. The platform does TLS and key pinning.
+    /// Connect to a server address. The platform does TLS and key pinning. The
+    /// kind of the error says what was wrong: `Unavailable` when nothing answers,
+    /// `NotFound` when what answers is not a Heem server, `Refused` when its key
+    /// is not the pinned one, and `Other` when the address is not one.
     async fn connect(&self, address: &str) -> Result<Box<dyn Connection>, PortError>;
 }
 
