@@ -21,6 +21,7 @@ pub mod harness;
 pub mod identity;
 pub mod layouts;
 pub mod lists;
+pub mod live_information;
 pub mod mail;
 pub mod media;
 pub mod models;

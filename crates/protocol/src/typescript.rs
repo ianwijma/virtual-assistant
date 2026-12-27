@@ -9,9 +9,9 @@ use crate::{Envelope, Message, MessageId};
 use crate::{
     a2ui, admin, admin_confirmation, admin_logs, assistants, audio, call, character, clipboard,
     device_control, device_copy, devices, email, enrolment, favourites, feedback, figure,
-    figure_files, glance, health, ids, layouts, lists, media, models, notifications, people,
-    permission, pinned_areas, push_to_talk, reference, rooms, session, setup, signin, speaker,
-    sync, timer_commands, timers, update, vendor_tools, voice, wallpapers,
+    figure_files, glance, health, ids, layouts, lists, live_information, media, models,
+    notifications, people, permission, pinned_areas, push_to_talk, reference, rooms, session,
+    setup, signin, speaker, sync, timer_commands, timers, update, vendor_tools, voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -485,6 +485,17 @@ pub fn protocol_ts() -> String {
     o.message::<email::BackgroundModelSet>();
     o.message::<email::BackgroundModelClear>();
     o.message::<email::BackgroundModelState>();
+    // Live information.
+    o.plain::<live_information::WeatherService>();
+    o.plain::<live_information::TownSummary>();
+    o.message::<live_information::LiveInformationSettingsRead>();
+    o.message::<live_information::LiveInformationSettingsWrite>();
+    o.message::<live_information::LiveInformationSettings>();
+    o.plain::<live_information::LiveInformationKind>();
+    o.message::<live_information::LiveInformationTest>();
+    o.message::<live_information::LiveInformationTested>();
+    o.message::<live_information::TownsFind>();
+    o.message::<live_information::TownsFound>();
     // Media sources.
     o.plain::<media::MediaSourceKind>();
     o.plain::<media::MediaFindKind>();

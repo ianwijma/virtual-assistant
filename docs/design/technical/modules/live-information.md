@@ -55,8 +55,11 @@ An admin chooses one of two services, and can switch between them:
   4.0, towns from 5,000 people). So no service is asked where a town is.
   Its place is sent with two decimals, about a kilometre.
 - **The answer is kept for a short time,** in memory and forgotten on
-  restart: at least 10 minutes, and for MET Norway as long as it says. The
-  same question then sends nothing.
+  restart: 10 minutes for OpenWeather. For MET Norway it is at least 30
+  minutes in the Nordic countries and 3 hours elsewhere, as
+  [it asks](https://api.met.no/weatherapi/locationforecast/2.0/documentation).
+  The same question then sends nothing. A service that says it was asked
+  too often is left alone for 10 minutes.
 
 ## What leaves the house
 

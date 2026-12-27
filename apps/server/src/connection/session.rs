@@ -820,6 +820,14 @@ impl Session {
             }
             if self
                 .state
+                .live_information
+                .handle(&actor, &envelope)
+                .await?
+            {
+                return Ok(());
+            }
+            if self
+                .state
                 .vendor_tools
                 .handle(&actor, self.connection, &envelope)
                 .await?
