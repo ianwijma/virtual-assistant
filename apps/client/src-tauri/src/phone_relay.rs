@@ -52,6 +52,11 @@ pub fn refuse_rings() {
     RINGS_REFUSED.set(true);
 }
 
+/// The server signed this phone in.
+pub fn allow_rings() {
+    RINGS_REFUSED.set(false);
+}
+
 /// The connection that is live, to send something on.
 static LIVE_CORE: OnceLock<Weak<RelayCore>> = OnceLock::new();
 
@@ -375,7 +380,7 @@ fn voice_taps() -> VoiceTaps {
             SessionEvent::Ended(_) => android_voice::session_ended(),
             SessionEvent::SignedIn(_) => {
                 REFUSED.signed_in();
-                RINGS_REFUSED.set(false);
+                phone_voice::begin_rings();
                 phone_voice::keep_sign_in_refused(false);
             }
         })),

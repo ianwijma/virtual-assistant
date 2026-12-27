@@ -36,6 +36,8 @@ class HeemApplication : Application() {
     override fun alarmsChanged(alarms: uniffi.heem_client_lib.PhoneAlarms) =
       PhoneAlarms.alarmsChanged(this@HeemApplication, alarms)
 
+    override fun signedIn() = PhoneAlarms.signedIn(this@HeemApplication)
+
     override fun alarmActsSettled(acts: List<AlarmAct>) =
       PhoneAlarms.onMain { PhoneAlarms.settled(this@HeemApplication, acts) }
   }

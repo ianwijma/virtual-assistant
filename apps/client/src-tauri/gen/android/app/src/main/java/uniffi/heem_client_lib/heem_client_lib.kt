@@ -715,29 +715,35 @@ internal interface UniffiCallbackInterfacePhoneListenerMethod1 : com.sun.jna.Cal
     fun callback(`uniffiHandle`: Long,`alarms`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfacePhoneListenerMethod2 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfacePhoneListenerMethod3 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`acts`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "listeningChanged", "alarmsChanged", "alarmActsSettled")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "listeningChanged", "alarmsChanged", "signedIn", "alarmActsSettled")
 internal open class UniffiVTableCallbackInterfacePhoneListener(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
     @JvmField internal var `listeningChanged`: UniffiCallbackInterfacePhoneListenerMethod0? = null,
     @JvmField internal var `alarmsChanged`: UniffiCallbackInterfacePhoneListenerMethod1? = null,
-    @JvmField internal var `alarmActsSettled`: UniffiCallbackInterfacePhoneListenerMethod2? = null,
+    @JvmField internal var `signedIn`: UniffiCallbackInterfacePhoneListenerMethod2? = null,
+    @JvmField internal var `alarmActsSettled`: UniffiCallbackInterfacePhoneListenerMethod3? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
         `uniffiClone`: UniffiCallbackInterfaceClone? = null,
         `listeningChanged`: UniffiCallbackInterfacePhoneListenerMethod0? = null,
         `alarmsChanged`: UniffiCallbackInterfacePhoneListenerMethod1? = null,
-        `alarmActsSettled`: UniffiCallbackInterfacePhoneListenerMethod2? = null,
-    ): UniffiVTableCallbackInterfacePhoneListener(`uniffiFree`,`uniffiClone`,`listeningChanged`,`alarmsChanged`,`alarmActsSettled`,), Structure.ByValue
+        `signedIn`: UniffiCallbackInterfacePhoneListenerMethod2? = null,
+        `alarmActsSettled`: UniffiCallbackInterfacePhoneListenerMethod3? = null,
+    ): UniffiVTableCallbackInterfacePhoneListener(`uniffiFree`,`uniffiClone`,`listeningChanged`,`alarmsChanged`,`signedIn`,`alarmActsSettled`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfacePhoneListener) {
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
         `listeningChanged` = other.`listeningChanged`
         `alarmsChanged` = other.`alarmsChanged`
+        `signedIn` = other.`signedIn`
         `alarmActsSettled` = other.`alarmActsSettled`
     }
 
@@ -801,6 +807,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_heem_client_lib_checksum_method_phonelistener_alarms_changed(
     ): Int
+    external fun uniffi_heem_client_lib_checksum_method_phonelistener_signed_in(
+    ): Int
     external fun uniffi_heem_client_lib_checksum_method_phonelistener_alarm_acts_settled(
     ): Int
     external fun ffi_heem_client_lib_uniffi_contract_version(
@@ -834,6 +842,8 @@ internal object UniffiLib {
     external fun uniffi_heem_client_lib_fn_method_phonelistener_listening_changed(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_client_lib_fn_method_phonelistener_alarms_changed(`ptr`: Long,`alarms`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_heem_client_lib_fn_method_phonelistener_signed_in(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_client_lib_fn_method_phonelistener_alarm_acts_settled(`ptr`: Long,`acts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1037,7 +1047,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_heem_client_lib_checksum_method_phonelistener_alarms_changed() and 0xFFFF) != 12750) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_client_lib_checksum_method_phonelistener_alarm_acts_settled() and 0xFFFF) != 28174) {
+    if ((lib.uniffi_heem_client_lib_checksum_method_phonelistener_signed_in() and 0xFFFF) != 15940) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_heem_client_lib_checksum_method_phonelistener_alarm_acts_settled() and 0xFFFF) != 53161) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1495,6 +1508,13 @@ public interface PhoneListener {
     fun `alarmsChanged`(`alarms`: PhoneAlarms)
     
     /**
+     * Home signed this phone in: a welcome that names it, or a grant that was
+     * let through. Only this ends a [`PhoneAlarms`] without a sign-in; the
+     * alarms are told anew after it.
+     */
+    fun `signedIn`()
+    
+    /**
      * These need not be handed to [`phone_alarms_acted`] again.
      */
     fun `alarmActsSettled`(`acts`: List<AlarmAct>)
@@ -1646,6 +1666,23 @@ open class PhoneListenerImpl: Disposable, AutoCloseable, PhoneListener
 
     
     /**
+     * Home signed this phone in: a welcome that names it, or a grant that was
+     * let through. Only this ends a [`PhoneAlarms`] without a sign-in; the
+     * alarms are told anew after it.
+     */override fun `signedIn`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_client_lib_fn_method_phonelistener_signed_in(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
      * These need not be handed to [`phone_alarms_acted`] again.
      */override fun `alarmActsSettled`(`acts`: List<AlarmAct>)
         = 
@@ -1701,7 +1738,18 @@ internal object uniffiCallbackInterfacePhoneListener {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
-    internal object `alarmActsSettled`: UniffiCallbackInterfacePhoneListenerMethod2 {
+    internal object `signedIn`: UniffiCallbackInterfacePhoneListenerMethod2 {
+        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypePhoneListener.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`signedIn`(
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `alarmActsSettled`: UniffiCallbackInterfacePhoneListenerMethod3 {
         override fun callback(`uniffiHandle`: Long,`acts`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypePhoneListener.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -1731,6 +1779,7 @@ internal object uniffiCallbackInterfacePhoneListener {
         uniffiClone,
         `listeningChanged`,
         `alarmsChanged`,
+        `signedIn`,
         `alarmActsSettled`,
     )
 

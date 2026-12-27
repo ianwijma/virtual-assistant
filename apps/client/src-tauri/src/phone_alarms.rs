@@ -231,6 +231,8 @@ pub struct PhoneAlarmRunner {
     /// What was ended and not told yet.
     ended: Arc<Mutex<Vec<EndedRing>>>,
     told: Option<PhoneAlarms>,
+    /// How often home had signed the phone in when that was told.
+    told_at_sign_in: u64,
 }
 
 impl PhoneAlarmRunner {
@@ -263,6 +265,7 @@ impl PhoneAlarmRunner {
             heard,
             ended,
             told: None,
+            told_at_sign_in: 0,
         }
     }
 
@@ -304,6 +307,13 @@ impl PhoneAlarmRunner {
         }
         *lock(&self.heard) = lock(&self.from_kotlin.sounding).clone();
         self.timers.step(now, cal).await?;
+        // Kotlin sets nothing for a phone whose removal it knows of, until home
+        // signs it in: what it was told before that is told again.
+        let sign_ins = self.refused.sign_ins();
+        if sign_ins != self.told_at_sign_in {
+            self.told_at_sign_in = sign_ins;
+            self.told = None;
+        }
         let alarms = self.alarms(cal)?;
         let unsaid = PhoneAlarms {
             ended: Vec::new(),
@@ -722,6 +732,18 @@ mod tests {
         assert_eq!(mornings.len(), 15);
         // The clock went an hour forward: it is still 07:00 there.
         assert_eq!(&mornings[..3], [0, day - 3_600_000, 2 * day - 3_600_000]);
+    }
+
+    #[test]
+    fn the_alarms_are_told_again_once_home_signs_the_phone_in() {
+        let mut phone = Phone::new();
+        let first = phone.step(1_000);
+        phone.step(2_000);
+        assert_eq!(lock(&phone.told.alarms).len(), 1);
+        phone.runner.refused.set(false);
+        assert_eq!(phone.step(3_000), first);
+        phone.step(4_000);
+        assert_eq!(lock(&phone.told.alarms).len(), 2);
     }
 
     #[test]

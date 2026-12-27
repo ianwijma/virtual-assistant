@@ -268,16 +268,13 @@ pub fn drop_waiting_messages<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Drop the alerts kept for a page, and what the bridge still holds, such as
-/// after a start without the main window. Only the state of the connection
-/// stays.
+/// after a start without the main window. Only that the connection failed stays,
+/// and the welcome that rejects the device; one from before still names it.
 fn forget_last_person(pages: &ServedPages, bridge: &Bridge) {
     let mut served = pages.served();
     served.awaited.values_mut().for_each(VecDeque::clear);
     bridge.drop_waiting(|text| {
-        envelope_type(text).is_some_and(|kind| {
-            SESSION_STATE_TYPES.contains(&kind.as_str())
-                && !SIGN_IN_STATE_TYPES.contains(&kind.as_str())
-        })
+        rejects_the_device(text) || envelope_type(text).as_deref() == Some("session.connect_failed")
     });
 }
 
@@ -518,21 +515,38 @@ mod tests {
         let bridge = Bridge::new(Arc::new(crate::PingCore));
         let pages = ServedPages::default();
         // Nothing has begun yet, as after a start in the tray.
-        for kind in [
-            "session.welcome",
-            "assistants.assigned",
-            "notifications.delivered",
-            "voice.text",
-        ] {
-            let text = format!(r#"{{"type":"{kind}","id":1,"body":{{}}}}"#);
+        let known = r#"{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h","device":"d1"}"#;
+        let unknown = known.replace(r#","device":"d1""#, "");
+        let forward = |kind: &str, body: &str| {
+            let text = format!(r#"{{"type":"{kind}","id":1,"body":{body}}}"#);
             let envelope = Envelope::from_json(&text).unwrap();
             bridge.ui().forward(&envelope).unwrap();
+        };
+        forward("session.welcome", known);
+        for kind in ["assistants.assigned", "notifications.delivered"] {
+            forward(kind, "{}");
         }
+        forward("session.connect_failed", r#"{"reason":"gone"}"#);
+        forget_last_person(&pages, &bridge);
+        // The host hears of the removal before the welcome goes to the pages.
+        forward("session.welcome", &unknown);
+        // Once more: the welcome that rejects the device stays.
         forget_last_person(&pages, &bridge);
         let heard = Arc::new(Mutex::new(Vec::new()));
         let hearing = heard.clone();
-        bridge.subscribe(move |text| hearing.lock().unwrap().push(envelope_type(text).unwrap()));
-        assert_eq!(*heard.lock().unwrap(), ["session.welcome"]);
+        bridge.subscribe(move |text| {
+            hearing
+                .lock()
+                .unwrap()
+                .push((envelope_type(text).unwrap(), rejects_the_device(text)));
+        });
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [
+                ("session.connect_failed".to_owned(), false),
+                ("session.welcome".to_owned(), true)
+            ]
+        );
     }
 
     #[test]

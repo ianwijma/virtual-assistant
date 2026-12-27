@@ -7,7 +7,7 @@
 //! device store.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -59,16 +59,28 @@ const SOUND_AT_MOST: Duration = Duration::from_secs(5 * 60);
 /// nothing of them rings until the next sign-in. In memory only: the store
 /// marks a removed device too, and then tells no sign-in after a restart.
 #[derive(Clone, Default)]
-pub struct RefusedSignIn(Arc<AtomicBool>);
+pub struct RefusedSignIn {
+    refused: Arc<AtomicBool>,
+    /// How often the server signed the device in, in this process.
+    sign_ins: Arc<AtomicU64>,
+}
 
 impl RefusedSignIn {
     /// The server refused the sign-in (true), or signed the device in (false).
     pub fn set(&self, refused: bool) {
-        self.0.store(refused, Ordering::Relaxed);
+        self.refused.store(refused, Ordering::SeqCst);
+        if !refused {
+            self.sign_ins.fetch_add(1, Ordering::SeqCst);
+        }
     }
 
     pub fn is_refused(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
+        self.refused.load(Ordering::SeqCst)
+    }
+
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    pub fn sign_ins(&self) -> u64 {
+        self.sign_ins.load(Ordering::SeqCst)
     }
 }
 

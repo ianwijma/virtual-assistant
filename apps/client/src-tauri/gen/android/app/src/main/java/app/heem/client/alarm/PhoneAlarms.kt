@@ -61,7 +61,12 @@ object PhoneAlarms {
   const val NOTIFICATION_ID = 2
 
   private val mainHandler = Handler(Looper.getMainLooper())
-  private var list: AlarmList? = null
+
+  // Held while the list or the mark that nobody is signed in changes, with
+  // what is written and set of them. Nothing of Rust is called under it.
+  private val lock = Any()
+
+  @Volatile private var list: AlarmList? = null
 
   // Counts the ends of a sign-in. Any thread.
   private val signOuts = AtomicInteger()
@@ -122,16 +127,26 @@ object PhoneAlarms {
     onMain { if (told == signOuts.get()) fromRust(context, alarms) }
   }
 
-  // Any thread. The mark holds against a change on the main thread that writes
-  // the old list, or sets its alarm, just after this.
-  private fun endSignIn(context: Context) {
+  // Any thread. The mark stays until home signs the phone in: a start without
+  // home may tell the old alarms again, and none of them is set.
+  private fun endSignIn(context: Context) = synchronized(lock) {
     signOuts.incrementAndGet()
     val written = preferences(context).edit()
       .putBoolean(KEY_SIGNED_OUT, true)
       .remove(KEY_LIST)
       .commit()
     if (!written) Log.e(TAG, "could not write that nobody is signed in")
+    list = AlarmList()
     context.getSystemService(AlarmManager::class.java).cancel(systemAlarm(context))
+  }
+
+  // On a thread of Rust: home signed the phone in. Rust tells the alarms anew
+  // after this. A phone without the mark goes on as it is.
+  fun signedIn(context: Context) = synchronized(lock) {
+    if (isSignedOut(context)) {
+      preferences(context).edit().remove(KEY_SIGNED_OUT).commit()
+    }
+    Unit
   }
 
   private fun isSignedOut(context: Context) =
@@ -150,7 +165,6 @@ object PhoneAlarms {
       alarms.throughDoNotDisturb,
     )
     change(context) { it.fromRust(own, System.currentTimeMillis()) }
-    if (isSignedOut(context)) preferences(context).edit().remove(KEY_SIGNED_OUT).commit()
   }
 
   // The server does not know this phone any more, or it signed out: nothing
@@ -229,13 +243,15 @@ object PhoneAlarms {
   }
 
   private fun change(context: Context, edit: (AlarmList) -> Unit) {
-    val list = list(context)
-    edit(list)
-    // Written before anything else, so nothing is forgotten by a restart.
-    preferences(context).edit().putString(KEY_LIST, list.write()).commit()
-    schedule(context)
+    synchronized(lock) {
+      // While nobody is signed in there is nothing to change.
+      if (isSignedOut(context)) list = AlarmList() else edit(list(context))
+      // Written before anything else, so nothing is forgotten by a restart.
+      preferences(context).edit().putString(KEY_LIST, list(context).write()).commit()
+      schedule(context)
+    }
     tellRust(context)
-    show(context, list)
+    show(context, list(context))
     onChanged?.invoke()
   }
 
@@ -252,11 +268,12 @@ object PhoneAlarms {
     )
   }
 
-  private fun list(context: Context): AlarmList =
+  private fun list(context: Context): AlarmList = synchronized(lock) {
     list ?: (
       if (isSignedOut(context)) AlarmList()
       else AlarmList.read(preferences(context).getString(KEY_LIST, "")!!)
       ).also { list = it }
+  }
 
   private fun preferences(context: Context): SharedPreferences =
     context.applicationContext.createDeviceProtectedStorageContext()

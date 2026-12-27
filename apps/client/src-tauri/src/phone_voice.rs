@@ -65,6 +65,11 @@ pub trait PhoneListener: Send + Sync {
     /// What rings on this phone and what waits to, all of it.
     fn alarms_changed(&self, alarms: PhoneAlarms);
 
+    /// Home signed this phone in: a welcome that names it, or a grant that was
+    /// let through. Only this ends a [`PhoneAlarms`] without a sign-in; the
+    /// alarms are told anew after it.
+    fn signed_in(&self);
+
     /// These need not be handed to [`phone_alarms_acted`] again.
     fn alarm_acts_settled(&self, acts: Vec<AlarmAct>);
 }
@@ -295,6 +300,15 @@ pub fn end_rings() {
     if let Some(listener) = listener() {
         listener.alarms_changed(PhoneAlarms::default());
     }
+}
+
+/// Home signed this phone in: its alarms may ring.
+pub fn begin_rings() {
+    let _order = lock(&TELLING);
+    if let Some(listener) = listener() {
+        listener.signed_in();
+    }
+    crate::phone_relay::allow_rings();
 }
 
 /// Tells Kotlin of the alarms.
