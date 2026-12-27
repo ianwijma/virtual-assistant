@@ -7,6 +7,8 @@ mod closed_cards;
 mod closed_wake_word_cards;
 mod delivered_notifications;
 mod figure_packages;
+#[cfg(desktop)]
+mod heard_microphones;
 mod held_screen_layouts;
 pub mod installed_applications;
 pub mod launcher_action_uses;

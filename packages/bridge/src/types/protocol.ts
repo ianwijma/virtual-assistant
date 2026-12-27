@@ -132,7 +132,12 @@ always_on?: boolean,
 /**
  * It can show an idle screen.
  */
-idle_screen?: boolean, };
+idle_screen?: boolean, 
+/**
+ * It is the admin panel in a browser. Nobody talks to it, so the server sends
+ * it no assistants, no figures and no state of a voice.
+ */
+admin_panel?: boolean, };
 
 export type Hello = { 
 /**
@@ -3016,8 +3021,7 @@ list_kind: string,
 owner?: PersonId, 
 /**
  * The person signed in may make this list private: it is a household list they
- * made, and not the household's first "Shopping" list. Only a device's own
- * copy fills it; the admin read leaves it false.
+ * made, and not the household's first "Shopping" list.
  */
 may_make_private: boolean, 
 /**
@@ -3025,11 +3029,43 @@ may_make_private: boolean,
  */
 lines: Array<HouseholdListLine>, };
 
+export type HouseholdListCount = { 
+/**
+ * The list's id.
+ */
+list_id: ListId, 
+/**
+ * Its name.
+ */
+list_name: string, 
+/**
+ * How many entries it has, ticked ones too.
+ */
+entry_count: number, };
+
+export type PersonListCount = { 
+/**
+ * The person the lists belong to.
+ */
+person: PersonId, 
+/**
+ * How many lists they have.
+ */
+list_count: number, 
+/**
+ * How many entries those lists have together.
+ */
+entry_count: number, };
+
 export type HouseholdLists = { 
 /**
- * The lists.
+ * The household's own lists.
  */
-lists: Array<HouseholdList>, };
+lists: Array<HouseholdListCount>, 
+/**
+ * The private lists of each person who has any.
+ */
+person_counts: Array<PersonListCount>, };
 
 export type HouseholdListNamesRead = Record<string, never>;
 

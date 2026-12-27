@@ -172,6 +172,7 @@ fn nothing_heard_because(status: &ListeningStatus, home: Home) -> Option<&'stati
             "cannot see if the computer is locked",
         ),
         (status.locked, "the computer is locked"),
+        (status.microphone_missing, "the microphone is not available"),
         (home == Home::NobodySignedIn, "nobody is signed in"),
         (home == Home::OutOfReach, "cannot reach home"),
     ]
@@ -503,6 +504,8 @@ mod tests {
             key_choice: crate::listening::KeyChoice::InApp,
             talk_key_on: false,
             call_on: false,
+            microphone_missing: false,
+            speaker_missing: false,
         };
         let label = |status: &ListeningStatus| listening_label(status, Home::Connected);
         assert_eq!(label(&on), "Listening");
@@ -532,6 +535,15 @@ mod tests {
             ..on.clone()
         };
         assert_eq!(label(&locked), "Listening is off: the computer is locked");
+        let unplugged = ListeningStatus {
+            microphone_missing: true,
+            talk_key_on: true,
+            ..on.clone()
+        };
+        assert_eq!(
+            label(&unplugged),
+            "Listening is off: the microphone is not available"
+        );
         let unknown = ListeningStatus {
             lock_state_known: false,
             ..on.clone()

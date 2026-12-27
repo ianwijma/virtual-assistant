@@ -69,6 +69,7 @@ import {
   tauriPhoneSettingsApi,
   tauriResetApi,
   useHouseholdDevices,
+  useListeningNow,
   useMicrophoneMute,
 } from "./settings";
 import { deviceForm } from "./setup/device-form";
@@ -427,6 +428,7 @@ export function App(props: { walk?: boolean }) {
   const microphoneMute = useMicrophoneMute(
     phone || kiosk ? undefined : listeningApi,
   );
+  const listeningNow = useListeningNow(phone ? undefined : listeningApi);
   const surroundings = useCardSurroundings();
   const cardDetail = ownCards ? surroundings.detail : "everything";
   const cardsWait = cardDetail === "nothing";
@@ -541,6 +543,7 @@ export function App(props: { walk?: boolean }) {
           {awaitingIdentity ? null : kiosk ? (
             <TabletRoot
               bridge={notificationHub.bridge}
+              listeningNow={listeningNow}
               playback={playback}
               onCard={onCard}
               reset={dangerous}

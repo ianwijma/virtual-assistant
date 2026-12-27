@@ -62,6 +62,8 @@ export type IdleScreenProps = {
   nightScreen: NightScreen;
   /** A touch anywhere on the idle screen. */
   onTouch: () => void;
+  /** What does not work on this device now, such as its microphone. */
+  fault?: string;
 };
 
 const timeFormat = new Intl.DateTimeFormat(undefined, {
@@ -92,6 +94,7 @@ export function IdleScreen({
   night,
   nightScreen,
   onTouch,
+  fault,
 }: IdleScreenProps) {
   const [shiftIndex, setShiftIndex] = useState(0);
   useEffect(() => {
@@ -160,6 +163,20 @@ export function IdleScreen({
             {dateFormat.format(now)}
           </span>
         </div>
+        {fault ? (
+          <span
+            role="status"
+            // At the top right, and under the clock on a narrow screen. It
+            // moves and dims with the clock.
+            className="pointer-events-none absolute top-[calc(var(--s-8)+var(--safe-top,0px))] right-[calc(var(--s-6)+var(--safe-right,0px))] rounded-lg bg-glass-solid px-4 py-2 type-label text-danger transition-[opacity,transform] duration-slow ease-standard max-[600px]:static max-[600px]:flex-none max-[600px]:self-start"
+            style={{
+              opacity: clockOpacity[shown],
+              transform: `translate(${-shift.x}px, ${shift.y}px)`,
+            }}
+          >
+            {fault}
+          </span>
+        ) : null}
         <div
           // Low: at the right, clear of the clock.
           className="pointer-events-none absolute bottom-[calc(var(--s-3)+var(--s-16)*2+var(--safe-bottom,0px))] left-[calc(var(--s-6)+var(--safe-left,0px))] flex transition-opacity duration-slow ease-standard max-[600px]:static max-[600px]:min-h-[0] max-[600px]:w-full max-[600px]:flex-1 max-[600px]:items-end max-[600px]:justify-center max-[600px]:[container-type:size] max-[600px]:[&>*]:h-[min(40dvh,320px,100cqh,100cqw)]! [@media(max-height:500px)]:right-[calc(var(--s-6)+var(--safe-right,0px))] [@media(max-height:500px)]:left-auto"

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
+use heem_core::settings::{NOTIFICATION_ROUTING_RULES, SettingOwner, record_key};
 use heem_core::sync::positions::Positions;
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Timestamp, Version};
 use heem_protocol::sync::LogEvent;
@@ -210,16 +211,26 @@ impl EventLog for SqliteEventLog {
             }
             _ => None,
         };
+        // The notification rules sit in the household's log, but only an admin reads
+        // them (decision 1540). The role is that of this moment.
+        let hidden = match log {
+            LogId::Household if !self.devices.is_of_admin(device)? => Some(record_key(
+                &SettingOwner::Household,
+                NOTIFICATION_ROUTING_RULES,
+            )),
+            _ => None,
+        };
         self.db.with(|c| {
             let columns = "seq, kind, record_key, by_person, at, event_json";
             match shared_with {
                 None => {
                     let mut statement = c.prepare(&format!(
                         "SELECT {columns} FROM events WHERE log = ?1 AND seq > ?2
+                         AND (?4 IS NULL OR record_key IS NOT ?4)
                          ORDER BY seq LIMIT ?3"
                     ))?;
                     statement
-                        .query_map(params![key, after, limit], row_event)?
+                        .query_map(params![key, after, limit, hidden], row_event)?
                         .collect()
                 }
                 Some((owner, me)) => {
@@ -468,6 +479,37 @@ mod tests {
         s.db.end_share(&person("a"), "shared", &person("b"), Timestamp(2000))
             .unwrap();
         assert!(block_on(s.log.read(&device("b-phone"), &a, Seq(0), 10)).is_err());
+    }
+
+    #[test]
+    fn only_an_admins_devices_get_the_notification_rules() {
+        let s = setup();
+        let rules = record_key(&SettingOwner::Household, NOTIFICATION_ROUTING_RULES);
+        s.devices
+            .set(device("tablet"), Some(DeviceAccess::Household));
+        s.devices
+            .set(device("a-phone"), Some(DeviceAccess::Personal(person("a"))));
+        s.devices
+            .set(device("b-phone"), Some(DeviceAccess::Personal(person("b"))));
+        s.devices.set_admin(person("a"), true);
+        for key in [None, Some(rules.as_str()), Some("setting/household/accent")] {
+            block_on(s.log.append(&LogId::Household, event(None, key, None, 1))).unwrap();
+        }
+        let seen = |name: &str, after: u64| -> Vec<u64> {
+            block_on(s.log.read(&device(name), &LogId::Household, Seq(after), 10))
+                .unwrap()
+                .iter()
+                .map(|event| event.seq.0)
+                .collect()
+        };
+        assert_eq!(seen("a-phone", 0), [1, 2, 3]);
+        assert_eq!(seen("b-phone", 0), [1, 3]);
+        assert_eq!(seen("tablet", 0), [1, 3]);
+        // The role counts at each read, also while the device stays connected.
+        s.devices.set_admin(person("a"), false);
+        s.devices.set_admin(person("b"), true);
+        assert_eq!(seen("a-phone", 1), [3]);
+        assert_eq!(seen("b-phone", 1), [2, 3]);
     }
 
     #[test]

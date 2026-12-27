@@ -13,7 +13,7 @@ import {
   useConversation,
   useEmailWords,
 } from "@heem/screens";
-import { Banner, type CallState, CardHost, type CardHostParts } from "@heem/ui";
+import { Banner, CardHost, type CardHostParts } from "@heem/ui";
 import { invoke } from "@tauri-apps/api/core";
 import {
   type RefObject,
@@ -35,10 +35,11 @@ import { useWindowPlayback } from "../media/useWindowPlayback";
 import { createNotificationHub } from "../notificationHub";
 import { useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "../screens/AssistantFigure";
+import { stateOfTalking } from "../screens/stateOfTalking";
 import { signInOf, useSession, watchSession } from "../screens/useSession";
 import { useShownAssistant } from "../screens/useShownAssistant";
 import { useTalking } from "../screens/useTalking";
-import { useMicrophoneMute, useTalkKeyOn } from "../settings";
+import { useListeningNow, useMicrophoneMute } from "../settings";
 import { AssistantWindowView } from "./AssistantWindowView";
 import {
   afterClosing,
@@ -158,7 +159,7 @@ function PersonsAssistant({
   const shown = useShownAssistant(bridge);
   const kept = useKeptWindowSettings(windowApi) ?? firstAssistantWindowSettings;
   const microphoneMute = useMicrophoneMute(listeningApi);
-  const talkKeyOn = useTalkKeyOn(listeningApi);
+  const listeningNow = useListeningNow(listeningApi);
   // An app without a voice has no command for it: then the server is told.
   const endOwned = useCallback(
     () => endConversation().catch(() => void bridge.send("call.end", {})),
@@ -168,7 +169,7 @@ function PersonsAssistant({
     shown,
     signedIn: session.signedIn,
     microphoneMute,
-    owner: { talkKeyOn, end: endOwned },
+    owner: { talkKeyOn: listeningNow.talkKeyOn, end: endOwned },
   });
   const { assistantId, assistantName, talking } = talk;
 
@@ -336,13 +337,11 @@ function PersonsAssistant({
   }, [startedAt]);
 
   const { deviceState } = conversation;
-  const state: CallState = talk.muted
-    ? "muted"
-    : deviceState === "speaking" || deviceState === "thinking"
-      ? deviceState
-      : talk.live || talk.heard
-        ? "listening"
-        : "ready";
+  const state = stateOfTalking(
+    deviceState,
+    { muted: talk.muted, listens: talk.live || talk.heard },
+    listeningNow,
+  );
 
   // The email whose sheet is open.
   const [openedEmail, setOpenedEmail] = useState<EmailReference>();
