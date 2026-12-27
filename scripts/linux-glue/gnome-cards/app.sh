@@ -47,7 +47,7 @@ picture ringing
 python3 /proof/share-screen.py >/tmp/node 2>/tmp/share.log &
 sharing=$!
 until_true 25 "[ -s /tmp/node ]"
-sleep 2
+sleep 3
 picture sharing
 kill $sharing
 sleep 3

@@ -31,8 +31,8 @@ const EMPTY_RULE = {
 
 const LARGEST_DISTANCE = 10000;
 // How long such a window is not seen, in milliseconds. The client hears of the
-// sharing from PipeWire in a fraction of it.
-const HIDDEN_AT_START_MS = 1500;
+// sharing from PipeWire in a fraction of it, and waits at most 1000 for an answer.
+const HIDDEN_AT_START_MS = 2000;
 
 // The rule with only what it can hold. Throws on a value of the wrong kind.
 function checkedRule(rule) {
@@ -124,7 +124,7 @@ var WindowKeeper = class {
     const recognise = () => this._recognise(window);
     this._watched.set(window, {
       rule: null,
-      monitor: 0,
+      monitor: null,
       signals: [
         window.connect("notify::title", recognise),
         window.connect("notify::wm-class", recognise),
@@ -149,8 +149,9 @@ var WindowKeeper = class {
     const rule = this._rules.get(window.get_pid())?.get(window.get_title());
     if (!rule) return;
     watched.rule = rule;
-    // The screen with the pointer. The window stays there while it shows.
-    watched.monitor = global.display.get_current_monitor();
+    // The screen with the pointer. The window stays there while it shows, also
+    // with another rule.
+    watched.monitor ??= global.display.get_current_monitor();
     const actor = window.get_compositor_private();
     if (actor?.visible) this._stack(window);
     if (rule.on_every_workspace) window.stick();

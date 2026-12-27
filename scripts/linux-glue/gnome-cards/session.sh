@@ -56,6 +56,9 @@ echo "second screen: $(card_place)"
 check "a next one comes on the other screen, where the pointer is now" \
   "[ \"\$(card_place)\" = '1908 0 372 120 true true' ]"
 check "the keyboard is still where it was" "[ \"\$(focused)\" = Typing ]"
+point_at 200 400
+echo keep >&3; sleep 0.5
+check "a new rule leaves it on its screen" "[ \"\$(card_place)\" = '1908 0 372 120 true true' ]"
 
 # When the shell says that a share starts, how well the card is seen then, and how
 # well when PipeWire has the stream.
@@ -67,7 +70,7 @@ sharing=$!
 until_true 100 "[ -s /tmp/node ]"
 seen="$(shell_js 'heemSeen.join()' | tr -d '"') $(shell_js 'heemCard()')"
 check "the card is not seen from the first moment of a share" "[ \"$seen\" = '0 0' ]"
-sleep 2
+sleep 2.5
 check "it is seen again after it, once the app had its time" "[ \"\$(shell_js 'heemCard()')\" = 255 ]"
 echo hide >&3
 pw-dump >/out/sharing.json 2>>/tmp/pw-dump.log

@@ -6,6 +6,7 @@
 //! can switch it off. Without it the window would come in the middle of the
 //! screen and take the keyboard, so then it does not show at all.
 
+use std::sync::Mutex;
 use std::time::Duration;
 
 use tauri::{AppHandle, LogicalSize, Manager, WebviewWindow};
@@ -74,13 +75,33 @@ pub fn show_when_kept(app: AppHandle, height: f64, wish: u64) {
     });
 }
 
+/// The person chose something else: a card that shows now gets its rule again.
+/// One that comes later gets it then.
+pub fn choices_changed(app: &AppHandle) {
+    if !places_the_window(app) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        // Without the extension there is no card that shows.
+        let _ = give_rule(&app);
+    });
+}
+
+fn give_rule(app: &AppHandle) -> Result<(), dbus::Error> {
+    // One at a time, so that the last one sent has the last choice.
+    static SENDING: Mutex<()> = Mutex::new(());
+    let _sending = SENDING.lock().unwrap_or_else(|e| e.into_inner());
+    keep_window(TITLE, &rule(app))
+}
+
 fn is_kept(app: &AppHandle, wish: u64) -> bool {
     let surroundings = app.state::<Surroundings>();
     for _ in 0..TRIES {
         if !surroundings.is_latest(wish) {
             return false;
         }
-        match keep_window(TITLE, &rule(app)) {
+        match give_rule(app) {
             Ok(()) => return true,
             Err(_) => std::thread::sleep(NEXT_TRY),
         }

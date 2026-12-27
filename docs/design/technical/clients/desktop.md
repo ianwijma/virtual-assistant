@@ -446,12 +446,16 @@ text (decision 2277).
   checks what it is, and shows the text again when it was nothing. The
   others can still see the text for the fraction of a second that takes.
   On GNOME the extension hears of the share from GNOME itself and takes
-  the cards out of sight for 1.5 seconds, in which the app hides the text.
+  the cards out of sight for 2 seconds, in which the app hides the text.
   What may be left there is a picture that was already being drawn.
 - **An answer of PipeWire gets no older than about 20 seconds.** One that
-  does not come within 3 seconds, or is not whole, is no answer: "not
+  does not come within 1 second, or is not whole, is no answer: "not
   shared" then becomes "not certain". "Shared" stands until an answer says
-  otherwise.
+  otherwise, and an answer to a question from before the newest sign does
+  not.
+- **A webcam that starts looks like a share at first.** A card then hides
+  its text, or goes with the choice "Nothing", for the moment the check
+  takes.
 - **With "Nothing", a timer still rings with its sound.** It is stopped in
   the launcher or on another device. (A reading, to confirm.)
 - **Only cards hide.** The launcher and the main window show their
@@ -740,7 +744,7 @@ the app id `app.heem.client`.
 | `on_every_workspace` | On every workspace |
 | `takes_keyboard` | When false, the window never keeps the keyboard, also after a click |
 | `in_window_lists` | When false, GNOME 49 and later leaves it out of the overview and the window switcher |
-| `hides_when_sharing_starts` | Out of sight for the first 1.5 seconds of a share or a recording |
+| `hides_when_sharing_starts` | Out of sight for the first 2 seconds of a share or a recording |
 
 - **One rule for each window,** so another window of the app can use the
   same method without a new version of the extension.

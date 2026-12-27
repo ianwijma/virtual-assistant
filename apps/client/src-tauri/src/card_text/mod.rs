@@ -190,6 +190,8 @@ pub fn choices(app: &AppHandle) -> CardTextChoices {
 /// kept for the next start.
 fn choose(app: &AppHandle, choose: impl FnOnce(&mut CardTextChoices)) -> Result<(), String> {
     change(app, |known| choose(&mut known.choices));
+    #[cfg(target_os = "linux")]
+    crate::card_window::by_gnome::choices_changed(app);
     let store = app
         .try_state::<Arc<DeviceStore>>()
         .ok_or("this app keeps no settings")?;

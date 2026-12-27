@@ -16,6 +16,7 @@
 use std::io::{BufRead, BufReader, Read};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -31,8 +32,10 @@ const TRY_AGAIN: Duration = Duration::from_secs(5);
 /// Nothing is shared, and the `pw-dump` that keeps running says when that
 /// changes. This is for one that hangs: "not shared" gets no older than this.
 const CHECK_QUIET: Duration = Duration::from_secs(20);
-/// How long one answer may take. It takes a few hundredths of a second.
-const ANSWER_TIMEOUT: Duration = Duration::from_secs(3);
+/// How long one answer may take. It takes a few hundredths of a second. It is
+/// less than the time the GNOME extension keeps the cards out of sight
+/// (`HIDDEN_AT_START_MS`).
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(1);
 /// The largest answer that is read, in bytes. A usual one is below a tenth.
 const LARGEST_ANSWER: u64 = 8 * 1024 * 1024;
 
@@ -68,43 +71,88 @@ fn noticing_on(has_program: bool, is_wayland: bool, desktops: &str) -> Noticing 
 /// Report whether the screen is shared: the first answer, and every change.
 /// None while PipeWire does not answer.
 pub fn watch(report: impl Fn(Option<bool>) + Send + 'static) {
+    let told = Arc::new(Told(Mutex::new(Telling {
+        signs: 0,
+        last: None,
+        report: Box::new(report),
+    })));
     let spawned = std::thread::Builder::new()
         .name("heem-shared-screen".to_owned())
-        .spawn(move || follow(report));
+        .spawn(move || follow(&told));
     if let Err(error) = spawned {
         eprintln!("heem: could not follow whether the screen is shared: {error}");
     }
 }
 
-fn follow(report: impl Fn(Option<bool>)) {
-    let mut reported: Option<Option<bool>> = None;
-    let mut tell = |shared: Option<bool>| {
-        if reported != Some(shared) {
+/// What was told last. Two threads tell: the one that reads the signs, at once,
+/// and the one that asks, which can take a while.
+struct Told(Mutex<Telling>);
+
+struct Telling {
+    /// How many signs of a share came so far.
+    signs: u64,
+    last: Option<Option<bool>>,
+    report: Box<dyn Fn(Option<bool>) + Send>,
+}
+
+impl Telling {
+    fn tell(&mut self, shared: Option<bool>) {
+        if self.last != Some(shared) {
             if shared.is_none() {
                 eprintln!("heem: PipeWire does not say whether the screen is shared");
             }
-            reported = Some(shared);
-            report(shared);
+            self.last = Some(shared);
+            (self.report)(shared);
         }
-    };
-    let mut was_shared = false;
+    }
+}
+
+impl Told {
+    fn lock(&self) -> MutexGuard<'_, Telling> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// A first sign of a share counts before the question whether it is one:
+    /// each moment shows the text to others.
+    fn sign(&self) {
+        let mut telling = self.lock();
+        telling.signs += 1;
+        telling.tell(Some(true));
+    }
+
+    /// To be read before a question, for [`Told::answer`].
+    fn signs(&self) -> u64 {
+        self.lock().signs
+    }
+
+    /// The answer to a question that was asked after this many signs.
+    fn answer(&self, signs_before: u64, shared: Option<bool>) {
+        let mut telling = self.lock();
+        match shared {
+            // It knows nothing of a sign that came since. The next one does.
+            Some(false) if telling.signs != signs_before => {}
+            Some(shared) => telling.tell(Some(shared)),
+            // It takes the place of an older "not shared". "Shared" stands
+            // until an answer says otherwise.
+            None if telling.last != Some(Some(true)) => telling.tell(None),
+            None => {}
+        }
+    }
+}
+
+fn follow(told: &Arc<Told>) {
     let mut monitor: Option<Monitor> = None;
     loop {
         if monitor.is_none() {
             // Before the first question, so no stream comes between the two.
-            monitor = Monitor::start();
+            monitor = Monitor::start(told.clone());
         }
+        let signs_before = told.signs();
         let streams = ask();
-        // An answer that does not come takes the place of an older "not
-        // shared". After "shared" that stands until an answer says otherwise.
-        match &streams {
-            Some(streams) => {
-                was_shared = streams.is_shared;
-                tell(Some(was_shared));
-            }
-            None if !was_shared => tell(None),
-            None => {}
-        }
+        told.answer(
+            signs_before,
+            streams.as_ref().map(|streams| streams.is_shared),
+        );
         let wait = match &streams {
             None => TRY_AGAIN,
             Some(streams) if streams.any => CHECK_STREAM,
@@ -116,14 +164,8 @@ fn follow(report: impl Fn(Option<bool>)) {
             continue;
         };
         match running.streams_came.recv_timeout(wait) {
-            Ok(()) => {
-                // At the first sign, before the question whether it is one:
-                // each moment shows the text to others.
-                was_shared = true;
-                tell(Some(true));
-                // One question answers every line that came so far.
-                running.streams_came.try_iter().for_each(drop);
-            }
+            // One question answers every sign that came so far.
+            Ok(()) => running.streams_came.try_iter().for_each(drop),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
                 // PipeWire ended, or starts again.
@@ -143,7 +185,7 @@ struct Monitor {
 }
 
 impl Monitor {
-    fn start() -> Option<Self> {
+    fn start(told: Arc<Told>) -> Option<Self> {
         let mut process = command(PW_DUMP)
             .args(["--monitor", "--no-colors"])
             .stdin(Stdio::null())
@@ -157,7 +199,12 @@ impl Monitor {
             .name("heem-shared-screen-lines".to_owned())
             .spawn(move || {
                 for line in lines.map_while(Result::ok) {
-                    if is_about_video(&line) && tell.send(()).is_err() {
+                    if !is_about_video(&line) {
+                        continue;
+                    }
+                    // Here, since a question may be under way there.
+                    told.sign();
+                    if tell.send(()).is_err() {
                         return;
                     }
                 }
@@ -357,6 +404,30 @@ mod tests {
             node(30, json!({ "media.class": "Stream/Output/Video" })),
             link(30, 33)
         ]));
+    }
+
+    #[test]
+    fn a_sign_counts_at_once_and_an_older_answer_does_not_undo_it() {
+        let (tell, heard) = channel();
+        let told = Told(Mutex::new(Telling {
+            signs: 0,
+            last: None,
+            report: Box::new(move |shared| tell.send(shared).unwrap()),
+        }));
+        told.answer(told.signs(), Some(false));
+        // A share starts while the next question is under way.
+        let before = told.signs();
+        told.sign();
+        told.answer(before, Some(false));
+        // The question after it hangs.
+        told.answer(told.signs(), None);
+        assert_eq!(
+            heard.try_iter().collect::<Vec<_>>(),
+            [Some(false), Some(true)]
+        );
+        told.answer(told.signs(), Some(false));
+        told.answer(told.signs(), None);
+        assert_eq!(heard.try_iter().collect::<Vec<_>>(), [Some(false), None]);
     }
 
     #[test]

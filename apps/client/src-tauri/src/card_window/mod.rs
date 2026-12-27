@@ -16,7 +16,7 @@
 //! front (`system_notification`).
 
 #[cfg(target_os = "linux")]
-mod by_gnome;
+pub mod by_gnome;
 #[cfg(target_os = "linux")]
 mod layer_shell;
 #[cfg(target_os = "linux")]
