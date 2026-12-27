@@ -301,3 +301,12 @@ and to make an invite:
 
 Assumed, needing a build to confirm: how often finding the server fails in
 real homes.
+
+## Open questions
+
+- Where does the set-up say that a typed server address is wrong?
+  Suggested answer: under the field, in red, and the set-up stays on that
+  step.
+- A person pastes a web address, such as `https://192.168.1.20`. Is it
+  refused?
+  Suggested answer: no. The part that is not needed is left out.

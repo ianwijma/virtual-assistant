@@ -92,4 +92,11 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-None at the moment.
+- The server's computer has Tailscale. Do the household's devices get its
+  Tailscale address by themselves, or only after an admin switches remote
+  access on?
+  Suggested answer: by themselves.
+- A phone changes from Wi-Fi to mobile data in the middle of a sentence.
+  What happens to the sentence?
+  Suggested answer: the conversation ends, the phone is connected again
+  within seconds, and the person asks again.

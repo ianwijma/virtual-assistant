@@ -480,6 +480,29 @@ All of these are in [visual desktop](design/visual/desktop.md).
     together.
     (from feedback 15) [live information]
 
+### Finding home at home and away
+
+64. The server's computer has Tailscale. Do the household's devices get
+    its Tailscale address by themselves, or only after an admin switches
+    remote access on (decision 6)?
+    Suggested answer: by themselves. Installing Tailscale on the server is
+    already the choice, and only devices in that Tailscale network can use
+    the address.
+    (from #774) [networking]
+65. A person walks out of the house in the middle of a sentence, and the
+    phone changes from Wi-Fi to mobile data. What happens to the sentence?
+    Suggested answer: the conversation ends, the phone is connected again
+    within seconds, and the person asks again.
+    (from #774) [networking]
+66. Where does the set-up say that a typed server address is wrong?
+    Suggested answer: under the field, in red, and the set-up stays on
+    that step.
+    (from #861) [pairing]
+67. A person pastes a web address, such as `https://192.168.1.20`, as the
+    server's address. Is it refused?
+    Suggested answer: no. The part that is not needed is left out.
+    (from #861) [pairing]
+
 ## 1. Now
 
 ## 2. Next
