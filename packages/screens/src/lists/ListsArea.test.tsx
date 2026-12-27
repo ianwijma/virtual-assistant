@@ -91,6 +91,8 @@ function sharingCore(lists: unknown[], answer: string, ended_shares = [{}]) {
   const sent: [string, unknown][] = [];
   const core = { lists, people, ended_shares, answers: true };
   const listeners: Record<string, () => void> = {};
+  /** Each gives the answer that a request waits for, without `answers`. */
+  const waiting: (() => void)[] = [];
   /** The core holds something else now, and tells the page. */
   const change = (what: "lists" | "people", now: Partial<typeof core>) =>
     act(async () => {
@@ -120,7 +122,10 @@ function sharingCore(lists: unknown[], answer: string, ended_shares = [{}]) {
       if (type === "device_copy.people_read")
         return reply("device_copy.people", { people: core.people });
       sent.push([type, body]);
-      if (!core.answers) return new Promise(() => {});
+      if (!core.answers)
+        return new Promise((resolve) => {
+          waiting.push(() => resolve(reply(answer, {})));
+        });
       return reply(answer, {});
     },
     on: (type: string, listener: () => void) => {
@@ -143,7 +148,7 @@ function sharingCore(lists: unknown[], answer: string, ended_shares = [{}]) {
   );
   const show = (openListId?: string, connected = true) =>
     render(area(openListId, connected));
-  return { sent, show, area, core, change };
+  return { sent, show, area, core, change, waiting };
 }
 
 const openShareSheet = async () => {
@@ -268,6 +273,55 @@ test("a share that was not ended does not look ended, and says so", async () => 
   await change("lists", { lists: [{ ...gifts, shared_with: look }] });
   expect(isOn()).toBe("true");
   expect(screen.getByLabelText("Sam, can look")).toBeTruthy();
+});
+
+test("a saved switch waits for the copy, and an answer counts for its own press", async () => {
+  const gifts = { ...groceries, owner: "alex" };
+  const sharing = sharingCore([gifts], "enrolment.done", []);
+  const { show, core, change, waiting } = sharing;
+  core.answers = false;
+  show("g");
+  const toggle = await openShareSheet();
+  const isOn = () => toggle.getAttribute("aria-checked");
+  const shared = {
+    ...gifts,
+    shared_with: [{ person_id: "sam", may_change: true }],
+  };
+  vi.useFakeTimers();
+  try {
+    // On, and off again before home answered.
+    await act(async () => toggle.click());
+    await act(async () => toggle.click());
+    expect(isOn()).toBe("false");
+    await act(async () => waiting[0]?.());
+    await change("lists", { lists: [shared] });
+    expect(isOn()).toBe("false");
+    // Home says yes, and the copy follows long after.
+    await act(async () => waiting[1]?.());
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(isOn()).toBe("false");
+    await change("lists", { lists: [gifts] });
+    expect(isOn()).toBe("false");
+    expect(screen.queryByText("That was not saved. Try again.")).toBeNull();
+    // Nothing is held on to: what comes later shows.
+    await change("lists", { lists: [shared] });
+    expect(isOn()).toBe("true");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("the open share sheet reads the people again when home is back", async () => {
+  const gifts = { ...groceries, owner: "alex" };
+  const { show, area, core } = sharingCore([gifts], "", []);
+  const view = show("g", false);
+  await openShareSheet();
+  core.people = [
+    ...people,
+    { person_id: "kim", name: "Kim", has_photo: false },
+  ];
+  view.rerender(area("g"));
+  expect(await screen.findByLabelText("Share with Kim")).toBeTruthy();
 });
 
 test("somebody who joins the household comes in the open share sheet", async () => {

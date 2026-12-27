@@ -35,10 +35,13 @@ const words = { look: "Can look", change: "Can change" };
 /** A choice that is asked of home. */
 type Wish = {
   access: Access;
-  /** What was kept when it was chosen. */
-  before: Access;
-  /** Home answered, or did not in time. */
-  over: boolean;
+  /**
+   * What the device's copy may still say until it has this choice: what was kept, and
+   * the earlier choices that are on their way.
+   */
+  through: Access[];
+  /** Home said yes. The copy may need longer to follow. */
+  saved: boolean;
 };
 
 const after = (wait: number) =>
@@ -73,12 +76,13 @@ export function ShareSheet({
   // The last list stays drawn while the sheet closes.
   const [shown, setShown] = useState(list);
   if (list && list !== shown) setShown(list);
-  // The choices whose request is under way.
+  // The choices that home has not answered, or that the copy does not have yet.
   const [wishes, setWishes] = useState<Record<string, Wish>>({});
   // The choices that did not come true, as far as is known.
   const [missed, setMissed] = useState<Record<string, Access>>({});
   const [toHousehold, setToHousehold] = useState(false);
   const [householdFailed, setHouseholdFailed] = useState(false);
+  // The last press per person whose answer is awaited: an answer counts for its own.
   const newest = useRef<Record<string, Wish>>({});
   const openId = list?.list_id;
   // Another list starts afresh.
@@ -89,12 +93,13 @@ export function ShareSheet({
     setToHousehold(false);
     setHouseholdFailed(false);
   }, [openId]);
-  // No answer comes any more: what is kept shows, until home says more.
+  // No answer comes any more: what is kept shows, until home says more. What home
+  // said yes to stays.
   useEffect(() => {
     if (connected) return;
-    const lost = Object.entries(newest.current).filter(([, one]) => !one.over);
+    const lost = Object.entries(newest.current);
     newest.current = {};
-    setWishes({});
+    setWishes((now) => without(now, lost));
     setMissed((now) => ({
       ...now,
       ...Object.fromEntries(lost.map(([id, { access }]) => [id, access])),
@@ -111,27 +116,27 @@ export function ShareSheet({
     const wish = wishes[personId];
     return wish ? wish.access : keptOf(personId);
   };
-  // A newer state from home ends a wish, whatever it says.
-  const answered = Object.entries(wishes).filter(
-    ([personId, wish]) => keptOf(personId) !== wish.before,
-  );
+  // A wish ends when the copy has it, or says something newer than all it could still
+  // say on the way there.
+  const answered = Object.entries(wishes).filter(([personId, wish]) => {
+    const kept = keptOf(personId);
+    return (wish.saved && kept === wish.access) || !wish.through.includes(kept);
+  });
   if (answered.length > 0) setWishes(without(wishes, answered));
   const failed =
     householdFailed ||
     Object.entries(missed).some(([id, access]) => keptOf(id) !== access);
 
   const choose = async (personId: string, access: Access) => {
-    const wish: Wish = { access, before: keptOf(personId), over: false };
+    const earlier = wishes[personId];
+    const through = earlier
+      ? [...earlier.through, earlier.access]
+      : [keptOf(personId)];
+    const wish: Wish = { access, through, saved: false };
     newest.current[personId] = wish;
     setHouseholdFailed(false);
     setMissed((now) => without(now, [[personId]]));
     setWishes((now) => ({ ...now, [personId]: wish }));
-    const end = (cameTrue: boolean) => {
-      wish.over = true;
-      if (newest.current[personId] !== wish) return;
-      setWishes((now) => without(now, [[personId]]));
-      if (!cameTrue) setMissed((now) => ({ ...now, [personId]: access }));
-    };
     const about = { list_id: shown.list_id, person_id: personId };
     const request = (
       access
@@ -144,16 +149,22 @@ export function ShareSheet({
       (reply) => reply.type === "enrolment.done",
       () => false,
     );
-    const limit = after(SAVE_WAIT_MS);
-    const saved = await Promise.race([request, limit.then(() => false)]);
-    if (!saved) {
-      end(false);
-      return;
+    const limit = after(SAVE_WAIT_MS).then(() => false);
+    const saved = await Promise.race([request, limit]);
+    // Pressed again since, or the connection went: this answer says nothing now.
+    if (newest.current[personId] !== wish) return;
+    delete newest.current[personId];
+    if (saved) {
+      // It is so at home: the switch waits for the device's own copy to say it.
+      setWishes((now) =>
+        now[personId] === wish
+          ? { ...now, [personId]: { ...wish, saved } }
+          : now,
+      );
+    } else {
+      setWishes((now) => without(now, [[personId]]));
+      setMissed((now) => ({ ...now, [personId]: access }));
     }
-    // It is so at home: the switch waits for the device's own copy to say it.
-    wish.over = true;
-    await limit;
-    end(true);
   };
 
   // The sheet closes only once the core says that the list is the household's.

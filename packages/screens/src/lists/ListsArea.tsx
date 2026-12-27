@@ -67,7 +67,11 @@ export function ListsArea({
   connected = true,
 }: ListsAreaProps) {
   const [shareId, setShareId] = useState<string | undefined>();
-  const { lists, people, photos, endedShares } = useListsCopy(bridge, shareId);
+  // For the share sheet, when it opens and when home is back while it is open.
+  const { lists, people, photos, endedShares } = useListsCopy(
+    bridge,
+    shareId && `${shareId} ${connected}`,
+  );
   // The ends that were shown are forgotten when the person leaves the area.
   const shownEnds = useRef(new Set<string>());
   useEffect(() => {

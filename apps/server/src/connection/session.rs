@@ -2946,9 +2946,9 @@ impl Session {
     }
 
     /// The members of the household as they are now, to a signed-in device that did not
-    /// ask: they changed.
+    /// ask: they changed. Its own person may be the one who was removed meanwhile.
     fn send_household_people(&mut self) -> Result<(), PortError> {
-        if self.principal.is_none() {
+        if !self.still_active()? || self.principal.is_none() {
             return Ok(());
         }
         let values = self.state.settings.values();

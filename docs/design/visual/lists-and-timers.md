@@ -77,9 +77,9 @@ an approved screen counts as approved with it.
 - **While home cannot be reached the share sheet says so in a banner,**
   and its switches are off for a touch.
 - **A switch in the share sheet shows a choice only while it is asked of
-  home.** After the answer, 4 seconds without one, or a lost connection it
-  shows who has the list, and the sheet says "That was not saved. Try
-  again." when the choice did not come true.
+  home, or once home said yes.** After a no, 4 seconds without an answer,
+  or a lost connection it shows who has the list, and the sheet says "That
+  was not saved. Try again."
 - **Words typed in what somebody else shares stay when the share ends or
   becomes "Can look".** The sheet says why, its Save is off, and the words
   can still be copied. They do not become a new note.
