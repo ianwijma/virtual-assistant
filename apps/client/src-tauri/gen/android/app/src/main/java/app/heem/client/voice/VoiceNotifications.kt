@@ -306,13 +306,17 @@ object VoiceNotifications {
 
     // A notification deleted, or settled here or on another device: its system
     // notification comes down.
-    override fun removeNotification(notificationId: String, deliveryId: String) {
+    override fun removeNotification(
+      notificationId: String,
+      deliveryId: String,
+      ringSnoozed: Boolean,
+    ) {
       inOrder {
         mainHandler.post {
           // Also when it was never posted: confirmed, the server stops sending it.
           NotificationManagerCompat.from(application).cancel(notificationId, SYSTEM_NOTIFICATION_ID)
           clearSummaryWithoutChildren(application, notificationId)
-          PhoneAlarms.serverRingGone(application, notificationId)
+          PhoneAlarms.serverRingGone(application, notificationId, ringSnoozed)
           voiceNotificationShown(deliveryId)
         }
       }

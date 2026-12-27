@@ -733,7 +733,7 @@ internal interface UniffiCallbackInterfaceVoiceListenerMethod7 : com.sun.jna.Cal
     fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceVoiceListenerMethod8 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`ringSnoozed`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceVoiceListenerMethod9 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`deliveryIds`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
@@ -895,7 +895,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_heem_bridge_fn_method_voicelistener_change_notification(`ptr`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_heem_bridge_fn_method_voicelistener_remove_notification(`ptr`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_heem_bridge_fn_method_voicelistener_remove_notification(`ptr`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`ringSnoozed`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_heem_bridge_fn_method_voicelistener_deliveries_confirmed(`ptr`: Long,`deliveryIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1097,7 +1097,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_change_notification() and 0xFFFF) != 10314) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_remove_notification() and 0xFFFF) != 58726) {
+    if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_remove_notification() and 0xFFFF) != 17957) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_heem_bridge_checksum_method_voicelistener_deliveries_confirmed() and 0xFFFF) != 4254) {
@@ -1642,8 +1642,11 @@ public interface VoiceListener {
      * A notification was deleted. Take its system notification down, if
      * there is one, then call [`voice_notification_shown`] with
      * `delivery_id`. The server sends it again until it is confirmed.
+     *
+     * `ring_snoozed`: it is the ring of an alarm that was snoozed, here or on
+     * another device. It is delivered again when the snooze ends.
      */
-    fun `removeNotification`(`notificationId`: kotlin.String, `deliveryId`: kotlin.String)
+    fun `removeNotification`(`notificationId`: kotlin.String, `deliveryId`: kotlin.String, `ringSnoozed`: kotlin.Boolean)
     
     /**
      * The server saved the receipts of these deliveries, changes and
@@ -1943,7 +1946,10 @@ open class VoiceListenerImpl: Disposable, AutoCloseable, VoiceListener
      * A notification was deleted. Take its system notification down, if
      * there is one, then call [`voice_notification_shown`] with
      * `delivery_id`. The server sends it again until it is confirmed.
-     */override fun `removeNotification`(`notificationId`: kotlin.String, `deliveryId`: kotlin.String)
+     *
+     * `ring_snoozed`: it is the ring of an alarm that was snoozed, here or on
+     * another device. It is delivered again when the snooze ends.
+     */override fun `removeNotification`(`notificationId`: kotlin.String, `deliveryId`: kotlin.String, `ringSnoozed`: kotlin.Boolean)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -1951,7 +1957,8 @@ open class VoiceListenerImpl: Disposable, AutoCloseable, VoiceListener
         it,
         
         FfiConverterString.lower(`notificationId`),
-        FfiConverterString.lower(`deliveryId`),_status)
+        FfiConverterString.lower(`deliveryId`),
+        FfiConverterBoolean.lower(`ringSnoozed`),_status)
 }
     }
     
@@ -2098,12 +2105,13 @@ internal object uniffiCallbackInterfaceVoiceListener {
         }
     }
     internal object `removeNotification`: UniffiCallbackInterfaceVoiceListenerMethod8 {
-        override fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`notificationId`: RustBuffer.ByValue,`deliveryId`: RustBuffer.ByValue,`ringSnoozed`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeVoiceListener.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`removeNotification`(
                     FfiConverterString.lift(`notificationId`),
                     FfiConverterString.lift(`deliveryId`),
+                    FfiConverterBoolean.lift(`ringSnoozed`),
                 )
             }
             val writeReturn = { _: Unit -> Unit }

@@ -261,7 +261,7 @@ impl PhoneRelay {
             store.clone(),
             copy.timers_notice(),
             RINGS_REFUSED.clone(),
-            phone_voice::alarm_acts(),
+            phone_voice::from_kotlin(),
             Arc::new(phone_voice::ToKotlin),
         );
         // Kotlin reads this device's alert settings from the same store.

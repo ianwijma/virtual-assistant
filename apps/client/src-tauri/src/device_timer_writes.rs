@@ -25,7 +25,7 @@ use serde::de::DeserializeOwned;
 
 use crate::device_copy::TimersNotice;
 use crate::storage::DeviceStore;
-use crate::system_calendar::system_calendar;
+use crate::system_calendar::household_calendar;
 use crate::timers::{now, snooze_timer, stop_timer};
 
 /// Answer a `device_copy.timer_*` write. None: the message is not one.
@@ -93,7 +93,8 @@ fn write(
         let timer_id = change.timer_id.clone();
         let written = match timer_edit(change) {
             Some(timer_edit) => edit(store, &id, |timers, now, change_id| {
-                timers.plan_local_change(&id, &timer_edit, now, change_id, &system_calendar())
+                let calendar = household_calendar(store);
+                timers.plan_local_change(&id, &timer_edit, now, change_id, &calendar)
             }),
             None => Ok(false),
         };
@@ -147,7 +148,8 @@ fn set_timer(
         },
     };
     let timers = DeviceTimers::new(store.clone(), generation.device.clone());
-    let planned = timers.plan_local_set(&request, now(), new_change_id(), &system_calendar());
+    let calendar = household_calendar(store);
+    let planned = timers.plan_local_set(&request, now(), new_change_id(), &calendar);
     let Some(plan) = settled(planned)? else {
         return Ok(false);
     };
@@ -229,7 +231,7 @@ pub(crate) fn can_change(
         return Ok(false);
     };
     let timers = DeviceTimers::new(store.clone(), generation.device);
-    let calendar = system_calendar();
+    let calendar = household_calendar(store);
     let planned = timers.plan_local_change(&id, &timer_edit, now(), new_change_id(), &calendar);
     Ok(settled(planned)?.is_some())
 }
@@ -246,8 +248,8 @@ pub(crate) fn change_again(
         return Ok(false);
     };
     let plan = |timers: &DeviceTimers, now, change_id| {
-        let mut plan =
-            timers.plan_local_change(&id, &timer_edit, now, change_id, &system_calendar())?;
+        let calendar = household_calendar(store);
+        let mut plan = timers.plan_local_change(&id, &timer_edit, now, change_id, &calendar)?;
         plan.change.based_on = based_on.or(plan.change.based_on);
         Ok(plan)
     };

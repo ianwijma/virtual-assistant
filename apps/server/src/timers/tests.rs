@@ -18,6 +18,7 @@ use heem_protocol::ids::{
 };
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationDelivered, NotificationId, NotificationKind,
+    Section,
 };
 use heem_protocol::timers::{TimerKind, TimerRangOnDevice, TimerSet, TimerStopped, Weekday};
 use heem_protocol::{Envelope, Message, MessageId};
@@ -82,12 +83,17 @@ fn actor(device_name: &str, recognised: bool) -> Actor {
 }
 
 /// The devices that hold their own copy, set by the test.
+/// The second set are the phones and tablets among them, which must report.
 #[derive(Default)]
-struct OwnCopies(Mutex<HashSet<DeviceId>>);
+struct OwnCopies(Mutex<HashSet<DeviceId>>, Mutex<HashSet<DeviceId>>);
 
 impl TimerCopyHolders for OwnCopies {
     fn holds_own_copy(&self, device: &DeviceId) -> bool {
         self.0.lock().unwrap().contains(device)
+    }
+
+    fn must_report(&self, device: &DeviceId) -> bool {
+        self.1.lock().unwrap().contains(device)
     }
 }
 
@@ -881,6 +887,73 @@ fn a_connected_device_with_its_own_copy_rings_itself_and_the_server_sends_nothin
     let stored = block_on(log.append(&LogId::Household, pushed_rang(ID1, START + 50_000))).unwrap();
     assert!(matches!(stored, Appended::Stored(_)));
     assert!(block_on(s.timers.list(&actor)).unwrap().is_empty());
+}
+
+/// The kitchen is a tablet: it holds its own copy, and must report its rings.
+fn setup_with_a_tablet() -> Setup {
+    let s = setup();
+    s.copies.0.lock().unwrap().insert(device("kitchen"));
+    s.copies.1.lock().unwrap().insert(device("kitchen"));
+    s
+}
+
+#[test]
+fn a_connected_tablet_that_does_not_report_its_ring_is_sent_it() {
+    let s = setup_with_a_tablet();
+    let log = event_log(&s);
+    block_on(log.append(&LogId::Household, pushed_set(ID1))).unwrap();
+    s.clock.advance(50_000);
+    block_on(s.timers.tick());
+    s.clock.advance(9_999);
+    block_on(s.timers.tick());
+    assert!(
+        s.inboxes
+            .take_of::<NotificationDelivered>("kitchen")
+            .is_empty()
+    );
+    s.clock.advance(1);
+    block_on(s.timers.tick());
+    block_on(s.timers.tick());
+    let sent = s.inboxes.take_of::<NotificationDelivered>("kitchen");
+    assert_eq!(sent.len(), 1);
+    // It rang after all: the report settles what was sent.
+    block_on(log.append(&LogId::Household, pushed_rang(ID1, START + 50_000))).unwrap();
+    let id = &sent[0].notification.notification_id;
+    assert_eq!(
+        s.notifications.notification(id).unwrap().section,
+        Section::Settled
+    );
+}
+
+#[test]
+fn a_late_report_of_a_tablet_keeps_the_snooze_made_on_a_phone() {
+    let s = setup_with_a_tablet();
+    let log = event_log(&s);
+    let mut set = pushed_set(ID1);
+    set.data["set_by"] = json!("ann");
+    set.by = Some(ann());
+    block_on(log.append(&LogId::Household, set)).unwrap();
+    // The tablet is away: it rings itself, and the server rings Ann's phone.
+    s.timers.device_disconnected(&device("kitchen"));
+    s.clock.advance(50_000);
+    block_on(s.timers.tick());
+    let sent = s.inboxes.take_of::<NotificationDelivered>("ann-phone");
+    let id = sent.last().unwrap().notification.notification_id.clone();
+    let until = Timestamp(START + 50_000 + 600_000);
+    let snooze = NotificationActed {
+        notification_id: id.clone(),
+        action: NotificationAction::Snooze { until: Some(until) },
+    };
+    s.notifications.handle(
+        &actor("ann-phone", true),
+        &Envelope::new(MessageId(1), &snooze).unwrap(),
+    );
+
+    // The tablet is back, and tells that it rang.
+    block_on(log.append(&LogId::Household, pushed_rang(ID1, START + 50_000))).unwrap();
+    let held = s.notifications.notification(&id).unwrap();
+    assert_ne!(held.section, Section::Settled);
+    assert_eq!(held.snoozed_until, Some(until));
 }
 
 /// A notification sender whose first send can be held open, to change things

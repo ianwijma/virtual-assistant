@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use heem_protocol::ids::{DeviceId, PersonId};
+use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 
 use crate::notifications::directory::Directory;
 
@@ -27,7 +27,19 @@ pub enum RingPlan {
 pub trait TimerCopyHolders: Send + Sync {
     /// Whether this device holds its own copy.
     fn holds_own_copy(&self, device: &DeviceId) -> bool;
+
+    /// Whether the server delivers the ring after all when this device does not
+    /// report soon that it rang: a phone or tablet may not have the timer yet,
+    /// run an older app, or be kept from ringing by its system.
+    fn must_report(&self, _device: &DeviceId) -> bool {
+        false
+    }
 }
+
+/// How long the server waits for the report of a device that must report.
+/// After that it delivers the ring: one that rings twice is better than one
+/// that nobody hears.
+pub const REPORT_WAIT_MS: i64 = 10_000;
 
 /// No device holds its own copy.
 pub struct NoOwnCopies;
@@ -66,9 +78,10 @@ pub fn plan_ring(
     connected: &HashSet<DeviceId>,
     directory: &dyn Directory,
     copies: &dyn TimerCopyHolders,
+    now: Timestamp,
 ) -> RingPlan {
     let queue_on = |device: DeviceId| {
-        if copies.holds_own_copy(&device) {
+        if copies.holds_own_copy(&device) && !copies.must_report(&device) {
             Vec::new()
         } else {
             vec![device]
@@ -91,7 +104,11 @@ pub fn plan_ring(
         .clone()
         .unwrap_or_else(|| timer.set_on.clone());
     if connected.contains(&ring_on) {
-        if copies.holds_own_copy(&ring_on) {
+        let report_overdue = copies.must_report(&ring_on)
+            && timer
+                .next_due_at
+                .is_some_and(|due| now.0 >= due.0.saturating_add(REPORT_WAIT_MS));
+        if copies.holds_own_copy(&ring_on) && !report_overdue {
             return RingPlan::OwnCopy;
         }
         return RingPlan::Devices(vec![ring_on]);
@@ -101,13 +118,10 @@ pub fn plan_ring(
         .as_ref()
         .and_then(|person| directory.phone_of(person))
     {
-        // The phone itself is the one that is away, such as outside the house:
-        // it rings from its own copy, and nothing else needs to.
-        return RingPlan::Devices(if phone == ring_on {
-            queue_on(phone)
-        } else {
-            vec![phone]
-        });
+        // Also when it is the phone itself that is away. It may have rung from
+        // its own copy, which nobody knows until it is back: the ring waits
+        // for it, and the phone does not ring twice for one it knows.
+        return RingPlan::Devices(vec![phone]);
     }
     let devices = household_devices(connected, directory, Some(&ring_on));
     RingPlan::Devices(if devices.is_empty() {
@@ -177,6 +191,28 @@ mod tests {
         }
     }
 
+    /// A phone with its own copy.
+    struct Phone(&'static str);
+
+    impl TimerCopyHolders for Phone {
+        fn holds_own_copy(&self, device: &DeviceId) -> bool {
+            device.0 == self.0
+        }
+        fn must_report(&self, device: &DeviceId) -> bool {
+            device.0 == self.0
+        }
+    }
+
+    /// The plan at the moment the timer is due.
+    fn plan_ring(
+        timer: &Timer,
+        connected: &HashSet<DeviceId>,
+        directory: &dyn Directory,
+        copies: &dyn TimerCopyHolders,
+    ) -> RingPlan {
+        super::plan_ring(timer, connected, directory, copies, Timestamp(60_000))
+    }
+
     #[test]
     fn rings_where_it_was_set_when_connected() {
         let plan = plan_ring(
@@ -233,18 +269,35 @@ mod tests {
     }
 
     #[test]
-    fn a_phone_that_is_away_rings_its_own_alarm_and_nothing_is_sent() {
+    fn a_phone_rings_itself_until_its_report_is_overdue() {
         let mut on_the_phone = timer(Some("ann"));
         on_the_phone.ring_on = Some(device("ann-phone"));
-        let connected = HashSet::from([device("hall")]);
-        let plan = |copies: &dyn TimerCopyHolders| {
-            plan_ring(&on_the_phone, &connected, &directory(), copies)
+        let delivered = RingPlan::Devices(vec![device("ann-phone")]);
+        let plan = |here: &[&str], now: i64, copies: &dyn TimerCopyHolders| {
+            super::plan_ring(
+                &on_the_phone,
+                &connected(here),
+                &directory(),
+                copies,
+                Timestamp(now),
+            )
         };
-        assert_eq!(plan(&Holds("ann-phone")), RingPlan::Devices(Vec::new()));
-        // Without a copy of its own the ring waits for the phone.
+        let phone = Phone("ann-phone");
+        assert_eq!(plan(&["ann-phone"], 60_000, &phone), RingPlan::OwnCopy);
         assert_eq!(
-            plan(&NoOwnCopies),
-            RingPlan::Devices(vec![device("ann-phone")])
+            plan(&["ann-phone"], 60_000 + REPORT_WAIT_MS - 1, &phone),
+            RingPlan::OwnCopy
+        );
+        assert_eq!(
+            plan(&["ann-phone"], 60_000 + REPORT_WAIT_MS, &phone),
+            delivered
+        );
+        // Away: the ring waits for the phone, and nothing else rings.
+        assert_eq!(plan(&["hall"], 60_000, &phone), delivered);
+        // A desktop is never delivered its own ring.
+        assert_eq!(
+            plan(&["ann-phone"], 900_000, &Holds("ann-phone")),
+            RingPlan::OwnCopy
         );
     }
 

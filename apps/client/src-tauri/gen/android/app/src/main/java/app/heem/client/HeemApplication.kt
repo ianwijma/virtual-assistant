@@ -34,7 +34,7 @@ class HeemApplication : Application() {
 
     override fun alarmsChanged(alarms: uniffi.heem_client_lib.PhoneAlarms) =
       PhoneAlarms.onMain {
-        PhoneAlarms.fromRust(this@HeemApplication, alarms.ringing, alarms.waiting)
+        PhoneAlarms.fromRust(this@HeemApplication, alarms)
       }
 
     override fun alarmActsSettled(acts: List<AlarmAct>) =

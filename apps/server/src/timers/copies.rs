@@ -32,17 +32,32 @@ impl TableCopyHolders {
 
 impl TimerCopyHolders for TableCopyHolders {
     fn holds_own_copy(&self, device: &DeviceId) -> bool {
+        self.is_one(
+            device,
+            "SELECT 1 FROM devices d \
+             LEFT JOIN device_forms f ON f.device_id = d.device_id \
+             WHERE d.device_id = ?1 AND d.revoked_at IS NULL \
+               AND (d.device_kind = 'household' \
+                    OR (d.device_kind = 'personal' AND f.device_form IS NOT NULL))",
+        )
+    }
+
+    fn must_report(&self, device: &DeviceId) -> bool {
+        self.is_one(
+            device,
+            "SELECT 1 FROM device_forms \
+             WHERE device_id = ?1 AND device_form IN ('phone', 'tablet')",
+        )
+    }
+}
+
+impl TableCopyHolders {
+    /// Whether the query finds this device. False when it cannot be read: the
+    /// server then rings the device itself.
+    fn is_one(&self, device: &DeviceId, query: &str) -> bool {
         let found = self.db.with(|connection| {
             connection
-                .query_row(
-                    "SELECT 1 FROM devices d \
-                     LEFT JOIN device_forms f ON f.device_id = d.device_id \
-                     WHERE d.device_id = ?1 AND d.revoked_at IS NULL \
-                       AND (d.device_kind = 'household' \
-                            OR (d.device_kind = 'personal' AND f.device_form IS NOT NULL))",
-                    [&device.0],
-                    |row| row.get::<_, i64>(0),
-                )
+                .query_row(query, [&device.0], |row| row.get::<_, i64>(0))
                 .optional()
         });
         match found {

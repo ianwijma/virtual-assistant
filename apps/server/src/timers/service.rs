@@ -361,6 +361,35 @@ impl TimerService {
         appended.is_ok_and(|appended| any_stored(&appended))
     }
 
+    /// The open rings that are snoozed, of the occurrence a device reports to
+    /// have rung. Asked of the hub before the book is locked for the change.
+    fn snoozed_rings_reported_by(&self, event: &NewEvent) -> Vec<NotificationId> {
+        let Some(settler) = self
+            .settler
+            .as_ref()
+            .filter(|_| event.kind == TIMER_RANG_ON_DEVICE)
+        else {
+            return Vec::new();
+        };
+        let Ok(rang) = serde_json::from_value::<TimerRangOnDevice>(event.data.clone()) else {
+            return Vec::new();
+        };
+        let rings: Vec<NotificationId> = self
+            .rings()
+            .into_iter()
+            .filter(|ring| {
+                ring.timer_id.0 == rang.timer_id.0
+                    && ring.due_at == rang.due_at
+                    && ring.settled_at.is_none()
+            })
+            .map(|ring| ring.notification_id)
+            .collect();
+        rings
+            .into_iter()
+            .filter(|ring| settler.snoozed_until(ring).is_some())
+            .collect()
+    }
+
     /// A change `device` pushed for a timer: `timer.set`, `timer.cancelled`,
     /// `timer.rang_on_device` or `timer.stopped`. It is applied to the book and
     /// written to the log in one transaction.
@@ -376,6 +405,7 @@ impl TimerService {
         let Some(record_key) = event.record_key.clone() else {
             return Ok(invalid());
         };
+        let snoozed = self.snoozed_rings_reported_by(&event);
         // The version is read under the book lock, and the log checks it again
         // in the transaction that writes the change.
         let mut live = self.book.lock().unwrap();
@@ -542,7 +572,9 @@ impl TimerService {
                     device: rang.device,
                     rang_at: rang.rang_at,
                 };
-                let Some(outcome) = book.device_rang(record, now, self.calendar.as_ref()) else {
+                let Some(outcome) =
+                    book.device_rang_beside(record, &snoozed, now, self.calendar.as_ref())
+                else {
                     return Ok(invalid());
                 };
                 mark = Some(FlightMark::Settled((id.clone(), rang.due_at)));
@@ -971,6 +1003,7 @@ impl TimerService {
                         book.connected(),
                         self.directory.as_ref(),
                         self.copies.as_ref(),
+                        now,
                     );
                     (timer, plan)
                 })
@@ -1011,6 +1044,7 @@ impl TimerService {
                             book.connected(),
                             self.directory.as_ref(),
                             self.copies.as_ref(),
+                            now,
                         ) == plan
                 });
                 still_due && {

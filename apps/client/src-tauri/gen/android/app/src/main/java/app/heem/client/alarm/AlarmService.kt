@@ -18,6 +18,9 @@ class AlarmService : Service() {
   private var sound: AlarmSound? = null
   private var wakeLock: PowerManager.WakeLock? = null
 
+  // Android did not let it ring: the notification has to.
+  private var refused = false
+
   // The sound of a ring ends after a while: look again then.
   private val lookAgain = Runnable { PhoneAlarms.refresh(this) }
 
@@ -31,8 +34,10 @@ class AlarmService : Service() {
     try {
       startForeground(PhoneAlarms.NOTIFICATION_ID, PhoneAlarms.notification(this), type)
     } catch (error: RuntimeException) {
-      // It still rings for as long as Android lets it.
       Log.e("HeemAlarms", "could not ring in the foreground", error)
+      refused = true
+      stopSelf()
+      return START_NOT_STICKY
     }
     if (!PhoneAlarms.sounds(this)) {
       stopSelf()
@@ -42,10 +47,19 @@ class AlarmService : Service() {
       wakeLock = getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "heem:alarm")
         .apply { acquire(AlarmList.SOUND_AT_MOST_MILLIS * 2) }
-      sound = AlarmSound(this, PhoneAlarms.passesBlockedAlarms(this)).also { it.start() }
+      val made = AlarmSound(this, PhoneAlarms.passesBlockedAlarms(this))
+      if (!made.start()) {
+        made.stop()
+        refused = true
+        stopSelf()
+        return START_NOT_STICKY
+      }
+      sound = made
     }
     mainHandler.removeCallbacks(lookAgain)
     mainHandler.postDelayed(lookAgain, LOOK_AGAIN_MILLIS)
+    // Only now does it count as rung, also what joined a sound that plays.
+    PhoneAlarms.heard(this)
     // Made again when the process dies while it rings.
     return START_STICKY
   }
@@ -61,6 +75,8 @@ class AlarmService : Service() {
     sound?.stop()
     wakeLock?.let { if (it.isHeld) it.release() }
     stopForeground(STOP_FOREGROUND_REMOVE)
+    // After this service's own notification is gone.
+    if (refused) PhoneAlarms.ringByNotification(this)
     // The process ran for this ring only: the relay goes with it.
     VoiceService.endProcessIfIdle(PROCESS_STAYS_MILLIS)
     super.onDestroy()

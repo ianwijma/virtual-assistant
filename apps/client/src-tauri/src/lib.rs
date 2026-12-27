@@ -1153,6 +1153,7 @@ pub fn run() {
         app_settings::open_do_not_disturb_settings,
         phone_voice::phone_listening_read,
         phone_voice::phone_listening_choose,
+        phone_voice::phone_alarm_can_show,
         phone_voice::phone_alarm_rings_through_do_not_disturb,
         phone_voice::phone_alarm_ring_through_do_not_disturb,
         open_page::open_page,

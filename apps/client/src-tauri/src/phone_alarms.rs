@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use heem_core::notifications::schedule::LocalCalendar;
 use heem_core::ports::PortError;
 use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
-use heem_core::timers::{TimerId, TimerKind, TimerState};
+use heem_core::timers::{TimerId, TimerKind, TimerState, next_repeat};
 use heem_protocol::ids::{DeviceId, Timestamp};
 
 use crate::lock;
@@ -40,9 +40,33 @@ pub struct PhoneAlarms {
     /// What rings until somebody stops or snoozes it.
     pub ringing: Vec<PhoneRing>,
     /// The next occurrence of each one that waits, and what is snoozed. The
-    /// earliest first.
+    /// earliest first. One that repeats is there for the next two weeks, so
+    /// it goes on ringing while this process cannot run.
     pub waiting: Vec<PhoneRing>,
+    /// Whether they also ring while Do Not Disturb blocks alarms.
+    pub through_do_not_disturb: bool,
 }
+
+/// An occurrence that Kotlin makes a sound for.
+#[cfg_attr(target_os = "android", derive(uniffi::Record))]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SoundingRing {
+    pub timer_id: String,
+    pub due_at: i64,
+    /// Since when it is heard, in milliseconds since 1970.
+    pub since: i64,
+}
+
+/// What Kotlin said, for the next step of the runner.
+#[derive(Default)]
+pub struct FromKotlin {
+    pub acts: Mutex<Vec<AlarmAct>>,
+    /// Everything that sounds now.
+    pub sounding: Mutex<Vec<SoundingRing>>,
+}
+
+/// How far ahead the repeats of an alarm are told.
+const REPEATS_AHEAD_MS: i64 = 14 * 86_400_000;
 
 /// What the person did with a ring.
 #[cfg_attr(target_os = "android", derive(uniffi::Record))]
@@ -56,8 +80,8 @@ pub struct AlarmAct {
     pub acted_at: i64,
 }
 
-/// What rings on `device` and what waits to.
-fn alarms_of(timers: &[DeviceTimer], device: &DeviceId) -> PhoneAlarms {
+/// What rings on `device` and what waits to. The repeats follow `cal`.
+fn alarms_of(timers: &[DeviceTimer], device: &DeviceId, cal: &dyn LocalCalendar) -> PhoneAlarms {
     let mut alarms = PhoneAlarms::default();
     for timer in timers {
         let rings_on = timer
@@ -90,6 +114,15 @@ fn alarms_of(timers: &[DeviceTimer], device: &DeviceId) -> PhoneAlarms {
             && timer.last_rang_due_at != Some(due)
         {
             alarms.waiting.push(ring(due, due));
+            if let Some(minute) = timer.minute_of_day
+                && !timer.repeat_days.is_empty()
+            {
+                let mut at = next_repeat(minute, &timer.repeat_days, due, cal);
+                while at.0 <= due.0 + REPEATS_AHEAD_MS {
+                    alarms.waiting.push(ring(at, at));
+                    at = next_repeat(minute, &timer.repeat_days, at, cal);
+                }
+            }
         }
     }
     alarms.ringing.sort_by_key(|ring| ring.rings_at);
@@ -111,28 +144,41 @@ pub struct PhoneAlarmRunner {
     store: Arc<DeviceStore>,
     timers: DesktopTimers,
     refused: RefusedSignIn,
-    acts: Arc<Mutex<Vec<AlarmAct>>>,
+    from_kotlin: Arc<FromKotlin>,
+    /// What was heard, as of the start of this step.
+    heard: Arc<Mutex<Vec<SoundingRing>>>,
     told: Option<PhoneAlarms>,
 }
 
 impl PhoneAlarmRunner {
-    /// `acts` is where [`AlarmAct`]s are left for the next step.
+    /// `timers` ring only what Kotlin says that is heard: a ring that is
+    /// reported is one the server does not deliver any more.
     pub fn new(
         store: Arc<DeviceStore>,
         timers: DesktopTimers,
         refused: RefusedSignIn,
-        acts: Arc<Mutex<Vec<AlarmAct>>>,
+        from_kotlin: Arc<FromKotlin>,
     ) -> Self {
+        let heard: Arc<Mutex<Vec<SoundingRing>>> = Arc::default();
+        let known = heard.clone();
+        let is_heard = move |timer_id: &TimerId, due_at: Timestamp, since: Timestamp| {
+            lock(&known).iter().any(|ring| {
+                ring.timer_id == timer_id.0 && ring.due_at == due_at.0 && ring.since >= since.0
+            })
+        };
         Self {
-            timers: timers.with_refused_sign_in(refused.clone()),
+            timers: timers
+                .with_refused_sign_in(refused.clone())
+                .with_heard(Arc::new(is_heard)),
             store,
             refused,
-            acts,
+            from_kotlin,
+            heard,
             told: None,
         }
     }
 
-    /// One step: ring what is due, then take in what the person did, and only
+    /// One step: ring what is heard, then take in what the person did, and only
     /// then tell. So a ring that Kotlin made and the person stopped before this
     /// process ran is never told as ringing.
     pub async fn step(
@@ -141,16 +187,26 @@ impl PhoneAlarmRunner {
         cal: &dyn LocalCalendar,
         listener: &dyn AlarmsTold,
     ) -> Result<(), PortError> {
+        // Read once: an act that comes during the step waits for the next, when
+        // its ring is known too.
+        let acts = lock(&self.from_kotlin.acts).clone();
+        // What was stopped or snoozed had been heard.
+        let acted = acts.iter().map(|act| SoundingRing {
+            timer_id: act.timer_id.clone(),
+            due_at: act.due_at,
+            since: act.acted_at,
+        });
+        let sounding = lock(&self.from_kotlin.sounding).clone();
+        *lock(&self.heard) = sounding.into_iter().chain(acted).collect();
         self.timers.step(now, cal).await?;
-        let acts = lock(&self.acts).clone();
         if !acts.is_empty() {
             for act in &acts {
                 self.take_in(act)?;
             }
-            lock(&self.acts).retain(|act| !acts.contains(act));
+            lock(&self.from_kotlin.acts).retain(|act| !acts.contains(act));
             listener.acts_settled(acts);
         }
-        let alarms = self.alarms()?;
+        let alarms = self.alarms(cal)?;
         if self.told.as_ref() != Some(&alarms) {
             self.told = Some(alarms.clone());
             listener.alarms(alarms);
@@ -170,14 +226,17 @@ impl PhoneAlarmRunner {
         Ok(())
     }
 
-    fn alarms(&self) -> Result<PhoneAlarms, PortError> {
+    fn alarms(&self, cal: &dyn LocalCalendar) -> Result<PhoneAlarms, PortError> {
         if self.refused.is_refused() {
             return Ok(PhoneAlarms::default());
         }
         let Some(generation) = self.store.signed_in_generation()? else {
             return Ok(PhoneAlarms::default());
         };
-        Ok(alarms_of(&self.store.load_timers()?, &generation.device))
+        Ok(PhoneAlarms {
+            through_do_not_disturb: self.store.rings_through_do_not_disturb()?,
+            ..alarms_of(&self.store.load_timers()?, &generation.device, cal)
+        })
     }
 }
 
@@ -220,7 +279,7 @@ mod tests {
         _dir: tempfile::TempDir,
         store: Arc<DeviceStore>,
         runner: PhoneAlarmRunner,
-        acts: Arc<Mutex<Vec<AlarmAct>>>,
+        from_kotlin: Arc<FromKotlin>,
         told: Told,
     }
 
@@ -233,19 +292,19 @@ mod tests {
             store
                 .keep_signed_in_device(&DeviceId("d1".into()), 0)
                 .unwrap();
-            let acts: Arc<Mutex<Vec<AlarmAct>>> = Arc::default();
+            let from_kotlin: Arc<FromKotlin> = Arc::default();
             let timers = DesktopTimers::new(store.clone(), Arc::new(NoSink));
             let runner = PhoneAlarmRunner::new(
                 store.clone(),
                 timers,
                 RefusedSignIn::default(),
-                acts.clone(),
+                from_kotlin.clone(),
             );
             let phone = Self {
                 _dir: dir,
                 store,
                 runner,
-                acts,
+                from_kotlin,
                 told: Told::default(),
             };
             phone.server_says(1, TIMER_SET, set("a", "d1"));
@@ -276,12 +335,27 @@ mod tests {
         }
 
         fn act(&self, snoozed: bool, acted_at: i64) {
-            lock(&self.acts).push(AlarmAct {
+            lock(&self.from_kotlin.acts).push(AlarmAct {
                 timer_id: "a".into(),
                 due_at: 60_000,
                 snoozed,
                 acted_at,
             });
+        }
+
+        /// Kotlin makes the sound of `a` since this moment.
+        fn sounds(&self, since: i64) {
+            *lock(&self.from_kotlin.sounding) = vec![SoundingRing {
+                timer_id: "a".into(),
+                due_at: 60_000,
+                since,
+            }];
+        }
+
+        /// How many changes wait for the server.
+        fn waiting_changes(&self) -> usize {
+            use heem_core::ports::storage::OutboxStore;
+            block_on(OutboxStore::waiting(&*self.store)).unwrap().len()
         }
     }
 
@@ -320,9 +394,15 @@ mod tests {
         assert_eq!(waiting.waiting, [ring(60_000)]);
         assert!(waiting.ringing.is_empty());
 
+        // Due, and not heard yet: it is not rung, and the server is not told.
+        assert_eq!(phone.step(60_100), waiting);
+        assert_eq!(phone.waiting_changes(), 0);
+
+        phone.sounds(60_200);
         let ringing = phone.step(60_500);
         assert_eq!(ringing.ringing, [ring(60_500)]);
         assert!(ringing.waiting.is_empty());
+        assert_eq!(phone.waiting_changes(), 1);
         // Nothing changed: nothing is told.
         phone.step(61_000);
         assert_eq!(lock(&phone.told.alarms).len(), 2);
@@ -344,19 +424,76 @@ mod tests {
         let alarms = phone.step(61_000 + SNOOZE_MS + 10);
         assert_eq!(alarms, PhoneAlarms::default());
         assert_eq!(lock(&phone.told.settled).len(), 2);
-        assert!(lock(&phone.acts).is_empty());
+        assert!(lock(&phone.from_kotlin.acts).is_empty());
     }
 
     #[test]
     fn a_snooze_counts_from_the_moment_the_person_pressed_it() {
         let mut phone = Phone::new();
+        phone.sounds(60_200);
         phone.step(60_500);
         phone.act(true, 61_000);
         let alarms = phone.step(64_000);
         assert!(alarms.ringing.is_empty());
         assert_eq!(alarms.waiting, [ring(61_000 + SNOOZE_MS)]);
+        // The sound of before the snooze is not the one of after it.
         let back = 61_000 + SNOOZE_MS + 100;
+        assert!(phone.step(back).ringing.is_empty());
+        phone.sounds(back);
         assert_eq!(phone.step(back).ringing, [ring(back)]);
+    }
+
+    #[test]
+    fn a_daily_alarm_is_there_for_two_weeks_in_the_households_time() {
+        use heem_core::settings::{SETTING_CHANGED, SettingChanged, SettingOwner};
+        use heem_protocol::timers::Weekday::*;
+
+        let phone = Phone::new();
+        let zone = SettingChanged {
+            owner: SettingOwner::Household,
+            setting_key: "household_time_zone".into(),
+            value: serde_json::json!("Europe/Amsterdam"),
+        };
+        let sync = SyncClient::new(phone.store.sync_stores());
+        block_on(sync.on_events(Events {
+            log: LogId::Household,
+            events: vec![LogEvent {
+                seq: Seq(3),
+                kind: SETTING_CHANGED.into(),
+                record_key: None,
+                by: None,
+                at: Timestamp(0),
+                data: serde_json::to_value(zone).unwrap(),
+            }],
+        }))
+        .unwrap();
+        // 07:00 on Saturday 27 March 2027. Summer time starts that night.
+        let first = 1_806_127_200_000;
+        let daily = [
+            Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday,
+        ];
+        let mut work = set("c", "d1");
+        work["kind"] = "alarm".into();
+        work["duration_ms"] = serde_json::Value::Null;
+        work["minute_of_day"] = 420.into();
+        work["repeat_days"] = serde_json::to_value(daily).unwrap();
+        work["next_due_at"] = first.into();
+        phone.server_says(4, TIMER_SET, work);
+
+        let calendar = crate::system_calendar::household_calendar(&phone.store);
+        let mut runner = phone.runner;
+        block_on(runner.step(Timestamp(first - 1), &calendar, &phone.told)).unwrap();
+        let told = lock(&phone.told.alarms).last().unwrap().clone();
+        let mornings: Vec<i64> = told
+            .waiting
+            .iter()
+            .filter(|ring| ring.timer_id == "c")
+            .map(|ring| ring.rings_at - first)
+            .collect();
+        let day = 86_400_000;
+        assert_eq!(mornings.len(), 15);
+        // The clock went an hour forward: it is still 07:00 there.
+        assert_eq!(&mornings[..3], [0, day - 3_600_000, 2 * day - 3_600_000]);
     }
 
     #[test]

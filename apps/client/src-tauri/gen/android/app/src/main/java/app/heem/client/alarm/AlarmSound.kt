@@ -36,10 +36,10 @@ class AlarmSound(private val context: Context, private val through: Boolean) {
     .setAudioAttributes(attributes)
     .build()
   private var player: MediaPlayer? = null
-  private var volumeBefore: Int? = null
   private val again = Runnable { playOnce() }
 
-  fun start() {
+  // Returns whether it plays.
+  fun start(): Boolean {
     audio.requestAudioFocus(focus)
     val made = MediaPlayer()
     try {
@@ -53,7 +53,7 @@ class AlarmSound(private val context: Context, private val through: Boolean) {
     } catch (error: IOException) {
       Log.e("HeemAlarms", "the alarm sound cannot be played", error)
       made.release()
-      return
+      return false
     }
     player = made
     if (through) {
@@ -64,15 +64,17 @@ class AlarmSound(private val context: Context, private val through: Boolean) {
       raiseVolume()
     }
     playOnce()
+    return made.isPlaying
   }
 
   private fun raiseVolume() {
     val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
     val loud = (audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * LOUD).toInt()
     if (before >= loud) return
+    // Written first: the process may be killed while it rings.
+    PhoneAlarms.keepVolumeBefore(context, before)
     try {
       audio.setStreamVolume(AudioManager.STREAM_MUSIC, loud, 0)
-      volumeBefore = before
     } catch (error: SecurityException) {
       Log.w("HeemAlarms", "the volume stays as it is", error)
     }
@@ -92,17 +94,30 @@ class AlarmSound(private val context: Context, private val through: Boolean) {
     mainHandler.removeCallbacks(again)
     player?.release()
     player = null
-    volumeBefore?.let { audio.setStreamVolume(AudioManager.STREAM_MUSIC, it, 0) }
-    volumeBefore = null
+    putVolumeBack(context)
     audio.abandonAudioFocusRequest(focus)
   }
 
-  private companion object {
+  companion object {
     // With the sound of 750 ms it starts every 1.5 seconds, as on the desktop.
-    const val PAUSE_MILLIS = 750L
-    const val IN_CALL_VOLUME = 0.125f
+    private const val PAUSE_MILLIS = 750L
+    private const val IN_CALL_VOLUME = 0.125f
 
     // Where Android's own alarm volume starts: 6 of 7.
-    const val LOUD = 6f / 7f
+    private const val LOUD = 6f / 7f
+
+    // The media volume as it was before a ring raised it, also one of an
+    // earlier process.
+    fun putVolumeBack(context: Context) {
+      val before = PhoneAlarms.volumeBefore(context)
+      if (before < 0) return
+      try {
+        context.getSystemService(AudioManager::class.java)
+          .setStreamVolume(AudioManager.STREAM_MUSIC, before, 0)
+        PhoneAlarms.keepVolumeBefore(context, -1)
+      } catch (error: SecurityException) {
+        Log.w("HeemAlarms", "the volume is not put back yet", error)
+      }
+    }
   }
 }

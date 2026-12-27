@@ -195,7 +195,23 @@ one relay, which belongs to the app's process and not to its screens:
   two buttons.
 - **The phone rings from its own copy,** with an exact alarm of the system
   for the next one due, so it also rings without a connection, with the app
-  closed and after a restart of the phone.
+  closed and after a restart of the phone. Only that alarm starts the
+  sound, since Android always allows it then. It stays armed until the
+  sound plays, and is tried again every 10 seconds.
+- **What rings next is in storage that is readable before the first
+  unlock,** the repeats of two weeks included, with what the person stopped
+  or snoozed and the Do Not Disturb switch. After the first unlock the
+  phone connects by itself, without its microphone.
+- **When Android refuses the sound's service,** the notification itself
+  sounds, over and over. It never falls back to something silent.
+- **Stop and Snooze on a ring that the server sent** are kept until the
+  server has them, and the snooze is armed on the phone too.
+- **The name of an alarm follows Android's setting** for texts on the lock
+  screen. Where the person hides them there, the alarm shows the time and
+  "Alarm" or "Timer" only.
+- **With notifications refused it rings, and opening Heem shows its screen**
+  with Stop and Snooze. The settings say that the lock screen cannot show
+  it.
 
 Sound focus
 and sync in the background are Kotlin of our own too. The link between

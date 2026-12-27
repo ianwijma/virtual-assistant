@@ -18,6 +18,10 @@ export interface PhoneSettingsApi {
   ringThroughDoNotDisturb(rings: boolean): Promise<void>;
   /** Android's page to allow it, unless the person did. */
   allowThroughDoNotDisturb(): void;
+  /** Whether Android lets a ringing alarm show, with Stop and Snooze. */
+  canShowAlarms(): Promise<boolean>;
+  /** Android's page of this app, where notifications can be allowed. */
+  openAppSettings(): void;
 }
 
 /** The commands of the phone app. */
@@ -36,6 +40,10 @@ export function tauriPhoneSettingsApi(): PhoneSettingsApi {
       command("phone_alarm_ring_through_do_not_disturb", { rings }),
     allowThroughDoNotDisturb: () => {
       void command("open_do_not_disturb_settings").catch(() => {});
+    },
+    canShowAlarms: () => command("phone_alarm_can_show"),
+    openAppSettings: () => {
+      void command("open_app_settings").catch(() => {});
     },
   };
 }
@@ -60,6 +68,8 @@ export function fakePhoneSettingsApi(
       through = rings;
     },
     allowThroughDoNotDisturb: () => {},
+    canShowAlarms: async () => true,
+    openAppSettings: () => {},
   };
 }
 

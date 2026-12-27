@@ -27,7 +27,7 @@ use tauri::{AppHandle, Listener};
 
 use crate::storage::DeviceStore;
 use crate::storage::signed_in_device::SignedInGeneration;
-use crate::system_calendar::system_calendar;
+use crate::system_calendar::{household_calendar, system_calendar};
 
 /// How often the runner looks for a timer that is due.
 const STEP_EVERY: Duration = Duration::from_secs(1);
@@ -253,7 +253,14 @@ pub struct DesktopTimers {
     on_changed: Option<Arc<crate::device_copy::TimersNotice>>,
     /// While the server refuses the sign-in, a step does nothing.
     refused: RefusedSignIn,
+    /// Whether an occurrence is really heard, where something else makes the
+    /// sound. Until then it is not rung: nothing is written or reported.
+    heard: Option<Arc<Heard>>,
 }
+
+/// Whether the occurrence of a timer that was due at the first moment is heard
+/// since the second.
+pub type Heard = dyn Fn(&TimerId, Timestamp, Timestamp) -> bool + Send + Sync;
 
 impl DesktopTimers {
     pub fn new(store: Arc<DeviceStore>, sink: Arc<dyn RingSink>) -> Self {
@@ -264,7 +271,21 @@ impl DesktopTimers {
             sink,
             on_changed: None,
             refused: RefusedSignIn::default(),
+            heard: None,
         }
+    }
+
+    /// Ring only what `heard` says is heard.
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    pub fn with_heard(mut self, heard: Arc<Heard>) -> Self {
+        self.heard = Some(heard);
+        self
+    }
+
+    fn is_heard(&self, timer_id: &TimerId, due_at: Timestamp, since: Timestamp) -> bool {
+        self.heard
+            .as_ref()
+            .is_none_or(|heard| heard(timer_id, due_at, since))
     }
 
     /// Do nothing while the server refuses this device's sign-in.
@@ -318,6 +339,7 @@ impl DesktopTimers {
                 // A snoozed occurrence rings again, once. The server knows the
                 // snooze already, so nothing goes to the outbox.
                 if let Some(snooze) = timer.snoozed
+                    && self.is_heard(&timer.timer_id, snooze.due_at, snooze.snoozed_until)
                     && self.store.end_snooze(
                         &timer.timer_id,
                         snooze.snoozed_until,
@@ -333,6 +355,9 @@ impl DesktopTimers {
                 }
                 continue;
             };
+            if !self.is_heard(&timer.timer_id, due_at, due_at) {
+                continue;
+            }
             // The same occurrence always has the same change id, so a resend is harmless.
             let change_id = ChangeId(format!("rang-{}-{}", timer.timer_id.0, due_at.0));
             let ring = timers.plan_local_ring(&timer.timer_id, due_at, now, change_id, cal)?;
@@ -550,14 +575,15 @@ pub fn start_on_a_phone(
     store: Arc<DeviceStore>,
     notice: Arc<crate::device_copy::TimersNotice>,
     refused: RefusedSignIn,
-    acts: Arc<Mutex<Vec<crate::phone_alarms::AlarmAct>>>,
+    from_kotlin: Arc<crate::phone_alarms::FromKotlin>,
     listener: Arc<dyn crate::phone_alarms::AlarmsTold>,
 ) {
     let timers = DesktopTimers::new(store.clone(), Arc::new(ToldAfterTheStep)).with_notice(notice);
-    let mut runner = crate::phone_alarms::PhoneAlarmRunner::new(store, timers, refused, acts);
+    let mut runner =
+        crate::phone_alarms::PhoneAlarmRunner::new(store.clone(), timers, refused, from_kotlin);
     tauri::async_runtime::spawn_blocking(move || {
         loop {
-            let calendar = system_calendar();
+            let calendar = household_calendar(&store);
             let step = runner.step(now(), &calendar, &*listener);
             if let Err(error) = futures::executor::block_on(step) {
                 eprintln!("heem: timer step failed: {error}");
@@ -572,8 +598,8 @@ pub fn start_on_a_phone(
 fn run_every_second(runner: DesktopTimers) {
     tauri::async_runtime::spawn_blocking(move || {
         loop {
-            if let Err(error) = futures::executor::block_on(runner.step(now(), &system_calendar()))
-            {
+            let calendar = household_calendar(&runner.store);
+            if let Err(error) = futures::executor::block_on(runner.step(now(), &calendar)) {
                 eprintln!("heem: timer step failed: {error}");
             }
             std::thread::sleep(STEP_EVERY);

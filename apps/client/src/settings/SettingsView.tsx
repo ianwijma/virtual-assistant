@@ -48,7 +48,11 @@ import {
 import type { FollowedAccent } from "../accent/useShownAccent";
 import { AccentRow } from "./AccentRow";
 import type { CommandKeysApi } from "./commandKeys";
-import { DoNotDisturbSetting, doNotDisturbWords } from "./DoNotDisturbSetting";
+import {
+  AlarmsHiddenRow,
+  DoNotDisturbSetting,
+  doNotDisturbWords,
+} from "./DoNotDisturbSetting";
 import { DraftAccentPage } from "./DraftAccentPage";
 import type { SettingsDraft } from "./draft";
 import { HouseholdDevicesRows } from "./HouseholdDevicesRows";
@@ -1105,7 +1109,10 @@ export function SettingsView({
                       {group.group_id === "sound" &&
                       phoneSettingsApi &&
                       doNotDisturbFound ? (
-                        <DoNotDisturbSetting api={phoneSettingsApi} />
+                        <>
+                          <DoNotDisturbSetting api={phoneSettingsApi} />
+                          <AlarmsHiddenRow api={phoneSettingsApi} />
+                        </>
                       ) : null}
                     </SettingsGroup>
                   ),

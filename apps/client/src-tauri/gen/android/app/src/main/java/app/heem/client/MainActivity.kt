@@ -16,6 +16,7 @@ import android.view.View
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.app.ActivityCompat
+import app.heem.client.alarm.PhoneAlarms
 import app.heem.client.comfort.ComfortChannel
 import app.heem.client.kiosk.Kiosk
 import app.heem.client.kiosk.KioskChannel
@@ -84,6 +85,7 @@ class MainActivity : TauriActivity() {
     seenScreens += 1
     super.onStart()
     VoiceService.surroundingsChanged()
+    PhoneAlarms.appOpened(this)
   }
 
   override fun onStop() {
@@ -211,8 +213,8 @@ class MainActivity : TauriActivity() {
     var openScreens = 0
       private set
 
-    // How many of them a person can see now.
-    var seenScreens = 0
+    // How many of them a person can see now. Also read by the microphone.
+    @Volatile var seenScreens = 0
       private set
   }
 

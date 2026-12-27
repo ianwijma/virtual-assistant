@@ -72,7 +72,7 @@ class AlarmActivity : Activity() {
     }
     ring.time = DateFormat.getTimeFormat(this).format(Date())
     ring.kind = PhoneAlarms.kind(rings)
-    name.text = PhoneAlarms.names(rings)
+    name.text = PhoneAlarms.namesToShow(this, rings)
   }
 
   private fun content(): View {

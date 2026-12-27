@@ -39,9 +39,9 @@ import uniffi.heem_bridge.voiceMicrophoneFrame
 import uniffi.heem_bridge.voicePlaybackReport
 import uniffi.heem_bridge.voiceSpeechReset
 import uniffi.heem_bridge.voiceSpeechWritten
-import uniffi.heem_client_lib.PhoneListeningNow
+import uniffi.heem_client_lib.PhoneListeningRule
 import uniffi.heem_client_lib.RelayStart
-import uniffi.heem_client_lib.phoneListeningNow
+import uniffi.heem_client_lib.phoneListeningRule
 import uniffi.heem_client_lib.startRelayWithoutScreens
 import uniffi.heem_client_lib.voiceServiceRuns
 
@@ -78,8 +78,8 @@ class VoiceService : Service() {
   // read on the main thread only.
   private var retired = false
   // The enrolment run (capture generation) this service serves, 0 for none.
-  // Main thread only.
-  private var servedRun = 0uL
+  // Written on the main thread only.
+  @Volatile private var servedRun = 0uL
   @Volatile private var trackState: TrackState? = null
   // The capture generation the current `AudioRecord` was made for. Written
   // on the microphone thread (and before it starts); read on the main thread
@@ -165,13 +165,25 @@ class VoiceService : Service() {
     registerReceiver(lockWatch, moments, RECEIVER_NOT_EXPORTED)
   }
 
-  // Main thread. Whether the phone may listen now. A screen that is off counts
-  // as locked: Android locks it only a moment later.
-  private fun listeningNow(): PhoneListeningNow {
-    val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked ||
-      !getSystemService(PowerManager::class.java).isInteractive
-    return phoneListeningNow(MainActivity.seenScreens > 0, locked)
+  // Any thread. Whether the phone may listen where it is now. A screen that is
+  // off counts as locked: Android locks it only a moment later. Asked for each
+  // frame too, right before it goes out: the news of a lock comes later.
+  private fun mayListen(): Boolean {
+    if (servedRun != 0uL) return true
+    val rule = rule ?: return false
+    val locked = !powerManager.isInteractive || keyguardManager.isKeyguardLocked
+    return when {
+      locked -> rule.locked
+      MainActivity.seenScreens > 0 -> rule.appOpen
+      else -> rule.appClosed
+    }
   }
+
+  private val powerManager by lazy { getSystemService(PowerManager::class.java) }
+  private val keyguardManager by lazy { getSystemService(KeyguardManager::class.java) }
+
+  // When the person lets the phone listen, as of the last change.
+  @Volatile private var rule: PhoneListeningRule? = null
 
   // Main thread. Opens or closes the microphone by the person's switches, and
   // by a call. A run of the enrolment recorder has it in any case. The right to
@@ -179,8 +191,9 @@ class VoiceService : Service() {
   // Android gives it back only while the app is on the screen.
   private fun followSurroundings() {
     if (destroyed || !running) return
-    val now = listeningNow()
-    if (servedRun != 0uL || now.microphoneOpen) {
+    val now = phoneListeningRule()
+    rule = now
+    if (mayListen()) {
       if (microphone == Microphone.OFF) {
         if (holdsMicrophone) microphone = Microphone.WORKS else askMicrophoneAgain()
       }
@@ -188,7 +201,7 @@ class VoiceService : Service() {
     } else {
       stopMicrophone()
       microphone = Microphone.OFF
-      if (holdsMicrophone && !now.mayOpenInBackground && MainActivity.seenScreens == 0) {
+      if (holdsMicrophone && !now.inBackground && MainActivity.seenScreens == 0) {
         enterWithoutMicrophone(Microphone.OFF)
       }
     }
@@ -241,9 +254,10 @@ class VoiceService : Service() {
   // is then started here, and screens that open later use that same one. A
   // service for an enrolment run only has nothing to come back for.
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    if (intent == null) {
-      forListening = true
-    } else {
+    // Made again by Android, or started when the phone was unlocked first.
+    val withoutScreens = intent == null || intent.getBooleanExtra(WITHOUT_SCREENS, false)
+    if (withoutScreens) forListening = true
+    if (intent != null) {
       // The start asked for has arrived, also at a service that already runs.
       startPending = false
       if (pendingRun != 0uL) {
@@ -278,7 +292,7 @@ class VoiceService : Service() {
     applyConnection()
     // Without the screens the microphone opens only once there is a relay, and
     // with it the store that has the person's switches.
-    if (intent == null) startRelay() else startWorkers()
+    if (withoutScreens) startRelay() else startWorkers()
     return stickiness()
   }
 
@@ -703,6 +717,8 @@ class VoiceService : Service() {
           val state = trackState
           val generation = state?.generation ?: 0L
           val head = if (state == null) 0L else relativeHead(state)
+          // The phone was locked, or the app left, since the frame before.
+          if (!mayListen()) continue
           // Stamped with the generation this recorder was made for; Rust
           // drops it when that is not the current one, and hands back the
           // current one.
@@ -1157,6 +1173,25 @@ class VoiceService : Service() {
         throw error
       }
     }
+
+    // Main thread. After a restart of the phone or an update of the app: hold
+    // the connection, without the screens. The microphone has to wait until
+    // the app is opened, by Android's rules. A phone that is not signed in
+    // stops the service again.
+    fun startWithoutScreens(context: Context) {
+      if (active != null || startPending || MainActivity.openScreens > 0) return
+      val intent = Intent(context, VoiceService::class.java).putExtra(WITHOUT_SCREENS, true)
+      startPending = true
+      retireOnCreate = false
+      try {
+        context.startForegroundService(intent)
+      } catch (error: RuntimeException) {
+        startPending = false
+        Log.w(TAG, "could not connect without the screens", error)
+      }
+    }
+
+    private const val WITHOUT_SCREENS = "app.heem.client.without_screens"
 
     // Main thread. A service that runs, or is starting, and is not being
     // stopped serves run `run` from now on. False when there is none.

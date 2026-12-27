@@ -775,15 +775,17 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_heem_client_lib_checksum_func_phone_alarms_acted(
     ): Int
+    external fun uniffi_heem_client_lib_checksum_func_phone_alarms_sounding(
+    ): Int
+    external fun uniffi_heem_client_lib_checksum_func_phone_can_show_rings(
+    ): Int
     external fun uniffi_heem_client_lib_checksum_func_phone_listen(
     ): Int
-    external fun uniffi_heem_client_lib_checksum_func_phone_listening_now(
+    external fun uniffi_heem_client_lib_checksum_func_phone_listening_rule(
     ): Int
     external fun uniffi_heem_client_lib_checksum_func_phone_ring_is_alarm(
     ): Int
-    external fun uniffi_heem_client_lib_checksum_func_phone_rings_through_do_not_disturb(
-    ): Int
-    external fun uniffi_heem_client_lib_checksum_func_phone_server_ring_acted(
+    external fun uniffi_heem_client_lib_checksum_func_phone_server_rings_acted(
     ): Int
     external fun uniffi_heem_client_lib_checksum_method_phonelistener_listening_changed(
     ): Int
@@ -833,15 +835,17 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_heem_client_lib_fn_func_phone_alarms_acted(`acts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_heem_client_lib_fn_func_phone_alarms_sounding(`rings`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_heem_client_lib_fn_func_phone_can_show_rings(`can`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_heem_client_lib_fn_func_phone_listen(`listener`: Long,`acts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_heem_client_lib_fn_func_phone_listening_now(`appOpen`: Byte,`locked`: Byte,uniffi_out_err: Pointer, 
+    external fun uniffi_heem_client_lib_fn_func_phone_listening_rule(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_heem_client_lib_fn_func_phone_ring_is_alarm(`timerId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_heem_client_lib_fn_func_phone_rings_through_do_not_disturb(uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_heem_client_lib_fn_func_phone_server_ring_acted(`notificationId`: RustBuffer.ByValue,`snoozed`: Byte,`actedAt`: Long,uniffi_out_err: Pointer, 
+    external fun uniffi_heem_client_lib_fn_func_phone_server_rings_acted(`acts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun ffi_heem_client_lib_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -974,22 +978,25 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_heem_client_lib_checksum_func_phone_alarms_acted() and 0xFFFF) != 10331) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_heem_client_lib_checksum_func_phone_alarms_sounding() and 0xFFFF) != 25211) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_heem_client_lib_checksum_func_phone_can_show_rings() and 0xFFFF) != 49618) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_heem_client_lib_checksum_func_phone_listen() and 0xFFFF) != 10751) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_client_lib_checksum_func_phone_listening_now() and 0xFFFF) != 13383) {
+    if ((lib.uniffi_heem_client_lib_checksum_func_phone_listening_rule() and 0xFFFF) != 6820) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_heem_client_lib_checksum_func_phone_ring_is_alarm() and 0xFFFF) != 47722) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_client_lib_checksum_func_phone_rings_through_do_not_disturb() and 0xFFFF) != 33922) {
+    if ((lib.uniffi_heem_client_lib_checksum_func_phone_server_rings_acted() and 0xFFFF) != 53347) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_heem_client_lib_checksum_func_phone_server_ring_acted() and 0xFFFF) != 9684) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_heem_client_lib_checksum_method_phonelistener_listening_changed() and 0xFFFF) != 3823) {
+    if ((lib.uniffi_heem_client_lib_checksum_method_phonelistener_listening_changed() and 0xFFFF) != 51604) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_heem_client_lib_checksum_method_phonelistener_alarms_changed() and 0xFFFF) != 12750) {
@@ -1393,7 +1400,7 @@ public interface PhoneListener {
     
     /**
      * Whether the phone may listen may have changed: ask
-     * [`phone_listening_now`] again.
+     * [`phone_listening_rule`] again.
      */
     fun `listeningChanged`()
     
@@ -1523,7 +1530,7 @@ open class PhoneListenerImpl: Disposable, AutoCloseable, PhoneListener
     
     /**
      * Whether the phone may listen may have changed: ask
-     * [`phone_listening_now`] again.
+     * [`phone_listening_rule`] again.
      */override fun `listeningChanged`()
         = 
     callWithHandle {
@@ -1757,9 +1764,15 @@ data class PhoneAlarms (
     , 
     /**
      * The next occurrence of each one that waits, and what is snoozed. The
-     * earliest first.
+     * earliest first. One that repeats is there for the next two weeks, so
+     * it goes on ringing while this process cannot run.
      */
     var `waiting`: List<PhoneRing>
+    , 
+    /**
+     * Whether they also ring while Do Not Disturb blocks alarms.
+     */
+    var `throughDoNotDisturb`: kotlin.Boolean
     
 ){
     
@@ -1778,36 +1791,50 @@ public object FfiConverterTypePhoneAlarms: FfiConverterRustBuffer<PhoneAlarms> {
         return PhoneAlarms(
             FfiConverterSequenceTypePhoneRing.read(buf),
             FfiConverterSequenceTypePhoneRing.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
     override fun allocationSize(value: PhoneAlarms) = (
             FfiConverterSequenceTypePhoneRing.allocationSize(value.`ringing`) +
-            FfiConverterSequenceTypePhoneRing.allocationSize(value.`waiting`)
+            FfiConverterSequenceTypePhoneRing.allocationSize(value.`waiting`) +
+            FfiConverterBoolean.allocationSize(value.`throughDoNotDisturb`)
     )
 
     override fun write(value: PhoneAlarms, buf: ByteBuffer) {
             FfiConverterSequenceTypePhoneRing.write(value.`ringing`, buf)
             FfiConverterSequenceTypePhoneRing.write(value.`waiting`, buf)
+            FfiConverterBoolean.write(value.`throughDoNotDisturb`, buf)
     }
 }
 
 
 
 /**
- * Whether the phone may have its microphone open.
+ * When the phone may have its microphone open. Kotlin holds it against where
+ * the phone is, for every frame it sends.
  */
-data class PhoneListeningNow (
+data class PhoneListeningRule (
     /**
-     * It may be open now.
+     * With the app on the screen of an unlocked phone.
      */
-    var `microphoneOpen`: kotlin.Boolean
+    var `appOpen`: kotlin.Boolean
+    , 
+    /**
+     * With the app not on the screen of an unlocked phone.
+     */
+    var `appClosed`: kotlin.Boolean
+    , 
+    /**
+     * On a locked phone, whatever the app does.
+     */
+    var `locked`: kotlin.Boolean
     , 
     /**
      * It may have to open while the app is not on the screen: do not give up
      * the right to it.
      */
-    var `mayOpenInBackground`: kotlin.Boolean
+    var `inBackground`: kotlin.Boolean
     
 ){
     
@@ -1821,22 +1848,28 @@ data class PhoneListeningNow (
 /**
  * @suppress
  */
-public object FfiConverterTypePhoneListeningNow: FfiConverterRustBuffer<PhoneListeningNow> {
-    override fun read(buf: ByteBuffer): PhoneListeningNow {
-        return PhoneListeningNow(
+public object FfiConverterTypePhoneListeningRule: FfiConverterRustBuffer<PhoneListeningRule> {
+    override fun read(buf: ByteBuffer): PhoneListeningRule {
+        return PhoneListeningRule(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
         )
     }
 
-    override fun allocationSize(value: PhoneListeningNow) = (
-            FfiConverterBoolean.allocationSize(value.`microphoneOpen`) +
-            FfiConverterBoolean.allocationSize(value.`mayOpenInBackground`)
+    override fun allocationSize(value: PhoneListeningRule) = (
+            FfiConverterBoolean.allocationSize(value.`appOpen`) +
+            FfiConverterBoolean.allocationSize(value.`appClosed`) +
+            FfiConverterBoolean.allocationSize(value.`locked`) +
+            FfiConverterBoolean.allocationSize(value.`inBackground`)
     )
 
-    override fun write(value: PhoneListeningNow, buf: ByteBuffer) {
-            FfiConverterBoolean.write(value.`microphoneOpen`, buf)
-            FfiConverterBoolean.write(value.`mayOpenInBackground`, buf)
+    override fun write(value: PhoneListeningRule, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`appOpen`, buf)
+            FfiConverterBoolean.write(value.`appClosed`, buf)
+            FfiConverterBoolean.write(value.`locked`, buf)
+            FfiConverterBoolean.write(value.`inBackground`, buf)
     }
 }
 
@@ -1905,6 +1938,107 @@ public object FfiConverterTypePhoneRing: FfiConverterRustBuffer<PhoneRing> {
             FfiConverterBoolean.write(value.`isAlarm`, buf)
             FfiConverterLong.write(value.`dueAt`, buf)
             FfiConverterLong.write(value.`ringsAt`, buf)
+    }
+}
+
+
+
+/**
+ * What the person did with a ring that the server sent as a notification.
+ */
+data class ServerRingAct (
+    var `notificationId`: kotlin.String
+    , 
+    /**
+     * Snoozed; stopped otherwise.
+     */
+    var `snoozed`: kotlin.Boolean
+    , 
+    /**
+     * When, in milliseconds since 1970. A snooze counts from here.
+     */
+    var `actedAt`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeServerRingAct: FfiConverterRustBuffer<ServerRingAct> {
+    override fun read(buf: ByteBuffer): ServerRingAct {
+        return ServerRingAct(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ServerRingAct) = (
+            FfiConverterString.allocationSize(value.`notificationId`) +
+            FfiConverterBoolean.allocationSize(value.`snoozed`) +
+            FfiConverterLong.allocationSize(value.`actedAt`)
+    )
+
+    override fun write(value: ServerRingAct, buf: ByteBuffer) {
+            FfiConverterString.write(value.`notificationId`, buf)
+            FfiConverterBoolean.write(value.`snoozed`, buf)
+            FfiConverterLong.write(value.`actedAt`, buf)
+    }
+}
+
+
+
+/**
+ * An occurrence that Kotlin makes a sound for.
+ */
+data class SoundingRing (
+    var `timerId`: kotlin.String
+    , 
+    var `dueAt`: kotlin.Long
+    , 
+    /**
+     * Since when it is heard, in milliseconds since 1970.
+     */
+    var `since`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSoundingRing: FfiConverterRustBuffer<SoundingRing> {
+    override fun read(buf: ByteBuffer): SoundingRing {
+        return SoundingRing(
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SoundingRing) = (
+            FfiConverterString.allocationSize(value.`timerId`) +
+            FfiConverterLong.allocationSize(value.`dueAt`) +
+            FfiConverterLong.allocationSize(value.`since`)
+    )
+
+    override fun write(value: SoundingRing, buf: ByteBuffer) {
+            FfiConverterString.write(value.`timerId`, buf)
+            FfiConverterLong.write(value.`dueAt`, buf)
+            FfiConverterLong.write(value.`since`, buf)
     }
 }
 
@@ -2011,6 +2145,62 @@ public object FfiConverterSequenceTypePhoneRing: FfiConverterRustBuffer<List<Pho
         }
     }
 }
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeServerRingAct: FfiConverterRustBuffer<List<ServerRingAct>> {
+    override fun read(buf: ByteBuffer): List<ServerRingAct> {
+        val len = buf.getInt()
+        return List<ServerRingAct>(len) {
+            FfiConverterTypeServerRingAct.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ServerRingAct>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeServerRingAct.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ServerRingAct>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeServerRingAct.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSoundingRing: FfiConverterRustBuffer<List<SoundingRing>> {
+    override fun read(buf: ByteBuffer): List<SoundingRing> {
+        val len = buf.getInt()
+        return List<SoundingRing>(len) {
+            FfiConverterTypeSoundingRing.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SoundingRing>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSoundingRing.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SoundingRing>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSoundingRing.write(it, buf)
+        }
+    }
+}
         /**
          * Whether the voice service goes on when the screens close: only on a phone
          * that is signed in, and that the server did not refuse.
@@ -2069,6 +2259,34 @@ public object FfiConverterSequenceTypePhoneRing: FfiConverterRustBuffer<List<Pho
     
 
         /**
+         * Everything that is really heard now, of this phone's own rings. Only then a
+         * ring counts as rung, and is the server told. Must not block.
+         */ fun `phoneAlarmsSounding`(`rings`: List<SoundingRing>)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_client_lib_fn_func_phone_alarms_sounding(
+    
+        
+        FfiConverterSequenceTypeSoundingRing.lower(`rings`),_status)
+}
+    
+    
+
+        /**
+         * Whether Android lets the app show a ring: its notifications are allowed,
+         * and the screen over the lock screen too.
+         */ fun `phoneCanShowRings`(`can`: kotlin.Boolean)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_heem_client_lib_fn_func_phone_can_show_rings(
+    
+        
+        FfiConverterBoolean.lower(`can`),_status)
+}
+    
+    
+
+        /**
          * Register Kotlin's listener, at the start of the process and before the
          * relay. `acts` are the ones an earlier process did not see settled.
          */ fun `phoneListen`(`listener`: PhoneListener, `acts`: List<AlarmAct>)
@@ -2084,17 +2302,15 @@ public object FfiConverterSequenceTypePhoneRing: FfiConverterRustBuffer<List<Pho
     
 
         /**
-         * Whether the phone may listen, with the app on the screen or not and the
-         * device locked or not. Before the store is open it listens as a new phone
-         * does. Must not block.
-         */ fun `phoneListeningNow`(`appOpen`: kotlin.Boolean, `locked`: kotlin.Boolean): PhoneListeningNow {
-            return FfiConverterTypePhoneListeningNow.lift(
+         * When the phone may listen, now. A call has the microphone everywhere.
+         * Before the store is open the phone listens as a new one does. Must not
+         * block.
+         */ fun `phoneListeningRule`(): PhoneListeningRule {
+            return FfiConverterTypePhoneListeningRule.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_heem_client_lib_fn_func_phone_listening_now(
+    UniffiLib.uniffi_heem_client_lib_fn_func_phone_listening_rule(
     
-        
-        FfiConverterBoolean.lower(`appOpen`),
-        FfiConverterBoolean.lower(`locked`),_status)
+        _status)
 }
     )
     }
@@ -2117,30 +2333,15 @@ public object FfiConverterSequenceTypePhoneRing: FfiConverterRustBuffer<List<Pho
     
 
         /**
-         * Whether the person wants alarms to ring through Do Not Disturb.
-         */ fun `phoneRingsThroughDoNotDisturb`(): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_heem_client_lib_fn_func_phone_rings_through_do_not_disturb(
-    
-        _status)
-}
-    )
-    }
-    
-
-        /**
-         * The person stopped or snoozed a ring that the server sent as a
-         * notification. Without a connection it goes out with the next one.
-         */ fun `phoneServerRingActed`(`notificationId`: kotlin.String, `snoozed`: kotlin.Boolean, `actedAt`: kotlin.Long)
+         * All that the person did with rings the server sent, and that it has not
+         * settled or snoozed yet. They go out now, and again with each connection.
+         */ fun `phoneServerRingsActed`(`acts`: List<ServerRingAct>)
         = 
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_heem_client_lib_fn_func_phone_server_ring_acted(
+    UniffiLib.uniffi_heem_client_lib_fn_func_phone_server_rings_acted(
     
         
-        FfiConverterString.lower(`notificationId`),
-        FfiConverterBoolean.lower(`snoozed`),
-        FfiConverterLong.lower(`actedAt`),_status)
+        FfiConverterSequenceTypeServerRingAct.lower(`acts`),_status)
 }
     
     

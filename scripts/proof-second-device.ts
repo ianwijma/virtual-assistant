@@ -20,6 +20,9 @@
 //       the same timer.set with the given length (default 10 minutes).
 //   bun scripts/proof-second-device.ts <https-port> <admin-file> timer <label> <duration-ms> <device-id>
 //       the same, ringing on that device.
+//   bun scripts/proof-second-device.ts <https-port> <admin-file> daily <label> <time> <device-id> <minute>
+//       an alarm of every day on that device, first at that time (in
+//       milliseconds since 1970), which is that minute of the household's day.
 //   bun scripts/proof-second-device.ts <https-port> <admin-file> reminder <label> <time>
 //       a reminder of the admin's person, due at that time (in milliseconds
 //       since 1970).
@@ -35,11 +38,19 @@
 //       the admin removes that device (devices.revoke).
 import { readFileSync } from "node:fs";
 
-const [httpsPort, adminFile, mode, argument, argumentTwo, argumentThree] =
-  process.argv.slice(2);
+const [
+  httpsPort,
+  adminFile,
+  mode,
+  argument,
+  argumentTwo,
+  argumentThree,
+  argumentFour,
+] = process.argv.slice(2);
 if (
   !adminFile ||
   (mode !== "timer" &&
+    mode !== "daily" &&
     mode !== "reminder" &&
     mode !== "follow" &&
     mode !== "route" &&
@@ -166,7 +177,8 @@ if (mode === "route") {
   // The turn has no answer of its own; give the server time to run it.
   await sleep(5000);
   socket.close();
-} else if (mode === "timer") {
+} else if (mode === "timer" || mode === "daily") {
+  const dailyFrom = mode === "daily" ? Number(argumentTwo) : undefined;
   // A timer id is a UUID.
   const timerId = crypto.randomUUID();
   const changeId = `proof-change-${timerId}`;
@@ -181,14 +193,31 @@ if (mode === "route") {
           kind: "timer.set",
           data: {
             timer_id: timerId,
-            kind: "timer",
             label: argument ?? "Proof timer",
             set_by: admin.person,
             set_on: admin.device,
             ...(argumentThree ? { ring_on: argumentThree } : {}),
-            duration_ms: Number(argumentTwo ?? 600_000),
-            repeat_days: [],
-            started_at: Date.now(),
+            ...(dailyFrom === undefined
+              ? {
+                  kind: "timer",
+                  duration_ms: Number(argumentTwo ?? 600_000),
+                  repeat_days: [],
+                  started_at: Date.now(),
+                }
+              : {
+                  kind: "alarm",
+                  minute_of_day: Number(argumentFour),
+                  repeat_days: [
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday",
+                  ],
+                  next_due_at: dailyFrom,
+                }),
           },
         },
       ],

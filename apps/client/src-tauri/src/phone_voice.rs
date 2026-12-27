@@ -15,7 +15,7 @@ use heem_protocol::notifications::{NotificationActed, NotificationAction, Notifi
 use serde::Serialize;
 
 use crate::lock;
-use crate::phone_alarms::{AlarmAct, AlarmsTold, PhoneAlarms};
+use crate::phone_alarms::{AlarmAct, AlarmsTold, FromKotlin, PhoneAlarms, SoundingRing};
 use crate::phone_listening::{self, ListeningRule, PhoneSurroundings};
 use crate::storage::DeviceStore;
 use crate::storage::phone_settings::PhoneListeningSetting;
@@ -31,18 +31,34 @@ static CALL_ON: AtomicBool = AtomicBool::new(false);
 
 static LISTENER: Mutex<Option<Arc<dyn PhoneListener>>> = Mutex::new(None);
 
-/// What the person did with a ring, for the next step of the timers runner.
-static ACTS: LazyLock<Arc<Mutex<Vec<AlarmAct>>>> = LazyLock::new(Arc::default);
+/// What Kotlin said of the rings, for the next step of the timers runner.
+static FROM_KOTLIN: LazyLock<Arc<FromKotlin>> = LazyLock::new(Arc::default);
 
-/// What the person did with a ring the server sent, until it went out.
-static SERVER_RING_ACTS: Mutex<Vec<NotificationActed>> = Mutex::new(Vec::new());
+/// What the person did with rings the server sent. Kotlin keeps them over a
+/// restart; each goes out on every connection until the server settled or
+/// snoozed the ring.
+static SERVER_RING_ACTS: Mutex<Vec<ServerRingAct>> = Mutex::new(Vec::new());
+
+/// Whether Android lets the app show a ring over the lock screen, as Kotlin
+/// last said.
+static CAN_SHOW_RINGS: AtomicBool = AtomicBool::new(true);
+
+/// What the person did with a ring that the server sent as a notification.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ServerRingAct {
+    pub notification_id: String,
+    /// Snoozed; stopped otherwise.
+    pub snoozed: bool,
+    /// When, in milliseconds since 1970. A snooze counts from here.
+    pub acted_at: i64,
+}
 
 /// What Kotlin hears of. Called on threads of the relay and the timers: it must
 /// return quickly.
 #[uniffi::export(with_foreign)]
 pub trait PhoneListener: Send + Sync {
     /// Whether the phone may listen may have changed: ask
-    /// [`phone_listening_now`] again.
+    /// [`phone_listening_rule`] again.
     fn listening_changed(&self);
 
     /// What rings on this phone and what waits to, all of it.
@@ -52,42 +68,52 @@ pub trait PhoneListener: Send + Sync {
     fn alarm_acts_settled(&self, acts: Vec<AlarmAct>);
 }
 
-/// Whether the phone may have its microphone open.
+/// When the phone may have its microphone open. Kotlin holds it against where
+/// the phone is, for every frame it sends.
 #[derive(uniffi::Record)]
-pub struct PhoneListeningNow {
-    /// It may be open now.
-    pub microphone_open: bool,
+pub struct PhoneListeningRule {
+    /// With the app on the screen of an unlocked phone.
+    pub app_open: bool,
+    /// With the app not on the screen of an unlocked phone.
+    pub app_closed: bool,
+    /// On a locked phone, whatever the app does.
+    pub locked: bool,
     /// It may have to open while the app is not on the screen: do not give up
     /// the right to it.
-    pub may_open_in_background: bool,
+    pub in_background: bool,
 }
 
-/// Whether the phone may listen, with the app on the screen or not and the
-/// device locked or not. Before the store is open it listens as a new phone
-/// does. Must not block.
+/// When the phone may listen, now. A call has the microphone everywhere.
+/// Before the store is open the phone listens as a new one does. Must not
+/// block.
 #[uniffi::export]
-pub fn phone_listening_now(app_open: bool, locked: bool) -> PhoneListeningNow {
+pub fn phone_listening_rule() -> PhoneListeningRule {
     let call_on = CALL_ON.load(Ordering::SeqCst);
-    let surroundings = PhoneSurroundings { app_open, locked };
-    let Some(store) = STORE.get() else {
-        return PhoneListeningNow {
-            microphone_open: app_open && !locked,
-            may_open_in_background: false,
-        };
-    };
-    match ListeningRule::of(store) {
-        Ok(rule) => PhoneListeningNow {
-            microphone_open: call_on || rule.hears_wake_word(surroundings),
-            may_open_in_background: call_on || rule.listens_in_background(),
+    let rule = match STORE.get().map(|store| ListeningRule::of(store)) {
+        Some(Ok(rule)) => rule,
+        None => ListeningRule {
+            setting: PhoneListeningSetting::default(),
+            voice_recorded: false,
+            household: false,
         },
-        Err(error) => {
+        Some(Err(error)) => {
             // Not known: a microphone that should be off stays off.
             eprintln!("heem: could not read when this phone listens: {error}");
-            PhoneListeningNow {
-                microphone_open: call_on,
-                may_open_in_background: call_on,
-            }
+            return PhoneListeningRule {
+                app_open: call_on,
+                app_closed: call_on,
+                locked: call_on,
+                in_background: call_on,
+            };
         }
+    };
+    let hears =
+        |app_open, locked| call_on || rule.hears_wake_word(PhoneSurroundings { app_open, locked });
+    PhoneListeningRule {
+        app_open: hears(true, false),
+        app_closed: hears(false, false),
+        locked: hears(false, true),
+        in_background: call_on || rule.listens_in_background(),
     }
 }
 
@@ -103,7 +129,7 @@ pub fn phone_listen(listener: Arc<dyn PhoneListener>, acts: Vec<AlarmAct>) {
 /// them in ([`PhoneListener::alarm_acts_settled`]). Must not block.
 #[uniffi::export]
 pub fn phone_alarms_acted(acts: Vec<AlarmAct>) {
-    let mut waiting = lock(&ACTS);
+    let mut waiting = lock(&FROM_KOTLIN.acts);
     for act in acts {
         if !waiting.contains(&act) {
             waiting.push(act);
@@ -111,24 +137,33 @@ pub fn phone_alarms_acted(acts: Vec<AlarmAct>) {
     }
 }
 
-/// The person stopped or snoozed a ring that the server sent as a
-/// notification. Without a connection it goes out with the next one.
+/// Everything that is really heard now, of this phone's own rings. Only then a
+/// ring counts as rung, and is the server told. Must not block.
 #[uniffi::export]
-pub fn phone_server_ring_acted(notification_id: String, snoozed: bool, acted_at: i64) {
-    let action = if snoozed {
-        NotificationAction::Snooze {
-            until: Some(Timestamp(acted_at + SNOOZE_MS)),
-        }
-    } else {
-        NotificationAction::Acknowledge
+pub fn phone_alarms_sounding(rings: Vec<SoundingRing>) {
+    *lock(&FROM_KOTLIN.sounding) = rings;
+}
+
+/// All that the person did with rings the server sent, and that it has not
+/// settled or snoozed yet. They go out now, and again with each connection.
+#[uniffi::export]
+pub fn phone_server_rings_acted(acts: Vec<ServerRingAct>) {
+    let news = {
+        let mut held = lock(&SERVER_RING_ACTS);
+        let news = acts.iter().any(|act| !held.contains(act));
+        *held = acts;
+        news
     };
-    lock(&SERVER_RING_ACTS).push(NotificationActed {
-        notification_id: NotificationId(notification_id),
-        action,
-    });
-    if let Some(sender) = crate::phone_relay::session_sender() {
+    if news && let Some(sender) = crate::phone_relay::session_sender() {
         send_server_ring_acts(sender);
     }
+}
+
+/// Whether Android lets the app show a ring: its notifications are allowed,
+/// and the screen over the lock screen too.
+#[uniffi::export]
+pub fn phone_can_show_rings(can: bool) {
+    CAN_SHOW_RINGS.store(can, Ordering::Relaxed);
 }
 
 /// Whether the timer of a ring the server sent is an alarm, by this phone's
@@ -144,24 +179,35 @@ pub fn phone_ring_is_alarm(timer_id: String) -> bool {
         .is_none_or(|timer| timer.timer_kind == TimerKind::Alarm)
 }
 
-/// Whether the person wants alarms to ring through Do Not Disturb.
-#[uniffi::export]
-pub fn phone_rings_through_do_not_disturb() -> bool {
-    STORE
-        .get()
-        .is_some_and(|store| store.rings_through_do_not_disturb().unwrap_or(false))
-}
-
-/// Send what waits. One that does not go out stays for the next connection.
+/// Send what the person did with the server's rings. Doing the same again
+/// changes nothing on the server. A snooze that has run out rang again here, so
+/// it is not sent any more.
 pub fn send_server_ring_acts(sender: SessionSender) {
-    if lock(&SERVER_RING_ACTS).is_empty() {
+    let now = now().0;
+    let acts: Vec<NotificationActed> = lock(&SERVER_RING_ACTS)
+        .iter()
+        .filter_map(|act| {
+            let until = act.acted_at + SNOOZE_MS;
+            let action = match act.snoozed {
+                false => NotificationAction::Acknowledge,
+                true if until <= now => return None,
+                true => NotificationAction::Snooze {
+                    until: Some(Timestamp(until)),
+                },
+            };
+            Some(NotificationActed {
+                notification_id: NotificationId(act.notification_id.clone()),
+                action,
+            })
+        })
+        .collect();
+    if acts.is_empty() {
         return;
     }
     tauri::async_runtime::spawn(async move {
-        let acts = std::mem::take(&mut *lock(&SERVER_RING_ACTS));
         for act in acts {
             if !sender.send_message(&act).await {
-                lock(&SERVER_RING_ACTS).push(act);
+                return;
             }
         }
     });
@@ -203,9 +249,9 @@ pub fn server_text(message: &str) {
     }
 }
 
-/// Where the timers runner leaves what it has to tell.
-pub fn alarm_acts() -> Arc<Mutex<Vec<AlarmAct>>> {
-    ACTS.clone()
+/// Where the timers runner finds what Kotlin said.
+pub fn from_kotlin() -> Arc<FromKotlin> {
+    FROM_KOTLIN.clone()
 }
 
 /// Tells Kotlin of the alarms.
@@ -264,6 +310,12 @@ pub fn phone_listening_choose(setting: PhoneListeningSetting) -> Result<(), Stri
     phone_listening::choose(store()?, &setting).map_err(|error| error.to_string())?;
     listening_changed();
     Ok(())
+}
+
+/// Whether Android lets the app show a ringing alarm, with Stop and Snooze.
+#[tauri::command]
+pub fn phone_alarm_can_show() -> bool {
+    CAN_SHOW_RINGS.load(Ordering::Relaxed)
 }
 
 #[tauri::command]

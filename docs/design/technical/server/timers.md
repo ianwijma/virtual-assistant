@@ -137,8 +137,18 @@ Status: draft. Only the outline is decided.
   not the web clients (decision 2356). A household device does, and a
   personal device that stated its form: the apps do so, a page in a
   browser does not.
-- **A phone that is away rings its own alarm.** When the phone that must
-  ring is not connected, the server sends that ring to no other device.
+- **A phone or tablet must say that it rang.** It may not have the alarm
+  yet, run an older app, or be kept from ringing by Android. Without its
+  report within 10 seconds of the moment, the server delivers the ring to
+  it as a notification, which rings the same. When it is not connected the
+  ring waits for it, and goes to no other device. An alarm that rings
+  twice is better than one that nobody hears.
+- **A device reports a ring only once it is heard,** and the phone does not
+  ring again for one that rings, waits or was stopped there.
+- **A late report never takes a snooze away.** A ring that was snoozed on
+  another device stays open and returns.
+- **A device works out its repeats in the household's time zone,** which it
+  holds as a synced setting, also while it is offline in another zone.
 - **A device that holds its own copy rings a due timer by itself.** The
   server does not queue a timer ring for it. The ring still falls back to
   the setter's phone. When the device's `timer.rang_on_device` arrives,

@@ -245,10 +245,24 @@ impl TimerBook {
         due_at: Timestamp,
         now: Timestamp,
     ) -> Vec<NotificationId> {
+        self.settle_occurrence_but(id, due_at, &[], now)
+    }
+
+    /// The same, but for the rings in `kept`.
+    fn settle_occurrence_but(
+        &mut self,
+        id: &TimerId,
+        due_at: Timestamp,
+        kept: &[NotificationId],
+        now: Timestamp,
+    ) -> Vec<NotificationId> {
         self.rings
             .iter_mut()
             .filter(|ring| {
-                &ring.timer_id == id && ring.due_at == due_at && ring.settled_at.is_none()
+                &ring.timer_id == id
+                    && ring.due_at == due_at
+                    && ring.settled_at.is_none()
+                    && !kept.contains(&ring.notification_id)
             })
             .map(|ring| {
                 ring.settled_at = Some(now);
@@ -302,9 +316,27 @@ impl TimerBook {
         now: Timestamp,
         cal: &dyn LocalCalendar,
     ) -> Option<DeviceRang> {
-        let later_waits = self.later_ring_waits(&record.timer_id, record.due_at);
+        self.device_rang_beside(record, &[], now, cal)
+    }
+
+    /// Like [`TimerBook::device_rang`], for an occurrence that a person snoozed
+    /// on another device: the rings in `snoozed` stay open, and while there is
+    /// one the timer goes on ringing. A report that comes late never takes a
+    /// snooze away.
+    pub fn device_rang_beside(
+        &mut self,
+        record: DeviceRingRecord,
+        snoozed: &[NotificationId],
+        now: Timestamp,
+        cal: &dyn LocalCalendar,
+    ) -> Option<DeviceRang> {
+        let snooze_waits = self
+            .rings_of(&record.timer_id, record.due_at)
+            .any(|ring| ring.settled_at.is_none() && snoozed.contains(&ring.notification_id));
+        let later_waits = snooze_waits || self.later_ring_waits(&record.timer_id, record.due_at);
         self.get(&record.timer_id)?;
-        let notifications = self.settle_occurrence(&record.timer_id, record.due_at, now);
+        let notifications =
+            self.settle_occurrence_but(&record.timer_id, record.due_at, snoozed, now);
         let timer = self
             .timers
             .iter_mut()
