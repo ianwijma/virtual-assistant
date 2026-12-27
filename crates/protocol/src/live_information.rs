@@ -130,7 +130,8 @@ impl Message for LiveInformationTested {
 /// Admin to server: find a town by the start of its name, in any language.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct TownsFind {
-    /// The start of the name.
+    /// The start of the name. The letters of a country or a region can follow after a
+    /// comma, such as `Springfield, AU`.
     pub name_start: String,
 }
 

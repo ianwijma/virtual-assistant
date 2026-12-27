@@ -29,7 +29,7 @@ use jiff::{SignedDuration, Timestamp};
 use crate::connection::Registry;
 use crate::db::Database;
 use crate::vault::Vault;
-use store::{LiveInformationStore, StoredSettings};
+use store::LiveInformationStore;
 use towns::Town;
 use weather::Forecast;
 
@@ -45,10 +45,25 @@ const KEPT_MOST: usize = 50;
 /// What is remembered of the weather services until a restart.
 #[derive(Default)]
 struct WeatherMemory {
+    /// The key or the contact each service was last asked with.
+    asked_with: HashMap<WeatherService, String>,
     /// By service and town number.
     forecasts: HashMap<(WeatherService, u32), Forecast>,
     /// Until when a service that was asked too often is left alone.
     left_alone_until: HashMap<WeatherService, Timestamp>,
+}
+
+impl WeatherMemory {
+    /// Forget all of a service when its key or contact is another one than before,
+    /// wherever it was changed: the old answers say nothing about the new one.
+    fn note_credential(&mut self, service: WeatherService, credential: &str) {
+        if self.asked_with.get(&service).map(String::as_str) == Some(credential) {
+            return;
+        }
+        self.asked_with.insert(service, credential.to_owned());
+        self.forecasts.retain(|(kept_for, _), _| *kept_for != service);
+        self.left_alone_until.remove(&service);
+    }
 }
 
 /// The web search and the weather.
@@ -63,7 +78,9 @@ pub struct LiveInformationService {
     household_zone: Box<dyn Fn() -> String + Send + Sync>,
     openweather_url: String,
     met_norway_url: String,
-    memory: Mutex<WeatherMemory>,
+    /// Held while a service is asked, so that a second question waits for the first
+    /// and then finds its answer.
+    memory: tokio::sync::Mutex<WeatherMemory>,
     /// Held while the settings and the key are stored, so that two saves do not mix.
     storing: tokio::sync::Mutex<()>,
 }
@@ -86,7 +103,7 @@ impl LiveInformationService {
             household_zone: Box::new(household_zone),
             openweather_url: weather::OPENWEATHER_URL.to_owned(),
             met_norway_url: weather::MET_NORWAY_URL.to_owned(),
-            memory: Mutex::default(),
+            memory: tokio::sync::Mutex::default(),
             storing: tokio::sync::Mutex::default(),
         }
     }
@@ -105,54 +122,55 @@ impl LiveInformationService {
         Timestamp::now().to_zoned(zone).date().to_string()
     }
 
-    /// The weather of a town, from memory while that is new enough.
-    async fn weather_of(
-        &self,
-        settings: &StoredSettings,
-        town: &Town,
-    ) -> Result<WeatherReport, PortError> {
+    /// The weather of a town, from memory while that is new enough. `ask_anew`: never
+    /// from memory, to try the service itself.
+    async fn weather_of(&self, town: &Town, ask_anew: bool) -> Result<WeatherReport, PortError> {
+        let mut memory = self.memory.lock().await;
+        // Read after the wait: what is saved now counts.
+        let settings = self.store.read()?;
         let service = settings.weather_service.ok_or_else(|| {
             PortError::refused(
                 "the weather is not set up: an admin chooses a weather service under Live \
                  information in the admin panel",
             )
         })?;
+        let credential = match service {
+            WeatherService::OpenWeather => self.vault.get(OPENWEATHER_KEY).ok_or_else(|| {
+                PortError::refused("the key for OpenWeather is missing in the admin panel")
+            })?,
+            WeatherService::MetNorway => settings.met_norway_contact.ok_or_else(|| {
+                PortError::refused("the contact for MET Norway is missing in the admin panel")
+            })?,
+        };
+        memory.note_credential(service, &credential);
         let now = Timestamp::now();
         let key = (service, town.summary.town_id);
+        if !ask_anew
+            && let Some(forecast) = memory.forecasts.get(&key)
+            && forecast.kept_until > now
         {
-            let memory = self.memory.lock().unwrap();
-            if let Some(forecast) = memory.forecasts.get(&key)
-                && forecast.kept_until > now
-            {
-                return Ok(weather::report(forecast, service, town, now));
-            }
-            if memory
-                .left_alone_until
-                .get(&service)
-                .is_some_and(|until| *until > now)
-            {
-                return Err(PortError::unavailable(format!(
-                    "{} was asked too often: try again in some minutes",
-                    weather::name_of(service)
-                )));
-            }
+            return Ok(weather::report(forecast, service, town, now));
+        }
+        if memory
+            .left_alone_until
+            .get(&service)
+            .is_some_and(|until| *until > now)
+        {
+            return Err(PortError::unavailable(format!(
+                "{} was asked too often: try again in some minutes",
+                weather::name_of(service)
+            )));
         }
         let asked = match service {
             WeatherService::OpenWeather => {
-                let api_key = self.vault.get(OPENWEATHER_KEY).ok_or_else(|| {
-                    PortError::refused("the key for OpenWeather is missing in the admin panel")
-                })?;
-                weather::ask_openweather(&self.http, &self.openweather_url, &api_key, town, now)
+                weather::ask_openweather(&self.http, &self.openweather_url, &credential, town, now)
                     .await
             }
             WeatherService::MetNorway => {
-                let contact = settings.met_norway_contact.as_deref().ok_or_else(|| {
-                    PortError::refused("the contact for MET Norway is missing in the admin panel")
-                })?;
-                weather::ask_met_norway(&self.http, &self.met_norway_url, contact, town, now).await
+                weather::ask_met_norway(&self.http, &self.met_norway_url, &credential, town, now)
+                    .await
             }
         };
-        let mut memory = self.memory.lock().unwrap();
         match asked {
             Ok(forecast) => {
                 memory.forecasts.retain(|_, kept| kept.kept_until > now);
@@ -191,20 +209,19 @@ impl LiveInformation for LiveInformationService {
     }
 
     async fn weather(&self, question: WeatherQuestion) -> Result<WeatherReport, PortError> {
-        let settings = self.store.read()?;
         let town = match &question.town_name {
             Some(name) => towns::by_name(name, question.country_code.as_deref())
                 .await?
                 .ok_or_else(|| {
                     PortError::not_found("this town is not known: name a larger town nearby")
                 })?,
-            None => settings.household_town.clone().ok_or_else(|| {
+            None => self.store.read()?.household_town.ok_or_else(|| {
                 PortError::refused(
                     "the household's town is not set: ask which town, or let an admin choose it \
                      under Live information in the admin panel",
                 )
             })?,
         };
-        self.weather_of(&settings, &town).await
+        self.weather_of(&town, false).await
     }
 }

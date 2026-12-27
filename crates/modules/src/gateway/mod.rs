@@ -200,9 +200,14 @@ impl Gateway {
                 arguments,
             };
         }
+        let mut actor = caller.actor.clone();
+        if !caller.speaker_is_known && tool.runs_as_guest_when_unsure() {
+            actor.person = None;
+            actor.role = None;
+        }
         // The time limit (7) comes later.
         let ctx = ToolContext {
-            actor: caller.actor.clone(),
+            actor,
             assistant: caller.assistant.clone(),
             capabilities: caller.capabilities.clone(),
         };

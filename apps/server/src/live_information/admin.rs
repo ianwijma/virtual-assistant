@@ -170,8 +170,6 @@ impl LiveInformationService {
         if new_key.as_deref() == Some("") {
             self.vault.remove(OPENWEATHER_KEY).map_err(kept)?;
         }
-        // A key or a contact that was refused may be right now.
-        self.memory.lock().unwrap().left_alone_until.clear();
         self.settings()
     }
 
@@ -210,12 +208,12 @@ impl LiveInformationService {
     }
 
     async fn test_weather(&self) -> Result<String, PortError> {
-        let settings = self.store.read()?;
-        let town = settings
+        let town = self
+            .store
+            .read()?
             .household_town
-            .as_ref()
             .ok_or_else(|| PortError::refused("choose your town first"))?;
-        let report = self.weather_of(&settings, town).await?;
+        let report = self.weather_of(&town, true).await?;
         Ok(format!(
             "it is {} °C in {} now",
             report.now.temperature_c, town.summary.town_name

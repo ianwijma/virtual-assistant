@@ -4,6 +4,7 @@
 use heem_core::ports::PortError;
 use heem_core::ports::live_information::{WeatherDay, WeatherMoment, WeatherReport};
 use heem_protocol::live_information::WeatherService;
+use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, Zoned};
 use reqwest::header::{EXPIRES, USER_AGENT};
@@ -39,6 +40,8 @@ pub struct Sample {
     highest_c: f64,
     wind_ms: f64,
     precipitation_mm: f64,
+    /// Over how many hours from `at` that falls.
+    precipitation_hours: i64,
 }
 
 /// What a service gave, in the order of time and never empty.
@@ -171,6 +174,8 @@ fn openweather_sample(entry: &Value) -> Option<Sample> {
         highest_c: main["temp_max"].as_f64().unwrap_or(temperature_c),
         wind_ms: entry["wind"]["speed"].as_f64().unwrap_or(0.0),
         precipitation_mm: fallen("rain") + fallen("snow"),
+        // All of it counts for the day of `at`.
+        precipitation_hours: 1,
     })
 }
 
@@ -243,10 +248,10 @@ fn met_norway_sample(entry: &Value) -> Option<Sample> {
     let details = &entry["data"]["instant"]["details"];
     let temperature_c = details["air_temperature"].as_f64()?;
     // Hour by hour at first, later in steps of 6 hours. The last one has no period.
-    let period = ["next_1_hours", "next_6_hours"]
+    let (precipitation_hours, period) = [(1, "next_1_hours"), (6, "next_6_hours")]
         .iter()
-        .map(|name| &entry["data"][*name])
-        .find(|period| period.is_object())?;
+        .map(|(hours, name)| (*hours, &entry["data"][*name]))
+        .find(|(_, period)| period.is_object())?;
     Some(Sample {
         at: entry["time"].as_str()?.parse().ok()?,
         condition: met_norway_condition(period["summary"]["symbol_code"].as_str()?),
@@ -257,6 +262,7 @@ fn met_norway_sample(entry: &Value) -> Option<Sample> {
         precipitation_mm: period["details"]["precipitation_amount"]
             .as_f64()
             .unwrap_or(0.0),
+        precipitation_hours,
     })
 }
 
@@ -335,6 +341,21 @@ pub fn report(
         }
     }
 
+    // What falls on a day, hour by hour: a period can go on after midnight.
+    let falls_on = |date: Date| -> f64 {
+        from_now
+            .iter()
+            .map(|sample| {
+                let on_day = (0..sample.precipitation_hours)
+                    .filter(|hour| {
+                        local(sample.at + SignedDuration::from_hours(*hour)).date() == date
+                    })
+                    .count();
+                sample.precipitation_mm * on_day as f64 / sample.precipitation_hours as f64
+            })
+            .sum()
+    };
+
     let mut days: Vec<WeatherDay> = Vec::new();
     let mut rest = from_now;
     while let Some(first) = rest.first()
@@ -371,9 +392,7 @@ pub fn report(
                     .map(|one| one.highest_c)
                     .fold(f64::MIN, f64::max),
             ),
-            precipitation_mm: (of_day.iter().map(|one| one.precipitation_mm).sum::<f64>() * 10.0)
-                .round()
-                / 10.0,
+            precipitation_mm: (falls_on(date) * 10.0).round() / 10.0,
         });
     }
 
@@ -388,4 +407,48 @@ pub fn report(
 
 fn whole(value: f64) -> i32 {
     value.round() as i32
+}
+
+#[cfg(test)]
+mod tests {
+    use heem_protocol::live_information::TownSummary;
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn rain_over_midnight_is_divided_over_the_two_days() {
+        let town = Town {
+            summary: TownSummary {
+                town_id: 1,
+                town_name: "Utrecht".into(),
+                country_code: "NL".into(),
+                region_code: None,
+            },
+            latitude: 52.09,
+            longitude: 5.12,
+            time_zone: "Europe/Amsterdam".into(),
+        };
+        let six_hours = |time: &str, millimetres: f64| {
+            met_norway_sample(&json!({
+                "time": time,
+                "data": {
+                    "instant": { "details": { "air_temperature": 5.0 } },
+                    "next_6_hours": {
+                        "summary": { "symbol_code": "rain" },
+                        "details": { "precipitation_amount": millimetres }
+                    }
+                }
+            }))
+            .unwrap()
+        };
+        // From 21:00 at home, so half of it falls after midnight.
+        let start = "2026-12-27T20:00:00Z";
+        let now: Timestamp = start.parse().unwrap();
+        let samples = vec![six_hours(start, 6.0), six_hours("2026-12-28T02:00:00Z", 1.0)];
+        let forecast = forecast_of(samples, now).unwrap();
+        let days = report(&forecast, WeatherService::MetNorway, &town, now).days;
+        assert_eq!(days[0].precipitation_mm, 3.0);
+        assert_eq!(days[1].precipitation_mm, 4.0);
+    }
 }

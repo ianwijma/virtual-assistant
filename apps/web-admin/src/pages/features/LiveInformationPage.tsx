@@ -149,8 +149,9 @@ function TownGroup(props: {
           message={problem || undefined}
           hint={
             <>
-              A small village may be missing: choose the nearest town. The list
-              is from <OutsideLink href={GEONAMES}>GeoNames</OutsideLink>.
+              Too many with one name? Add the letters of the country:
+              “Springfield, AU”. A small village may be missing: choose the
+              nearest town. The list is from <OutsideLink href={GEONAMES}>GeoNames</OutsideLink>.
             </>
           }
           onValueChange={setTyped}

@@ -64,6 +64,10 @@ impl<'a> Line<'a> {
         self.fields[3]
     }
 
+    fn region(&self) -> &'a str {
+        self.fields[4]
+    }
+
     fn town(&self) -> Option<Town> {
         let [id, name, _, country, region, latitude, longitude, _, zone] = self.fields;
         Some(Town {
@@ -130,16 +134,21 @@ pub async fn by_name(name: &str, country_code: Option<&str>) -> Result<Option<To
     .await
 }
 
-/// The largest towns with a name that starts like this.
+/// The largest towns with a name that starts like this. The letters of a country or a
+/// region after a comma, such as `Springfield, AU`, leave out the towns elsewhere.
 pub async fn by_name_start(name_start: &str) -> Result<Vec<Town>, PortError> {
-    let start = name_start.trim().to_lowercase();
+    let (start, place) = name_start.split_once(',').unwrap_or((name_start, ""));
+    let start = start.trim().to_lowercase();
+    let place = place.trim().to_uppercase();
     if start.is_empty() {
         return Ok(Vec::new());
     }
     in_background(move || {
         find(FOUND_MOST, |line| {
-            line.names()
-                .any(|one| one.to_lowercase().starts_with(&start))
+            (line.country().starts_with(&place) || line.region().starts_with(&place))
+                && line
+                    .names()
+                    .any(|one| one.to_lowercase().starts_with(&start))
         })
     })
     .await
@@ -176,5 +185,13 @@ mod tests {
         assert_eq!(towns[0].summary.town_name, "Utrecht");
         assert!(towns.len() <= FOUND_MOST);
         assert!(by_name_start("  ").await.unwrap().is_empty());
+
+        // The eight largest Springfields are all in one country.
+        let australian = by_name_start("springfield, au").await.unwrap();
+        assert!(
+            australian
+                .iter()
+                .any(|town| town.full_name() == "Springfield, AU")
+        );
     }
 }

@@ -446,16 +446,16 @@ the owner.
 
 ### Live information
 
-49. The owner chose a SearXNG that already runs on their own network. Does
+55. The owner chose a SearXNG that already runs on their own network. Does
     Heem install one for other households?
     Reading: no. An admin enters the address of one they run themselves.
     (from feedback 15) [live information]
-50. Each admin enters the contact that MET Norway wants. Does Heem add its
+56. Each admin enters the contact that MET Norway wants. Does Heem add its
     own name to it?
     Reading: no. What the admin enters is all that is sent, and the page
     asks for a name and a contact.
     (from feedback 15) [live information]
-51. An admin can set a limit on searches. For how long does it count?
+57. An admin can set a limit on searches. For how long does it count?
     Reading: for one day in the household's time zone, for everyone
     together.
     (from feedback 15) [live information]

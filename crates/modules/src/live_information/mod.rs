@@ -128,6 +128,11 @@ impl Tool for SearchWeb {
         Ok(json!({ "results": results }))
     }
 
+    /// A visitor who talks in a member's conversation gets the strict safe search.
+    fn runs_as_guest_when_unsure(&self) -> bool {
+        true
+    }
+
     fn result_comes_from_outside(&self) -> bool {
         true
     }
@@ -251,6 +256,36 @@ mod tests {
         assert_eq!(searches[0].query, "museum hours");
         assert_eq!(searches[0].recency, Some(SearchRecency::Month));
         assert_eq!(searches[0].language.as_deref(), Some("nl"));
+        assert_eq!(searches[0].safe_search, SafeSearch::Strict);
+        assert_eq!(searches[1].safe_search, SafeSearch::Moderate);
+    }
+
+    #[test]
+    fn a_voice_that_is_not_certain_searches_strictly_with_a_members_id() {
+        let lookup = Arc::new(FakeLookup::default());
+        let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+        for tool in tools(lookup.clone()) {
+            gateway.register(tool);
+        }
+        let ctx = context(Some("ann"));
+        let mut caller = Caller {
+            actor: ctx.actor,
+            assistant: ctx.assistant,
+            assistant_modules: AssistantModules::All,
+            guest_assistant: false,
+            capabilities: ctx.capabilities,
+            speaker_is_known: false,
+            turn_read_outside: false,
+        };
+        let call = ToolCall {
+            id: "call-1".to_string(),
+            name: "web_search".to_string(),
+            args: json!({ "query": "museum" }),
+        };
+        block_on(gateway.call(&caller, &call));
+        caller.speaker_is_known = true;
+        block_on(gateway.call(&caller, &call));
+        let searches = lookup.searches.lock().unwrap();
         assert_eq!(searches[0].safe_search, SafeSearch::Strict);
         assert_eq!(searches[1].safe_search, SafeSearch::Moderate);
     }

@@ -2,6 +2,7 @@
 
 use heem_core::ports::PortError;
 use heem_core::ports::live_information::{SafeSearch, SearchRecency, WebSearch, WebSearchResult};
+use reqwest::header::CONTENT_TYPE;
 use reqwest::{StatusCode, Url};
 use serde_json::Value;
 
@@ -23,10 +24,14 @@ pub async fn search(
     base_url: &str,
     search: &WebSearch,
 ) -> Result<Vec<WebSearchResult>, PortError> {
-    let mut url = Url::parse(&format!("{base_url}/search"))
+    let url = Url::parse(&format!("{base_url}/search"))
         .map_err(|_| PortError::other("the address of the search server is not valid"))?;
+    // A form in the body, and not in the address: a proxy in front of the search
+    // server writes addresses in its log. The words are put in the form the way a
+    // query is, on an address that is never asked for.
+    let mut form = url.clone();
     {
-        let mut query = url.query_pairs_mut();
+        let mut query = form.query_pairs_mut();
         query
             .append_pair("q", &search.query)
             .append_pair("format", "json")
@@ -51,7 +56,11 @@ pub async fn search(
             query.append_pair("language", language);
         }
     }
-    let answer = outside::send(http.get(url), NAME).await?;
+    let request = http
+        .post(url)
+        .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(form.query().unwrap_or_default().to_owned());
+    let answer = outside::send(request, NAME).await?;
     if answer.status == StatusCode::FORBIDDEN {
         return Err(PortError::refused(
             "the search server gives no JSON answers: add json to formats, under search, in its \

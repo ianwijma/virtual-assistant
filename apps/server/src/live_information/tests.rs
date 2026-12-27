@@ -7,7 +7,7 @@ use axum::Router;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use heem_core::ports::PortErrorKind;
 use heem_core::ports::live_information::{
     LiveInformation, SafeSearch, SearchRecency, WeatherQuestion, WebSearch,
@@ -71,7 +71,11 @@ impl Fake {
 
 type Asked = (State<Fake>, Uri, HeaderMap);
 
-async fn search((State(fake), uri, headers): Asked) -> Response {
+async fn search((State(fake), uri, headers): Asked, form: String) -> Response {
+    // The words are in the body: an address ends up in the log of a proxy.
+    assert_eq!(uri.query(), None);
+    assert_eq!(headers["content-type"], "application/x-www-form-urlencoded");
+    let uri: Uri = format!("/search?{form}").parse().unwrap();
     let body = json!({
         "results": [
             {
@@ -150,7 +154,7 @@ struct World {
 async fn world() -> World {
     let fake = Fake::default();
     let app = Router::new()
-        .route("/search", get(search))
+        .route("/search", post(search))
         .route("/data/2.5/weather", get(openweather_now))
         .route("/data/2.5/forecast", get(openweather_later))
         .route("/weatherapi/locationforecast/2.0/compact", get(met_norway))
@@ -432,6 +436,65 @@ async fn a_service_that_was_asked_too_often_is_left_alone() {
         assert!(!error.message.contains("secret-key"));
     }
     assert_eq!(world.fake.seen().len(), 1);
+
+    // Saving something else does not end the rest. Another contact does.
+    *world.fake.refusal.lock().unwrap() = None;
+    let mut settings = LiveInformationSettingsWrite {
+        searches_per_day_limit: Some(9),
+        ..world.settings(WeatherService::MetNorway)
+    };
+    world.save(settings.clone()).await;
+    let resting = world.service.weather(WeatherQuestion::default()).await;
+    assert!(resting.is_err());
+    settings.met_norway_contact = Some("our-house you@example.com".into());
+    world.save(settings).await;
+    let asked = world.service.weather(WeatherQuestion::default()).await;
+    assert!(asked.is_ok());
+    assert_eq!(world.fake.seen().len(), 2);
+}
+
+#[tokio::test]
+async fn two_questions_at_the_same_moment_ask_once() {
+    let mut world = world().await;
+    world.save(world.settings(WeatherService::MetNorway)).await;
+    let (first, second) = tokio::join!(
+        world.service.weather(WeatherQuestion::default()),
+        world.service.weather(WeatherQuestion::default()),
+    );
+    assert_eq!(first.unwrap().town, second.unwrap().town);
+    assert_eq!(world.fake.seen().len(), 1);
+}
+
+#[tokio::test]
+async fn the_test_of_the_weather_asks_the_service_with_the_new_key() {
+    let mut world = world().await;
+    world
+        .save(world.settings(WeatherService::OpenWeather))
+        .await;
+    world
+        .service
+        .weather(WeatherQuestion::default())
+        .await
+        .unwrap();
+    let wrong = LiveInformationSettingsWrite {
+        openweather_key: Some("wrong-key".into()),
+        ..world.settings(WeatherService::OpenWeather)
+    };
+    world.save(wrong).await;
+    *world.fake.refusal.lock().unwrap() = Some(StatusCode::UNAUTHORIZED);
+    let test = LiveInformationTest {
+        tested_kind: LiveInformationKind::Weather,
+    };
+    let reply = world.send(Role::Admin, test).await;
+    let tested: LiveInformationTested = reply.decode().unwrap().unwrap();
+    assert!(!tested.works);
+    assert_eq!(
+        world.fake.seen().last().unwrap().query["appid"],
+        "wrong-key"
+    );
+    // The kept answers went with the old key.
+    let after = world.service.weather(WeatherQuestion::default()).await;
+    assert!(after.is_err());
 }
 
 #[tokio::test]

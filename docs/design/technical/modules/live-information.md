@@ -35,8 +35,11 @@ admin panel says so when they are not.
 - **An admin can set a limit** on the searches of one day, for the whole
   household. There is none at first. At the limit the assistant says so.
   The day is that of the household's time zone.
-- **Safe search** is strict for a guest and for a voice that is not
-  recognised, and moderate for a member.
+- **Safe search** is moderate for a member whose voice is certain, and
+  strict for everyone else: a guest, a voice that is not recognised, and
+  another voice in a member's conversation.
+- **The words go in the body of the request,** not in its address, so that
+  a proxy in front of SearXNG does not write them in its log.
 
 ## The weather
 
@@ -59,7 +62,8 @@ An admin chooses one of two services, and can switch between them:
   minutes in the Nordic countries and 3 hours elsewhere, as
   [it asks](https://api.met.no/weatherapi/locationforecast/2.0/documentation).
   The same question then sends nothing. A service that says it was asked
-  too often is left alone for 10 minutes.
+  too often is left alone for 10 minutes. Another key or contact ends
+  both. The test in the admin panel never uses a kept answer.
 
 ## What leaves the house
 
