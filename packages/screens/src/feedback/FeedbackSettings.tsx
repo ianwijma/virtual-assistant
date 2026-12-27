@@ -34,8 +34,16 @@ export function FeedbackSettings({
   open = true,
   active = true,
 }: FeedbackSettingsProps) {
-  const { drafts, sent, change, send, clearSent, reset, leavePage } =
-    useFileFeedback(bridge, deviceForm);
+  const {
+    drafts,
+    sent,
+    change,
+    send,
+    refusalShown,
+    clearSent,
+    reset,
+    leavePage,
+  } = useFileFeedback(bridge, deviceForm);
   // Also when the settings close the page themselves, or go away.
   useEffect(() => {
     if (!page) return;
@@ -72,6 +80,14 @@ export function FeedbackSettings({
     reset();
     onPageChange(undefined);
   }, [open, reset, onPageChange]);
+
+  // An effect, so the page was drawn with the refusal. After the one above:
+  // settings that closed meanwhile have forgotten it.
+  const showsRefusal =
+    open && page !== undefined && drafts[page].failure === "refused";
+  useEffect(() => {
+    if (showsRefusal) refusalShown();
+  }, [showsRefusal, refusalShown]);
 
   // Esc goes back from a page, before the settings view takes it to leave.
   const back = useRef(openPage);

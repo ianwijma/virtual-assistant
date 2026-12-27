@@ -12,6 +12,7 @@
 use std::collections::HashSet;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use futures::StreamExt;
 use futures::channel::{mpsc, oneshot};
@@ -33,6 +34,13 @@ use super::{DeviceCopy, lock};
 use crate::app_log_lines;
 use crate::storage::DeviceStore;
 use crate::storage::waiting_feedback_reports::WaitingFeedbackReport;
+
+/// How long the sender waits after the stored rows could not be read.
+const READ_RETRY_WAIT: Duration = if cfg!(test) {
+    Duration::from_millis(50)
+} else {
+    Duration::from_secs(5)
+};
 
 /// The sender of the signed-in session, and the page's attempts that wait.
 #[derive(Default)]
@@ -138,28 +146,37 @@ async fn send_rows<F, Fut>(
             let Some(running) = feedback.running.as_mut().filter(|r| r.session == session) else {
                 return;
             };
-            let reports = store.waiting_feedback_reports().unwrap_or_else(|error| {
-                eprintln!("heem: the waiting reports were not read: {error}");
-                Vec::new()
-            });
+            let reports = store.waiting_feedback_reports();
             // Looked at after the read: rows read after a reset are not this
             // session's to send.
             if store.reset_generation() != reset_generation {
                 return;
             }
-            reports
-                .into_iter()
-                .find(|report| running.sent.insert(report.device_report_key.clone()))
+            reports.map(|reports| {
+                reports
+                    .into_iter()
+                    .find(|report| running.sent.insert(report.device_report_key.clone()))
+            })
         };
         match next {
-            Some(report) => {
+            Ok(Some(report)) => {
                 if !send(message_of(report)).await {
                     lock(&feedback).end(session);
                     return;
                 }
             }
-            None => {
+            Ok(None) => {
                 if woken.next().await.is_none() {
+                    return;
+                }
+            }
+            Err(error) => {
+                eprintln!("heem: the waiting reports were not read: {error}");
+                // The end of the session or the sign-in cuts the wait short,
+                // and a new report tries at once.
+                if let Either::Left((None, _)) =
+                    select(woken.next(), Delay::new(READ_RETRY_WAIT)).await
+                {
                     return;
                 }
             }
@@ -464,6 +481,31 @@ mod tests {
         }
         copy.stop_feedback_sender();
         assert_eq!(sent.recv().await, None);
+    }
+
+    #[tokio::test]
+    async fn a_failed_read_is_tried_again_until_the_session_ends() {
+        let (copy, store, _dir) = copy_with(&["one"]).await;
+        let rename = |from: &str, to: &str| {
+            store
+                .lock()
+                .unwrap()
+                .execute_batch(&format!("ALTER TABLE {from} RENAME TO {to}"))
+                .unwrap();
+        };
+        rename("waiting_feedback_reports", "unreadable_reports");
+        let mut first = sender(&copy, 1, open_gate());
+        tokio::time::sleep(READ_RETRY_WAIT * 3).await;
+        assert!(first.try_recv().is_err());
+        copy.feedback_connection_ended(SessionId(1));
+        assert_eq!(first.recv().await, None);
+
+        let mut second = sender(&copy, 2, open_gate());
+        tokio::time::sleep(READ_RETRY_WAIT * 3).await;
+        rename("unreadable_reports", "waiting_feedback_reports");
+        // Nothing wakes the sender: it reads again by itself.
+        let sent = tokio::time::timeout(Duration::from_secs(5), second.recv()).await;
+        assert_eq!(sent.unwrap().as_deref(), Some("one"));
     }
 
     #[test]

@@ -48,7 +48,11 @@ test("the same words keep their key, until home refuses them", async () => {
   let outcome: FeedbackOutcome = { type: "not_sent" };
   const bridge = {
     send: (_type: string, body: { device_report_key?: string }) => {
-      if (body.device_report_key) dropped.push(body.device_report_key);
+      if (body.device_report_key) {
+        dropped.push(body.device_report_key);
+        // Only once the refusal is on the page.
+        expect(screen.queryByRole("alert")).not.toBeNull();
+      }
       return 0;
     },
     on: () => () => {},
@@ -102,7 +106,8 @@ test("the same words keep their key, until home refuses them", async () => {
   expect(screen.getByRole("status")).toBe(line);
 });
 
-test("a page that was left shows no refusal and sends no drop", async () => {
+/** A page that sent its words; home's answer is given by hand. */
+function sentPage() {
   const sent: string[] = [];
   let answer: (outcome: FeedbackOutcome) => void = () => {};
   const bridge = {
@@ -130,16 +135,36 @@ test("a page that was left shows no refusal and sends no drop", async () => {
     target: { value: "It stops" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  fireEvent.click(
-    screen.getByText("Feedback", { selector: "button *, button" }),
-  );
-  await act(async () => answer({ type: "refused", reason: "no" }));
-  fireEvent.click(screen.getByText("Report a bug"));
+  return {
+    sent,
+    refuse: () => answer({ type: "refused", reason: "no" }),
+    leave: () =>
+      fireEvent.click(
+        screen.getByText("Feedback", { selector: "button *, button" }),
+      ),
+  };
+}
 
-  expect(screen.queryByRole("alert")).toBeNull();
-  const words = screen.getByRole<HTMLTextAreaElement>("textbox");
-  // The core has the report, so the form is empty again.
-  expect(words.value).toBe("");
-  expect(words.disabled).toBe(false);
-  expect(sent).not.toContain("device_copy.feedback_drop");
-});
+test.each(["before the answer", "before the refusal was drawn"])(
+  "a page that was left %s shows no refusal and sends no drop",
+  async (when) => {
+    const { sent, refuse, leave } = sentPage();
+    if (when === "before the answer") leave();
+    await act(async () => {
+      refuse();
+      if (when === "before the answer") return;
+      // The page has handled the answer; React draws when `act` ends.
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(screen.queryByRole("alert")).toBeNull();
+      leave();
+    });
+    fireEvent.click(screen.getByText("Report a bug"));
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    const words = screen.getByRole<HTMLTextAreaElement>("textbox");
+    // The core has the report, so the form is empty again.
+    expect(words.value).toBe("");
+    expect(words.disabled).toBe(false);
+    expect(sent).not.toContain("device_copy.feedback_drop");
+  },
+);

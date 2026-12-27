@@ -72,6 +72,11 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
   // Goes up when the person leaves a page: the sent line and a refusal are only
   // for the visit that sent the report.
   const visit = useRef(0);
+  // Refused by home, and not yet drawn on the page that sent it. Until it is,
+  // the core keeps the report.
+  const refused = useRef<{ kind: FeedbackKind; words: string; key: string }>(
+    undefined,
+  );
 
   const change = useCallback((kind: FeedbackKind, draft: ReportDraft) => {
     setDrafts((before) => ({ ...before, [kind]: draft }));
@@ -125,15 +130,20 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
         }));
         return false;
       }
+      refused.current = { kind, words, key: kept.key };
       change(kind, { words, failure: "refused" });
-      // Shown, with the words still here: the kept report goes.
-      bridge.send("device_copy.feedback_drop", {
-        device_report_key: kept.key,
-      });
       return false;
     },
     [bridge, deviceForm, change],
   );
+
+  /** The refusal is drawn, with the words still here: the kept report goes. */
+  const refusalShown = useCallback(() => {
+    const shown = refused.current;
+    if (!shown) return;
+    refused.current = undefined;
+    bridge.send("device_copy.feedback_drop", { device_report_key: shown.key });
+  }, [bridge]);
 
   /** A page is left or another one shows. */
   const clearSent = useCallback(() => {
@@ -144,6 +154,16 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
   /** The page of a report is gone, however it was left. */
   const leavePage = useCallback(() => {
     visit.current += 1;
+    const unseen = refused.current;
+    refused.current = undefined;
+    if (!unseen) return;
+    // Left before the refusal was drawn: the core keeps its report, so the
+    // words go from the form.
+    setDrafts((before) =>
+      before[unseen.kind].words === unseen.words
+        ? { ...before, [unseen.kind]: { words: "" } }
+        : before,
+    );
   }, []);
 
   /** Forget everything: the person left the settings. */
@@ -151,9 +171,19 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
     round.current += 1;
     keys.current = {};
     busy.current.clear();
+    refused.current = undefined;
     setDrafts(noDrafts);
     setSent(undefined);
   }, []);
 
-  return { drafts, sent, change, send, clearSent, reset, leavePage };
+  return {
+    drafts,
+    sent,
+    change,
+    send,
+    refusalShown,
+    clearSent,
+    reset,
+    leavePage,
+  };
 }
