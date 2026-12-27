@@ -15,6 +15,7 @@ use heem_core::ports::permission::Risk;
 use heem_core::ports::tool::ToolSpec;
 use heem_core::settings::SettingOwner;
 use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
+use heem_protocol::health::{Ping, Pong};
 use heem_protocol::notifications::{
     Arrival, NotificationActed, NotificationAction, NotificationChanged, NotificationDelivered,
     NotificationKind, NotificationOwner, NotificationRemoved, NotificationsConfirmed,
@@ -445,7 +446,23 @@ fn assert_nothing_owed(server: &RunningServer) {
 
 #[tokio::test]
 async fn an_ignored_personal_approval_counts_as_no_once_its_conversation_stopped() {
-    let tool = water_plants_tool(ApprovalKind::Personal);
+    an_approval_runs_out_with_its_conversation(ApprovalKind::Personal, false).await;
+}
+
+#[tokio::test]
+async fn an_ignored_household_approval_runs_out_once_its_conversation_stopped() {
+    an_approval_runs_out_with_its_conversation(ApprovalKind::Household, false).await;
+}
+
+#[tokio::test]
+async fn an_approval_answered_after_its_conversation_stopped_runs_nothing() {
+    an_approval_runs_out_with_its_conversation(ApprovalKind::Household, true).await;
+}
+
+/// Ask, let the conversation stop, and either look for what ran out or have the
+/// admin approve it when it is too late.
+async fn an_approval_runs_out_with_its_conversation(kind: ApprovalKind, answered_late: bool) {
+    let tool = water_plants_tool(kind);
     let folder = tempfile::tempdir().unwrap();
     let server = start_server_with_tools(folder.path(), vec![tool.clone()]).await;
     let sink = SmtpSink::start().await;
@@ -474,7 +491,7 @@ async fn an_ignored_personal_approval_counts_as_no_once_its_conversation_stopped
             text: "Water the plants".to_string(),
         })
         .await;
-    admin.expect::<NotificationDelivered>().await;
+    let (delivered, _) = admin.expect::<NotificationDelivered>().await;
     // The asking turn is over (the device is idle again), so it writes nothing
     // more to the conversation while the test changes it.
     loop {
@@ -488,14 +505,32 @@ async fn an_ignored_personal_approval_counts_as_no_once_its_conversation_stopped
     heem_server::bootstrap::settle_ignored_approvals_of_stopped_conversations(&server.state).await;
     assert_eq!(server.state.approvals.pending().unwrap().len(), 1);
 
-    // Its last entry is older than the memory: the ignored approval counts as No.
+    // Its last entry is long ago: the approval runs out.
     server
         .state
         .database
         .with(|connection| connection.execute("UPDATE conversations SET last_active_at = 0", []))
         .unwrap();
-    heem_server::bootstrap::settle_ignored_approvals_of_stopped_conversations(&server.state).await;
+    if answered_late {
+        admin
+            .send(&NotificationActed {
+                notification_id: delivered.notification.notification_id,
+                action: NotificationAction::Approve,
+                acted_at: None,
+            })
+            .await;
+        // The answer to this comes after the approval was handled.
+        let _: Pong = admin.ask(&Ping {}).await;
+    } else {
+        heem_server::bootstrap::settle_ignored_approvals_of_stopped_conversations(&server.state)
+            .await;
+    }
     assert!(server.state.approvals.pending().unwrap().is_empty());
+    // No turn is owed: the assistant does not speak in a conversation that is over.
+    let owed = SqliteApprovalStore::new(server.state.database.clone())
+        .list_owed_follow_ups()
+        .unwrap();
+    assert!(owed.is_empty(), "steps still owed: {owed:?}");
     assert!(tool.calls().is_empty());
 }
 

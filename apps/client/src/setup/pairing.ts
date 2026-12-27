@@ -5,8 +5,14 @@ import { deviceForm } from "./device-form";
 /** Ask the server to mail a code. Resolves when it says the code was sent. */
 export async function requestCode(bridge: Bridge, email: string) {
   const answer = await bridge.request("signin.email", { email });
-  if (answer.type === "signin.refused")
-    throw new Error("The email was refused");
+  if (answer.type === "signin.refused") {
+    const { reason } = answer.body as { reason?: string };
+    throw new Error(
+      reason === "too_many_tries"
+        ? "Too many codes were asked for. Try again later."
+        : "The email was refused",
+    );
+  }
 }
 
 function postCode(bridge: Bridge, entry: { email: string; code: string }) {
@@ -17,7 +23,7 @@ function postCode(bridge: Bridge, entry: { email: string; code: string }) {
 const REFUSED_LINES: Record<string, string> = {
   wrong: "That code is wrong.",
   expired: "That code has run out.",
-  too_many_tries: "Too many wrong tries. Ask for a new code.",
+  too_many_tries: "Too many wrong tries. Try again in 10 minutes.",
 };
 
 /**

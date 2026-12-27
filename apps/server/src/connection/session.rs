@@ -90,8 +90,8 @@ use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
 use crate::notifications::{CardReplyFor, SpokenNotice};
-use crate::pairing::codes::{EMAILED, VALID_MS};
-use crate::pairing::{LiveConnection, WaitingRequest};
+use crate::pairing::codes::VALID_MS;
+use crate::pairing::{LiveConnection, Place, WaitingRequest};
 use crate::settings::SettingWrite;
 use crate::setup::{DefaultAssistantChoice, can_be_called, make_default_assistant};
 use crate::voice::VoiceSession;
@@ -124,6 +124,8 @@ struct Principal {
 pub struct Session {
     state: AppState,
     connection: ConnectionId,
+    /// Where on the network the connection comes from, for the sign-in limits.
+    place: Place,
     commands: UnboundedSender<Command>,
     ids: MessageIds,
     outgoing: Vec<Envelope>,
@@ -376,11 +378,13 @@ impl Session {
     pub fn new(
         state: AppState,
         connection: ConnectionId,
+        place: Place,
         commands: UnboundedSender<Command>,
     ) -> Self {
         Self {
             state,
             connection,
+            place,
             commands,
             ids: MessageIds::new(),
             outgoing: Vec::new(),
@@ -855,9 +859,7 @@ impl Session {
             CapabilitiesChanged::TYPE => {
                 if let Some(Ok(changed)) = envelope.decode::<CapabilitiesChanged>() {
                     self.capabilities = changed.capabilities;
-                    self.state
-                        .connections
-                        .set_idle_screen(self.connection, self.capabilities.idle_screen);
+                    self.announce_capabilities();
                     if let Some(principal) = &self.principal {
                         self.state
                             .identity
@@ -1117,6 +1119,18 @@ impl Session {
         // A settled approval's notification is handled as any other.
         if !self.state.approvals.is_pending(&approval_id)? {
             return Ok(false);
+        }
+        // Its time is up the moment its conversation stopped, also when the regular
+        // look at the stopped conversations has not come by yet.
+        if let Some(conversation) = self.state.approvals.conversation_of_pending(&approval_id)?
+            && self.state.conversations.has_stopped(&conversation)?
+        {
+            self.state
+                .approvals
+                .conversation_stopped(&conversation)
+                .await?;
+            self.deny(envelope.id, "the approval has expired");
+            return Ok(true);
         }
         let on_household_device = self
             .state
@@ -1937,11 +1951,15 @@ impl Session {
     }
 
     /// Tell a device its assistants. Nothing is sent to a connection that is
-    /// not a registered device.
+    /// not a registered device, nor to the admin panel, which nobody talks to: a
+    /// member does not get the household assistant's wake phrases there (decision 1541).
     fn send_assistants(&mut self) -> Result<(), PortError> {
         let Some(principal) = &self.principal else {
             return Ok(());
         };
+        if self.capabilities.admin_panel {
+            return Ok(());
+        }
         // One read, so the list and the figures describe the same assistants.
         let (assigned, figures) =
             assistants_and_figures_of_device(&self.state.assistants, &principal.device)?;
@@ -1962,6 +1980,13 @@ impl Session {
         Ok(())
     }
 
+    /// Tell the live connections what the rest of the server asks them about this one.
+    fn announce_capabilities(&self) {
+        let connections = &self.state.connections;
+        connections.set_idle_screen(self.connection, self.capabilities.idle_screen);
+        connections.set_admin_panel(self.connection, self.capabilities.admin_panel);
+    }
+
     /// From now on this connection is that registered device.
     fn become_device(&mut self, device: DeviceId, person: Option<PersonId>) {
         let log: Arc<dyn EventLog> = self.state.event_log.clone();
@@ -1970,12 +1995,11 @@ impl Session {
             SyncSession::new(log, positions, device.clone(), person.clone())
                 .with_shared_history(self.state.shared_history.clone()),
         );
+        // Before the device is known by its connection: from then on others send to it.
+        self.announce_capabilities();
         self.state
             .connections
             .set_device(self.connection, device.clone());
-        self.state
-            .connections
-            .set_idle_screen(self.connection, self.capabilities.idle_screen);
         // The form the device said at sign-in, kept before notifications learn the
         // device is here, so routing already knows it. A failure does not stop the sign-in.
         if let Some(form) = self.device_form
@@ -2404,6 +2428,17 @@ impl Session {
         self.confirmed_email = None;
         self.invite = None;
         let email = normalize_email(&email.email);
+        // The same for a known and an unknown address. A code that is out already
+        // goes on working.
+        if !self.state.sign_in_limits.ask_code(self.place, &email) {
+            self.reply(
+                re,
+                &Refused {
+                    reason: RefusedReason::TooManyTries,
+                },
+            );
+            return Ok(());
+        }
         self.sign_in_attempt = Some(SignInAttempt {
             email: email.clone(),
             started_at: self.state.clock.now().0,
@@ -2413,6 +2448,9 @@ impl Session {
         if !self.state.identity.has_admin()? {
             // Set-up: a code goes to any address, and a failing mail is told.
             let Some(account) = self.mail_account() else {
+                self.state
+                    .sign_in_limits
+                    .code_was_not_sent(self.place, &email);
                 self.reply(
                     re,
                     &SetupRefused {
@@ -2422,8 +2460,7 @@ impl Session {
                 );
                 return Ok(());
             };
-            let Some((code, number)) = self.state.sign_in_codes.issue_numbered(&email, EMAILED)
-            else {
+            let Some(to_mail) = self.state.sign_in_codes.issue_for_mail(&email) else {
                 tracing::warn!("a sign-in code could not be made: too many codes are waiting");
                 self.reply(
                     re,
@@ -2434,11 +2471,17 @@ impl Session {
                 );
                 return Ok(());
             };
-            match send_sign_in_code(&account, &email, &code).await {
+            match send_sign_in_code(&account, &email, &to_mail.code).await {
                 Ok(()) => self.reply(re, &CodeSent {}),
                 Err(error) => {
-                    // A code that was not mailed must not be redeemable.
-                    self.state.sign_in_codes.forget_code(&email, number);
+                    // A code that was not mailed must not be redeemable. Trying the
+                    // mail account until it works does not run into the limit.
+                    if let Some(number) = to_mail.new {
+                        self.state.sign_in_codes.forget_code(&email, number);
+                    }
+                    self.state
+                        .sign_in_limits
+                        .code_was_not_sent(self.place, &email);
                     self.reply(
                         re,
                         &SetupRefused {
@@ -2459,13 +2502,16 @@ impl Session {
             .is_some_and(|person| !person.removed);
         if known {
             match self.mail_account() {
-                Some(account) => match self.state.sign_in_codes.issue_numbered(&email, EMAILED) {
-                    Some((code, number)) => {
+                Some(account) => match self.state.sign_in_codes.issue_for_mail(&email) {
+                    Some(to_mail) => {
                         let codes = self.state.sign_in_codes.clone();
                         tokio::spawn(async move {
-                            if let Err(error) = send_sign_in_code(&account, &email, &code).await {
+                            let sent = send_sign_in_code(&account, &email, &to_mail.code).await;
+                            if let Err(error) = sent {
                                 tracing::warn!("a sign-in code could not be mailed: {error}");
-                                codes.forget_code(&email, number);
+                                if let Some(number) = to_mail.new {
+                                    codes.forget_code(&email, number);
+                                }
                             }
                         });
                     }
@@ -2512,11 +2558,17 @@ impl Session {
         if attempt.locked.is_none() && now - attempt.started_at > VALID_MS {
             attempt.locked = Some(RefusedReason::Expired);
         }
+        // So does the place it comes from: one that has to wait cannot try a code, and
+        // cannot use up the tries of the person the code is for.
+        let limits = &self.state.sign_in_limits;
         let reason = if let Some(reason) = attempt.locked {
             Some(reason)
+        } else if !limits.may_try_code(self.place, &email) {
+            Some(RefusedReason::TooManyTries)
         } else if self.state.sign_in_codes.check(&email, &code.code) {
             None
         } else {
+            limits.wrong_code(self.place, &email);
             attempt.wrong_tries += 1;
             if attempt.wrong_tries >= MAX_CODE_TRIES {
                 attempt.locked = Some(RefusedReason::TooManyTries);
@@ -2601,7 +2653,9 @@ impl Session {
         self.cancel_waiting();
         self.confirmed_email = None;
         self.invite = None;
-        if self.wrong_invites >= MAX_INVITE_TRIES {
+        if self.wrong_invites >= MAX_INVITE_TRIES
+            || !self.state.sign_in_limits.may_try_invite(self.place)
+        {
             self.reply(
                 re,
                 &Refused {
@@ -2617,6 +2671,7 @@ impl Session {
                 self.reply(re, &SignInAccepted {});
             }
             Err(reason) => {
+                self.state.sign_in_limits.wrong_invite(self.place);
                 self.wrong_invites += 1;
                 let reason = if self.wrong_invites >= MAX_INVITE_TRIES {
                     RefusedReason::TooManyTries

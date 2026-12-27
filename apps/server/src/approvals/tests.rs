@@ -338,22 +338,44 @@ fn only_the_right_person_may_answer() {
 }
 
 #[test]
-fn ignored_personal_approval_counts_as_no_when_conversation_stops() {
+fn ignored_approvals_of_every_kind_run_out_when_the_conversation_stops() {
     let s = setup();
-    let personal = block_on(s.service.ask(request(ApprovalKind::Personal))).unwrap();
-    let household = block_on(s.service.ask(request(ApprovalKind::Household))).unwrap();
+    let ask = |request| block_on(s.service.ask(request)).unwrap();
+    let personal = ask(request(ApprovalKind::Personal));
+    let household = ask(request(ApprovalKind::Household));
+    let admin = ask(request(ApprovalKind::Admin));
+    let background = ask(ApprovalRequest {
+        origin: ApprovalOrigin::Background,
+        ..request(ApprovalKind::Admin)
+    });
+    let conversation = |id: &str| s.service.conversation_of_pending(id).unwrap();
+    assert_eq!(conversation(&household).as_deref(), Some("talk-1"));
+    assert_eq!(conversation(&background), None);
 
     let report = block_on(s.service.conversation_stopped("talk-1")).unwrap();
 
-    assert_eq!(report.settled, vec![personal.clone()]);
     assert!(report.failed.is_empty());
-    assert_eq!(s.items.settled(), vec![(personal, Settlement::CountedAsNo)]);
-    // Counted as No is silent: no turn is started.
+    assert_eq!(report.settled.len(), 3);
+    let settled = s.items.settled();
+    assert_eq!(settled.len(), 3);
+    assert!(settled.contains(&(personal, Settlement::CountedAsNo)));
+    assert!(settled.contains(&(household.clone(), Settlement::Expired)));
+    assert!(settled.contains(&(admin, Settlement::Expired)));
+    // The conversation is over: no turn is started.
     assert!(s.turns.started().is_empty());
     assert_eq!(s.tool.calls().len(), 0);
+    assert_eq!(conversation(&household), None);
+    let late = block_on(s.service.answer(
+        &household,
+        &answerer("anna", true),
+        &phone(),
+        ApprovalAnswer::Yes,
+    ))
+    .unwrap_err();
+    assert_eq!(late.kind, PortErrorKind::Refused);
     let pending = s.service.pending().unwrap();
     assert_eq!(pending.len(), 1);
-    assert_eq!(pending[0].approval_id, household);
+    assert_eq!(pending[0].approval_id, background);
 }
 
 #[test]

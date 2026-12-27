@@ -9,6 +9,8 @@ use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::devices::{
     ApproveDevice, DeviceDone, ListWaitingDevices, RevokeDevice, WaitingDevices,
 };
+use heem_protocol::enrolment::EnrolmentState;
+use heem_protocol::figure_files::AssistantFigures;
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{ChangeId, LogId, Seq, Version};
 use heem_protocol::models::{ModelsList, ModelsStates};
@@ -357,22 +359,106 @@ async fn an_emailed_code_works_on_a_new_connection_and_keeps_its_count_of_tries(
         code,
     };
 
-    // Five wrong tries lock the code, also when each comes on a new connection.
-    for _ in 0..5 {
-        let mut other = TestClient::connect(&server).await;
+    async fn wrong_try(server: &RunningServer, wrong: &SignInCode) {
+        let mut other = TestClient::connect(server).await;
         other.hello(None).await;
-        let refused: Refused = other.ask(&enter("wrong".to_string())).await;
+        let refused: Refused = other.ask(wrong).await;
         assert_eq!(refused.reason, RefusedReason::Wrong);
     }
-    let locked = code_sent_to(&sink, &email);
-    let _: Refused = asked.ask(&enter(locked)).await;
+    let first = code_sent_to(&sink, &email);
+    for _ in 0..4 {
+        wrong_try(&server, &enter("wrong".to_string())).await;
+    }
 
-    // The connection that asked for a new code is gone when it is entered.
+    // Asking again mails the same code. The connection that asked for it is gone
+    // when it is entered.
     let _: CodeSent = asked.ask(&ask).await;
+    assert_eq!(code_sent_to(&sink, &email), first);
     drop(asked);
     let mut back = TestClient::connect(&server).await;
     back.hello(None).await;
-    let _: SignInAccepted = back.ask(&enter(code_sent_to(&sink, &email))).await;
+    let _: SignInAccepted = back.ask(&enter(first)).await;
+
+    // The fifth wrong try makes this place wait, whatever connection each came on:
+    // the right code is refused there too.
+    let _: CodeSent = back.ask(&ask).await;
+    wrong_try(&server, &enter("wrong".to_string())).await;
+    let refused: Refused = back.ask(&enter(code_sent_to(&sink, &email))).await;
+    assert_eq!(refused.reason, RefusedReason::TooManyTries);
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn codes_asked_for_too_often_are_refused_for_known_and_unknown_addresses_alike() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, granted) = first_admin(&server, &sink).await;
+    admin
+        .invite_person("member@example.org", Role::Member)
+        .await;
+    for address in ["member@example.org", "stranger@example.org"] {
+        let ask = SignInEmail {
+            email: address.to_string(),
+        };
+        for _ in 0..10 {
+            let mut device = TestClient::connect(&server).await;
+            device.hello(None).await;
+            let _: CodeSent = device.ask(&ask).await;
+        }
+        let mut device = TestClient::connect(&server).await;
+        device.hello(None).await;
+        let refused: Refused = device.ask(&ask).await;
+        assert_eq!(refused.reason, RefusedReason::TooManyTries);
+    }
+    // A device that is signed in is never shut out.
+    let mut back = TestClient::connect(&server).await;
+    let welcome: Welcome = back.hello(Some(&granted.credential)).await;
+    assert_eq!(welcome.device, Some(granted.device));
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_admin_panel_is_not_told_the_assistants() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    admin
+        .invite_person("member@example.org", Role::Member)
+        .await;
+    let mut panel = TestClient::connect(&server).await;
+    panel.hello(None).await;
+    let capabilities = Capabilities {
+        screen: true,
+        admin_panel: true,
+        ..Capabilities::default()
+    };
+    panel
+        .sign_in_personal_with(&sink, "member@example.org", capabilities)
+        .await;
+    let mut phone = TestClient::connect(&server).await;
+    phone.hello(None).await;
+    phone.sign_in_personal(&sink, "member@example.org").await;
+    // Made after both signed in: the change goes to the phone only.
+    let _: SetupSaved = admin
+        .ask(&SetupAiProvider {
+            assistant_name: "Heem".to_string(),
+            language: "en".to_string(),
+            provider_name: "openrouter".to_string(),
+            model_name: String::new(),
+            api_key: "sk-test-key".to_string(),
+        })
+        .await;
+    settle(&mut phone).await;
+    settle(&mut panel).await;
+    assert!(phone.has_seen::<AssistantsAssigned>());
+    assert!(phone.has_seen::<EnrolmentState>());
+    assert!(!panel.has_seen::<AssistantsAssigned>());
+    assert!(!panel.has_seen::<AssistantFigures>());
+    assert!(!panel.has_seen::<EnrolmentState>());
 
     server.shutdown().await;
 }

@@ -24,7 +24,7 @@ export type StartInput = {
   /**
    * The default assistant exists. Signed in with `setup.needed` means it does
    * not; a signed-in admin without `setup.needed` means it does; after a
-   * sign-in the list of `assistants.assigned` tells.
+   * sign-in the panel asks for the assistants.
    */
   defaultAssistantExists: boolean;
 };

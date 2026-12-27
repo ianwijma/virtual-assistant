@@ -1,4 +1,10 @@
-import type { Bridge, MailSecurity, Role, SetupNeeded } from "@heem/bridge";
+import type {
+  AssistantsListed,
+  Bridge,
+  MailSecurity,
+  Role,
+  SetupNeeded,
+} from "@heem/bridge";
 import { askWithLimit } from "@heem/screens/waits";
 import { nameOf } from "../pages/member/memberCalls";
 import type { AssistantInterface, MadeAssistant } from "./assistants";
@@ -59,7 +65,12 @@ export async function requestCode(bridge: Bridge, email: string) {
     );
   }
   if (answer.type === "signin.refused") {
-    throw new Error("That email was refused.");
+    const { reason } = answer.body as { reason?: string };
+    throw new Error(
+      reason === "too_many_tries"
+        ? "Too many codes were asked for. Try again later."
+        : "That email was refused.",
+    );
   }
 }
 
@@ -67,7 +78,7 @@ export async function requestCode(bridge: Bridge, email: string) {
 const REFUSED_LINES: Record<string, string> = {
   wrong: "That code is wrong.",
   expired: "That code has run out.",
-  too_many_tries: "Too many wrong tries. Ask for a new code.",
+  too_many_tries: "Too many wrong tries. Try again in 10 minutes.",
   not_approved: "This sign-in is not approved.",
 };
 
@@ -109,7 +120,7 @@ export async function registerBrowser(
     kind: "personal",
     form: "desktop",
     name: browserName(userAgent),
-    capabilities: { screen: true, text_input: true },
+    capabilities: { screen: true, text_input: true, admin_panel: true },
   });
   if (answer.type !== "signin.granted") {
     throw new Error("This browser could not be signed in.");
@@ -257,16 +268,16 @@ export function trackGrant(bridge: Bridge) {
 }
 
 /**
- * Listens for `assistants.assigned` from now on. Start it before a sign-in can
- * begin, so the message is never missed. The server sends it right after
- * `signin.granted`. None means the set-up has not made the default assistant.
+ * Whether the household has an assistant of its own, for a signed-in admin.
+ * None means the set-up has not made the default assistant.
  */
-export function trackAssignedAssistants(bridge: Bridge) {
-  let count = 0;
-  const stop = bridge.on("assistants.assigned", (body) => {
-    count = body.assistants.length;
-  });
-  return { count: () => count, stop };
+export async function hasHouseholdAssistant(bridge: Bridge): Promise<boolean> {
+  const answer = await bridge.request("assistants.list", {});
+  if (answer.type !== "assistants.listed") {
+    throw new Error("The server did not list the assistants.");
+  }
+  const { assistants } = answer.body as AssistantsListed;
+  return assistants.some((one) => one.owner.type === "household");
 }
 
 /** What the time zone's field says when the server refused it. */

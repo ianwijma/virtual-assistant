@@ -34,7 +34,8 @@ pub fn is_known_time_zone(name: &str) -> bool {
 }
 
 /// The household setting that holds the routing rules, as a JSON list.
-pub const NOTIFICATION_ROUTING_RULES_SETTING: &str = "notification_routing_rules";
+pub const NOTIFICATION_ROUTING_RULES_SETTING: &str =
+    heem_core::settings::NOTIFICATION_ROUTING_RULES;
 
 /// The household setting that holds after how many days a settled notification leaves for
 /// the history.

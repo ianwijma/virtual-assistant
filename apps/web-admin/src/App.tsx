@@ -7,9 +7,9 @@ import { Frame } from "./frame/Frame";
 import { onOpenedLink, openedLink } from "./openedLink";
 import { createAssistantInterface } from "./setup/assistants";
 import {
+  hasHouseholdAssistant,
   type Opened,
   signOut,
-  trackAssignedAssistants,
   trackGrant,
 } from "./setup/firstRun";
 import { SetupScreen } from "./setup/SetupScreen";
@@ -38,28 +38,22 @@ export type Start = {
  * The role comes from the welcome, or from the grant after a sign-in: a
  * member goes to their own page. The default assistant exists when the server
  * offered no set-up; after a sign-in the server does not offer it again, so
- * the assigned assistants tell.
+ * the panel asks for the assistants.
  */
 export async function chooseStart(
   bridge: Bridge,
   welcome: Pick<Welcome, "household_name" | "device" | "person" | "role">,
   location: string | undefined,
   needed: SetupNeeded | undefined,
-  assignedAssistants: () => number,
   afterSignIn = false,
 ): Promise<Start> {
   const { device, person, role } = welcome;
   const signedIn = device !== undefined;
   let defaultAssistantExists = false;
   if (signedIn && role === "admin") {
-    if (afterSignIn) {
-      // A ping after the sign-in makes sure `assistants.assigned` has come;
-      // the listener was attached when the panel started.
-      await bridge.request("health.ping", {});
-      defaultAssistantExists = assignedAssistants() > 0;
-    } else {
-      defaultAssistantExists = needed === undefined;
-    }
+    defaultAssistantExists = afterSignIn
+      ? await hasHouseholdAssistant(bridge)
+      : needed === undefined;
   }
   const route = startRoute({
     location,
@@ -102,9 +96,7 @@ function Screens(props: {
   const [location, setLocation] = useState<string>();
   const assistants = useMemo(() => createAssistantInterface(), []);
   // Listens from the start, for as long as the connection lives, so
-  // `assistants.assigned` is never missed.
-  const assigned = useMemo(() => trackAssignedAssistants(bridge), [bridge]);
-  // The same for `signin.granted`: it carries the role of a fresh sign-in.
+  // `signin.granted` is never missed: it carries the role of a fresh sign-in.
   const grant = useMemo(() => trackGrant(bridge), [bridge]);
   const [offline, setOffline] = useState(false);
 
@@ -164,7 +156,7 @@ function Screens(props: {
         .request("health.ping", {})
         .then(() => {
           kept = startLocation(openedLink.page, kept);
-          return chooseStart(bridge, body, kept, needed, assigned.count);
+          return chooseStart(bridge, body, kept, needed);
         })
         .then((chosen) => {
           started = true;
@@ -184,7 +176,7 @@ function Screens(props: {
       stopNeeded();
       stopWelcome();
     };
-  }, [bridge, assigned, onStarted]);
+  }, [bridge, onStarted]);
 
   const routeScreen = start?.route.screen;
   // What was typed for a screen this browser is not on any more is forgotten:
@@ -259,7 +251,6 @@ function Screens(props: {
               // A link that opened in this tab may ask for another page.
               startLocation(openedLink.page, location),
               undefined,
-              assigned.count,
               true,
             );
             setStart(chosen);

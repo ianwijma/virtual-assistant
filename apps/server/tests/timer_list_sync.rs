@@ -654,9 +654,14 @@ async fn an_admin_reads_the_household_timers_and_lists() {
         .iter()
         .find(|list| list.list_name == "Shopping")
         .expect("Shopping");
-    assert_eq!(shopping.lines.len(), 1);
-    assert_eq!(shopping.lines[0].item_text, "milk");
-    assert!(lists.lists.iter().any(|list| list.list_name == "Gifts"));
+    // The household's list comes by name. The member's private one is only counted.
+    assert_eq!(shopping.entry_count, 1);
+    assert_eq!(lists.person_counts.len(), 1);
+    assert_eq!(lists.person_counts[0].person, member_id);
+    assert_eq!(lists.person_counts[0].list_count, 1);
+    assert_eq!(lists.person_counts[0].entry_count, 0);
+    let told = serde_json::to_string(&lists).unwrap();
+    assert!(!told.contains("milk") && !told.contains("Gifts"), "{told}");
 
     // The names are of the household's own lists only, and write no entry.
     let names: HouseholdListNames = admin.ask(&HouseholdListNamesRead {}).await;

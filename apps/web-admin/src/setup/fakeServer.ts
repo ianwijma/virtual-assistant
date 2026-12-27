@@ -136,6 +136,14 @@ export function createFakeServerTransport(
         if (sent.type === "setup.speech") remember({ setUp: true });
         send("setup.saved", {}, sent.id);
         break;
+      case "assistants.list":
+        // Only read for whether the set-up made the household's assistant.
+        send(
+          "assistants.listed",
+          { assistants: tab.setUp ? [{ owner: { type: "household" } }] : [] },
+          sent.id,
+        );
+        break;
       case "models.list":
       case "models.download":
         // The mock has nothing to download: every model is in place.

@@ -443,7 +443,7 @@ pub const SETTINGS: &[SettingDefinition] = &[
     ),
     single!("morning_time", PERSON, "morning_minute", MINUTE_OF_DAY),
     SettingDefinition {
-        key: "notification_routing_rules",
+        key: super::NOTIFICATION_ROUTING_RULES,
         scopes: HOUSEHOLD,
         shape: SettingShape::RoutingRules,
     },

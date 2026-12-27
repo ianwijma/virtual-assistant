@@ -121,12 +121,15 @@ Status: draft.
 - **An approval asked in a conversation runs out once the conversation
   stops,** whatever its kind. A personal one counts silently as No. A
   household or admin one is marked as expired and stays visible in the
-  settled section.
+  settled section. No turn starts for either: the conversation is over.
 - **A conversation counts as stopped two minutes after its last
   entry.** The two minutes are fixed, not a setting, and no longer tied
   to how long the assistant remembers a conversation. This is the moment
   its unanswered approvals run out, also when the conversation was closed
-  before. A closed conversation gets no reminder: its approvals wait in
+  before. An answer that comes later is refused, also from a device that
+  was offline. The item changes to expired within a few seconds. Of an
+  answer and the end of the time, or of two admins who answer together,
+  the first that is stored stands. A closed conversation gets no reminder: its approvals wait in
   Notifications.
 - **A tool that needs an approval is not run until the approval is
   given.** The assistant asks first. The answer can come at once or
@@ -286,4 +289,7 @@ of its own.
 
 ## Open questions
 
-None at the moment.
+- Does the assistant say something when an approval for the household or an
+  admin runs out with its conversation?
+  Reading: no. It shows as expired in Notifications, and no turn starts in
+  a conversation that is over. (To confirm.)
