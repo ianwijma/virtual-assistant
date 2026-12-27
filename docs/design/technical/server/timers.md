@@ -161,14 +161,15 @@ Status: draft. Only the outline is decided.
 - **A device works out its repeats in the household's time zone,** which it
   holds as a synced setting, also while it is offline in another zone.
 - **A device that holds its own copy rings a due timer by itself.** The
-  server does not queue a timer ring for it. The ring still falls back to
+  server queues no timer ring for a computer, and one for a phone or tablet
+  only when its report does not come, as above. The ring still falls back to
   the setter's phone. When the device's `timer.rang_on_device` arrives,
   the server acknowledges its other rings of that occurrence, which is the
   timer id and its due time. The device's report on reconnect settles the
   server's other rings of that occurrence.
 - **A device that holds its own copy always rings from its own copy,**
-  also while it is connected. The server never sends it a timer ring. It
-  falls back to other devices only when that device is not connected. The
+  also while it is connected. The server never sends a computer a timer ring,
+  and a phone or tablet only the late one above. It falls back to other devices only when that device is not connected. The
   owner's words: "the device's timer, because you are at the device".
 - **The desktop app rings timers from its own copy.** The package "Timer
   and list messages" wires the device tables, the event apply, the due
