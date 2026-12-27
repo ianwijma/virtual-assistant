@@ -13,7 +13,8 @@
 use std::collections::{BTreeMap, HashSet};
 
 use heem_core::lists::events::{
-    FIRST_SHOPPING_LIST, LIST_EVENT_PREFIX, LIST_MOVED_OUT, ListMovedOut, kind_name, valid_id,
+    FIRST_SHOPPING_LIST, LIST_EVENT_PREFIX, LIST_MOVED_IN, LIST_MOVED_OUT, ListMovedIn,
+    ListMovedOut, kind_name, valid_id,
 };
 use heem_core::lists::view::{ListView, ViewList};
 use heem_core::ports::PortError;
@@ -167,9 +168,13 @@ pub async fn fold_saved(store: &DeviceStore, sync: &SyncClient) -> Result<bool, 
     }
     // A list the device holds that no log has any more was deleted, or moved to a
     // log this device does not follow.
+    // One that goes from its owner to the household is on its way in the other log: it
+    // stays as it is until it arrives there.
+    let on_its_way = shares.settle_moves();
     let gone: Vec<StoredList> = held_lists
         .into_iter()
         .filter(|held| !folded_lists.contains(&held.list_id))
+        .filter(|held| !on_its_way.contains(&held.list_id))
         .collect();
     let ended = shares.ended_among(&gone);
     let deleted_lists: Vec<ListId> = gone.into_iter().map(|list| list.list_id).collect();
@@ -189,11 +194,20 @@ struct FoldedShares {
     now: BTreeMap<(String, String), StoredListShare>,
     /// The lists of others whose share with this person was ended last by their owner.
     ended_by_owner: HashSet<ListId>,
+    /// The shares that ended as their list went to the household, and when.
+    moved: BTreeMap<(String, String), Timestamp>,
+    /// When a list last arrived in the household's log.
+    arrived: BTreeMap<String, Timestamp>,
 }
 
 impl FoldedShares {
     fn apply(&mut self, log: &LogId, event: &LogEvent) {
         let LogId::Person(own) = log else {
+            if event.kind == LIST_MOVED_IN
+                && let Ok(arrival) = serde_json::from_value::<ListMovedIn>(event.data.clone())
+            {
+                self.arrived.insert(arrival.list_id.0, event.at);
+            }
             return;
         };
         let list_of = |record_key: &str| {
@@ -204,9 +218,11 @@ impl FoldedShares {
             && let Ok(share) = serde_json::from_value::<ShareStarted>(event.data.clone())
             && let Some(list_id) = list_of(&share.record_key)
         {
+            let key = (list_id.0.clone(), share.shared_with.0.clone());
             self.ended_by_owner.remove(&list_id);
+            self.moved.remove(&key);
             self.now.insert(
-                (list_id.0.clone(), share.shared_with.0.clone()),
+                key,
                 StoredListShare {
                     list_id,
                     shared_with_person_id: share.shared_with,
@@ -218,14 +234,32 @@ impl FoldedShares {
             && let Ok(share) = serde_json::from_value::<ShareEnded>(event.data.clone())
             && let Some(list_id) = list_of(&share.record_key)
         {
-            self.now
-                .remove(&(list_id.0.clone(), share.shared_with.0.clone()));
+            let key = (list_id.0.clone(), share.shared_with.0.clone());
+            if share.moved_to_household {
+                self.moved.insert(key, event.at);
+                return;
+            }
+            self.now.remove(&key);
             // Nothing is told when the person took the list off themselves, or when its
             // owner left the household.
             if share.owner != *own && event.by.as_ref() == Some(&share.owner) {
                 self.ended_by_owner.insert(list_id);
             }
         }
+    }
+
+    /// Once every log was read: the shares of the lists that have arrived in the
+    /// household's log are over. Gives the lists that are still on their way.
+    fn settle_moves(&mut self) -> HashSet<ListId> {
+        let mut on_their_way = HashSet::new();
+        for (key, left_at) in std::mem::take(&mut self.moved) {
+            if self.arrived.get(&key.0).is_some_and(|at| *at >= left_at) {
+                self.now.remove(&key);
+            } else {
+                on_their_way.insert(ListId(key.0));
+            }
+        }
+        on_their_way
     }
 
     /// Those of these lists, which are gone now, that their owner stopped sharing.
@@ -319,6 +353,7 @@ pub fn read(store: &DeviceStore, own_person: Option<&PersonId>) -> Result<Device
         .ended_list_shares()?
         .into_iter()
         .map(|share| EndedListShare {
+            list_id: share.list_id,
             owner: share.owner_person_id,
             list_name: share.list_name,
         })

@@ -22,7 +22,7 @@ import { NewListSheet } from "./NewListSheet";
 import { OpenEntry } from "./OpenEntry";
 import { SendSheet } from "./SendSheet";
 import { nameOf, ShareSheet } from "./ShareSheet";
-import { TextSheet } from "./TextSheet";
+import { lineGone, TextSheet } from "./TextSheet";
 import { useListActions } from "./useListActions";
 import { useListsCopy } from "./useListsCopy";
 
@@ -44,10 +44,15 @@ type TextTarget =
   | { what: "list"; listId: string }
   | { what: "item"; listId: string; itemId: string };
 
-/** A menu under a held row or a held item. */
-type HeldMenu =
+/** A menu under a held row or a held item, for what the person may do with the list. */
+type HeldMenu = { right: string } & (
   | { what: "list"; listId: string }
-  | { what: "item"; listId: string; itemId: string };
+  | { what: "item"; listId: string; itemId: string }
+);
+
+/** Whose the list is and whether the person may change it, to see that it changed. */
+const rightOf = (list: HouseholdList | undefined) =>
+  list ? `${list.owner} ${list.shared_by_owner} ${list.may_change}` : "";
 
 /**
  * The lists area. On a phone: the entries in their sections, and a touch opens
@@ -61,16 +66,18 @@ export function ListsArea({
   openListId,
   connected = true,
 }: ListsAreaProps) {
-  const { lists, people, photos, endedShares } = useListsCopy(bridge);
-  // What was told is forgotten when the person leaves the area.
-  const toldEnded = useRef(false);
-  toldEnded.current = endedShares.length > 0;
-  useEffect(
-    () => () => {
-      if (toldEnded.current) bridge.send("device_copy.ended_shares_seen", {});
-    },
-    [bridge],
-  );
+  const [shareId, setShareId] = useState<string | undefined>();
+  const { lists, people, photos, endedShares } = useListsCopy(bridge, shareId);
+  // The ends that were shown are forgotten when the person leaves the area.
+  const shownEnds = useRef(new Set<string>());
+  useEffect(() => {
+    const shown = shownEnds.current;
+    return () => {
+      if (shown.size === 0) return;
+      bridge.send("device_copy.ended_shares_seen", { list_ids: [...shown] });
+      shown.clear();
+    };
+  }, [bridge]);
   const [openId, setOpenId] = useState<string | undefined>(openListId);
   useEffect(() => {
     if (openListId) setOpenId(openListId);
@@ -79,7 +86,6 @@ export function ListsArea({
   const [textTarget, setTextTarget] = useState<TextTarget | undefined>();
   const [textOpen, setTextOpen] = useState(false);
   const [sendId, setSendId] = useState<string | undefined>();
-  const [shareId, setShareId] = useState<string | undefined>();
   const [leaveFailed, setLeaveFailed] = useState(false);
   const [held, setHeld] = useState<HeldMenu | undefined>();
   const [listsContent, setListsContent] = useState<HTMLDivElement | null>(null);
@@ -94,6 +100,12 @@ export function ListsArea({
   const household = useMemo(() => peopleData(people, photos), [people, photos]);
   const shownId = wide ? (openId ?? lists[0]?.list_id) : openId;
   const open = lists.find((entry) => entry.list_id === shownId);
+  // An open list on a phone has the page to itself: no banner is seen there.
+  const showsNotices = wide || !open;
+  useEffect(() => {
+    if (!showsNotices) return;
+    for (const { list_id } of endedShares) shownEnds.current.add(list_id);
+  }, [showsNotices, endedShares]);
 
   const actions = useListActions(bridge);
   const { write } = actions;
@@ -113,7 +125,7 @@ export function ListsArea({
         setNewOpen(true);
         break;
       case "list.hold":
-        setHeld({ what: "list", listId });
+        setHeld({ what: "list", listId, right: rightOf(listOf(listId)) });
         break;
       case "list.item_toggle":
         actions.toggleItem(listOf(listId), itemId);
@@ -125,7 +137,12 @@ export function ListsArea({
         actions.addItem(listId, text);
         break;
       case "list.item_hold":
-        setHeld({ what: "item", listId, itemId });
+        setHeld({
+          what: "item",
+          listId,
+          itemId,
+          right: rightOf(listOf(listId)),
+        });
         break;
     }
   };
@@ -180,7 +197,21 @@ export function ListsArea({
     textTarget?.what === "item"
       ? textSheetList?.lines.find((line) => line.item_id === textTarget.itemId)
       : undefined;
+  // The last state of that list, for why a line of it cannot be saved any more.
+  const lastTextList = useRef(textSheetList);
+  if (textSheetList) lastTextList.current = textSheetList;
   const heldList = held ? listOf(held.listId) : undefined;
+  // The menu closes with what it hangs under: it holds a copy of that row, which must
+  // not stay when the list goes, or when the person may do something else with it.
+  const heldStands =
+    held !== undefined &&
+    heldList !== undefined &&
+    rightOf(heldList) === held.right &&
+    (held.what === "list" ||
+      heldList.lines.some((line) => line.item_id === held.itemId));
+  useEffect(() => {
+    if (!heldStands) setHeld(undefined);
+  }, [heldStands]);
 
   const sheets = (
     <>
@@ -199,7 +230,9 @@ export function ListsArea({
             : (textSheetList?.list_name ?? "")
         }
         onClose={() => setTextOpen(false)}
-        gone={textTarget !== undefined && textSheetList === undefined}
+        gone={
+          textTarget ? lineGone(textSheetList, lastTextList.current) : undefined
+        }
         onSave={async (words) => {
           if (!textTarget || !textSheetList) return false;
           return textTarget.what === "list"
@@ -232,7 +265,7 @@ export function ListsArea({
   const heldMenu = (
     <AnchoredMenu
       find={
-        held
+        held && heldStands
           ? () =>
               held.what === "item"
                 ? (entryContent?.querySelector<HTMLElement>(
@@ -264,17 +297,19 @@ export function ListsArea({
   );
 
   const told = [
-    ...endedShares.map(
-      ({ owner, list_name }) =>
-        `${nameOf(byId[owner])} stopped sharing “${list_name}” with you.`,
-    ),
-    ...(leaveFailed ? ["The list could not be removed. Try again."] : []),
+    ...endedShares.map(({ list_id, owner, list_name }) => ({
+      id: list_id,
+      words: `${nameOf(byId[owner])} stopped sharing “${list_name}” with you.`,
+    })),
+    ...(leaveFailed
+      ? [{ id: "", words: "The list could not be removed. Try again." }]
+      : []),
   ];
   const notices =
     told.length > 0 ? (
       <div className="flex flex-col gap-2 pb-3">
-        {told.map((words) => (
-          <Banner key={words}>{words}</Banner>
+        {told.map(({ id, words }) => (
+          <Banner key={id}>{words}</Banner>
         ))}
       </div>
     ) : null;

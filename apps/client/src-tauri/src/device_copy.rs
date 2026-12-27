@@ -257,6 +257,8 @@ pub struct DeviceCopy {
     layouts: Layouts,
     layouts_notice: Arc<Notice<String>>,
     lists_notice: Arc<Notice<()>>,
+    /// The people of the household changed.
+    people_notice: Arc<Notice<()>>,
     /// The outbox got or lost a change, or the connection ended.
     sync_state_notice: Arc<Notice<()>>,
     /// When the copy was last up to date.
@@ -304,6 +306,7 @@ impl DeviceCopy {
             layouts,
             layouts_notice: Arc::new(Notice::default()),
             lists_notice: Arc::new(Notice::default()),
+            people_notice: Arc::new(Notice::default()),
             wallpaper_notice: Arc::new(Notice::default()),
             wallpaper_wanted: Arc::default(),
             clipboard_notice: Arc::new(Notice::default()),
@@ -324,6 +327,11 @@ impl DeviceCopy {
     /// The notice fired after a sync changed the lists.
     pub fn lists_notice(&self) -> Arc<Notice<()>> {
         self.lists_notice.clone()
+    }
+
+    /// The notice fired when the server tells that the people changed.
+    pub fn people_notice(&self) -> Arc<Notice<()>> {
+        self.people_notice.clone()
     }
 
     /// The notice fired when the sync state changed.
@@ -518,6 +526,9 @@ impl DeviceCopy {
                     let (_, waiter) = waiting.waiters.remove(at);
                     let _ = waiter.send(());
                 }
+            } else {
+                // Not an answer: the people changed.
+                self.people_notice.fire(());
             }
             return;
         }
@@ -1402,9 +1413,11 @@ impl DeviceCopyHost for DeviceCopy {
                 Err(error) => read_failed(&error),
             };
         }
-        let ended_shares_seen = message.is::<DeviceEndedSharesSeen>();
-        if ended_shares_seen || message.is::<DeviceListsRead>() {
-            if ended_shares_seen && let Err(error) = self.store.forget_ended_list_shares() {
+        let ended_shares_seen = message.decode::<DeviceEndedSharesSeen>();
+        if ended_shares_seen.is_some() || message.is::<DeviceListsRead>() {
+            if let Some(Ok(seen)) = ended_shares_seen
+                && let Err(error) = self.store.forget_ended_list_shares(&seen.list_ids)
+            {
                 eprintln!("heem: could not forget the ended shares: {error}");
             }
             // Events saved by an earlier run are folded in before the read.
@@ -4166,9 +4179,14 @@ mod tests {
         )
         .await;
         assert!(store.stored_lists().unwrap().is_empty());
-        // The page is told once which list went.
+        // The page is told which list went, until it says that it showed that one.
+        let seen = |id: &str| {
+            let list = heem_protocol::ids::ListId(id.into());
+            store.forget_ended_list_shares(&[list]).unwrap();
+        };
+        seen("another");
         assert_eq!(read().ended_shares[0].list_name, "Plan");
-        store.forget_ended_list_shares().unwrap();
+        seen("l1");
         device_lists::fold_saved(&store, &copy.sync).await.unwrap();
         assert!(read().ended_shares.is_empty());
         // Only the person's own words are left on it.
@@ -4181,6 +4199,58 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[tokio::test]
+    async fn a_shared_list_that_goes_to_the_household_stays_and_is_no_ended_share() {
+        let (copy, store, _dir) = offline_copy();
+        let person = PersonId("p1".into());
+        store.keep_signed_in_person(Some(&person)).unwrap();
+        let own = LogId::Person(person.clone());
+        let theirs = LogId::Person(PersonId("sam".into()));
+        let handle = async |log: &LogId, seq: u64, record_key: Option<&str>, kind: &str, data| {
+            let events = Events {
+                log: log.clone(),
+                events: vec![LogEvent {
+                    seq: Seq(seq),
+                    kind: kind.to_owned(),
+                    record_key: record_key.map(str::to_owned),
+                    by: Some(PersonId("sam".into())),
+                    at: heem_protocol::ids::Timestamp(seq as i64),
+                    data,
+                }],
+            };
+            let envelope = Envelope::new(MessageId(1), &events).unwrap();
+            copy.sync.on_events(events).await.unwrap();
+            copy.sync_handled(&envelope, &[]).await;
+        };
+        let share = json!({ "owner": "sam", "record_key": "list:l1", "shared_with": "p1",
+                            "may_change": true });
+        handle(&own, 1, None, "share.started", share).await;
+        let list = json!({ "list_id": "l1", "list_name": "Plan", "list_kind": "note" });
+        let key = Some("list:l1");
+        handle(&theirs, 1, key, "list.created", list).await;
+
+        // The person's own log comes first: the list is still on its way.
+        let ended = json!({ "owner": "sam", "record_key": "list:l1", "shared_with": "p1",
+                            "moved_to_household": true });
+        handle(&own, 2, None, SHARE_ENDED, ended).await;
+        let read = || device_lists::read(&store, Some(&person)).unwrap();
+        assert!(read().lists[0].may_change);
+        assert!(read().ended_shares.is_empty());
+
+        let arrival = json!({ "list_id": "l1", "list_name": "Plan", "list_kind": "note",
+                              "created_at": 1, "items": [] });
+        let household = LogId::Household;
+        handle(&household, 2, key, "list.moved_in", arrival).await;
+        let now = read();
+        assert_eq!(now.lists[0].owner, None);
+        assert!(now.lists[0].shared_with.is_empty() && now.ended_shares.is_empty());
+
+        // Its owner makes it private again: it goes, as nobody shares it.
+        let away = json!({ "list_id": "l1", "to_log": { "person": "sam" } });
+        handle(&household, 3, key, "list.moved_out", away).await;
+        assert!(read().lists.is_empty());
     }
 
     #[tokio::test]

@@ -12,9 +12,9 @@ import {
   SheetLayer,
   Toggle,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PersonData } from "../../layouts";
-import { requestSave } from "../saving/useFormSave";
+import { requestSave, SAVE_WAIT_MS } from "../saving/useFormSave";
 
 export type ShareSheetProps = {
   bridge: Bridge;
@@ -31,6 +31,29 @@ export type ShareSheetProps = {
 type Access = "look" | "change" | undefined;
 
 const words = { look: "Can look", change: "Can change" };
+
+/** A choice that is asked of home. */
+type Wish = {
+  access: Access;
+  /** What was kept when it was chosen. */
+  before: Access;
+  /** Home answered, or did not in time. */
+  over: boolean;
+};
+
+const after = (wait: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, wait));
+
+/** The same without these keys. */
+function without<Value>(
+  record: Record<string, Value>,
+  entries: readonly (readonly [string, ...unknown[]])[],
+): Record<string, Value> {
+  const gone = new Set(entries.map(([key]) => key));
+  return Object.fromEntries(
+    Object.entries(record).filter(([key]) => !gone.has(key)),
+  );
+}
 
 /** The name of a person, also of one who has given none. */
 export const nameOf = (person: PersonData | undefined) =>
@@ -50,68 +73,101 @@ export function ShareSheet({
   // The last list stays drawn while the sheet closes.
   const [shown, setShown] = useState(list);
   if (list && list !== shown) setShown(list);
-  // What was chosen and the device's own copy does not say yet.
-  const [chosen, setChosen] = useState<Record<string, Access | "none">>({});
-  const [failed, setFailed] = useState(false);
+  // The choices whose request is under way.
+  const [wishes, setWishes] = useState<Record<string, Wish>>({});
+  // The choices that did not come true, as far as is known.
+  const [missed, setMissed] = useState<Record<string, Access>>({});
   const [toHousehold, setToHousehold] = useState(false);
+  const [householdFailed, setHouseholdFailed] = useState(false);
+  const newest = useRef<Record<string, Wish>>({});
   const openId = list?.list_id;
   // Another list starts afresh.
   useEffect(() => {
-    setChosen({});
-    setFailed(false);
+    newest.current = {};
+    setWishes({});
+    setMissed({});
     setToHousehold(false);
+    setHouseholdFailed(false);
   }, [openId]);
+  // No answer comes any more: what is kept shows, until home says more.
+  useEffect(() => {
+    if (connected) return;
+    const lost = Object.entries(newest.current).filter(([, one]) => !one.over);
+    newest.current = {};
+    setWishes({});
+    setMissed((now) => ({
+      ...now,
+      ...Object.fromEntries(lost.map(([id, { access }]) => [id, access])),
+    }));
+  }, [connected]);
 
   if (!shown) return null;
-  const saved = (personId: string): Access => {
+  const keptOf = (personId: string): Access => {
     const share = shown.shared_with.find((one) => one.person_id === personId);
     if (!share) return undefined;
     return share.may_change ? "change" : "look";
   };
   const accessOf = (personId: string): Access => {
-    const waiting = chosen[personId];
-    if (waiting === undefined) return saved(personId);
-    return waiting === "none" ? undefined : waiting;
+    const wish = wishes[personId];
+    return wish ? wish.access : keptOf(personId);
   };
+  // A newer state from home ends a wish, whatever it says.
+  const answered = Object.entries(wishes).filter(
+    ([personId, wish]) => keptOf(personId) !== wish.before,
+  );
+  if (answered.length > 0) setWishes(without(wishes, answered));
+  const failed =
+    householdFailed ||
+    Object.entries(missed).some(([id, access]) => keptOf(id) !== access);
 
   const choose = async (personId: string, access: Access) => {
-    setFailed(false);
-    setChosen((now) => ({ ...now, [personId]: access ?? "none" }));
+    const wish: Wish = { access, before: keptOf(personId), over: false };
+    newest.current[personId] = wish;
+    setHouseholdFailed(false);
+    setMissed((now) => without(now, [[personId]]));
+    setWishes((now) => ({ ...now, [personId]: wish }));
+    const end = (cameTrue: boolean) => {
+      wish.over = true;
+      if (newest.current[personId] !== wish) return;
+      setWishes((now) => without(now, [[personId]]));
+      if (!cameTrue) setMissed((now) => ({ ...now, [personId]: access }));
+    };
     const about = { list_id: shown.list_id, person_id: personId };
-    const reply = await (access
-      ? bridge.request("lists.share", {
-          ...about,
-          may_change: access === "change",
-        })
-      : bridge.request("lists.end_share", about)
-    ).catch(() => undefined);
-    if (reply?.type === "enrolment.done") return;
-    // Not saved: the switch goes back to what stands.
-    setFailed(true);
-    setChosen(({ [personId]: _gone, ...others }) => others);
+    const request = (
+      access
+        ? bridge.request("lists.share", {
+            ...about,
+            may_change: access === "change",
+          })
+        : bridge.request("lists.end_share", about)
+    ).then(
+      (reply) => reply.type === "enrolment.done",
+      () => false,
+    );
+    const limit = after(SAVE_WAIT_MS);
+    const saved = await Promise.race([request, limit.then(() => false)]);
+    if (!saved) {
+      end(false);
+      return;
+    }
+    // It is so at home: the switch waits for the device's own copy to say it.
+    wish.over = true;
+    await limit;
+    end(true);
   };
 
   // The sheet closes only once the core says that the list is the household's.
   const shareWithHousehold = async () => {
-    setFailed(false);
+    setHouseholdFailed(false);
     setToHousehold(true);
-    const saved = await requestSave(bridge, "device_copy.list_share", {
-      list_id: shown.list_id,
-    });
+    const saved = await Promise.race([
+      requestSave(bridge, "device_copy.list_share", { list_id: shown.list_id }),
+      after(SAVE_WAIT_MS).then(() => false),
+    ]);
     setToHousehold(false);
     if (saved) onClose();
-    else setFailed(true);
+    else setHouseholdFailed(true);
   };
-
-  // Once the device's own copy says what was chosen, that copy leads again.
-  const settled = Object.entries(chosen).filter(
-    ([personId, access]) => (saved(personId) ?? "none") === access,
-  );
-  if (settled.length > 0) {
-    const waiting = { ...chosen };
-    for (const [personId] of settled) delete waiting[personId];
-    setChosen(waiting);
-  }
 
   const others = Object.entries(people).filter(([id]) => id !== shown.owner);
   return (
@@ -201,6 +257,7 @@ function PersonLine({
             trigger={(props) => (
               <button
                 type="button"
+                aria-label={`${name}, ${words[access].toLowerCase()}`}
                 className="type-label flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-[0] text-accent-text outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent"
                 {...props}
               >

@@ -2,8 +2,15 @@
 
 import type { Bridge, Envelope } from "@heem/bridge";
 import { ReducedMotionProvider } from "@heem/ui";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeAll, expect, test } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { bundledLayouts } from "../../layouts";
 import { fakeCore } from "../quiet/fakeCore";
 import { QuietProvider } from "../quiet/QuietProvider";
@@ -82,6 +89,14 @@ const people = [
 /** A core that holds these lists, and answers a share or its end with `answer`. */
 function sharingCore(lists: unknown[], answer: string, ended_shares = [{}]) {
   const sent: [string, unknown][] = [];
+  const core = { lists, people, ended_shares, answers: true };
+  const listeners: Record<string, () => void> = {};
+  /** The core holds something else now, and tells the page. */
+  const change = (what: "lists" | "people", now: Partial<typeof core>) =>
+    act(async () => {
+      Object.assign(core, now);
+      listeners[`device_copy.${what}_changed`]?.();
+    });
   const bridge = {
     send: (type: string, body: unknown) => {
       sent.push([type, body]);
@@ -98,29 +113,37 @@ function sharingCore(lists: unknown[], answer: string, ended_shares = [{}]) {
         return reply("device_copy.layout", bundledLayouts[name]);
       }
       if (type === "device_copy.lists_read")
-        return reply("device_copy.lists", { lists, ended_shares });
+        return reply("device_copy.lists", {
+          lists: core.lists,
+          ended_shares: core.ended_shares,
+        });
       if (type === "device_copy.people_read")
-        return reply("device_copy.people", { people });
+        return reply("device_copy.people", { people: core.people });
       sent.push([type, body]);
+      if (!core.answers) return new Promise(() => {});
       return reply(answer, {});
     },
-    on: () => () => {},
+    on: (type: string, listener: () => void) => {
+      listeners[type] = listener;
+      return () => {};
+    },
     subscribe: () => () => {},
     close: () => {},
   } as unknown as Bridge;
+  const area = (openListId?: string, connected = true) => (
+    <ReducedMotionProvider reduced>
+      <ListsArea
+        bridge={bridge}
+        now={0}
+        widthClass="narrow"
+        openListId={openListId}
+        connected={connected}
+      />
+    </ReducedMotionProvider>
+  );
   const show = (openListId?: string, connected = true) =>
-    render(
-      <ReducedMotionProvider reduced>
-        <ListsArea
-          bridge={bridge}
-          now={0}
-          widthClass="narrow"
-          openListId={openListId}
-          connected={connected}
-        />
-      </ReducedMotionProvider>,
-    );
-  return { sent, show };
+    render(area(openListId, connected));
+  return { sent, show, area, core, change };
 }
 
 const openShareSheet = async () => {
@@ -201,16 +224,91 @@ test("a list to look at takes no change, and the person takes it off", async () 
 });
 
 test("an ended share is told until the person leaves the lists", async () => {
-  const ended = [{ owner: "alex", list_name: "Gift ideas" }];
-  const { sent, show } = sharingCore([groceries], "", ended);
+  const gifts = { list_id: "x", owner: "alex", list_name: "Gift ideas" };
+  const trip = { list_id: "y", owner: "alex", list_name: "Trip" };
+  const { sent, show, area, change } = sharingCore([groceries], "", [gifts]);
   const view = show();
   await waitFor(() =>
     expect(
       screen.getByText("Alex stopped sharing “Gift ideas” with you."),
     ).toBeTruthy(),
   );
+  // This one comes while an open list has the page, so it was not seen.
+  view.rerender(area("g"));
+  await change("lists", { ended_shares: [gifts, trip] });
+  expect(screen.queryByText(/stopped sharing/)).toBeNull();
   view.unmount();
-  expect(sent).toEqual([["device_copy.ended_shares_seen", {}]]);
+  expect(sent).toEqual([
+    ["device_copy.ended_shares_seen", { list_ids: ["x"] }],
+  ]);
+});
+
+test("a share that was not ended does not look ended, and says so", async () => {
+  const shared_with = [{ person_id: "sam", may_change: true }];
+  const gifts = { ...groceries, owner: "alex", shared_with };
+  const { show, area, core, change } = sharingCore([gifts], "", []);
+  core.answers = false;
+  const view = show("g");
+  const toggle = await openShareSheet();
+  const isOn = () => toggle.getAttribute("aria-checked");
+  expect(screen.getByLabelText("Sam, can change")).toBeTruthy();
+  fireEvent.click(toggle);
+  await waitFor(() => expect(isOn()).toBe("false"));
+  // The connection goes before the answer comes: Sam still has the list.
+  view.rerender(area("g", false));
+  expect(isOn()).toBe("true");
+  view.rerender(area("g"));
+  expect(isOn()).toBe("true");
+  expect(screen.getByText("That was not saved. Try again.")).toBeTruthy();
+
+  // A newer state from home ends the wait for an answer as well.
+  fireEvent.click(toggle);
+  await waitFor(() => expect(isOn()).toBe("false"));
+  const look = [{ person_id: "sam", may_change: false }];
+  await change("lists", { lists: [{ ...gifts, shared_with: look }] });
+  expect(isOn()).toBe("true");
+  expect(screen.getByLabelText("Sam, can look")).toBeTruthy();
+});
+
+test("somebody who joins the household comes in the open share sheet", async () => {
+  const { show, change } = sharingCore(
+    [{ ...groceries, owner: "alex" }],
+    "",
+    [],
+  );
+  show("g");
+  await openShareSheet();
+  const kim = { person_id: "kim", name: "Kim", has_photo: false };
+  await change("people", { people: [...people, kim] });
+  expect(screen.getByLabelText("Share with Kim")).toBeTruthy();
+});
+
+test("the menu of a held row goes with the share", async () => {
+  // The menu hangs under a row that has a size, which jsdom does not give.
+  const size = vi
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockReturnValue({ top: 0, left: 0, width: 300, height: 48 } as DOMRect);
+  const theirs = {
+    ...groceries,
+    list_id: "s",
+    list_name: "Gift ideas",
+    owner: "alex",
+    shared_by_owner: true,
+    shared_with: [{ person_id: "sam", may_change: true }],
+  };
+  const { show, change } = sharingCore([groceries, theirs], "", []);
+  show();
+  await waitFor(() => expect(screen.getByText("Gift ideas")).toBeTruthy());
+  fireEvent.contextMenu(screen.getByText("Gift ideas"));
+  await waitFor(() =>
+    expect(screen.getByText("Remove from my lists")).toBeTruthy(),
+  );
+  await change("lists", { lists: [groceries] });
+  await waitFor(() =>
+    expect(screen.queryByText("Remove from my lists")).toBeNull(),
+  );
+  expect(screen.queryByText("Gift ideas")).toBeNull();
+  size.mockRestore();
 });
 
 test("ticking an item sends the change with the item's id", async () => {

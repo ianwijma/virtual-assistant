@@ -3045,6 +3045,10 @@ may_change: boolean, };
 
 export type EndedListShare = { 
 /**
+ * The list.
+ */
+list_id: ListId, 
+/**
  * The person whose list it is.
  */
 owner: PersonId, 
@@ -4878,7 +4882,11 @@ ended_shares: Array<EndedListShare>, };
 
 export type DeviceListsChanged = Record<string, never>;
 
-export type DeviceEndedSharesSeen = Record<string, never>;
+export type DeviceEndedSharesSeen = { 
+/**
+ * The lists.
+ */
+list_ids: Array<ListId>, };
 
 export type DeviceSyncStateRead = Record<string, never>;
 
@@ -5331,6 +5339,8 @@ export type DevicePeople = {
  * The people.
  */
 people: Array<DevicePerson>, };
+
+export type DevicePeopleChanged = Record<string, never>;
 
 export type DevicePersonPhotoRead = { 
 /**
@@ -6647,6 +6657,7 @@ export type Messages = {
   "device_copy.notifications": DeviceNotifications,
   "device_copy.people_read": DevicePeopleRead,
   "device_copy.people": DevicePeople,
+  "device_copy.people_changed": DevicePeopleChanged,
   "device_copy.person_photo_read": DevicePersonPhotoRead,
   "device_copy.person_photo": DevicePersonPhoto,
   "device_copy.figure_package_read": DeviceFigurePackageRead,

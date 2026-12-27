@@ -599,6 +599,7 @@ pub fn protocol_ts() -> String {
     o.plain::<device_copy::DevicePerson>();
     o.message::<device_copy::DevicePeopleRead>();
     o.message::<device_copy::DevicePeople>();
+    o.message::<device_copy::DevicePeopleChanged>();
     o.message::<device_copy::DevicePersonPhotoRead>();
     o.message::<device_copy::DevicePersonPhoto>();
     o.message::<device_copy::DeviceFigurePackageRead>();

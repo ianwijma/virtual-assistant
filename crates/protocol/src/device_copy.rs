@@ -459,11 +459,13 @@ impl Message for DeviceLists {
     const TYPE: &'static str = "device_copy.lists";
 }
 
-/// Page to core: the ended shares were told. Answered by `device_copy.lists`, without
-/// them.
+/// Page to core: the ends of the shares of these lists were shown. Answered by
+/// `device_copy.lists`, without them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[ts(type = "Record<string, never>")]
-pub struct DeviceEndedSharesSeen {}
+pub struct DeviceEndedSharesSeen {
+    /// The lists.
+    pub list_ids: Vec<ListId>,
+}
 
 impl Message for DeviceEndedSharesSeen {
     const TYPE: &'static str = "device_copy.ended_shares_seen";
@@ -988,6 +990,16 @@ impl Message for DevicePeople {
     const TYPE: &'static str = "device_copy.people";
 }
 
+/// Core to page: somebody was invited, renamed, removed or restored. Read the people
+/// again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DevicePeopleChanged {}
+
+impl Message for DevicePeopleChanged {
+    const TYPE: &'static str = "device_copy.people_changed";
+}
+
 /// Page to core: read the photo of one person.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct DevicePersonPhotoRead {
@@ -1301,7 +1313,10 @@ mod tests {
         use crate::lists::{HouseholdListLine, ListSharedWith};
         round_trip(DeviceListsRead {});
         round_trip(DeviceListsChanged {});
-        round_trip(DeviceEndedSharesSeen {});
+        round_trip(DevicePeopleChanged {});
+        round_trip(DeviceEndedSharesSeen {
+            list_ids: vec![ListId("l1".into())],
+        });
         round_trip(DeviceLists {
             lists: vec![HouseholdList {
                 list_id: ListId("l1".into()),
@@ -1324,6 +1339,7 @@ mod tests {
                 }],
             }],
             ended_shares: vec![EndedListShare {
+                list_id: ListId("l2".into()),
                 owner: PersonId("p1".into()),
                 list_name: "Gifts".into(),
             }],

@@ -148,7 +148,7 @@ impl Harness {
         loop {
             match self.replies.lock().unwrap().try_recv().unwrap() {
                 Command::Send(envelope) => return envelope,
-                Command::Wake => {}
+                Command::Wake | Command::PeopleChanged => {}
                 other => panic!("not a reply: {other:?}"),
             }
         }

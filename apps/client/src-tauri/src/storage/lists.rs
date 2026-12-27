@@ -349,12 +349,18 @@ impl DeviceStore {
             .map_err(port_error)
     }
 
-    /// The ended shares were told.
-    pub fn forget_ended_list_shares(&self) -> Result<(), PortError> {
-        self.lock()?
-            .execute("DELETE FROM ended_list_shares", [])
-            .map(|_| ())
-            .map_err(port_error)
+    /// The ends of the shares of these lists were shown.
+    pub fn forget_ended_list_shares(&self, lists: &[ListId]) -> Result<(), PortError> {
+        let connection = self.lock()?;
+        for list in lists {
+            connection
+                .execute(
+                    "DELETE FROM ended_list_shares WHERE list_id = ?1",
+                    params![list.0],
+                )
+                .map_err(port_error)?;
+        }
+        Ok(())
     }
 
     /// Every list, in the order of their ids.

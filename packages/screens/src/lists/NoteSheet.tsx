@@ -38,7 +38,10 @@ export type NoteSheetProps = {
   /** `before` is the list as editing began. */
   onSave: (before: HouseholdList, edit: NoteEdit) => Promise<NoteSaved>;
   onSend: () => void;
-  /** The note was deleted while its words were edited: Save makes a new one. */
+  /**
+   * The note went while its words were edited. Of the person's own note Save makes a
+   * new one; somebody else's, which is not shared any more, is saved nowhere.
+   */
   gone?: boolean;
   /** Whether it holds words that are not saved. */
   onUnsavedChange?: (unsaved: boolean) => void;
@@ -102,6 +105,14 @@ function NoteSheetContent({
     </>
   );
 
+  // Somebody else's note that the person may not change any more: what they typed
+  // stays to be read and copied, and is saved nowhere.
+  let closed: string | undefined;
+  if (list.shared_by_owner && gone) {
+    closed = "This note is not shared with you any more.";
+  } else if (!list.may_change) closed = "You can only look at this note now.";
+  const fixed = saving || closed !== undefined;
+
   if (draft) {
     // Two changes can come in one event, such as pasted lines: each goes on
     // from the one before.
@@ -127,7 +138,7 @@ function NoteSheetContent({
           <>
             <Button
               kind="primary"
-              disabled={!draft.name.trim()}
+              disabled={closed !== undefined || !draft.name.trim()}
               // Waiting, not off: it keeps the focus and takes no press.
               waiting={saving}
               onClick={() => void save(draft)}
@@ -187,7 +198,7 @@ function NoteSheetContent({
           <ChecklistEditor
             label="Items"
             items={draft.items}
-            readOnly={saving}
+            readOnly={fixed}
             onTextChange={(key, words) =>
               changeItem(key, () => ({ text: words }))
             }
@@ -209,7 +220,7 @@ function NoteSheetContent({
             multiline
             label="Text"
             value={draft.text}
-            readOnly={saving}
+            readOnly={fixed}
             hint={
               draft.items.some((item) => item.ticked)
                 ? "The ticks are kept if you turn it into a checklist again."
@@ -220,12 +231,14 @@ function NoteSheetContent({
             }
           />
         )}
-        {gone ? (
+        {closed || gone ? (
           <p role="status" className="type-label m-[0] text-text-2">
-            This note was deleted. Save makes a new note with your words.
+            {closed
+              ? `${closed} You can still copy your words.`
+              : "This note was deleted. Save makes a new note with your words."}
           </p>
         ) : null}
-        {failed ? (
+        {failed && !closed ? (
           <NoteError>
             Not everything was saved. What you typed is still here.
           </NoteError>

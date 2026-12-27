@@ -257,7 +257,8 @@ function fakeBridge(): Bridge {
         return reply("device_copy.people", { people });
       }
       if (type === "device_copy.lists_read") {
-        const told = { owner: "alex", list_name: "Gift ideas" };
+        const list_id = "shared0";
+        const told = { list_id, owner: "alex", list_name: "Gift ideas" };
         const ended_shares = params.get("ended") ? [told] : [];
         return reply("device_copy.lists", { lists, ended_shares });
       }

@@ -76,6 +76,17 @@ an approved screen counts as approved with it.
   and Overview without a word.
 - **While home cannot be reached the share sheet says so in a banner,**
   and its switches are off for a touch.
+- **A switch in the share sheet shows a choice only while it is asked of
+  home.** After the answer, 4 seconds without one, or a lost connection it
+  shows who has the list, and the sheet says "That was not saved. Try
+  again." when the choice did not come true.
+- **Words typed in what somebody else shares stay when the share ends or
+  becomes "Can look".** The sheet says why, its Save is off, and the words
+  can still be copied. They do not become a new note.
+- **A menu that is open closes when its list goes,** or when what the
+  person may do with it changes.
+- **A shared list that goes to the household stays open** for the person
+  it was shared with, and no banner tells of an end.
 - **An empty lists area says "No lists yet."** with the "New list" row
   under it.
 - **While home cannot be reached an open list shows the banner,** a

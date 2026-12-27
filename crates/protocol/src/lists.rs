@@ -269,6 +269,8 @@ pub struct ListSharedWith {
 /// A list that its owner stopped sharing with the person signed in.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct EndedListShare {
+    /// The list.
+    pub list_id: ListId,
     /// The person whose list it is.
     pub owner: PersonId,
     /// What the list was called.

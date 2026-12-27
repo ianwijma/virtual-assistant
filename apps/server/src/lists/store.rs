@@ -386,7 +386,8 @@ impl SqliteListStore {
             )?;
             // Everyone has the list now: its shares with chosen persons end.
             if let LogId::Person(owner) = log {
-                end_all_shares_in(&transaction, owner, &list_key(&moved.list_id), Some(by), at)?;
+                let key = list_key(&moved.list_id);
+                end_all_shares_in(&transaction, owner, &key, true, Some(by), at)?;
             }
             transaction.commit()?;
             Ok(appended)
@@ -1166,7 +1167,7 @@ fn apply(
                 params![deleted.list_id.0],
             )?;
             if let LogId::Person(owner) = log {
-                end_all_shares_in(transaction, owner, record_key, event.by.as_ref(), at)?;
+                end_all_shares_in(transaction, owner, record_key, false, event.by.as_ref(), at)?;
             }
             Ok(true)
         }

@@ -12,12 +12,12 @@ import {
   SheetLayer,
   WaitLine,
 } from "@heem/ui";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { listDataModel, listsDataModel, peopleById } from "../../layouts";
 import { AnchoredMenu, ItemMenuItems } from "../lists/ListMenu";
 import { NoteSheet } from "../lists/NoteSheet";
 import { SendSheet } from "../lists/SendSheet";
-import { TextSheet } from "../lists/TextSheet";
+import { lineGone, TextSheet } from "../lists/TextSheet";
 import { useListActions } from "../lists/useListActions";
 import { useSharedListsCopy } from "../lists/useListsCopy";
 import { useStillThere } from "./useStillThere";
@@ -158,7 +158,10 @@ function NoteParts({
           onClose={() => setOpen(false)}
           gone={gone}
           onUnsavedChange={onUnsavedChange}
-          onSave={(before, edit) => {
+          onSave={async (before, edit) => {
+            // Somebody else's words never become a note of the person's own.
+            if (!list.may_change || (gone && list.shared_by_owner))
+              return { saved: false, before, items: edit.items };
             if (!gone) return actions.saveNote(before, edit, list.lines);
             // The new note was made already, by a save that stopped half way.
             return before.list_id === list.list_id
@@ -196,6 +199,14 @@ function ChecklistParts({
   const [editingId, setEditingId] = useState<string | undefined>();
   const [textOpen, setTextOpen] = useState(false);
   const [lines, setLines] = useState<HTMLDivElement | null>(null);
+  // The menu of a line closes when the line goes, or may not be changed any more.
+  const held =
+    !gone &&
+    list.may_change &&
+    list.lines.some((line) => line.item_id === heldId);
+  useEffect(() => {
+    if (!held) setHeldId(undefined);
+  }, [held]);
   // The same words the Lists screen's row has.
   const { household, shared, private: own } = listsDataModel([list]).lists;
   const row = household[0] ?? shared[0] ?? own[0];
@@ -259,7 +270,7 @@ function ChecklistParts({
             ""
           }
           onClose={() => setTextOpen(false)}
-          gone={gone}
+          gone={lineGone(gone ? undefined : list, list)}
           onUnsavedChange={onUnsavedChange}
           onSave={async (words) =>
             editingId !== undefined &&
@@ -269,7 +280,7 @@ function ChecklistParts({
       </OverWindow>
       <AnchoredMenu
         find={
-          heldId && !locked
+          heldId && held && !locked
             ? () =>
                 lines?.querySelector<HTMLElement>(
                   `[data-item-id="${heldId}"]`,
