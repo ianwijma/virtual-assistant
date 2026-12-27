@@ -575,8 +575,11 @@ impl VoiceWiring {
         connection: ConnectionId,
     ) -> Option<String> {
         let link = self.link_of(device, connection)?;
+        // Before anything else: the loop may be about to send the sound of it.
+        let withdrawn = link.take_matched_answer();
+        link.withdrawn_answer.lock().unwrap().clone_from(&withdrawn);
         link.state_sink.send_message(&SpeakerGuest {});
-        link.take_matched_answer()
+        withdrawn
     }
 
     /// The person recognised in the open conversation of a household device, whose chip
@@ -1171,6 +1174,20 @@ fn end_turn_in_summoner(
 
 #[async_trait::async_trait]
 impl VoiceAssistant for ConversationVoiceAssistant {
+    fn may_be_said(&self, request_id: &str) -> bool {
+        if self.link.withdrawn_answer.lock().unwrap().as_deref() == Some(request_id) {
+            return false;
+        }
+        // The voice takes a moment to make the first sound of a card's reply.
+        match self.link.announcing.take_unheard_card_reply() {
+            Some(reply_for) => {
+                let summoner = self.summoner.lock().unwrap();
+                self.link.still_holds(&reply_for, &summoner)
+            }
+            None => true,
+        }
+    }
+
     async fn answer(&self, request_text: String) -> Result<AnswerStart, PortError> {
         // An earlier answer that was never finished ended without being heard.
         let earlier = self.pending.lock().unwrap().take();
@@ -1567,6 +1584,8 @@ pub struct SessionLink {
     /// reported wrong match withdraws it. Set under the summoner lock, where the report
     /// takes the person away.
     matched_answer: Mutex<Option<String>>,
+    /// The request whose answer was withdrawn last: no more sound of it goes out.
+    withdrawn_answer: Mutex<Option<String>>,
     /// The notification the session says.
     announcing: Announcing,
     /// What the device can do, once it said so again during the session.
@@ -1613,6 +1632,7 @@ impl SessionLink {
             push_to_talk_assistant: Mutex::new(None),
             turns: OnceLock::new(),
             matched_answer: Mutex::new(None),
+            withdrawn_answer: Mutex::new(None),
             announcing: Announcing::default(),
             changed_capabilities: Mutex::new(None),
         }
@@ -2179,10 +2199,12 @@ impl SummonerCheck {
     /// the request.
     /// `calls_before` is how many calls had started when the words were taken up: a call that
     /// starts since is its caller's, and the words before it are dropped.
+    /// `wake_share` is how much of the utterance is the wake word, from 0 to 1.
     async fn take_request(
         &self,
         request_text: String,
         utterance: &[AudioFrame],
+        wake_share: f32,
         calls_before: u64,
     ) -> SummonVerdict {
         // A request ends the wait of a lone wake word or of a talk-over.
@@ -2240,7 +2262,7 @@ impl SummonerCheck {
                 let strictness = strictness_of(&household.database, &turn_assistant);
                 let scored = household
                     .enrolment
-                    .identify_after_wake_word(&wake_utterance, utterance, strictness)
+                    .identify_request(&wake_utterance, utterance, wake_share, strictness)
                     .await;
                 // On somebody's own device only how alike they are counts.
                 let score = match owner {
@@ -2386,6 +2408,12 @@ impl SummonerCheck {
         best_match(heard_text, &self.wake_phrases()).filter(|found| found.score >= sensitivity)
     }
 
+    /// How much of the text is the wake phrase and what came before it. 0 without one.
+    fn wake_share(&self, heard_text: &str) -> f32 {
+        self.wake_phrase_in(heard_text)
+            .map_or(0.0, |found| share_up_to(heard_text, found.heard_at.end))
+    }
+
     /// The lowest score that wakes this device.
     fn sensitivity(&self) -> f32 {
         self.wake_sensitivity
@@ -2449,6 +2477,7 @@ impl SummonerCheck {
         calls_before: u64,
     ) -> SummonVerdict {
         let request_text = text_after(heard_text, found.heard_at.end);
+        let wake_share = share_up_to(heard_text, found.heard_at.end);
         let score = self.wake_score(&found, heard_text);
         // A new wake drops what an earlier lone wake phrase left.
         self.link.take_wake_utterance();
@@ -2487,7 +2516,7 @@ impl SummonerCheck {
             self.link.start_listen_timer();
             SummonVerdict::NotForAssistant
         } else {
-            self.take_request(request_text, utterance, calls_before)
+            self.take_request(request_text, utterance, wake_share, calls_before)
                 .await
         }
     }
@@ -2748,15 +2777,25 @@ impl SummonerCheck {
             // whole text is the request.
             SummoningState::Listening => {
                 self.match_wake_word_over_answer(heard_text);
-                self.take_request(heard_text.to_string(), utterance, calls_before)
-                    .await
+                self.take_request(
+                    heard_text.to_string(),
+                    utterance,
+                    self.wake_share(heard_text),
+                    calls_before,
+                )
+                .await
             }
             // Speech in a follow-up window is a request without the wake phrase.
             SummoningState::FollowUp => {
                 self.summoner.lock().unwrap().on_speech(&self.device);
                 if self.state_now() == SummoningState::Listening {
-                    self.take_request(heard_text.to_string(), utterance, calls_before)
-                        .await
+                    self.take_request(
+                        heard_text.to_string(),
+                        utterance,
+                        self.wake_share(heard_text),
+                        calls_before,
+                    )
+                    .await
                 } else {
                     SummonVerdict::NotForAssistant
                 }
@@ -2767,8 +2806,13 @@ impl SummonerCheck {
                 self.summoner.lock().unwrap().on_talked_over(&self.device);
                 self.link.mark_talked_over_early();
                 self.match_wake_word_over_answer(heard_text);
-                self.take_request(heard_text.to_string(), utterance, calls_before)
-                    .await
+                self.take_request(
+                    heard_text.to_string(),
+                    utterance,
+                    self.wake_share(heard_text),
+                    calls_before,
+                )
+                .await
             }
             // Busy with another turn, or choosing, refusing or ringing.
             _ => SummonVerdict::NotForAssistant,
@@ -3090,6 +3134,13 @@ fn words_with_ends(text: &str) -> Vec<(String, usize)> {
 pub fn is_stop_word(text: &str) -> bool {
     let words = words_with_ends(text);
     words.len() == 1 && words[0].0 == "stop"
+}
+
+/// How much of what is spoken of a text comes before byte `end`, by its letters and digits.
+fn share_up_to(text: &str, end: usize) -> f32 {
+    let spoken = |part: &str| part.chars().filter(|c| c.is_alphanumeric()).count();
+    let before = spoken(text.get(..end).unwrap_or_default());
+    before as f32 / spoken(text).max(1) as f32
 }
 
 /// What follows the wake phrase that ends at byte `end`, without the punctuation and space
@@ -4291,7 +4342,8 @@ mod tests {
         let mut ended = hand_over_card_reply(&check, &summoner);
         let start = side.start_announcement().await.expect("it is said");
         // A wrong match that is reported now can cut it.
-        assert!(start.request_id.is_some());
+        let request_id = start.request_id.expect("it can be withdrawn");
+        assert!(side.may_be_said(&request_id));
         // Another one that comes while it is said is told to wait, and this one goes on.
         let mut other = hand_over_card_reply(&check, &summoner);
         side.finish_announcement(AnnouncementEnd::Busy).await;
@@ -4340,10 +4392,18 @@ mod tests {
 
     #[tokio::test]
     async fn a_waiting_card_reply_is_not_said_after_a_wrong_match_or_the_end() {
-        for ended_by_report in [true, false] {
+        // Before it starts, and while the voice still makes its first sound.
+        for (ended_by_report, has_started) in
+            [(true, false), (false, false), (true, true), (false, true)]
+        {
             let (check, summoner, side, sent, _folder) = anas_card_rig().await;
             end_turn(&summoner, completed(), true);
             let mut ended = hand_over_card_reply(&check, &summoner);
+            let started = if has_started {
+                side.start_announcement().await
+            } else {
+                None
+            };
             if ended_by_report {
                 let chip = recognised_chips(&sent)[0];
                 let mut summoner = summoner.lock().unwrap();
@@ -4353,6 +4413,11 @@ mod tests {
                 summoner.on_wrong_match(&kitchen());
             } else {
                 summoner.lock().unwrap().on_end_pressed(&kitchen());
+            }
+            if has_started {
+                let request_id = started.unwrap().request_id.unwrap();
+                assert!(!side.may_be_said(&request_id));
+                continue;
             }
             assert!(side.start_announcement().await.is_none());
             assert_eq!(ended.try_recv().unwrap(), AnnouncementEnd::NotSpoken);

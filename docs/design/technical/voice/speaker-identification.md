@@ -220,7 +220,7 @@ request after it, without the silence, and lets a voice try twice.
 **A request that is clearly somebody else's gets no rights from another
 person's wake word** (decision 2358). Ana says the wake word, waits, and Bo
 asks: the joined sound can match Ana. So a request of at least 0.7 seconds
-after a lone wake word is matched alone too. Ana is not recognised when the
+is matched without the wake word too. Ana is not recognised when the
 request alone is 0.25 or more under the strictness, or when it fits another
 recorded person better by more than 0.05. Measured the same day with 64
 generated voices, the wake word and the request joined:
@@ -232,6 +232,12 @@ generated voices, the wake word and the request joined:
 | Cheap microphone | 28% | 28% | 0.3% | 0% | 0.3% |
 | Speaking softly | 99% | 98% | 20% | 1.2% | 11% |
 
+- **The same holds for a request in one breath with the wake word.** The
+  recogniser gives no times of words, so the wake word is taken to be as
+  much of the sound as it is of the text. Measured the same way, Bo starting
+  right after Ana's wake word: in quiet he got through 33% before, and now
+  0.9% when he is recorded and 16% when he is not; in noise 13%, 1.2% and
+  7%. It refused Ana not once more than before.
 - A shorter request, such as "yes", is too short to judge alone.
 - Somebody whose voice is not recorded still gets through at times, when
   they ask right after the owner's own wake word. A stricter limit stops

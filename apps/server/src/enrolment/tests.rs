@@ -741,7 +741,7 @@ async fn a_broken_recording_does_not_keep_the_others_from_a_new_voiceprint() {
     assert_eq!(store.recordings(&person("ana")).unwrap().len(), 10);
 }
 
-/// Scores by the share of frames of each voice: Ana's frames are 100, Bo's 200.
+/// Scores by the share of frames of each voice.
 struct ShareOfFrames;
 
 #[async_trait]
@@ -803,7 +803,8 @@ async fn a_request_of_another_voice_after_somebodys_wake_word_is_not_theirs() {
     };
     for bo_is_recorded in [false, true] {
         let enrolment = Enrolment::new(memory_store(), Arc::new(ShareOfFrames));
-        for (name, voice) in [("ana", 100), ("bo", 200)] {
+        // Both are as loud.
+        for (name, voice) in [("ana", 100), ("bo", -100)] {
             if name == "bo" && !bo_is_recorded {
                 continue;
             }
@@ -821,13 +822,19 @@ async fn a_request_of_another_voice_after_somebodys_wake_word_is_not_theirs() {
         // Most of the joined sound is Ana's in both.
         let anas_wake_word = said(100, 80);
         let request = async |voice| {
-            enrolment
-                .identify_after_wake_word(&anas_wake_word, &said(voice, 40), 0.6)
-                .await
-                .matched
+            let after_a_pause = enrolment
+                .identify_request(&anas_wake_word, &said(voice, 40), 0.0, 0.6)
+                .await;
+            // The same in one breath, where the text says how much is the wake word.
+            let together = [anas_wake_word.clone(), said(voice, 40)].concat();
+            let in_one_breath = enrolment
+                .identify_request(&[], &together, 80.0 / 120.0, 0.6)
+                .await;
+            assert_eq!(after_a_pause.matched, in_one_breath.matched);
+            after_a_pause.matched
         };
         assert_eq!(request(100).await, SpeakerMatch::Person(person("ana")));
-        assert_eq!(request(200).await, SpeakerMatch::Unrecognised);
+        assert_eq!(request(-100).await, SpeakerMatch::Unrecognised);
     }
 }
 

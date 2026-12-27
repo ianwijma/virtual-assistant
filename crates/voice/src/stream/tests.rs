@@ -18,6 +18,7 @@ use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::ids::Timestamp;
 use heem_protocol::push_to_talk::PushToTalkChange;
 
+use super::voice_loop::STOP_REPORT_WAIT;
 use super::*;
 
 /// Says when it is dropped.
@@ -43,10 +44,16 @@ struct ScriptedAssistant {
     requests: Mutex<Vec<String>>,
     /// How each announcement ended.
     announcements: Mutex<Vec<AnnouncementEnd>>,
+    /// The requests whose answer was withdrawn, before the loop hears of it.
+    withdrawn: Vec<&'static str>,
 }
 
 #[async_trait::async_trait]
 impl VoiceAssistant for ScriptedAssistant {
+    fn may_be_said(&self, request_id: &str) -> bool {
+        !self.withdrawn.contains(&request_id)
+    }
+
     async fn answer(&self, request_text: String) -> Result<AnswerStart, PortError> {
         self.requests.lock().unwrap().push(request_text);
         let answer_number = {
@@ -94,7 +101,7 @@ impl VoiceAssistant for ScriptedAssistant {
                 language: "en".into(),
             },
             tag_offer: None,
-            request_id: None,
+            request_id: Some("announcement".into()),
         })
     }
 
@@ -304,7 +311,29 @@ fn run_on(
     summon_check: Arc<dyn SummonCheck>,
     interruption: InterruptionSettings,
 ) -> Run {
+    run_withdrawn(
+        stt,
+        tts,
+        pieces,
+        input_rx,
+        summon_check,
+        interruption,
+        Vec::new(),
+    )
+}
+
+/// The same, with the answers of these requests withdrawn from the start.
+fn run_withdrawn(
+    stt: Arc<dyn SpeechToText>,
+    tts: Arc<dyn TextToSpeech>,
+    pieces: Vec<&'static str>,
+    input_rx: mpsc::Receiver<LoopInput>,
+    summon_check: Arc<dyn SummonCheck>,
+    interruption: InterruptionSettings,
+    withdrawn: Vec<&'static str>,
+) -> Run {
     let assistant = Arc::new(ScriptedAssistant {
+        withdrawn,
         pieces,
         outcomes: Mutex::new(Vec::new()),
         stream_dropped: Mutex::new(Arc::new(AtomicBool::new(false))),
@@ -1029,6 +1058,70 @@ fn a_withdrawn_answer_is_cut_and_only_what_was_heard_counts() {
         .position(|output| *output == LoopOutput::StopSpeech)
         .unwrap();
     assert!(run.outputs[stop_at..].contains(&LoopOutput::State(LoopState::Listening)));
+}
+
+#[test]
+fn no_sound_goes_out_when_the_withdrawal_is_still_on_its_way() {
+    let (mut input_tx, input_rx) = mpsc::channel(4);
+    // The sound is ready before the loop reads the withdrawal behind it.
+    for input in [
+        LoopInput::Announce,
+        withdraw("announcement"),
+        LoopInput::Closed,
+    ] {
+        input_tx.try_send(input).unwrap();
+    }
+    let run = run_withdrawn(
+        Arc::new(FakeSpeechToText::new("hello", 3)),
+        Arc::new(FakeTextToSpeech::new()),
+        Vec::new(),
+        input_rx,
+        Arc::new(AlwaysForAssistant),
+        QUICK,
+        vec!["announcement"],
+    );
+    assert_eq!(run.speech_frames(), 0);
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 0);
+    assert_eq!(run.announcements, [AnnouncementEnd::NotSpoken]);
+}
+
+#[test]
+fn a_withdrawn_announcement_ends_also_when_the_device_never_says_that_it_stopped() {
+    let two_frames = 2 * FRAME_SAMPLES as u64;
+    let (mut input_tx, input_rx) = mpsc::channel(8);
+    for input in [
+        LoopInput::Announce,
+        played(two_frames),
+        withdraw("announcement"),
+    ] {
+        input_tx.try_send(input).unwrap();
+    }
+    let later = std::thread::spawn(move || {
+        std::thread::sleep(STOP_REPORT_WAIT + std::time::Duration::from_millis(500));
+        for input in [
+            // The report comes after all, and is not that of the next one.
+            stopped(two_frames),
+            LoopInput::Announce,
+            played(2 * two_frames),
+            LoopInput::Closed,
+        ] {
+            input_tx.try_send(input).unwrap();
+        }
+    });
+    let run = run_on(
+        Arc::new(FakeSpeechToText::new("hello", 3)),
+        Arc::new(FakeTextToSpeech::new()),
+        Vec::new(),
+        input_rx,
+        Arc::new(AlwaysForAssistant),
+        QUICK,
+    );
+    later.join().unwrap();
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 1);
+    assert_eq!(
+        run.announcements,
+        [AnnouncementEnd::Cut, AnnouncementEnd::Spoken]
+    );
 }
 
 #[test]

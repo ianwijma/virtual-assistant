@@ -399,13 +399,15 @@ impl Enrolment {
         scored
     }
 
-    /// Who said a request after a wake word that was said alone, matched on both together:
-    /// the wake word is too short to know a voice by. The request must not clearly be
-    /// somebody else's, who asked after another person's wake word (decision 2358).
-    pub async fn identify_after_wake_word(
+    /// Who said a request, matched with the wake word before it: that is too short to know a
+    /// voice by. `wake_word` is one that was said alone, with a pause after it. `wake_share` is
+    /// how much of `request` is a wake word that was said in the same breath, from 0 to 1. What
+    /// comes after the wake word must not clearly be somebody else's (decision 2358).
+    pub async fn identify_request(
         &self,
         wake_word: &[AudioFrame],
         request: &[AudioFrame],
+        wake_share: f32,
         strictness: f32,
     ) -> ScoredMatch {
         let request = without_silence_around(request);
@@ -415,10 +417,24 @@ impl Enrolment {
         let SpeakerMatch::Person(person) = &joined.matched else {
             return joined;
         };
-        if wake_word.is_empty() || request.len() < FEWEST_FRAMES_OF_OWN_VOICE {
+        // The recogniser gives no times of words: the wake word is taken to be as much of the
+        // sound as it is of the text. Speech goes at an even enough pace for that.
+        let after = (request.len() as f32 * wake_share.clamp(0.0, 1.0)) as usize;
+        let after_wake_word = &request[after.min(request.len())..];
+        let has_wake_word = !wake_word.is_empty() || after > 0;
+        if !has_wake_word || after_wake_word.len() < FEWEST_FRAMES_OF_OWN_VOICE {
             return joined;
         }
-        let alone = self.identify_with_score(request, strictness).await;
+        let voiceprint = self.store.voiceprint(person).ok().flatten();
+        let alone = self.identify_with_score(after_wake_word, strictness).await;
+        // The voice may have been deleted or recorded again between the two.
+        let kept = self.store.voiceprint(person).ok().flatten();
+        if kept.is_none() || kept != voiceprint {
+            return ScoredMatch {
+                matched: SpeakerMatch::Unrecognised,
+                scores: Vec::new(),
+            };
+        }
         if !is_somebody_else(&alone, person, strictness) {
             return joined;
         }
