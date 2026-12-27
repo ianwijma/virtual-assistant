@@ -1,5 +1,6 @@
 //! Starting the server: its data folder, certificates, vault and listeners.
 
+mod addresses;
 mod approvals;
 mod device_control;
 mod log_expiry;
@@ -21,7 +22,6 @@ use std::time::Duration;
 
 use axum::Router;
 use axum_server::Handle;
-use axum_server::tls_rustls::RustlsConfig;
 use heem_core::approvals::ApprovalOrigin;
 use heem_core::ports::tool::Tool;
 use socket2::{Domain, Protocol, Socket, Type};
@@ -284,12 +284,11 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
 
     let https_handle = Handle::new();
     let http_handle = Handle::new();
-    let https_server = axum_server::from_tcp_rustls(
-        https_listener,
-        RustlsConfig::from_config(identity.server_config),
-    )
-    .map_err(|e| StartError::Io("HTTPS listener".to_string(), e))?
-    .handle(https_handle.clone());
+    let addresses = addresses::AddressWatch::start(identity.signer).map_err(StartError::Tls)?;
+    addresses.keep(&state);
+    let https_server = axum_server::from_tcp_rustls(https_listener, addresses.served())
+        .map_err(|e| StartError::Io("HTTPS listener".to_string(), e))?
+        .handle(https_handle.clone());
     let http_server = axum_server::from_tcp(http_listener)
         .map_err(|e| StartError::Io("HTTP listener".to_string(), e))?
         .handle(http_handle.clone());
@@ -306,6 +305,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         log_expiry::spawn_log_expiry(state.clone()),
         spawn_update_check(state.clone()),
         spawn_database_copy_removal(state.clone()),
+        addresses.spawn(state.clone()),
         speech_reloads,
         // Models that are in place without a row, from an earlier build or by hand.
         tokio::spawn({

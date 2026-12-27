@@ -8,7 +8,7 @@
 //! and database work of the store does not block the async runtime.
 //!
 //! A download is made by a fetcher built from the snapshot's own connection:
-//! its address, pinned key and credential never change, so a request cannot go
+//! its pinned key and credential never change, so a request cannot go
 //! to another server than the one the figures came from. The worker owns the
 //! map of downloads under way, keyed by connection and package hash. A task is
 //! aborted when its entry leaves the map, so none runs detached.
@@ -88,6 +88,13 @@ fn origin_of(address: &str) -> String {
 pub struct CurrentConnection {
     pub identity: ConnectionIdentity,
     pub credential: String,
+    /// The `host:port` the server is reached at now. It is another one than the
+    /// identity's when the device is away, and it says nothing about who the
+    /// server is: the pinned key does.
+    pub reached_at: String,
+    /// Which connection of this run it is: a new one has another number, also
+    /// at the same address.
+    pub number: u64,
 }
 
 /// Reads the connection the app is on now. `None` when there is none, it has no
@@ -109,6 +116,8 @@ pub fn current_connection(
         return None;
     }
     Some(CurrentConnection {
+        reached_at: origin.clone(),
+        number: 0,
         identity: ConnectionIdentity {
             origin,
             pinned_key,
@@ -118,15 +127,21 @@ pub fn current_connection(
     })
 }
 
-/// The source of the connection of the app: the server it chose, and the device
-/// store it is signed in in.
+/// The source of the connection of the app: the server it chose, the device
+/// store it is signed in in, and the address it reached the server at last.
 pub fn connection_source(
     chosen: Arc<StdMutex<StoredServer>>,
     store: Arc<DeviceStore>,
+    reached: impl Fn() -> Option<(String, u64)> + Send + Sync + 'static,
 ) -> ConnectionSource {
     Arc::new(move || {
         let signed_in = store.kept_now().ok().flatten();
-        current_connection(&lock(&chosen), signed_in)
+        let mut current = current_connection(&lock(&chosen), signed_in)?;
+        if let Some((address, number)) = reached() {
+            current.reached_at = address;
+            current.number = number;
+        }
+        Some(current)
     })
 }
 
@@ -166,7 +181,7 @@ impl SnapshotFetcher {
             .build()
             .map_err(|e| PortError::other(e.to_string()))?;
         Ok(Self {
-            origin: connection.identity.origin.clone(),
+            origin: connection.reached_at.clone(),
             credential: connection.credential.clone(),
             client,
         })
@@ -454,8 +469,14 @@ struct Finished {
     result: Result<Vec<u8>, FetchError>,
 }
 
-/// A package from one connection.
-type DownloadKey = (ConnectionIdentity, String);
+/// A package from one connection: a download of a connection that is over does
+/// not stand in for a new one.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct DownloadKey {
+    identity: ConnectionIdentity,
+    connection_number: u64,
+    package_hash: String,
+}
 
 /// A download under way. Dropping it aborts the request.
 struct Download {
@@ -545,7 +566,7 @@ impl FigureService {
         let in_flight_hashes: HashSet<String> = self
             .in_flight
             .keys()
-            .map(|(_, hash)| hash.clone())
+            .map(|key| key.package_hash.clone())
             .collect();
         self.store.remove_unused_figure_packages(&in_flight_hashes);
         // An assistant whose read now returns another package, other choices
@@ -569,12 +590,18 @@ impl FigureService {
                 wanted.entry(figure.package_hash.clone()).or_insert(figure);
             }
         }
-        self.in_flight.retain(|(identity, hash), _| {
-            identity == &connection.identity && wanted.contains_key(hash)
+        self.in_flight.retain(|key, _| {
+            key.identity == connection.identity
+                && key.connection_number == connection.number
+                && wanted.contains_key(&key.package_hash)
         });
         let mut fetcher: Option<Arc<dyn PackageGet>> = None;
         for (hash, figure) in wanted {
-            let key = (connection.identity.clone(), hash.clone());
+            let key = DownloadKey {
+                identity: connection.identity.clone(),
+                connection_number: connection.number,
+                package_hash: hash.clone(),
+            };
             if self.in_flight.contains_key(&key) {
                 continue;
             }
@@ -637,14 +664,20 @@ impl FigureService {
         let package_bytes = match result {
             Ok(bytes) => bytes,
             Err(error) => {
-                eprintln!("heem: figure package {}: {error}", key.1);
+                eprintln!("heem: figure package {}: {error}", key.package_hash);
                 return;
             }
         };
         if package_bytes.len() > FIGURE_PACKAGE_MAX_BYTES {
-            eprintln!("heem: figure package {} is over the 50 MB limit", key.1);
-        } else if package_hash(&package_bytes) != key.1 {
-            eprintln!("heem: figure package {} does not match its hash", key.1);
+            eprintln!(
+                "heem: figure package {} is over the 50 MB limit",
+                key.package_hash
+            );
+        } else if package_hash(&package_bytes) != key.package_hash {
+            eprintln!(
+                "heem: figure package {} does not match its hash",
+                key.package_hash
+            );
         } else {
             // On the worker thread, which is not the async runtime.
             self.store.keep(download.record.clone(), package_bytes);
@@ -652,7 +685,7 @@ impl FigureService {
                 use heem_core::figures::port::AssistantFigureStore;
                 for figure in self.store.assistant_figures() {
                     let wanted = figure.figure.as_ref().map(|f| f.package_hash.as_str());
-                    if wanted == Some(key.1.as_str()) {
+                    if wanted == Some(key.package_hash.as_str()) {
                         notice.fire(figure.assistant_id);
                     }
                 }
@@ -812,7 +845,7 @@ mod tests {
             let network = self.clone();
             Arc::new(move |connection| {
                 Ok(Arc::new(FakeGet {
-                    origin: connection.identity.origin.clone(),
+                    origin: connection.reached_at.clone(),
                     credential: connection.credential.clone(),
                     network: network.clone(),
                 }) as Arc<dyn PackageGet>)
@@ -857,6 +890,8 @@ mod tests {
                 credential_id: credential_id_of(credential),
             },
             credential: credential.to_owned(),
+            reached_at: origin.to_owned(),
+            number: 1,
         }
     }
 
@@ -940,7 +975,7 @@ mod tests {
         let chosen_server = Arc::new(StdMutex::new(
             crate::stored_server::read(&file).unwrap_or_default(),
         ));
-        let source = connection_source(chosen_server, Arc::new(store.clone()));
+        let source = connection_source(chosen_server, Arc::new(store.clone()), || None);
         let network = FakeNetwork::new(false);
         let queue = start(FigureService::with_fetcher_builder(
             source,
@@ -1173,6 +1208,33 @@ mod tests {
         wait_for(|| store.assistant_figures() == second.assistants);
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(network.requests().len(), 1);
+    }
+
+    /// The name leads to another address during a download, which then never
+    /// ends: the new connection to the same name asks for the package again.
+    #[test]
+    fn a_download_is_made_again_on_a_new_connection() {
+        let (_dir, store) = new_store();
+        let home = connection("home.local:8443", "credential");
+        let again = CurrentConnection {
+            number: 2,
+            ..home.clone()
+        };
+        let (current, source) = switchable(home);
+        let network = FakeNetwork::new(true);
+        let queue = start(FigureService::with_fetcher_builder(
+            source,
+            &store,
+            network.builder(),
+        ));
+
+        queue.push(&text_of(&told_for("assistant-1"), 1));
+        wait_for(|| network.requests().len() == 1);
+        *lock(&current) = Some(again);
+        queue.push(&text_of(&told_for("assistant-1"), 2));
+
+        wait_for(|| store.stored(&package_hash(AXOLOTL)).is_some());
+        assert_eq!(network.requests().len(), 2);
     }
 
     /// Finding 1: the app switches server while the first snapshot is

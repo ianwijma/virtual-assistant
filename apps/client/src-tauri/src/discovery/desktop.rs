@@ -114,6 +114,29 @@ impl Drop for ServerSearch {
     }
 }
 
+/// The address (`host:port`) at which the server with this key announces itself
+/// now, if it does within this time.
+pub async fn find_by_key(fingerprint: &str, within: Duration) -> Option<String> {
+    let (sender, mut lists) = tokio::sync::mpsc::unbounded_channel();
+    let search = ServerSearch::start(SERVICE_TYPE, move |list| {
+        let _ = sender.send(list);
+    })?;
+    let found = tokio::time::timeout(within, async {
+        while let Some(list) = lists.recv().await {
+            let server = list
+                .into_iter()
+                .find(|server| server.fingerprint.eq_ignore_ascii_case(fingerprint));
+            if let Some(server) = server {
+                return Some(server.address);
+            }
+        }
+        None
+    })
+    .await;
+    search.stop();
+    found.ok().flatten()
+}
+
 /// Browses for `service_type` for `wait` and returns the servers found by
 /// then, sorted by household name. For tests.
 #[cfg(test)]

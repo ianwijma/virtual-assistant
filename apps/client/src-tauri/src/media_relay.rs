@@ -111,7 +111,7 @@ impl MediaRelay {
     pub fn new(connection: ConnectionSource) -> Self {
         Self::with_media_server(Arc::new(move || {
             connection().map(|current| MediaServer {
-                base_url: format!("https://{}", current.identity.origin),
+                base_url: format!("https://{}", current.reached_at),
                 pinned_key: current.identity.pinned_key,
             })
         }))

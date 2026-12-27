@@ -204,6 +204,24 @@ export type CapabilitiesChanged = {
  */
 capabilities: Capabilities, };
 
+export type ServerAddressKind = "home" | "home_name" | "tailscale";
+
+export type ServerAddress = { 
+/**
+ * Which way it goes.
+ */
+kind: ServerAddressKind, 
+/**
+ * A host and port, as `session.connect` takes it. An IPv6 host is in brackets.
+ */
+address: string, };
+
+export type ServerAddresses = { 
+/**
+ * The addresses, in the order to try them.
+ */
+addresses: Array<ServerAddress>, };
+
 export type Connect = { 
 /**
  * A host, or host and port. The core connects to `wss://<address>/connection`,
@@ -217,11 +235,18 @@ address: string,
  */
 server_key_fingerprint?: string, };
 
+export type ConnectFailure = "address_invalid" | "unreachable" | "not_heem" | "other_server";
+
 export type ConnectFailed = { 
 /**
  * Why, in words for a log or a detail line.
  */
-reason: string, };
+reason: string, 
+/**
+ * What kept it from being made. Absent when a connection that was made
+ * was lost.
+ */
+failure?: ConnectFailure, };
 
 export type PageLocation = { 
 /**
@@ -6239,6 +6264,7 @@ export type Messages = {
   "session.welcome": Welcome,
   "session.update_needed": UpdateNeeded,
   "session.capabilities": CapabilitiesChanged,
+  "session.server_addresses": ServerAddresses,
   "session.connect": Connect,
   "session.connect_failed": ConnectFailed,
   "session.page_location": PageLocation,

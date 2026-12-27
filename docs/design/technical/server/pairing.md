@@ -103,6 +103,16 @@ On the desktop:
   start. When the chosen server goes away, it leaves the list, the
   choice is cleared, and Continue turns off until a server is chosen
   again or an address is typed. A typed address is kept.
+- **The address is checked on the server step.** Continue waits until the
+  server has answered as a Heem server; only then does the next pane open.
+  When it does not, the set-up stays on the step and the reason shows under
+  the field, in red: the address is not written right, nothing answers,
+  what answers is not a Heem server, its key is another one, or one of the
+  two needs an update. For a server chosen from the list the reason shows
+  under the list.
+- **A pasted web address is accepted.** `https://192.168.1.20/` becomes
+  `192.168.1.20`. The field says what it takes: a name or an IP address,
+  with the port only when it is not 443.
 - **A server this app cannot work with is still listed,** but dimmed
   and not choosable, with the note "Needs an update" (the UI's `Chip`,
   label style; the row in the disabled text colour). "Cannot work with"
