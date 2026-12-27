@@ -67,7 +67,7 @@ const question = () => screen.queryByText("Save your changes?");
 const field = () => screen.queryByLabelText<HTMLInputElement>("Name");
 const press = (name: string) =>
   fireEvent.click(screen.getAllByRole("button", { name }).at(-1) as Element);
-const escape = () => fireEvent.keyDown(document, { key: "Escape" });
+const pressEscape = () => fireEvent.keyDown(document, { key: "Escape" });
 
 function show() {
   const onStart = vi.fn();
@@ -83,7 +83,7 @@ const type = (value: string) =>
 
 test("a sheet nobody typed in closes without a question", () => {
   show();
-  escape();
+  pressEscape();
   expect(question()).toBeNull();
   expect(field()).toBeNull();
 });
@@ -91,7 +91,7 @@ test("a sheet nobody typed in closes without a question", () => {
 test("typed words are asked about, also by the X, and Stay keeps them", () => {
   show();
   type("Pizza");
-  escape();
+  pressEscape();
   expect(question()).toBeTruthy();
   expect(screen.getByText("New timer has changed.")).toBeTruthy();
   press("Stay");
