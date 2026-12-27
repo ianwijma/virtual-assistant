@@ -443,6 +443,13 @@ the owner.
     person asked for it. It never cuts in; after a minute of waiting, or
     after End, it stays text.
     (from feedback 31) [a2ui](design/technical/a2ui.md)
+49. Home refuses a bug report while its page is open (decision 2148). What
+    happens to the report when the person does not press Send again?
+    Reading: it stays on the device and is tried again on the next
+    connection, like one that waited (decision 2152). Until then the row
+    says "Waiting to send" and it counts in the top bar, also while the
+    page says that it was not sent. Pressing Send again replaces it.
+    (from decisions 2148 and 2152) [feedback]
 
 ## 1. Now
 
