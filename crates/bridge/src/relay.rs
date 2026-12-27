@@ -535,6 +535,11 @@ impl SessionSender {
             && (state.ready.as_ref()).is_some_and(|ready| Arc::ptr_eq(ready, &self.connection))
     }
 
+    /// Whether this is still the open connection of the relay.
+    pub fn is_open(&self) -> bool {
+        self.is_ready(&lock(&self.state))
+    }
+
     /// Send a binary frame. False when the connection is no longer the ready
     /// one, the device is not signed in on it, or the send failed.
     pub async fn send_binary(&self, bytes: Vec<u8>) -> bool {

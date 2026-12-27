@@ -986,8 +986,10 @@ client. See [the figure framework](../figure/README.md).
   server_key_fingerprint? }`. The core handles this message itself and
   never sends it to the server.
 - **Trust is on first use.** When a person types an address and there is
-  no key fingerprint yet, the key seen at the first connection is pinned
-  and kept.
+  no key fingerprint yet, the key seen at the first connection is pinned.
+  It is kept once the server has welcomed the device. An address that is
+  kept already keeps its key, however the person writes it: with or
+  without the default port, in capitals or with a last dot.
 - **The core sends `session.hello`,** with the stored credential. The UI
   does not.
 - **The desktop keeps the server address and the pinned key** in a

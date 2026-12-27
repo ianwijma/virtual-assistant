@@ -54,11 +54,16 @@ A device that is set up once keeps finding home by itself.
   range, or the page of a hotel's network has another key. The device
   drops it during the TLS handshake and goes on with the next address. The
   sign-in is never sent to it. Only an address a person types, with no key
-  known, trusts the first key it sees, and only that address is tried.
+  known, trusts the first key it sees, and only that address is tried. That
+  key is kept only after a Heem server has welcomed the device.
 - **When the network changes** the device notices within 3 seconds: its
   own address towards the server is another one. It asks the system for
-  that and sends nothing. It then checks the connection and, when that is
-  dead, connects again at once.
+  that and sends nothing. It then sends a ping on the open connection.
+  Only when that stays silent for 5 seconds, or has ended, it connects
+  again at once. A connection that still works goes on, also when a cable,
+  a VPN or a new IPv6 address changes the way of the next one.
+- **A name may give more than one address,** an old and a new one. Each is
+  tried up to and including the key.
 - **Coming home.** A device on Tailscale changes to the home address as
   soon as home answers, but not during a conversation or while a timer
   rings.

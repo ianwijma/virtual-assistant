@@ -17,8 +17,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use heem_bridge::native_network::{Arrived, Path, PinnedNetwork, own_address_towards};
-use heem_bridge::relay::{RelayCore, SessionEvent, Standing, connection_url};
+use heem_bridge::native_network::{Arrived, PinnedNetwork, Pulse, own_address_towards};
+use heem_bridge::relay::{RelayCore, SessionEvent, SessionSender, Standing, connection_url};
 use heem_core::ports::PortError;
 use heem_core::ports::network::{Connection, Network};
 use heem_protocol::session::{ServerAddress, ServerAddressKind, ServerAddresses};
@@ -27,6 +27,7 @@ use heem_protocol::{Envelope, Message};
 
 use crate::lock;
 use crate::storage::DeviceStore;
+use crate::stored_server::normal_address;
 
 /// How long an address is tried alone before the next one is tried next to it.
 const HEAD_START: Duration = Duration::from_millis(300);
@@ -38,6 +39,11 @@ const LOOK_EVERY: Duration = Duration::from_secs(3);
 /// How long an address may take to answer, when it is only asked whether it
 /// does.
 const ANSWER_WITHIN: Duration = Duration::from_secs(3);
+
+/// How long the open connection may stay silent after a change of the network,
+/// when it is asked for a sign of life. A phone that just changed its network
+/// needs a moment.
+const PULSE_WITHIN: Duration = Duration::from_secs(5);
 
 /// After a connection on a lesser address, or a change of the network: at which
 /// looks home is asked whether it answers (after 3, 15 and 60 seconds). Then the
@@ -60,7 +66,9 @@ struct Reached {
     address: ServerAddress,
     /// The address of the set-up, which stands for the server.
     joined: String,
-    path: Option<Path>,
+    /// The server's end of the connection.
+    server: Option<SocketAddr>,
+    pulse: Pulse,
 }
 
 pub struct HomeFinder {
@@ -77,18 +85,10 @@ pub struct HomeFinder {
     searched_at: Mutex<Option<std::time::Instant>>,
 }
 
-/// The address the relay's `wss` URL stands for, always with its port.
+/// The address the relay's `wss` URL stands for, in its normal form.
 fn joined_address(url: &str) -> String {
     let address = url.strip_prefix("wss://").unwrap_or(url);
-    let address = address.split('/').next().unwrap_or(address);
-    let has_port = address
-        .rsplit_once(':')
-        .is_some_and(|(_, port)| !port.contains(']'));
-    if has_port {
-        address.to_owned()
-    } else {
-        format!("{address}:443")
-    }
+    normal_address(address.split('/').next().unwrap_or(address))
 }
 
 /// The kind of an address the server did not tell.
@@ -190,20 +190,31 @@ impl HomeFinder {
         address: ServerAddress,
         joined: String,
     ) -> Box<dyn Connection> {
-        if let Some(pin) = self.network.pinned()
-            && let Err(error) =
-                self.store
-                    .keep_address_connected(&pin.to_ascii_lowercase(), &address, now_ms())
-        {
-            eprintln!("heem: could not keep the server's address: {error}");
-        }
         *lock(&self.reached) = Some(Reached {
             address,
             joined,
-            path: arrived.path,
+            server: arrived.server,
+            pulse: arrived.pulse,
         });
         self.connections.fetch_add(1, Ordering::SeqCst);
         arrived.connection
+    }
+
+    /// A Heem server welcomed the device on the connection made last: its
+    /// address is one that works.
+    pub fn welcomed(&self) {
+        let Some(pin) = self.network.pinned() else {
+            return;
+        };
+        let Some(address) = lock(&self.reached).as_ref().map(|now| now.address.clone()) else {
+            return;
+        };
+        let kept = self
+            .store
+            .keep_address_connected(&pin.to_ascii_lowercase(), &address, now_ms());
+        if let Err(error) = kept {
+            eprintln!("heem: could not keep the server's address: {error}");
+        }
     }
 
     /// No address answers: the home network may have given the server another
@@ -285,8 +296,7 @@ impl HomeFinder {
     /// The device's own address towards each address of the server.
     fn ways(&self) -> BTreeMap<SocketAddr, Option<IpAddr>> {
         let mut servers = lock(&self.tried).clone();
-        let path = lock(&self.reached).as_ref().and_then(|now| now.path);
-        servers.extend(path.map(|path| path.server));
+        servers.extend(lock(&self.reached).as_ref().and_then(|now| now.server));
         servers
             .into_iter()
             .map(|server| (server, own_address_towards(server)))
@@ -325,38 +335,54 @@ impl HomeFinder {
                         relay.start_afresh();
                     }
                 }
-                Standing::SignedIn { in_call } => {
+                Standing::SignedIn { .. } => {
+                    // Everything below is about this connection. When another
+                    // one took its place meanwhile, that one stays.
+                    let Some(session) = relay.session_sender() else {
+                        continue;
+                    };
                     if changed && !self.still_connected().await {
-                        connect_again(&relay).await;
+                        connect_again(&relay, &session).await;
                         continue;
                     }
-                    if in_call || self.busy.load(Ordering::SeqCst) || went_home {
+                    if went_home || !self.is_quiet(&relay) {
                         continue;
                     }
                     looks += 1;
-                    if ASK_HOME_AT.contains(&looks) && self.better_answers().await {
+                    if !ASK_HOME_AT.contains(&looks) || !self.better_answers().await {
+                        continue;
+                    }
+                    // Asking took time: a call or a ring may have begun.
+                    if !self.is_quiet(&relay) {
+                        looks -= 1;
+                        continue;
+                    }
+                    if session.is_open() {
                         went_home = true;
-                        connect_again(&relay).await;
+                        connect_again(&relay, &session).await;
                     }
                 }
             }
         }
     }
 
-    /// Whether the open connection still has a network under it, after a change:
-    /// the device goes to the server from the same address of its own, and the
-    /// server answers there.
+    /// Whether the connection may be changed for a better one: no call, no
+    /// conversation, and nothing rings on this device.
+    fn is_quiet(&self, relay: &RelayCore) -> bool {
+        relay.standing() == Standing::SignedIn { in_call: false }
+            && !self.busy.load(Ordering::SeqCst)
+            && !crate::timers::anything_rings(&self.store)
+    }
+
+    /// Whether the open connection still works after a change of the network.
+    /// Only the connection itself can tell: a new IPv6 address, a cable or a VPN
+    /// changes the way of the next connection, and this one may go on.
     async fn still_connected(&self) -> bool {
-        let Some(reached) = lock(&self.reached).clone() else {
-            return true;
-        };
-        if let Some(path) = reached.path
-            && own_address_towards(path.server) != Some(path.own)
-        {
-            return false;
+        let pulse = lock(&self.reached).as_ref().map(|now| now.pulse.clone());
+        match pulse {
+            Some(pulse) => pulse.beats(PULSE_WITHIN).await,
+            None => true,
         }
-        let url = connection_url(&reached.address.address);
-        self.network.answers(&url, ANSWER_WITHIN).await
     }
 
     /// Whether the server answers at an address that is better than the one in
@@ -381,13 +407,15 @@ impl HomeFinder {
     }
 }
 
-/// End the connection and make a new one at once, without the relay's pause.
-async fn connect_again(relay: &RelayCore) {
-    if let Some(session) = relay.session_sender() {
-        session.end_session().await;
-    }
+/// End this connection and make a new one at once, without the relay's pause.
+/// Nothing is ended when another connection took its place already.
+async fn connect_again(relay: &RelayCore, session: &SessionSender) {
+    session.end_session().await;
     for _ in 0..40 {
-        if relay.retry_now() {
+        let replaced = relay
+            .session_sender()
+            .is_some_and(|open| open.session() != session.session());
+        if replaced || relay.retry_now() {
             return;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;

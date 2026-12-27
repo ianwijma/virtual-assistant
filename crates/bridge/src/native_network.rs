@@ -380,15 +380,93 @@ impl Network for PinnedNetwork {
     }
 }
 
-/// The two ends of an open connection. When the device would now go to the same
-/// server from another address of its own, the network under it has changed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Path {
-    /// The server's end.
-    pub server: SocketAddr,
-    /// The device's own address.
-    pub own: IpAddr,
+/// Asks an open connection itself whether the server still answers on it.
+#[derive(Clone)]
+pub struct Pulse {
+    jobs: mpsc::UnboundedSender<Write>,
+    keep_alive: Arc<Mutex<KeepAlive>>,
+    heard: Arc<Notify>,
 }
+
+impl Pulse {
+    /// Send a ping on the connection, and say whether anything is heard on it
+    /// within this time. False at once when the connection has ended.
+    pub async fn beats(&self, within: Duration) -> bool {
+        let asked = Instant::now();
+        lock(&self.keep_alive).attempt_ping(asked);
+        let ping = Write::Message {
+            message: WireMessage::Ping(Vec::new().into()),
+            done: None,
+        };
+        if self.jobs.send(ping).is_err() {
+            return false;
+        }
+        let answer = async {
+            loop {
+                // Made before the look, so what is heard in between counts.
+                let heard = self.heard.notified();
+                if lock(&self.keep_alive).heard >= asked {
+                    return true;
+                }
+                heard.await;
+            }
+        };
+        tokio::select! {
+            answered = tokio::time::timeout(within, answer) => answered.unwrap_or(false),
+            () = self.jobs.closed() => false,
+        }
+    }
+}
+
+/// The first of these attempts that succeeds, with its place in the list. Each
+/// gets `head_start` before the next one starts next to it, and the next one
+/// starts at once when all that were started have failed. The others are
+/// dropped. When all fail, the error is that of the first in the list.
+async fn first_of<T>(
+    attempts: Vec<impl Future<Output = Result<T, PortError>>>,
+    head_start: Duration,
+) -> Result<(usize, T), PortError> {
+    let mut waiting = attempts.into_iter().enumerate();
+    let mut started = FuturesUnordered::new();
+    let mut first_error: Option<(usize, PortError)> = None;
+    loop {
+        if let Some((index, attempt)) = waiting.next() {
+            started.push(async move { (index, attempt.await) });
+        }
+        let more = waiting.len() > 0;
+        let next_start = tokio::time::sleep(head_start);
+        tokio::pin!(next_start);
+        loop {
+            tokio::select! {
+                ended = started.next() => match ended {
+                    Some((index, Ok(made))) => return Ok((index, made)),
+                    Some((index, Err(error))) => {
+                        if first_error.as_ref().is_none_or(|(first, _)| index < *first) {
+                            first_error = Some((index, error));
+                        }
+                        if more && started.is_empty() {
+                            break;
+                        }
+                    }
+                    None => {
+                        return Err(first_error.map_or_else(
+                            || PortError::unavailable("no address to connect to"),
+                            |(_, error)| error,
+                        ));
+                    }
+                },
+                () = &mut next_start, if more => break,
+            }
+        }
+    }
+}
+
+/// How long one address of a name is tried alone. A name may still give an old
+/// address of the server next to the new one.
+const NAME_HEAD_START: Duration = Duration::from_millis(250);
+
+/// The most addresses of one name that are tried.
+const MOST_OF_A_NAME: usize = 8;
 
 /// The device's own address towards `server`, as the system would choose it
 /// now. None when there is no way there. Nothing is sent: connecting a UDP
@@ -407,8 +485,9 @@ pub fn own_address_towards(server: SocketAddr) -> Option<IpAddr> {
 pub struct Arrived {
     /// Which of the addresses it is, by its place in the list.
     pub index: usize,
-    /// The two ends of the connection, when the system tells them.
-    pub path: Option<Path>,
+    /// The server's end of the connection, when the system tells it.
+    pub server: Option<SocketAddr>,
+    pub pulse: Pulse,
     pub connection: Box<dyn Connection>,
 }
 
@@ -432,45 +511,17 @@ impl PinnedNetwork {
             Some(_) => addresses,
             None => &addresses[..addresses.len().min(1)],
         };
-        let mut waiting = addresses.iter().enumerate();
-        let mut dials = FuturesUnordered::new();
-        let mut first_error: Option<(usize, PortError)> = None;
-        loop {
-            if let Some((index, address)) = waiting.next() {
-                dials.push(async move { (index, self.dial_in_time(address).await) });
-            }
-            let more = waiting.len() > 0;
-            let next_start = tokio::time::sleep(head_start);
-            tokio::pin!(next_start);
-            loop {
-                tokio::select! {
-                    dialed = dials.next() => match dialed {
-                        Some((index, Ok(connection))) => {
-                            return Ok(Arrived {
-                                index,
-                                path: connection.path,
-                                connection: Box::new(connection),
-                            });
-                        }
-                        Some((index, Err(error))) => {
-                            if first_error.as_ref().is_none_or(|(first, _)| index < *first) {
-                                first_error = Some((index, error));
-                            }
-                            if more && dials.is_empty() {
-                                break;
-                            }
-                        }
-                        None => {
-                            return Err(first_error.map_or_else(
-                                || PortError::other("no address to connect to"),
-                                |(_, error)| error,
-                            ));
-                        }
-                    },
-                    () = &mut next_start, if more => break,
-                }
-            }
-        }
+        let dials = addresses
+            .iter()
+            .map(|address| self.dial_in_time(address))
+            .collect();
+        let (index, connection) = first_of(dials, head_start).await?;
+        Ok(Arrived {
+            index,
+            server: connection.server,
+            pulse: connection.pulse.clone(),
+            connection: Box::new(connection),
+        })
     }
 
     /// Whether the server with the pinned key answers at this address (a `wss`
@@ -492,13 +543,34 @@ impl PinnedNetwork {
             .unwrap_or_else(|_| Err(PortError::unavailable("the dial took too long")))
     }
 
-    /// The dial and the TLS handshake, which checks the key.
+    /// The dial and the TLS handshake, which checks the key. A name may give
+    /// more than one address: each is tried up to and including the key.
     async fn secure(
         &self,
         address: &str,
         pin: Option<String>,
     ) -> Result<TlsStream<TcpStream>, PortError> {
         let (host, port) = host_and_port(address)?;
+        let name = ServerName::try_from(without_scope(&host))
+            .map_err(|e| PortError::other(e.to_string()))?;
+        let servers: Vec<SocketAddr> = match socket_address(&host, port)? {
+            Some(server) => vec![server],
+            None => tokio::net::lookup_host((host.as_str(), port))
+                .await
+                .map_err(|e| PortError::unavailable(e.to_string()))?
+                .take(MOST_OF_A_NAME)
+                .collect(),
+        };
+        self.secure_one_of(&servers, name, pin).await
+    }
+
+    /// The first of these addresses that answers with the key.
+    async fn secure_one_of(
+        &self,
+        servers: &[SocketAddr],
+        name: ServerName<'static>,
+        pin: Option<String>,
+    ) -> Result<TlsStream<TcpStream>, PortError> {
         let verifier = PinVerifier {
             pin,
             algorithms: self.provider.signature_verification_algorithms,
@@ -509,33 +581,31 @@ impl PinnedNetwork {
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(verifier))
             .with_no_client_auth();
-        let tcp = match socket_address(&host, port)? {
-            Some(socket) => TcpStream::connect(socket).await,
-            None => TcpStream::connect((host.as_str(), port)).await,
-        }
-        .map_err(|e| PortError::unavailable(e.to_string()))?;
-        let name = ServerName::try_from(without_scope(&host))
-            .map_err(|e| PortError::other(e.to_string()))?;
-        tokio_rustls::TlsConnector::from(Arc::new(config))
-            .connect(name, tcp)
-            .await
-            .map_err(|e| handshake_error(&e))
+        let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+        let attempts = servers
+            .iter()
+            .map(|server| {
+                let (connector, name) = (connector.clone(), name.clone());
+                async move {
+                    let tcp = TcpStream::connect(server)
+                        .await
+                        .map_err(|e| PortError::unavailable(e.to_string()))?;
+                    connector
+                        .connect(name, tcp)
+                        .await
+                        .map_err(|e| handshake_error(&e))
+                }
+            })
+            .collect();
+        let (_, tls) = first_of(attempts, NAME_HEAD_START).await?;
+        Ok(tls)
     }
 
     /// The dial, the TLS handshake and the WebSocket handshake.
     async fn dial(&self, address: &str) -> Result<PinnedConnection, PortError> {
         let pin = self.pinned();
         let tls = self.secure(address, pin.clone()).await?;
-        let path = {
-            let tcp = tls.get_ref().0;
-            match (tcp.peer_addr(), tcp.local_addr()) {
-                (Ok(server), Ok(own)) => Some(Path {
-                    server,
-                    own: own.ip(),
-                }),
-                _ => None,
-            }
-        };
+        let server = tls.get_ref().0.peer_addr().ok();
 
         // Trust on first use: keep the key that this connection showed.
         if pin.is_none() {
@@ -569,6 +639,12 @@ impl PinnedNetwork {
         let timing = self.timing;
         let stopped = Arc::clone(&stop);
         let keep_alive = Arc::new(Mutex::new(KeepAlive::new(Instant::now())));
+        let heard = Arc::new(Notify::new());
+        let pulse = Pulse {
+            jobs: jobs.clone(),
+            keep_alive: Arc::clone(&keep_alive),
+            heard: Arc::clone(&heard),
+        };
 
         // The pinger only queues a ping, after it noted the attempt: it never waits
         // for the socket, and the write deadline covers a stalled sink.
@@ -605,6 +681,7 @@ impl PinnedNetwork {
                     message = read.next() => {
                         let Some(Ok(message)) = message else { break };
                         lock(&keep_alive).hear(Instant::now());
+                        heard.notify_waiters();
                         let frame = match message {
                             WireMessage::Text(text) => Frame::Text(text.as_str().to_owned()),
                             WireMessage::Binary(bytes) => Frame::Binary(bytes.to_vec()),
@@ -635,13 +712,15 @@ impl PinnedNetwork {
             stop,
             write_within: timing.write_within,
             incoming: Mutex::new(Some(incoming)),
-            path,
+            server,
+            pulse,
         })
     }
 }
 
 struct PinnedConnection {
-    path: Option<Path>,
+    server: Option<SocketAddr>,
+    pulse: Pulse,
     jobs: mpsc::UnboundedSender<Write>,
     stop: Arc<Notify>,
     write_within: Duration,
@@ -820,12 +899,54 @@ mod tests {
         let silent = [silent_address().await, url(home)];
         let arrived = network.connect_first(&silent, head_start).await.unwrap();
         assert_eq!(arrived.index, 1);
-        assert_eq!(arrived.path.unwrap().server.port(), home);
+        assert_eq!(arrived.server.unwrap().port(), home);
 
         // A stranger's key is refused, also when the stranger is first.
         let strange = [url(stranger), url(home)];
         let arrived = network.connect_first(&strange, head_start).await.unwrap();
         assert_eq!(arrived.index, 1);
+    }
+
+    /// A name gives the server's old address, where a stranger is now, and the
+    /// new one.
+    #[tokio::test]
+    async fn every_address_of_a_name_is_tried_up_to_the_key() {
+        let (home, pin) = echo_server().await;
+        let (stranger, _) = echo_server().await;
+        let at = |port| SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+        let name = || ServerName::try_from("home.local").unwrap();
+        let network = PinnedNetwork::new(Some(pin.clone()));
+        let tls = network
+            .secure_one_of(&[at(stranger), at(home)], name(), Some(pin.clone()))
+            .await
+            .unwrap();
+        assert_eq!(tls.get_ref().0.peer_addr().unwrap(), at(home));
+        let refused = network
+            .secure_one_of(&[at(stranger)], name(), Some(pin))
+            .await;
+        assert_eq!(refused.err().unwrap().kind, PortErrorKind::Refused);
+    }
+
+    #[tokio::test]
+    async fn the_pulse_tells_an_open_connection_from_a_silent_and_an_ended_one() {
+        let (home, pin) = echo_server().await;
+        let network = PinnedNetwork::new(Some(pin));
+        let head_start = Duration::from_secs(1);
+        let arrived = network
+            .connect_first(&[url(home)], head_start)
+            .await
+            .unwrap();
+        assert!(arrived.pulse.beats(Duration::from_secs(5)).await);
+        arrived.connection.close().await;
+        assert!(!arrived.pulse.beats(Duration::from_secs(5)).await);
+
+        let (silent, pin) = server(true).await;
+        let network = PinnedNetwork::new(Some(pin));
+        let arrived = network
+            .connect_first(&[url(silent)], head_start)
+            .await
+            .unwrap();
+        assert!(!arrived.pulse.beats(Duration::from_millis(200)).await);
     }
 
     #[tokio::test]

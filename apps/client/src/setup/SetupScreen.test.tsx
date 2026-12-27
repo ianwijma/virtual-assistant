@@ -92,13 +92,12 @@ test("the server step stays until the server answers, and says what is wrong", (
   expect(screen.queryByRole("radio")).toBeNull();
   tell("session.connect_failed", { reason: "", failure: "unreachable" });
   expect(screen.getByRole("alert").textContent).toMatch(/Nothing answers/);
-  expect(screen.getByLabelText("Server address")).toBeTruthy();
+  const field = screen.getByLabelText("Server address");
+  expect(field.getAttribute("aria-invalid")).toBe("true");
 
-  // Typing on takes the problem away.
-  fireEvent.change(screen.getByLabelText("Server address"), {
-    target: { value: "192.168.1.2" },
-  });
-  expect(screen.queryByText(/Nothing answers/)).toBeNull();
+  // Typing on takes the problem away. Its words fade out, so the field tells.
+  fireEvent.change(field, { target: { value: "192.168.1.2" } });
+  expect(field.getAttribute("aria-invalid")).toBeNull();
 });
 
 test("what is no address is not tried", () => {

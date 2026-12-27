@@ -126,25 +126,22 @@ use heem_bridge::{Bridge, Ui};
 use heem_core::fakes::reference_conversation;
 #[cfg(desktop)]
 use heem_core::layouts::A2UI_CATALOG;
-use heem_core::ports::PortError;
-use heem_core::ports::network::{Connection, Network};
 #[cfg(desktop)]
 use heem_core::ports::sound::{SoundIn, SoundOut};
 #[cfg(desktop)]
 use heem_core::ports::storage::LastPageStore;
 use heem_core::sync::SyncClient;
-#[cfg(desktop)]
 use heem_protocol::Message;
 #[cfg(desktop)]
 use heem_protocol::people::HouseholdPeople;
-use heem_protocol::session::Capabilities;
 #[cfg(desktop)]
 use heem_protocol::session::CharacterView;
+use heem_protocol::session::{Capabilities, Welcome};
 #[cfg(desktop)]
 use heem_voice::audio::device::{DeviceSoundIn, DeviceSoundOut};
 use home_finder::HomeFinder;
 use storage::DeviceStore;
-use stored_server::StoredServer;
+use stored_server::ServerChoice;
 use tauri::{App, Manager, WebviewUrl, WebviewWindowBuilder};
 
 // What Kotlin calls in this library itself (`phone_relay`).
@@ -229,32 +226,6 @@ fn fake_bridge() -> Bridge {
     let run = futures::executor::block_on(reference_conversation())
         .expect("the reference conversation runs");
     Bridge::new(Arc::new(FakeCore::new(run.steps)))
-}
-
-/// The way home, which tells the host after every connection it made.
-struct KeepingNetwork {
-    inner: Arc<HomeFinder>,
-    on_connected: Box<dyn Fn() + Send + Sync>,
-}
-
-#[async_trait::async_trait]
-impl Network for KeepingNetwork {
-    async fn connect(&self, address: &str) -> Result<Box<dyn Connection>, PortError> {
-        let connection = self.inner.connect(address).await?;
-        (self.on_connected)();
-        Ok(connection)
-    }
-}
-
-/// The pin for a server the page chose. A fingerprint from the page wins. The
-/// stored address without one keeps its stored pin; a new address starts with
-/// none (trust on first use).
-fn chosen_pin(stored: &StoredServer, address: &str, fingerprint: Option<String>) -> Option<String> {
-    match fingerprint {
-        Some(fingerprint) => Some(fingerprint),
-        None if stored.address == address => stored.pin.clone(),
-        None => None,
-    }
 }
 
 /// Opens the device store in the app data folder, creating the folder first.
@@ -812,6 +783,13 @@ fn relay_core_with(
     Ok((core, store))
 }
 
+/// Whether this is the welcome of a Heem server.
+fn is_welcome(text: &str) -> bool {
+    text.contains(Welcome::TYPE)
+        && heem_protocol::Envelope::from_json(text)
+            .is_ok_and(|envelope| matches!(envelope.decode::<Welcome>(), Some(Ok(_))))
+}
+
 /// The relay core, its device store and the device's copy the page reads.
 type CoreParts = (RelayCore, Arc<DeviceStore>, Arc<device_copy::DeviceCopy>);
 
@@ -835,37 +813,15 @@ fn relay_core_with_finder(
     let pinned = Arc::new(PinnedNetwork::new(
         stored.as_ref().and_then(|server| server.pin.clone()),
     ));
-    // The server the page chose last, and the last one written to disk. The
-    // stored one stays until another server has actually connected, so a failed
-    // connect to another address does not lose it.
-    let kept = Arc::new(Mutex::new(stored.clone().unwrap_or_default()));
-    let saved = Arc::new(Mutex::new(stored.clone().unwrap_or_default()));
+    // The server the page chose last, and the last one written to disk: the
+    // address of the set-up, which stands for the server also when another one
+    // is used, and the server's key.
+    let choice = Arc::new(ServerChoice::new(file, stored.clone()));
     // The way there, over whichever of the server's addresses works.
     let finder = Arc::new(HomeFinder::new(pinned.clone(), store.clone()));
-    // The first successful connection has shown the server's key: keep the
-    // address and the pin. The address is the one of the set-up, which stands
-    // for the server, also when another one was used.
-    let network = Arc::new(KeepingNetwork {
-        inner: finder.clone(),
-        on_connected: {
-            let pinned = pinned.clone();
-            let kept = kept.clone();
-            let saved = saved.clone();
-            let file = file.clone();
-            Box::new(move || {
-                let mut server = lock(&kept);
-                let mut saved = lock(&saved);
-                server.pin = pinned.pinned();
-                match stored_server::write(&file, &server) {
-                    Ok(()) => *saved = server.clone(),
-                    Err(error) => eprintln!("heem: could not keep server.json: {error}"),
-                }
-            })
-        },
-    });
     let core = match &stored {
-        Some(server) => RelayCore::new(network.clone(), connection_url(&server.address)),
-        None => RelayCore::waiting(network.clone()),
+        Some(server) => RelayCore::new(finder.clone(), connection_url(&server.address)),
+        None => RelayCore::waiting(finder.clone()),
     };
     // The relay keeps the sign-in and the last page in the device store, and
     // runs the device's side of sync over the same store.
@@ -875,7 +831,7 @@ fn relay_core_with_finder(
     // The figure files service acts on the figures the server tells, one
     // message at a time in the order they came. It knows the server the app is
     // connected to, and only with a pinned key.
-    let connection = figures::connection_source(kept.clone(), store.clone(), {
+    let connection = figures::connection_source(choice.chosen(), store.clone(), {
         let finder = finder.clone();
         move || finder.reached_address()
     });
@@ -896,7 +852,13 @@ fn relay_core_with_finder(
     let copy_text = copy.clone();
     let mut core = core.with_device_copy(copy.clone());
     let finder_text = finder.clone();
+    let (welcomed_choice, welcomed_pin) = (choice.clone(), pinned.clone());
     core = core.with_server_message_observer(move |text| {
+        // Before anything that asks for the connection: its key counts from here.
+        if is_welcome(text) {
+            welcomed_choice.welcomed(welcomed_pin.pinned());
+            finder_text.welcomed();
+        }
         finder_text.on_server_text(text);
         figure_queue.push(text);
         // What the device store could not take is not confirmed by the phone,
@@ -950,21 +912,9 @@ fn relay_core_with_finder(
     });
 
     // The page chose a server: pin its key (none: trust the first connection).
-    core.on_connect({
-        let pinned = pinned.clone();
-        let kept = kept.clone();
-        let saved = saved.clone();
-        move |connect| {
-            let mut server = lock(&kept);
-            let pin = chosen_pin(
-                &lock(&saved),
-                &connect.address,
-                connect.server_key_fingerprint.clone(),
-            );
-            pinned.set_pinned(pin.clone());
-            server.address = connect.address.clone();
-            server.pin = pin;
-        }
+    core.on_connect(move |connect| {
+        let fingerprint = connect.server_key_fingerprint.clone();
+        pinned.set_pinned(choice.choose(&connect.address, fingerprint));
     });
 
     Ok(((core, store, copy), finder))
@@ -1272,24 +1222,6 @@ pub fn run() {
 mod tests {
     use super::*;
 
-    fn stored() -> StoredServer {
-        StoredServer {
-            address: "home.local:8443".to_owned(),
-            pin: Some("old-pin".to_owned()),
-        }
-    }
-
-    #[test]
-    fn a_known_address_without_fingerprint_keeps_its_pin() {
-        let pin = chosen_pin(&stored(), "home.local:8443", None);
-        assert_eq!(pin.as_deref(), Some("old-pin"));
-    }
-
-    #[test]
-    fn a_new_address_without_fingerprint_starts_unpinned() {
-        assert_eq!(chosen_pin(&stored(), "other.local:8443", None), None);
-    }
-
     #[test]
     fn the_sync_client_keeps_the_saved_copy_and_outbox_over_a_restart() {
         use futures::executor::block_on;
@@ -1341,11 +1273,5 @@ mod tests {
         assert_eq!(follow.from[0].log, LogId::Household);
         assert_eq!(follow.from[0].after, Seq(1));
         assert_eq!(push.unwrap().changes.len(), 2);
-    }
-
-    #[test]
-    fn a_given_fingerprint_wins() {
-        let pin = chosen_pin(&stored(), "home.local:8443", Some("new".to_owned()));
-        assert_eq!(pin.as_deref(), Some("new"));
     }
 }

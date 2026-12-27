@@ -5,9 +5,13 @@
 //! A private file (mode 0600).
 
 use std::io;
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
+
+use crate::lock;
 
 /// What is kept about the server.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -16,6 +20,86 @@ pub struct StoredServer {
     pub address: String,
     /// The fingerprint of the server's key.
     pub pin: Option<String>,
+}
+
+/// An address in its one normal form, `host:port`: lower case, always with the
+/// port, an IPv6 host in brackets, and a name without a last dot. Two texts for
+/// the same address give the same form.
+pub fn normal_address(address: &str) -> String {
+    let address = address.trim().to_ascii_lowercase();
+    if let Ok(ip) = address
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .parse::<IpAddr>()
+    {
+        return SocketAddr::new(ip, 443).to_string();
+    }
+    if let Ok(socket) = address.parse::<SocketAddr>() {
+        return socket.to_string();
+    }
+    let (host, port) = match address.rsplit_once(':') {
+        Some((host, port)) if !port.contains(']') => (host, port),
+        _ => (address.as_str(), "443"),
+    };
+    let host = host.strip_suffix('.').unwrap_or(host);
+    format!("{host}:{port}")
+}
+
+/// The server the page chose, and the one kept in the file. A choice is kept
+/// only once a Heem server has welcomed the device there: until then the kept
+/// one stays, and a key that something else showed is forgotten.
+pub struct ServerChoice {
+    file: PathBuf,
+    chosen: Arc<Mutex<StoredServer>>,
+    kept: Mutex<StoredServer>,
+}
+
+impl ServerChoice {
+    /// The choice at the start of the app: the kept server, if there is one.
+    pub fn new(file: PathBuf, kept: Option<StoredServer>) -> Self {
+        let kept = kept.unwrap_or_default();
+        Self {
+            file,
+            chosen: Arc::new(Mutex::new(kept.clone())),
+            kept: Mutex::new(kept),
+        }
+    }
+
+    /// The chosen server, for who follows it.
+    pub fn chosen(&self) -> Arc<Mutex<StoredServer>> {
+        self.chosen.clone()
+    }
+
+    /// The page chose this server. Gives the key to pin. A fingerprint from the
+    /// page wins. The kept address without one keeps its key; another address
+    /// starts with none (trust on first use).
+    pub fn choose(&self, address: &str, fingerprint: Option<String>) -> Option<String> {
+        let pin = fingerprint.or_else(|| {
+            let kept = lock(&self.kept);
+            (normal_address(&kept.address) == normal_address(address))
+                .then(|| kept.pin.clone())
+                .flatten()
+        });
+        *lock(&self.chosen) = StoredServer {
+            address: address.to_owned(),
+            pin: pin.clone(),
+        };
+        pin
+    }
+
+    /// A Heem server with this key welcomed the device at the chosen address:
+    /// keep both.
+    pub fn welcomed(&self, pin: Option<String>) {
+        let server = {
+            let mut chosen = lock(&self.chosen);
+            chosen.pin = pin;
+            chosen.clone()
+        };
+        match write(&self.file, &server) {
+            Ok(()) => *lock(&self.kept) = server,
+            Err(error) => eprintln!("heem: could not keep server.json: {error}"),
+        }
+    }
 }
 
 /// Where the file lives, in the app's data folder.
@@ -77,6 +161,50 @@ pub(crate) fn write_private(path: &Path, text: &str) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn kept_at(address: &str, file: PathBuf) -> ServerChoice {
+        let kept = StoredServer {
+            address: address.to_owned(),
+            pin: Some("old-pin".to_owned()),
+        };
+        ServerChoice::new(file, Some(kept))
+    }
+
+    #[test]
+    fn a_known_address_keeps_its_key_however_it_is_written() {
+        let nowhere = || PathBuf::from("/nonexistent/server.json");
+        for (kept, typed) in [
+            ("192.168.1.20:443", "192.168.1.20"),
+            ("192.168.1.20", "192.168.1.20:443"),
+            ("home.local:8443", "Home.Local.:8443"),
+            ("[fd00::20]:443", "[FD00:0::20]"),
+            ("[fd00::20]:443", "fd00::20"),
+        ] {
+            let pin = kept_at(kept, nowhere()).choose(typed, None);
+            assert_eq!(pin.as_deref(), Some("old-pin"), "{kept} and {typed}");
+        }
+        let kept = kept_at("192.168.1.20:443", nowhere());
+        assert_eq!(kept.choose("192.168.1.20:8443", None), None);
+        assert_eq!(kept.choose("192.168.1.21", None), None);
+        let given = kept.choose("192.168.1.20", Some("new".to_owned()));
+        assert_eq!(given.as_deref(), Some("new"));
+    }
+
+    #[test]
+    fn the_first_key_is_kept_only_after_a_welcome() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = path(dir.path());
+        let choice = ServerChoice::new(file.clone(), None);
+        // Something there takes the connection and never welcomes the device.
+        assert_eq!(choice.choose("192.168.1.20", None), None);
+        assert!(read(&file).is_none());
+        // Then the real server is there: its first key is trusted, and kept.
+        assert_eq!(choice.choose("192.168.1.20", None), None);
+        choice.welcomed(Some("home".to_owned()));
+        assert_eq!(read(&file).unwrap().pin.as_deref(), Some("home"));
+        let again = choice.choose("192.168.1.20:443", None);
+        assert_eq!(again.as_deref(), Some("home"));
+    }
 
     #[test]
     fn a_written_server_reads_back_and_is_private() {
