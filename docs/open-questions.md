@@ -464,6 +464,21 @@ All of these are in [visual desktop](design/visual/desktop.md).
     launcher needs no conversation of its own.
     (from feedback 21 and 22)
 
+### Pairing a removed device again
+
+55. What does a removed device show before anyone pairs it again, beyond
+    the first-run screen that is decided?
+    Suggested answer: it behaves as not signed in everywhere, also after a
+    restart without home. The main window shows the set-up, the launcher
+    and the cards are empty, and nothing rings. The data stays hidden on
+    the device, and the same person gets it back by pairing again.
+    (from 2. Next) [pairing]
+56. When another person pairs a device, the app clears itself and
+    restarts. The restart comes before the set-up's step for recording a
+    voice. Is that step skipped?
+    Suggested answer: yes, the main screens open, and "Your voice" in the
+    settings records it later. (from 2. Next) [pairing]
+
 ## 1. Now
 
 ## 2. Next
