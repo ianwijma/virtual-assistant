@@ -1,13 +1,19 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 // The core and the view are stand-ins: only the timing of the frames is tested.
-const core = vi.hoisted(() => ({ asleep: false, ringing: false, steps: 0 }));
+const core = vi.hoisted(() => ({
+  asleep: false,
+  ringing: false,
+  steps: 0,
+  missedSeconds: 0,
+}));
 
 vi.mock("#heem-figure-wasm", () => ({
   default: async () => {},
   DriveHandle: class {
     modelBytes = () => new Uint8Array();
     hiddenParts = () => [];
+    texturedMaterials = () => [];
     stateNames = () => [];
     setHeardLoudness = () => {};
     setAsleep = (asleep: boolean) => {
@@ -17,6 +23,9 @@ vi.mock("#heem-figure-wasm", () => ({
       core.ringing = JSON.parse(json).state === "ringing";
     };
     sleepsSoundly = () => core.asleep && !core.ringing;
+    passMissedTime = (seconds: number) => {
+      core.missedSeconds += seconds;
+    };
     step = () => {
       core.steps++;
       return "{}";
@@ -27,7 +36,7 @@ vi.mock("#heem-figure-wasm", () => ({
 vi.mock("../figure-view", () => ({
   FigureView: class {
     load = async () => {};
-    hideParts = () => {};
+    setLook = async () => {};
     applyPose = () => {};
     update = () => {};
     dispose = () => {};
@@ -89,4 +98,24 @@ it("draws a sleeping figure slowly, a hidden one never, and an awake one at full
 
   player.dispose();
   expect(framesInTwoSeconds()).toBe(0);
+});
+
+it("tells the core how long the page was hidden, for a flight to end in time", async () => {
+  const { createDrivePlayer } = await import("./drive-player");
+  core.asleep = false;
+  const player = await createDrivePlayer(
+    {} as HTMLCanvasElement,
+    "figure.zip",
+    null,
+  );
+  vi.advanceTimersByTime(500);
+  core.missedSeconds = 0;
+  vi.stubGlobal("document", { hidden: true });
+  vi.advanceTimersByTime(10_000);
+  expect(core.missedSeconds).toBe(0);
+  vi.stubGlobal("document", { hidden: false });
+  vi.advanceTimersByTime(100);
+  expect(core.missedSeconds).toBeGreaterThan(9.9);
+  expect(core.missedSeconds).toBeLessThan(10.2);
+  player.dispose();
 });

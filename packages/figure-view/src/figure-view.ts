@@ -10,15 +10,20 @@ import {
   Color,
   DirectionalLight,
   HemisphereLight,
+  type Mesh,
+  type MeshStandardMaterial,
   type Object3D,
   PerspectiveCamera,
   Scene,
   type SkinnedMesh,
   SRGBColorSpace,
+  type Texture,
+  TextureLoader,
   Vector3,
   WebGLRenderer,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { FlightShadow } from "./flight-shadow";
 
 const FOV = 28;
 /** Springs are stepped at a fixed rate, whatever the frame rate. */
@@ -28,6 +33,8 @@ const SPRING_STEP_SECONDS = 1 / 60;
  * figure has a frame every 0.2 s, and its springs keep up with it.
  */
 const MAX_FRAME_SECONDS = 0.3;
+/** The lowest point of the bob of a flight, as a share of its highest. */
+const BOB_SHARE = 0.6;
 
 export interface FigureViewOptions {
   dark?: boolean;
@@ -58,6 +65,16 @@ export class FigureView {
   private readonly namedRest = new Map<string, number[]>();
   /** The extra bones the last pose set, to put back to rest when a pose omits them. */
   private drivenNames = new Set<string>();
+  /** The optional parts that are hidden now. */
+  private hiddenNames: string[] = [];
+  private latestLook = 0;
+  /** How far the body is above its place on the floor, in metres. */
+  private raised = 0;
+  /** The height the camera leaves room for, in metres. */
+  private raisedMost = 0;
+  /** Where the feet stand and how wide the figure is there, for its shadow. */
+  private readonly restBottom = new Vector3();
+  private readonly shadow = new FlightShadow();
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -71,7 +88,7 @@ export class FigureView {
     });
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.key.position.set(0.6, 1.6, 2.2);
-    this.scene.add(this.fill, this.key);
+    this.scene.add(this.fill, this.key, this.shadow.mesh);
     this.setDark(options.dark ?? false);
     this.resize();
   }
@@ -119,16 +136,82 @@ export class FigureView {
       ?.position.toArray(this.restHipsPosition);
     vrm.scene.updateMatrixWorld(true);
     this.bounds.setFromObject(vrm.scene, true);
+    this.bounds.getCenter(this.restBottom).setY(this.bounds.min.y);
     if (this.framing === "face") this.boundFace(vrm);
     this.resize();
   }
 
-  /** Hide the named meshes (optional parts the chosen options do not show). */
-  hideParts(names: string[]) {
-    for (const name of names) {
+  /**
+   * Show the chosen look: hide the named meshes (optional parts the choices do
+   * not show) and give materials another texture, the PNG of a colour, by the
+   * material's name. A texture that cannot be read leaves the colour there is.
+   * Of two calls the last one wins, whichever is read first.
+   */
+  async setLook(
+    hiddenParts: string[],
+    textures: Map<string, Uint8Array>,
+  ): Promise<void> {
+    const vrm = this.vrm;
+    if (!vrm) return;
+    const request = ++this.latestLook;
+    const read = await Promise.all(
+      [...textures].map(async ([materialName, png]) => {
+        const url = URL.createObjectURL(
+          new Blob([new Uint8Array(png)], { type: "image/png" }),
+        );
+        try {
+          const texture = await new TextureLoader().loadAsync(url);
+          return { materialName, texture };
+        } catch {
+          return null;
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      }),
+    );
+    // Another look was asked for, or the figure was removed.
+    const outdated = request !== this.latestLook || this.vrm !== vrm;
+    for (const one of read) {
+      if (!one) continue;
+      if (outdated) one.texture.dispose();
+      else this.replaceTexture(vrm, one.materialName, one.texture);
+    }
+    if (outdated) return;
+    for (const name of this.hiddenNames) {
+      const node = this.namedNodes.get(name);
+      if (node) node.visible = true;
+    }
+    for (const name of hiddenParts) {
       const node = this.namedNodes.get(name);
       if (node) node.visible = false;
     }
+    this.hiddenNames = hiddenParts;
+  }
+
+  private replaceTexture(vrm: VRM, materialName: string, texture: Texture) {
+    const replaced = new Set<Texture>();
+    vrm.scene.traverse((node) => {
+      const mesh = node as Mesh;
+      if (!mesh.isMesh) return;
+      for (const material of [mesh.material].flat()) {
+        if (material.name !== materialName) continue;
+        const coloured = material as MeshStandardMaterial;
+        const own = coloured.map;
+        if (!own || own === texture) continue;
+        // The new picture is laid and read exactly as the one in the file.
+        texture.flipY = own.flipY;
+        texture.wrapS = own.wrapS;
+        texture.wrapT = own.wrapT;
+        texture.magFilter = own.magFilter;
+        texture.minFilter = own.minFilter;
+        texture.colorSpace = own.colorSpace;
+        texture.channel = own.channel;
+        coloured.map = texture;
+        replaced.add(own);
+      }
+    });
+    if (replaced.size === 0) texture.dispose();
+    for (const own of replaced) own.dispose();
   }
 
   /** Put the pose on the figure. Takes effect at the next `update`. */
@@ -165,6 +248,21 @@ export class FigureView {
     this.drivenNames = driven;
     const hips = vrm.humanoid.getNormalizedBoneNode("hips");
     if (hips) hips.position.fromArray(pose.hips_position);
+    const raised = Math.max(
+      0,
+      pose.hips_position[1] - this.restHipsPosition[1],
+    );
+    if (raised > 0 || this.raised > 0) {
+      this.raised = raised;
+      // The camera holds the highest point, so that it does not bob along; it
+      // comes back as the figure lands.
+      this.raisedMost = Math.max(
+        raised,
+        Math.min(this.raisedMost, raised / BOB_SHARE),
+      );
+      this.shadow.show(raised, this.restBottom);
+      this.frame(this.camera.aspect);
+    }
     const expressions = vrm.expressionManager;
     if (expressions) {
       const weights = new Map(pose.expressions.map((e) => [e.name, e.weight]));
@@ -211,6 +309,7 @@ export class FigureView {
 
   dispose() {
     this.removeFigure();
+    this.shadow.dispose();
     this.renderer.dispose();
   }
 
@@ -250,6 +349,19 @@ export class FigureView {
       const size = this.bounds.getSize(new Vector3());
       const center = this.bounds.getCenter(new Vector3());
       const tan = Math.tan((FOV / 2) * (Math.PI / 180));
+      if (this.framing === "face") {
+        // The face stays in its circle, also when the figure flies.
+        center.y += this.raised;
+      } else {
+        // The camera steps back as far as a flight would leave the picture, so
+        // that no wing or feeler is cut off and the canvas keeps its size.
+        const halfSeen = Math.max(size.y / 2, size.x / 2 / aspect) * 1.12;
+        const over = size.y / 2 + this.raisedMost * 1.1 - halfSeen;
+        if (over > 0) {
+          size.y += 2 * over;
+          center.y += over;
+        }
+      }
       const distance =
         Math.max(size.y / 2 / tan, size.x / 2 / (tan * aspect)) * 1.12 +
         size.z / 2;
@@ -273,6 +385,10 @@ export class FigureView {
     this.namedNodes.clear();
     this.namedRest.clear();
     this.drivenNames = new Set();
+    this.hiddenNames = [];
+    this.raised = 0;
+    this.raisedMost = 0;
+    this.shadow.mesh.visible = false;
     this.bounds.makeEmpty();
   }
 }

@@ -15,6 +15,7 @@ export function newAssistantDraft(providers: AiProvider[]): NewAssistant {
     voice: null,
     language: "en",
     figure: "butterfly",
+    figureChoices: {},
     personality: "",
     wayOfTalking: "",
     providerName: usableProviders(providers)[0]?.providerName ?? null,
@@ -112,6 +113,8 @@ export function isDraftChanged(saved: NewAssistant, draft: NewAssistant) {
     saved.voice !== draft.voice ||
     saved.language !== draft.language ||
     saved.figure !== draft.figure ||
+    sorted(Object.entries(saved.figureChoices).map(String)) !==
+      sorted(Object.entries(draft.figureChoices).map(String)) ||
     saved.personality !== draft.personality ||
     saved.wayOfTalking !== draft.wayOfTalking ||
     saved.providerName !== draft.providerName ||

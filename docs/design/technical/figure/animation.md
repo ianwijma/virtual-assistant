@@ -41,6 +41,18 @@ rules.
 - **All three figures walk on their legs,** as built. Hovering, for the
   bee, and flying, for the butterfly, are tags of their own. Whether
   they fly from place to place is left for later.
+- **A figure that flies leaves the ground,** on the spot, for as long as it
+  talks: at least 3 and at most 8 seconds. It takes off and lands softly,
+  and can wave or laugh meanwhile. When someone talks over it, when the
+  answer is cut short, or when it falls asleep, it lands sooner. A flight
+  follows real time, also on a slow device and while the page is hidden, so
+  the figure always comes down. With reduced motion it flies too.
+- **A soft shadow lies on the ground under it,** only while it is up.
+- **The camera steps back a little** when the wings or feelers would leave
+  the picture, so the canvas keeps its size. In a folded call the camera
+  goes up with the face.
+- **The axolotl does not fly or float.** Asked to fly or swim, it swishes
+  its tail.
 
 ## The layers
 
@@ -162,7 +174,7 @@ made by the framework from a few numbers, each frame.
 | Turning | Computed | The root turns towards where it walks, to a card that appears, and back to the person |
 | Pointing | Computed | The shoulder and upper arm aim at the target, the lower arm nearly straight |
 | Walking | Authored cycle, computed path | The cycle plays at the speed of the path, so the feet do not slide |
-| Hovering and flying, where a figure has them as tags | Authored pose, computed bob | A slow rise and fall while it hovers, with the wings beating |
+| Hovering and flying, where a figure has them as tags | Authored pose and bob, computed lift | The clip loops under the other gestures. The tag's `lift` in the manifest is how many metres it rises on top of the clip. The body bobs with the beat of the wings |
 | Wings, gills, tail | Computed | Drivers; see [figure data](figure-data.md) |
 | Breathing, blinking | Computed | A slow swell of the chest; a blink every few seconds, at random |
 | Swinging parts | Computed | VRM spring bones, run by three-vrm |

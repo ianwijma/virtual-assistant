@@ -185,8 +185,8 @@ textures = { body = "textures/body-gold.png", face = "textures/face-gold.png" }
 | Figure | Parts beyond a person's body | Own tags it could have | Options |
 |---|---|---|---|
 | Bee | Wings, feelers, a striped body | Buzz its wings, hover, a waggle dance | Seven kinds of bee and one accessory, as built |
-| Axolotl | Gills, a finned tail | Flare its gills, swish its tail, float | Colours |
-| Butterfly | Four large wings, feelers | Flutter, fold its wings, spread them wide | Wing pattern |
+| Axolotl | Gills, a finned tail | Flare its gills, swish its tail | Colours |
+| Butterfly | Four large wings, feelers | Fly, flutter, fold its wings, spread them wide | Wing pattern |
 
 **Common tags and a figure's own tags.** The nine tags of the first list
 (smile, laugh, think, surprised, sad, wink, eye-roll, nod and shake) are
@@ -286,7 +286,8 @@ system prompt gets a short section, made from the manifest:
 ```text
 You appear on this screen as a small character. You can make it act by
 putting a tag in your reply where the action should happen. Most
-sentences need none; use at most one in a sentence.
+sentences need none; use at most one in a sentence. When the person asks
+you to do something a tag here shows, do it: put that tag in your reply.
 [[smile]] smiles warmly. When something is pleasant, or you are thanked.
 [[wave]] waves a hand. When greeting someone or saying goodbye.
 ...

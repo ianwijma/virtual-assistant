@@ -56,6 +56,8 @@ export type Assistant = {
   voice: string | null;
   language: string;
   figure: string;
+  /** What is chosen on the figure, such as its colour, by option name. */
+  figureChoices: Record<string, string>;
   personality: string;
   /** How it talks. Empty: as the household chose. */
   wayOfTalking: string;
@@ -161,8 +163,6 @@ function toDraft(
   const wakePhrases: WakePhrase[] = assistant.wakePhrases.map((phrase) => ({
     spellings: [phrase, ...(assistant.otherSpellings[phrase] ?? [])],
   }));
-  const keptChoices =
-    base?.figure?.figure_id === assistant.figure ? base.figure.choices : {};
   return {
     name: assistant.assistantName,
     language: assistant.language,
@@ -192,7 +192,12 @@ function toDraft(
     ...(assistant.voice === null ? {} : { voice_id: assistant.voice }),
     ...(assistant.figure === ""
       ? {}
-      : { figure: { figure_id: assistant.figure, choices: keptChoices } }),
+      : {
+          figure: {
+            figure_id: assistant.figure,
+            choices: assistant.figureChoices,
+          },
+        }),
     devices: devicesToWire(assistant.devices),
     // Left out, the server keeps what it has.
     ...(assistant.strictnessPercent === null
@@ -219,6 +224,7 @@ function fromRecord(
     voice: record.voice_id ?? null,
     language: record.language,
     figure: record.figure?.figure_id ?? "",
+    figureChoices: record.figure?.choices ?? {},
     personality: record.personality ?? "",
     wayOfTalking: record.way_of_talking ?? "",
     providerName:
@@ -386,6 +392,7 @@ export function createFakeAssistantsApi(
       voice: null,
       language: "en",
       figure: "butterfly",
+      figureChoices: {},
       personality: "",
       wayOfTalking: "",
       providerName: "openrouter",
