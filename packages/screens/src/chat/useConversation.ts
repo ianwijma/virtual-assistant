@@ -22,6 +22,9 @@ import {
 } from "react";
 import {
   addCard,
+  answerNotSent,
+  answerSent,
+  answersUnsure,
   type ConversationCard,
   firstValuesOf,
   giveNewValues,
@@ -36,8 +39,14 @@ import {
   conversationEntries,
   conversationOf,
 } from "./conversationLines";
-import type { ConversationPeer, PeerMessage } from "./conversationPeer";
+import {
+  type CardPress,
+  type ConversationPeer,
+  type PeerMessage,
+  pressLastsMs,
+} from "./conversationPeer";
 import { useCardAnswers } from "./useCardAnswers";
+import { usePassedPresses } from "./usePassedPresses";
 
 /** How long a card that was asked for stays large, when nobody chose. */
 export const DEFAULT_LARGE_SECONDS = 10;
@@ -61,6 +70,11 @@ export type ConversationOptions = {
    * object as long as the page lives.
    */
   peer?: ConversationPeer;
+  /**
+   * Names the sign-in of this device. With another one, or none, all of the
+   * conversation before is dropped.
+   */
+  signIn?: string;
 };
 
 /** New values of a card that wait for the other window. */
@@ -87,6 +101,7 @@ export function useConversation(
     largeSeconds = DEFAULT_LARGE_SECONDS,
     onCardSeen,
     peer,
+    signIn,
   }: ConversationOptions = {},
 ) {
   const releasedThereNow = useRef<(updateId: string) => void>(() => {});
@@ -132,30 +147,61 @@ export function useConversation(
   );
   const own = useCardAnswers(bridge, changeCards, connected);
   const isMirror = peer?.role === "mirror";
-  // The mirror answers nothing itself: the owner does, and says what came of it.
+  const signInNow = useRef(signIn);
+  signInNow.current = signIn;
+  const tellPeer = useCallback(
+    (message: PeerMessage) =>
+      peer?.send({ ...message, signIn: signInNow.current }),
+    [peer],
+  );
+  const {
+    pass: passPress,
+    taken: pressTaken,
+    drop: dropPresses,
+  } = usePassedPresses();
+  // The mirror answers nothing itself: the owner does, and says what came of
+  // it. Until then the card waits.
   const answer: typeof own.answer = useCallback(
     (card, actionName, actionValues, entered) => {
-      if (peer?.role !== "mirror")
-        return own.answer(card, actionName, actionValues, entered);
-      peer.send({
-        kind: "answer",
-        card,
-        actionName,
-        actionValues,
-        enteredValues: entered,
-      });
+      if (!isMirror) return own.answer(card, actionName, actionValues, entered);
+      const cardId = card.card_id;
+      passPress(
+        cardId,
+        (press) => {
+          changeCards((current) => answerSent(current, cardId));
+          tellPeer({
+            kind: "answer",
+            card,
+            actionName,
+            actionValues,
+            enteredValues: entered,
+            ...press,
+          });
+        },
+        () => changeCards((current) => answerNotSent(current, cardId)),
+      );
     },
-    [own.answer, peer],
+    [own.answer, isMirror, passPress, changeCards, tellPeer],
   );
   const answerAgain = useCallback(
     (cardId: string) => {
-      if (peer?.role === "mirror") peer.send({ kind: "answer_again", cardId });
-      else own.answerAgain(cardId);
+      if (!isMirror) return own.answerAgain(cardId);
+      passPress(
+        cardId,
+        (press) => {
+          changeCards((current) => answerSent(current, cardId));
+          tellPeer({ kind: "answer_again", cardId, ...press });
+        },
+        // The first time it may have arrived.
+        () => changeCards((current) => answersUnsure(current, cardId)),
+      );
     },
-    [own.answerAgain, peer],
+    [own.answerAgain, isMirror, passPress, changeCards, tellPeer],
   );
   const ownNow = useRef(own);
   ownNow.current = own;
+  // The presses of the other window that the owner took.
+  const takenPresses = useRef(new Set<string>());
   // The owner tells what each card became, once for each change.
   const toldStates = useRef(new Map<string, string>());
   useEffect(() => {
@@ -167,9 +213,9 @@ export function useConversation(
       const now = `${state} ${refusal ?? ""}`;
       if ((toldStates.current.get(cardId) ?? "open ") === now) continue;
       toldStates.current.set(cardId, now);
-      peer.send({ kind: "card_state", cardId, state, refusal });
+      tellPeer({ kind: "card_state", cardId, state, refusal });
     }
-  }, [kept, peer]);
+  }, [kept, peer, tellPeer]);
   // New values that wait for the other window, by their update: the owner's
   // for a finger there, the mirror's for the owner's word.
   const waitingValues = useRef(new Map<string, WaitingValues>());
@@ -190,6 +236,30 @@ export function useConversation(
   useEffect(() => {
     unseen.current.delete(assistantId);
   }, [assistantId]);
+
+  // The words and cards of a sign-in that is over are dropped. The first one
+  // drops nothing: what came with it stays.
+  const signInBefore = useRef(signIn);
+  useEffect(() => {
+    const before = signInBefore.current;
+    signInBefore.current = signIn;
+    if (before === undefined || before === signIn) return;
+    setKept([]);
+    setLargeCards([]);
+    dropPresses();
+    for (const { timer } of waitingValues.current.values()) clearTimeout(timer);
+    for (const held of [
+      enteredValues,
+      waitingValues,
+      verdicts,
+      toldStates,
+      takenPresses,
+      seenCards,
+      atWork,
+      unseen,
+    ])
+      held.current.clear();
+  }, [signIn, dropPresses]);
 
   useEffect(() => {
     // Change the conversation of one assistant. Words in the one shown let go
@@ -221,12 +291,12 @@ export function useConversation(
       const card = keptNow.current
         .flatMap((one) => one.cards)
         .find((one) => one.composed.card_id === card_id);
+      if (!card) return false;
       // An answer that is on its way holds what the card shows now. And the
       // assistant was told already that values which come late are not shown.
       // The mirror shows what the owner showed in time.
-      const isLate =
-        !isMirror && performance.now() - arrivedAt > expires_after_ms;
-      if (card?.state !== "open" || isLate) return false;
+      const isLate = performance.now() - arrivedAt > expires_after_ms;
+      if (!isMirror && (card.state !== "open" || isLate)) return false;
       const newValues = withNewValues(
         enteredValues.current.get(card_id) ?? firstValuesOf(card.composed),
         a2ui_messages,
@@ -278,7 +348,7 @@ export function useConversation(
           update_id: values.update_id,
           shown,
         });
-        peer?.send({
+        tellPeer({
           kind: "values_verdict",
           updateId: values.update_id,
           shown,
@@ -302,30 +372,62 @@ export function useConversation(
       verdicts.current.delete(updateId);
       if (shown) showHere(waiting.values, waiting.arrivedAt);
     };
+    const holdsCard = (cardId: string) =>
+      keptNow.current.some((one) =>
+        one.cards.some((own) => own.composed.card_id === cardId),
+      );
+    /** The owner: does what a press asks, once, and says that it took it. */
+    const takePress = (
+      { pressId, pressedAt }: CardPress,
+      cardId: string,
+      act: () => void,
+    ) => {
+      const isNew = !takenPresses.current.has(pressId);
+      // The other window told the person already that this one was not sent.
+      if (isNew && Date.now() - pressedAt > pressLastsMs) return;
+      takenPresses.current.add(pressId);
+      tellPeer({ kind: "press_taken", pressId });
+      if (isNew) act();
+      // The card waits there: it hears what this one is, changed or not.
+      toldStates.current.set(cardId, "");
+      changeKept((one) => ({ ...one }));
+    };
     const hearPeer = (message: PeerMessage) => {
+      if (message.signIn !== signInNow.current) return;
       switch (message.kind) {
         case "answer": {
           const { card, actionName, actionValues, enteredValues } = message;
-          // A card this window never got is taken over with its answer.
-          const known = keptNow.current.some((one) =>
-            one.cards.some((own) => own.composed.card_id === card.card_id),
-          );
-          if (!known)
-            changeConversation(card.assistant, (own) => ({
-              ...own,
-              cards: addCard(own.cards, card, own.lines.length),
-            }));
-          atWork.current.add(card.assistant);
-          ownNow.current.answer(card, actionName, actionValues, enteredValues);
-          return;
+          return takePress(message, card.card_id, () => {
+            // A card this window never got is taken over with its answer.
+            if (!holdsCard(card.card_id))
+              changeConversation(card.assistant, (own) => ({
+                ...own,
+                cards: addCard(own.cards, card, own.lines.length),
+              }));
+            atWork.current.add(card.assistant);
+            ownNow.current.answer(
+              card,
+              actionName,
+              actionValues,
+              enteredValues,
+            );
+          });
         }
-        case "answer_again":
-          return ownNow.current.answerAgain(message.cardId);
+        case "answer_again": {
+          const { cardId } = message;
+          // A page that loaded again does not know what was sent.
+          if (!holdsCard(cardId)) return;
+          return takePress(message, cardId, () =>
+            ownNow.current.answerAgain(cardId),
+          );
+        }
+        case "press_taken":
+          return pressTaken(message.pressId);
         case "released":
           return releasedThere(message.updateId);
         case "wait_for_release":
           return whenReleased(message.cardId, () =>
-            peer?.send({ kind: "released", updateId: message.updateId }),
+            tellPeer({ kind: "released", updateId: message.updateId }),
           );
         case "values_verdict":
           verdicts.current.set(message.updateId, message.shown);
@@ -429,7 +531,7 @@ export function useConversation(
         peer.isThere().then(
           (there) => {
             if (there)
-              peer.send({
+              tellPeer({
                 kind: "wait_for_release",
                 updateId: update_id,
                 cardId: card_id,
@@ -457,7 +559,7 @@ export function useConversation(
     return () => {
       for (const stop of stops) stop();
     };
-  }, [bridge, assistantId, peer, isMirror]);
+  }, [bridge, assistantId, peer, isMirror, tellPeer, pressTaken]);
 
   const entries: ConversationEntry[] = useMemo(
     () =>

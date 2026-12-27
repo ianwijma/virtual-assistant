@@ -35,7 +35,7 @@ import { useWindowPlayback } from "../media/useWindowPlayback";
 import { createNotificationHub } from "../notificationHub";
 import { useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "../screens/AssistantFigure";
-import { useSession, watchSession } from "../screens/useSession";
+import { signInOf, useSession, watchSession } from "../screens/useSession";
 import { useShownAssistant } from "../screens/useShownAssistant";
 import { useTalking } from "../screens/useTalking";
 import { useMicrophoneMute, useTalkKeyOn } from "../settings";
@@ -59,7 +59,7 @@ import { usePersonGone } from "./usePersonGone";
 
 const inTauri = "__TAURI_INTERNALS__" in window;
 
-/** How long a conversation that was asked for waits for home. */
+/** How long after the click a conversation may still start. */
 const startWaitMs = 15_000;
 
 // The page has a bridge of its own, as the launcher has.
@@ -90,7 +90,7 @@ function openPage(address: string) {
 /** What the desktop asks of the window. */
 type WindowRequests = {
   open: (request: OpenRequest) => void;
-  close: () => void;
+  close: (by: "page" | "desktop") => void;
 };
 
 /**
@@ -123,7 +123,7 @@ export function AssistantRoot() {
     if (!inTauri) return;
     const stops = [
       onOpenRequest((request) => requests.current?.open(request)),
-      onCloseRequest(() => requests.current?.close()),
+      onCloseRequest((by) => requests.current?.close(by)),
     ];
     return () => {
       for (const stop of stops) stop();
@@ -181,6 +181,7 @@ function PersonsAssistant({
       largeSeconds: useCardLargeSeconds(bridge),
       onCardSeen: seenCards.tell,
       peer,
+      signIn: signInOf(session),
     },
   );
   const emailWords = useEmailWords(bridge, assistantId, conversation.sendTyped);
@@ -191,33 +192,83 @@ function PersonsAssistant({
   const [size, setSize] = useState<WindowSize | undefined>(startSize);
   /** The bar shows by itself: it goes when the conversation is over. */
   const barByItself = useRef(false);
+  /** Counts what the window was told to do: only the newest counts. */
+  const changes = useRef(0);
+  /** The window is on the screen, as far as the desktop said. */
+  const isOnScreen = useRef(!inTauri);
+  /** When the person asked for a conversation that did not start yet. */
+  const startAskedAt = useRef<number>(undefined);
+  const { canStart, start } = talk;
+  const startNow = useRef(start);
+  startNow.current = start;
+  // It starts once the window shows, home is there and there is an assistant,
+  // unless that takes long.
+  const startIfWanted = useCallback(() => {
+    const askedAt = startAskedAt.current;
+    if (askedAt === undefined || !isOnScreen.current) return;
+    const isLate = Date.now() - askedAt >= startWaitMs;
+    if (isLate || startNow.current()) startAskedAt.current = undefined;
+  }, []);
+  useEffect(() => {
+    if (canStart) startIfWanted();
+  }, [canStart, startIfWanted]);
+  useEffect(
+    () => () => {
+      // This person is gone: a window that comes now starts nothing.
+      changes.current += 1;
+      startAskedAt.current = undefined;
+    },
+    [],
+  );
+
   const show = (next: WindowSize, asked: boolean) => {
+    changes.current += 1;
+    const change = changes.current;
     barByItself.current = !asked;
     setSize(next);
-    if (!inTauri) return;
+    if (!inTauri) return startIfWanted();
+    isOnScreen.current = false;
     showWindow(next, asked).then((shows) => {
+      if (change !== changes.current) return;
+      isOnScreen.current = shows;
+      if (shows) return startIfWanted();
       // The computer is locked: it is closed.
-      if (!shows) setSize(undefined);
+      startAskedAt.current = undefined;
+      setSize(undefined);
     });
   };
   const hide = () => {
+    changes.current += 1;
     barByItself.current = false;
     startAskedAt.current = undefined;
     setSize(undefined);
-    if (inTauri) hideWindow();
+    if (!inTauri) return;
+    isOnScreen.current = false;
+    hideWindow();
   };
-  const close = async () => {
+  const end = () => {
+    startAskedAt.current = undefined;
+    return talk.end();
+  };
+  /** The listening is over before its End is out of sight. */
+  const endAndHide = async () => {
+    const change = changes.current;
+    await end();
+    // Not when the person opened it again meanwhile.
+    if (change === changes.current) hide();
+  };
+  const close = () => {
+    // What was asked for and did not start is not wanted any more.
+    startAskedAt.current = undefined;
     const after = afterClosing(size ?? "small", talking, kept.closing);
-    // The listening is over before its End is out of sight.
-    if (after.ends) await talk.end();
-    if (after.shows) show(after.shows, false);
+    if (after.ends) void endAndHide();
+    else if (after.shows) show(after.shows, false);
     else hide();
   };
+  const hideNow = useRef(hide);
+  hideNow.current = hide;
   useEffect(() => {
-    if (talking || !barByItself.current) return;
-    barByItself.current = false;
-    setSize(undefined);
-    if (inTauri) hideWindow();
+    if (!talking && barByItself.current) hideNow.current();
   }, [talking]);
   // The bar is longer with words: it takes its new size at once.
   const { wordsInBar, barOnTop, smallOnTop, largeOnTop } = kept;
@@ -227,24 +278,13 @@ function PersonsAssistant({
     if (inTauri && shownSize.current) arrangeWindow(shownSize.current);
   }, [wordsInBar, barOnTop, smallOnTop, largeOnTop]);
 
-  // A conversation that was asked for before home or the assistant was there
-  // starts once both are, unless that takes long.
-  const startAskedAt = useRef<number>(undefined);
-  const { canStart, start } = talk;
-  const startNow = useRef(start);
-  startNow.current = start;
-  useEffect(() => {
-    const askedAt = startAskedAt.current;
-    if (!canStart || askedAt === undefined) return;
-    startAskedAt.current = undefined;
-    if (Date.now() - askedAt < startWaitMs) startNow.current();
-  }, [canStart]);
   requests.current = {
-    open: (request) => {
-      show(request.size, true);
-      if (request.start && !start()) startAskedAt.current = Date.now();
+    open: ({ size: asked, startAskedAt: startAsked }) => {
+      if (startAsked !== null) startAskedAt.current = startAsked;
+      show(asked, true);
     },
-    close: () => void close(),
+    // The desktop did it already: this page follows.
+    close: (by) => (by === "page" ? close() : void endAndHide()),
   };
 
   const [now, setNow] = useState(Date.now());
@@ -384,9 +424,9 @@ function PersonsAssistant({
             muted={talk.muted}
             onStart={talk.start}
             onMute={talk.toggleMute}
-            onEnd={() => void talk.end()}
+            onEnd={() => void end()}
             onSize={(next) => show(next, true)}
-            onClose={() => void close()}
+            onClose={close}
             belowFigure={notice}
             conversation={{ entries: conversation.entries }}
             aboutRow={

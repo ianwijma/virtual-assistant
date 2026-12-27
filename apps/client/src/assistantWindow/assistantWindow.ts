@@ -88,8 +88,13 @@ export function openAssistantWindow(start = false) {
   );
 }
 
-/** The person asked for the window. */
-export type OpenRequest = { size: WindowSize; start: boolean };
+/** The person asked for the window. The times are in milliseconds since 1970. */
+export type OpenRequest = {
+  size: WindowSize;
+  askedAt: number;
+  /** When the person asked to start a conversation too. */
+  startAskedAt: number | null;
+};
 
 /** Hear each request, and the one that came before this page listened. */
 export const onOpenRequest = (callback: (request: OpenRequest) => void) =>
@@ -102,9 +107,27 @@ export const onOpenRequest = (callback: (request: OpenRequest) => void) =>
     );
   });
 
-/** The desktop asks to close the window, such as with Alt and F4. */
-export const onCloseRequest = (callback: () => void) =>
-  onDesktopEvent<null>("assistant-window-close", callback);
+/**
+ * The desktop asks to close the window, such as with Alt and F4. A page that
+ * does not take the request in time hears that the desktop ended the
+ * conversation and closed the window itself.
+ */
+export function onCloseRequest(
+  callback: (by: "page" | "desktop") => void,
+): () => void {
+  let newest = 0;
+  return onDesktopEvent<number>("assistant-window-close", (number) => {
+    newest = number;
+    invokeCommand<boolean>("assistant_window_close_taken", { number }).then(
+      (taken) => {
+        if (taken) callback("page");
+        // Else a newer request took its place.
+        else if (number === newest) callback("desktop");
+      },
+      (error) => console.warn("the window could not be closed", error),
+    );
+  });
+}
 
 /** Whether the assistant has a window of its own, told to the main window. */
 export const assistantApart = "__HEEM_ASSISTANT_APART__" in globalThis;

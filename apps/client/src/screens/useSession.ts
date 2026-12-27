@@ -106,6 +106,7 @@ export function watchSession(bridge: Bridge): SessionStore {
       unauthenticated: false,
       personId: body.person,
       household: body.person === undefined,
+      deviceId: body.device,
       signedIn: true,
     })),
   );
@@ -124,6 +125,19 @@ export function watchSession(bridge: Bridge): SessionStore {
   });
   bridge.send("device_copy.identity_read", {});
   return store;
+}
+
+/**
+ * Names the sign-in that this device has now: the same in every window, and
+ * another one after a sign-out or a change of person. Undefined without one.
+ */
+export function signInOf({
+  deviceId,
+  personId,
+  unauthenticated,
+}: SessionFacts): string | undefined {
+  if (unauthenticated || deviceId === undefined) return undefined;
+  return `${deviceId} ${personId ?? ""}`;
 }
 
 /** What the server said about who is signed in and which assistant answers. */

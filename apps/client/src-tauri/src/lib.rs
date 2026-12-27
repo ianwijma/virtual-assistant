@@ -89,6 +89,9 @@ mod system_calendar;
 mod timers;
 #[cfg(desktop)]
 mod voice;
+// What the app's own windows tell each other.
+#[cfg(desktop)]
+mod window_messages;
 #[cfg(desktop)]
 mod windows;
 
@@ -1124,7 +1127,9 @@ pub fn run() {
         mail_opener::open_email_in_mail,
         open_page::open_page,
         assistant_window::assistant_window_open,
+        window_messages::window_message_send,
         assistant_window::assistant_window_ready,
+        assistant_window::assistant_window_close_taken,
         assistant_window::main_window_is_open,
         listening::call::conversation_end,
         assistant_window::assistant_window_show,

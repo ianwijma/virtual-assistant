@@ -83,7 +83,7 @@ import {
 } from "./notificationActions";
 import { usePeople } from "./usePeople";
 import { usePinnedAreas } from "./usePinnedAreas";
-import { useSession } from "./useSession";
+import { signInOf, useSession } from "./useSession";
 import { useShownAssistant } from "./useShownAssistant";
 import { useTalking } from "./useTalking";
 import { useTimerEntries } from "./useTimerEntries";
@@ -373,6 +373,7 @@ export function DesktopScreens({
       largeSeconds,
       onCardSeen: seenCards.tell,
       peer: assistantWindow?.peer,
+      signIn: assistantWindow ? signInOf(session) : undefined,
     },
   );
   const emailWords = useEmailWords(bridge, assistantId, conversation.sendTyped);

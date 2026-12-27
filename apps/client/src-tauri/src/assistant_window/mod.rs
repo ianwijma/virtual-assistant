@@ -12,6 +12,7 @@
 mod store;
 
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -32,12 +33,14 @@ pub const ASSISTANT_APART_SCRIPT: &str = "window.__HEEM_ASSISTANT_APART__ = true
 
 /// The commands the page of the window calls. It gets no other one of the
 /// app's: it shows words and cards that come from outside.
-pub const ASSISTANT_COMMANDS: [&str; 18] = [
+pub const ASSISTANT_COMMANDS: [&str; 20] = [
     "bridge_send",
     "bridge_ready",
     "bridge_closed",
     "app_log_lines_keep",
+    "window_message_send",
     "assistant_window_ready",
+    "assistant_window_close_taken",
     "assistant_window_show",
     "assistant_window_arrange",
     "assistant_window_hide",
@@ -58,8 +61,17 @@ const ASSISTANT_PAGE: &str = "index.html?window=assistant";
 
 /// The page hears that the person asked for the window, with its size.
 const OPEN_EVENT: &str = "assistant-window-open";
-/// The page hears that the desktop asked to close the window, such as Alt F4.
+/// The page hears that the desktop asked to close the window, such as Alt F4,
+/// with the number of that request.
 const CLOSE_EVENT: &str = "assistant-window-close";
+
+/// How long the page has to take a request to close. A page that hangs, or is
+/// gone, never does: then this side ends the conversation and hides the window.
+const CLOSE_WAIT: Duration = Duration::from_millis(1500);
+
+/// How long after the click a request still opens the window and starts a
+/// conversation. Later nobody expects it any more.
+const REQUEST_LASTS_MS: i64 = 15_000;
 /// Every page hears the choices when they change.
 const SETTINGS_EVENT: &str = "assistant-window:settings";
 
@@ -243,10 +255,113 @@ struct LastPlace(Mutex<Option<Placed>>);
 
 /// What the page hears when the person asks for the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct OpenRequest {
     size: WindowSize,
-    /// A conversation starts too.
-    start: bool,
+    /// When the person asked, in milliseconds since 1970.
+    asked_at: i64,
+    /// When the person asked to start a conversation too.
+    start_asked_at: Option<i64>,
+}
+
+impl OpenRequest {
+    fn new(size: WindowSize, start: bool, now: i64) -> Self {
+        Self {
+            size,
+            asked_at: now,
+            start_asked_at: start.then_some(now),
+        }
+    }
+
+    /// What of it still counts now.
+    fn still_wanted(self, now: i64) -> Option<Self> {
+        let recent = |asked_at: i64| now - asked_at < REQUEST_LASTS_MS;
+        recent(self.asked_at).then_some(Self {
+            start_asked_at: self.start_asked_at.filter(|asked_at| recent(*asked_at)),
+            ..self
+        })
+    }
+}
+
+fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
+/// The requests of the desktop to close the window. Each is taken once: by the
+/// page, or by this side when the page is too late. In memory only.
+#[derive(Default)]
+struct CloseRequests(Mutex<Closing>);
+
+#[derive(Default)]
+struct Closing {
+    last: u64,
+    /// The newest request, while nobody took it.
+    open: Option<u64>,
+}
+
+impl CloseRequests {
+    fn lock(&self) -> MutexGuard<'_, Closing> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn ask(&self) -> u64 {
+        let mut closing = self.lock();
+        closing.last += 1;
+        closing.open = Some(closing.last);
+        closing.last
+    }
+
+    /// Take the request `number`. False when it was taken already, or a newer
+    /// one took its place.
+    fn take(&self, number: u64) -> bool {
+        let mut closing = self.lock();
+        let is_open = closing.open == Some(number);
+        if is_open {
+            closing.open = None;
+        }
+        is_open
+    }
+}
+
+/// The page takes the request to close with this number, and does what the
+/// person chose. False when it was too late: the window is closed already.
+#[tauri::command]
+pub fn assistant_window_close_taken(app: AppHandle, number: u64) -> bool {
+    app.try_state::<CloseRequests>()
+        .is_some_and(|requests| requests.take(number))
+}
+
+/// The desktop asks to close the window: ask the page. When it does not take
+/// that in time, nobody could end the conversation any more, so this side does.
+fn close_requested(window: &WebviewWindow) {
+    let Some(requests) = window.try_state::<CloseRequests>() else {
+        return;
+    };
+    let number = requests.ask();
+    let told = window.emit_to(ASSISTANT_WINDOW, CLOSE_EVENT, number);
+    if let Err(error) = &told {
+        eprintln!("heem: could not ask the assistant's page to close: {error}");
+    }
+    let wait = if told.is_ok() {
+        CLOSE_WAIT
+    } else {
+        Duration::ZERO
+    };
+    let window = window.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(wait).await;
+        let is_late = window
+            .try_state::<CloseRequests>()
+            .is_some_and(|requests| requests.take(number));
+        if !is_late {
+            return;
+        }
+        eprintln!("heem: the assistant's page did not close its window");
+        if let Err(error) = end_conversation(window.app_handle()).await {
+            eprintln!("heem: could not end the conversation: {error}");
+        }
+        let _ = window.hide();
+    });
 }
 
 /// A request to open the window is kept until the page listens: at the start of
@@ -272,16 +387,21 @@ impl OpenRequests {
         if requests.page_listens {
             return Some(request);
         }
-        let start = request.start || requests.kept.is_some_and(|kept| kept.start);
-        requests.kept = Some(OpenRequest { start, ..request });
+        let start_asked_at = request
+            .start_asked_at
+            .or(requests.kept.and_then(|kept| kept.start_asked_at));
+        requests.kept = Some(OpenRequest {
+            start_asked_at,
+            ..request
+        });
         None
     }
 
-    /// The page listens from now on. Gives what was asked before.
-    fn page_listens(&self) -> Option<OpenRequest> {
+    /// The page listens from now on. Gives what was asked shortly before.
+    fn page_listens(&self, now: i64) -> Option<OpenRequest> {
         let mut requests = self.lock();
         requests.page_listens = true;
-        requests.kept.take()
+        requests.kept.take()?.still_wanted(now)
     }
 
     fn page_gone(&self) {
@@ -292,7 +412,7 @@ impl OpenRequests {
 /// The page listens: it gets the request that came before, once.
 #[tauri::command]
 pub fn assistant_window_ready(app: AppHandle) -> Option<OpenRequest> {
-    app.try_state::<OpenRequests>()?.page_listens()
+    app.try_state::<OpenRequests>()?.page_listens(now_ms())
 }
 
 /// The page of the window `label` went away or loads again.
@@ -322,6 +442,7 @@ pub fn main_window_is_open(app: AppHandle) -> bool {
 pub fn create(app: &tauri::App) {
     app.manage(LastPlace::default());
     app.manage(OpenRequests::default());
+    app.manage(CloseRequests::default());
     let Err(error) = build(app) else { return };
     eprintln!("heem: could not make the assistant's window: {error}");
     if let Some(window) = app.get_webview_window(ASSISTANT_WINDOW) {
@@ -347,17 +468,7 @@ fn build(app: &tauri::App) -> tauri::Result<()> {
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
             api.prevent_close();
-            if let Err(error) = closing.emit_to(ASSISTANT_WINDOW, CLOSE_EVENT, ()) {
-                eprintln!("heem: could not ask the assistant's page to close: {error}");
-                // Nobody could end it any more once the window is gone.
-                let window = closing.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Err(error) = end_conversation(window.app_handle()).await {
-                        eprintln!("heem: could not end the conversation: {error}");
-                    }
-                    let _ = window.hide();
-                });
-            }
+            close_requested(&closing);
         }
     });
     Ok(())
@@ -397,7 +508,9 @@ pub fn open(app: &AppHandle, start: bool) {
         .try_state::<Arc<DeviceStore>>()
         .and_then(|store| store::read_last_size(&store).ok())
         .unwrap_or(WindowSize::Small);
-    let request = app.state::<OpenRequests>().ask(OpenRequest { size, start });
+    let request = app
+        .state::<OpenRequests>()
+        .ask(OpenRequest::new(size, start, now_ms()));
     if let Some(request) = request
         && let Err(error) = app.emit_to(ASSISTANT_WINDOW, OPEN_EVENT, request)
     {
@@ -428,8 +541,7 @@ pub fn assistant_window_show(app: AppHandle, size: WindowSize, asked: bool) -> b
     }
     if asked
         && let Some(store) = app.try_state::<Arc<DeviceStore>>()
-        && let Err(error) =
-            store::write_last_size(&store, size, chrono::Utc::now().timestamp_millis())
+        && let Err(error) = store::write_last_size(&store, size, now_ms())
     {
         eprintln!("heem: could not keep the assistant window's size: {error}");
     }
@@ -606,20 +718,51 @@ mod tests {
     #[test]
     fn a_request_is_kept_until_the_page_listens() {
         let requests = OpenRequests::default();
-        let small = |start| OpenRequest {
-            size: WindowSize::Small,
-            start,
+        let small = |start, now| OpenRequest::new(WindowSize::Small, start, now);
+        assert_eq!(requests.ask(small(true, 0)), None);
+        // Opened once more meanwhile: the conversation still starts, and its
+        // time counts from the click that asked for it.
+        assert_eq!(requests.ask(small(false, 9_000)), None);
+        let both = OpenRequest {
+            start_asked_at: Some(0),
+            ..small(false, 9_000)
         };
-        assert_eq!(requests.ask(small(true)), None);
-        // Opened once more meanwhile: the conversation still starts.
-        assert_eq!(requests.ask(small(false)), None);
-        assert_eq!(requests.page_listens(), Some(small(true)));
-        assert_eq!(requests.page_listens(), None);
-        assert_eq!(requests.ask(small(false)), Some(small(false)));
-        // The page loads again.
+        assert_eq!(requests.page_listens(10_000), Some(both));
+        assert_eq!(requests.page_listens(10_000), None);
+        let now = small(false, 11_000);
+        assert_eq!(requests.ask(now), Some(now));
+    }
+
+    #[test]
+    fn a_request_that_nobody_expects_any_more_is_dropped() {
+        let requests = OpenRequests::default();
+        let small = |start, now| OpenRequest::new(WindowSize::Small, start, now);
+        requests.ask(small(true, 0));
+        requests.ask(small(false, 9_000));
+        // The window still opens, and no conversation starts.
+        assert_eq!(requests.page_listens(16_000), Some(small(false, 9_000)));
+        // The page loads again, and takes long.
         requests.page_gone();
-        assert_eq!(requests.ask(small(true)), None);
-        assert_eq!(requests.page_listens(), Some(small(true)));
+        requests.ask(small(true, 20_000));
+        assert_eq!(requests.page_listens(35_000), None);
+    }
+
+    #[test]
+    fn a_request_to_close_is_taken_once() {
+        let requests = CloseRequests::default();
+        // The page is in time: this side leaves it alone.
+        let first = requests.ask();
+        assert!(requests.take(first));
+        assert!(!requests.take(first));
+        // The page hangs: this side takes it, and the page is told so when it
+        // comes back.
+        let second = requests.ask();
+        assert!(requests.take(second));
+        assert!(!requests.take(second));
+        // Asked twice: only the newest counts.
+        let (older, newer) = (requests.ask(), requests.ask());
+        assert!(!requests.take(older));
+        assert!(requests.take(newer));
     }
 
     #[test]

@@ -2,17 +2,13 @@ import type { Bridge, ComposedCard } from "@heem/bridge";
 import { musicOf, usePlayback } from "@heem/screens";
 import { useCallback, useEffect } from "react";
 import { mainWindowIsOpen } from "../assistantWindow/assistantWindow";
-import { onDesktopEvent } from "../settings/desktopEvent";
+import { onWindowMessage, tellWindows } from "../windowMessages";
 import { mediaRelay } from "./mediaRelay";
 
 const inTauri = "__TAURI_INTERNALS__" in window;
 
 /** The windows that show cards. Each has a playback of its own. */
 export type PlayingWindow = "main" | "assistant";
-
-/** A window tells the others that a player starts in it. */
-const STARTS_EVENT = "window-starts-to-play";
-type Starts = { startingWindow: PlayingWindow; playerId: string };
 
 /**
  * The playback of this window. One window sounds at a time: what starts here
@@ -24,27 +20,16 @@ export function useWindowPlayback(bridge: Bridge, own: PlayingWindow) {
   const { playback, onCard, stop, passOver } = usePlayback(
     bridge,
     mediaRelay,
-    (playerId) => {
-      if (!inTauri) return;
-      const starts: Starts = { startingWindow: own, playerId };
-      import("@tauri-apps/api/event")
-        .then(({ emit }) => emit(STARTS_EVENT, starts))
-        .catch((error) =>
-          console.warn("could not tell the other window of the music", error),
-        );
-    },
+    (playerId) => tellWindows({ kind: "player_starts", playerId }),
   );
-  useEffect(() => {
-    if (!inTauri) return;
-    return onDesktopEvent<Starts>(
-      STARTS_EVENT,
-      ({ startingWindow, playerId }) => {
-        if (startingWindow === own) return;
+  useEffect(
+    () =>
+      onWindowMessage("player_starts", ({ playerId }) => {
         passOver(playerId);
         stop();
-      },
-    );
-  }, [own, passOver, stop]);
+      }),
+    [passOver, stop],
+  );
   const onCardHere = useCallback(
     (composed: ComposedCard) => {
       if (own === "main" || !inTauri) {

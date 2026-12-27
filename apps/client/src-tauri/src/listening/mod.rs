@@ -49,6 +49,7 @@ use std::error::Error;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
+use futures::channel::oneshot;
 use heem_core::ports::PortError;
 use heem_protocol::push_to_talk::PushToTalkChange;
 use serde::Serialize;
@@ -418,15 +419,20 @@ impl ListeningControl {
         self.apply(&mut state, PushToTalkChange::Released);
     }
 
-    /// The person ends the conversation: a talk key that is held, and the
-    /// toggle, no longer keep the microphone open. What was said since is
-    /// dropped. Listening always goes on, for the next wake word.
-    pub fn end_hold(&self) {
+    /// The person ends the conversation: a talk key that is held, the toggle and
+    /// a call no longer keep the microphone open, at once. What was said since a
+    /// press is dropped. Then the server is told, behind the end of the hold.
+    /// The receiver hears when that went out. Listening always goes on, for the
+    /// next wake word.
+    pub fn end_conversation(&self) -> oneshot::Receiver<()> {
         let mut state = self.state();
         state.toggled_open = false;
         state.pending_toggle = false;
         state.held_keys.clear();
+        state.call_on = false;
         self.apply(&mut state, PushToTalkChange::Cancelled);
+        // Under the lock, so that a new press comes behind it.
+        self.switch.end_conversation()
     }
 
     /// Whether the computer is known to be locked.

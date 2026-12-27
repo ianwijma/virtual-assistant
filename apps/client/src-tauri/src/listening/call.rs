@@ -77,18 +77,20 @@ pub fn follow_in_app(app: &AppHandle, relay: &Arc<RelayCore>, control: Listening
     app.manage(CallRelay(relay.clone()));
 }
 
-/// End the conversation that is open, whoever started it: the talk key and the
-/// toggle let go of the microphone, and the server is told. An error when this
-/// app has no voice, and so no such conversation.
+/// How long the end of a conversation may take to go out. The microphone is
+/// closed by then in any case.
+const END_WAIT: Duration = Duration::from_secs(1);
+
+/// End the conversation that is open, whoever started it: the talk key, the
+/// toggle and a call let go of the microphone at once, and the server is told.
+/// An error when this app has no voice, and so no such conversation.
 pub async fn end_conversation(app: &AppHandle) -> Result<(), String> {
-    if let Some(control) = app.try_state::<ListeningControl>() {
-        control.end_hold();
-    }
-    let relay = app
-        .try_state::<CallRelay>()
-        .map(|relay| relay.0.clone())
-        .ok_or("this app has no voice")?;
-    relay.end_conversation().await;
+    let told = app
+        .try_state::<ListeningControl>()
+        .ok_or("this app has no voice")?
+        .end_conversation();
+    // One that is slow stays in its place in the queue.
+    let _ = tokio::time::timeout(END_WAIT, told).await;
     Ok(())
 }
 

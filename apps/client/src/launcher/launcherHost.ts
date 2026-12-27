@@ -2,6 +2,7 @@
 // desktop's commands and events (`apps/client/src-tauri/src/launcher.rs`), or
 // nothing in a plain browser, where there is no window to hide.
 import { openAssistantWindow } from "../assistantWindow/assistantWindow";
+import { onWindowMessage, tellWindows } from "../windowMessages";
 
 /** What the launcher asks of the main window. */
 export type LauncherCommand =
@@ -128,54 +129,25 @@ export function announcePinnedAreas(keys: readonly string[]) {
     .catch((error) => console.warn("launcher: could not send chips", error));
 }
 
-/** The event the main window sends to the launcher when it shows another assistant. */
-const SHOWN_ASSISTANT_EVENT = "shown-assistant-changed";
-
-/** The main window tells the launcher which assistant it shows. */
-export function announceShownAssistant(assistantId: string) {
-  if (!("__TAURI_INTERNALS__" in window)) return;
-  import("@tauri-apps/api/event")
-    .then(({ emitTo }) =>
-      emitTo("launcher", SHOWN_ASSISTANT_EVENT, assistantId),
-    )
-    .catch((error) =>
-      console.warn("launcher: could not send the assistant", error),
-    );
-}
-
-/** The event a window sends to the others when a person picks an assistant. */
-const PICKED_ASSISTANT_EVENT = "picked-assistant";
+/** This window tells the launcher which assistant it shows. */
+export const announceShownAssistant = (assistantId: string) =>
+  tellWindows({ kind: "assistant_shown", assistantId });
 
 /**
  * The person picked another assistant in this window: the main window and the
  * assistant's own window show the same one.
  */
-export function announcePickedAssistant(assistantId: string) {
-  if (!("__TAURI_INTERNALS__" in window)) return;
-  import("@tauri-apps/api/event")
-    .then(({ emit }) => emit(PICKED_ASSISTANT_EVENT, assistantId))
-    .catch((error) =>
-      console.warn("could not tell the other windows of the pick", error),
-    );
-}
+export const announcePickedAssistant = (assistantId: string) =>
+  tellWindows({ kind: "assistant_picked", assistantId });
 
-/** Hear a pick made in any window, this one too. */
-export function onAssistantPicked(
-  listener: (assistantId: string) => void,
-): () => void {
-  if (!("__TAURI_INTERNALS__" in window)) return () => {};
-  return listenTo<string>(PICKED_ASSISTANT_EVENT, listener);
-}
+/** Hear a pick made in the other window with the assistant. */
+export const onAssistantPicked = (listener: (assistantId: string) => void) =>
+  onWindowMessage("assistant_picked", (picked) => listener(picked.assistantId));
 
-/** The launcher hears which assistant the main window shows. */
-export function onShownAssistantChanged(
+/** The launcher hears which assistant the other windows show. */
+export const onShownAssistantChanged = (
   listener: (assistantId: string) => void,
-): () => void {
-  if (!("__TAURI_INTERNALS__" in window)) return () => {};
-  if (new URLSearchParams(location.search).get("window") !== "launcher")
-    return () => {};
-  return listenTo<string>(SHOWN_ASSISTANT_EVENT, listener);
-}
+) => onWindowMessage("assistant_shown", (shown) => listener(shown.assistantId));
 
 /** The events by which a main window made again asks the launcher for the four. */
 const PINNED_AREAS_REQUEST_EVENT = "pinned-areas-request";

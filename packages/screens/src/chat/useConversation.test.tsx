@@ -101,19 +101,21 @@ function Chat({
   connected,
   assistantId = "juno",
   peer,
+  signIn,
 }: {
   bridge: Bridge;
   open: boolean;
   connected?: boolean;
   assistantId?: string;
   peer?: ConversationPeer;
+  signIn?: string;
 }) {
   const { entries, sendTyped } = useConversation(
     bridge,
     assistantId,
     connected,
     undefined,
-    { peer },
+    { peer, signIn },
   );
   return (
     <ReducedMotionProvider reduced>
@@ -393,8 +395,24 @@ function openTwoWindows() {
   });
   const open = (role: "owner" | "mirror") => {
     const fake = fakeBridge();
-    const view = render(<Chat bridge={fake.bridge} open peer={peerOf(role)} />);
-    return { ...fake, window: within(view.container) };
+    const peer = peerOf(role);
+    const page = (signIn: string) => (
+      <Chat bridge={fake.bridge} open peer={peer} signIn={signIn} />
+    );
+    const view = render(page("d1 ada"));
+    return {
+      ...fake,
+      window: within(view.container),
+      signInAs: (signIn: string) => view.rerender(page(signIn)),
+      /** The page hangs: it hears nothing until it is given back. */
+      hang: () => {
+        const heard = [...listeners[role]];
+        listeners[role].clear();
+        return () => {
+          for (const listener of heard) listeners[role].add(listener);
+        };
+      },
+    };
   };
   const owner = open("owner");
   const mirror = open("mirror");
@@ -437,6 +455,53 @@ test("a card pressed in the mirror is answered by the owner, once, and is off in
     );
   expect(mirror.sent).toEqual([]);
   expect(owner.sent).toHaveLength(1);
+});
+
+test("a press that the owner does not take is not sent, and can be pressed again", async () => {
+  const { owner, mirror, bring } = openTwoWindows();
+  bring("a2ui.card", composed);
+  const save = await mirror.window.findByRole<HTMLButtonElement>("button", {
+    name: "Save",
+  });
+  vi.useFakeTimers();
+  try {
+    const comesBack = owner.hang();
+    fireEvent.click(save);
+    // It waits, and a second press does nothing.
+    fireEvent.click(save);
+    expect(mirror.window.queryByRole("alert")).toBeNull();
+    await act(async () => vi.advanceTimersByTime(3_000));
+    expect(mirror.window.getByRole("alert").textContent).toBe(
+      "Not sent. Try again.",
+    );
+    expect(owner.sent).toEqual([]);
+    comesBack();
+  } finally {
+    vi.useRealTimers();
+  }
+  fireEvent.click(mirror.window.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(owner.sent).toHaveLength(1));
+  expect(owner.sent[0]?.[0]).toBe("a2ui.answer");
+  await act(async () => {});
+  expect(mirror.window.queryByRole("alert")).toBeNull();
+});
+
+test("a press on a card of an earlier sign-in does nothing in the owner", async () => {
+  const { owner, mirror, bring } = openTwoWindows();
+  bring("a2ui.card", composed);
+  const save = await mirror.window.findByRole("button", { name: "Save" });
+  owner.signInAs("d1 bob");
+  await act(async () => {});
+  expect(owner.window.queryByRole("button", { name: "Save" })).toBeNull();
+  // The other window did not hear of it yet.
+  fireEvent.click(save);
+  await act(async () => {});
+  expect(owner.sent).toEqual([]);
+  expect(owner.window.queryByRole("button", { name: "Save" })).toBeNull();
+  // Once it does, the card is gone there too.
+  mirror.signInAs("d1 bob");
+  await act(async () => {});
+  expect(mirror.window.queryByRole("button", { name: "Save" })).toBeNull();
 });
 
 test("new values wait for a finger in the other window, and are told once", async () => {

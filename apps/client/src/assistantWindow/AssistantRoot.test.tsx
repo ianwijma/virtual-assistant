@@ -20,14 +20,19 @@ const desktop = vi.hoisted(() => ({
   done: [] as string[],
   closing: "bar" as AssistantWindowSettings["closing"],
   open: (_: OpenRequest) => {},
-  close: () => {},
+  close: (_: "page" | "desktop") => {},
+  /** Whether the window can show, or when that is known. */
+  shows: true as boolean | Promise<boolean>,
   listeners: new Map<string, Set<Listener>>(),
 }));
 
 const bridge = vi.hoisted(
   () =>
     ({
-      send: () => 1,
+      send: (type: string) => {
+        if (type === "call.start") desktop.done.push("start");
+        return 1;
+      },
       request: () => new Promise(() => {}),
       on: (type: string, listener: Listener) => {
         const all = desktop.listeners.get(type) ?? new Set();
@@ -73,13 +78,13 @@ vi.mock("./assistantWindow", async (original) => ({
     desktop.open = open;
     return () => {};
   },
-  onCloseRequest: (close: () => void) => {
+  onCloseRequest: (close: typeof desktop.close) => {
     desktop.close = close;
     return () => {};
   },
   showWindow: async (size: string) => {
     desktop.done.push(`show ${size}`);
-    return true;
+    return desktop.shows;
   },
   hideWindow: () => desktop.done.push("hide"),
   arrangeWindow: () => {},
@@ -98,6 +103,7 @@ const bring = (type: string, body: unknown, envelope: { re?: number } = {}) =>
 beforeEach(() => {
   desktop.done.length = 0;
   desktop.closing = "bar";
+  desktop.shows = true;
   desktop.listeners.clear();
   globalThis.ResizeObserver = class {
     observe() {}
@@ -128,6 +134,16 @@ const assigned = (...names: string[]) => ({
   })),
 });
 
+/** A request to open, asked so many milliseconds ago. */
+const asked = (
+  size: OpenRequest["size"],
+  start = false,
+  ago = 0,
+): OpenRequest => {
+  const askedAt = Date.now() - ago;
+  return { size, askedAt, startAskedAt: start ? askedAt : null };
+};
+
 /** The window of a signed-in person, open in this size. */
 async function openWindow(size: OpenRequest["size"]) {
   const { AssistantRoot } = await import("./AssistantRoot");
@@ -139,8 +155,39 @@ async function openWindow(size: OpenRequest["size"]) {
   await act(async () => {});
   bring("session.welcome", { device: "d1", person: "ada" });
   bring("assistants.assigned", assigned("Juno"));
-  await act(async () => desktop.open({ size, start: false }));
+  await act(async () => desktop.open(asked(size)));
 }
+
+test("a conversation starts once the window shows, unless nobody wants it any more", async () => {
+  await openWindow("small");
+  desktop.done.length = 0;
+
+  // Too long after the click.
+  await act(async () => desktop.open(asked("small", true, 16_000)));
+  expect(desktop.done).toEqual(["show small"]);
+
+  // The computer is locked: nothing shows, and nothing starts later either.
+  desktop.shows = false;
+  await act(async () => desktop.open(asked("small", true)));
+  desktop.shows = true;
+  await act(async () => desktop.open(asked("small")));
+  expect(desktop.done).not.toContain("start");
+
+  // Closed before it shows.
+  let itShows = (_: boolean) => {};
+  desktop.shows = new Promise((done) => {
+    itShows = done;
+  });
+  await act(async () => desktop.open(asked("small", true)));
+  await act(async () => desktop.close("page"));
+  await act(async () => itShows(true));
+  expect(desktop.done).not.toContain("start");
+
+  desktop.shows = true;
+  desktop.done.length = 0;
+  await act(async () => desktop.open(asked("small", true)));
+  expect(desktop.done).toEqual(["show small", "start"]);
+});
 
 test("with only the wake word said, closing ends the listening before it hides", async () => {
   desktop.closing = "ends";
@@ -148,7 +195,7 @@ test("with only the wake word said, closing ends the listening before it hides",
   // The server listens, and no words were recognised yet.
   bring("voice.state", { state: "listening" });
   expect(screen.getByRole("button", { name: "End" })).toBeTruthy();
-  await act(async () => desktop.close());
+  await act(async () => desktop.close("page"));
   await waitFor(() =>
     expect(desktop.done).toEqual(["show small", "end", "hide"]),
   );
@@ -157,7 +204,7 @@ test("with only the wake word said, closing ends the listening before it hides",
 test("with only the wake word said, closing shows the bar until it is over", async () => {
   await openWindow("small");
   bring("voice.state", { state: "listening" });
-  await act(async () => desktop.close());
+  await act(async () => desktop.close("page"));
   expect(desktop.done).toEqual(["show small", "show bar"]);
   bring("voice.closed", {});
   expect(desktop.done).toEqual(["show small", "show bar", "hide"]);
@@ -190,7 +237,7 @@ test.each([
     // Whoever opens it next finds it empty.
     bring("session.welcome", { device: "d1", person: "bob" });
     bring("assistants.assigned", assigned("Juno"));
-    await act(async () => desktop.open({ size: "large", start: false }));
+    await act(async () => desktop.open(asked("large")));
     expect(screen.queryByText("Your secret")).toBeNull();
     expect(draftOf().value).toBe("");
   },

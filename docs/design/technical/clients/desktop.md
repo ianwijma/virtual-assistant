@@ -307,18 +307,35 @@ window and the large one. How they look, and what each does, is in
   in the main window's Chat is answered by this page, once, and is off in
   both. New values of a card wait for a finger in either window. When the
   page is gone, the call it had is ended on the server too.
+- **A press on a card in Chat is never lost in silence.** It has a number,
+  and this page confirms it and takes it once. Without that within 2.5
+  seconds the card says "Not sent. Try again." and can be pressed again. This
+  page does not take a press that is older than 1.5 seconds, so one that was
+  called not sent does not go later.
+- **What the two windows tell each other about the conversation names the
+  sign-in it came from.** A window with another sign-in drops it, and both
+  drop the conversation when the sign-in changes.
 - **A conversation is on from the moment that the server or this computer
   listens,** before any words are recognised.
 - **Ending really ends the listening:** a held talk key and the toggle let go
   of the microphone and the server is told, and only then does the window
-  hide. Listening always goes on, for the next wake word.
+  hide. The server hears that the key was let go before it hears the end.
+  Listening always goes on, for the next wake word.
+- **Closing works when the page hangs.** The page takes each request of the
+  desktop to close. Without that within 1.5 seconds the app itself ends the
+  listening and hides the window.
+- **A conversation starts only while it is still wanted:** once the window
+  shows, and within 15 seconds after the click. Closing the window, or a
+  window that cannot show, cancels it.
 - **What the page holds is of one person.** When the server no longer knows
   the device, or another person is signed in, the window hides and the
   words, the drafts, the cards and the music of that person are dropped.
 - **It does not open while the computer is locked.** One that is open stays,
   behind the lock screen.
 - **The page may call only the commands it uses,** as the page of the
-  notification cards. It shows words and cards that come from outside.
+  notification cards. It shows words and cards that come from outside. It
+  cannot send events to other windows either: one command passes on the few
+  messages there are, and the app says who sent them and who hears them.
 - **A household computer has no such window.** It keeps the assistant in its
   full screen. The same holds when the window cannot be made.
 - **The window keeps its corner at the top right** when its size changes. It

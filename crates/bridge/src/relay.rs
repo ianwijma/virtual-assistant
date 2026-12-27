@@ -1033,20 +1033,26 @@ impl RelayCore {
     /// locked. Nothing is sent without one. The hook hears of the end before
     /// the server does, and the server's `voice.closed` tells the UI.
     pub async fn end_call(&self) {
-        self.end(true).await;
+        self.end(None).await;
     }
 
-    /// End whatever conversation is open: the call, or one of the wake word or
-    /// the push-to-talk key, which only the server knows of. The server does
-    /// nothing when none is open.
-    pub async fn end_conversation(&self) {
-        self.end(false).await;
+    /// End whatever conversation is open on the connection `session`: the call,
+    /// or one of the wake word or the push-to-talk key, which only the server
+    /// knows of. The server does nothing when none is open. False when that is
+    /// not the connection that is open.
+    pub async fn end_conversation(&self, session: SessionId) -> bool {
+        if lock(&self.state).session != Some(session) {
+            return false;
+        }
+        self.end(Some(session)).await;
+        true
     }
 
-    async fn end(&self, only_a_call: bool) {
+    /// Ends the call that is on, or on `anything_in` whatever is open there.
+    async fn end(&self, anything_in: Option<SessionId>) {
         let session = {
             let mut state = lock(&self.state);
-            if !state.call_over() && only_a_call {
+            if !state.call_over() && anything_in.is_none() {
                 return;
             }
             if state.call_start_going_out {
@@ -3038,7 +3044,9 @@ mod tests {
                 // A conversation of the wake word is no call: only the server
                 // knows of it, so it is told anyway.
                 relay.end_call().await;
-                relay.end_conversation().await;
+                let session = lock(&relay.state).session.unwrap();
+                assert!(relay.end_conversation(session).await);
+                assert!(!relay.end_conversation(SessionId(9999)).await, "another");
                 assert_eq!(text(server.recv().await).kind, "call.end");
                 assert!(heard_so_far().is_empty(), "no call was on");
 

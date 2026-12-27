@@ -1,14 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "assistant",
-  "description": "What the assistant's own window may do: hear the app's events, tell the main window's page of the conversation, and be moved by its page, as it has no title bar. Which commands of the app it may call is in src/assistant_window",
+  "description": "What the assistant's own window may do: hear the app's events, and be moved by its page, as it has no title bar. It sends no events itself: what it tells other windows goes through src/window_messages. Which commands of the app it may call is in src/assistant_window",
   "windows": ["assistant"],
   "platforms": ["linux", "macOS", "windows"],
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
-    "core:event:allow-emit",
-    "core:event:allow-emit-to",
     "core:window:allow-start-dragging"
   ]
 }
