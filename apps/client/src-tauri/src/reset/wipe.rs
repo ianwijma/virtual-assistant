@@ -297,6 +297,18 @@ fn copy_kept_tables(old: &Path, new: &Path, device: Option<&DeviceId>) -> Result
             )
             .map_err(text)?;
     }
+    if new_sign_in {
+        // The address that was typed may not work: the pairing went over
+        // another one of the same home. Without a key none is carried.
+        transaction
+            .execute(
+                "INSERT INTO main.server_addresses \
+                 SELECT * FROM previous.server_addresses WHERE server_key_fingerprint = \
+                 (SELECT lower(server_key_fingerprint) FROM previous.kept_sign_in)",
+                [],
+            )
+            .map_err(text)?;
+    }
     transaction.commit().map_err(text)?;
     // Move everything from the write-ahead log into the main file.
     let busy: i64 = connection
@@ -335,6 +347,7 @@ mod tests {
                  INSERT INTO assistant_window_sizes VALUES ('large', 1, 5);
                  INSERT INTO shared_screen_card_choices VALUES (1, 'nothing', 1, 5);
                  INSERT INTO server_addresses VALUES ('pin', 'home:8443', 'home', 0, 5);
+                 INSERT INTO server_addresses VALUES ('other', 'away:8443', 'home', 0, 5);
                  INSERT INTO kept_sign_in VALUES (1, 'home:8443', 'pin', 'secret');
                  INSERT INTO signed_in_device VALUES (1, 'device-2', 5);
                  INSERT INTO signed_in_person VALUES (1, 'robin', 0);
@@ -391,8 +404,11 @@ mod tests {
                 for table in SIGNED_IN_TABLES {
                     assert_eq!(rows(dir, table), sign_in_rows, "{table}");
                 }
-                // Home tells its addresses again after the next sign-in.
-                assert_eq!(rows(dir, "server_addresses"), 0);
+                // Only the addresses of the home of the new sign-in stay.
+                assert_eq!(rows(dir, "server_addresses"), sign_in_rows);
+                let store = DeviceStore::open(dir.join(DATABASE)).unwrap();
+                let of_home = store.server_addresses("pin").unwrap().len();
+                assert_eq!(i64::try_from(of_home).unwrap(), sign_in_rows);
                 assert_eq!(rows(dir, "waiting_feedback_reports"), 0);
                 assert_eq!(rows(dir, "waiting_feedback_report_log_lines"), 0);
             }

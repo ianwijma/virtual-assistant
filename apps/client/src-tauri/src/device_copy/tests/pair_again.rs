@@ -200,6 +200,11 @@ async fn another_person_starts_with_a_cleared_device() {
     let device_id = store.signed_in_generation().unwrap().unwrap().device;
     assert_ne!(device_id, id);
     assert_eq!(store.signed_in_person().unwrap(), Some(robin.clone()));
+    // The address the pairing went over is among those that are tried.
+    let key = server.server_key_fingerprint.to_ascii_lowercase();
+    let reached = format!("127.0.0.1:{}", server.https_addr.port());
+    let addresses = store.server_addresses(&key).unwrap();
+    assert!(addresses.iter().any(|kept| kept.address == reached));
     assert!(store.waiting_feedback_reports().unwrap().is_empty());
     assert!(OutboxStore::waiting(&*store).await.unwrap().is_empty());
     assert!(ReadPositionStore::all(&*store).await.unwrap().is_empty());
