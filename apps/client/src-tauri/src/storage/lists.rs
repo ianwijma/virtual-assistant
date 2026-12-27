@@ -44,6 +44,47 @@ pub struct StoredListItem {
     pub item_version: Version,
 }
 
+/// Somebody a private list is shared with, as the device keeps it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredListShare {
+    pub list_id: ListId,
+    pub shared_with_person_id: PersonId,
+    /// The person whose list it is.
+    pub owner_person_id: PersonId,
+    /// They may also change the lines, and not only look.
+    pub may_change: bool,
+}
+
+/// A list that its owner stopped sharing with the person signed in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredEndedShare {
+    pub list_id: ListId,
+    pub owner_person_id: PersonId,
+    /// What the list was called when it went.
+    pub list_name: String,
+}
+
+fn list_shares_in(connection: &rusqlite::Connection) -> Result<Vec<StoredListShare>, PortError> {
+    let mut statement = connection
+        .prepare(
+            "SELECT list_id, shared_with_person_id, owner_person_id, may_change
+             FROM list_shares ORDER BY list_id, shared_with_person_id",
+        )
+        .map_err(port_error)?;
+    statement
+        .query_map([], |row| {
+            Ok(StoredListShare {
+                list_id: ListId(row.get(0)?),
+                shared_with_person_id: PersonId(row.get(1)?),
+                owner_person_id: PersonId(row.get(2)?),
+                may_change: row.get(3)?,
+            })
+        })
+        .map_err(port_error)?
+        .collect::<Result<_, _>>()
+        .map_err(port_error)
+}
+
 fn upsert_list_row(connection: &rusqlite::Connection, list: &StoredList) -> Result<(), PortError> {
     let version = to_sql_integer(list.list_version.0)?;
     connection
@@ -224,6 +265,102 @@ impl DeviceStore {
             self.outbox_changed();
         }
         Ok(true)
+    }
+
+    /// Keep who the lists are shared with, and the shares that just ended for the person
+    /// signed in, only when no reset has happened since `generation` was read. A list the
+    /// device holds (again) has no ended share: call this after the lists are written.
+    /// True when something changed.
+    pub fn write_list_shares_if_current(
+        &self,
+        generation: u64,
+        shares: &[StoredListShare],
+        ended: &[StoredEndedShare],
+    ) -> Result<bool, PortError> {
+        let mut connection = self.lock()?;
+        if self.reset_generation() != generation {
+            return Ok(false);
+        }
+        let transaction = connection.transaction().map_err(port_error)?;
+        let mut changed = false;
+        if list_shares_in(&transaction)? != shares {
+            changed = true;
+            transaction
+                .execute("DELETE FROM list_shares", [])
+                .map_err(port_error)?;
+            for share in shares {
+                transaction
+                    .execute(
+                        "INSERT INTO list_shares
+                            (list_id, shared_with_person_id, owner_person_id, may_change)
+                         VALUES (?1, ?2, ?3, ?4)",
+                        params![
+                            share.list_id.0,
+                            share.shared_with_person_id.0,
+                            share.owner_person_id.0,
+                            share.may_change
+                        ],
+                    )
+                    .map_err(port_error)?;
+            }
+        }
+        for share in ended {
+            transaction
+                .execute(
+                    "INSERT OR REPLACE INTO ended_list_shares (list_id, owner_person_id, list_name)
+                     VALUES (?1, ?2, ?3)",
+                    params![share.list_id.0, share.owner_person_id.0, share.list_name],
+                )
+                .map_err(port_error)?;
+        }
+        let back = transaction
+            .execute(
+                "DELETE FROM ended_list_shares WHERE list_id IN (SELECT list_id FROM lists)",
+                [],
+            )
+            .map_err(port_error)?;
+        transaction.commit().map_err(port_error)?;
+        Ok(changed || !ended.is_empty() || back > 0)
+    }
+
+    /// Who the lists are shared with, by list and person.
+    pub fn list_shares(&self) -> Result<Vec<StoredListShare>, PortError> {
+        list_shares_in(&*self.lock()?)
+    }
+
+    /// The ended shares that were not told yet.
+    pub fn ended_list_shares(&self) -> Result<Vec<StoredEndedShare>, PortError> {
+        let connection = self.lock()?;
+        let mut statement = connection
+            .prepare(
+                "SELECT list_id, owner_person_id, list_name FROM ended_list_shares ORDER BY list_id",
+            )
+            .map_err(port_error)?;
+        statement
+            .query_map([], |row| {
+                Ok(StoredEndedShare {
+                    list_id: ListId(row.get(0)?),
+                    owner_person_id: PersonId(row.get(1)?),
+                    list_name: row.get(2)?,
+                })
+            })
+            .map_err(port_error)?
+            .collect::<Result<_, _>>()
+            .map_err(port_error)
+    }
+
+    /// The ends of the shares of these lists were shown.
+    pub fn forget_ended_list_shares(&self, lists: &[ListId]) -> Result<(), PortError> {
+        let connection = self.lock()?;
+        for list in lists {
+            connection
+                .execute(
+                    "DELETE FROM ended_list_shares WHERE list_id = ?1",
+                    params![list.0],
+                )
+                .map_err(port_error)?;
+        }
+        Ok(())
     }
 
     /// Every list, in the order of their ids.

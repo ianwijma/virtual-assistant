@@ -649,6 +649,8 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         // Private lists belong to the person who signed in.
         "list_items",
         "lists",
+        "list_shares",
+        "ended_list_shares",
         // The copy history is the person's: pins go before their items.
         "device_clipboard_applied_positions",
         "device_clipboard_history_limits",

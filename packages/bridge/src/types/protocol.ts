@@ -3033,6 +3033,30 @@ added_by?: PersonId,
  */
 added_at: Timestamp, };
 
+export type ListSharedWith = { 
+/**
+ * The person.
+ */
+person_id: PersonId, 
+/**
+ * They may also change the lines, and not only look.
+ */
+may_change: boolean, };
+
+export type EndedListShare = { 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * The person whose list it is.
+ */
+owner: PersonId, 
+/**
+ * What the list was called.
+ */
+list_name: string, };
+
 export type HouseholdList = { 
 /**
  * The list's id.
@@ -3055,6 +3079,19 @@ owner?: PersonId,
  * made, and not the household's first "Shopping" list.
  */
 may_make_private: boolean, 
+/**
+ * Another person owns the list and shares it with the person signed in.
+ */
+shared_by_owner: boolean, 
+/**
+ * The person signed in may change the lines. False for a list that is shared with
+ * them to look at.
+ */
+may_change: boolean, 
+/**
+ * The people a private list is shared with.
+ */
+shared_with: Array<ListSharedWith>, 
 /**
  * The lines, in the order they were added.
  */
@@ -4833,11 +4870,23 @@ export type DeviceListsRead = Record<string, never>;
 
 export type DeviceLists = { 
 /**
- * The lists, those of the household and the private ones of the people.
+ * The lists: those of the household, the private ones of the person signed in, and
+ * those that others share with them.
  */
-lists: Array<HouseholdList>, };
+lists: Array<HouseholdList>, 
+/**
+ * The lists that others stopped sharing with the person signed in, which the page
+ * has not told yet.
+ */
+ended_shares: Array<EndedListShare>, };
 
 export type DeviceListsChanged = Record<string, never>;
+
+export type DeviceEndedSharesSeen = { 
+/**
+ * The lists.
+ */
+list_ids: Array<ListId>, };
 
 export type DeviceSyncStateRead = Record<string, never>;
 
@@ -5290,6 +5339,8 @@ export type DevicePeople = {
  * The people.
  */
 people: Array<DevicePerson>, };
+
+export type DevicePeopleChanged = Record<string, never>;
 
 export type DevicePersonPhotoRead = { 
 /**
@@ -6569,6 +6620,7 @@ export type Messages = {
   "device_copy.lists_read": DeviceListsRead,
   "device_copy.lists": DeviceLists,
   "device_copy.lists_changed": DeviceListsChanged,
+  "device_copy.ended_shares_seen": DeviceEndedSharesSeen,
   "device_copy.sync_state_read": DeviceSyncStateRead,
   "device_copy.refused_change_use_mine": DeviceRefusedChangeUseMine,
   "device_copy.refused_change_dismiss": DeviceRefusedChangeDismiss,
@@ -6605,6 +6657,7 @@ export type Messages = {
   "device_copy.notifications": DeviceNotifications,
   "device_copy.people_read": DevicePeopleRead,
   "device_copy.people": DevicePeople,
+  "device_copy.people_changed": DevicePeopleChanged,
   "device_copy.person_photo_read": DevicePersonPhotoRead,
   "device_copy.person_photo": DevicePersonPhoto,
   "device_copy.figure_package_read": DeviceFigurePackageRead,

@@ -12,14 +12,19 @@ export type ChecklistItemData = {
   waiting: boolean;
 };
 
+/** An open checklist. */
+export type ChecklistData = {
+  list_id: string;
+  title: string;
+  items: ChecklistItemData[];
+};
+
 /** The data model of the `list` layout: one open entry, a checklist or a note. */
 export type ListData = {
-  /** One entry while the open list is a checklist; none otherwise. */
-  checklists: {
-    list_id: string;
-    title: string;
-    items: ChecklistItemData[];
-  }[];
+  /** One entry while the open list is a checklist the person may change; none otherwise. */
+  checklists: ChecklistData[];
+  /** The same for a checklist that is shared with the person to look at. */
+  read_only_checklists: ChecklistData[];
   /** One entry while the open list is a note; none otherwise. */
   notes: {
     list_id: string;
@@ -48,7 +53,12 @@ export function listDataModel(
   people: Readonly<Record<string, PersonData>> = {},
   isWaiting: IsWaiting = () => false,
 ): ListData {
-  if (!list) return { checklists: [], notes: [] };
+  const nothing: ListData = {
+    checklists: [],
+    read_only_checklists: [],
+    notes: [],
+  };
+  if (!list) return nothing;
   if (list.list_kind === "note") {
     const last = list.lines[list.lines.length - 1];
     const who = last?.added_by ? people[last.added_by]?.name : undefined;
@@ -58,7 +68,7 @@ export function listDataModel(
           .join(" · ")
       : "";
     return {
-      checklists: [],
+      ...nothing,
       notes: [
         {
           list_id: list.list_id,
@@ -69,24 +79,22 @@ export function listDataModel(
       ],
     };
   }
-  return {
-    checklists: [
-      {
-        list_id: list.list_id,
-        title: list.list_name,
-        items: list.lines.map((line) => {
-          const person = line.added_by ? people[line.added_by] : undefined;
-          const key = `list:${list.list_id}/item:${line.item_id}`;
-          return {
-            item_id: line.item_id,
-            text: line.item_text,
-            done: line.ticked,
-            waiting: isWaiting((recordKey) => recordKey === key),
-            ...(person ? { added_by: person } : {}),
-          };
-        }),
-      },
-    ],
-    notes: [],
+  const checklist: ChecklistData = {
+    list_id: list.list_id,
+    title: list.list_name,
+    items: list.lines.map((line) => {
+      const person = line.added_by ? people[line.added_by] : undefined;
+      const key = `list:${list.list_id}/item:${line.item_id}`;
+      return {
+        item_id: line.item_id,
+        text: line.item_text,
+        done: line.ticked,
+        waiting: isWaiting((recordKey) => recordKey === key),
+        ...(person ? { added_by: person } : {}),
+      };
+    }),
   };
+  return list.may_change
+    ? { ...nothing, checklists: [checklist] }
+    : { ...nothing, read_only_checklists: [checklist] };
 }

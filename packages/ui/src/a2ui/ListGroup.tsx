@@ -31,6 +31,11 @@ export type ListGroupRow = {
   changed?: string;
   /** Private to one person: a lock instead of the avatars. */
   is_private?: boolean;
+  /**
+   * The people of this row alone, in place of the group's and of the lock: who a
+   * private list is shared with, or who shares it.
+   */
+  people?: readonly ListGroupPerson[];
   /** A change of the list waits to be sent: the mark is the second line. */
   waiting?: boolean;
 };
@@ -100,6 +105,7 @@ function ListGroupLine({
   onHold?: (listId: string) => void;
 }) {
   const id = row.list_id;
+  const own = row.people?.length ? row.people : undefined;
   const hold = useHold(id && onHold ? () => onHold(id) : undefined);
   return (
     <div data-list-id={id} {...hold.props}>
@@ -125,14 +131,14 @@ function ListGroupLine({
             : undefined
         }
         end={
-          row.is_private ? (
+          row.is_private && !own ? (
             <RowEnd>
               <Icon icon={Lock} small label="Private" />
             </RowEnd>
-          ) : people.length > 0 ? (
+          ) : own || people.length > 0 ? (
             <RowEnd>
               <AvatarStack>
-                {people.slice(0, shownPeople).map((person, index) => (
+                {(own ?? people).slice(0, shownPeople).map((person, index) => (
                   <Avatar
                     key={index}
                     size={24}

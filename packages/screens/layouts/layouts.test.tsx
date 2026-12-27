@@ -584,6 +584,8 @@ test("the lists screen draws from the lists of the device copy", async () => {
           list_id: "g",
           list_name: "Groceries",
           list_kind: "checklist",
+          may_change: true,
+          shared_with: [],
           lines: [
             { item_id: "1", item_text: "Milk", ticked: false, added_at: 0 },
           ],
@@ -592,6 +594,8 @@ test("the lists screen draws from the lists of the device copy", async () => {
           list_id: "w",
           list_name: "Wi-Fi password",
           list_kind: "note",
+          may_change: true,
+          shared_with: [],
           lines: [
             {
               item_id: "2",
@@ -858,6 +862,9 @@ test("the list layout draws a checklist, ticks name the line, and a note draws i
     list_name: "Groceries",
     list_kind: "checklist",
     may_make_private: false,
+    shared_by_owner: false,
+    may_change: true,
+    shared_with: [],
     lines: [
       { item_id: "i1", item_text: "Milk", ticked: false, added_at: 0 },
       { item_id: "i2", item_text: "Bread", ticked: true, added_at: 0 },

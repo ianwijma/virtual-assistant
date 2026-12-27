@@ -289,6 +289,13 @@ the owner.
     Reading: change it. The switch starts as "Can change", and so does
     sharing by voice, where the approval shows it.
     (from issue #852) [identity]
+72. Somebody types in a note or an item of a list that another person
+    shares, and the share ends or becomes "Can look". What happens to the
+    words?
+    Reading: the sheet stays, says why, and Save is off. The words can
+    still be copied. They are not saved as a new note: that is only for
+    a person's own notes and the household's (decision 2433).
+    (from issue #852) [lists and timers]
 
 ### The folded call
 

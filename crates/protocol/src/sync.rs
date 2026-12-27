@@ -42,6 +42,10 @@ pub struct ShareEnded {
     pub record_key: String,
     /// The person the record was shared with.
     pub shared_with: PersonId,
+    /// The record belongs to the household now: the person keeps it, from the household's
+    /// log.
+    #[serde(default)]
+    pub moved_to_household: bool,
 }
 
 /// One change from a device's outbox.

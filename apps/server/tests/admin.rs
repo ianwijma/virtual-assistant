@@ -604,6 +604,10 @@ async fn a_signed_in_member_device_reads_every_household_member() {
             name: "Bo".to_string(),
         })
         .await;
+    // The change is told without a question.
+    let (told, envelope) = w.member.expect::<HouseholdPeople>().await;
+    assert_eq!(envelope.re, None);
+    assert_eq!(told.people[1].name.as_deref(), Some("Bo"));
     let written: SettingsWritten = w
         .admin
         .ask(&WriteSettings {

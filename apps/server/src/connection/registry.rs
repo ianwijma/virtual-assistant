@@ -47,6 +47,8 @@ pub enum Command {
     SpeakNotification(SpokenNotice),
     /// New events were stored: send the ones this device has not got.
     Wake,
+    /// The people of the household changed: send them again.
+    PeopleChanged,
     /// End the connection.
     Close,
 }
@@ -275,6 +277,13 @@ impl Registry {
             if entry.device.as_ref() == Some(device) {
                 let _ = entry.commands.send(Command::Close);
             }
+        }
+    }
+
+    /// Tell every connection that a person was invited, renamed, removed or restored.
+    pub fn people_changed(&self) {
+        for entry in self.entries.lock().unwrap().values() {
+            let _ = entry.commands.send(Command::PeopleChanged);
         }
     }
 

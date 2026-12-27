@@ -1,6 +1,7 @@
 import { DotsThree, ListChecks, PencilSimple } from "@heem/assets/icons";
 import type { Bridge, HouseholdList } from "@heem/bridge";
 import {
+  Avatar,
   Button,
   Icon,
   IconBox,
@@ -12,9 +13,10 @@ import {
   WaitingToSendMark,
 } from "@heem/ui";
 import type { ReactNode, Ref } from "react";
-import { BundledLayoutScreen } from "../../layouts";
+import { BundledLayoutScreen, type PersonData } from "../../layouts";
 import { NarrowPage } from "../layout/NarrowPage";
 import { useQuiet } from "../quiet/QuietProvider";
+import { nameOf } from "./ShareSheet";
 
 export type OpenEntryProps = {
   bridge: Bridge;
@@ -24,6 +26,8 @@ export type OpenEntryProps = {
   onAction: (name: string, context: Record<string, unknown>) => void;
   /** The items of the entry's menu. */
   menu: ReactNode;
+  /** The owner, of a list that somebody else shares: named above the items. */
+  sharedBy?: PersonData;
   /** A wide screen: the entry sits beside the list column with a head of its own. */
   wide?: boolean;
   /** Narrow: the back link "Lists". */
@@ -71,6 +75,7 @@ export function OpenEntry({
   dataModel,
   onAction,
   menu,
+  sharedBy,
   wide,
   onBack,
   contentRef,
@@ -85,6 +90,22 @@ export function OpenEntry({
     ) ? (
       <WaitingToSendMark className="type-label pb-2 text-text-2" />
     ) : null;
+  const sharedLine = list.shared_by_owner ? (
+    <p className="type-label m-[0] flex items-center gap-2 px-2 pb-2 text-text-2">
+      {sharedBy ? (
+        <Avatar
+          size={24}
+          name={sharedBy.name}
+          photo={sharedBy.photo}
+          className={sharedBy.accentClass}
+        >
+          {sharedBy.name.trim().charAt(0).toUpperCase()}
+        </Avatar>
+      ) : null}
+      Shared by {nameOf(sharedBy)}
+      {list.may_change ? null : " · You can look"}
+    </p>
+  ) : null;
   const screen = (
     <div ref={contentRef} className="relative">
       <BundledLayoutScreen
@@ -116,6 +137,7 @@ export function OpenEntry({
             <MenuDots menu={menu} />
           </div>
         ) : null}
+        {sharedLine}
         {screen}
       </NarrowPage>
     );
@@ -140,6 +162,7 @@ export function OpenEntry({
         <MenuDots menu={menu} />
       </header>
       {noteMark}
+      {sharedLine}
       {screen}
     </Surface>
   );

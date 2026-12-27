@@ -45,6 +45,7 @@ impl Admin {
                 let changed_person = person.id.clone();
                 let is_admin = person.role == Role::Admin && !person.removed;
                 let person = self.person_record(person)?;
+                self.registry.people_changed();
                 self.access_log.note(
                     actor,
                     &changed_person,

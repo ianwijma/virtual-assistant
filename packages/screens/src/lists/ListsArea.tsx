@@ -1,6 +1,6 @@
 import type { Bridge, HouseholdList } from "@heem/bridge";
-import { ListColumn, TopBar } from "@heem/ui";
-import { useEffect, useMemo, useState } from "react";
+import { Banner, ListColumn, TopBar } from "@heem/ui";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BundledLayoutScreen,
   listDataModel,
@@ -21,7 +21,8 @@ import {
 import { NewListSheet } from "./NewListSheet";
 import { OpenEntry } from "./OpenEntry";
 import { SendSheet } from "./SendSheet";
-import { TextSheet } from "./TextSheet";
+import { nameOf, ShareSheet } from "./ShareSheet";
+import { lineGone, TextSheet } from "./TextSheet";
 import { useListActions } from "./useListActions";
 import { useListsCopy } from "./useListsCopy";
 
@@ -43,13 +44,18 @@ type TextTarget =
   | { what: "list"; listId: string }
   | { what: "item"; listId: string; itemId: string };
 
-/** A menu under a held row or a held item. */
-type HeldMenu =
+/** A menu under a held row or a held item, for what the person may do with the list. */
+type HeldMenu = { right: string } & (
   | { what: "list"; listId: string }
-  | { what: "item"; listId: string; itemId: string };
+  | { what: "item"; listId: string; itemId: string }
+);
+
+/** Whose the list is and whether the person may change it, to see that it changed. */
+const rightOf = (list: HouseholdList | undefined) =>
+  list ? `${list.owner} ${list.shared_by_owner} ${list.may_change}` : "";
 
 /**
- * The lists area. On a phone: the entries in two sections, and a touch opens
+ * The lists area. On a phone: the entries in their sections, and a touch opens
  * one as a page of its own. On a wide screen: the list column and the open
  * entry beside it. Every write goes to the core's copy through the bridge.
  */
@@ -60,7 +66,22 @@ export function ListsArea({
   openListId,
   connected = true,
 }: ListsAreaProps) {
-  const { lists, people, photos } = useListsCopy(bridge);
+  const [shareId, setShareId] = useState<string | undefined>();
+  // For the share sheet, when it opens and when home is back while it is open.
+  const { lists, people, photos, endedShares } = useListsCopy(
+    bridge,
+    shareId && `${shareId} ${connected}`,
+  );
+  // The ends that were shown are forgotten when the person leaves the area.
+  const shownEnds = useRef(new Set<string>());
+  useEffect(() => {
+    const shown = shownEnds.current;
+    return () => {
+      if (shown.size === 0) return;
+      bridge.send("device_copy.ended_shares_seen", { list_ids: [...shown] });
+      shown.clear();
+    };
+  }, [bridge]);
   const [openId, setOpenId] = useState<string | undefined>(openListId);
   useEffect(() => {
     if (openListId) setOpenId(openListId);
@@ -69,6 +90,7 @@ export function ListsArea({
   const [textTarget, setTextTarget] = useState<TextTarget | undefined>();
   const [textOpen, setTextOpen] = useState(false);
   const [sendId, setSendId] = useState<string | undefined>();
+  const [leaveFailed, setLeaveFailed] = useState(false);
   const [held, setHeld] = useState<HeldMenu | undefined>();
   const [listsContent, setListsContent] = useState<HTMLDivElement | null>(null);
   const [entryContent, setEntryContent] = useState<HTMLDivElement | null>(null);
@@ -82,6 +104,12 @@ export function ListsArea({
   const household = useMemo(() => peopleData(people, photos), [people, photos]);
   const shownId = wide ? (openId ?? lists[0]?.list_id) : openId;
   const open = lists.find((entry) => entry.list_id === shownId);
+  // An open list on a phone has the page to itself: no banner is seen there.
+  const showsNotices = wide || !open;
+  useEffect(() => {
+    if (!showsNotices) return;
+    for (const { list_id } of endedShares) shownEnds.current.add(list_id);
+  }, [showsNotices, endedShares]);
 
   const actions = useListActions(bridge);
   const { write } = actions;
@@ -101,7 +129,7 @@ export function ListsArea({
         setNewOpen(true);
         break;
       case "list.hold":
-        setHeld({ what: "list", listId });
+        setHeld({ what: "list", listId, right: rightOf(listOf(listId)) });
         break;
       case "list.item_toggle":
         actions.toggleItem(listOf(listId), itemId);
@@ -113,7 +141,12 @@ export function ListsArea({
         actions.addItem(listId, text);
         break;
       case "list.item_hold":
-        setHeld({ what: "item", listId, itemId });
+        setHeld({
+          what: "item",
+          listId,
+          itemId,
+          right: rightOf(listOf(listId)),
+        });
         break;
     }
   };
@@ -125,6 +158,20 @@ export function ListsArea({
   const deleteList = (listId: string) => {
     write("device_copy.list_delete", { list_id: listId });
     if (openId === listId) setOpenId(undefined);
+  };
+  // Of a list that somebody shares, the copy names only the person's own share.
+  const leave = async (list: HouseholdList) => {
+    setLeaveFailed(false);
+    const own = list.shared_with[0]?.person_id;
+    const reply = own
+      ? await bridge
+          .request("lists.end_share", {
+            list_id: list.list_id,
+            person_id: own,
+          })
+          .catch(() => undefined)
+      : undefined;
+    setLeaveFailed(reply?.type !== "enrolment.done");
   };
   const menuItems = (list: HouseholdList, kind: ListMenuKind) => (
     <ListMenuItems
@@ -142,7 +189,8 @@ export function ListsArea({
       onMakePrivate={() =>
         write("device_copy.list_make_private", { list_id: list.list_id })
       }
-      onShare={() => write("device_copy.list_share", { list_id: list.list_id })}
+      onShare={() => setShareId(list.list_id)}
+      onLeave={() => void leave(list)}
       onSend={() => setSendId(list.list_id)}
       onDelete={() => deleteList(list.list_id)}
     />
@@ -153,7 +201,21 @@ export function ListsArea({
     textTarget?.what === "item"
       ? textSheetList?.lines.find((line) => line.item_id === textTarget.itemId)
       : undefined;
+  // The last state of that list, for why a line of it cannot be saved any more.
+  const lastTextList = useRef(textSheetList);
+  if (textSheetList) lastTextList.current = textSheetList;
   const heldList = held ? listOf(held.listId) : undefined;
+  // The menu closes with what it hangs under: it holds a copy of that row, which must
+  // not stay when the list goes, or when the person may do something else with it.
+  const heldStands =
+    held !== undefined &&
+    heldList !== undefined &&
+    rightOf(heldList) === held.right &&
+    (held.what === "list" ||
+      heldList.lines.some((line) => line.item_id === held.itemId));
+  useEffect(() => {
+    if (!heldStands) setHeld(undefined);
+  }, [heldStands]);
 
   const sheets = (
     <>
@@ -172,7 +234,9 @@ export function ListsArea({
             : (textSheetList?.list_name ?? "")
         }
         onClose={() => setTextOpen(false)}
-        gone={textTarget !== undefined && textSheetList === undefined}
+        gone={
+          textTarget ? lineGone(textSheetList, lastTextList.current) : undefined
+        }
         onSave={async (words) => {
           if (!textTarget || !textSheetList) return false;
           return textTarget.what === "list"
@@ -185,6 +249,19 @@ export function ListsArea({
         listId={sendId}
         onClose={() => setSendId(undefined)}
       />
+      <ShareSheet
+        bridge={bridge}
+        // A list that goes to the household, or away, closes its sheet.
+        list={lists.find(
+          (entry) =>
+            entry.list_id === shareId &&
+            entry.owner !== undefined &&
+            !entry.shared_by_owner,
+        )}
+        people={byId}
+        connected={connected}
+        onClose={() => setShareId(undefined)}
+      />
     </>
   );
 
@@ -192,7 +269,7 @@ export function ListsArea({
   const heldMenu = (
     <AnchoredMenu
       find={
-        held
+        held && heldStands
           ? () =>
               held.what === "item"
                 ? (entryContent?.querySelector<HTMLElement>(
@@ -223,8 +300,27 @@ export function ListsArea({
     </AnchoredMenu>
   );
 
+  const told = [
+    ...endedShares.map(({ list_id, owner, list_name }) => ({
+      id: list_id,
+      words: `${nameOf(byId[owner])} stopped sharing “${list_name}” with you.`,
+    })),
+    ...(leaveFailed
+      ? [{ id: "", words: "The list could not be removed. Try again." }]
+      : []),
+  ];
+  const notices =
+    told.length > 0 ? (
+      <div className="flex flex-col gap-2 pb-3">
+        {told.map(({ id, words }) => (
+          <Banner key={id}>{words}</Banner>
+        ))}
+      </div>
+    ) : null;
+
   const entry = open ? (
     <OpenEntry
+      sharedBy={open.shared_by_owner ? byId[open.owner ?? ""] : undefined}
       bridge={bridge}
       list={open}
       dataModel={{ ...listDataModel(open, byId, isWaiting) }}
@@ -242,23 +338,29 @@ export function ListsArea({
         title="Lists"
         // An open list shows the count beside its own title.
         waitingCount={open ? undefined : waitingCount}
-        groups={columnGroups(lists, household, isWaiting)}
+        groups={columnGroups(lists, household, isWaiting, byId)}
         selectedId={shownId}
         onSelect={setOpenId}
         addLabel="New list"
         onAdd={() => setNewOpen(true)}
         emptyLine="No lists yet."
       />
-      {entry ?? <div className="flex-1" />}
+      <div className="flex h-full min-w-[0] flex-1 flex-col">
+        {notices}
+        <div className="flex min-h-[0] flex-1">{entry}</div>
+      </div>
     </>
   ) : (
     (entry ?? (
       <NarrowPage bar={<TopBar title="Lists" waitingCount={waitingCount} />}>
+        {notices}
         <div ref={setListsContent} className="relative">
           <BundledLayoutScreen
             screen="lists"
             bridge={bridge}
-            dataModel={{ ...listsDataModel(lists, household, isWaiting) }}
+            dataModel={{
+              ...listsDataModel(lists, household, isWaiting, byId),
+            }}
             onAction={act}
           />
         </div>

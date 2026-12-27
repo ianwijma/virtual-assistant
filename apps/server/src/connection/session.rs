@@ -673,6 +673,7 @@ impl Session {
                 Ok(())
             }
             Command::Wake => self.send_new_events().await,
+            Command::PeopleChanged => self.send_household_people(),
             Command::Close => {
                 self.closing = true;
                 Ok(())
@@ -2904,6 +2905,7 @@ impl Session {
             .identity
             .invite_person(&invite.email, invite.role)?;
         self.reply(re, &PersonInvited { person: person.id });
+        self.state.connections.people_changed();
         Ok(())
     }
 
@@ -2940,6 +2942,18 @@ impl Session {
             .identity
             .household_members(self.state.settings.values())?;
         self.reply(re, &HouseholdPeople { people });
+        Ok(())
+    }
+
+    /// The members of the household as they are now, to a signed-in device that did not
+    /// ask: they changed. Its own person may be the one who was removed meanwhile.
+    fn send_household_people(&mut self) -> Result<(), PortError> {
+        if !self.still_active()? || self.principal.is_none() {
+            return Ok(());
+        }
+        let values = self.state.settings.values();
+        let people = self.state.identity.household_members(values)?;
+        self.send(&HouseholdPeople { people });
         Ok(())
     }
 
