@@ -3,9 +3,13 @@ import { keepTyped, keptTyped } from "./keptTyped";
 
 /** `useState` for something typed: its value is kept for the tab. */
 export function useTyped<T>(formName: string, initial: T) {
-  const [value, setValue] = useState<T>(
-    () => keptTyped<T>(formName) ?? initial,
-  );
+  const [value, setValue] = useState<T>(() => {
+    const kept = keptTyped<T>(formName) ?? initial;
+    // A field that may not be kept starts as it was at first.
+    return typeof kept === "object" && kept !== null && !Array.isArray(kept)
+      ? { ...initial, ...kept }
+      : kept;
+  });
   const [untouched] = useState(() => JSON.stringify(initial));
   useEffect(() => {
     keepTyped(

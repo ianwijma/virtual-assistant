@@ -401,6 +401,8 @@ pub fn protocol_ts() -> String {
     o.message::<lists::ListsSendTargetsRead>();
     o.message::<lists::ListsSendTargets>();
     o.message::<lists::ListsSend>();
+    o.message::<lists::ListsShare>();
+    o.message::<lists::ListsEndShare>();
     // Clipboard.
     o.plain::<clipboard::ClipboardItemId>();
     o.plain::<clipboard::ClipboardCopied>();

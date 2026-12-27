@@ -1,6 +1,6 @@
 //! The port for changing lists, on top of reading them and adding items.
 
-use heem_protocol::ids::ListId;
+use heem_protocol::ids::{ListId, PersonId};
 
 use crate::ports::PortError;
 use crate::ports::lists::{ListItem, ListKind, ListSummary, Lists};
@@ -49,4 +49,33 @@ pub trait ListEditor: Lists {
         list: &ListId,
         kind: ListKind,
     ) -> Result<ListSummary, PortError>;
+    /// The people this actor can share a list with: everyone else of the household.
+    async fn share_people(&self, actor: &Actor) -> Result<Vec<SharePerson>, PortError>;
+    /// The actor shares a private list of their own with one person, or changes what that
+    /// person may do: look, or also change the items. The person gets a notification when
+    /// they did not have the list yet.
+    async fn share_list(
+        &self,
+        actor: &Actor,
+        list: &ListId,
+        with: &PersonId,
+        may_change: bool,
+    ) -> Result<(), PortError>;
+    /// End the share of a list with one person. Its owner ends any share of it, and
+    /// somebody it is shared with their own. False when it was not shared with them.
+    async fn end_list_share(
+        &self,
+        actor: &Actor,
+        list: &ListId,
+        with: &PersonId,
+    ) -> Result<bool, PortError>;
+}
+
+/// Somebody a list can be shared with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SharePerson {
+    /// The person.
+    pub person: PersonId,
+    /// Their name. Empty when they have none.
+    pub name: String,
 }

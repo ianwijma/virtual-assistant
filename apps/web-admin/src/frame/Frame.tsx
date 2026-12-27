@@ -64,6 +64,7 @@ import {
   DEVICE_FORMS,
   DevicePage,
   DevicesList,
+  HOUSEHOLD_INVITE_FORM,
   HouseholdInviteSheet,
   useDevices,
   WaitingDevicePage,
@@ -78,7 +79,10 @@ import {
   createFakeHouseholdAccentApi,
   createServerHouseholdAccentApi,
 } from "../pages/household/api";
-import { HouseholdAppearancePage } from "../pages/household/HouseholdAppearancePage";
+import {
+  APPEARANCE_FORM,
+  HouseholdAppearancePage,
+} from "../pages/household/HouseholdAppearancePage";
 import {
   createFakeLogsApi,
   createServerLogsApi,
@@ -92,6 +96,7 @@ import {
   PROFILE,
 } from "../pages/member/destinations";
 import { MemberPage } from "../pages/member/MemberPage";
+import { OWN_SETTINGS_FORM } from "../pages/member/OwnSettingsPage";
 import {
   createPeopleApi,
   INVITE_FORM,
@@ -109,11 +114,13 @@ import {
 import {
   createFakeVaultApi,
   createServerVaultApi,
+  VAULT_FORM,
   VaultPage,
 } from "../pages/vault";
 import {
   createFakeVendorToolsApi,
   createServerVendorToolsApi,
+  VENDOR_CODE_FORMS,
   VendorToolsPage,
 } from "../pages/vendor-tools";
 import {
@@ -291,7 +298,13 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   // Only an admin on the real server asks for the people and devices.
   const peopleState = usePeople(peopleApi, onServer && !member);
   const [sheet, setSheet] = useState<"person" | "device" | undefined>(() =>
-    !member && keptTyped(INVITE_FORM) ? "person" : undefined,
+    member
+      ? undefined
+      : keptTyped(INVITE_FORM)
+        ? "person"
+        : keptTyped(HOUSEHOLD_INVITE_FORM)
+          ? "device"
+          : undefined,
   );
   const [signingOut, setSigningOut] = useState(false);
   const [signOutProblem, setSignOutProblem] = useState("");
@@ -309,17 +322,19 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   // After a reload the page with unsaved changes, or the features page that was
   // open, else the landing place.
   const [unsavedDevice] = useState(() => keptFormAfter(DEVICE_FORMS));
-  const [unsavedDestination] = useState(() =>
-    keptFormAfter(ASSISTANT_FORMS) !== undefined
-      ? "Assistants"
-      : !member && keptTyped(AI_PROVIDERS_FORM)
-        ? "AI providers"
-        : !member && keptTyped(SPEECH_FORM)
-          ? "Speech"
-          : unsavedDevice !== undefined
-            ? "Devices"
-            : undefined,
-  );
+  const [unsavedDestination] = useState(() => {
+    if (keptFormAfter(ASSISTANT_FORMS) !== undefined) return "Assistants";
+    if (member && keptTyped(OWN_SETTINGS_FORM)) return OWN_SETTINGS;
+    if (!member) {
+      if (keptTyped(AI_PROVIDERS_FORM)) return "AI providers";
+      if (keptTyped(SPEECH_FORM)) return "Speech";
+      if (keptTyped(APPEARANCE_FORM)) return "Appearance";
+      if (keptTyped(VAULT_FORM)) return "Vault";
+      if (keptFormAfter(VENDOR_CODE_FORMS) !== undefined) return "AI tools";
+      if (keptTyped(HOUSEHOLD_INVITE_FORM)) return "Devices";
+    }
+    return unsavedDevice !== undefined ? "Devices" : undefined;
+  });
   const [destination, setDestination] = useState(
     () =>
       unsavedDestination ??
@@ -616,7 +631,12 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           setPageChanged(false);
           // First, because the page that starts again reads what is kept
           // before the old one is gone.
-          forgetTyped(ASSISTANT_FORMS, AI_PROVIDERS_FORM, SPEECH_FORM);
+          forgetTyped(
+            ASSISTANT_FORMS,
+            AI_PROVIDERS_FORM,
+            SPEECH_FORM,
+            APPEARANCE_FORM,
+          );
           setDiscardCount((now) => now + 1);
           asking.go();
         }

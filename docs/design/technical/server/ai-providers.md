@@ -70,7 +70,7 @@ for each time the model is asked, so after each tool they start again.
 | Busy, such as thinking, without a word (decision 2438) | 60 seconds | 60 seconds |
 
 - **A piece of a tool call counts as a word:** a card that is being
-  written is on its way.
+  written is on its way. Spaces and empty lines alone do not count.
 - **The assistant then says "Sorry, that took too long. Please try
   again."** (decision 2440), aloud or in the chat. Words that were said
   already stay, and what a tool did is kept.

@@ -291,7 +291,12 @@ export function ModalView({
                 onDismiss={() => setOpen(false)}
                 className="pointer-events-auto"
               >
-                <Sheet label={sheet.name} onClose={() => setOpen(false)}>
+                <Sheet
+                  label={sheet.name}
+                  onClose={() => setOpen(false)}
+                  // What is entered here is kept by the card, open or closed.
+                  unsaved={false}
+                >
                   <div className="flex min-w-[0] flex-col pt-[calc(var(--control-h-sm)-var(--s-2))]">
                     {props.content ? buildChild(props.content) : null}
                   </div>

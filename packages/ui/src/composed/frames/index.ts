@@ -9,7 +9,14 @@ export * from "./list-column/ListColumn";
 export * from "./page-head/PageHead";
 export * from "./save-bar/SaveBar";
 export * from "./settings-group/SettingsGroup";
+export {
+  dropSheets,
+  leaveSheets,
+  sheetsHoldInput,
+  useSheetIsOpen,
+} from "./sheet/open-sheets";
 export * from "./sheet/Sheet";
+export { changedNames } from "./sheet/unsaved";
 export * from "./side-bar/SideBar";
 export * from "./tab-bar/TabBar";
 export * from "./top-bar/TopBar";

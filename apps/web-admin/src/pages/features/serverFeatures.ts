@@ -1067,22 +1067,27 @@ function createConversations(bridge: Bridge) {
   };
   return {
     loadConversations,
-    async saveConversations({
-      mode,
-      silenceSeconds,
-      cardSeconds,
-    }: ConversationSettings) {
+    /** Sends only what was edited: another admin may have changed the rest. */
+    async saveConversations(
+      draft: ConversationSettings,
+      saved: ConversationSettings,
+    ) {
+      const { mode, silenceSeconds, cardSeconds } = draft;
+      const values = [
+        ...(mode === saved.mode
+          ? []
+          : [{ setting_key: MODE_KEY, value: mode }]),
+        ...(silenceSeconds === saved.silenceSeconds
+          ? []
+          : [{ setting_key: SILENCE_KEY, value: Number(silenceSeconds) }]),
+        ...(cardSeconds === saved.cardSeconds
+          ? []
+          : [{ setting_key: CARD_KEY, value: Number(cardSeconds) }]),
+      ];
       const { denied } = (await ask(
         bridge,
         "settings.write",
-        {
-          owner,
-          values: [
-            { setting_key: MODE_KEY, value: mode },
-            { setting_key: SILENCE_KEY, value: Number(silenceSeconds) },
-            { setting_key: CARD_KEY, value: Number(cardSeconds) },
-          ],
-        } as never,
+        { owner, values } as never,
         "settings.written",
       )) as SettingsWritten;
       const now = await loadConversations();

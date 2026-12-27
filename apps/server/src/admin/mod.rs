@@ -43,7 +43,7 @@ use crate::conversation::AiProviders;
 use crate::db::Database;
 use crate::feedback::FeedbackService;
 use crate::identity::Identity;
-use crate::lists::SqliteListStore;
+use crate::lists::{ListService, SqliteListStore};
 use crate::notifications::NotificationService;
 use crate::pairing::{DeviceInvites, SignInCodes};
 use crate::settings::SettingsService;
@@ -103,6 +103,9 @@ pub struct Admin {
     timers: OnceLock<Arc<TimerService>>,
     /// The clipboard service, set once it is built.
     clipboard: OnceLock<Arc<ClipboardService>>,
+    /// The list service, set once it is built. It takes back the notices of the lists
+    /// of a person who is removed.
+    lists: OnceLock<Arc<ListService>>,
     /// The vendor tools, set once they are built. Until then Claude Code and
     /// Codex count as not set up.
     vendor_tools: OnceLock<Arc<VendorTools>>,
@@ -148,6 +151,7 @@ impl Admin {
             list_store: SqliteListStore::new(database.clone(), clock.clone()),
             timers: OnceLock::new(),
             clipboard: OnceLock::new(),
+            lists: OnceLock::new(),
             vendor_tools: OnceLock::new(),
             notifications: OnceLock::new(),
             summoner: OnceLock::new(),
@@ -177,6 +181,11 @@ impl Admin {
     /// Give the admin the notifications. Only the first call counts.
     pub fn set_notifications(&self, notifications: Arc<NotificationService>) {
         let _ = self.notifications.set(notifications);
+    }
+
+    /// Give the admin the list service. Only the first call counts.
+    pub fn set_lists(&self, lists: Arc<ListService>) {
+        let _ = self.lists.set(lists);
     }
 
     /// Give the admin the summoner. Only the first call counts.

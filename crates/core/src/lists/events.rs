@@ -14,6 +14,12 @@ use crate::ports::lists::ListKind;
 /// cannot be made private.
 pub const FIRST_SHOPPING_LIST: &str = "list-shopping";
 
+/// Whether an event of this kind is about one item of a list, and not about the list
+/// itself. Somebody whom the owner lets change a shared list makes only these.
+pub fn is_item_change(kind: &str) -> bool {
+    [LIST_ITEM_ADDED, LIST_ITEM_CHANGED, LIST_ITEM_REMOVED].contains(&kind)
+}
+
 /// Whether an id can be part of a record key: not empty, no `/` and no `:`.
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && !id.contains(['/', ':'])

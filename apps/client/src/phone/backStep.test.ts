@@ -4,11 +4,18 @@ import { backStep } from "./backStep";
 const base = {
   sheetOpen: false,
   cardListOpen: false,
+  areaSheetOpen: false,
   inSettings: false,
   openKey: "overview",
   openingScreen: "overview",
   inSetup: false,
 } as const;
+
+it("closes a sheet before it leaves its area, or the app", () => {
+  const open = { ...base, areaSheetOpen: true };
+  expect(backStep({ ...open, openKey: "lists" })).toBe("close-area-sheet");
+  expect(backStep(open)).toBe("close-area-sheet");
+});
 
 it("leaves the app on a set-up pane", () => {
   expect(backStep({ ...base, inSetup: true, openKey: "timers" })).toBe(

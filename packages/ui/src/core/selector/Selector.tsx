@@ -1064,6 +1064,8 @@ export function Selector(props: SelectorProps) {
               >
                 <Sheet
                   lower
+                  // Its one field is a search.
+                  unsaved={false}
                   label={props.title}
                   className="h-[74%] p-[0px]! pt-3! [--sheet-gap:var(--s-1)]! [&>[data-sheet-scroll]]:flex-1"
                 >

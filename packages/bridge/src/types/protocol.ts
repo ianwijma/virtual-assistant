@@ -3138,6 +3138,30 @@ list_id: ListId,
  */
 device_id: DeviceId, };
 
+export type ListsShare = { 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * The person it is shared with.
+ */
+person_id: PersonId, 
+/**
+ * They may also change the items, and not only look.
+ */
+may_change: boolean, };
+
+export type ListsEndShare = { 
+/**
+ * The list.
+ */
+list_id: ListId, 
+/**
+ * The person it is no longer shared with.
+ */
+person_id: PersonId, };
+
 export type ClipboardItemId = string;
 
 export type ClipboardCopied = { 
@@ -6453,6 +6477,8 @@ export type Messages = {
   "lists.send_targets_read": ListsSendTargetsRead,
   "lists.send_targets": ListsSendTargets,
   "lists.send": ListsSend,
+  "lists.share": ListsShare,
+  "lists.end_share": ListsEndShare,
   "clipboard.search": ClipboardSearch,
   "clipboard.search_result": ClipboardSearchResult,
   "clipboard.retention_read": ClipboardRetentionRead,

@@ -17,6 +17,7 @@ import type {
   FeedbackReport,
   FeedbackReports,
 } from "./features";
+import { keptFeedbackEdits } from "./feedbackEdits";
 import {
   AskSheet,
   canSendWith,
@@ -302,6 +303,10 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
   const state = useDraft(
     () => features.loadFeedback(),
     (feedback) => features.saveFeedback(feedback),
+    "",
+    "features/feedback",
+    false,
+    keptFeedbackEdits,
   );
   const tokenState = useGithubToken(features, state.saved !== undefined);
   const [adding, setAdding] = useState(wasTypingToken);

@@ -278,17 +278,17 @@ the owner.
 
 ### Sharing
 
-27. Does a share end when its list moves to the household? It matters once
-    there is a screen for sharing.
-    Suggested answer: yes. Otherwise, when the list is made private again
-    later, the other person sees it anew.
-    (from the review of #845) [data]
-28. Can others still read a shared record while its owner is a removed
-    person? It matters once there is a screen for sharing.
-    Suggested answer: no, the share pauses while the person is removed.
-    Removing a person puts what is theirs out of sight, and brings it back
-    when they return.
-    (from the review of #845) [data]
+70. The owner of a list chooses per person whether they may look or also
+    change it. What may somebody do who may change it?
+    Reading: add, tick, edit and remove items. The owner alone renames,
+    deletes and shares the list, and switches it between a checklist and
+    a note.
+    (from issue #852) [identity]
+71. What may somebody do with a list that was just shared with them, when
+    the owner chose nothing?
+    Reading: change it. The switch starts as "Can change", and so does
+    sharing by voice, where the approval shows it.
+    (from issue #852) [identity]
 
 ### The folded call
 
@@ -590,6 +590,10 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     Reading: the line for a computer that is away, "Not sent yet", within
     about two minutes. It goes when the computer says that it is done.
     (from issue 825) [notifications and routing]
+97. A person is removed while a reply of theirs waits for their computer.
+    Does it still go out when they are restored?
+    Reading: no. The reply is taken back at once and does not go out later.
+    (from the review of #895) [notifications and routing]
 
 ## 1. Now
 

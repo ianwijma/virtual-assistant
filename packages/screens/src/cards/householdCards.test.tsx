@@ -88,7 +88,7 @@ function show(component: string, id: Record<string, string>) {
       return 0;
     },
     request: async (type: string, body: unknown): Promise<Envelope> => {
-      if (/^device_copy\.list_(item|rename|kind)/.test(type)) {
+      if (/^device_copy\.list_(item|rename|kind|create)/.test(type)) {
         sent.push([type, body]);
         const saved = type !== core.refuses;
         return {
@@ -206,6 +206,31 @@ test("a save keeps what others changed while the note was edited", async () => {
   await waitFor(() => expect(screen.queryByLabelText("Text")).toBeNull());
   expect([...sent]).toEqual([
     ["device_copy.list_item_remove", { list_id: "n1", item_id: "i3" }],
+  ]);
+});
+
+test("a change of kind or a delete elsewhere leaves the words, and Save then makes a new note", async () => {
+  const sent = show("Note", { list_id: "n1" });
+  await screen.findByText("Saturday plans");
+  press("Edit");
+  const field = await screen.findByLabelText<HTMLTextAreaElement>("Text");
+  fireEvent.change(field, { target: { value: "Swimming\nCard for Dad" } });
+  sent.core.lists = [{ ...note, list_kind: "checklist" }];
+  await act(async () => sent.core.changed());
+  expect(field.isConnected).toBe(true);
+  sent.core.lists = [];
+  await act(async () => sent.core.changed());
+  expect(field.isConnected).toBe(true);
+  expect(field.value).toBe("Swimming\nCard for Dad");
+  press("Save");
+  await waitFor(() => expect(screen.queryByLabelText("Text")).toBeNull());
+  expect([...sent]).toEqual([
+    [
+      "device_copy.list_create",
+      { list_name: "Saturday plans", list_kind: "note", private: false },
+    ],
+    ["device_copy.list_item_add", { list_id: "n1", item_text: "Swimming" }],
+    ["device_copy.list_item_add", { list_id: "n1", item_text: "Card for Dad" }],
   ]);
 });
 

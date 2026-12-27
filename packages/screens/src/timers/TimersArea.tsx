@@ -105,7 +105,7 @@ export function TimersArea({
         editing={form?.timerId ? byId.get(form.timerId)?.timer : undefined}
         copy={copy}
         now={now}
-        write={actions.write}
+        save={actions.save}
         onClose={() => setForm(undefined)}
       />
     </>
@@ -120,45 +120,47 @@ export function TimersArea({
     />
   );
 
-  if (wide) {
-    return (
-      <div className="relative h-full min-h-[0] overflow-y-auto p-5">
-        <div className="flex max-w-[640px] flex-col gap-2">
-          <div className="flex items-start gap-4">
-            <PageHead
-              className="min-w-[0] flex-1"
-              leading={
-                <IconBox large>
-                  <Icon icon={Timer} />
-                </IconBox>
-              }
-              title="Timers"
-              sentence="Timers, alarms and reminders of the household."
-              waitingCount={waitingCount}
-            />
-            <NewMenu
-              wide
-              quiet={anyRinging}
-              onPick={(kind) => setForm({ kind })}
-            />
-          </div>
-          {screen}
-        </div>
-        {sheets}
+  const page = wide ? (
+    <div className="flex max-w-[640px] flex-col gap-2">
+      <div className="flex items-start gap-4">
+        <PageHead
+          className="min-w-[0] flex-1"
+          leading={
+            <IconBox large>
+              <Icon icon={Timer} />
+            </IconBox>
+          }
+          title="Timers"
+          sentence="Timers, alarms and reminders of the household."
+          waitingCount={waitingCount}
+        />
+        <NewMenu wide quiet={anyRinging} onPick={(kind) => setForm({ kind })} />
       </div>
-    );
-  }
-
-  return (
-    <div className="absolute inset-[0px]">
+      {screen}
+    </div>
+  ) : (
+    <>
       <NarrowPage bar={<TopBar title="Timers" waitingCount={waitingCount} />}>
         {screen}
       </NarrowPage>
       <NewMenu
         quiet={anyRinging}
         onPick={(kind) => setForm({ kind })}
-        className="absolute! right-[calc(0.75rem+var(--safe-right,0px))] bottom-[calc(var(--s-16)+var(--s-8)+var(--safe-bottom,0px))]"
+        className="absolute! right-[calc(0.75rem+var(--safe-right,0px))] bottom-[calc(var(--tab-bar-room,calc(var(--s-16)_+_var(--s-8)))_+_var(--safe-bottom,0px))]"
       />
+    </>
+  );
+  // One element for both widths: the sheets keep what was typed when a phone
+  // is turned or a window gets another size.
+  return (
+    <div
+      className={
+        wide
+          ? "relative h-full min-h-[0] overflow-y-auto p-5"
+          : "absolute inset-[0px]"
+      }
+    >
+      {page}
       {sheets}
     </div>
   );

@@ -2,14 +2,14 @@
 
 use std::sync::Arc;
 
-use heem_core::lists::LIST_EVENT_PREFIX;
+use heem_core::lists::{LIST_DELETED, LIST_EVENT_PREFIX, LIST_MOVED_OUT};
 use heem_core::ports::PortError;
 use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::sync::positions::Positions;
 use heem_protocol::ids::{DeviceId, LogId, Seq, Version};
 use heem_protocol::sync::LogEvent;
 
-use super::store::SqliteListStore;
+use super::service::ListService;
 use crate::db::event_log::SqliteEventLog;
 
 /// The [`SqliteEventLog`] with the list events sent to the lists store.
@@ -18,13 +18,13 @@ use crate::db::event_log::SqliteEventLog;
 /// Everything else goes straight to the inner log.
 pub struct ListsEventLog {
     inner: Arc<SqliteEventLog>,
-    store: Arc<SqliteListStore>,
+    lists: Arc<ListService>,
 }
 
 impl ListsEventLog {
-    /// Wrap `inner`, with the list events going to `store`.
-    pub fn new(inner: Arc<SqliteEventLog>, store: Arc<SqliteListStore>) -> Self {
-        Self { inner, store }
+    /// Wrap `inner`, with the list events going to the store of `lists`.
+    pub fn new(inner: Arc<SqliteEventLog>, lists: Arc<ListService>) -> Self {
+        Self { inner, lists }
     }
 }
 
@@ -32,7 +32,13 @@ impl ListsEventLog {
 impl EventLog for ListsEventLog {
     async fn append(&self, log: &LogId, event: NewEvent) -> Result<Appended, PortError> {
         if event.kind.starts_with(LIST_EVENT_PREFIX) {
-            self.store.record(log, event)
+            // Both end the shares of the list.
+            let leaves = [LIST_DELETED, LIST_MOVED_OUT].contains(&event.kind.as_str());
+            let appended = self.lists.store.record(log, event)?;
+            if leaves && matches!(appended, Appended::Stored(_)) {
+                self.lists.take_back_notices();
+            }
+            Ok(appended)
         } else if event
             .record_key
             .as_deref()

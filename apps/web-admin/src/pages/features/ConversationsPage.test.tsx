@@ -78,4 +78,12 @@ it("shows the defaults, refuses a silence that is too short and saves both", asy
       card_large_seconds: 15,
     }),
   );
+
+  // Only what is edited is sent: another admin changed the silence meanwhile.
+  stored.set("conversation_silence_seconds", 45);
+  await user.clear(large);
+  await user.type(large, "25");
+  await user.click(await screen.findByRole("button", { name: "Save" }));
+  await waitFor(() => expect(stored.get("card_large_seconds")).toBe(25));
+  expect(stored.get("conversation_silence_seconds")).toBe(45);
 });
