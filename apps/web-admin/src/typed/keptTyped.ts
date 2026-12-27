@@ -20,19 +20,19 @@ const ADDRESS_FIELDS = new Set([
 ]);
 
 /**
- * Whether an address may hold a password: with a user part or a query, or when
- * it cannot be read, as `https://ada:secre` on its way to `…t@search.home`.
+ * Whether an address may hold a password: with a user part or a query, or with
+ * something else than a port after the host, as `https://ada:secre` on its way
+ * to `…t@search.home`. Any other half of an address is kept.
  */
 export function mayHoldSecret(address: string): boolean {
-  const text = address.trim();
-  if (text === "") return false;
-  if (/[@?#]/.test(text)) return true;
-  try {
-    new URL(text.includes("://") ? text : `http://${text}`);
-    return false;
-  } catch {
-    return true;
-  }
+  if (/[@?#]/.test(address)) return true;
+  const host = address
+    .trim()
+    .replace(/^[a-z][a-z\d+.-]*:\/\//i, "")
+    // The colons of an IPv6 address are its own.
+    .replace(/^\[[^\]]*\]/, "")
+    .split("/")[0];
+  return /:.*\D/.test(host ?? "");
 }
 
 /** Leaves such an address out, wherever it stands in a form. */

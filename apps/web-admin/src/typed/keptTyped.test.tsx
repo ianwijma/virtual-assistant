@@ -52,7 +52,16 @@ test("an address that may hold a password is not kept, the rest of its form is",
       fields: { searchesPerDay: "9" },
     });
   }
-  for (const address of ["", "http://10.0.0.5:11434", "search.home:8080"]) {
+  // Also half an address, as long as it cannot be half a password.
+  for (const address of [
+    "",
+    "http:/",
+    "http://",
+    "http://my sear",
+    "http://10.0.0.5:11434",
+    "http://[fd00::5]:11434/",
+    "search.home:8080",
+  ]) {
     keepTyped("panel/ai", { address });
     expect(keptTyped("panel/ai")).toEqual({ address });
   }
