@@ -151,13 +151,37 @@ approvals and questions from an assistant. How it looks is in
   run forwarded takes no reply any more. A reply that is being typed keeps
   its field, whatever happens to the notification.
 - **A reply that did not arrive is never shown as sent.** The desktop
-  reports it (`notifications.reply_not_delivered`). The notification then
+  says how each request ended, in one message for the end and its receipt
+  (`notifications.source_action_ended`). After a failure the notification
   opens again, with the text of the reply kept, and takes no other reply.
   The launcher shows a red banner above that text (decision 2270).
 - **A reply for a desktop that is away waits until it is back.** The
   launcher says so in a small line with the crossed cloud under the reply
   (decision 2271). When that desktop is removed instead, the reply did
   not arrive.
+- **A request to the source is kept until the desktop says how it ended**
+  (`notification_source_requests`), so a reply is not lost when the
+  connection breaks as it is sent. It has a delivery id, and is sent again
+  as a delivery is: at each new connection, and on a live one after a
+  minute, then each time after twice as long, at most an hour apart.
+- **It is stored before it is sent.** When it cannot be stored, it is not
+  sent, and the launcher says "Your reply was not sent. Please try again."
+  above the text, which stays.
+- **The desktop does a request once.** How it ended, carried out or failed
+  and why, it keeps in its store (`ended_source_requests`) until the server
+  answers with `notifications.confirmed`, also after a restart. The same
+  request again then only gets the same end. The server saves the end of
+  the request and what follows from it in one step.
+- **A notification stays out of the history while a request waits,** so a
+  reply that fails after days still opens it again.
+- **When a person is removed, no reply of theirs waits any longer.** Their
+  devices stay as they are, as the person can be restored; the replies are
+  taken back, and nothing goes out late. (A reading, to confirm.)
+- **A reply without such an answer shows as waiting** once the
+  desktop is away or does not answer for a minute. (A reading, to
+  confirm.) When the desktop's service starts again meanwhile, the reply
+  is not taken back: it may have arrived, and the desktop says so. When the
+  notification is gone on the desktop by then, the reply did not arrive.
 
 ## Notifications on every personal device
 
@@ -547,6 +571,11 @@ row, and never changes the `notifications` table.
 - **`notification_snoozes`** holds the snoozes.
 - **`notification_forwarded_sources`** holds the source of a forwarded
   notification.
+- **`notification_source_requests`** holds the requests sent to a source
+  device and not yet confirmed by it, one row per delivery id: whether to
+  open or to reply, and the words of the reply. It does not refer to
+  `notifications` either: a reply goes out also when the notification is
+  deleted.
 - **`notification_unconfirmed_deliveries`** holds the deliveries,
   changes and removals sent and not yet confirmed by their device, one
   row per delivery id, in the order they were first sent, also while

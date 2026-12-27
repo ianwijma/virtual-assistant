@@ -10,6 +10,9 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use heem_core::ports::ai::{AiEvent, AiProvider, AiRequest};
 use heem_core::ports::{PortError, PortErrorKind, Stream, boxed};
+use tokio::time::timeout_at;
+
+use crate::limits::{AnswerClock, ModelLimits, took_too_long};
 
 pub use wire::{ProviderRouting, decode_tool_name, encode_tool_name};
 
@@ -30,6 +33,7 @@ pub struct OpenRouterProvider {
     routing: Option<ProviderRouting>,
     /// The process-wide [`REASONING`] store.
     reasoning: Arc<Mutex<wire::ReasoningStore>>,
+    limits: ModelLimits,
 }
 
 impl std::fmt::Debug for OpenRouterProvider {
@@ -54,7 +58,14 @@ impl OpenRouterProvider {
             base_url,
             routing: None,
             reasoning: Arc::clone(&REASONING),
+            limits: ModelLimits::ONLINE,
         }
+    }
+
+    /// Wait this long for the model, for a test.
+    pub fn with_limits(mut self, limits: ModelLimits) -> Self {
+        self.limits = limits;
+        self
     }
 
     /// Send the requests with this client, for a test.
@@ -90,24 +101,34 @@ impl AiProvider for OpenRouterProvider {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             wire::chat_body(&request, self.routing.as_ref(), &reasoning)?
         };
-        let response = self
-            .http
-            .post(format!(
-                "{}/chat/completions",
-                self.base_url.trim_end_matches('/')
-            ))
-            .bearer_auth(&self.api_key)
-            .json(&body)
-            .send()
-            .await
-            .map_err(|error| {
-                PortError::unavailable(format!("OpenRouter cannot be reached: {error}"))
-            })?;
-        let status = response.status();
-        if !status.is_success() {
-            let text = response.text().await.unwrap_or_default();
-            return Err(port_error(status, &text));
-        }
-        Ok(boxed(stream::events(response, Arc::clone(&self.reasoning))))
+        let clock = AnswerClock::start(self.limits);
+        let response = timeout_at(clock.first_sign_by(), async {
+            let response = self
+                .http
+                .post(format!(
+                    "{}/chat/completions",
+                    self.base_url.trim_end_matches('/')
+                ))
+                .bearer_auth(&self.api_key)
+                .json(&body)
+                .send()
+                .await
+                .map_err(|error| {
+                    PortError::unavailable(format!("OpenRouter cannot be reached: {error}"))
+                })?;
+            let status = response.status();
+            if !status.is_success() {
+                let text = response.text().await.unwrap_or_default();
+                return Err(port_error(status, &text));
+            }
+            Ok(response)
+        })
+        .await
+        .map_err(|_| took_too_long())??;
+        Ok(boxed(stream::events(
+            response,
+            Arc::clone(&self.reasoning),
+            clock,
+        )))
     }
 }

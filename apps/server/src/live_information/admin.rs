@@ -231,9 +231,9 @@ impl LiveInformationService {
                     reason: match error.kind {
                         PortErrorKind::Refused => AdminRefusedReason::InvalidValue,
                         PortErrorKind::NotFound => AdminRefusedReason::NotFound,
-                        PortErrorKind::Unavailable | PortErrorKind::Other => {
-                            AdminRefusedReason::ServiceFailed
-                        }
+                        PortErrorKind::Unavailable
+                        | PortErrorKind::TimedOut
+                        | PortErrorKind::Other => AdminRefusedReason::ServiceFailed,
                     },
                     detail: Some(error.message),
                 },

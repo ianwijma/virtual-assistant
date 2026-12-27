@@ -45,7 +45,7 @@ use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
-use crate::conversation::{Conversations, STEP_LIMIT, UsedTools};
+use crate::conversation::{Conversations, STEP_LIMIT, TimedOutTools, UsedTools};
 
 /// Where the tool server stores that a conversation read text from outside the
 /// house: the store the built-in loop marks.
@@ -107,6 +107,8 @@ struct OpenedConversation {
     /// Where the tools of this turn are noted. Kept with the turn: a call that
     /// ends after it is never noted for the next one.
     used_tools: Option<Arc<UsedTools>>,
+    /// The tools that ran out of time in this turn.
+    timed_out: TimedOutTools,
     /// The tools the conversation may see and call.
     tools: Vec<ToolSpec>,
     /// The outgoing name of each tool -> its place in `tools`. No two tools
@@ -335,6 +337,7 @@ fn opened_conversation(
         conversation_id: conversation_id.to_string(),
         read_outside: AtomicBool::new(caller.turn_read_outside),
         used_tools: None,
+        timed_out: TimedOutTools::default(),
         caller,
         tools,
         by_outgoing_name,
@@ -479,7 +482,11 @@ async fn handle_post(
                 turn_read_outside: conversation.read_outside.load(Ordering::SeqCst),
                 ..conversation.caller.clone()
             };
-            let outcome = shared.gateway.call(&caller, &call).await;
+            let outcome = match conversation.timed_out.refusal(&call.name) {
+                Some(refusal) => refusal,
+                None => shared.gateway.call(&caller, &call).await,
+            };
+            conversation.timed_out.note(&call.name, &outcome);
             if matches!(outcome, ToolOutcome::Done(_))
                 && let Some(used_tools) = &conversation.used_tools
             {

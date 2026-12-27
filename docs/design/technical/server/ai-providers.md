@@ -58,6 +58,25 @@ for a tablet and plain words for a device that only speaks.
   set-up, and later on the admin page for assistants). There is no
   default model in the code.
 
+## A model that takes too long
+
+A model that stalls never holds its conversation for good. The limits hold
+for each time the model is asked, so after each tool they start again.
+
+| What | OpenRouter | Ollama |
+|---|---|---|
+| The first sign of life | 30 seconds | 60 seconds, as the model may have to load (decision 2439) |
+| No sign of life after that (decision 2437) | 30 seconds | 30 seconds |
+| Busy, such as thinking, without a word (decision 2438) | 60 seconds | 60 seconds |
+
+- **A piece of a tool call counts as a word:** a card that is being
+  written is on its way. Spaces and empty lines alone do not count.
+- **The assistant then says "Sorry, that took too long. Please try
+  again."** (decision 2440), aloud or in the chat. Words that were said
+  already stay, and what a tool did is kept.
+- **Claude Code and Codex keep their own limit:** 5 minutes without a sign
+  of life. (A reading, to confirm.)
+
 ## Where a subscription runs
 
 A Claude or Codex subscription is used through its command-line tool. The

@@ -570,6 +570,31 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     at a push-to-talk key or in a call. With all of these off nothing shows.
     (from issue 602)
 
+### An answer that takes too long
+
+94. A tool took too long, and the model wants to try it again in the same
+    answer. May it?
+    Reading: no, also not a tool that only looks something up. It may have
+    done its work, and the person has waited already. A new request may use
+    it again.
+    (from issue 644) [tools](design/technical/harness/tools.md)
+95. Do the limits for a quiet model hold for Claude Code and Codex too?
+    Reading: no, they keep their own: 5 minutes without a sign of life.
+    They work through more steps before they answer.
+    (from issue 644) [ai providers]
+
+### A reply that is on its way
+
+96. A reply was sent to the computer it is for, and that computer does not
+    say that it got it. What does the launcher show?
+    Reading: the line for a computer that is away, "Not sent yet", within
+    about two minutes. It goes when the computer says that it is done.
+    (from issue 825) [notifications and routing]
+97. A person is removed while a reply of theirs waits for their computer.
+    Does it still go out when they are restored?
+    Reading: no. The reply is taken back at once and does not go out later.
+    (from the review of #895) [notifications and routing]
+
 ## 1. Now
 
 ## 2. Next
