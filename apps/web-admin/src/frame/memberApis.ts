@@ -38,6 +38,7 @@ export function createMemberSpeechApi(): SpeechApi {
     saveDevice: refuse,
     testSpeechToText: refuse,
     testVoice: refuse,
+    tryWakePhrase: refuse,
     testWakeWord: refuse,
   };
 }

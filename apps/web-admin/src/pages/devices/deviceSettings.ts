@@ -79,26 +79,29 @@ const CONVERSATION_SILENCE: SettingLine = {
 };
 
 /** When a person is done talking, and when they talk over an answer. */
-const TURN_TAKING: SettingLine[] = [
-  {
-    key: TURN_END_KEY,
-    title: "How long Heem waits when you pause",
-    control: "turn_end",
-    followsHousehold: true,
-    fallback: DEFAULT_TURN_END_MS,
-  },
-  {
-    key: INTERRUPTION_KEY,
-    title: "When you talk over an answer",
-    control: "interruption_numbers",
-    followsHousehold: true,
-    fallback: interruptionTexts(undefined),
-  },
-];
+const TURN_TAKING: SettingGroup = {
+  heading: "Taking turns",
+  sentence: COUNTS_WHEN_IDLE,
+  lines: [
+    {
+      key: TURN_END_KEY,
+      title: "How long Heem waits when you pause",
+      control: "turn_end",
+      followsHousehold: true,
+      fallback: DEFAULT_TURN_END_MS,
+    },
+    {
+      key: INTERRUPTION_KEY,
+      title: "When you talk over an answer",
+      control: "interruption_numbers",
+      followsHousehold: true,
+      fallback: interruptionTexts(undefined),
+    },
+  ],
+};
 
 const CONVERSATIONS: SettingGroup = {
   heading: "Spoken conversations",
-  sentence: COUNTS_WHEN_IDLE,
   lines: [
     {
       key: "conversation_mode",
@@ -111,7 +114,6 @@ const CONVERSATIONS: SettingGroup = {
       fallback: "assistant_decides",
     },
     CONVERSATION_SILENCE,
-    ...TURN_TAKING,
   ],
 };
 
@@ -220,6 +222,7 @@ const HOUSEHOLD_GROUPS: SettingGroup[] = [
     ],
   },
   CONVERSATIONS,
+  TURN_TAKING,
   {
     heading: "Cards and figure",
     lines: [
@@ -321,13 +324,12 @@ export function groupsOf(
       lines: form === "phone" ? [VIBRATION, CHAT_TEXT_SIZE] : [CHAT_TEXT_SIZE],
     },
     {
-      ...CONVERSATIONS,
-      lines: [
-        ...(own ? [OWN_CONVERSATION_MODE] : []),
-        CONVERSATION_SILENCE,
-        ...TURN_TAKING,
-      ],
+      heading: CONVERSATIONS.heading,
+      lines: own
+        ? [OWN_CONVERSATION_MODE, CONVERSATION_SILENCE]
+        : [CONVERSATION_SILENCE],
     },
+    TURN_TAKING,
   ];
 }
 

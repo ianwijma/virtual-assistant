@@ -5,8 +5,9 @@
 
 mod matcher;
 mod sensitivity;
+mod sounds;
 mod transcript;
 
 pub use matcher::{WakeMatch, all_matches, best_match};
-pub use sensitivity::WakeSensitivity;
+pub use sensitivity::{DEFAULT_WAKE_SENSITIVITY, WakeSensitivity};
 pub use transcript::TranscriptWakeWord;

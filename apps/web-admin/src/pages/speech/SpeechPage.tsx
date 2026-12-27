@@ -429,6 +429,10 @@ export function SpeechPage(props: {
               <span>Wakes more easily</span>
             </span>
           </SettingsField>
+          <span className="type-label text-text-2">
+            Wakes when it sounds {percent(1 - settings.wakeSensitivity)} alike
+            or more. Logs, Summoning shows how close each try was.
+          </span>
           <TestLine
             onTest={async () => {
               const wakeWoke = await speechApi.testWakeWord(

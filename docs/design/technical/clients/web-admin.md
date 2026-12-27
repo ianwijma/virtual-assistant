@@ -339,8 +339,8 @@ are a plain list under the search field.
 - **A save of the Speech page sends only what was edited.** The three
   interruption numbers are one value, so the edited ones go over what the
   server has at that moment.
-- **A device's page has the same pause and interruption numbers,** in
-  "Spoken conversations". A device follows the household until it gets its
+- **A device's page has the same pause and interruption numbers,** in the
+  group "Taking turns". A device follows the household until it gets its
   own; the owner of a personal device can set them too.
 - **The AI providers page has no list column,** like Speech and Feedback;
   its page takes the room of the second column.

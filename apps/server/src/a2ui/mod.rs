@@ -115,6 +115,8 @@ pub struct PressedCard {
     pub conversation_id: String,
     /// The card was made while content from outside was in that conversation.
     pub from_outside: bool,
+    /// The card came from a spoken turn: the reply to its button is spoken too.
+    pub made_in_spoken_turn: bool,
 }
 
 /// A card being checked and sent. Its turn stays known until this is dropped.
@@ -236,6 +238,7 @@ impl CardService {
             told_text,
             conversation_id: card.conversation_id,
             from_outside: card.from_outside,
+            made_in_spoken_turn: card.made_in_spoken_turn,
         })
     }
 
@@ -381,6 +384,7 @@ impl CardService {
             device: ctx.actor.device.clone(),
             card_text: card.screen_text,
             from_outside: turn.read_outside,
+            made_in_spoken_turn: turn.request_id.is_some() || turn.is_read_aloud,
         })?;
         if !self
             .registry

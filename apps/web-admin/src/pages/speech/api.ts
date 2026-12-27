@@ -120,6 +120,8 @@ export interface SpeechApi {
     text: string,
     signal?: AbortSignal,
   ): Promise<void>;
+  /** Says a wake phrase with the household's voice; resolves with the spellings it was heard as that would not wake. */
+  tryWakePhrase(phrase: string, language: string): Promise<string[]>;
   /** Waits for the wake word once; true when it woke. */
   testWakeWord(wakeSensitivity: number): Promise<boolean>;
 }
@@ -426,6 +428,15 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
       // Audio of an older request that arrives after a newer one began is dropped.
       await playFrames(answer.frames, signal);
     },
+    async tryWakePhrase(phrase, language) {
+      const answer = await ask(
+        bridge,
+        "speech.try_wake_phrase",
+        { phrase, language },
+        "speech.wake_phrase_tried",
+      );
+      return answer.suggested_spellings;
+    },
     // Gap: no message tests the wake word yet.
     testWakeWord: async () => {
       throw new Error(NOT_ON_THE_SERVER);
@@ -521,6 +532,8 @@ export function createFakeSpeechApi(
     },
     testSpeechToText: async () => "What is the weather today?",
     testVoice: async () => {},
+    tryWakePhrase: async (phrase) =>
+      phrase.toLowerCase() === "hey cheese" ? ["hey chef"] : [],
     // A test word scoring 0.7 wakes from a sensitivity of 0.3.
     testWakeWord: async (wakeSensitivity) => wakeSensitivity >= 0.3,
   };

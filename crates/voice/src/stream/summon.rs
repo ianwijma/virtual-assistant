@@ -20,6 +20,8 @@ pub struct SpeechOrigin {
     pub call: Option<u64>,
     /// How many voices the device had refused before it.
     pub refusals_before: u64,
+    /// It was said after "Can you say that again?": its voice is always matched.
+    pub second_try: bool,
 }
 
 /// Speech that was kept: its own frames, for the voice match, and where it came from.
@@ -51,6 +53,12 @@ pub trait SummonCheck: Send + Sync {
     /// Where speech that begins now comes from. The loop keeps it with the speech.
     fn speech_origin(&self) -> SpeechOrigin {
         SpeechOrigin::default()
+    }
+
+    /// The same as `check` for speech that was just said, with where it came from: a call can
+    /// have begun since.
+    async fn check_said(&self, heard_text: &str, speech: KeptSpeech<'_>) -> SummonVerdict {
+        self.check(heard_text, speech.frames).await
     }
 
     /// The same as `check` for speech that was kept. Its rights follow from its own origin

@@ -5,19 +5,24 @@ use std::sync::Arc;
 
 use futures::channel::oneshot;
 use heem_core::ports::PortError;
-use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher, Voiceprint};
+use heem_core::ports::speaker_match::{ScoredMatch, SpeakerMatch, SpeakerMatcher, Voiceprint};
 use heem_protocol::audio::{AudioFrame, SAMPLE_RATE};
 use heem_protocol::ids::PersonId;
 use sherpa_onnx::{SpeakerEmbeddingExtractor, SpeakerEmbeddingExtractorConfig};
 
-use super::voiceprint::{average_and_normalise, best_match, encode, normalise};
+use super::trim::without_silence_around;
+use super::voiceprint::{average_and_normalise, encode, is_of_model, normalise, scored_match};
 use crate::audio::{i16_to_f32, join_frames};
+
+/// How the sound is prepared for the model: the silence around the speech is cut. A
+/// voiceprint of sound that was prepared in another way does not compare, and is made again.
+const PREPARATION_TAG: &str = "+speech-only";
 
 /// Speaker matching with a local speaker embedding model.
 pub struct LocalSpeakerMatcher {
     extractor: Arc<SpeakerEmbeddingExtractor>,
-    /// The model file's name without its extension. A voiceprint belongs to
-    /// the model that made it.
+    /// The model file's name without its extension, and how the sound is prepared. A
+    /// voiceprint belongs to what made it.
     model_tag: Arc<str>,
 }
 
@@ -44,7 +49,7 @@ impl LocalSpeakerMatcher {
         })?;
         Ok(Self {
             extractor: Arc::new(extractor),
-            model_tag: Arc::from(model_tag),
+            model_tag: Arc::from(format!("{model_tag}{PREPARATION_TAG}")),
         })
     }
 
@@ -64,8 +69,23 @@ impl LocalSpeakerMatcher {
     }
 }
 
-/// The length-one embedding of one clip.
+/// The length-one embedding of the speech in one clip. A clip whose speech alone is too short
+/// for the model is taken whole, so no recording that was good before is refused.
 fn embed(
+    extractor: &SpeakerEmbeddingExtractor,
+    frames: &[AudioFrame],
+) -> Result<Vec<f32>, PortError> {
+    let speech = without_silence_around(frames);
+    embed_whole(extractor, speech).or_else(|error| {
+        if speech.len() < frames.len() {
+            embed_whole(extractor, frames)
+        } else {
+            Err(error)
+        }
+    })
+}
+
+fn embed_whole(
     extractor: &SpeakerEmbeddingExtractor,
     frames: &[AudioFrame],
 ) -> Result<Vec<f32>, PortError> {
@@ -124,12 +144,28 @@ impl SpeakerMatcher for LocalSpeakerMatcher {
         enrolled: &[Voiceprint],
         strictness: f32,
     ) -> Result<SpeakerMatch, PortError> {
+        let scored = self
+            .identify_with_score(utterance, enrolled, strictness)
+            .await?;
+        Ok(scored.matched)
+    }
+
+    fn can_compare(&self, voiceprint: &Voiceprint) -> bool {
+        is_of_model(&self.model_tag, &voiceprint.data)
+    }
+
+    async fn identify_with_score(
+        &self,
+        utterance: &[AudioFrame],
+        enrolled: &[Voiceprint],
+        strictness: f32,
+    ) -> Result<ScoredMatch, PortError> {
         let utterance = utterance.to_vec();
         let enrolled = enrolled.to_vec();
         let model_tag = Arc::clone(&self.model_tag);
         self.off_runtime(move |extractor| {
             let embedding = embed(extractor, &utterance)?;
-            Ok(best_match(&embedding, &enrolled, &model_tag, strictness))
+            Ok(scored_match(&embedding, &enrolled, &model_tag, strictness))
         })
         .await
     }
@@ -207,7 +243,7 @@ mod tests {
     #[ignore = "needs models: see crates/voice/src/speaker/README.md"]
     fn members_are_told_apart_and_a_guest_is_not_recognised() {
         let matcher = LocalSpeakerMatcher::new(&models_dir().join(MODEL_FILE)).unwrap();
-        let tag = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced";
+        let tag = &matcher.model_tag;
         let root = models_dir().join("LibriSpeech/dev-clean-2");
 
         let speakers = sorted_names(&root);

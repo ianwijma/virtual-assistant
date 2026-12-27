@@ -17,9 +17,10 @@ use heem_core::notifications::{
     ToSpeak,
     spoken::{READ_IN_A_ROW, and_more, is_worth_speaking},
 };
-use heem_protocol::ids::{AssistantId, DeviceId, Timestamp};
+use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{Notification, NotificationId, NotificationOwner};
 use heem_voice::stream::AnnouncementEnd;
+use tokio::sync::oneshot;
 
 use super::service::NotificationService;
 
@@ -44,8 +45,8 @@ struct EndedSpeech {
 
 type EndedSpeeches = Arc<Mutex<Vec<EndedSpeech>>>;
 
-/// One notification on its way to be spoken. Dropped anywhere on the way, it counts as not
-/// spoken, so it is never lost.
+/// One notification, or the reply to a card's button, on its way to be spoken. Dropped
+/// anywhere on the way, it counts as not spoken, so it is never lost.
 pub struct SpokenNotice {
     /// What is said.
     pub text: String,
@@ -56,24 +57,72 @@ pub struct SpokenNotice {
     pub said_for_follow_up: String,
     /// Another one follows: the device does not listen for a question yet.
     pub more_follows: bool,
+    /// Set for the reply to a card's button, which belongs to an open conversation.
+    pub card_reply: Option<CardReplyFor>,
     /// Where the end goes. Taken once it is told.
-    ended: Option<(EndedSpeeches, DeviceId, NotificationId)>,
+    ended: Option<EndGoesTo>,
+}
+
+/// Whose reply to a card's button it is, noted at the press. It is looked at again right
+/// before the reply is said.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardReplyFor {
+    /// How many times End was pressed on the device before it. One more, and the conversation
+    /// the reply belongs to is over.
+    pub ends_before: u64,
+    /// On a household device: the number of the conversation that was open. The reply is not
+    /// said in another one.
+    pub conversation_serial: Option<u64>,
+    /// The person who was recognised by voice on a household device. The reply is said only
+    /// while they still are, and is cut when that turns out to be wrong.
+    pub recognised: Option<PersonId>,
+}
+
+/// Who is told how it ended.
+enum EndGoesTo {
+    Notifications(EndedSpeeches, DeviceId, NotificationId),
+    CardReply(oneshot::Sender<AnnouncementEnd>),
 }
 
 impl SpokenNotice {
+    /// The reply to a card's button, and what tells how it ended. The device does not listen
+    /// for a question after it: the conversation goes on as it was.
+    pub fn card_reply(
+        text: String,
+        assistant: AssistantId,
+        reply_for: CardReplyFor,
+    ) -> (Self, oneshot::Receiver<AnnouncementEnd>) {
+        let (ended, end) = oneshot::channel();
+        let notice = Self {
+            text,
+            sent_by_assistant: Some(assistant),
+            said_for_follow_up: String::new(),
+            more_follows: true,
+            card_reply: Some(reply_for),
+            ended: Some(EndGoesTo::CardReply(ended)),
+        };
+        (notice, end)
+    }
+
     /// Say how it ended.
     pub fn end(mut self, end: AnnouncementEnd) {
         self.tell(end);
     }
 
     fn tell(&mut self, end: AnnouncementEnd) {
-        if let Some((ended, device, notification_id)) = self.ended.take() {
+        match self.ended.take() {
             // Only noted: this may run anywhere, also with the notifications locked.
-            ended.lock().unwrap().push(EndedSpeech {
-                device,
-                notification_id,
-                end,
-            });
+            Some(EndGoesTo::Notifications(ended, device, notification_id)) => {
+                ended.lock().unwrap().push(EndedSpeech {
+                    device,
+                    notification_id,
+                    end,
+                });
+            }
+            Some(EndGoesTo::CardReply(ended)) => {
+                let _ = ended.send(end);
+            }
+            None => {}
         }
     }
 }
@@ -168,7 +217,8 @@ impl SpeechQueues {
             sent_by_assistant: said.sent_by_assistant,
             said_for_follow_up,
             more_follows: false,
-            ended: Some((
+            card_reply: None,
+            ended: Some(EndGoesTo::Notifications(
                 self.ended.clone(),
                 device.clone(),
                 said.copy.notification_id,
@@ -184,7 +234,12 @@ impl SpeechQueues {
             text,
             sent_by_assistant: None,
             more_follows: false,
-            ended: Some((self.ended.clone(), device.clone(), ids[0].clone())),
+            card_reply: None,
+            ended: Some(EndGoesTo::Notifications(
+                self.ended.clone(),
+                device.clone(),
+                ids[0].clone(),
+            )),
         }
     }
 }

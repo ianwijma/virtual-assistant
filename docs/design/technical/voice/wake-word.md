@@ -26,7 +26,13 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
   assistant. The package that adds the update, Admin backend, builds
   it.
 - **The list can hold other spellings of the same word,** for when an
-  accent makes the usual one fail.
+  accent makes the usual one fail. When an admin adds a phrase, the server
+  says it with the household's voice and listens to itself: what it heard,
+  and would not react to, is offered as another spelling.
+- **The phrase is matched on how it sounds,** not on its letters. A small
+  model writes a name it does not know as words that sound like it, such
+  as "a cheese" or "h. e. s." for "hey cheese". See
+  [matching on sound](#matching-on-sound).
 - **People can record themselves saying the wake words.** The
   recordings, with a few sentences the person reads, are used to
   recognise who is speaking. They are not needed to make a
@@ -67,7 +73,8 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
   The household default is 0.8 until a test in a real room: the stored
   value is the lowest match score that wakes, from 0 to 1. The page's
   slider shows sensitivity, so higher wakes more easily: the stored
-  threshold is one minus the slider's value. See
+  threshold is one minus the slider's value. A line under it says how
+  alike it has to sound, the number the summoning log calls needed. See
   [speech to text](speech-to-text.md) and
   [text to speech](text-to-speech.md).
 - **A household device shows no hint of the wake word** on its idle
@@ -82,6 +89,55 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
 | Android tablet or phone | On the device. The app can keep listening with the screen off |
 | iPad or iPhone | On the device, while the app is open in the foreground |
 | Desktop client | On the server. While listening is switched on, the desktop streams its microphone to the server |
+
+## Matching on sound
+
+- espeak-ng gives the sounds of the heard words and of the phrase. The
+  score is 1 for the same sounds. Sounds that are made alike, such as "ch"
+  and "j", or "s" and "z", cost little; others cost more.
+- **At the start of a sentence the score counts as it is.** Elsewhere a
+  difference weighs three times as much: in "pass me a cheese" nobody is
+  called.
+- When two assistants have names that sound the same, the one that is
+  written most like it is taken.
+- **A short piece of sound gets one second of silence after it** before the
+  local speech model reads it. Without it the model often wrote nothing
+  for a lone wake word.
+
+Measured on 27 December 2026 with generated voices: 28 English and 4 Dutch
+ones, six names ("Cheese", "Jeff", "Juno", "Bartholomew", "Henk", "Noor"),
+the local Moonshine model and a sensitivity of 0.8. "Noise" is at 10 dB.
+
+| How often the wake word was heard | Before | Now |
+|---|---|---|
+| Alone, quiet | 32% | 69% |
+| With a question after it, quiet | 56% | 82% |
+| In the middle of what is said, quiet | 58% | 78% |
+| Alone, noise | 8% | 28% |
+| With a question after it, noise | 17% | 31% |
+| In the middle of what is said, noise | 18% | 26% |
+
+| How often ordinary talk woke "Hey Cheese" | Before | Now |
+|---|---|---|
+| 200,000 everyday sentences | 7 | 16 |
+| 640 sentences made to be hard, such as "Hey, keys are on the counter" | 45 | 71 |
+
+For the other names it was 0 to 7 of the 200,000. Noise stays hard for the
+small model: only another model helps there. Real voices in a real room
+were not measured.
+
+## Why it did not react
+
+- **The summoning log holds a score for each wake word and each voice that
+  was compared:** how close it was and how close it had to be, in
+  hundredths. An admin reads it in the admin panel, under Logs, Summoning.
+- **What nearly sounded like a wake word on an idle device is logged too**
+  (decision 2359), with the few words that were compared: a score of at
+  most 15 hundredths below the sensitivity, and never below 50. At most
+  six words are kept. What was said around them and the sound never are.
+- **The words are removed after 30 days,** and not shown after that, also
+  when the clean-up is late. The score stays as long as its
+  row in the log. The table is `summoning_decision_scores`.
 
 ## Verified and assumed
 

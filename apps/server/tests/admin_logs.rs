@@ -138,6 +138,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
         from_state: SummoningState::Idle,
         to_state: SummoningState::Listening,
         reason: SummoningReason::WakeWordHeard { score: 0.9 },
+        score: None,
     });
 
     // The admin changes a setting twice, so the second change can be undone,

@@ -161,7 +161,7 @@ mod tests {
 
     #[test]
     fn sensitivity_decides_a_near_miss() {
-        let text = "hey jef what time is it";
+        let text = "hey chef what time is it";
         assert!(listen(text, phrases("a", "hey jeff"), 0.99).is_empty());
         assert_eq!(listen(text, phrases("a", "hey jeff"), 0.8).len(), 1);
     }

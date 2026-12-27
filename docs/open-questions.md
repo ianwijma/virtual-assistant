@@ -417,6 +417,33 @@ the owner.
     end it. A conversation there has its own Mute button.
     (from feedback 7) [desktop](design/technical/clients/desktop.md)
 
+### The wake word, the voice match and cards
+
+46. A voice that is not recognised is asked "Can you say that again?" once.
+    How does the second try go?
+    Reading: the device listens for 8 seconds, and the wake word may be
+    left out. Whoever speaks then is matched, on what they say then only.
+    A second miss is refused, and the next wake word starts over. While a
+    question of the assistant waits, the voice is refused at once, as that
+    question stays open anyway. It also holds for a phone or a tablet
+    whose owner's voice is recorded.
+    (from feedback 27) [summoning](design/technical/voice/summoning.md)
+47. The owner lets the server keep what nearly sounded like the wake word,
+    with the words. How near, how much of it, and for how long?
+    Reading: a score of at most 15 hundredths below the sensitivity, and
+    never below 50. Only the few words that were compared, six at most, never what was said around them, nor
+    the sound. The words go after 30 days, and the score after a year,
+    like the rest of the log.
+    (from feedback 27) [wake word](design/technical/voice/wake-word.md)
+48. The reply to a card's button is spoken when the card came from a spoken
+    conversation. Where, and when not?
+    Reading: on the device where the button was pressed, once the reply is
+    complete. A card that such a reply shows counts as spoken too. It is
+    also spoken in quiet hours and with the other sounds off, since the
+    person asked for it. It never cuts in; after a minute of waiting, or
+    after End, it stays text.
+    (from feedback 31) [a2ui](design/technical/a2ui.md)
+
 ## 1. Now
 
 ## 2. Next
