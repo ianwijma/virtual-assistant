@@ -310,7 +310,8 @@ generated voices, the wake word and the request joined:
   snippet older than 30 days is left out whenever reports are read, and
   removed whenever reports are read or a new report is recorded. No timer
   runs a clean-up. Only admins can listen to it. An admin can switch the keeping of snippets off for
-  the household; the notice is then sent without one. See
+  the household; the notice is then sent without one. When the setting
+  cannot be read, no snippet is kept either. See
   [settings](../server/settings.md).
 - **A report is not a security check.** Recognition is a convenience, so
   a touch must not open what a sensitive action protects. See
