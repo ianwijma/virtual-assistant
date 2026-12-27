@@ -84,7 +84,11 @@ pub fn protocol_ts() -> String {
     o.plain::<session::Side>();
     o.message::<session::UpdateNeeded>();
     o.message::<session::CapabilitiesChanged>();
+    o.plain::<session::ServerAddressKind>();
+    o.plain::<session::ServerAddress>();
+    o.message::<session::ServerAddresses>();
     o.message::<session::Connect>();
+    o.plain::<session::ConnectFailure>();
     o.message::<session::ConnectFailed>();
     o.message::<session::PageLocation>();
     o.message::<session::ForgetSignIn>();

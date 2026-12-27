@@ -7,15 +7,18 @@ Status: draft.
 
 ## Home network by default
 
-By default devices are given only the home-network address of the server.
-Data stays in the house unless the household chooses otherwise.
+Data stays in the house unless the household chooses otherwise. The server
+has only its home-network addresses, until somebody installs Tailscale on
+its computer.
 
 ## Remote access
 
-Remote access is opt-in, through Tailscale, and is hidden behind one
-`tailnet` crate with three backends. The server listens on every address
-of the machine, a Tailscale address included. Switching remote access on
-is what gives devices the Tailscale address.
+Remote access goes through Tailscale, and is hidden behind one `tailnet`
+crate with three backends. The server listens on every address of the
+machine, a Tailscale address included. Installing Tailscale on the server's
+computer is the choice for remote access: devices then get the Tailscale
+address by themselves, with no switch in the admin panel. Only a device in
+the same Tailscale network can use it.
 
 1. **The installed Tailscale app.** Works on every platform now. The
    server is reached on its Tailscale address.
@@ -24,17 +27,58 @@ is what gives devices the Tailscale address.
 3. **Embedded `libtailscale`,** on phones, if it proves workable from the
    Rust core.
 
-A device stores the server's home-network address and its Tailscale
-address at pairing, and tries the home network first.
-
 An embedded Tailscale keeps its node state (keys, login) in its own
 state folder inside the data folder, in the library's own format, like
 the vendor tools. The vault holds only the auth key, which is used once.
 
+## Finding home at home and away
+
+A device that is set up once keeps finding home by itself.
+
+- **The server tells its addresses** to every signed-in device, with
+  `session.server_addresses`: after each sign-in, and to all of them when
+  they change. Each address has a kind: `home`, `home_name` (the
+  computer's `.local` name) or `tailscale`. Loopback and link-local
+  addresses, and those of container and virtual machine networks, are left
+  out. The server looks at its own addresses every 10 seconds, so a
+  Tailscale that starts after the server is found too.
+- **The device keeps one row per address,** in the table
+  `server_addresses`, with the server's key fingerprint. The address it was
+  set up with stays in there, whatever the server tells.
+- **Home first, the others right next to it.** The device tries the
+  addresses in the order home, home name, Tailscale. The next one starts
+  after 300 milliseconds, or at once when the one before fails. The first
+  that answers with the right key is used, and the others are dropped.
+- **The key is checked before anything is sent.** Another device on the
+  server's old address, a server in another home with the same address
+  range, or the page of a hotel's network has another key. The device
+  drops it during the TLS handshake and goes on with the next address. The
+  sign-in is never sent to it. Only an address a person types, with no key
+  known, trusts the first key it sees, and only that address is tried. That
+  key is kept only after a Heem server has welcomed the device.
+- **When the network changes** the device notices within 3 seconds: its
+  own address towards the server is another one. It asks the system for
+  that and sends nothing. It then sends a ping on the open connection.
+  Only when that stays silent for 5 seconds, or has ended, it connects
+  again at once. A connection that still works goes on, also when a cable,
+  a VPN or a new IPv6 address changes the way of the next one.
+- **A name may give more than one address,** an old and a new one. Each is
+  tried up to and including the key.
+- **Coming home.** A device on Tailscale changes to the home address as
+  soon as home answers, but not during a conversation or while a timer
+  rings.
+- **Changing address is not a sign-out.** The sign-in belongs to the
+  server's key, not to an address. The device's copy, its outbox and its
+  alarms stay as they are.
+- **A conversation ends when the network changes** in the middle of it.
+  The device is connected again within seconds and the person asks again.
+  A conversation that goes on is
+  [issue 890](https://github.com/ianwijma/virtual-assistant/issues/890).
+
 ## When home cannot be reached
 
 A desktop client or a phone or tablet app that reaches the server by
-neither address works from its saved copy, keeps what can wait in its
+none of its addresses works from its saved copy, keeps what can wait in its
 outbox and says that home is out of reach. The admin panel stores no household data
 or system setting in the browser, only session-related things in the
 tab's temporary storage, and says that the server cannot be reached. See [data and sync](data-and-sync.md).
@@ -49,8 +93,10 @@ tab's temporary storage, and says that the server cannot be reached. See [data a
   gets the certificate authority.
 - **Both ports can be changed** when the server is started.
 - **The server listens on every address of the machine,** IPv4 and
-  IPv6, a Tailscale address included. Remote access only decides whether
-  that address is given out to devices.
+  IPv6, a Tailscale address included.
+- **The certificate names every address** of the machine. When they change,
+  the server signs a new one with the same key and serves it at once,
+  without a restart.
 
 ## Certificates
 
@@ -92,4 +138,7 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-None at the moment.
+- A device that is connected over Tailscale comes back home. When does it
+  change to the home address?
+  Reading: as soon as home answers there, but not in the middle of a
+  conversation or while a timer rings. (To confirm.)

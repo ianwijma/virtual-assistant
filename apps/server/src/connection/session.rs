@@ -114,6 +114,7 @@ struct SignInAttempt {
 }
 
 /// The device a connection is, once it is a registered device.
+#[derive(Clone)]
 struct Principal {
     device: DeviceId,
     person: Option<PersonId>,
@@ -2003,15 +2004,22 @@ impl Session {
             .any(|assistant| assistant.owner.is_none()))
     }
 
-    /// Tell a device its assistants. Nothing is sent to a connection that is
-    /// not a registered device, nor to the admin panel, which nobody talks to: a
-    /// member does not get the household assistant's wake phrases there (decision 1541).
+    /// Tell a device that just signed in what it needs from the start: its
+    /// assistants, and where the server can be reached. Nothing is sent to a
+    /// connection that is not a registered device, nor to the admin panel, which
+    /// nobody talks to: a member does not get the household assistant's wake
+    /// phrases there (decision 1541).
     fn send_assistants(&mut self) -> Result<(), PortError> {
-        let Some(principal) = &self.principal else {
+        let Some(principal) = self.principal.clone() else {
             return Ok(());
         };
         if self.capabilities.admin_panel {
             return Ok(());
+        }
+        // Read after the device is known by its connection, so a change that
+        // comes now is told by the watch and none is missed.
+        if let Some(addresses) = self.state.server_addresses.get() {
+            self.send(&addresses);
         }
         // One read, so the list and the figures describe the same assistants.
         let (assigned, figures) =

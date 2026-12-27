@@ -1,5 +1,7 @@
 //! Hello, welcome and what a device can do.
 
+use std::net::IpAddr;
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -170,6 +172,60 @@ impl Message for UpdateNeeded {
     const TYPE: &'static str = "session.update_needed";
 }
 
+/// Which way an address of the server goes. A device tries them in this order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ServerAddressKind {
+    /// An address on the home network.
+    Home,
+    /// The name of the server's computer on the home network (`.local`). It
+    /// stays when the home address changes.
+    HomeName,
+    /// The server's address in its Tailscale network.
+    Tailscale,
+}
+
+impl ServerAddressKind {
+    /// The kind of an IP address. Tailscale gives IPv4 addresses in
+    /// `100.64.0.0/10` and IPv6 addresses in `fd7a:115c:a1e0::/48`.
+    pub fn of_ip(ip: IpAddr) -> Self {
+        let tailscale = match ip {
+            IpAddr::V4(v4) => {
+                let [first, second, ..] = v4.octets();
+                first == 100 && (64..128).contains(&second)
+            }
+            IpAddr::V6(v6) => v6.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0],
+        };
+        if tailscale {
+            Self::Tailscale
+        } else {
+            Self::Home
+        }
+    }
+}
+
+/// One address the server can be reached at.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ServerAddress {
+    /// Which way it goes.
+    pub kind: ServerAddressKind,
+    /// A host and port, as `session.connect` takes it. An IPv6 host is in brackets.
+    pub address: String,
+}
+
+/// Server to device: every address the server can be reached at now. Sent to
+/// each device that signs in, and to all of them when the addresses change. It
+/// takes the place of the addresses told before.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ServerAddresses {
+    /// The addresses, in the order to try them.
+    pub addresses: Vec<ServerAddress>,
+}
+
+impl Message for ServerAddresses {
+    const TYPE: &'static str = "session.server_addresses";
+}
+
 /// UI to its own core: connect to this server. The core keeps it and never
 /// sends it on.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
@@ -189,12 +245,31 @@ impl Message for Connect {
     const TYPE: &'static str = "session.connect";
 }
 
+/// What kept a connection from being made, for the words a person sees.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectFailure {
+    /// The address is not one: the core cannot connect to it.
+    AddressInvalid,
+    /// Nothing answers at the address.
+    Unreachable,
+    /// Something answers there, and it is not a Heem server.
+    NotHeem,
+    /// A server answers there with another key than the expected one.
+    OtherServer,
+}
+
 /// Core to its own UI: the connection a `session.connect` asked for could not
 /// be made, or was lost. It answers that `session.connect`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct ConnectFailed {
     /// Why, in words for a log or a detail line.
     pub reason: String,
+    /// What kept it from being made. Absent when a connection that was made
+    /// was lost.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub failure: Option<ConnectFailure>,
 }
 
 impl Message for ConnectFailed {

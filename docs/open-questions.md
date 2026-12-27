@@ -503,6 +503,19 @@ All of these are in [visual desktop](design/visual/desktop.md).
     together.
     (from feedback 15) [live information]
 
+### Finding home at home and away
+
+64. A device that is connected over Tailscale comes back home. When does it
+    change to the home address?
+    Reading: as soon as home answers there, but not in the middle of a
+    conversation or while a timer rings: then it waits for the end.
+    (from decision 2396) [networking](design/technical/server/networking.md)
+65. The owner wants a ticket "around the phone sensor later, so the
+    conversation can continue without interruption".
+    Reading: "the phone sends it later". Issue 890 asks that a
+    conversation goes on when the network changes.
+    (from decision 2397) [networking](design/technical/server/networking.md)
+
 ### Cards while the screen is shared
 
 60. The owner made what a card shows a choice of four, one of them
