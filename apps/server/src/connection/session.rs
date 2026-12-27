@@ -3228,6 +3228,7 @@ impl Session {
             let mut settings = Vec::new();
             let mut others = Vec::new();
             let mut not_allowed = Vec::new();
+            let mut stored_earlier = Vec::new();
             for change in push.changes {
                 if change.kind == SETTING_CHANGED {
                     settings.push(change);
@@ -3238,10 +3239,20 @@ impl Session {
                 if let LogId::Person(owner) = &change.log
                     && actor.person.as_ref() != Some(owner)
                 {
-                    if actor.person.is_some() && is_item_change(&change.kind) {
-                        others.push(change);
-                    } else {
+                    let person = actor.person.as_ref();
+                    let Some(person) = person.filter(|_| is_item_change(&change.kind)) else {
                         not_allowed.push(change.change);
+                        continue;
+                    };
+                    // Stored before, and the answer was lost: it stands, also when the
+                    // share has ended since.
+                    let stored = &self.state.shared_history;
+                    match stored.stored_before_in(&change.log, person, &change.change)? {
+                        Some(seq) => stored_earlier.push(Accepted {
+                            change: change.change,
+                            seq,
+                        }),
+                        None => others.push(change),
                     }
                     continue;
                 }
@@ -3267,6 +3278,7 @@ impl Session {
                 return Ok(());
             };
             let mut result = sync.on_push(Push { changes: others }).await?;
+            result.accepted.extend(stored_earlier);
             let mut writes = Vec::new();
             for change in settings {
                 let refused = RefusedChange {

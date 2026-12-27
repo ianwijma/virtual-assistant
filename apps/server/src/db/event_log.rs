@@ -53,6 +53,25 @@ impl SqliteEventLog {
         Ok(seq.map(|seq| Seq(seq as u64)))
     }
 
+    /// The same, for a change this person made in another person's log: it stands also after
+    /// the share that let them make it ended.
+    pub fn stored_before_in(
+        &self,
+        log: &LogId,
+        person: &PersonId,
+        change: &ChangeId,
+    ) -> Result<Option<Seq>, PortError> {
+        let seq: Option<i64> = self.db.with(|c| {
+            c.query_row(
+                "SELECT seq FROM events WHERE log = ?1 AND change_id = ?2 AND by_person = ?3",
+                params![log_key(log), change.0, person.0],
+                |row| row.get(0),
+            )
+            .optional()
+        })?;
+        Ok(seq.map(|seq| Seq(seq as u64)))
+    }
+
     pub(super) fn db(&self) -> &Database {
         &self.db
     }

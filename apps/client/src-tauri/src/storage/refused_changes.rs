@@ -336,10 +336,17 @@ fn signed_in_person_in(connection: &Connection) -> Result<Option<PersonId>, Port
     Ok(person.filter(|id| !id.is_empty()).map(PersonId))
 }
 
-/// Whether a record of another person's log is not shared with this person any more: the
-/// end of a share drops every saved event of its record.
+/// Whether a list, or a line of one, in another person's log is not shared with this person
+/// any more: the end of a share drops every saved event of its list. Only lists are shared,
+/// so an empty history of anything else, such as a setting, says nothing.
 fn share_has_ended(log: &LogId, history: &RecordHistory, own_person: Option<&PersonId>) -> bool {
-    matches!(log, LogId::Person(owner) if Some(owner) != own_person) && history.events.is_empty()
+    let of_another = match (log, own_person) {
+        (LogId::Person(owner), Some(own)) => owner != own,
+        _ => false,
+    };
+    of_another
+        && matches!(history.record, Record::List(_) | Record::Line(..))
+        && history.events.is_empty()
 }
 
 /// The saved events of one record, and of the list a line is in, in log order.

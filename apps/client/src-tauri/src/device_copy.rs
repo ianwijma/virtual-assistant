@@ -4057,6 +4057,9 @@ mod tests {
         use heem_core::ports::storage::SavedEventStore;
 
         let (copy, store, _dir) = offline_copy();
+        store
+            .keep_signed_in_person(Some(&PersonId("p1".into())))
+            .unwrap();
         let theirs = LogId::Person(PersonId("sam".into()));
         let handle = async |log: &LogId, record_key: Option<&str>, kind: &str, data| {
             let events = Events {

@@ -1176,6 +1176,16 @@ async fn a_shared_list_is_changed_over_the_connection_only_while_its_owner_lets_
     assert_eq!(add("c5", &list).await, not_shared);
     assert_eq!(notices(), 0);
 
+    // The change that was stored is sent again, as when its answer was lost: it stands.
+    assert_eq!(add("c4", &list).await, None);
+    let actor = server
+        .state
+        .identity
+        .actor(&granted_a.device, granted_a.person.as_ref())
+        .unwrap();
+    let items = server.state.lists.items(&actor, &list).await.unwrap();
+    assert_eq!(items.len(), 1);
+
     server.shutdown().await;
 }
 
