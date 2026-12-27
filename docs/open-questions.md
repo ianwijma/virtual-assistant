@@ -480,6 +480,15 @@ All of these are in [visual desktop](design/visual/desktop.md).
     together.
     (from feedback 15) [live information]
 
+### Pairing a removed device again
+
+58. Another person pairs a device, the app restarts, and the voice step
+    comes first. What shows while the app still waits for home?
+    Reading: a loader with "Connecting to your home", for at most 15
+    seconds. When home stays away the main screens open without the voice
+    step, and "Your voice" in the settings records it later.
+    (from the owner's answer "Voice step first") [pairing]
+
 ## 1. Now
 
 ## 2. Next

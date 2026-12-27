@@ -442,7 +442,13 @@ This tablet resets when it does.", naming the real device ("this phone",
 has to confirm again. Nothing was cleared."
 
 **The note of an unfinished reset** is a small file, `pending_reset.json`,
-next to `server.json`, not a database table.
+next to `server.json`, not a database table. A damaged note counts as a
+Reset.
+
+**When another person pairs a removed device,** the app clears it in the
+same way as a Sign out and restarts, and keeps the new sign-in. A Reset or
+a Sign out that was still waiting goes first. See
+[removing a device](pairing.md#removing-a-device).
 
 **When a device cannot be cleared,** Heem does not start. The page says
 "This device could not be cleared", with "Some of what it held is still

@@ -232,9 +232,13 @@ screen in a browser, and it is set up like any other device.
   shown, in the way of [Sign out](settings.md#reset), with a restart of
   the app. Only the new sign-in stays. After the restart the set-up goes
   on with the step for recording a voice, where a person's own device has
-  one, and then opens the main screens. The same clearing goes for a
-  change between a person's device and a household device, and when the
+  one, and then opens the main screens. While the app waits for home before
+  that step, it says "Connecting to your home". The same clearing goes for
+  a change between a person's device and a household device, and when the
   device does not know whose it was.
+- **While a device is pairing, only the messages of pairing go out,** until
+  it knows that the new sign-in belongs to the same person. Nothing that
+  waited on the device can go out under another name.
 - **When the same person pairs it again,** everything stays, and what
   waited is sent.
 - **The device remembers who used it last** in the table
