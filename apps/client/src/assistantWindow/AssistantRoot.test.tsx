@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { Bridge } from "@heem/bridge";
-import { ReducedMotionProvider, Sheet, SheetLayer } from "@heem/ui";
+import { ReducedMotionProvider } from "@heem/ui";
 import {
   act,
   cleanup,
@@ -249,6 +249,9 @@ test("with only the wake word said, closing ends the listening before it hides",
 
 test("Alt and F4 waits for the question about words that are not saved", async () => {
   await openWindow("large");
+  // The modules are fresh for each test: the sheet has to be of the same
+  // package as the window's, which knows its own open sheets.
+  const { ReducedMotionProvider, Sheet, SheetLayer } = await import("@heem/ui");
   function Note() {
     const [open, setOpen] = useState(true);
     const close = () => setOpen(false);
