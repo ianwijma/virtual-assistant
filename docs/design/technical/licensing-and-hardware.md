@@ -157,7 +157,9 @@ Known traps, from the earlier voice assistant:
 
 - Its default local voices are for non-commercial use only.
 - Some speech recognition models have no clear licence.
-- The free weather service it uses is for non-commercial use.
+- The free weather service it uses is for non-commercial use. Heem uses
+  OpenWeather or MET Norway instead, see
+  [live information](modules/live-information.md#the-weather).
 
 Third-party service terms that bind the product:
 

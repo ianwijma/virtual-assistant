@@ -18,6 +18,14 @@
 //       (default 120 seconds).
 //   bun scripts/proof-second-device.ts <https-port> <admin-file> timer <label> <duration-ms>
 //       the same timer.set with the given length (default 10 minutes).
+//   bun scripts/proof-second-device.ts <https-port> <admin-file> timer <label> <duration-ms> <device-id>
+//       the same, ringing on that device.
+//   bun scripts/proof-second-device.ts <https-port> <admin-file> daily <label> <time> <device-id> <minute>
+//       an alarm of every day on that device, first at that time (in
+//       milliseconds since 1970), which is that minute of the household's day.
+//   bun scripts/proof-second-device.ts <https-port> <admin-file> reminder <label> <time>
+//       a reminder of the admin's person, due at that time (in milliseconds
+//       since 1970).
 //   bun scripts/proof-second-device.ts <https-port> <admin-file> list <name> <item>
 //       sync.push of a list.created and one list.item_added (household log).
 //   bun scripts/proof-second-device.ts <https-port> <admin-file> lists
@@ -30,11 +38,20 @@
 //       the admin removes that device (devices.revoke).
 import { readFileSync } from "node:fs";
 
-const [httpsPort, adminFile, mode, argument, argumentTwo] =
-  process.argv.slice(2);
+const [
+  httpsPort,
+  adminFile,
+  mode,
+  argument,
+  argumentTwo,
+  argumentThree,
+  argumentFour,
+] = process.argv.slice(2);
 if (
   !adminFile ||
   (mode !== "timer" &&
+    mode !== "daily" &&
+    mode !== "reminder" &&
     mode !== "follow" &&
     mode !== "route" &&
     mode !== "notify" &&
@@ -160,7 +177,8 @@ if (mode === "route") {
   // The turn has no answer of its own; give the server time to run it.
   await sleep(5000);
   socket.close();
-} else if (mode === "timer") {
+} else if (mode === "timer" || mode === "daily") {
+  const dailyFrom = mode === "daily" ? Number(argumentTwo) : undefined;
   // A timer id is a UUID.
   const timerId = crypto.randomUUID();
   const changeId = `proof-change-${timerId}`;
@@ -175,13 +193,31 @@ if (mode === "route") {
           kind: "timer.set",
           data: {
             timer_id: timerId,
-            kind: "timer",
             label: argument ?? "Proof timer",
             set_by: admin.person,
             set_on: admin.device,
-            duration_ms: Number(argumentTwo ?? 600_000),
-            repeat_days: [],
-            started_at: Date.now(),
+            ...(argumentThree ? { ring_on: argumentThree } : {}),
+            ...(dailyFrom === undefined
+              ? {
+                  kind: "timer",
+                  duration_ms: Number(argumentTwo ?? 600_000),
+                  repeat_days: [],
+                  started_at: Date.now(),
+                }
+              : {
+                  kind: "alarm",
+                  minute_of_day: Number(argumentFour),
+                  repeat_days: [
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday",
+                  ],
+                  next_due_at: dailyFrom,
+                }),
           },
         },
       ],
@@ -194,6 +230,38 @@ if (mode === "route") {
   if (!accepted.some((a) => a.change === changeId))
     throw new Error(`the push of ${changeId} was not accepted`);
   console.log(`[second-device] accepted ${changeId}`);
+  socket.close();
+} else if (mode === "reminder") {
+  const timerId = crypto.randomUUID();
+  const due = new Date(Number(argumentTwo));
+  const result = await ask(
+    "sync.push",
+    {
+      changes: [
+        {
+          change: `proof-reminder-${timerId}`,
+          log: { person: admin.person },
+          record_key: `timer:${timerId}`,
+          kind: "timer.set",
+          data: {
+            timer_id: timerId,
+            kind: "reminder",
+            label: argument ?? "Proof reminder",
+            set_by: admin.person,
+            set_on: admin.device,
+            minute_of_day: due.getHours() * 60 + due.getMinutes(),
+            repeat_days: [],
+            // The moment itself, whatever time zone the household has.
+            next_due_at: due.getTime(),
+          },
+        },
+      ],
+    },
+    "sync.push_result",
+  );
+  if (((result.accepted ?? []) as unknown[]).length !== 1)
+    throw new Error(`the reminder was not accepted: ${JSON.stringify(result)}`);
+  console.log(`[second-device] reminder ${timerId}`);
   socket.close();
 } else if (mode === "list") {
   const listId = crypto.randomUUID();

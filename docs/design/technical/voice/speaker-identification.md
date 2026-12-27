@@ -85,9 +85,14 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   - Matching: the list of the new utterance is compared with every
     voiceprint. The closest one wins, but only when it is closer than
     the strictness allows. Otherwise the voice is unrecognised.
-  - What is compared is set in [summoning](summoning.md): the wake word
-    and the request together, and on a personal device only what was said
-    with the wake word in it.
+  - What is compared is the wake word and the request together, on every
+    device (decision 2358), also when there was a pause between them.
+  - The silence around the speech is cut first, in the recordings of the
+    voice and in what is heard: the model hears the room in it. A
+    voiceprint says how its sound was prepared. One that was made in
+    another way matches nobody, and the server makes it again from the
+    kept recordings when it starts. A recording that cannot be used stops
+    only its own person's voiceprint, and no recording is removed.
 - **Licence.** The code and the weights are under Apache-2.0, see
   [the model's page](https://www.modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced).
   The publisher does not name the data it was trained on. This is
@@ -190,6 +195,55 @@ Members missed in noise:
 - A voiceprint made from wake words and sentences together was not
   measured; the sets used have no person who recorded both.
 
+### The match on a person's own computer
+
+Measured on 27 December 2026 at the default strictness of 0.6, with 96
+generated voices: each is the owner once and a stranger to the 95 others.
+"Before" matched a lone "Hey Cheese" only. "Now" matches it with the
+request after it, without the silence, and lets a voice try twice.
+
+| | Owner before | Owner now, first try | Owner now, with the second | Stranger before | Stranger now, first try | Stranger now, with the second |
+|---|---|---|---|---|---|---|
+| Quiet | 100% | 100% | 100% | 7.8% | 3.5% | 5.5% |
+| Noise at 10 dB | 88% | 89% | 99% | 1.8% | 0.8% | 1.4% |
+| Cheap microphone | 14% | 33% | 52% | 0.1% | 0.02% | 0.1% |
+| Speaking softly | 96% | 96% | 100% | 2.9% | 1.5% | 2.4% |
+
+- In no condition does a stranger get through more often than before, also
+  not with two tries. That is why the strictness stays 0.6.
+- Read the numbers against each other only. Voices of one speech model are
+  more alike than people are: real strangers scored 0.49 at most in the
+  test of the speaker model, and generated ones up to 0.76.
+- "Cheap microphone" is a voice recorded on a good microphone and heard on
+  a bad one. Recording the voice on the computer itself helps there.
+
+**A request that is clearly somebody else's gets no rights from another
+person's wake word** (decision 2358). Ana says the wake word, waits, and Bo
+asks: the joined sound can match Ana. So a request of at least 0.7 seconds
+is matched without the wake word too. Ana is not recognised when the
+request alone is 0.25 or more under the strictness, or when it fits another
+recorded person better by more than 0.05. Measured the same day with 64
+generated voices, the wake word and the request joined:
+
+| | Ana before | Ana now | Bo before | Bo now, recorded | Bo now, not recorded |
+|---|---|---|---|---|---|
+| Quiet | 100% | 100% | 37% | 0.6% | 22% |
+| Noise at 10 dB | 91% | 91% | 13% | 0.3% | 7% |
+| Cheap microphone | 28% | 28% | 0.3% | 0% | 0.3% |
+| Speaking softly | 99% | 98% | 20% | 1.2% | 11% |
+
+- **The same holds for a request in one breath with the wake word.** The
+  recogniser gives no times of words, so the wake word is taken to be as
+  much of the sound as it is of the text. Measured the same way, Bo starting
+  right after Ana's wake word: in quiet he got through 33% before, and now
+  0.9% when he is recorded and 16% when he is not; in noise 13%, 1.2% and
+  7%. It refused Ana not once more than before.
+- A shorter request, such as "yes", is too short to judge alone.
+- Somebody whose voice is not recorded still gets through at times, when
+  they ask right after the owner's own wake word. A stricter limit stops
+  more of them and refuses the owner more: at 0.15 under the strictness
+  Bo gets through 12% in quiet, and Ana in noise 81%.
+
 ## What a household device shows
 
 - **A recognised person is named in a chip** beside the assistant's name,
@@ -256,7 +310,8 @@ Members missed in noise:
   snippet older than 30 days is left out whenever reports are read, and
   removed whenever reports are read or a new report is recorded. No timer
   runs a clean-up. Only admins can listen to it. An admin can switch the keeping of snippets off for
-  the household; the notice is then sent without one. See
+  the household; the notice is then sent without one. When the setting
+  cannot be read, no snippet is kept either. See
   [settings](../server/settings.md).
 - **A report is not a security check.** Recognition is a convenience, so
   a touch must not open what a sensitive action protects. See

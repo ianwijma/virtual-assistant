@@ -1913,6 +1913,23 @@ Done when: Against a test instance or test account of each source the owner chos
 
 Design: [a2ui](design/technical/a2ui.md), [vault](design/technical/server/vault.md), [modules](design/technical/modules/README.md).
 
+### Live information
+
+A building thread, from the owner's feedback on the first release candidates.
+
+- The module `live_information` with the tools `web_search` and `weather`.
+- The search goes to a SearXNG of the household, with a limit for a day that an admin can set. The weather comes from OpenWeather or MET Norway, as an admin chooses.
+- The page "Live information" in the admin panel, with a test of each.
+- The calendar comes later, in a package of its own. A navigation system of the household's own is a longer project after that.
+
+Owns: `crates/protocol/src/live_information.rs`, `crates/core/src/ports/live_information.rs`, `crates/modules/src/live_information`, `apps/server/src/live_information`, `scripts/make-town-list.ts`, and the page in `apps/web-admin/src/pages/features`.
+
+Needs: S3 AI and tools, Admin panel on the real server.
+
+Done when: Against a real SearXNG and a real weather service, an admin sets both up from the page, and an assistant answers a question about opening hours and one about the weather, each with its source.
+
+Design: [live information](design/technical/modules/live-information.md).
+
 ### Claude Code and Codex
 
 A building thread.

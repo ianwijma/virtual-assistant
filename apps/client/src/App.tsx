@@ -1,12 +1,19 @@
 import { Monitor } from "@heem/assets/icons";
-import { createResetRunner, usePlayback, watchQuietState } from "@heem/screens";
+import { createResetRunner, watchQuietState } from "@heem/screens";
 import { type AllAreasLink, PlayingRow, useMusicPlayer } from "@heem/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useShownAccent } from "./accent/useShownAccent";
+import {
+  assistantApart,
+  fakeAssistantWindowApi,
+  openAssistantWindow,
+  tauriAssistantWindowApi,
+} from "./assistantWindow/assistantWindow";
 import { openBridge } from "./bridge";
 import { watchAssignedAssistant } from "./chat/conversation";
+import { windowPeer } from "./chat/windowPeer";
 import { devNotificationFeed } from "./devFeed";
 import {
   openAppSettings,
@@ -14,7 +21,7 @@ import {
 } from "./enrolment/tauriEnrolment";
 import { useVoiceRecorded } from "./enrolment/useVoiceRecorded";
 import { onLauncherCommand } from "./launcher/launcherHost";
-import { mediaRelay } from "./media/mediaRelay";
+import { useWindowPlayback } from "./media/useWindowPlayback";
 import { createNotificationHub } from "./notificationHub";
 import {
   cardsApart,
@@ -46,6 +53,7 @@ import {
   fakeCommandKeysApi,
   fakeListeningApi,
   fakeMicrophoneApi,
+  fakePhoneSettingsApi,
   fakeResetApi,
   personOfDevice,
   previewFromUrl,
@@ -55,6 +63,7 @@ import {
   tauriCommandKeysApi,
   tauriListeningApi,
   tauriMicrophoneApi,
+  tauriPhoneSettingsApi,
   tauriResetApi,
   useHouseholdDevices,
   useMicrophoneMute,
@@ -131,6 +140,12 @@ const commandKeysApi = phone
     : tauriCommandKeysApi();
 const microphoneApi =
   import.meta.env.DEV && inMock ? fakeMicrophoneApi() : tauriMicrophoneApi();
+// What a phone or tablet keeps itself. A desktop has none of it.
+const phoneSettingsApi = !phone
+  ? undefined
+  : import.meta.env.DEV && inMock
+    ? fakePhoneSettingsApi()
+    : tauriPhoneSettingsApi();
 const resetApi =
   import.meta.env.DEV && inMock ? fakeResetApi() : tauriResetApi();
 // One for the whole run, so leaving the settings loses nothing of a reset or a
@@ -146,6 +161,16 @@ const enrolmentRecorder = tauriEnrolmentRecorder();
 const settingsGroupAtStart = new URLSearchParams(location.search)
   .get("settings")
   ?.split("/")[0];
+
+// The assistant's own window, on a person's computer.
+const assistantWindow = assistantApart
+  ? { open: openAssistantWindow, peer: windowPeer("mirror") }
+  : undefined;
+const assistantWindowApi = assistantApart
+  ? tauriAssistantWindowApi()
+  : import.meta.env.DEV && inMock
+    ? fakeAssistantWindowApi()
+    : undefined;
 
 // This device's id, from the server's welcome, or from the grant that registers
 // it: the welcome before sign-in has none, and the grant is the one message
@@ -268,7 +293,10 @@ export function App(props: { walk?: boolean }) {
   }, []);
 
   // Above every page, so that music goes on in Settings too.
-  const { playback, onCard } = usePlayback(notificationHub.bridge, mediaRelay);
+  const { playback, onCard } = useWindowPlayback(
+    notificationHub.bridge,
+    "main",
+  );
   const musicPlayer = useMusicPlayer(playback);
   // The small playing row was touched: back to the player's card in Chat.
   const openPlayer = (playerId: string) => {
@@ -493,6 +521,7 @@ export function App(props: { walk?: boolean }) {
               onOpenSettings={openSettings}
               enrolmentApp={phone ? "phone" : "desktop"}
               microphoneMute={microphoneMute}
+              assistantWindow={assistantWindow}
               playback={playback}
               onCard={onCard}
               onOpenPlayer={openPlayer}
@@ -522,6 +551,7 @@ export function App(props: { walk?: boolean }) {
             assistants={assistants}
             leaveGate={leaveGate}
             commandKeysApi={commandKeysApi}
+            assistantWindowApi={assistantWindowApi}
             listeningApi={listeningApi}
             microphoneApi={microphoneApi}
             // The household tablet's accent is in its own settings (TabletRoot).
@@ -557,6 +587,7 @@ export function App(props: { walk?: boolean }) {
               ) : undefined
             }
             hideListening={phone}
+            phoneSettingsApi={phoneSettingsApi}
             openYourVoiceRequest={yourVoiceRequest}
             voiceRecorded={voiceRecorded}
             yourVoice={{

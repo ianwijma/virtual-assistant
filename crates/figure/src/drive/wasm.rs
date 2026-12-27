@@ -62,6 +62,42 @@ impl DriveHandle {
         self.driver.hidden_parts()
     }
 
+    /// The materials the chosen colours give another texture.
+    #[wasm_bindgen(js_name = texturedMaterials)]
+    pub fn textured_materials(&self) -> Vec<String> {
+        self.driver.chosen_textures().keys().cloned().collect()
+    }
+
+    /// The PNG the chosen colours give a material, empty when they give it none.
+    #[wasm_bindgen(js_name = textureBytes)]
+    pub fn texture_bytes(&self, material: &str) -> Vec<u8> {
+        self.driver
+            .chosen_textures()
+            .get(material)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Shows other choices on the figure as it stands. `options_json` is option name to choice
+    /// name. The hidden parts and the textures are then those of the new choices.
+    #[wasm_bindgen(js_name = changeChoices)]
+    pub fn change_choices(
+        &mut self,
+        package_bytes: &[u8],
+        options_json: &str,
+    ) -> Result<(), JsError> {
+        let options = serde_json::from_str(options_json).map_err(json_error)?;
+        self.driver
+            .change_choices(package_bytes, &options)
+            .map_err(to_js)
+    }
+
+    /// Seconds that passed without a step, for a flight: it ends in time.
+    #[wasm_bindgen(js_name = passMissedTime)]
+    pub fn pass_missed_time(&mut self, seconds: f64) {
+        self.driver.pass_missed_time(seconds);
+    }
+
     /// The names of the states the figure has.
     #[wasm_bindgen(js_name = stateNames)]
     pub fn state_names(&self) -> Vec<String> {

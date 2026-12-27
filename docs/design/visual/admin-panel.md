@@ -139,9 +139,11 @@ Status: agreed.
   background in its own proportions, with the centre kept.
 - **The Speech page holds** provider, language and voice, the sensitivity
   of the wake word, and a button to test each. The sensitivity slider
-  wakes more easily the higher it is set. An advanced part of the page,
-  folded at first, holds the interruption numbers (2000 ms, 500 ms and
-  4000 ms), which an admin sets there. Small changes may follow
+  wakes more easily the higher it is set. How long Heem waits when a
+  person pauses is three choices in the open: Short, Normal and Long. An
+  advanced part of the page, folded at first, holds the interruption
+  numbers and the switch for the sound clips of wrong voice matches. See
+  [the admin panel](../technical/clients/web-admin.md). Small changes may follow
   from the earlier voice assistant. The voice is chosen with the voice
   and model selector below.
 - **The voice and the model of an assistant are chosen with one
@@ -281,6 +283,19 @@ Status: agreed.
   and it cannot be undone. Below it stand the number of items and the
   size of the text kept, for everyone together. No one's history is
   shown.
+- **The Live information page sets up the web search and the weather.** It
+  has three groups, saved with the save bar:
+  - "Web search": the address of the household's SearXNG, and the most
+    searches a day, with the count of today under it.
+  - "Weather": a selector with No weather, OpenWeather and MET Norway.
+    Under it stands only what the chosen one needs: the key, or the name
+    and contact with a link to the terms.
+  - "Your town": the town with a Remove button, and a field that finds
+    another one while typing.
+
+  The first two groups have a test button. It tries what is saved, so it
+  waits while something is not saved. See
+  [live information](../technical/modules/live-information.md).
 - **The Timers page names what is set at home and counts each person's
   reminders.** It has two groups:
   - "Household" has a row for every timer and alarm, and for the reminders

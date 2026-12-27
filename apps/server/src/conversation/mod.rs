@@ -151,6 +151,9 @@ pub struct WatchedTurn {
     pub read_outside: bool,
     /// The id of the voice request, for a spoken turn.
     pub request_id: Option<String>,
+    /// The person did not speak, and the answer is read aloud: the reply to the button of a
+    /// card from a spoken conversation.
+    pub is_read_aloud: bool,
 }
 
 /// What a turn starts with.
@@ -220,6 +223,15 @@ pub struct SavedAnswer {
     was_latest: bool,
     /// When the newest entry before the answer was saved.
     earlier_saved_until: Option<i64>,
+    is_read_aloud: bool,
+}
+
+impl SavedAnswer {
+    /// The caller reads the reply aloud: the model words it so.
+    pub fn read_aloud(mut self) -> Self {
+        self.is_read_aloud = true;
+        self
+    }
 }
 
 /// Where a device is, when it is in another time zone than home. `None` too when the
@@ -537,6 +549,7 @@ impl Conversations {
             conversation: conversation.to_string(),
             was_latest,
             earlier_saved_until,
+            is_read_aloud: false,
         }))
     }
 

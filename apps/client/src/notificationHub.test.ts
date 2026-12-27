@@ -2,6 +2,35 @@ import { createBridge, type Transport } from "@heem/bridge";
 import { expect, it } from "vitest";
 import { createNotificationHub } from "./notificationHub";
 
+it("keeps only the newest state of each notification when asked to", () => {
+  let receive: (text: string) => void = () => {};
+  const bridge = createBridge({
+    post: () => {},
+    start: (r) => {
+      receive = r;
+    },
+    close: () => {},
+  });
+  const hub = createNotificationHub(bridge, { newestOnly: true });
+  const bring = (type: string, body: unknown) =>
+    receive(JSON.stringify({ type, id: 1, body }));
+  const notification = (id: string, title: string) => ({
+    notification: { notification_id: id, title },
+  });
+  bring("notifications.delivered", notification("n1", "Old"));
+  bring("notifications.changed", notification("n1", "New"));
+  bring("notifications.delivered", notification("n2", "Gone"));
+  bring("notifications.removed", { notification_id: "n2" });
+
+  const seen: string[] = [];
+  const hear = (body: { notification: { title: string } }) =>
+    seen.push(body.notification.title);
+  hub.bridge.on("notifications.delivered", hear);
+  hub.bridge.on("notifications.changed", hear);
+  hub.bridge.on("notifications.removed", () => seen.push("removed"));
+  expect(seen).toEqual(["New"]);
+});
+
 it("gives an early notification to the shelf and the Overview alike", () => {
   let receive: (text: string) => void = () => {};
   const transport: Transport = {

@@ -4,6 +4,10 @@ use std::collections::HashMap;
 
 use heem_protocol::ids::DeviceId;
 
+/// The lowest score that wakes when a household has set none. It holds until a test in a real
+/// room.
+pub const DEFAULT_WAKE_SENSITIVITY: f32 = 0.8;
+
 /// The sensitivity per device, with a household default.
 ///
 /// A value is the lowest score that wakes, from 0 to 1. It is passed as the

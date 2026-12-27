@@ -1,9 +1,8 @@
-import { Trash, X } from "@heem/assets/icons";
+import { Trash } from "@heem/assets/icons";
 import {
   Banner,
   Button,
   CharacterCard,
-  Chip,
   DangerSection,
   Field,
   Icon,
@@ -57,10 +56,9 @@ import {
   newAssistantDraft,
   STRICTNESS,
   withModule,
-  withoutWakePhrase,
-  withWakePhrase,
 } from "./assistantDraft";
-import { figureOptions } from "./figures";
+import { chosenLook, figureLook, figureOptions } from "./figures";
+import { WakePhrasesField } from "./WakePhrasesField";
 
 export type AssistantPageProps = {
   assistantsApi: AssistantsApi;
@@ -324,11 +322,6 @@ function AssistantForm(props: {
     setProblem("");
   };
 
-  const addPhrase = () => {
-    setDraft((now) => withWakePhrase(now, phrase));
-    setPhrase("");
-  };
-
   const save = async () => {
     // A member picks no provider or model: the server fills them.
     const stopped = draftProblem(draft, member ? undefined : saved);
@@ -376,6 +369,7 @@ function AssistantForm(props: {
     }
   };
 
+  const look = figureLook(draft.figure);
   const shownName = draft.assistantName.trim() || "New assistant";
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -389,7 +383,12 @@ function AssistantForm(props: {
           // In view while the settings scroll, only where it stands beside
           // them. Above them it would lie over them.
           className="min-[900px]:sticky min-[900px]:top-4"
-          figure={<AssistantFigure figure={draft.figure} />}
+          figure={
+            <AssistantFigure
+              figure={draft.figure}
+              choices={draft.figureChoices}
+            />
+          }
           name={shownName}
           wakePhrase={draft.wakePhrases[0] ?? ""}
           kind={draft.owner.kind === "household" ? "household" : "personal"}
@@ -410,42 +409,46 @@ function AssistantForm(props: {
                 options={figureOptions(draft.figure)}
                 value={draft.figure}
                 changed={draft.figure !== saved.figure}
-                onValueChange={(figure) => change({ figure })}
+                onValueChange={(figure) =>
+                  // Another figure has other looks; the saved one gets its own back.
+                  change({
+                    figure,
+                    figureChoices:
+                      figure === saved.figure ? saved.figureChoices : {},
+                  })
+                }
               />
             </SettingsLine>
+            {look ? (
+              <SettingsLine>
+                <Select
+                  label={look.label}
+                  options={look.choices}
+                  value={chosenLook(look, draft.figureChoices)}
+                  changed={
+                    draft.figure === saved.figure &&
+                    chosenLook(look, draft.figureChoices) !==
+                      chosenLook(look, saved.figureChoices)
+                  }
+                  onValueChange={(choice) =>
+                    change({
+                      figureChoices: {
+                        ...draft.figureChoices,
+                        [look.option]: choice,
+                      },
+                    })
+                  }
+                />
+              </SettingsLine>
+            ) : null}
             <SettingsLine>
-              <SettingsField label="Wake phrases">
-                <div className="flex flex-wrap gap-2">
-                  {draft.wakePhrases.map((one) => (
-                    <Chip key={one}>
-                      {one}
-                      <button
-                        type="button"
-                        aria-label={`Remove ${one}`}
-                        className="flex cursor-pointer border-0 bg-transparent p-0 text-inherit"
-                        onClick={() =>
-                          setDraft((now) => withoutWakePhrase(now, one))
-                        }
-                      >
-                        <Icon icon={X} small />
-                      </button>
-                    </Chip>
-                  ))}
-                </div>
-                <div className="flex items-end gap-2">
-                  <Field
-                    className="flex-1"
-                    aria-label="New wake phrase"
-                    placeholder="Hey Juno"
-                    value={phrase}
-                    onValueChange={setPhrase}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") addPhrase();
-                    }}
-                  />
-                  <Button onClick={addPhrase}>Add</Button>
-                </div>
-              </SettingsField>
+              <WakePhrasesField
+                draft={draft}
+                speechApi={member ? null : speechApi}
+                onChange={setDraft}
+                phrase={phrase}
+                onPhraseChange={setPhrase}
+              />
             </SettingsLine>
             {member ? null : (
               <SettingsLine>

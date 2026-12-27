@@ -69,7 +69,7 @@ test("a second preview stops the first, and the late audio of the first is dropp
 test("saved settings and devices come back from the fake", async () => {
   const api = createFakeSpeechApi();
   const settings = await api.settings();
-  await api.saveSettings({ ...settings, wakeSensitivity: 0.8 });
+  await api.saveSettings(settings, { ...settings, wakeSensitivity: 0.8 });
   expect((await api.settings()).wakeSensitivity).toBe(0.8);
 
   const saved = await api.devices();

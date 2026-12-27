@@ -356,6 +356,36 @@ export type HomeSettings = {
   wayOfTalking: string;
 };
 
+// Live information.
+
+/** A town of the server's list. */
+export type Town = {
+  townId: number;
+  townName: string;
+  /** The region and the country in letters, such as "IL, US". */
+  place: string;
+};
+
+/** Where the web search and the weather come from. */
+export type LiveInformation = {
+  /** The address of the household's SearXNG. Empty: no web search. */
+  searchAddress: string;
+  /** The most searches a day, as it is typed. Empty: no limit. */
+  searchesPerDay: string;
+  /** How many were made today. Read-only. */
+  searchesToday: number;
+  weatherService: "none" | "openweather" | "met_norway";
+  /** Whether a key is stored. The key is never given back. */
+  hasOpenweatherKey: boolean;
+  /** What was typed for the key. Empty: the stored one stays. */
+  newOpenweatherKey: string;
+  /** What MET Norway gets with every request. */
+  metNorwayContact: string;
+  town: Town | null;
+};
+
+export type LiveInformationKind = "web_search" | "weather";
+
 export interface FeaturesInterface {
   /** A page the server has no write message for shows its data read-only. */
   canEdit: { lists: boolean };
@@ -420,6 +450,18 @@ export interface FeaturesInterface {
   loadHome(): Promise<HomeSettings>;
   /** `saved` is what the page was made from: only what differs is stored. */
   saveHome(home: HomeSettings, saved: HomeSettings): Promise<HomeSettings>;
+  loadLiveInformation(): Promise<LiveInformation>;
+  /** `saved` is what the page was made from: only what differs is changed. */
+  saveLiveInformation(
+    draft: LiveInformation,
+    saved: LiveInformation,
+  ): Promise<LiveInformation>;
+  /** Tries what is stored. The line says what came back or what failed. */
+  testLiveInformation(
+    kind: LiveInformationKind,
+  ): Promise<{ works: boolean; line: string }>;
+  /** The towns with a name that starts like this, the largest first. */
+  findTowns(nameStart: string): Promise<Town[]>;
 }
 
 /** A small gradient picture as a data address, so no binary file is needed. */
@@ -787,6 +829,23 @@ const SEED_CLIPBOARD: ClipboardHistory = {
   keptTextBytes: 18_200_000,
 };
 
+const SEED_TOWNS: Town[] = [
+  { townId: 1, townName: "Utrecht", place: "NL" },
+  { townId: 2, townName: "Utrera", place: "ES" },
+  { townId: 3, townName: "Springfield", place: "MO, US" },
+];
+
+const SEED_LIVE_INFORMATION: LiveInformation = {
+  searchAddress: "https://search.home.example",
+  searchesPerDay: "",
+  searchesToday: 12,
+  weatherService: "openweather",
+  hasOpenweatherKey: true,
+  newOpenweatherKey: "",
+  metNorwayContact: "",
+  town: { townId: 1, townName: "Utrecht", place: "NL" },
+};
+
 /** One stored value: load gives a copy, save stores a copy and gives it back. */
 function makeStore<T>(seed: T) {
   let stored = structuredClone(seed);
@@ -836,6 +895,7 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     zoneFromDevice: true,
     wayOfTalking: BUILT_IN_WAY_OF_TALKING,
   });
+  const liveInformation = makeStore(SEED_LIVE_INFORMATION);
 
   return {
     canEdit: { lists: true },
@@ -948,5 +1008,23 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     loadHome: home.load,
     // A saved zone is a chosen one.
     saveHome: (next) => home.save({ ...next, zoneFromDevice: false }),
+    loadLiveInformation: liveInformation.load,
+    saveLiveInformation: ({ newOpenweatherKey, ...next }) =>
+      liveInformation.save({
+        ...next,
+        newOpenweatherKey: "",
+        hasOpenweatherKey: next.hasOpenweatherKey || newOpenweatherKey !== "",
+      }),
+    testLiveInformation: async (kind) => ({
+      works: true,
+      line:
+        kind === "weather"
+          ? "It is 7 °C in Utrecht now."
+          : "The search server answers.",
+    }),
+    findTowns: async (nameStart) =>
+      SEED_TOWNS.filter((town) =>
+        town.townName.toLowerCase().startsWith(nameStart.toLowerCase()),
+      ),
   };
 }

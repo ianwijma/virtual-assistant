@@ -50,10 +50,14 @@ export type Assistant = {
   // Identity
   assistantName: string;
   wakePhrases: string[];
+  /** By wake phrase: other spellings it also listens for. */
+  otherSpellings: Record<string, string[]>;
   /** A voice of the household's text-to-speech; `null` uses the household voice. */
   voice: string | null;
   language: string;
   figure: string;
+  /** What is chosen on the figure, such as its colour, by option name. */
+  figureChoices: Record<string, string>;
   personality: string;
   /** How it talks. Empty: as the household chose. */
   wayOfTalking: string;
@@ -110,6 +114,10 @@ const MODULE_TEXTS: Record<string, { title: string; description: string }> = {
     title: "Clipboard",
     description: "Moves text between devices.",
   },
+  live_information: {
+    title: "Live information",
+    description: "Searches the web and tells the weather.",
+  },
 };
 
 function moduleOf(moduleName: string): AssistantModule {
@@ -156,14 +164,9 @@ function toDraft(
   assistant: NewAssistant,
   base: AssistantRecord | undefined,
 ): AssistantDraft {
-  const wakePhrases: WakePhrase[] = assistant.wakePhrases.map(
-    (phrase) =>
-      base?.wake_phrases.find((one) => one.spellings[0] === phrase) ?? {
-        spellings: [phrase],
-      },
-  );
-  const keptChoices =
-    base?.figure?.figure_id === assistant.figure ? base.figure.choices : {};
+  const wakePhrases: WakePhrase[] = assistant.wakePhrases.map((phrase) => ({
+    spellings: [phrase, ...(assistant.otherSpellings[phrase] ?? [])],
+  }));
   return {
     name: assistant.assistantName,
     language: assistant.language,
@@ -193,7 +196,12 @@ function toDraft(
     ...(assistant.voice === null ? {} : { voice_id: assistant.voice }),
     ...(assistant.figure === ""
       ? {}
-      : { figure: { figure_id: assistant.figure, choices: keptChoices } }),
+      : {
+          figure: {
+            figure_id: assistant.figure,
+            choices: assistant.figureChoices,
+          },
+        }),
     devices: devicesToWire(assistant.devices),
     // Left out, the server keeps what it has.
     ...(assistant.strictnessPercent === null
@@ -212,9 +220,15 @@ function fromRecord(
     wakePhrases: record.wake_phrases.flatMap((phrase) =>
       phrase.spellings[0] === undefined ? [] : [phrase.spellings[0]],
     ),
+    otherSpellings: Object.fromEntries(
+      record.wake_phrases.flatMap(({ spellings: [phrase, ...others] }) =>
+        phrase === undefined || others.length === 0 ? [] : [[phrase, others]],
+      ),
+    ),
     voice: record.voice_id ?? null,
     language: record.language,
     figure: record.figure?.figure_id ?? "",
+    figureChoices: record.figure?.choices ?? {},
     personality: record.personality ?? "",
     wayOfTalking: record.way_of_talking ?? "",
     providerName:
@@ -378,9 +392,11 @@ export function createFakeAssistantsApi(
       assistantId: "assistant-1",
       assistantName: "Heem",
       wakePhrases: ["Hey Heem"],
+      otherSpellings: {},
       voice: null,
       language: "en",
       figure: "butterfly",
+      figureChoices: {},
       personality: "",
       wayOfTalking: "",
       providerName: "openrouter",
@@ -402,6 +418,7 @@ export function createFakeAssistantsApi(
   const copy = (assistant: Assistant): Assistant => ({
     ...assistant,
     wakePhrases: [...assistant.wakePhrases],
+    otherSpellings: { ...assistant.otherSpellings },
     moduleNames: [...assistant.moduleNames],
     devices:
       assistant.devices.kind === "all"

@@ -10,6 +10,11 @@
     public void openAppSettings();
 }
 
+# And MainActivity.openDoNotDisturbSettings the same way.
+-keepclassmembers class app.heem.client.MainActivity {
+    public void openDoNotDisturbSettings();
+}
+
 # And MainActivity.restartApp the same way (reset/mod.rs).
 -keepclassmembers class app.heem.client.MainActivity {
     public void restartApp();
@@ -18,6 +23,11 @@
 # And MainActivity.leaveKiosk (kiosk_exit.rs).
 -keepclassmembers class app.heem.client.MainActivity {
     public void leaveKiosk();
+}
+
+# And the server search (discovery/android.rs).
+-keepclassmembers class app.heem.client.MainActivity {
+    public void updateServerSearch();
 }
 
 # Add project specific ProGuard rules here.

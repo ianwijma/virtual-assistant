@@ -417,6 +417,84 @@ the owner.
     end it. A conversation there has its own Mute button.
     (from feedback 7) [desktop](design/technical/clients/desktop.md)
 
+### The wake word, the voice match and cards
+
+46. A voice that is not recognised is asked "Can you say that again?" once.
+    How does the second try go?
+    Reading: the device listens for 8 seconds, and the wake word may be
+    left out. Whoever speaks then is matched, on what they say then only.
+    A second miss is refused, and the next wake word starts over. While a
+    question of the assistant waits, the voice is refused at once, as that
+    question stays open anyway. It also holds for a phone or a tablet
+    whose owner's voice is recorded.
+    (from feedback 27) [summoning](design/technical/voice/summoning.md)
+47. The owner lets the server keep what nearly sounded like the wake word,
+    with the words. How near, how much of it, and for how long?
+    Reading: a score of at most 15 hundredths below the sensitivity, and
+    never below 50. Only the few words that were compared, six at most, never what was said around them, nor
+    the sound. The words go after 30 days, and the score after a year,
+    like the rest of the log.
+    (from feedback 27) [wake word](design/technical/voice/wake-word.md)
+48. The reply to a card's button is spoken when the card came from a spoken
+    conversation. Where, and when not?
+    Reading: on the device where the button was pressed, once the reply is
+    complete. A card that such a reply shows counts as spoken too. It is
+    also spoken in quiet hours and with the other sounds off, since the
+    person asked for it. It never cuts in; after a minute of waiting, or
+    after End, it stays text.
+    (from feedback 31) [a2ui](design/technical/a2ui.md)
+
+### Alarms and listening on the phone
+
+49. How long does an alarm sound on a phone when nobody stops it?
+    Reading: 5 minutes, as on the desktop. After that a quiet notification
+    stays, with Stop and Snooze.
+    (from feedback 12) [phone and tablet app](design/technical/clients/mobile.md)
+50. Two alarms or timers ring on a phone at once. What does Stop do?
+    Reading: they are one ring with both names, and Stop ends both. So does
+    Snooze.
+    (from feedback 12) [phone and tablet app](design/technical/clients/mobile.md)
+51. May a phone listen during a call with Heem when its switches are off?
+    Reading: yes. The person started the call, so it has the microphone
+    until the call ends, also when the phone is locked meanwhile.
+    (from feedback 26) [phone and tablet app](design/technical/clients/mobile.md)
+
+### The assistant's own window
+
+All of these are in [visual desktop](design/visual/desktop.md).
+
+52. What does "conversation as call instead of call" mean?
+    Reading: a person reads the word "conversation" everywhere on the
+    desktop where it says "call" now, such as "Start a conversation". What
+    it does stays the same: it is open until the person ends it.
+    (from feedback 17)
+53. What does closing the bar do, when closing the window folds it to the
+    bar?
+    Reading: it ends the conversation. The setting is about closing the
+    small and the large window.
+    (from feedback 16)
+54. Does the launcher still get a chat bar of its own, in place of the
+    search line (decision 687)?
+    Reading: no. "Talk to" and "Ask" open the assistant's window, so the
+    launcher needs no conversation of its own.
+    (from feedback 21 and 22)
+
+### Live information
+
+55. The owner chose a SearXNG that already runs on their own network. Does
+    Heem install one for other households?
+    Reading: no. An admin enters the address of one they run themselves.
+    (from feedback 15) [live information]
+56. Each admin enters the contact that MET Norway wants. Does Heem add its
+    own name to it?
+    Reading: no. What the admin enters is all that is sent, and the page
+    asks for a name and a contact.
+    (from feedback 15) [live information]
+57. An admin can set a limit on searches. For how long does it count?
+    Reading: for one day in the household's time zone, for everyone
+    together.
+    (from feedback 15) [live information]
+
 ## 1. Now
 
 ## 2. Next
@@ -719,6 +797,7 @@ detail.
 [text to speech]: design/technical/voice/text-to-speech.md
 [settings]: design/technical/server/settings.md
 [wallpapers]: design/technical/server/wallpapers.md
+[live information]: design/technical/modules/live-information.md
 [approvals]: design/technical/server/approvals.md
 [glance bars]: design/technical/server/glance-bars.md
 [character]: design/technical/voice/character.md

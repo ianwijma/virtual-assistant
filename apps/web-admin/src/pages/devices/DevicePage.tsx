@@ -19,6 +19,19 @@ import {
 } from "@heem/ui";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { PageSaveBar } from "../../frame/PageSaveBar";
+import {
+  FoldedSettings,
+  InterruptionNumbers,
+  TurnEndChoice,
+} from "../../turnTaking/TurnTakingFields";
+import {
+  INTERRUPTION_KEY,
+  type InterruptionTexts,
+  interruptionFits,
+  interruptionTexts,
+  interruptionToWire,
+  withInterruptionEdits,
+} from "../../turnTaking/turnTaking";
 import { keptTyped, unsavedFields } from "../../typed/keptTyped";
 import { useKeptWhileOpen } from "../../typed/useTyped";
 import type { DeviceRecord, DevicesApi } from "./api";
@@ -32,6 +45,7 @@ import {
   type SettingLine,
   type SettingState,
   type SettingsState,
+  stateOf,
   stateWithHousehold,
   wireKey,
 } from "./deviceSettings";
@@ -72,18 +86,29 @@ type Unsaved = {
   roomName?: string;
   settings?: Partial<SettingsState>;
   following?: Partial<Following>;
+  /** Only the edited interruption numbers, so the others stay the server's. */
+  interruption?: Partial<InterruptionTexts>;
 };
+
+/** The interruption numbers of a state: every kind of device has them. */
+const numbersOf = (settings: SettingsState) =>
+  settings[INTERRUPTION_KEY] as InterruptionTexts;
 
 /** What is typed and not saved; undefined when nothing is. */
 function unsavedOf(saved: Draft, draft: Draft): Unsaved | undefined {
   const fields = unsavedFields(saved, draft);
-  return (
-    fields && {
-      ...fields,
-      settings: unsavedFields(saved.settings, draft.settings),
-      following: unsavedFields(saved.following, draft.following),
-    }
-  );
+  if (!fields) return undefined;
+  const { [INTERRUPTION_KEY]: _, ...settings } =
+    unsavedFields(saved.settings, draft.settings) ?? {};
+  return {
+    ...fields,
+    settings,
+    following: unsavedFields(saved.following, draft.following),
+    interruption: unsavedFields(
+      numbersOf(saved.settings),
+      numbersOf(draft.settings),
+    ),
+  };
 }
 
 /** The saved values with the kept ones over them, of the lines the page has. */
@@ -97,7 +122,13 @@ function draftWith(saved: Draft, kept: Unsaved | undefined): Draft {
   return {
     name: kept?.name ?? saved.name,
     roomName: kept?.roomName ?? saved.roomName,
-    settings: known<SettingsState>(saved.settings, kept?.settings),
+    settings: {
+      ...known<SettingsState>(saved.settings, kept?.settings),
+      [INTERRUPTION_KEY]: {
+        ...numbersOf(saved.settings),
+        ...kept?.interruption,
+      },
+    },
     following: known<Following>(saved.following, kept?.following),
   };
 }
@@ -148,6 +179,11 @@ export function DevicePage(props: {
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [problem, setProblem] = useState("");
+  // The keys the server did not take at the last save.
+  const [refused, setRefused] = useState<readonly string[]>([]);
+  // The interruption numbers are folded at first; one that does not fit opens them.
+  const [numbersOpen, setNumbersOpen] = useState(false);
+  const [showNumberProblems, setShowNumberProblems] = useState(false);
   // What was typed before the browser loaded the page again.
   const [kept] = useState(() => keptTyped<Unsaved>(DEVICE_FORMS + device));
 
@@ -245,12 +281,36 @@ export function DevicePage(props: {
   const changeCount =
     settingChanges.length + (nameChanged ? 1 : 0) + (roomChanged ? 1 : 0);
 
+  /** The interruption numbers that hold on the device now: its own, else the household's. */
+  const numbersNow = async (shown: InterruptionTexts) => {
+    const [own] = await api.readSettings(device, [INTERRUPTION_KEY]);
+    if (own) return interruptionTexts(own.value);
+    // A member may not read the household's.
+    if (member) return shown;
+    const [found] = await api.readHouseholdSettings([INTERRUPTION_KEY]);
+    return interruptionTexts(found?.value);
+  };
+
   const save = async () => {
     const four = draft.settings.pinned_areas;
     if (Array.isArray(four) && four.includes(EMPTY_PLACE)) {
       setProblem("Pick four areas for the bar first.");
       return;
     }
+    // The interruption numbers, when they are sent: not when they follow the household.
+    const numbers = settingChanges.some(
+      (one) => one.setting_key === INTERRUPTION_KEY && one.value !== null,
+    )
+      ? numbersOf(draft.settings)
+      : undefined;
+    if (numbers && !interruptionFits(numbers)) {
+      setNumbersOpen(true);
+      setShowNumberProblems(true);
+      setProblem("One of the numbers for talking over an answer does not fit.");
+      return;
+    }
+    setShowNumberProblems(false);
+    setRefused([]);
     setSaving(true);
     setProblem("");
     // What was written so far becomes the saved state, also when a later call fails.
@@ -259,7 +319,8 @@ export function DevicePage(props: {
       settings: { ...saved.settings },
       following: { ...saved.following },
     };
-    const keep = () => setLoaded({ ...loaded, saved: next });
+    let household = householdValues;
+    const keep = () => setLoaded({ ...loaded, saved: next, household });
     let listChanged = false;
     try {
       if (nameChanged) {
@@ -273,10 +334,66 @@ export function DevicePage(props: {
         listChanged = true;
       }
       if (settingChanges.length > 0) {
-        const denied = await api.writeSettings(device, settingChanges);
+        let sent = draft.settings;
+        let changes = settingChanges;
+        if (numbers) {
+          // The three are one value: the ones not edited here stay what holds now.
+          const shownBefore = numbersOf(saved.settings);
+          const merged = withInterruptionEdits(
+            shownBefore,
+            numbers,
+            await numbersNow(shownBefore),
+          );
+          sent = { ...sent, [INTERRUPTION_KEY]: merged };
+          changes = changes.map((one) =>
+            one.setting_key === INTERRUPTION_KEY
+              ? { ...one, value: interruptionToWire(merged) }
+              : one,
+          );
+        }
+        const denied = await api.writeSettings(device, changes);
+        if (!mounted.current) return;
+        setRefused(denied);
+        if (denied.includes(INTERRUPTION_KEY)) setNumbersOpen(true);
+        // A line that follows the household again shows what the household has now.
+        const cleared = changes
+          .filter((one) => one.value === null)
+          .map((one) => one.setting_key)
+          .filter((key) => !denied.includes(key));
+        if (cleared.length > 0 && !member) {
+          // When it cannot be read, the values from before stay shown.
+          const values = await api
+            .readHouseholdSettings(cleared)
+            .catch(() => undefined);
+          if (!mounted.current) return;
+          if (values) {
+            const found = stateOf(groups, values);
+            const news = Object.fromEntries(
+              cleared.map((key) => [key, found[key]]),
+            );
+            household = { ...household, ...news };
+            sent = { ...sent, ...news };
+          }
+        }
+        // What was edited while the save ran stays.
+        setDraft(
+          (shown) =>
+            shown && {
+              ...shown,
+              settings: Object.fromEntries(
+                Object.entries(shown.settings).map(([key, value]) => [
+                  key,
+                  value === draft.settings[key] &&
+                  !denied.includes(wireKey(key))
+                    ? sent[key]
+                    : value,
+                ]),
+              ),
+            },
+        );
         for (const key of Object.keys(draft.settings)) {
           if (!denied.includes(wireKey(key))) {
-            next.settings[key] = draft.settings[key];
+            next.settings[key] = sent[key];
             if (key in draft.following)
               next.following[key] = draft.following[key];
           }
@@ -337,7 +454,34 @@ export function DevicePage(props: {
       following: { ...draft.following, [key]: true },
     });
 
+  const notSaved = (key: string) =>
+    refused.includes(key) ? "The server did not save this." : undefined;
+
   const renderLine = (line: SettingLine) => {
+    if (line.control !== "interruption_numbers") return renderOpenLine(line);
+    const follows = draft.following[line.key];
+    return (
+      <FoldedSettings
+        key={line.key}
+        title={line.title}
+        description={
+          follows
+            ? "Advanced. Follows the household."
+            : "Advanced. This device has its own numbers."
+        }
+        changed={
+          follows !== saved.following[line.key] ||
+          !isSameState(saved.settings[line.key], draft.settings[line.key])
+        }
+        open={numbersOpen}
+        onOpenChange={setNumbersOpen}
+      >
+        {renderOpenLine(line)}
+      </FoldedSettings>
+    );
+  };
+
+  const renderOpenLine = (line: SettingLine) => {
     // A member may not read the household's value, so a following line shows
     // no value, only that it follows (no invented number).
     if (member && line.followsHousehold && draft.following[line.key]) {
@@ -409,6 +553,29 @@ export function DevicePage(props: {
             }}
           />
         </SettingsLine>
+      );
+    }
+    if (line.control === "turn_end") {
+      return (
+        <TurnEndChoice
+          key={line.key}
+          value={value as number}
+          changed={changed}
+          message={notSaved(line.key)}
+          onValueChange={(ms) => setSetting(line.key, ms)}
+        />
+      );
+    }
+    if (line.control === "interruption_numbers") {
+      return (
+        <InterruptionNumbers
+          key={line.key}
+          texts={value as InterruptionTexts}
+          saved={saved.settings[line.key] as InterruptionTexts}
+          showProblems={showNumberProblems}
+          message={notSaved(line.key)}
+          onChange={(texts) => setSetting(line.key, texts)}
+        />
       );
     }
     if (line.control === "time") {
@@ -567,6 +734,8 @@ export function DevicePage(props: {
         onDiscard={() => {
           setDraft(saved);
           setProblem("");
+          setRefused([]);
+          setShowNumberProblems(false);
         }}
         onSave={save}
       />

@@ -146,10 +146,11 @@ fallback = "smile"
 
 [[tag]]
 name = "hover"
-does = "Lifts off and hovers for a moment"
-when = "Something is exciting or wonderful"
+does = "Takes off and flies on the spot while you talk"
+when = "You are asked to fly or hover, or something is exciting or wonderful"
 kind = "gesture"
 clip = "clips/hover.vrma"      # humanoid part: lift and legs; the wings beat by the driver below
+lift = 0.08                    # it leaves the floor: metres on top of the 0.09 of the clip
 set = { wing-beat = 1.0 }
 needs = ["wings"]
 fallback = "buzz"

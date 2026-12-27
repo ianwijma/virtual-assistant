@@ -708,6 +708,7 @@ async fn an_approval_of_a_wrong_match_is_answered_by_the_person_and_not_shown_on
     let tap = NotificationActed {
         notification_id: NotificationId(notification),
         action: NotificationAction::Approve,
+        acted_at: None,
     };
     kitchen.send(&tap).await;
     wait_for::<PermissionDenied>(&mut kitchen, Duration::from_secs(5), &mut vec![])

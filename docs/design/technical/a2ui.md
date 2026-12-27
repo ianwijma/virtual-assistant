@@ -493,6 +493,16 @@ first release. Each has a spoken form.
   answer to the assistant is pressed. The card is switched off and the
   assistant's reply follows. Other buttons, such as a media control, Copy
   code, Open in mail or a timer's pause, do not switch a card off.
+- **The reply is spoken when the card came from a spoken conversation**
+  (decision 2360). It is shown as it is written, and said once it is
+  complete, on the device where the button was pressed. A card that such a
+  reply shows counts as spoken too. The reply waits while the device is
+  busy, for a minute at most, and replies are said in their order. Right
+  before it is said the server looks again: not after End, on a household
+  device not in another conversation, and not when the person it is for is
+  no longer the recognised one. The
+  column `made_in_spoken_turn` of `composed_cards` holds where a card came
+  from.
 - **A timer, alarm, reminder, checklist or note stays in use in an
   answered card,** because its buttons act on the real one. The rest of
   the card is switched off.
