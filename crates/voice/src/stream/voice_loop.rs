@@ -233,6 +233,7 @@ enum Event {
     ReleaseWaitOver,
     HandOverWaitOver,
     AnnouncementStuck,
+    StopReportMissing,
     FramesStopped,
     PersonWaitOver,
     BeforePress(Option<SttEvent>),
@@ -245,6 +246,9 @@ const LAST_STOP_REPORT_WAIT_MS: u64 = 5_000;
 /// How long an announcement may go on without the device playing more of it. A device that
 /// cannot play now, such as a phone whose voice service has stopped, reports nothing.
 const ANNOUNCEMENT_WAIT: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// How long a cut announcement waits for the device to say that it stopped.
+pub(super) const STOP_REPORT_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// How long the loop waits for the last text after the key is let go: a hung
 /// recogniser cannot hang the device.
@@ -419,6 +423,8 @@ struct Runner {
     held: Option<Hold>,
     /// Set while an announcement is said: over when the device plays nothing more of it.
     announcement_wait: Option<futures_timer::Delay>,
+    /// Set while a cut announcement waits for the stop report: over when none comes.
+    stop_report_wait: Option<futures_timer::Delay>,
     /// Set by each microphone frame while the voice is paused: over when no more come, as
     /// the device closed its microphone. The silence that ends a false pause is not heard.
     frames_wait: Option<futures_timer::Delay>,
@@ -597,6 +603,7 @@ impl Runner {
             paused_speech_started_ms: None,
             held: None,
             announcement_wait: None,
+            stop_report_wait: None,
             frames_wait: None,
             last_stop_expected_since_ms: None,
         }
@@ -633,6 +640,7 @@ impl Runner {
                 () = release_wait_over(&mut self.held).fuse() => Event::ReleaseWaitOver,
                 () = wait_over(&mut self.hand_over_wait).fuse() => Event::HandOverWaitOver,
                 () = wait_over(&mut self.announcement_wait).fuse() => Event::AnnouncementStuck,
+                () = wait_over(&mut self.stop_report_wait).fuse() => Event::StopReportMissing,
                 () = wait_over(&mut self.frames_wait).fuse() => Event::FramesStopped,
                 () = wait_over(&mut self.person_wait).fuse() => Event::PersonWaitOver,
                 input = next_input(&mut inputs, waiting_for_release).fuse() => Event::Input(input),
@@ -648,6 +656,7 @@ impl Runner {
                     self.expect_last_stop_report();
                     self.drop_announcement().await?;
                 }
+                Event::StopReportMissing => self.on_stop_report_missing().await?,
                 Event::FramesStopped => self.on_frames_stopped().await?,
                 Event::PersonWaitOver => self.on_person_wait_over(),
                 Event::BeforePress(event) => self.on_before_press(event).await?,
@@ -868,6 +877,8 @@ impl Runner {
         self.utterance.clear();
         // The device is not told that something is thought about: nobody asked anything.
         self.phase = LoopState::Thinking;
+        // One made for a person who was recognised by voice can be withdrawn.
+        self.timeline.request_id = start.request_id.clone();
         if !self.speak_start(start, true).await {
             self.config
                 .assistant
@@ -1354,6 +1365,7 @@ impl Runner {
             return self.on_unasked_stop_report(position).await;
         }
         self.stop_report_owed = false;
+        self.stop_report_wait = None;
         if let Some(mut answer) = self.cut_pending.take() {
             answer.samples_played = position.samples_played;
             self.finish_cut(answer).await;
@@ -1374,6 +1386,21 @@ impl Runner {
             return self.carry_out_resume().await;
         }
         Ok(())
+    }
+
+    /// The device never said that it stopped a cut announcement: the last place it reported
+    /// counts. Its report may still come, and is then not taken for that of the next one.
+    async fn on_stop_report_missing(&mut self) -> Flow {
+        self.stop_report_wait = None;
+        let Some(cut) = &self.cut_pending else {
+            return Ok(());
+        };
+        let position = PlaybackPosition {
+            samples_played: cut.samples_played,
+            output_delay_ms: 0,
+        };
+        self.expect_last_stop_report();
+        self.on_stop_report(position).await
     }
 
     /// The device reported a stop that was not asked for. It only updates the
@@ -1462,6 +1489,17 @@ impl Runner {
             self.phase == LoopState::Thinking && self.next_words.speaking_since_ms.is_some();
         if self.tracker.is_paused() || self.stop_report_owed || waits_for_person {
             return Ok(());
+        }
+        // A withdrawal that still waits in the reports counts already.
+        let has_ready_sound = self
+            .answer
+            .as_ref()
+            .is_some_and(|answer| answer.sent < answer.frames.len());
+        if has_ready_sound
+            && let Some(request_id) = self.timeline.request_id.clone()
+            && !self.config.assistant.may_be_said(&request_id)
+        {
+            return self.withdraw_answer(&request_id).await;
         }
         let Some(answer) = &mut self.answer else {
             return Ok(());
@@ -1565,7 +1603,11 @@ impl Runner {
                     self.keep_turn(text, frames);
                     self.next_words.speaking_since_ms = None;
                 } else {
-                    let verdict = self.config.summon_check.check(text, &frames).await;
+                    let speech = KeptSpeech {
+                        frames: &frames,
+                        origin: self.speech_origin,
+                    };
+                    let verdict = self.config.summon_check.check_said(text, speech).await;
                     self.follow_verdict(verdict).await?;
                 }
             }
@@ -1609,7 +1651,14 @@ impl Runner {
         self.held_resume = false;
         match self.cancel_answer() {
             // The device has not sent its stop report yet: wait for it.
-            Some(answer) if self.stop_report_owed => self.cut_pending = Some(answer),
+            Some(answer) if self.stop_report_owed => {
+                // Others wait for the end of an announcement, so it does not wait for ever
+                // for a device that reports nothing.
+                if answer.announcement {
+                    self.stop_report_wait = Some(futures_timer::Delay::new(STOP_REPORT_WAIT));
+                }
+                self.cut_pending = Some(answer);
+            }
             Some(answer) => self.finish_cut(answer).await,
             None => {
                 self.config

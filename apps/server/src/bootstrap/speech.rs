@@ -543,6 +543,7 @@ fn spawn_reloads(
                         if let (Some(speech_to_text), Some(_)) =
                             (engines.speech_to_text, engines.text_to_speech)
                         {
+                            let had_voice_models = voice_models.is_some();
                             if voice_models.is_none() {
                                 let dir = models_dir.clone();
                                 match tokio::task::spawn_blocking(move || load_voice_models(&dir))
@@ -568,6 +569,18 @@ fn spawn_reloads(
                                     speech_gate: models.speech_gate.clone(),
                                 });
                                 voice_ready = true;
+                                // A voiceprint of an earlier model, or of sound that was
+                                // prepared in another way, matches nobody. Those are made
+                                // again from the kept recordings.
+                                if !had_voice_models && let Some(enrolment) = voice.enrolment() {
+                                    tokio::spawn(async move {
+                                        if let Err(error) = enrolment.remake_voiceprints().await {
+                                            tracing::warn!(
+                                                "the voiceprints were not made again: {error}"
+                                            );
+                                        }
+                                    });
+                                }
                             } else {
                                 complete = false;
                             }

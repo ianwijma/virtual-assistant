@@ -38,6 +38,8 @@ pub(super) struct Output {
     pub(super) skip_final_answer: bool,
     /// The id of the voice request the turn answers, which its timeline gets.
     pub(super) request_id: Option<String>,
+    /// The person did not speak, and the answer is read aloud once it is complete.
+    pub(super) is_read_aloud: bool,
     /// The words of earlier steps, saved already with their tool calls.
     pub(super) saved_with_calls: String,
     /// The tools the turn used so far.
@@ -261,6 +263,7 @@ impl Output {
             asked_approval: false,
             skip_final_answer: false,
             request_id: None,
+            is_read_aloud: false,
             saved_with_calls: String::new(),
             used_tools: Arc::default(),
             effects: Arc::default(),

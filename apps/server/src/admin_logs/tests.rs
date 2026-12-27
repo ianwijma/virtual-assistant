@@ -15,6 +15,10 @@ use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
 use crate::identity::Identity;
 use crate::settings::{DeviceAccessOwners, SettingsService};
+use crate::summoning::{
+    DecisionScore, HEARD_WORDS_KEPT_MS, SqliteSummoningLog, SummoningLog, SummoningLogEntry,
+    SummoningReason, SummoningState,
+};
 
 fn actor(person: &str, role: Role) -> Actor {
     Actor {
@@ -43,8 +47,8 @@ fn logs() -> (AdminLogs, AccessLog, UnboundedReceiver<Command>) {
     let (commands, replies) = unbounded_channel();
     let connection = registry.register(commands);
     registry.set_device(connection, DeviceId("d1".into()));
-    let access_log = AccessLog::new(database.clone(), clock);
-    let logs = AdminLogs::new(database, settings, access_log.clone(), registry);
+    let access_log = AccessLog::new(database.clone(), clock.clone());
+    let logs = AdminLogs::new(database, settings, access_log.clone(), registry, clock);
     (logs, access_log, replies)
 }
 
@@ -109,6 +113,37 @@ async fn the_second_page_has_the_older_entries_and_nothing_twice() {
     assert_eq!(second.body["entries"].as_array().unwrap().len(), 1);
     assert_eq!(second.body["entries"][0]["admin_access_entry_id"], 1);
     assert_eq!(second.body["older_entries_exist"], false);
+}
+
+#[test]
+fn heard_words_are_not_shown_after_30_days_also_without_a_clean_up() {
+    let (logs, _, _) = logs();
+    let summoning = SqliteSummoningLog::new(logs.database.clone());
+    let now = logs.clock.now().0;
+    for decided_at in [now, now - HEARD_WORDS_KEPT_MS - 1] {
+        summoning.record(SummoningLogEntry {
+            at: Timestamp(decided_at),
+            device: DeviceId("d1".into()),
+            assistant: None,
+            person: None,
+            from_state: SummoningState::Idle,
+            to_state: SummoningState::Idle,
+            reason: SummoningReason::WakeWordNearlyHeard,
+            score: Some(DecisionScore {
+                score: 0.7,
+                needed: 0.8,
+                heard_words: Some("hey ham".into()),
+            }),
+        });
+    }
+    let (decisions, _) = logs
+        .summoning_decisions(&LogFilter::default(), None)
+        .unwrap();
+    let words: Vec<Option<String>> = decisions
+        .into_iter()
+        .map(|decision| decision.score.unwrap().heard_words)
+        .collect();
+    assert_eq!(words, [Some("hey ham".to_string()), None]);
 }
 
 #[tokio::test]

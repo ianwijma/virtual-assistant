@@ -6,6 +6,7 @@ import type {
   RequestTimelineScreen,
   SettingChangeLogEntry,
   SummoningDecisionEntry,
+  SummoningDecisionScore,
 } from "@heem/bridge";
 
 const DAY = 86_400_000;
@@ -224,6 +225,12 @@ export function positionOf(view: string, row: unknown): LogPagePosition {
   }
   const one = row as AdminAccessEntry;
   return { at: one.accessed_at, entry_id: one.admin_access_entry_id };
+}
+
+/** How close a wake word or a voice was: `heard “hey chef”, 68% alike, 80% needed`. */
+export function scoreText(score: SummoningDecisionScore): string {
+  const close = `${score.score_percent}% alike, ${score.needed_percent}% needed`;
+  return score.heard_words ? `heard “${score.heard_words}”, ${close}` : close;
 }
 
 /** A setting value as short text. */

@@ -34,6 +34,7 @@ import {
   rangeLabel,
   SETTING_KINDS,
   type SettingScope,
+  scoreText,
   screenLabel,
   screensByStep,
   secondsLabel,
@@ -586,6 +587,7 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
               description: [
                 timeLabel(one.decided_at),
                 deviceName(one.device),
+                ...(one.score ? [scoreText(one.score)] : []),
                 `${one.from_state} → ${one.to_state}`,
                 ...(one.person ? [personName(one.person)] : []),
                 ...(one.assistant ? [one.assistant] : []),

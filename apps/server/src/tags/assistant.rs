@@ -173,6 +173,10 @@ impl VoiceAssistant for TaggedAssistant {
         })
     }
 
+    fn may_be_said(&self, request_id: &str) -> bool {
+        self.inner.may_be_said(request_id)
+    }
+
     async fn finish(&self, outcome: AnswerOutcome) {
         // The model's history keeps the tags of the clauses that were heard, and drops
         // those of clauses that were not played.
