@@ -22,8 +22,9 @@ const PORTAL_INTERFACE: &str = "org.freedesktop.portal.Notification";
 
 /// The action of a click on the notification itself.
 const CLICK: &str = "default";
-/// How often it is checked whether the notification still has a reason.
-const CHECK_EVERY: Duration = Duration::from_secs(1);
+/// How often it is checked whether the notification still has a reason. Often,
+/// since it may say too much from the moment the screen is shared.
+const CHECK_EVERY: Duration = Duration::from_millis(100);
 /// How long to wait before a notification the desktop closed is shown again.
 const SHOW_AGAIN_AFTER: Duration = Duration::from_secs(5);
 /// The reason of `NotificationClosed` that says the person closed it.

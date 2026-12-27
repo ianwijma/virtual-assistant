@@ -503,6 +503,26 @@ All of these are in [visual desktop](design/visual/desktop.md).
     together.
     (from feedback 15) [live information]
 
+### Cards while the screen is shared
+
+60. The owner made what a card shows a choice of four, one of them
+    "Everything". What does the switch that hides the text do then, and is
+    it still on after a restart?
+    Reading: with "Everything" there is nothing to hide, so the switch is
+    off and the tray menu has no line for it. After a restart it is as the
+    person left it, so that nothing shows by surprise.
+    (from decision 2379) [desktop](design/technical/clients/desktop.md)
+61. With the choice "Nothing until sharing stops", does a ringing timer
+    show?
+    Reading: no card at all, as the choice says. Its sound still comes, and
+    it is stopped in the launcher or on another device.
+    (from decision 2379) [desktop](design/technical/clients/desktop.md)
+62. Do the notifications in the launcher and the main window hide their
+    text too while the screen is shared?
+    Reading: no. The cards come by themselves; the launcher and the main
+    window are opened by the person.
+    (from decision 2277) [desktop](design/technical/clients/desktop.md)
+
 ## 1. Now
 
 ## 2. Next

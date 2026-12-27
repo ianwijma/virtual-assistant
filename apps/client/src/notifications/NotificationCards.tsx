@@ -1,24 +1,32 @@
 import { ClipboardText, MicrophoneSlash } from "@heem/assets/icons";
 import { Icon, NotificationStack, type NotificationStackProps } from "@heem/ui";
+import { type CardDetail, hiddenLine, withDetail } from "./cardDetail";
 import type { ShelfCard } from "./cardShelf";
 import { kindIcon, timeLabel } from "./present";
 
 /** One card of the stack, as the stack draws it. */
 export type CardEntry = NotificationStackProps["notifications"][number];
 
-/** A card of the shelf, as the stack draws it. */
-export function cardEntry(card: ShelfCard, now: number): CardEntry {
+/** A card of the shelf, as the stack draws it with this detail. */
+export function cardEntry(
+  card: ShelfCard,
+  now: number,
+  detail: CardDetail = "everything",
+): CardEntry {
   const common = {
     id: card.notification_id,
     time: timeLabel(card.arrived_at, now),
   };
-  if ("sending_device_name" in card)
-    return {
-      ...common,
-      icon: <Icon icon={ClipboardText} />,
+  if ("sending_device_name" in card) {
+    // Who sent it and that it is the clipboard: nothing of the item itself.
+    const who = {
       title: "Clipboard",
       text: `${card.sending_device_name} sent you an item.`,
     };
+    const entry = { ...common, icon: <Icon icon={ClipboardText} />, ...who };
+    return withDetail(entry, detail, who);
+  }
+  // Heem's own word to the person who pressed the key: nothing private.
   if ("microphone_muted" in card)
     return {
       ...common,
@@ -26,13 +34,17 @@ export function cardEntry(card: ShelfCard, now: number): CardEntry {
       title: "Microphone muted",
       text: "Unmute it to talk.",
     };
-  return {
+  const entry: CardEntry = {
     ...common,
     icon: kindIcon(card.kind),
     title: card.source_name,
     text: card.title,
     state: card.needs_answer ? "asking" : undefined,
   };
+  return withDetail(entry, detail, {
+    title: card.source_name,
+    text: hiddenLine,
+  });
 }
 
 export type NotificationCardsProps = {
@@ -52,6 +64,8 @@ export type NotificationCardsProps = {
    * through them: in a short window they can lie over its buttons.
    */
   held?: boolean;
+  /** How much a card shows. Everything when left out. */
+  detail?: CardDetail;
 };
 
 /**
@@ -67,6 +81,7 @@ export function NotificationCards({
   listOpen,
   onListOpenChange,
   held,
+  detail,
 }: NotificationCardsProps) {
   const now = Date.now();
   return (
@@ -78,10 +93,11 @@ export function NotificationCards({
         untouchable={held}
         open={listOpen}
         onOpenChange={onListOpenChange}
-        notifications={[
-          ...ringing,
-          ...cards.map((card) => cardEntry(card, now)),
-        ]}
+        notifications={
+          detail === "nothing"
+            ? []
+            : [...ringing, ...cards.map((card) => cardEntry(card, now, detail))]
+        }
       />
     </div>
   );
