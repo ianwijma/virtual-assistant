@@ -96,7 +96,6 @@ async fn a_running_timer_reaches_the_client_as_being_worked_on() {
     let person = admin.invite_person("p@example.org", Role::Member).await;
     let mut phone = TestClient::connect(&server).await;
     phone.hello(None).await;
-    // A phone holds no copy of the timers of its own, so the server rings it.
     let granted = phone
         .sign_in_personal_as(
             &sink,
@@ -110,6 +109,12 @@ async fn a_running_timer_reaches_the_client_as_being_worked_on() {
         .identity
         .actor(&granted.device, Some(&person))
         .unwrap();
+    // Not set on the phone, which rings its own: on a device that is away, so
+    // the server rings the phone of the person who set it.
+    let actor = Actor {
+        device: DeviceId("away".to_string()),
+        ..actor
+    };
     server
         .state
         .timers
@@ -244,7 +249,7 @@ async fn a_snoozed_alarm_and_a_snoozed_reminder_return_at_the_chosen_time() {
     let mut admin = TestClient::connect(&server).await;
     admin.hello(None).await;
     admin.set_mail_account(&sink).await;
-    admin.sign_in_personal(&sink, ADMIN_EMAIL).await;
+    let desk = admin.sign_in_personal(&sink, ADMIN_EMAIL).await.device;
     admin.invite_person("p@example.org", Role::Member).await;
     let mut phone = TestClient::connect(&server).await;
     phone.hello(None).await;
@@ -256,6 +261,9 @@ async fn a_snoozed_alarm_and_a_snoozed_reminder_return_at_the_chosen_time() {
             Capabilities::default(),
         )
         .await;
+    // The alarm is to ring on the desk, which goes away: the server rings the
+    // phone of the person who set it.
+    drop(admin);
 
     // An alarm and a reminder, both due in about two seconds.
     let due = Timestamp(now().0 + 2000);
@@ -274,7 +282,7 @@ async fn a_snoozed_alarm_and_a_snoozed_reminder_return_at_the_chosen_time() {
             label: "wake".to_string(),
             set_by: granted.person.clone(),
             set_on: granted.device.clone(),
-            ring_on: (kind == TimerKind::Alarm).then(|| granted.device.clone()),
+            ring_on: (kind == TimerKind::Alarm).then(|| desk.clone()),
             duration_ms: None,
             minute_of_day: Some(0),
             due_date: None,

@@ -3168,6 +3168,12 @@ mod tests {
             .identity
             .actor(&one.id, Some(&one.person))
             .unwrap();
+        // Set on a device that is away, so the server rings the person's phone.
+        // Its own timers a phone rings itself.
+        let actor = heem_core::ports::permission::Actor {
+            device: DeviceId("away".to_owned()),
+            ..actor
+        };
         let set = |label: &str| {
             server.state.timers.set(
                 &actor,

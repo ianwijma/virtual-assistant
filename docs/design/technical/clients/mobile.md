@@ -282,6 +282,15 @@ dependency under the GPL that lacks such a permission. See
   now.
   Feedback (owner, 2026-12-09): keep the notification row for now; a
   component thread designs the card.
+- How long does an alarm sound on a phone when nobody stops it?
+  Reading: 5 minutes, as on the desktop. After that a quiet notification
+  stays, with Stop and Snooze.
+- Two alarms or timers ring on a phone at once. What does Stop do?
+  Reading: they are one ring with both names, and Stop ends both. So does
+  Snooze.
+- May a phone listen during a call with Heem when its switches are off?
+  Reading: yes. The person started the call, so it has the microphone until
+  the call ends, also when the phone is locked meanwhile.
 - Which key signs the APK of the first release? The owner said "For now,
   Android apps are unsigned." Android does not install an APK without any
   signature.
