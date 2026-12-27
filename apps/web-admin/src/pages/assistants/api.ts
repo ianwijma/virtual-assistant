@@ -50,6 +50,8 @@ export type Assistant = {
   // Identity
   assistantName: string;
   wakePhrases: string[];
+  /** By wake phrase: other spellings it also listens for. */
+  otherSpellings: Record<string, string[]>;
   /** A voice of the household's text-to-speech; `null` uses the household voice. */
   voice: string | null;
   language: string;
@@ -158,12 +160,9 @@ function toDraft(
   assistant: NewAssistant,
   base: AssistantRecord | undefined,
 ): AssistantDraft {
-  const wakePhrases: WakePhrase[] = assistant.wakePhrases.map(
-    (phrase) =>
-      base?.wake_phrases.find((one) => one.spellings[0] === phrase) ?? {
-        spellings: [phrase],
-      },
-  );
+  const wakePhrases: WakePhrase[] = assistant.wakePhrases.map((phrase) => ({
+    spellings: [phrase, ...(assistant.otherSpellings[phrase] ?? [])],
+  }));
   return {
     name: assistant.assistantName,
     language: assistant.language,
@@ -216,6 +215,11 @@ function fromRecord(
     assistantName: record.name,
     wakePhrases: record.wake_phrases.flatMap((phrase) =>
       phrase.spellings[0] === undefined ? [] : [phrase.spellings[0]],
+    ),
+    otherSpellings: Object.fromEntries(
+      record.wake_phrases.flatMap(({ spellings: [phrase, ...others] }) =>
+        phrase === undefined || others.length === 0 ? [] : [[phrase, others]],
+      ),
     ),
     voice: record.voice_id ?? null,
     language: record.language,
@@ -384,6 +388,7 @@ export function createFakeAssistantsApi(
       assistantId: "assistant-1",
       assistantName: "Heem",
       wakePhrases: ["Hey Heem"],
+      otherSpellings: {},
       voice: null,
       language: "en",
       figure: "butterfly",
@@ -409,6 +414,7 @@ export function createFakeAssistantsApi(
   const copy = (assistant: Assistant): Assistant => ({
     ...assistant,
     wakePhrases: [...assistant.wakePhrases],
+    otherSpellings: { ...assistant.otherSpellings },
     moduleNames: [...assistant.moduleNames],
     devices:
       assistant.devices.kind === "all"

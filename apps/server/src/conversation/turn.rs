@@ -224,6 +224,7 @@ impl Conversations {
         let _typed = self.turn_beside_voice(from, &saved.conversation);
         self.now_shown(&from.actor.device, &saved.conversation);
         let mut out = Output::new(sink).with_assistant(&saved.assistant);
+        out.is_read_aloud = saved.is_read_aloud;
         let tag_section = self.offer_tags(from, &saved.assistant, &mut out);
         // The device numbers lines per conversation: going back to another one
         // than the latest, its lines must not join those it shows.
@@ -700,7 +701,7 @@ impl Conversations {
                 .get()
                 .and_then(|find| find(&from.actor.device));
             // Only a spoken turn leaves its last answer to the caller.
-            let spoken = out.skip_final_answer;
+            let spoken = out.skip_final_answer || out.is_read_aloud;
             let note = turn_note(
                 calendar.as_ref(),
                 elsewhere.as_ref(),
@@ -726,6 +727,7 @@ impl Conversations {
                 conversation_id: conversation.to_string(),
                 read_outside: caller.turn_read_outside,
                 request_id: out.request_id.clone(),
+                is_read_aloud: out.is_read_aloud,
             });
             Watched {
                 watcher: watcher.clone(),

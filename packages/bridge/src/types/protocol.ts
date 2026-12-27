@@ -2319,6 +2319,23 @@ works: boolean,
  */
 transcript: string, };
 
+export type TryWakePhrase = { 
+/**
+ * The phrase, as typed.
+ */
+phrase: string, 
+/**
+ * The language, for example `en`.
+ */
+language: string, };
+
+export type WakePhraseTried = { 
+/**
+ * The spellings it was heard as that would not wake the assistant. Each can be added as
+ * another spelling. Empty when the phrase was understood each time.
+ */
+suggested_spellings: Array<string>, };
+
 export type SetupSpeech = { 
 /**
  * The speech to text provider, for example `local`.
@@ -5257,6 +5274,21 @@ steps: Array<RequestTimelineStep>,
  */
 screens: Array<RequestTimelineScreen>, };
 
+export type SummoningDecisionScore = { 
+/**
+ * How close it was, in hundredths.
+ */
+score_percent: number, 
+/**
+ * The lowest score that was enough then, in hundredths.
+ */
+needed_percent: number, 
+/**
+ * The few words that were compared with the wake word. Not there for a voice, nor once
+ * the words are 30 days old.
+ */
+heard_words?: string, };
+
 export type SummoningDecisionEntry = { 
 /**
  * The id of the decision.
@@ -5293,7 +5325,11 @@ reason_code: string,
 /**
  * The reason, as text an admin can read.
  */
-reason_text: string, };
+reason_text: string, 
+/**
+ * How close the wake word or the voice was, when the decision compared one.
+ */
+score?: SummoningDecisionScore, };
 
 export type SettingChangeLogEntry = { 
 /**
@@ -6162,6 +6198,8 @@ export type Messages = {
   "speech.voice_tested": VoiceTested,
   "speech.test_transcription": TestTranscription,
   "speech.transcription_tested": TranscriptionTested,
+  "speech.try_wake_phrase": TryWakePhrase,
+  "speech.wake_phrase_tried": WakePhraseTried,
   "setup.speech": SetupSpeech,
   "modules.list": ListModules,
   "modules.listed": ModulesListed,

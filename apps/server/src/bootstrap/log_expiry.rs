@@ -15,7 +15,7 @@ use super::AppState;
 use crate::access_log::AccessLog;
 use crate::audit::SqliteAuditLog;
 use crate::db::Database;
-use crate::summoning::SqliteSummoningLog;
+use crate::summoning::{HEARD_WORDS_KEPT_MS, SqliteSummoningLog};
 use crate::voice::VoiceTimelines;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
@@ -194,7 +194,8 @@ impl ExpiringLogs {
         }
     }
 
-    /// Remove the rows from before `limit`. A log that fails does not stop the others.
+    /// Remove the rows from before `limit`, the oldest time a log goes back to, and the heard
+    /// words that are older than their shorter time. A log that fails does not stop the others.
     async fn remove_older_than(&self, limit: Timestamp) {
         remove_in_steps("request timelines", || {
             self.timelines.remove_older_than(limit, ROWS_PER_STEP)
@@ -202,6 +203,12 @@ impl ExpiringLogs {
         .await;
         remove_in_steps("summoning decisions", || {
             self.summoning.remove_older_than(limit, ROWS_PER_STEP)
+        })
+        .await;
+        let words_limit = Timestamp(limit.0.saturating_add(LOGS_KEPT_MS - HEARD_WORDS_KEPT_MS));
+        remove_in_steps("words that were nearly a wake word", || {
+            self.summoning
+                .forget_heard_words_before(words_limit, ROWS_PER_STEP)
         })
         .await;
         remove_in_steps("admin access entries", || {
