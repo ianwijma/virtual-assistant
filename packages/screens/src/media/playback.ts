@@ -19,6 +19,8 @@ export type PlaybackParts = {
   relay: MediaRelay;
   /** The one sound element. A test gives its own. */
   createAudio?: () => HTMLAudioElement;
+  /** Something starts to play, or goes on. */
+  onStart?: () => void;
 };
 
 /** How long the server may take to say how an item is played. */
@@ -79,6 +81,7 @@ export function createPlayback({
   bridge,
   relay,
   createAudio = () => new Audio(),
+  onStart,
 }: PlaybackParts): MediaPlayback & { stop: () => void } {
   const states = new Map<string, PlayerState>();
   const appeared = new Set<string>();
@@ -217,6 +220,7 @@ export function createPlayback({
   ) => {
     const item = player.items[itemIndex];
     if (!item) return;
+    onStart?.();
     const { playerId } = player;
     // Music was playing, here or in the player it takes over from: the row
     // outside Chat stays while the next one loads.
@@ -463,6 +467,7 @@ export function createPlayback({
     const state = states.get(playerId);
     if (state?.status === "unplayable") return;
     if (running && runs(playerId) && running.hasSound && audio) {
+      onStart?.();
       running.wantsPlay = true;
       // Before its metadata there is no place to go to: that event does it.
       if (audio.readyState > 0) putBack(running, audio);

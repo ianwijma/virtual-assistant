@@ -313,6 +313,10 @@ window and the large one. How they look, and what each does, is in
 - **A window that comes by itself takes no keyboard:** the bar after the
   window was closed. It goes away when the conversation is over, and it is
   not the size used last.
+- **Both windows show the same conversation,** and the assistant picked in one
+  shows in the other. One window sounds at a time: music that starts in one
+  stops in the other. The music of a card starts in the main window, and in
+  the assistant's window while the main one is closed.
 - **The choices are kept on this computer:** `assistant_window_choices` has
   one row for the window as a whole, and `assistant_window_sizes` a row for
   each size, with whether it stays on top and when it was used last. Signing

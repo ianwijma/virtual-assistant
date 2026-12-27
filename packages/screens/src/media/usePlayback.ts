@@ -1,6 +1,6 @@
 import type { Bridge, ComposedCard } from "@heem/bridge";
 import { type A2uiMessage, type MediaPlayback, mediaPlayersOf } from "@heem/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPlayback, type MediaRelay } from "./playback";
 
 /**
@@ -10,12 +10,20 @@ import { createPlayback, type MediaRelay } from "./playback";
 export function usePlayback(
   bridge: Bridge,
   relay: MediaRelay,
+  /** Something starts to play here, for an app with more than one window. */
+  onStart?: () => void,
 ): {
   playback: MediaPlayback;
   /** Starts the music of a card that arrives, also while Chat is closed. */
   onCard: (composed: ComposedCard) => void;
+  /** What plays here stops, and keeps its place. */
+  stop: () => void;
 } {
-  const [playback] = useState(() => createPlayback({ bridge, relay }));
+  const onStartRef = useRef(onStart);
+  onStartRef.current = onStart;
+  const [playback] = useState(() =>
+    createPlayback({ bridge, relay, onStart: () => onStartRef.current?.() }),
+  );
   useEffect(() => () => playback.stop(), [playback]);
   const onCard = useCallback(
     (composed: ComposedCard) => {
@@ -28,5 +36,5 @@ export function usePlayback(
     },
     [playback],
   );
-  return { playback, onCard };
+  return { playback, onCard, stop: playback.stop };
 }

@@ -1,5 +1,5 @@
 import { Monitor } from "@heem/assets/icons";
-import { createResetRunner, usePlayback, watchQuietState } from "@heem/screens";
+import { createResetRunner, watchQuietState } from "@heem/screens";
 import { type AllAreasLink, PlayingRow, useMusicPlayer } from "@heem/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -20,7 +20,7 @@ import {
 } from "./enrolment/tauriEnrolment";
 import { useVoiceRecorded } from "./enrolment/useVoiceRecorded";
 import { onLauncherCommand } from "./launcher/launcherHost";
-import { mediaRelay } from "./media/mediaRelay";
+import { useWindowPlayback } from "./media/useWindowPlayback";
 import { createNotificationHub } from "./notificationHub";
 import {
   cardsApart,
@@ -284,7 +284,10 @@ export function App(props: { walk?: boolean }) {
   }, []);
 
   // Above every page, so that music goes on in Settings too.
-  const { playback, onCard } = usePlayback(notificationHub.bridge, mediaRelay);
+  const { playback, onCard } = useWindowPlayback(
+    notificationHub.bridge,
+    "main",
+  );
   const musicPlayer = useMusicPlayer(playback);
   // The small playing row was touched: back to the player's card in Chat.
   const openPlayer = (playerId: string) => {

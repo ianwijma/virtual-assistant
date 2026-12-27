@@ -11,7 +11,6 @@ import {
   useCallCaptions,
   useConversation,
   useEmailWords,
-  usePlayback,
 } from "@heem/screens";
 import { Banner, type CallState, CardHost, type CardHostParts } from "@heem/ui";
 import { invoke } from "@tauri-apps/api/core";
@@ -23,7 +22,7 @@ import { createSeenCards } from "../chat/seenCards";
 import { useAdvancedHistory } from "../chat/useAdvancedHistory";
 import { useCardLargeSeconds } from "../chat/useCardLargeSeconds";
 import { wireSettings } from "../launcher/settingsWiring";
-import { mediaRelay } from "../media/mediaRelay";
+import { useWindowPlayback } from "../media/useWindowPlayback";
 import { createNotificationHub } from "../notificationHub";
 import { useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "../screens/AssistantFigure";
@@ -89,7 +88,7 @@ export function AssistantRoot() {
   });
   const { assistantId, assistantName, talking } = talk;
 
-  const { playback, onCard } = usePlayback(bridge, mediaRelay);
+  const { playback, onCard } = useWindowPlayback(bridge, "assistant");
   const [seenCards] = useState(createSeenCards);
   const conversation = useConversation(
     bridge,
