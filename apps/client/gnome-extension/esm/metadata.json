@@ -1,8 +1,8 @@
 {
   "uuid": "shell@app.heem.client",
   "name": "Heem",
-  "version": 1,
+  "version": 2,
   "heem-build": "esm",
-  "description": "Lets the Heem desktop client own the notifications of this desktop.",
-  "shell-version": ["45", "46", "47", "48", "49", "50"]
+  "description": "Lets the Heem desktop client own the notifications of this desktop, and show them at the top right.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"]
 }

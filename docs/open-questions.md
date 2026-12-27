@@ -508,9 +508,29 @@ All of these are in [visual desktop](design/visual/desktop.md).
 58. Another person pairs a device, the app restarts, and the voice step
     comes first. What shows while the app still waits for home?
     Reading: a loader with "Connecting to your home", for at most 15
-    seconds. When home stays away the main screens open without the voice
-    step, and "Your voice" in the settings records it later.
+    seconds. When home stays away the main screens open, and the voice
+    step comes at the next start.
     (from the owner's answer "Voice step first") [pairing]
+
+### Cards while the screen is shared
+
+60. The owner made what a card shows a choice of four, one of them
+    "Everything". What does the switch that hides the text do then, and is
+    it still on after a restart?
+    Reading: with "Everything" there is nothing to hide, so the switch is
+    off and the tray menu has no line for it. After a restart it is as the
+    person left it, so that nothing shows by surprise.
+    (from decision 2379) [desktop](design/technical/clients/desktop.md)
+61. With the choice "Nothing until sharing stops", does a ringing timer
+    show?
+    Reading: no card at all, as the choice says. Its sound still comes, and
+    it is stopped in the launcher or on another device.
+    (from decision 2379) [desktop](design/technical/clients/desktop.md)
+62. Do the notifications in the launcher and the main window hide their
+    text too while the screen is shared?
+    Reading: no. The cards come by themselves; the launcher and the main
+    window are opened by the person.
+    (from decision 2277) [desktop](design/technical/clients/desktop.md)
 
 ## 1. Now
 

@@ -233,9 +233,12 @@ screen in a browser, and it is set up like any other device.
   the app. Only the new sign-in stays. After the restart the set-up goes
   on with the step for recording a voice, where a person's own device has
   one, and then opens the main screens. While the app waits for home before
-  that step, it says "Connecting to your home". The same clearing goes for
-  a change between a person's device and a household device, and when the
-  device does not know whose it was.
+  that step, it says "Connecting to your home". When home stays away for 15
+  seconds the main screens open, and the step comes at the next start. The
+  same clearing goes for a change between a person's device and a household
+  device, and when the device does not know whose it was.
+- **A device that does not surely know whose it is shows nothing** of what
+  it holds, until home has said who it belongs to.
 - **While a device is pairing, only the messages of pairing go out,** until
   it knows that the new sign-in belongs to the same person. Nothing that
   waited on the device can go out under another name.

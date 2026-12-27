@@ -24,13 +24,14 @@ const LEFTOVERS: &str = "reset_leftovers";
 
 /// The computer's own choices, which a sign-out keeps. Every other table is
 /// cleared, also one added later.
-const KEPT_TABLES: [&str; 6] = [
+const KEPT_TABLES: [&str; 7] = [
     "listening_setting",
     "push_to_talk_shortcuts",
     "command_shortcuts",
     "chosen_microphones",
     "assistant_window_choices",
     "assistant_window_sizes",
+    "shared_screen_card_choices",
 ];
 
 /// What also stays when another person paired the device: their new sign-in.
@@ -330,6 +331,7 @@ mod tests {
                  INSERT INTO chosen_microphones VALUES (1, 'usb', 'Desk', 5);
                  INSERT INTO assistant_window_choices VALUES (1, 'ends', 1);
                  INSERT INTO assistant_window_sizes VALUES ('large', 1, 5);
+                 INSERT INTO shared_screen_card_choices VALUES (1, 'nothing', 1, 5);
                  INSERT INTO kept_sign_in VALUES (1, 'home:8443', 'pin', 'secret');
                  INSERT INTO signed_in_device VALUES (1, 'device-2', 5);
                  INSERT INTO signed_in_person VALUES (1, 'robin', 0);
