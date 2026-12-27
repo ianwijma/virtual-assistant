@@ -222,12 +222,19 @@ screen in a browser, and it is set up like any other device.
   the server, and the record stays until an admin removes it.
 - Removing a device cancels its credential at once. The device returns to
   its first-run screen the next time it connects.
+- **Until someone pairs it again, a removed device behaves as not signed
+  in,** also after a restart without home. The main window shows the
+  set-up, the launcher and the cards hold nothing of the last person, and
+  nothing rings. The data stays hidden on the device. This starts when
+  home has told the device that it does not know it any more.
 - **When another person pairs a device that still holds someone's data,**
-  with the same home, everything of the first person is cleared before
-  anything is sent or shown, in the way of
-  [Sign out](settings.md#reset), with a restart of the app. Only the new
-  sign-in stays. The same goes for a change between a person's device and
-  a household device, and when the device does not know whose it was.
+  everything of the first person is cleared before anything is sent or
+  shown, in the way of [Sign out](settings.md#reset), with a restart of
+  the app. Only the new sign-in stays. After the restart the set-up goes
+  on with the step for recording a voice, where a person's own device has
+  one, and then opens the main screens. The same clearing goes for a
+  change between a person's device and a household device, and when the
+  device does not know whose it was.
 - **When the same person pairs it again,** everything stays, and what
   waited is sent.
 - **The device remembers who used it last** in the table
@@ -312,17 +319,3 @@ and to make an invite:
 
 Assumed, needing a build to confirm: how often finding the server fails in
 real homes.
-
-## Open questions
-
-1. What does a removed device show before anyone pairs it again, beyond
-   the first-run screen that is decided?
-   Suggested answer: it behaves as not signed in everywhere, also after a
-   restart without home. The main window shows the set-up, the launcher
-   and the cards are empty, and nothing rings. The data stays hidden on
-   the device, and the same person gets it back by pairing again.
-2. When another person pairs a device, the app clears itself and restarts.
-   The restart comes before the set-up's step for recording a voice. Is
-   that step skipped?
-   Suggested answer: yes, the main screens open, and "Your voice" in the
-   settings records it later.
