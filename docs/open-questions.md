@@ -492,18 +492,6 @@ All of these are in [visual desktop](design/visual/desktop.md).
 
 ## 1. Now
 
-### Sharing a list with a chosen person
-
-71. Where in the share sheet does the owner choose between "Can change"
-    and "Can look"? (from issue #852)
-    [lists and timers](design/visual/lists-and-timers.md)
-72. How does a shared list look for the other person: in the lists area,
-    when it arrives, when they may only look, and when it ends?
-    (from issue #852)
-    [lists and timers](design/visual/lists-and-timers.md)
-73. May somebody a list is shared with take it off their own lists?
-    (from issue #852) [identity]
-
 ## 2. Next
 
 ### Summoning

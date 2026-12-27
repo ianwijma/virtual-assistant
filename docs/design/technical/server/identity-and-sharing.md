@@ -189,6 +189,8 @@ There are two kinds of device:
   the list.
 - **Only the owner shares a list and takes people off it.** Somebody it
   is shared with cannot pass it on.
+- **Somebody a list is shared with may take it off their own lists.** That
+  ends the share with them. The list stays as it is for its owner.
 - **The assistant asks before it shares a list with somebody.** It is a
   personal approval: only the owner gives it, and never on a household
   device. See [approvals](approvals.md).
@@ -360,4 +362,4 @@ never an entry. The same rule holds for timers, email and the clipboard.
 
 ## Open questions
 
-- May somebody a list is shared with take it off their own lists?
+None at the moment.
