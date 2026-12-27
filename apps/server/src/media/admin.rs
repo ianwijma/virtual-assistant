@@ -20,7 +20,7 @@ use crate::identity::secrets::new_id;
 
 /// Whether `address` is an http or https address with a host and nothing a
 /// login could hide in: no user info, no query and no fragment.
-fn is_plain_http_address(address: &str) -> bool {
+pub(crate) fn is_plain_http_address(address: &str) -> bool {
     Url::parse(address).is_ok_and(|url| {
         matches!(url.scheme(), "http" | "https")
             && url.host_str().is_some()
