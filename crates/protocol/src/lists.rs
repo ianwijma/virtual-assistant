@@ -355,6 +355,36 @@ impl Message for ListsSend {
     const TYPE: &'static str = "lists.send";
 }
 
+/// Page to server: the owner shares a private list with one person, or changes
+/// what that person may do. Answered by `done`, or by `permission.denied`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListsShare {
+    /// The list.
+    pub list_id: ListId,
+    /// The person it is shared with.
+    pub person_id: PersonId,
+    /// They may also change the items, and not only look.
+    pub may_change: bool,
+}
+
+impl Message for ListsShare {
+    const TYPE: &'static str = "lists.share";
+}
+
+/// Page to server: end the share of a list with one person. The owner ends any
+/// share of the list; somebody else only their own. Answered as `lists.share` is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListsEndShare {
+    /// The list.
+    pub list_id: ListId,
+    /// The person it is no longer shared with.
+    pub person_id: PersonId,
+}
+
+impl Message for ListsEndShare {
+    const TYPE: &'static str = "lists.end_share";
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -284,6 +284,11 @@ the owner.
     deletes and shares the list, and switches it between a checklist and
     a note.
     (from issue #852) [identity]
+71. What may somebody do with a list that was just shared with them, when
+    the owner chose nothing?
+    Reading: change it. The switch starts as "Can change", and so does
+    sharing by voice, where the approval shows it.
+    (from issue #852) [identity]
 
 ### The folded call
 

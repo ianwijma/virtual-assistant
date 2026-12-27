@@ -66,6 +66,15 @@ Status: draft. Only the outline is decided.
 - **Only the person who made a household list can make it private.** For
   anyone else, and for the first "Shopping" list, the entry is not in the
   menu.
+- **A private list is shared with chosen persons** with the message
+  `lists.share`, which names the list, the person and whether they may
+  change it. `lists.end_share` ends it. Both are answered by `done` or
+  `permission.denied`, and need a connection to home. The person gets a
+  notification when a share starts. Who may do what is in
+  [identity and sharing](identity-and-sharing.md#ownership-and-sharing).
+- **The assistant shares a list by the names of the list and the person.**
+  A name that two people have finds neither: it shares nothing and sends
+  the person to the menu of the list. It ends a share without asking.
 - **A change the assistant makes through its tool is a fresh change,**
   accepted now on the server's current state. It needs no "version I
   saw"; only a device's change must carry it.

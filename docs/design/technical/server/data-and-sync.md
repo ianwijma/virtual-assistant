@@ -250,10 +250,19 @@ assistant.
   | A personal device | Its person's log, the household log, and what is shared with that person |
   | A household device | The household log only |
 
+- **A share covers what is in the record.** The share of a list, with the
+  key `list:l1`, covers its items, with keys such as `list:l1/item:i1`.
+- **The start of a share is told in both persons' logs,** the owner's and
+  that of the person it is with, with an event `share.started`: the owner,
+  the record, the person, and whether they may change it. The same event
+  tells a change of what they may do.
 - **Ending a share** tells the other person's devices to drop what they
-  held of it. The server adds an event `share.ended` to the log of the
-  person the share was with, naming the owner and the record. A device
-  that reads it drops its copy of that record's events.
+  held of it. The server adds an event `share.ended` to both logs, naming
+  the owner, the record and the person. A device of that person that reads
+  it drops its copy of that record's events.
+- **A change in somebody else's log is checked where it is written,** in
+  the same transaction. One that arrives after the share ended, or from
+  somebody who may only look, is refused.
 - **A share ends when its list moves to the household.** Everyone has the
   list then. When it is made private again later, only its owner sees it.
 - **A share pauses while its owner is a removed person.** The others do

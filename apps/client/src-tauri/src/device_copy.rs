@@ -4086,7 +4086,7 @@ mod tests {
             &LogId::Person(PersonId("p1".into())),
             None,
             SHARE_ENDED,
-            json!({ "owner": "sam", "record_key": "list:l1" }),
+            json!({ "owner": "sam", "record_key": "list:l1", "shared_with": "p1" }),
         )
         .await;
         assert!(store.stored_lists().unwrap().is_empty());

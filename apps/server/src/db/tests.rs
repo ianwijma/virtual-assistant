@@ -73,8 +73,20 @@ fn shared_world(count: usize) -> World {
     }
     write(&w, "secret");
     write(&w, "cake");
-    w.db.share(&sam(), "cake", &person()).unwrap();
+    share(&w, "cake");
     w
+}
+
+/// Sam shares one of their records with the person, to look at.
+fn share(w: &World, record_key: &str) {
+    w.db.share(&sam(), record_key, &person(), false, Timestamp(1500))
+        .unwrap();
+}
+
+/// Sam ends a share with the person.
+fn end_share(w: &World, record_key: &str) {
+    w.db.end_share(&sam(), record_key, &person(), &sam(), Timestamp(2000))
+        .unwrap();
 }
 
 /// Sam adds an event to one of their records.
@@ -147,9 +159,10 @@ fn a_share_that_starts_later_brings_the_history_once() {
         assert_eq!(held(&phone, "plan").await, 0);
         let position = phone.position(&LogId::Person(sam())).await.unwrap();
 
-        w.db.share(&sam(), "plan", &person()).unwrap();
+        share(&w, "plan");
+        // The person's own log tells of the share; the history is two pages.
         let pages = s.new_events().await.unwrap();
-        assert_eq!(pages.len(), 2);
+        assert_eq!(pages.len(), 3);
         receive(&phone, &mut s, pages).await;
         assert_eq!(held(&phone, "plan").await, PAGE as usize + 50);
         assert_eq!(held(&phone, "secret").await, 0);
@@ -179,10 +192,10 @@ fn a_history_lost_with_the_connection_is_sent_again() {
         let phone = client();
         let mut s = session(&w, "phone", Some(person()));
         connect(&phone, &mut s).await;
-        w.db.share(&sam(), "plan", &person()).unwrap();
-        // Only the first page arrives.
+        share(&w, "plan");
+        // Only the news of the share and the first page of its history arrive.
         let mut pages = s.new_events().await.unwrap();
-        pages.truncate(1);
+        pages.truncate(2);
         receive(&phone, &mut s, pages).await;
         assert_eq!(held(&phone, "plan").await, PAGE as usize);
 
@@ -206,7 +219,7 @@ fn a_history_is_not_taken_as_delivered_when_the_server_lags_behind_the_device() 
             phone.on_events(events).await.unwrap();
         }
         let theirs = LogId::Person(sam());
-        assert_eq!(phone.position(&theirs).await.unwrap(), Seq(5));
+        assert_eq!(phone.position(&theirs).await.unwrap(), Seq(6));
         assert_eq!(
             w.log.read_to(&device("phone"), &theirs).await.unwrap(),
             Seq(0)
@@ -214,11 +227,10 @@ fn a_history_is_not_taken_as_delivered_when_the_server_lags_behind_the_device() 
 
         // Nothing is shared when it connects again. Then Sam shares the plan, and the
         // connection drops before its events arrive.
-        w.db.end_share(&sam(), "cake", &person(), Timestamp(2000))
-            .unwrap();
+        end_share(&w, "cake");
         let mut s = session(&w, "phone", Some(person()));
         connect(&phone, &mut s).await;
-        w.db.share(&sam(), "plan", &person()).unwrap();
+        share(&w, "plan");
         assert!(!s.new_events().await.unwrap().is_empty());
 
         connect(&phone, &mut session(&w, "phone", Some(person()))).await;
@@ -230,32 +242,39 @@ fn a_history_is_not_taken_as_delivered_when_the_server_lags_behind_the_device() 
 fn an_ended_share_drops_the_copy_also_on_a_device_that_was_away() {
     block_on(async {
         let w = shared_world(3);
-        w.db.share(&sam(), "plan", &person()).unwrap();
+        share(&w, "plan");
+        // What is in the record is shared with it; a record with a like name is not.
+        write(&w, "plan/item:1");
+        write(&w, "planet");
         let phone = client();
         connect(&phone, &mut session(&w, "phone", Some(person()))).await;
         assert_eq!(held(&phone, "plan").await, 3);
+        assert_eq!(held(&phone, "plan/item:1").await, 1);
+        assert_eq!(held(&phone, "planet").await, 0);
 
         // The share ends while the phone is away.
-        let end = || w.db.end_share(&sam(), "plan", &person(), Timestamp(2000));
-        end().unwrap();
+        end_share(&w, "plan");
         // Ending what has ended writes nothing more.
-        end().unwrap();
+        end_share(&w, "plan");
         let mut s = session(&w, "phone", Some(person()));
         connect(&phone, &mut s).await;
         assert_eq!(held(&phone, "plan").await, 0);
+        assert_eq!(held(&phone, "plan/item:1").await, 0);
         assert_eq!(held(&phone, "cake").await, 1);
+        // The start of both shares, and one end.
         let own = LogId::Person(person());
-        assert_eq!(phone.events(&own, Seq(0)).await.unwrap().len(), 1);
+        assert_eq!(phone.events(&own, Seq(0)).await.unwrap().len(), 3);
 
         // Shared again: the whole history comes back.
-        w.db.share(&sam(), "plan", &person()).unwrap();
+        share(&w, "plan");
         catch_up(&phone, &mut s).await;
         assert_eq!(held(&phone, "plan").await, 3);
+        assert_eq!(held(&phone, "plan/item:1").await, 1);
 
         // Ended and shared again while the phone is away: it ends with a copy.
-        end().unwrap();
+        end_share(&w, "plan");
         write(&w, "plan");
-        w.db.share(&sam(), "plan", &person()).unwrap();
+        share(&w, "plan");
         connect(&phone, &mut session(&w, "phone", Some(person()))).await;
         assert_eq!(held(&phone, "plan").await, 4);
     });
@@ -265,12 +284,13 @@ fn an_ended_share_drops_the_copy_also_on_a_device_that_was_away() {
 fn a_share_is_for_reading_and_never_reaches_a_household_device() {
     block_on(async {
         let w = shared_world(3);
-        w.db.share(&sam(), "plan", &person()).unwrap();
+        share(&w, "plan");
         let phone = client();
         let mut s = session(&w, "phone", Some(person()));
         connect(&phone, &mut s).await;
 
-        // A change to the shared record is refused, and so is a made-up end of a share.
+        // The person may only look: a change to the shared record is refused, and so is
+        // a made-up end of a share.
         let edit = Change {
             record_key: Some("plan".to_string()),
             ..change("edit", LogId::Person(sam()))
@@ -296,6 +316,38 @@ fn a_share_is_for_reading_and_never_reaches_a_household_device() {
             .undelivered(&device("wall"), &LogId::Person(sam()))
             .await;
         assert!(undelivered.unwrap().is_empty());
+    });
+}
+
+#[test]
+fn the_shares_of_a_removed_person_pause_and_come_back() {
+    block_on(async {
+        let w = shared_world(3);
+        w.db.with(|c| {
+            c.execute(
+                "INSERT INTO people (person_id, email, role, invited_at)
+                 VALUES ('sam', 'sam@example.org', 'member', 0)",
+                [],
+            )
+        })
+        .unwrap();
+        let clock = Arc::new(FakeClock::new(Timestamp(3000)));
+        let identity = crate::identity::Identity::new(w.db.clone(), clock);
+        let phone = client();
+        let mut s = session(&w, "phone", Some(person()));
+        connect(&phone, &mut s).await;
+        assert_eq!(held(&phone, "cake").await, 1);
+
+        identity.remove_person(&sam()).unwrap();
+        catch_up(&phone, &mut s).await;
+        assert_eq!(held(&phone, "cake").await, 0);
+        let theirs = w.db.may_change_shared(&sam(), "cake", &person());
+        assert_eq!(theirs.unwrap(), None);
+
+        // In the same connection, with nothing shared anew.
+        identity.restore_person(&sam()).unwrap();
+        catch_up(&phone, &mut s).await;
+        assert_eq!(held(&phone, "cake").await, 1);
     });
 }
 

@@ -11,7 +11,7 @@ pub use events::{
     ListKindChanged, ListMovedIn, ListMovedOut, ListRenamed, MovedListItem, item_key, kind_name,
     list_key, parse_kind, valid_id,
 };
-pub use port::ListEditor;
+pub use port::{ListEditor, SharePerson};
 pub use view::{
     ListView, ViewItem, ViewList, add_item_change, change_item_change, change_list_kind_change,
     create_list_change, delete_list_change, list_record_key, move_out_list_change,

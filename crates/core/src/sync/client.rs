@@ -338,7 +338,7 @@ mod tests {
                 events: vec![event(
                     SHARE_ENDED,
                     None,
-                    json!({ "owner": owner, "record_key": "t" }),
+                    json!({ "owner": owner, "record_key": "t", "shared_with": person() }),
                 )],
             };
             client.on_events(theirs.clone()).await.unwrap();

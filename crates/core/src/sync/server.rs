@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Seq, Version};
 use heem_protocol::sync::{
-    Accepted, Events, Follow, LogEvent, NOT_ALLOWED, Push, PushResult, ReadTo, RefusedChange,
-    SHARE_EVENT_PREFIX,
+    Accepted, Change, Events, Follow, LogEvent, NOT_ALLOWED, Push, PushResult, ReadTo,
+    RefusedChange, SHARE_EVENT_PREFIX,
 };
 
 use super::positions::Positions;
@@ -211,21 +211,12 @@ impl SyncSession {
         for change in push.changes {
             // Checked again for every change: access can end in the middle of a push.
             let allowed = self.log.logs_for(&self.device).await?;
-            if !self.may_write(&change.log, &allowed) {
+            if !self.may_write(&change, &allowed).await? {
                 result.refused.push(RefusedChange {
                     change: change.change,
                     current: serde_json::Value::Null,
                     version: Version(0),
                     reason: Some(NOT_ALLOWED.to_string()),
-                });
-                continue;
-            }
-            if change.kind.starts_with(SHARE_EVENT_PREFIX) {
-                result.refused.push(RefusedChange {
-                    change: change.change,
-                    current: serde_json::Value::Null,
-                    version: Version(0),
-                    reason: Some("only the server writes this event".to_string()),
                 });
                 continue;
             }
@@ -296,14 +287,28 @@ impl SyncSession {
             .await
     }
 
-    /// A device writes only to its own person's log and the household log. A
-    /// log reached through a share is read-only.
-    fn may_write(&self, log: &LogId, allowed: &[LogId]) -> bool {
-        let own = match log {
+    /// A device writes to its own person's log and the household log. In a log
+    /// reached through a share it changes only a record that its owner lets the
+    /// person change.
+    async fn may_write(&self, change: &Change, allowed: &[LogId]) -> Result<bool, PortError> {
+        if !allowed.contains(&change.log) {
+            return Ok(false);
+        }
+        let own = match &change.log {
             LogId::Household => true,
             LogId::Person(person) => self.person.as_ref() == Some(person),
         };
-        own && allowed.contains(log)
+        if own {
+            return Ok(true);
+        }
+        match (&self.shared_history, &change.record_key) {
+            (Some(shares), Some(record_key)) => {
+                shares
+                    .may_change(&self.device, &change.log, record_key)
+                    .await
+            }
+            _ => Ok(false),
+        }
     }
 }
 
@@ -313,7 +318,6 @@ mod tests {
 
     use futures::executor::block_on;
     use heem_protocol::ids::Timestamp;
-    use heem_protocol::sync::Change;
 
     use super::*;
     use crate::fakes::{FakeClock, MemoryEventLog};

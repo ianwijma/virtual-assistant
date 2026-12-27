@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use heem_core::lists::SharePerson;
 use heem_core::lists::{
     FIRST_SHOPPING_LIST, LIST_CREATED, LIST_DELETED, LIST_EVENT_PREFIX, LIST_ITEM_ADDED,
     LIST_ITEM_CHANGED, LIST_ITEM_REMOVED, LIST_KIND_CHANGED, LIST_MOVED_IN, LIST_MOVED_OUT,
@@ -15,9 +16,11 @@ use heem_core::ports::event_log::{Appended, NewEvent};
 use heem_core::ports::lists::{ListItem, ListKind, ListSummary};
 use heem_core::ports::permission::Owner;
 use heem_protocol::ids::{ChangeId, ListId, LogId, PersonId, Seq, Timestamp, Version};
+use heem_protocol::sync::ShareStarted;
 use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::db::event_log::append_in;
+use crate::db::shares::{ShareChange, end_all_shares_in, may_change_in, owner_is_here, share_in};
 use crate::db::{Database, log_key};
 
 /// The lists tables of the database.
@@ -100,6 +103,11 @@ impl SqliteListStore {
             let moved_to = log_after_move(&transaction, log, &event)?;
             let origin = log;
             let log = moved_to.as_ref().unwrap_or(log);
+            // Checked in the transaction of the write, so a change that arrives while its
+            // share ends is either in the list before the end, or not at all.
+            if !may_write_in(&transaction, log, &event)? {
+                return Ok(invalid());
+            }
             // A change is accepted once, wherever its list was then. A resend of a change
             // that any log the list has been in already holds is a duplicate, even after
             // the list moved (and moved back), so it cannot bring back what was removed in
@@ -128,11 +136,12 @@ impl SqliteListStore {
             } else {
                 base_log_of(&event).or_else(|| moved_to.as_ref().map(|_| origin.clone()))
             };
-            // Only the household's log and the sender's own log may be named: another
-            // person's log must not confirm a guessed version.
-            let named_forbidden = base_log_of(&event).is_some_and(|named| match named {
+            // Only the household's log, the sender's own log and the log of the list itself,
+            // which the sender may change, may be named: another person's log must not
+            // confirm a guessed version.
+            let named_forbidden = base_log_of(&event).is_some_and(|named| match &named {
                 LogId::Household => false,
-                LogId::Person(person) => event.by.as_ref() != Some(&person),
+                LogId::Person(person) => named != *log && event.by.as_ref() != Some(person),
             });
             if event.change.is_some()
                 && event.kind == LIST_ITEM_CHANGED
@@ -375,21 +384,109 @@ impl SqliteListStore {
                     at.0
                 ],
             )?;
+            // Everyone has the list now: its shares with chosen persons end.
+            if let LogId::Person(owner) = log {
+                end_all_shares_in(&transaction, owner, &list_key(&moved.list_id), Some(by), at)?;
+            }
             transaction.commit()?;
             Ok(appended)
         })
     }
 
-    /// The lists in the household and the private lists of `person`.
+    /// The lists in the household, the private lists of `person`, and those that others
+    /// share with them.
     pub fn visible_lists(&self, person: Option<&PersonId>) -> Result<Vec<ListSummary>, PortError> {
         self.db.with(|connection| {
-            let mut statement = connection.prepare(
+            let mut statement = connection.prepare(concat!(
                 "SELECT list_id, list_name, list_kind, owner_person_id FROM lists
                  WHERE owner_person_id IS NULL OR owner_person_id = ?1
-                 ORDER BY created_at, list_id",
-            )?;
+                    OR EXISTS (SELECT 1 FROM shares
+                               WHERE shares.owner = lists.owner_person_id
+                                 AND shares.record_key = 'list:' || lists.list_id
+                                 AND shares.shared_with = ?1 AND ",
+                owner_is_here!(),
+                ") ORDER BY created_at, list_id"
+            ))?;
             statement
                 .query_map(params![person.map(|p| &p.0)], summary_row)?
+                .collect()
+        })
+    }
+
+    /// The owner shares their private list with one person, or changes what that person
+    /// may do. Refused for a list that is not the owner's, and for somebody who is not in
+    /// the household.
+    pub fn share(
+        &self,
+        list: &ListId,
+        owner: &PersonId,
+        with: &PersonId,
+        may_change: bool,
+    ) -> Result<ShareChange, PortError> {
+        if owner == with || self.members()?.iter().all(|member| member.person != *with) {
+            return Err(PortError::refused(
+                "a list is shared with somebody else of the household",
+            ));
+        }
+        let at = self.clock.now();
+        let share = ShareStarted {
+            owner: owner.clone(),
+            record_key: list_key(list),
+            shared_with: with.clone(),
+            may_change,
+        };
+        // One transaction, so no share is left of a list that moves away just now.
+        let change = self.db.with(|connection| {
+            let transaction = connection.transaction()?;
+            if !list_in_log(&transaction, &LogId::Person(owner.clone()), list)? {
+                return Ok(None);
+            }
+            let change = share_in(&transaction, &share, at)?;
+            transaction.commit()?;
+            Ok(Some(change))
+        })?;
+        change.ok_or_else(|| {
+            PortError::refused("only a private list can be shared, and only by its owner")
+        })
+    }
+
+    /// End the share of a list with one person. `by` is who ends it: the owner, or that
+    /// person. False when the list was not shared with them.
+    pub fn end_share(
+        &self,
+        list: &ListId,
+        owner: &PersonId,
+        with: &PersonId,
+        by: &PersonId,
+    ) -> Result<bool, PortError> {
+        let at = self.clock.now();
+        self.db.end_share(owner, &list_key(list), with, by, at)
+    }
+
+    /// What a person may do with a list of `owner`, as [`Database::may_change_shared`].
+    pub fn may_change_shared(
+        &self,
+        list: &ListId,
+        owner: &PersonId,
+        person: &PersonId,
+    ) -> Result<Option<bool>, PortError> {
+        self.db.may_change_shared(owner, &list_key(list), person)
+    }
+
+    /// The people of the household who are not removed.
+    pub fn members(&self) -> Result<Vec<SharePerson>, PortError> {
+        self.db.with(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT person_id, person_name FROM people
+                 WHERE removed_at IS NULL ORDER BY invited_at, rowid",
+            )?;
+            statement
+                .query_map([], |row| {
+                    Ok(SharePerson {
+                        person: PersonId(row.get(0)?),
+                        name: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                    })
+                })?
                 .collect()
         })
     }
@@ -414,7 +511,7 @@ impl SqliteListStore {
     }
 
     /// The items of a list as `person` may see them: `None` when the list does not
-    /// exist or is private to someone else. The owner check and the read of the items
+    /// exist or is private to someone else who does not share it. The check and the read of the items
     /// happen in one transaction, so a list made private in between shows nothing.
     pub fn items_visible_to(
         &self,
@@ -433,7 +530,14 @@ impl SqliteListStore {
             let allowed = match owner {
                 None => false,
                 Some(None) => true,
-                Some(Some(owner)) => person.is_some_and(|person| person.0 == owner),
+                Some(Some(owner)) => match person {
+                    None => false,
+                    Some(person) if person.0 == owner => true,
+                    Some(person) => {
+                        let owner = PersonId(owner);
+                        may_change_in(&transaction, &owner, &list_key(list), person)?.is_some()
+                    }
+                },
             };
             if !allowed {
                 return Ok(None);
@@ -462,6 +566,30 @@ fn list_items_in(
             })
         })?
         .collect()
+}
+
+/// Whether the person of this event may write it to `log`. In another person's log they
+/// change only the items of a list whose owner lets them. An event without a person comes
+/// from the server itself.
+fn may_write_in(
+    transaction: &Transaction<'_>,
+    log: &LogId,
+    event: &NewEvent,
+) -> rusqlite::Result<bool> {
+    let (LogId::Person(owner), Some(by)) = (log, &event.by) else {
+        return Ok(true);
+    };
+    if by == owner {
+        return Ok(true);
+    }
+    let about_an_item = matches!(
+        event.kind.as_str(),
+        LIST_ITEM_ADDED | LIST_ITEM_CHANGED | LIST_ITEM_REMOVED
+    );
+    let Some(record_key) = event.record_key.as_deref().filter(|_| about_an_item) else {
+        return Ok(false);
+    };
+    Ok(may_change_in(transaction, owner, record_key, by)? == Some(true))
 }
 
 /// The list a record key is about: `list:<id>` or `list:<id>/item:<item>`.
@@ -1026,6 +1154,9 @@ fn apply(
                 "DELETE FROM list_moves WHERE list_id = ?1",
                 params![deleted.list_id.0],
             )?;
+            if let LogId::Person(owner) = log {
+                end_all_shares_in(transaction, owner, record_key, event.by.as_ref(), at)?;
+            }
             Ok(true)
         }
         LIST_ITEM_REMOVED => {

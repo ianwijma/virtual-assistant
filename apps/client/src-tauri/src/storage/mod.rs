@@ -525,7 +525,8 @@ impl SavedEventStore for DeviceStore {
     async fn drop_record(&self, log: &LogId, record_key: &str) -> Result<(), PortError> {
         self.lock()?
             .execute(
-                "DELETE FROM saved_log_events WHERE log_id = ?1 AND record_key = ?2",
+                "DELETE FROM saved_log_events WHERE log_id = ?1
+                 AND (record_key = ?2 OR substr(record_key, 1, length(?2) + 1) = ?2 || '/')",
                 params![log_id_text(log), record_key],
             )
             .map_err(port_error)?;

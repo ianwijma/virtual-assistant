@@ -235,6 +235,7 @@ impl AppState {
             notification_calendar.clone(),
             Arc::new(RegistryDeviceSender::new(connections.clone())),
         )?);
+        lists.set_notifications(notifications.clone());
         let timers = Arc::new(
             TimerService::new(
                 database.clone(),
