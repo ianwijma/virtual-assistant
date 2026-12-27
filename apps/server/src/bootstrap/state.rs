@@ -11,6 +11,7 @@ use heem_modules::clipboard::tools as clipboard_tools;
 use heem_modules::device::tools as device_tools;
 use heem_modules::feedback::feedback_tools;
 use heem_modules::lists::tools as list_tools;
+use heem_modules::live_information::tools as live_information_tools;
 use heem_modules::media::tools as media_tools;
 use heem_modules::notifications::tools as notification_tools;
 use heem_modules::timers::tools as timer_tools;
@@ -51,6 +52,7 @@ use crate::harness::instructions::DeviceElsewhere;
 use crate::identity::{Identity, Permissions, SystemClock};
 use crate::layouts::{LayoutService, built_in_layouts};
 use crate::lists::{ListService, ListsEventLog, SqliteListStore};
+use crate::live_information::LiveInformationService;
 use crate::media::{MediaService, SqliteMediaSourceStore};
 use crate::models::Models;
 use crate::notifications::{NotificationService, SpeechPath};
@@ -115,6 +117,8 @@ pub struct AppState {
     pub email: Arc<EmailService>,
     /// The connected music servers and YouTube key, and the stream addresses.
     pub media: Arc<MediaService>,
+    /// The web search and the weather.
+    pub live_information: Arc<LiveInformationService>,
     /// The lists, as the assistant's tools use them.
     pub lists: Arc<ListService>,
     /// The announcement on the home network.
@@ -292,11 +296,19 @@ impl AppState {
             vault.clone(),
             connections.clone(),
         ));
+        let search_calendar = notification_calendar.clone();
+        let live_information = Arc::new(LiveInformationService::new(
+            database.clone(),
+            vault.clone(),
+            connections.clone(),
+            move || search_calendar.zone_name(),
+        ));
         let mut gateway = Gateway::new(permissions.clone());
         for tool in base_tools(lists.clone())
             .into_iter()
             .chain(list_tools(lists.clone()))
             .chain(media_tools(media.clone()))
+            .chain(live_information_tools(live_information.clone()))
             .chain(timer_tools(timers.clone()))
             .chain(email_tools(email.clone()))
             .chain(notification_tools(notifications.clone()))
@@ -579,6 +591,7 @@ impl AppState {
             timers,
             email,
             media,
+            live_information,
             lists,
             announcer: Announcer::new(https_addr.port(), server_key_fingerprint),
             write_lock: Arc::new(tokio::sync::Mutex::new(())),

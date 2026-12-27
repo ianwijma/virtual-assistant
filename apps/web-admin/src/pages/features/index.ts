@@ -4,6 +4,7 @@ import {
   Bug,
   ChatsCircle,
   Clipboard,
+  CloudSun,
   EnvelopeSimple,
   House,
   Images,
@@ -21,6 +22,7 @@ import { FeedbackPage } from "./FeedbackPage";
 import type { FeaturesInterface } from "./features";
 import { HomePage } from "./HomePage";
 import { ListsPage } from "./ListsPage";
+import { LiveInformationPage } from "./LiveInformationPage";
 import { RoutingPage } from "./RoutingPage";
 import { TimersPage } from "./TimersPage";
 import { WallpapersPage } from "./WallpapersPage";
@@ -43,6 +45,7 @@ const SHOWN_FEATURE_PAGES = [
   "lists",
   "email",
   "clipboard",
+  "live-information",
 ];
 
 export type FeaturePageEntry = {
@@ -126,6 +129,13 @@ export const FEATURE_PAGES: FeaturePageEntry[] = [
     summary: "How long the clipboard history is kept.",
     icon: Clipboard,
     Page: ClipboardPage,
+  },
+  {
+    name: "live-information",
+    title: "Live information",
+    summary: "Where the web search and the weather come from.",
+    icon: CloudSun,
+    Page: LiveInformationPage,
   },
 ];
 

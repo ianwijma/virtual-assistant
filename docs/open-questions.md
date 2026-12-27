@@ -484,6 +484,22 @@ All of these are in [visual desktop](design/visual/desktop.md).
     launcher needs no conversation of its own.
     (from feedback 21 and 22)
 
+### Live information
+
+55. The owner chose a SearXNG that already runs on their own network. Does
+    Heem install one for other households?
+    Reading: no. An admin enters the address of one they run themselves.
+    (from feedback 15) [live information]
+56. Each admin enters the contact that MET Norway wants. Does Heem add its
+    own name to it?
+    Reading: no. What the admin enters is all that is sent, and the page
+    asks for a name and a contact.
+    (from feedback 15) [live information]
+57. An admin can set a limit on searches. For how long does it count?
+    Reading: for one day in the household's time zone, for everyone
+    together.
+    (from feedback 15) [live information]
+
 ## 1. Now
 
 ## 2. Next
@@ -786,6 +802,7 @@ detail.
 [text to speech]: design/technical/voice/text-to-speech.md
 [settings]: design/technical/server/settings.md
 [wallpapers]: design/technical/server/wallpapers.md
+[live information]: design/technical/modules/live-information.md
 [approvals]: design/technical/server/approvals.md
 [glance bars]: design/technical/server/glance-bars.md
 [character]: design/technical/voice/character.md

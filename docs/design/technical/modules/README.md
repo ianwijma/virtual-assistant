@@ -77,7 +77,8 @@ assistant  --has-->  modules  --contain-->  tools  --call-->  the system
   [capabilities](../server/protocol.md), so a tool's result can be shown
   or spoken.
 - **Each module has its own document** in this folder once it is
-  designed: its tools, and the part of the system each one uses.
+  designed: its tools, and the part of the system each one uses. The
+  first is [live information](live-information.md).
 
 ## First release
 
@@ -91,6 +92,7 @@ overall system and these are in place.
 | Timers and reminders | `set_timer`, `set_alarm`, `set_reminder`, `list_timers`, `cancel_timer`: set, list and cancel timers, alarms and reminders |
 | Lists | Add to, read, change and rename lists; remove an item and put it back; remember something on request |
 | Device control | Act on a device, such as showing something on its screen or opening an app |
+| [Live information](live-information.md) | `web_search`, `weather`: look something up on the web, and the weather of a town |
 
 The tools of Device control act only on the device spoken to. An
 assistant cannot act on another device, such as "open the settings on the

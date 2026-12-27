@@ -4114,6 +4114,119 @@ export type BackgroundModelState = {
  */
 model: BackgroundModel | null, };
 
+export type WeatherService = "openweather" | "met_norway";
+
+export type TownSummary = { 
+/**
+ * The town's number in GeoNames.
+ */
+town_id: number, 
+/**
+ * The town's name.
+ */
+town_name: string, 
+/**
+ * The country, as two letters.
+ */
+country_code: string, 
+/**
+ * The region in letters, such as a state. None where a region has only a number.
+ */
+region_code: string | null, };
+
+export type LiveInformationSettingsRead = Record<string, never>;
+
+export type LiveInformationSettingsWrite = { 
+/**
+ * The address of the household's SearXNG. None: no web search.
+ */
+searxng_base_url: string | null, 
+/**
+ * The most searches in one day, for everyone together. None: no limit.
+ */
+searches_per_day_limit: number | null, 
+/**
+ * Where the weather comes from. None: no weather.
+ */
+weather_service: WeatherService | null, 
+/**
+ * A new key for OpenWeather. Absent: the stored one stays. Empty: it is removed.
+ */
+openweather_key?: string, 
+/**
+ * The name and contact MET Norway gets with every request, as it is typed.
+ */
+met_norway_contact: string | null, 
+/**
+ * The town the weather is for when nobody names one.
+ */
+household_town_id: number | null, };
+
+export type LiveInformationSettings = { 
+/**
+ * The address of the household's SearXNG. None: no web search.
+ */
+searxng_base_url: string | null, 
+/**
+ * The most searches in one day, for everyone together. None: no limit.
+ */
+searches_per_day_limit: number | null, 
+/**
+ * How many searches were made today.
+ */
+searches_today_count: number, 
+/**
+ * Where the weather comes from. None: no weather.
+ */
+weather_service: WeatherService | null, 
+/**
+ * Whether a key for OpenWeather is stored. The key itself is never sent.
+ */
+has_openweather_key: boolean, 
+/**
+ * The name and contact MET Norway gets with every request.
+ */
+met_norway_contact: string | null, 
+/**
+ * The town the weather is for when nobody names one.
+ */
+household_town: TownSummary | null, };
+
+export type LiveInformationKind = "web_search" | "weather";
+
+export type LiveInformationTest = { 
+/**
+ * What to try.
+ */
+tested_kind: LiveInformationKind, };
+
+export type LiveInformationTested = { 
+/**
+ * What was tried.
+ */
+tested_kind: LiveInformationKind, 
+/**
+ * Whether it works.
+ */
+works: boolean, 
+/**
+ * What came back, or what failed, in one sentence.
+ */
+detail: string, };
+
+export type TownsFind = { 
+/**
+ * The start of the name. The letters of a country or a region can follow after a
+ * comma, such as `Springfield, AU`.
+ */
+name_start: string, };
+
+export type TownsFound = { 
+/**
+ * The towns, 8 at most.
+ */
+towns: Array<TownSummary>, };
+
 export type MediaSourceKind = "open_subsonic" | "jellyfin" | "youtube";
 
 export type MediaFindKind = "track" | "album" | "video";
@@ -6310,6 +6423,13 @@ export type Messages = {
   "background_model.set": BackgroundModelSet,
   "background_model.clear": BackgroundModelClear,
   "background_model": BackgroundModelState,
+  "live_information.settings_read": LiveInformationSettingsRead,
+  "live_information.settings_write": LiveInformationSettingsWrite,
+  "live_information.settings": LiveInformationSettings,
+  "live_information.test": LiveInformationTest,
+  "live_information.tested": LiveInformationTested,
+  "live_information.towns_find": TownsFind,
+  "live_information.towns_found": TownsFound,
   "media.sources.list": MediaSourcesList,
   "media.sources.listed": MediaSourcesListed,
   "media.source.connect": MediaSourceConnect,
