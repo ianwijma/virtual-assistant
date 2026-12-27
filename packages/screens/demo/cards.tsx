@@ -482,10 +482,10 @@ function householdBridge(messages: unknown): Bridge {
   const bring = (type: string, body: unknown) => {
     for (const listener of listeners.get(type) ?? []) listener(body);
   };
-  // For a script: `changeNote("checklist")` is the note's kind changed on
-  // another device, `changeNote()` the note deleted there.
+  // For a script: `changeNote({ list_kind: "checklist" })` is the note's kind
+  // changed on another device, `changeNote()` the note deleted there.
   (window as unknown as { changeNote: unknown }).changeNote = (
-    kind?: string,
+    change?: object,
   ) => {
     const { lists } = copies["device_copy.lists_read"][1] as {
       lists: { list_id: string }[];
@@ -493,7 +493,7 @@ function householdBridge(messages: unknown): Bridge {
     const others = lists.filter((list) => list.list_id !== "plans");
     const note = lists.find((list) => list.list_id === "plans");
     copies["device_copy.lists_read"][1] = {
-      lists: kind ? [...others, { ...note, list_kind: kind }] : others,
+      lists: change ? [...others, { ...note, ...change }] : others,
     };
     bring("device_copy.lists_changed", {});
   };
