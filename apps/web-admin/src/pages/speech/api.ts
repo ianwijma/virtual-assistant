@@ -8,6 +8,16 @@ import type {
   ListedVoice,
   SettingValue,
 } from "@heem/bridge";
+import {
+  DEFAULT_TURN_END_MS,
+  INTERRUPTION_KEY,
+  type InterruptionTexts,
+  interruptionTexts,
+  interruptionToWire,
+  TURN_END_KEY,
+  withInterruptionEdits,
+} from "../../turnTaking/turnTaking";
+import { unsavedFields } from "../../typed/keptTyped";
 import { ask } from "../assistants/ask";
 import { type CloudCompany, companyOfVoice } from "./cloudVoices";
 import { sameFavourite } from "./favourites";
@@ -22,13 +32,30 @@ export type SpeechSettings = {
   language: string;
   voice: string;
   /**
-   * The household default, 0 to 1: the lowest match score that wakes the
-   * assistant (decision 1279). Higher wakes less easily. Default 0.8.
+   * The household default, 0 to 1: higher wakes more easily. The server keeps
+   * the lowest match score that wakes, which is one minus this (decisions 1279
+   * and 1653). Default 0.2, a score of 0.8.
    */
   wakeSensitivity: number;
+  /** The silence that ends a person's turn, in milliseconds. */
+  turnEndMs: number;
+  /** When speech over an answer interrupts it, in seconds as typed. */
+  interruption: InterruptionTexts;
+  /** Whether a reported wrong voice match keeps its sound clip. */
+  keepWrongMatchClips: boolean;
 };
 
-/** A device's own threshold (same meaning); `null` follows the household default. */
+export type SpeechSettingName = keyof SpeechSettings;
+
+/** What a save did. */
+export type SpeechSaved = {
+  /** The settings that the server did not take. */
+  refused: SpeechSettingName[];
+  /** Settings that are now something else than was shown: another admin changed them. */
+  now: Partial<SpeechSettings>;
+};
+
+/** A device's own sensitivity (same meaning); `null` follows the household default. */
 export type DeviceSensitivity = {
   deviceId: string;
   deviceName: string;
@@ -78,7 +105,11 @@ export interface SpeechApi {
   /** Takes the star off; resolves with every favourite. */
   removeFavourite(favourite: Favourite): Promise<Favourite[]>;
   settings(): Promise<SpeechSettings>;
-  saveSettings(settings: SpeechSettings): Promise<SpeechSettings>;
+  /** Saves the settings that differ from the saved ones, and no others. */
+  saveSettings(
+    saved: SpeechSettings,
+    settings: SpeechSettings,
+  ): Promise<SpeechSaved>;
   devices(): Promise<DeviceSensitivity[]>;
   saveDevice(device: DeviceSensitivity): Promise<DeviceSensitivity>;
   /** Listens once with the chosen provider (saved or not) and returns what was heard. */
@@ -103,8 +134,15 @@ const DEFAULT_SETTINGS: SpeechSettings = {
   textToSpeech: "piper",
   language: "en",
   voice: "en_US-ljspeech-medium",
-  wakeSensitivity: 0.8,
+  wakeSensitivity: 0.2,
+  turnEndMs: DEFAULT_TURN_END_MS,
+  interruption: interruptionTexts(undefined),
+  // The server sends what holds, also while it was never set.
+  keepWrongMatchClips: true,
 };
+
+/** Sensitivity to the lowest score that wakes, and back: one minus the other. */
+const turnedAround = (value: number) => Math.round((1 - value) * 1e4) / 1e4;
 
 /** Shows the default for a provider or voice the server does not hold yet, so Save stores it. */
 export function withSpeechDefaults(settings: SpeechSettings): SpeechSettings {
@@ -114,6 +152,17 @@ export function withSpeechDefaults(settings: SpeechSettings): SpeechSettings {
     textToSpeech: settings.textToSpeech || DEFAULT_SETTINGS.textToSpeech,
     voice: settings.voice || DEFAULT_SETTINGS.voice,
   };
+}
+
+/** The settings where the page shows a default that nobody chose or saved. */
+function untouchedDefaults(saved: SpeechSettings, settings: SpeechSettings) {
+  // The provider belongs to the voice: it is a default only together with it.
+  const isVoiceDefault =
+    saved.voice === "" && settings.voice === DEFAULT_SETTINGS.voice;
+  return [
+    ...(saved.speechToText === "" ? (["speechToText"] as const) : []),
+    ...(isVoiceDefault ? (["textToSpeech", "voice"] as const) : []),
+  ].filter((name) => settings[name] === DEFAULT_SETTINGS[name]);
 }
 
 const NOT_ON_THE_SERVER = "Not on the server yet.";
@@ -126,15 +175,25 @@ const SETTING_KEYS = {
   language: "speech_language",
   voice: "speech_voice",
   wakeSensitivity: "wake_word_threshold",
-} as const;
+  turnEndMs: TURN_END_KEY,
+  interruption: INTERRUPTION_KEY,
+  keepWrongMatchClips: "keep_wrong_match_snippets",
+} as const satisfies Record<SpeechSettingName, string>;
 
+const keptValue = (values: SettingValue[], key: string): unknown =>
+  values.find((one) => one.setting_key === key)?.value;
 const textOf = (values: SettingValue[], key: string) => {
-  const value = values.find((one) => one.setting_key === key)?.value;
+  const value = keptValue(values, key);
   return typeof value === "string" && value !== "" ? value : undefined;
 };
 const numberOf = (values: SettingValue[], key: string) => {
-  const value = values.find((one) => one.setting_key === key)?.value;
+  const value = keptValue(values, key);
   return typeof value === "number" ? value : undefined;
+};
+/** The sensitivity the server holds, if any. */
+const sensitivityOf = (values: SettingValue[]) => {
+  const threshold = numberOf(values, SETTING_KEYS.wakeSensitivity);
+  return threshold === undefined ? undefined : turnedAround(threshold);
 };
 
 const toVoice = (one: ListedVoice): SpeechVoice => ({
@@ -231,24 +290,24 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
         DEFAULT_SETTINGS.language,
       voice: voice ?? "",
       wakeSensitivity:
-        numberOf(answer.values, SETTING_KEYS.wakeSensitivity) ??
-        DEFAULT_SETTINGS.wakeSensitivity,
+        sensitivityOf(answer.values) ?? DEFAULT_SETTINGS.wakeSensitivity,
+      turnEndMs:
+        numberOf(answer.values, SETTING_KEYS.turnEndMs) ??
+        DEFAULT_SETTINGS.turnEndMs,
+      interruption: interruptionTexts(
+        keptValue(answer.values, SETTING_KEYS.interruption),
+      ),
+      keepWrongMatchClips:
+        keptValue(answer.values, SETTING_KEYS.keepWrongMatchClips) !== false,
     };
   };
+  /** Writes the values and gives the keys that were not taken. */
   const write = async (
     owner: { type: "household" } | { type: "device"; device: string },
     values: SettingValue[],
-  ) => {
-    const answer = await ask(
-      bridge,
-      "settings.write",
-      { owner, values },
-      "settings.written",
-    );
-    if (answer.denied.length > 0) {
-      throw new Error(`You may not change: ${answer.denied.join(", ")}.`);
-    }
-  };
+  ) =>
+    (await ask(bridge, "settings.write", { owner, values }, "settings.written"))
+      .denied;
   return {
     voiceList,
     async saveCompanyKey(company, key) {
@@ -276,24 +335,49 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
       ).favourites,
     settings: readHousehold,
     // A voice that runs on this server has the provider `local`; a cloud voice its company.
-    async saveSettings(settings) {
-      await write({ type: "household" }, [
-        {
-          setting_key: SETTING_KEYS.speechToText,
-          value: settings.speechToText,
-        },
-        {
-          setting_key: SETTING_KEYS.textToSpeech,
-          value: companyOfVoice(settings.voice) ?? LOCAL_PROVIDER,
-        },
-        { setting_key: SETTING_KEYS.language, value: settings.language },
-        { setting_key: SETTING_KEYS.voice, value: settings.voice },
-        {
-          setting_key: SETTING_KEYS.wakeSensitivity,
-          value: settings.wakeSensitivity,
-        },
-      ]);
-      return { ...settings };
+    async saveSettings(saved, settings) {
+      let edited = Object.keys(
+        unsavedFields(saved, settings) ?? {},
+      ) as SpeechSettingName[];
+      let { interruption } = settings;
+      const now: Partial<SpeechSettings> = {};
+      const defaults = untouchedDefaults(saved, settings);
+      if (edited.includes("interruption") || defaults.length > 0) {
+        const held = await readHousehold();
+        if (edited.includes("interruption")) {
+          interruption = withInterruptionEdits(
+            saved.interruption,
+            interruption,
+            held.interruption,
+          );
+          now.interruption = interruption;
+        }
+        // A default is only for a server that still has none.
+        const taken = defaults.filter((name) => held[name] !== "");
+        for (const name of taken) now[name] = held[name];
+        edited = edited.filter((name) => !taken.some((one) => one === name));
+      }
+      if (edited.length === 0) return { refused: [], now };
+      const wireValue = (name: SpeechSettingName): unknown => {
+        if (name === "textToSpeech")
+          return companyOfVoice(settings.voice) ?? LOCAL_PROVIDER;
+        if (name === "wakeSensitivity")
+          return turnedAround(settings.wakeSensitivity);
+        if (name === "interruption") return interruptionToWire(interruption);
+        return settings[name];
+      };
+      const denied = await write(
+        { type: "household" },
+        edited.map((name) => ({
+          setting_key: SETTING_KEYS[name],
+          value: wireValue(name),
+        })),
+      );
+      const refused = edited.filter((name) =>
+        denied.includes(SETTING_KEYS[name]),
+      );
+      if (refused.includes("interruption")) delete now.interruption;
+      return { refused, now };
     },
     async devices() {
       const listed = await ask(bridge, "devices.list", {}, "devices.listed");
@@ -313,20 +397,27 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
             return {
               deviceId: one.device,
               deviceName: one.name,
-              wakeSensitivity:
-                numberOf(answer.values, SETTING_KEYS.wakeSensitivity) ?? null,
+              wakeSensitivity: sensitivityOf(answer.values) ?? null,
             };
           }),
       );
     },
     // A null value clears the device's own row (crates/core/src/settings/catalogue.rs).
     async saveDevice(device) {
-      await write({ type: "device", device: device.deviceId }, [
+      const denied = await write({ type: "device", device: device.deviceId }, [
         {
           setting_key: SETTING_KEYS.wakeSensitivity,
-          value: device.wakeSensitivity,
+          value:
+            device.wakeSensitivity === null
+              ? null
+              : turnedAround(device.wakeSensitivity),
         },
       ]);
+      if (denied.length > 0) {
+        throw new Error(
+          `The server did not save the sensitivity of ${device.deviceName}.`,
+        );
+      }
       return { ...device };
     },
     async testSpeechToText(speechToText) {
@@ -391,7 +482,7 @@ const fakeCompanies = (state: CloudCompany["state"]): CloudCompany[] =>
     state,
   }));
 
-/** A fake that keeps the settings and favourites in memory. Defaults: `local` speech to text, Piper "en_US-ljspeech-medium", threshold 0.8. */
+/** A fake that keeps the settings and favourites in memory. Defaults: `local` speech to text, Piper "en_US-ljspeech-medium", sensitivity 0.2. */
 export function createFakeSpeechApi(
   companies: CloudCompany[] = fakeCompanies("ready"),
 ): SpeechApi {
@@ -407,7 +498,7 @@ export function createFakeSpeechApi(
     {
       deviceId: "device-2",
       deviceName: "Living room speaker",
-      wakeSensitivity: 0.7,
+      wakeSensitivity: 0.3,
     },
   ];
   return {
@@ -440,9 +531,9 @@ export function createFakeSpeechApi(
       return [...favourites];
     },
     settings: async () => ({ ...saved }),
-    async saveSettings(settings) {
+    async saveSettings(_, settings) {
       saved = { ...settings };
-      return { ...saved };
+      return { refused: [], now: {} };
     },
     devices: async () => devices.map((device) => ({ ...device })),
     async saveDevice(device) {
@@ -455,7 +546,7 @@ export function createFakeSpeechApi(
     testVoice: async () => {},
     tryWakePhrase: async (phrase) =>
       phrase.toLowerCase() === "hey cheese" ? ["hey chef"] : [],
-    // A high threshold wakes less easily: a test word scoring 0.7 wakes up to 0.7.
-    testWakeWord: async (wakeSensitivity) => wakeSensitivity <= 0.7,
+    // A test word scoring 0.7 wakes from a sensitivity of 0.3.
+    testWakeWord: async (wakeSensitivity) => wakeSensitivity >= 0.3,
   };
 }

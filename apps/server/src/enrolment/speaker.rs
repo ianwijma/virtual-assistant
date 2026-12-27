@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use heem_core::ports::clock::Clock;
-use heem_core::settings::SettingOwner;
+use heem_core::settings::{KEEP_WRONG_MATCH_SNIPPETS, SettingOwner};
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use heem_protocol::speaker::{SpeakerChipId, SpeakerRecognised};
@@ -16,9 +16,6 @@ use crate::db::Database;
 use crate::identity::person_name_in;
 use crate::settings::SqliteSettingStore;
 use crate::summoning::Summoner;
-
-/// The setting that says whether the snippets of reports are kept.
-const KEEP_SNIPPETS_SETTING: &str = "keep_wrong_match_snippets";
 
 /// The setting of a person's accent.
 const ACCENT_SETTING: &str = "accent";
@@ -219,16 +216,16 @@ impl SpeakerReports {
         else {
             return false;
         };
-        // Kept unless the household switched it off.
+        // Kept unless the household switched it off: the catalogue has the default. When
+        // that cannot be read, no sound is kept.
         let keep_snippets = match self
             .settings
-            .value(&SettingOwner::Household, KEEP_SNIPPETS_SETTING)
+            .value_or_default(&SettingOwner::Household, KEEP_WRONG_MATCH_SNIPPETS)
         {
-            Ok(Some(value)) => value.as_bool().unwrap_or(true),
-            Ok(None) => true,
+            Ok(value) => value == Some(true.into()),
             Err(error) => {
-                tracing::warn!(%error, "cannot read the setting {KEEP_SNIPPETS_SETTING}");
-                true
+                tracing::warn!(%error, "cannot read the setting {KEEP_WRONG_MATCH_SNIPPETS}");
+                false
             }
         };
         let report = WrongMatchReport {
@@ -263,6 +260,7 @@ mod tests {
         reports: SpeakerReports,
         log: Arc<DatabaseWrongMatchLog>,
         notices: Arc<RecordingAdminNotices>,
+        database: Database,
     }
 
     /// A fixture whose device has an open conversation.
@@ -286,7 +284,7 @@ mod tests {
             turns.clone(),
             summoner.clone(),
             WrongMatchReporter::new(log.clone(), notices.clone(), clock.clone()),
-            SqliteSettingStore::new(database),
+            SqliteSettingStore::new(database.clone()),
             clock,
         );
         Fixture {
@@ -295,6 +293,7 @@ mod tests {
             reports,
             log,
             notices,
+            database,
         }
     }
 
@@ -395,6 +394,22 @@ mod tests {
             }])
         );
         assert_eq!(fixture.notices.sent().len(), 1);
+    }
+
+    #[test]
+    fn no_sound_is_kept_when_the_setting_cannot_be_read() {
+        let fixture = fixture();
+        let chip = publish(&fixture);
+        fixture
+            .database
+            .with(|connection| {
+                connection.execute_batch("ALTER TABLE household_settings RENAME TO unreadable")
+            })
+            .unwrap();
+        fixture.reports.on_wrong_match(&kitchen(), CONNECTION, chip);
+        let entries = fixture.log.reports().unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].1.matched_utterance, None);
     }
 
     #[test]
