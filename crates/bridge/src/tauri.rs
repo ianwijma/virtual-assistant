@@ -281,12 +281,14 @@ pub fn main_window_gone<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Take one page off the list; the core is unsubscribed when none is left,
-/// unless it outlives its pages.
-fn release_page(pages: &ServedPages, bridge: &Bridge, label: &str) {
+/// unless it outlives its pages. Only the main page subscribes it again, so
+/// without a main window it goes on for the other pages, which may only be
+/// loading again.
+fn release_page(pages: &ServedPages, bridge: &Bridge, label: &str, has_main_window: bool) {
     let mut served = pages.served();
     served.labels.remove(label);
     served.asked.retain(|_, asker| asker != label);
-    if served.labels.is_empty() && !served.core_outlives_pages {
+    if served.labels.is_empty() && !served.core_outlives_pages && has_main_window {
         served.subscribed = false;
         bridge.unsubscribe();
     }
@@ -300,7 +302,8 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
                 && let Some(bridge) = webview.try_state::<Bridge>()
                 && let Some(pages) = webview.try_state::<ServedPages>()
             {
-                release_page(&pages, &bridge, webview.label());
+                let has_main_window = webview.get_webview_window(MAIN_WINDOW).is_some();
+                release_page(&pages, &bridge, webview.label(), has_main_window);
             }
         })
         .build()
@@ -384,7 +387,8 @@ pub fn bridge_closed<R: Runtime>(
     bridge: State<'_, Bridge>,
     pages: State<'_, ServedPages>,
 ) {
-    release_page(&pages, &bridge, webview.label());
+    let has_main_window = webview.get_webview_window(MAIN_WINDOW).is_some();
+    release_page(&pages, &bridge, webview.label(), has_main_window);
 }
 
 #[cfg(test)]
@@ -487,7 +491,7 @@ mod tests {
 
         // A page comes and goes: forwarding goes on, and nothing waits.
         pages.served().labels.insert("main".into());
-        release_page(&pages, &bridge, "main");
+        release_page(&pages, &bridge, "main", true);
         assert!(pages.served().subscribed);
         send(r#"{"type":"assistants.assigned","id":3,"body":{}}"#);
         assert_eq!(kept(), ["session.welcome", "assistants.assigned"]);
@@ -495,6 +499,23 @@ mod tests {
         let count = waiting.clone();
         bridge.subscribe(move |_| *count.lock().unwrap() += 1);
         assert_eq!(*waiting.lock().unwrap(), 0);
+    }
+
+    #[test]
+    fn without_a_main_window_the_other_pages_may_all_load_again_at_once() {
+        for has_main_window in [false, true] {
+            let bridge = Bridge::new(Arc::new(crate::PingCore));
+            let pages = ServedPages::default();
+            pages.begin_unless_begun(&bridge);
+            for label in ["cards", "launcher"] {
+                pages.served().labels.insert(label.into());
+            }
+            for label in ["cards", "launcher"] {
+                release_page(&pages, &bridge, label, has_main_window);
+            }
+            // With one, its page begins it again.
+            assert_eq!(pages.served().subscribed, !has_main_window);
+        }
     }
 
     #[test]

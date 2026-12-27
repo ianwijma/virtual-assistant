@@ -478,6 +478,7 @@ object VoiceNotifications {
     manager.activeNotifications
       .filter { it.notification.extras.containsKey(EXTRA_DELIVERY_ID) }
       .forEach { manager.cancel(it.tag, it.id) }
+    manager.cancel(SUMMARY_TAG, SYSTEM_NOTIFICATION_ID)
   }
 
   // Kept across restarts, newest last: under KEY_SHOWN the deliveries posted,
