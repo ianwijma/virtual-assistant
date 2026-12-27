@@ -283,11 +283,30 @@ pub fn from_kotlin() -> Arc<FromKotlin> {
     FROM_KOTLIN.clone()
 }
 
+/// Held while Kotlin is told of the alarms, so that none come after their end.
+static TELLING: Mutex<()> = Mutex::new(());
+
+/// The sign-in ends here: nothing of it rings any more. When this returns,
+/// Kotlin has that on the disk, also for before the first unlock, so call it
+/// before anything is kept that must not be there while an alarm still rings.
+pub fn end_rings() {
+    let _order = lock(&TELLING);
+    crate::phone_relay::refuse_rings();
+    if let Some(listener) = listener() {
+        listener.alarms_changed(PhoneAlarms::default());
+    }
+}
+
 /// Tells Kotlin of the alarms.
 pub struct ToKotlin;
 
 impl AlarmsTold for ToKotlin {
     fn alarms(&self, alarms: PhoneAlarms) {
+        let _order = lock(&TELLING);
+        // Worked out before the sign-in ended: the next step tells anew.
+        if alarms.signed_in && crate::phone_relay::rings_refused() {
+            return;
+        }
         if let Some(listener) = listener() {
             listener.alarms_changed(alarms);
         }

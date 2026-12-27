@@ -310,6 +310,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         data_dir,
         store.clone(),
         removal.clone(),
+        // A desktop rings only while it runs, and from its store.
+        || {},
         move || reset::restart_app(Some(&restarted)),
     ));
     // Pairing states the same capabilities as connecting.
@@ -424,7 +426,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
 /// stays in them. The main window's page does so itself (`followSession.ts`).
 #[cfg(desktop)]
 fn start_side_windows_again(app: &tauri::AppHandle) {
-    heem_bridge::tauri::drop_waiting_alerts(app);
+    heem_bridge::tauri::drop_waiting_messages(app);
     for label in [
         launcher::LAUNCHER_WINDOW,
         card_window::CARDS_WINDOW,

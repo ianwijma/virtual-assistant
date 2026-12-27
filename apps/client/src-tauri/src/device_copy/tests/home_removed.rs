@@ -109,6 +109,15 @@ async fn a_removed_device_tells_and_saves_nothing_until_home_knows_it_again() {
             removals.fetch_add(1, Ordering::SeqCst);
         }
     });
+    // The phone's alarms end before the store says that it is removed.
+    let ahead = Arc::new(AtomicUsize::new(0));
+    copy.removal_ahead_notice().set({
+        let (ahead, store) = (ahead.clone(), store.clone());
+        move |()| {
+            assert!(!store.home_removed_device().unwrap());
+            ahead.fetch_add(1, Ordering::SeqCst);
+        }
+    });
     store
         .keep_signed_in_device(&DeviceId("d1".into()), 1)
         .unwrap();
@@ -124,6 +133,7 @@ async fn a_removed_device_tells_and_saves_nothing_until_home_knows_it_again() {
 
     copy.on_server_text(&welcome(None));
     copy.on_server_text(&welcome(None));
+    assert_eq!(ahead.load(Ordering::SeqCst), 1);
     assert_eq!(removals.load(Ordering::SeqCst), 1);
     // The same in this run and after a restart without home.
     let store_later = Arc::new(DeviceStore::open(dir.path().join("device.sqlite")).unwrap());

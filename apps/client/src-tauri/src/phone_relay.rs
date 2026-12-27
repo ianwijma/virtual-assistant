@@ -42,6 +42,16 @@ static REFUSED: RefusedSignIn = RefusedSignIn::new();
 /// The same for the timers runner: nothing rings on a phone that was removed.
 static RINGS_REFUSED: LazyLock<timers::RefusedSignIn> = LazyLock::new(Default::default);
 
+/// Whether nothing rings, as the server refused the sign-in.
+pub fn rings_refused() -> bool {
+    RINGS_REFUSED.is_refused()
+}
+
+/// Nothing rings until the server signs this phone in again.
+pub fn refuse_rings() {
+    RINGS_REFUSED.set(true);
+}
+
 /// The connection that is live, to send something on.
 static LIVE_CORE: OnceLock<Weak<RelayCore>> = OnceLock::new();
 
@@ -256,8 +266,12 @@ impl PhoneRelay {
             data_dir.to_owned(),
             store.clone(),
             removal.clone(),
+            phone_voice::end_rings,
             move || reset::restart_app(restarted.get()),
         ));
+        // Before the store says that home removed this phone.
+        copy.removal_ahead_notice()
+            .set(|()| phone_voice::end_rings());
         let capabilities = StatedCapabilities::of(&core);
         let _ = kiosk_store.set(store.clone());
         // A reset waits on a household tablet, which the kept sign-in tells.

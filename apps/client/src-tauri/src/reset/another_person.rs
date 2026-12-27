@@ -18,11 +18,13 @@ use crate::storage::DeviceStore;
 /// The gate for `RelayCore::with_grant_gate`: true when the grant is for whom
 /// the device's data is of. It never says yes after an error, nor while a
 /// reset or a sign-out waits for its restart: that one is carried out, also
-/// for the same person. `restart` must not block.
+/// for the same person. On a no `end_rings` comes before anything is written.
+/// `restart` must not block.
 pub fn grant_gate(
     data_dir: PathBuf,
     store: Arc<DeviceStore>,
     removal: ServerRemoval,
+    end_rings: impl Fn() + Send + Sync + 'static,
     restart: impl Fn() + Send + Sync + 'static,
 ) -> impl Fn(&KeptSignIn, &Granted) -> bool + Send + Sync + 'static {
     move |sign_in, granted| {
@@ -33,6 +35,7 @@ pub fn grant_gate(
             return true;
         }
         store.close();
+        end_rings();
         let done = match decided {
             Ok(Decision::Clear) => ask_for_wipe(&data_dir, &store, sign_in, granted),
             Ok(_) => Ok(()),
@@ -135,10 +138,17 @@ mod tests {
     fn ask(dir: &Path, store: &Arc<DeviceStore>, person: Option<&str>) -> (bool, usize) {
         let restarts = Arc::new(AtomicUsize::new(0));
         let counted = restarts.clone();
+        let marker = || std::fs::read(marker_path(dir)).ok();
+        let (marker_before, folder) = (marker(), dir.to_owned());
         let gate = grant_gate(
             dir.to_owned(),
             store.clone(),
             ServerRemoval::default(),
+            // The rings end before the marker is written.
+            move || {
+                let marker = std::fs::read(marker_path(&folder)).ok();
+                assert_eq!(marker, marker_before);
+            },
             move || {
                 counted.fetch_add(1, Ordering::SeqCst);
             },

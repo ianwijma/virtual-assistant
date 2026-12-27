@@ -267,6 +267,8 @@ pub struct DeviceCopy {
     clipboard_notice: Arc<Notice<(ClipboardItemId, DeviceId)>>,
     /// Home said that it does not know this device any more.
     home_removed_notice: Arc<Notice<()>>,
+    /// The same, before the store keeps it.
+    removal_ahead_notice: Arc<Notice<()>>,
     /// Held while the person's choice for a refused change is carried out.
     refused_choice: futures::lock::Mutex<()>,
 }
@@ -307,6 +309,7 @@ impl DeviceCopy {
             wallpaper_wanted: Arc::default(),
             clipboard_notice: Arc::new(Notice::default()),
             home_removed_notice: Arc::new(Notice::default()),
+            removal_ahead_notice: Arc::new(Notice::default()),
             refused_choice: futures::lock::Mutex::new(()),
         }
     }
@@ -320,6 +323,13 @@ impl DeviceCopy {
     #[cfg_attr(not(desktop), allow(dead_code))]
     pub fn home_removed_notice(&self) -> Arc<Notice<()>> {
         self.home_removed_notice.clone()
+    }
+
+    /// The notice fired just before the store keeps that. The process may end
+    /// in between: home then says the same again at the next connection.
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    pub fn removal_ahead_notice(&self) -> Arc<Notice<()>> {
+        self.removal_ahead_notice.clone()
     }
 
     /// The notice fired when the assigned wallpaper gallery changed.
@@ -679,6 +689,10 @@ impl DeviceCopy {
     fn forget_person(&self) {
         *lock(&self.own_person) = None;
         *lock(&self.household) = None;
+        let is_known = matches!(self.store.last_person_id(), Ok(Some(_)));
+        if is_known && matches!(self.store.home_removed_device(), Ok(false)) {
+            self.removal_ahead_notice.fire(());
+        }
         match self.store.mark_home_removed_device() {
             Ok(true) => self.home_removed_notice.fire(()),
             Ok(false) => {}
@@ -3067,6 +3081,7 @@ mod tests {
             dir.to_owned(),
             store.clone(),
             crate::reset::ServerRemoval::default(),
+            || {},
             || {},
         );
         (core.with_grant_gate(gate), store, copy)

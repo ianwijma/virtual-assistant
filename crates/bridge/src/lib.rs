@@ -278,6 +278,12 @@ impl Bridge {
         lock(&self.shared.state).listener = None;
     }
 
+    /// Drop what waits for the UI, but for what `stays` says.
+    #[cfg_attr(not(feature = "tauri"), allow(dead_code))]
+    pub(crate) fn drop_waiting(&self, stays: impl Fn(&str) -> bool) {
+        lock(&self.shared.state).queue.retain(|text| stays(text));
+    }
+
     /// Whether messages are kept back from the UI now, or for good. For what a
     /// host hands to the UI beside this bridge.
     #[cfg_attr(not(feature = "tauri"), allow(dead_code))]

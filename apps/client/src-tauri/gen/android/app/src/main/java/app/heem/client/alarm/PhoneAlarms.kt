@@ -24,6 +24,7 @@ import app.heem.client.R
 import app.heem.client.voice.VoiceNotifications
 import app.heem.client.voice.VoiceService
 import java.util.Date
+import java.util.concurrent.atomic.AtomicInteger
 import uniffi.heem_client_lib.AlarmAct
 import uniffi.heem_client_lib.PhoneRing
 import uniffi.heem_client_lib.RelayStart
@@ -50,6 +51,8 @@ object PhoneAlarms {
   private const val TAG = "HeemAlarms"
   private const val PREFERENCES = "alarms"
   private const val KEY_LIST = "list"
+  // Nobody is signed in: nothing rings, whatever the list says.
+  private const val KEY_SIGNED_OUT = "signed_out"
   private const val KEY_VOLUME_BEFORE = "volume_before"
   private const val CHANNEL = "alarms"
   private const val CHANNEL_THROUGH = "alarms_through_do_not_disturb"
@@ -59,6 +62,9 @@ object PhoneAlarms {
 
   private val mainHandler = Handler(Looper.getMainLooper())
   private var list: AlarmList? = null
+
+  // Counts the ends of a sign-in. Any thread.
+  private val signOuts = AtomicInteger()
 
   // Told after each change: the alarm screen.
   var onChanged: (() -> Unit)? = null
@@ -106,7 +112,32 @@ object PhoneAlarms {
     list(context).acts.filter { it.isOwn }
       .map { AlarmAct(it.timerId, it.dueAt, it.snoozed, it.actedAt) }
 
-  fun fromRust(context: Context, alarms: uniffi.heem_client_lib.PhoneAlarms) {
+  // On a thread of Rust. Without a sign-in nothing may ring from the moment
+  // this returns, also when the process ends right after: Rust keeps that home
+  // removed the phone only then. The rest follows on the main thread.
+  fun alarmsChanged(context: Context, alarms: uniffi.heem_client_lib.PhoneAlarms) {
+    if (!alarms.signedIn) endSignIn(context)
+    val told = signOuts.get()
+    // A list from before the sign-in ended says nothing any more.
+    onMain { if (told == signOuts.get()) fromRust(context, alarms) }
+  }
+
+  // Any thread. The mark holds against a change on the main thread that writes
+  // the old list, or sets its alarm, just after this.
+  private fun endSignIn(context: Context) {
+    signOuts.incrementAndGet()
+    val written = preferences(context).edit()
+      .putBoolean(KEY_SIGNED_OUT, true)
+      .remove(KEY_LIST)
+      .commit()
+    if (!written) Log.e(TAG, "could not write that nobody is signed in")
+    context.getSystemService(AlarmManager::class.java).cancel(systemAlarm(context))
+  }
+
+  private fun isSignedOut(context: Context) =
+    preferences(context).getBoolean(KEY_SIGNED_OUT, false)
+
+  private fun fromRust(context: Context, alarms: uniffi.heem_client_lib.PhoneAlarms) {
     if (!alarms.signedIn) {
       signedOut(context)
       return
@@ -119,6 +150,7 @@ object PhoneAlarms {
       alarms.throughDoNotDisturb,
     )
     change(context) { it.fromRust(own, System.currentTimeMillis()) }
+    if (isSignedOut(context)) preferences(context).edit().remove(KEY_SIGNED_OUT).commit()
   }
 
   // The server does not know this phone any more, or it signed out: nothing
@@ -139,6 +171,10 @@ object PhoneAlarms {
 
   // The system's alarm went off, or the phone restarted.
   fun wake(context: Context) {
+    if (isSignedOut(context)) {
+      signedOut(context)
+      return
+    }
     change(context) { it.ringDue(System.currentTimeMillis()) }
     if (ringing(context).isNotEmpty()) startRust(context)
   }
@@ -217,7 +253,10 @@ object PhoneAlarms {
   }
 
   private fun list(context: Context): AlarmList =
-    list ?: AlarmList.read(preferences(context).getString(KEY_LIST, "")!!).also { list = it }
+    list ?: (
+      if (isSignedOut(context)) AlarmList()
+      else AlarmList.read(preferences(context).getString(KEY_LIST, "")!!)
+      ).also { list = it }
 
   private fun preferences(context: Context): SharedPreferences =
     context.applicationContext.createDeviceProtectedStorageContext()
@@ -231,11 +270,13 @@ object PhoneAlarms {
     preferences(context).edit().putInt(KEY_VOLUME_BEFORE, volume).commit()
   }
 
+  private fun systemAlarm(context: Context) = PendingIntent.getBroadcast(
+    context, 0, Intent(context, AlarmReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,
+  )
+
   private fun schedule(context: Context) {
     val manager = context.getSystemService(AlarmManager::class.java)
-    val fire = PendingIntent.getBroadcast(
-      context, 0, Intent(context, AlarmReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,
-    )
+    val fire = systemAlarm(context)
     val next = list(context).nextAt(System.currentTimeMillis())
     if (next == null) {
       manager.cancel(fire)

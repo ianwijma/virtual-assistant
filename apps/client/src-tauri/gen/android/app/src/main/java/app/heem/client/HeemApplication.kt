@@ -32,10 +32,9 @@ class HeemApplication : Application() {
   private fun listener() = object : PhoneListener {
     override fun listeningChanged() = VoiceService.surroundingsChanged()
 
+    // Waits until the end of a sign-in is on the disk.
     override fun alarmsChanged(alarms: uniffi.heem_client_lib.PhoneAlarms) =
-      PhoneAlarms.onMain {
-        PhoneAlarms.fromRust(this@HeemApplication, alarms)
-      }
+      PhoneAlarms.alarmsChanged(this@HeemApplication, alarms)
 
     override fun alarmActsSettled(acts: List<AlarmAct>) =
       PhoneAlarms.onMain { PhoneAlarms.settled(this@HeemApplication, acts) }

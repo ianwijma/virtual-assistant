@@ -257,16 +257,28 @@ pub fn attach_pages<R: Runtime>(app: &AppHandle<R>, bridge: Bridge, pages: Serve
     app.manage(bridge);
 }
 
-/// Home removed this device: the alerts that wait for a page are of its last
+/// Home removed this device: the messages that wait for a page are of its last
 /// person, and no page gets them. Call it before the pages load again.
-pub fn drop_waiting_alerts<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(pages) = app.try_state::<ServedPages>() {
-        pages
-            .served()
-            .awaited
-            .values_mut()
-            .for_each(VecDeque::clear);
+pub fn drop_waiting_messages<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(pages) = app.try_state::<ServedPages>()
+        && let Some(bridge) = app.try_state::<Bridge>()
+    {
+        forget_last_person(&pages, &bridge);
     }
+}
+
+/// Drop the alerts kept for a page, and what the bridge still holds, such as
+/// after a start without the main window. Only the state of the connection
+/// stays.
+fn forget_last_person(pages: &ServedPages, bridge: &Bridge) {
+    let mut served = pages.served();
+    served.awaited.values_mut().for_each(VecDeque::clear);
+    bridge.drop_waiting(|text| {
+        envelope_type(text).is_some_and(|kind| {
+            SESSION_STATE_TYPES.contains(&kind.as_str())
+                && !SIGN_IN_STATE_TYPES.contains(&kind.as_str())
+        })
+    });
 }
 
 /// The main window is gone. When that happened before its page was ready,
@@ -499,6 +511,28 @@ mod tests {
         let count = waiting.clone();
         bridge.subscribe(move |_| *count.lock().unwrap() += 1);
         assert_eq!(*waiting.lock().unwrap(), 0);
+    }
+
+    #[test]
+    fn a_main_window_opened_after_a_removal_hears_nothing_from_before() {
+        let bridge = Bridge::new(Arc::new(crate::PingCore));
+        let pages = ServedPages::default();
+        // Nothing has begun yet, as after a start in the tray.
+        for kind in [
+            "session.welcome",
+            "assistants.assigned",
+            "notifications.delivered",
+            "voice.text",
+        ] {
+            let text = format!(r#"{{"type":"{kind}","id":1,"body":{{}}}}"#);
+            let envelope = Envelope::from_json(&text).unwrap();
+            bridge.ui().forward(&envelope).unwrap();
+        }
+        forget_last_person(&pages, &bridge);
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let hearing = heard.clone();
+        bridge.subscribe(move |text| hearing.lock().unwrap().push(envelope_type(text).unwrap()));
+        assert_eq!(*heard.lock().unwrap(), ["session.welcome"]);
     }
 
     #[test]
