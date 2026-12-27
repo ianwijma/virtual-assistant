@@ -11,7 +11,7 @@
 
 mod store;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -177,6 +177,35 @@ impl AssistantWindowSettings {
     }
 }
 
+/// Where the app put the window last, in physical pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Placed {
+    left: i32,
+    top: i32,
+    width: i32,
+}
+
+impl Placed {
+    /// How far off a window manager may tell the place of a window that nobody
+    /// moved. GNOME's is a few pixels off, and each change of the size would
+    /// move the window that much further.
+    const SLACK: i32 = 8;
+
+    fn is_near(&self, told: &Self) -> bool {
+        [
+            self.left - told.left,
+            self.top - told.top,
+            self.width - told.width,
+        ]
+        .iter()
+        .all(|off| off.abs() <= Self::SLACK)
+    }
+}
+
+/// The last place, in the app's state. In memory only.
+#[derive(Default)]
+struct LastPlace(Mutex<Option<Placed>>);
+
 /// What the page hears when the person asks for the window.
 #[derive(Clone, Copy, Debug, Serialize)]
 struct OpenRequest {
@@ -188,6 +217,7 @@ struct OpenRequest {
 /// Create the window, hidden, so its page listens from the start. Without it
 /// the main window keeps the assistant.
 pub fn create(app: &tauri::App) {
+    app.manage(LastPlace::default());
     let Err(error) = build(app) else { return };
     eprintln!("heem: could not make the assistant's window: {error}");
     if let Some(window) = app.get_webview_window(ASSISTANT_WINDOW) {
@@ -323,9 +353,17 @@ fn arrange(
     let _ = window.set_size(LogicalSize::new(width, height));
     let _ = window.set_always_on_top(settings.on_top(size));
     let _ = window.set_skip_taskbar(size == WindowSize::Bar);
-    let place = corner.map(|(right, top, scale)| {
-        PhysicalPosition::new(right - (width * scale).round() as i32, top)
-    })?;
+    let (right, top, scale) = corner?;
+    let width = (width * scale).round() as i32;
+    let placed = Placed {
+        left: right - width,
+        top,
+        width,
+    };
+    if let Some(last) = app.try_state::<LastPlace>() {
+        *last.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(placed);
+    }
+    let place = PhysicalPosition::new(placed.left, placed.top);
     let _ = window.set_position(place);
     Some(place)
 }
@@ -341,7 +379,16 @@ fn right_corner(app: &AppHandle, window: &WebviewWindow) -> Option<(i32, i32, f6
             window.scale_factor(),
         )
     {
-        return Some((place.x + size.width as i32, place.y, scale));
+        let told = Placed {
+            left: place.x,
+            top: place.y,
+            width: size.width as i32,
+        };
+        let kept = app
+            .try_state::<LastPlace>()
+            .and_then(|last| *last.0.lock().unwrap_or_else(|e| e.into_inner()));
+        let now = kept.filter(|kept| kept.is_near(&told)).unwrap_or(told);
+        return Some((now.left + now.width, now.top, scale));
     }
     let monitor = app
         .cursor_position()
@@ -384,4 +431,38 @@ pub fn assistant_window_settings_save(
     store::write_settings(&store, &settings).map_err(|error| error.to_string())?;
     app.emit(SETTINGS_EVENT, settings)
         .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_place_told_a_few_pixels_off_is_the_same_one() {
+        let kept = Placed {
+            left: 964,
+            top: 16,
+            width: 300,
+        };
+        let told = |left, top, width| kept.is_near(&Placed { left, top, width });
+        assert!(told(960, 16, 300));
+        // Moved, or resized from its right edge.
+        assert!(!told(700, 16, 300));
+        assert!(!told(964, 16, 340));
+    }
+
+    #[test]
+    fn every_size_opens_within_its_own_limits() {
+        let length = |unit: Option<PixelUnit>| unit.map(|unit| unit.to_logical::<f64>(1.0).0);
+        for size in WindowSize::ALL {
+            for words in [false, true] {
+                let (width, height) = size.measures(words);
+                let limits = size.limits(words);
+                assert!(length(limits.min_width).is_none_or(|least| least <= width));
+                assert!(length(limits.min_height).is_none_or(|least| least <= height));
+                assert!(length(limits.max_width).is_none_or(|most| most >= width));
+                assert!(length(limits.max_height).is_none_or(|most| most >= height));
+            }
+        }
+    }
 }

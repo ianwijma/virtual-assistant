@@ -22,19 +22,20 @@ of() { swaymsg -t get_tree | jq -r --arg title "$1" "first(.. | objects | select
 visible() { [ "$(of "$1" .visible)" = true ]; }
 assistant() { visible 'Heem assistant'; }
 size() { of 'Heem assistant' '"\(.window_rect.width) \(.window_rect.height)"'; }
+# A headless Sway has a keyboard only while wtype runs, and without one no window
+# has the focus: the launcher then closes. So one call types everything.
 # press TABS: the button that many Tabs further, with Enter.
 press() {
-  for _ in $(seq "$1"); do wtype -k Tab; sleep 0.2; done
-  wtype -k Return
-  sleep 1.5
+  local keys=(-s 300)
+  for _ in $(seq "$1"); do keys+=(-k Tab -s 200); done
+  wtype "${keys[@]}" -k Return -s 800
+  sleep 1
 }
 open_from_launcher() {
   $app --open-launcher >/dev/null 2>&1 &
   until_true 30 "visible 'Heem launcher'"
   sleep 1
-  wtype 'talk to'
-  sleep 1
-  wtype -k Return
+  wtype -s 300 'talk to' -s 1000 -k Return -s 500
 }
 
 start

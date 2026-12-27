@@ -322,6 +322,9 @@ window and the large one. How they look, and what each does, is in
   each size, with whether it stays on top and when it was used last. Signing
   out keeps them.
 - **It has no title bar.** It is moved by any part that is not a button.
+- **Known limits:** the large window opens in its own size again, not in the
+  one a person dragged it to. When Chat is open in both windows and a video
+  card arrives, each may stop the other, and a person presses play.
 
 ### Notifications
 
