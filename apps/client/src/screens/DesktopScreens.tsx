@@ -37,6 +37,7 @@ import {
   TimersArea,
   timelineEntriesFromNotifications,
   useCall,
+  useCallCaptions,
   useConversation,
   useEmailWords,
   useFeedbackReview,
@@ -70,6 +71,7 @@ import { unreachableWords, useCopyCode } from "../notifications/CopyCodeButton";
 import { refusedSettingWords } from "../settings/refusedSettingWords";
 import { sayMoreSetting } from "../settings/store";
 import { useHouseholdDevices } from "../settings/useHouseholdDevices";
+import type { MicrophoneMute } from "../settings/useMicrophoneMute";
 import { AssistantFigure } from "./AssistantFigure";
 import { EnrolmentCards } from "./EnrolmentCards";
 import {
@@ -98,8 +100,13 @@ export type DesktopScreensProps = {
   onSheetOpenChange?: (open: boolean) => void;
   /** Called whenever the open area changes, with its key. */
   onOpenKeyChange?: (key: string) => void;
-  /** Tiles after the areas in the all-areas sheet (narrow only). */
+  /** Links after the areas, in the all-areas sheet and the side bar. */
   links?: AllAreasLink[];
+  /**
+   * An admin without a GitHub token wants to add one: open the page for it.
+   * Gives a sentence when that failed.
+   */
+  onAddGithubToken?: () => Promise<string | undefined>;
   /** A chip beside the assistant's name on the assistant screen (wide). */
   speakerChip?: ReactNode;
   /** The written "Tap or say Hey" line on the assistant screen. Default true. */
@@ -128,6 +135,11 @@ export type DesktopScreensProps = {
   onOpenYourVoice?: () => void;
   /** Which app draws the cards. Left out: the desktop. */
   enrolmentApp?: EnrolmentApp;
+  /**
+   * The mute of this computer's microphone, outside calls too. The app tells
+   * the server of it. None on a phone and on a household device.
+   */
+  microphoneMute?: MicrophoneMute;
   /** The one playback of the app, kept above every page. */
   playback: MediaPlayback;
   /** Called for each card that arrives. */
@@ -190,6 +202,7 @@ export function DesktopScreens({
   onSheetOpenChange,
   onOpenKeyChange,
   links,
+  onAddGithubToken,
   speakerChip,
   wakeHintShown,
   householdDevice = false,
@@ -198,6 +211,7 @@ export function DesktopScreens({
   chatTextSize,
   onOpenYourVoice,
   enrolmentApp = "desktop",
+  microphoneMute,
   playback,
   onCard,
   onOpenPlayer,
@@ -263,6 +277,7 @@ export function DesktopScreens({
   const [now, setNow] = useState(Date.now());
   const [assistantChat, setAssistantChat] = useState(false);
   const [captionsOn, setCaptionsOn] = useState(false);
+  const caption = useCallCaptions(bridge);
   // The mute and the transcript column of a conversation this screen did not
   // start. Each conversation begins unmuted, with the column shown.
   const [turnMuted, setTurnMuted] = useState(false);
@@ -289,7 +304,11 @@ export function DesktopScreens({
   );
   const copyCode = useCopyCode(bridge, session.signedIn);
   // Reports are reviewed on the desktop only (decision 2044).
-  const review = useFeedbackReview(bridge, enrolmentApp === "desktop");
+  const review = useFeedbackReview(
+    bridge,
+    enrolmentApp === "desktop",
+    onAddGithubToken,
+  );
   const advanced = useAdvancedHistory(bridge, session.personId);
   const largeSeconds = useCardLargeSeconds(bridge);
   const [seenCards] = useState(createSeenCards);
@@ -449,9 +468,39 @@ export function DesktopScreens({
     assistantId,
     onChooseAssistant: shown.pick,
   };
-  const muted = call.callOn ? call.muted : turnMuted;
+  const microphoneMuted = microphoneMute?.muted === true;
+  // On a desktop with a microphone the app is the only one that tells the
+  // server of a mute, so an older one never comes after a newer one. This page
+  // asks the app, and shows what the server says.
+  const muteConversation = microphoneMute?.setConversationMuted;
+  const [mutedOnServer, setMutedOnServer] = useState(false);
+  useEffect(() => {
+    const stops = [
+      bridge.on("voice.state", (state) =>
+        setMutedOnServer(state.muted === true),
+      ),
+      // The conversation is gone with its session.
+      bridge.on("session.connect_failed", () => setMutedOnServer(false)),
+      bridge.on("session.welcome", () => setMutedOnServer(false)),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [bridge]);
+  const mutedHere = call.callOn ? call.muted : turnMuted;
+  const muted =
+    microphoneMuted || (muteConversation ? mutedOnServer : mutedHere);
   const chatOpen = call.callOn ? call.chatShown : turnChatShown;
   const toggleMute = () => {
+    // Muted by the key, the tray or the launcher: that mute goes.
+    if (microphoneMuted) {
+      microphoneMute?.setMuted(false);
+      return;
+    }
+    if (muteConversation) {
+      muteConversation(!mutedOnServer);
+      return;
+    }
     if (call.callOn) {
       call.toggleMute();
       return;
@@ -595,6 +644,7 @@ export function DesktopScreens({
     onMute: toggleMute,
     onEnd: endConversation,
     captionsOn,
+    caption,
     onToggleCaptions: () => setCaptionsOn((on) => !on),
   } as const;
   // While another area or page is open the call goes on, folded.
@@ -659,6 +709,7 @@ export function DesktopScreens({
                       areas={areas}
                       barKeys={barKeys}
                       openKey={openKey}
+                      links={links}
                       person={person}
                       onOpen={(key) => {
                         hide();

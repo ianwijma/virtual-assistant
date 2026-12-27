@@ -291,6 +291,9 @@ are a plain list under the search field.
   design is in [the visual design](../../visual/admin-panel.md).
 - **The assistant's page has a Figure select** to choose the assistant's
   figure. Without a choice, a new assistant gets the default butterfly.
+  Under it stands a select for the figure's look: the axolotl's colour, the
+  kind of bee or the butterfly's wing pattern. The figure on the page's
+  card shows the choice at once, before it is saved.
 - **The messages that list the voices (with provider, language and
   whether installed) and the models of an AI provider** are added by the
   thread of the admin pages for assistants, AI and speech, in a small
@@ -322,11 +325,23 @@ are a plain list under the search field.
   `speech_to_text_provider` and text to speech in
   `text_to_speech_provider` (the provider of the chosen voice). The keys
   of the cloud voice companies are given there too, see
-  [cloud voices](../voice/text-to-speech.md#cloud-voices). An advanced part of the page, folded
-  at first, holds the interruption numbers (2000 ms, 500 ms and
-  4000 ms), which an admin sets there. See
+  [cloud voices](../voice/text-to-speech.md#cloud-voices). See
   [speech to text](../voice/speech-to-text.md) and
   [text to speech](../voice/text-to-speech.md).
+- **How long Heem waits when a person pauses** stands in the open on the
+  Speech page, as three choices: Short (0.4 seconds), Normal (0.6, the
+  default) and Long (1.5). A line under it says that every answer comes
+  that much later. A value that is none of the three is shown in words,
+  with no choice marked.
+- **An advanced part of the Speech page, folded at first,** holds the
+  interruption numbers, shown in seconds (0.7, 0.5 and 4), and the switch
+  that keeps the sound of a wrong voice match. An admin sets them there.
+- **A save of the Speech page sends only what was edited.** The three
+  interruption numbers are one value, so the edited ones go over what the
+  server has at that moment.
+- **A device's page has the same pause and interruption numbers,** in the
+  group "Taking turns". A device follows the household until it gets its
+  own; the owner of a personal device can set them too.
 - **The AI providers page has no list column,** like Speech and Feedback;
   its page takes the room of the second column.
 - **The vendors' AI tools have an own side-bar entry, "AI tools",** right
@@ -580,7 +595,10 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 - **The quick link is used once and is valid for 2 minutes.** Redeeming
   it acts like an accepted code, and then the browser registers as a
   personal device, as on a normal sign-in. The address in the link is
-  the server's own address that the device connected to.
+  the server's own address that the device connected to. The token stands
+  after the `#`, which a browser sends to nobody, and the page takes it
+  out of the address before it does anything else. The app may add the
+  page to open, such as `features/feedback`.
 - **The provider list holds the supported providers,** OpenRouter,
   Ollama, Claude Code and Codex. A provider's state is `not_set_up`,
   `ready` or `failing`; what each means per kind of provider, and how a
@@ -621,10 +639,6 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- How do the interruption numbers (2000 ms, 500 ms and 4000 ms) relate
-  to the silence timings of each assistant (250 ms and 600 ms, set per
-  assistant, see
-  [assistants](../voice/assistants.md#settings-of-an-assistant))?
 - In the package "Claude Code and Codex": what can an admin do with an
   installed tool besides install, sign in and update? The owner decided
   that updating to the new fixed version is built in the package, and

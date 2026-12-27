@@ -10,7 +10,7 @@ use heem_core::ports::sound::PlaybackPosition;
 use heem_core::ports::speech_to_text::{SpeechToText, SttSettings};
 use heem_core::ports::text_to_speech::TextToSpeech;
 use heem_protocol::push_to_talk::PushToTalkChange;
-use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
+use heem_protocol::voice::{DeviceState, Speaker, SpeechClause, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageIds};
 use heem_voice::stream::{
     InterruptionSettings, LoopInput, LoopOutput, LoopState, SpeechGate, SummonCheck,
@@ -62,6 +62,8 @@ pub struct VoiceSession {
     /// The conversation is muted: the microphone's frames are dropped, so they
     /// reach no turn.
     muted: Arc<AtomicBool>,
+    /// Says where a microphone frame comes from, as it arrives.
+    summon_check: Arc<dyn SummonCheck>,
 }
 
 impl VoiceSession {
@@ -70,6 +72,7 @@ impl VoiceSession {
         let (input_tx, input_rx) = mpsc::channel(WAITING_FRAMES);
         let (report_tx, report_rx) = mpsc::unbounded();
         let (output_tx, mut output_rx) = mpsc::channel(WAITING_FRAMES);
+        let summon_check = parts.summon_check.clone();
         let voice_loop = VoiceLoop::new(
             parts.stt,
             parts.tts,
@@ -100,6 +103,7 @@ impl VoiceSession {
             inputs: Mutex::new(input_tx),
             reports: report_tx,
             muted: Arc::new(AtomicBool::new(false)),
+            summon_check,
         }
     }
 
@@ -117,11 +121,12 @@ impl VoiceSession {
             return;
         }
         if let Ok(frame) = decode_microphone(bytes) {
+            let origin = self.summon_check.speech_origin();
             let _ = self
                 .inputs
                 .lock()
                 .unwrap()
-                .try_send(LoopInput::Microphone(frame));
+                .try_send(LoopInput::MicrophoneFrom(frame, origin));
         }
     }
 
@@ -255,6 +260,10 @@ impl DeviceSender {
                 LoopState::Listening => DeviceState::Listening,
                 LoopState::Thinking => DeviceState::Thinking,
                 LoopState::Speaking => DeviceState::Speaking,
+            }),
+            LoopOutput::SpeechClause { text, start_sample } => self.send_message(&SpeechClause {
+                clause_text: text,
+                clause_start_sample: start_sample,
             }),
             LoopOutput::Speech(frame) => self.sink.send_binary(encode_speech(&frame)),
             // How a stop is told is an open question: for now the device is

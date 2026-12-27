@@ -72,9 +72,10 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::{Notify, OwnedMutexGuard};
 
 use super::admin_confirmation::{self, Confirmation};
+use super::card_replies::{self, CardReply, WordsKept};
 use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink};
 use crate::a2ui::PressedCard;
-use crate::bootstrap::AppState;
+use crate::bootstrap::{AppState, HOUSEHOLD_TIME_ZONE_SETTING, is_known_time_zone};
 use crate::conversation::{
     OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, PersonsWords, ReplySink, TurnOrigin,
 };
@@ -88,7 +89,7 @@ use crate::figures::assistants_and_figures_of_device;
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
-use crate::notifications::SpokenNotice;
+use crate::notifications::{CardReplyFor, SpokenNotice};
 use crate::pairing::codes::{EMAILED, VALID_MS};
 use crate::pairing::{LiveConnection, WaitingRequest};
 use crate::settings::SettingWrite;
@@ -198,6 +199,8 @@ enum TurnStart {
         assistant: AssistantId,
         card_id: CardId,
         pressed: PressedCard,
+        /// Noted at the press: the reply may be said long after it.
+        reply_for: CardReplyFor,
     },
 }
 
@@ -246,7 +249,8 @@ async fn run_email_turn(
 /// it stops a typed turn: before the save the card stays open, after it the
 /// answer is in the history. `still_theirs` is asked once the wait is over: a card
 /// that is no longer the person's to answer here is not saved. `result_sent` is set
-/// once the device is told what came of the answer.
+/// once the device is told what came of the answer. The reply to a card from a spoken
+/// conversation is handed to `replies`, to be said.
 #[allow(clippy::too_many_arguments)]
 async fn run_card_answer(
     state: &AppState,
@@ -258,8 +262,15 @@ async fn run_card_answer(
     pressed: PressedCard,
     still_theirs: &(dyn Fn() -> bool + Sync),
     result_sent: &AtomicBool,
+    reply_for: CardReplyFor,
+    replies: &UnboundedSender<CardReply>,
 ) {
     let conversations = &state.conversations;
+    let device = origin.actor.device.clone();
+    let is_read_aloud = pressed.made_in_spoken_turn
+        && state
+            .voice
+            .can_say_card_reply(&device, origin.capabilities.speaker);
     let speaker = conversations
         .speaker_turn(&assistant, origin.actor.person.as_ref())
         .await;
@@ -297,9 +308,23 @@ async fn run_card_answer(
     if let Ok(envelope) = Envelope::reply(MessageId(0), re, &result) {
         sink.send(envelope);
     }
-    if let Ok(Some(saved)) = saved {
+    let Ok(Some(saved)) = saved else {
+        return;
+    };
+    if !is_read_aloud {
         conversations.answered(speaker, origin, saved, sink).await;
+        return;
     }
+    let kept = Arc::new(WordsKept::new(sink));
+    conversations
+        .answered(speaker, origin, saved.read_aloud(), kept.clone())
+        .await;
+    let _ = replies.send(CardReply {
+        text: kept.text(),
+        assistant,
+        device,
+        reply_for,
+    });
 }
 
 /// Tell the device that the card is not one it may answer.
@@ -458,6 +483,7 @@ impl Session {
         let origin = TurnOrigin {
             actor,
             capabilities: self.capabilities.clone(),
+            speaker_is_known: true,
         };
         let sink = Arc::new(ConnectionVoiceSink::new(self.commands.clone()));
         self.voice_slot_changes = self.state.voice.slot_changes();
@@ -656,7 +682,7 @@ impl Session {
         if !self.greeted {
             // The first message must be a hello.
             match envelope.decode::<Hello>() {
-                Some(Ok(hello)) => return self.on_hello(re, hello),
+                Some(Ok(hello)) => return self.on_hello(re, hello).await,
                 _ => {
                     self.closing = true;
                     return Ok(());
@@ -1513,6 +1539,15 @@ impl Session {
         let outcome = match checked {
             Err(outcome) => outcome,
             Ok(pressed) => {
+                let is_household = self
+                    .principal
+                    .as_ref()
+                    .is_some_and(|principal| principal.person.is_none());
+                let recognised = person.clone().filter(|_| recognised_on.is_some());
+                let reply_for = self
+                    .state
+                    .voice
+                    .card_reply_for(&device, is_household, recognised);
                 let mut pending = self.pending_turn(
                     device,
                     person,
@@ -1521,6 +1556,7 @@ impl Session {
                         assistant: answer.assistant.clone(),
                         card_id: answer.card_id.clone(),
                         pressed,
+                        reply_for,
                     },
                 );
                 pending.recognised_on = recognised_on;
@@ -1567,6 +1603,7 @@ impl Session {
                 tokio::sync::mpsc::channel::<PendingTurn>(MAX_WAITING_TYPED_TURNS);
             let state = self.state.clone();
             let wrong_match_reported = self.wrong_match_reported.clone();
+            let replies = card_replies::say_in_order(self.state.clone());
             let task = tokio::spawn(async move {
                 while let Some(turn) = waiting.recv().await {
                     // Who acts is decided now, not when the turn was typed.
@@ -1580,6 +1617,7 @@ impl Session {
                     let origin = TurnOrigin {
                         actor,
                         capabilities: turn.capabilities,
+                        speaker_is_known: true,
                     };
                     match turn.start {
                         TurnStart::Typed { re, typed } => match &typed.about_email {
@@ -1606,6 +1644,7 @@ impl Session {
                             assistant,
                             card_id,
                             pressed,
+                            reply_for,
                         } => {
                             let still_theirs = || {
                                 turn.recognised_on.is_none_or(|connection| {
@@ -1624,6 +1663,8 @@ impl Session {
                                 pressed,
                                 &still_theirs,
                                 &result_sent,
+                                reply_for,
+                                &replies,
                             );
                             if turn.recognised_on.is_none() {
                                 running.await;
@@ -1764,7 +1805,7 @@ impl Session {
 
     // Session
 
-    fn on_hello(&mut self, re: MessageId, hello: Hello) -> Result<(), PortError> {
+    async fn on_hello(&mut self, re: MessageId, hello: Hello) -> Result<(), PortError> {
         if !ProtocolVersion::works_with_major(hello.version.major) {
             let behind = if hello.version.major < PROTOCOL_VERSION.major {
                 Side::App
@@ -1777,6 +1818,9 @@ impl Session {
         }
         self.greeted = true;
         self.capabilities = hello.capabilities;
+        self.state
+            .connections
+            .set_time_zone(self.connection, hello.time_zone.clone());
         let device = match &hello.credential {
             Some(credential) => self.state.identity.device_by_credential(credential)?,
             None => None,
@@ -1803,6 +1847,12 @@ impl Session {
                 .map(|person| person.role),
             None => None,
         };
+        if role == Some(WireRole::Admin)
+            && let Some(time_zone) = &hello.time_zone
+            && let Err(error) = self.fill_household_time_zone(time_zone).await
+        {
+            tracing::warn!("the household's time zone could not be filled in: {error}");
+        }
         let welcome = Welcome {
             version: PROTOCOL_VERSION,
             server_version: crate::update::running_version(),
@@ -1829,6 +1879,27 @@ impl Session {
             });
         }
         self.send_assistants()
+    }
+
+    /// A household that was set up before the set-up asked for a time zone gets that of
+    /// the first admin device that connects. One that has a zone keeps it.
+    async fn fill_household_time_zone(&self, time_zone: &str) -> Result<(), PortError> {
+        let Some(principal) = &self.principal else {
+            return Ok(());
+        };
+        let filled = self
+            .state
+            .settings
+            .fill_household_time_zone(
+                principal.person.as_ref(),
+                Some(&principal.device),
+                time_zone,
+            )
+            .await?;
+        if filled {
+            self.state.connections.wake_all();
+        }
+        Ok(())
     }
 
     /// Whether this registered device belongs to an admin and the household has
@@ -2057,6 +2128,21 @@ impl Session {
                 self.refuse_setup(re);
                 return Ok(());
             }
+            // Before anything is saved: the step is asked again as a whole.
+            if household
+                .time_zone
+                .as_deref()
+                .is_some_and(|name| !is_known_time_zone(name))
+            {
+                self.reply(
+                    re,
+                    &SetupRefused {
+                        reason: SetupRefusedReason::TimeZoneNotKnown,
+                        detail: None,
+                    },
+                );
+                return Ok(());
+            }
             // The set-up never stops on a language: one the interface does not
             // have becomes English.
             let language = household.interface_language.as_str();
@@ -2086,6 +2172,17 @@ impl Session {
                     language.into(),
                 )
                 .await?;
+            if let Some(time_zone) = &household.time_zone {
+                self.state
+                    .settings
+                    .save_in_setup(
+                        person.as_ref(),
+                        device.as_ref(),
+                        HOUSEHOLD_TIME_ZONE_SETTING,
+                        time_zone.as_str().into(),
+                    )
+                    .await?;
+            }
             self.state.connections.wake_all();
             let name = household.household_name.trim().to_string();
             self.state.identity.set_household_name(&name)?;

@@ -69,6 +69,11 @@ impl SetDrivers {
         }
     }
 
+    /// The time the drivers beat by, in seconds.
+    pub fn time(&self) -> f64 {
+        self.time
+    }
+
     /// Moves on `dt` seconds. `wanted` is the values a playing tag sets, if any.
     pub fn advance(&mut self, dt: f64, wanted: Option<&BTreeMap<String, f64>>) {
         let Some(drivers) = &mut self.drivers else {

@@ -41,6 +41,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { onOpenedLink, openedLink } from "../openedLink";
 import { AI_PROVIDERS_FORM, AiProvidersPage } from "../pages/ai";
 import {
   type AiProvider,
@@ -100,7 +101,7 @@ import {
   PersonPage,
   usePeople,
 } from "../pages/people";
-import { SpeechPage } from "../pages/speech";
+import { SPEECH_FORM, SpeechPage } from "../pages/speech";
 import {
   createFakeSpeechApi,
   createServerSpeechApi,
@@ -313,9 +314,11 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       ? "Assistants"
       : !member && keptTyped(AI_PROVIDERS_FORM)
         ? "AI providers"
-        : unsavedDevice !== undefined
-          ? "Devices"
-          : undefined,
+        : !member && keptTyped(SPEECH_FORM)
+          ? "Speech"
+          : unsavedDevice !== undefined
+            ? "Devices"
+            : undefined,
   );
   const [destination, setDestination] = useState(
     () =>
@@ -480,6 +483,27 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     if (hasSave && pageChanged) setAsking({ go, changes });
     else go();
   };
+  // A link that opens in this tab asks for a page: as if it was pressed in the
+  // side bar, so unsaved changes ask first.
+  const openAskedPage = () => {
+    const title = SHOWN_PAGES.find(
+      (page) => `features/${page.name}` === openedLink.page,
+    )?.title;
+    if (title === undefined || !destinations.some((one) => one.name === title))
+      return;
+    if (title === destination) {
+      setLevel("page");
+      return;
+    }
+    leave(() => {
+      setDestination(title);
+      setLevel("list");
+      setDeep(false);
+    });
+  };
+  const openAsked = useRef(openAskedPage);
+  openAsked.current = openAskedPage;
+  useEffect(() => onOpenedLink(() => openAsked.current()), []);
   // Speech and AI providers report no "saved": their page is clean again when
   // the Save pressed on the leave sheet has finished.
   useEffect(() => {
@@ -592,7 +616,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           setPageChanged(false);
           // First, because the page that starts again reads what is kept
           // before the old one is gone.
-          forgetTyped(ASSISTANT_FORMS, AI_PROVIDERS_FORM);
+          forgetTyped(ASSISTANT_FORMS, AI_PROVIDERS_FORM, SPEECH_FORM);
           setDiscardCount((now) => now + 1);
           asking.go();
         }
@@ -856,6 +880,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               bridge={member ? undefined : bridge}
               onChangedChange={setPageChanged}
               saveRequest={saveRequest}
+              onSaveFailed={() => setAfterSave(null)}
             />
           ) : destination === "Assistants" && assistantOpen ? (
             <AssistantPage

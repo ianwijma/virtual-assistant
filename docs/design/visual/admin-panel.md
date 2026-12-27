@@ -139,9 +139,11 @@ Status: agreed.
   background in its own proportions, with the centre kept.
 - **The Speech page holds** provider, language and voice, the sensitivity
   of the wake word, and a button to test each. The sensitivity slider
-  wakes more easily the higher it is set. An advanced part of the page,
-  folded at first, holds the interruption numbers (2000 ms, 500 ms and
-  4000 ms), which an admin sets there. Small changes may follow
+  wakes more easily the higher it is set. How long Heem waits when a
+  person pauses is three choices in the open: Short, Normal and Long. An
+  advanced part of the page, folded at first, holds the interruption
+  numbers and the switch for the sound clips of wrong voice matches. See
+  [the admin panel](../technical/clients/web-admin.md). Small changes may follow
   from the earlier voice assistant. The voice is chosen with the voice
   and model selector below.
 - **The voice and the model of an assistant are chosen with one
@@ -239,6 +241,12 @@ Status: agreed.
   kept: 1 day, 1 week (the default), 1 month or 3 months. It is saved
   with the save bar. "Remove this mailbox" is a dangerous action at the
   end.
+  - A new mailbox has a "Use Gmail" button, as the first-run set-up has.
+    It fills in both of Gmail's servers and shows the same three steps to
+    make an app password. "Use another mail account" puts back what was
+    typed for the two servers before. A line of help stands under the app
+    password and the servers, and for Gmail under the login name. Other
+    mail providers get no steps of their own.
   - A household mailbox has no choice for what a notification shows, only
     the line that it says "New email".
   - "With summary" warns when no model for background work is set, since
@@ -367,6 +375,17 @@ Status: agreed.
   a group "Cards" with the field "Asked-for cards stay large for" in
   seconds, 1 to 300. It cannot be 0: large cards cannot be switched off.
   The page of each device has the same field, following the household.
+- **The Household page holds the time zone and the way of talking.** It is a
+  side-bar destination of its own, above Conversations. "Time at home" has
+  the field "Time zone" with the time there now under it. While the zone
+  was taken from a device, a line under it asks "Taken from your device. Is
+  this right?" with the button "Yes, this is right". "How assistants
+  talk" has the text every assistant follows, filled with Heem's own words
+  until the household writes others; "Use Heem's own words" puts them back.
+  The page of an assistant has the field "Way of talking" under
+  Personality. Empty, it follows the household.
+- **The set-up's household step asks for the time zone,** under the name.
+  It starts as the browser's own.
 
 ## Open questions
 

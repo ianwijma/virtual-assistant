@@ -95,7 +95,7 @@ the state and is the only thing that changes it.
 | Idle | The device listens only for wake words | A wake word is heard |
 | Choosing a device | The server waits a short moment, about 200 ms, for other devices that heard the same wake word, and picks the one that heard it best | A device is picked; the others go back to idle |
 | Refusing | After listening, a non-guest assistant tells an unrecognised voice it cannot help | The refusal has been spoken |
-| Listening | The request is turned into text. At the same time the voice is compared with enrolled voices, using the wake word and the request together, so that identifying does not delay the answer. On a desktop that always listens, the owner's voice is checked on the wake word only | The person stops talking, or says nothing for 8 seconds after a lone wake word (a setting of the assistant), which is logged as a false wake. The same time ends Listening after talking over the answer with nothing said. A closed connection ends any state in Idle |
+| Listening | The request is turned into text. At the same time the voice is compared with enrolled voices, using the wake word and the request together, so that identifying does not delay the answer. | The person stops talking, or says nothing for 8 seconds after a lone wake word (a setting of the assistant), which is logged as a false wake. The same time ends Listening after talking over the answer with nothing said. A closed connection ends any state in Idle |
 | Thinking | The AI provider works and may call tools | An answer is ready, or it fails |
 | Speaking | The answer is spoken and any screen is shown | It finishes, or the person says "stop" or talks over it |
 | Follow-up | The device listens without the wake word: for a short time after "keep listening", when anyone may answer with the permissions of the person who started, or until the long silence in a "Continuous" conversation, when each voice has its own permissions | Someone speaks, or the time runs out |
@@ -140,7 +140,9 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   the summoning design has a cancel event.
 - **The rows of the summoning log are kept for 1 year.**
 - **Nothing is stored about speech without a wake word** on an idle
-  device, also not when the word is "stop" or "snooze".
+  device, also not when the word is "stop" or "snooze". The one exception
+  is what nearly sounded like a wake word, see
+  [why it did not react](wake-word.md#why-it-did-not-react).
 - **A device that is not picked** logs "another device answered".
 - **Talking over the assistant** stops the answer and starts a new turn.
   That turn keeps the permissions of the person who started, as in a
@@ -237,6 +239,44 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   two-minute memory after a close.** They were made for a
   conversation that closes after a fixed time of silence.
 
+## Talking while the assistant thinks
+
+- **It is heard, and answered one by one.** The request being worked on
+  is answered first. What was said meanwhile is the next request, with no
+  wake word, as when the person talks over the answer.
+- **Every voice speaks for itself.** What was said meanwhile can be
+  anybody's, so each turn of speech is matched and gets the rights of its
+  own speaker, never those of the person before it. A voice nobody
+  recognises is a guest or is refused, as the settings say. After three
+  such turns in a row the conversation closes, so a television does not
+  keep it going. A call does not close by it. In a call of one known
+  person, and on a phone or tablet whose owner recorded no voice, it is
+  the owner's.
+- **(reading)** An answer that is ready waits until the person is done
+  speaking, 30 seconds at most. When the microphone goes quiet it waits 2
+  seconds.
+- **(reading)** Turns of one recognised speaker that follow each other are
+  one next request, also with pauses in it. Other turns are requests of
+  their own, in order. When somebody also talks over the answer, those
+  words come after them.
+- **(reading)** The newest 8 turns are kept, for 2 minutes. The timeline
+  of the request says when one was dropped.
+- **(reading)** "Stop" alone drops the request. Anybody may say it, as
+  over a spoken answer. It drops what was said since too, but not what
+  other recognised people said: that is asked next. What a tool already
+  did stays done.
+- **Where speech came from is noted when it begins:** in which call, and
+  how many voices were refused before it. Its rights follow from that and
+  from its own sound only, also when it is answered much later. Words from
+  before a call are matched in the call too.
+- A held push-to-talk key still replaces the request being worked on
+  (decision 1983), and what was said since. A sentence that is being said
+  when the key goes down ends there and is no part of the hold. Only when
+  it is the same recognised voice as the hold's are the two one request,
+  with the rights of that voice.
+- What was said before a voice was refused needs the wake word in it, also
+  where the conversation listens on. Not in a call.
+
 ## Sounds of a conversation
 
 Our own tones in a conversation, such as the one when an assistant
@@ -271,18 +311,29 @@ A shortcut also mutes the microphone for the assistant.
 - **A desktop that listens always still needs the wake word,** and
   accepts only its owner's voice, by
   [speaker identification](speaker-identification.md).
-- **The owner's voice is checked on the wake word only.** A follow-up
-  after a "keep listening" tag may come from anyone, as on any device.
-  Once the conversation ends, the wake word is needed again, and the
-  owner's voice with it.
-- **Any other voice gets a short refusal** (decision 2261): "Sorry, I
+- **The owner's voice is checked on the wake word and the request after
+  it, together** (decision 2358). The wake word alone is about one second
+  of speech, too little to know a voice by. A request that is clearly
+  somebody else's gets no rights from the owner's wake word, see [the match
+  on a person's own computer](speaker-identification.md#the-match-on-a-persons-own-computer). A follow-up after a "keep
+  listening" tag may come from anyone, as on any device. Once the
+  conversation ends, the wake word is needed again, and the owner's voice
+  with it.
+- **A voice that is not recognised is asked once to say it again**
+  (decision 2357): "Can you say that again?". The device then listens for
+  8 seconds, and the wake word may be left out. Whoever speaks is matched,
+  on what they say then only, also when the recording of the owner's voice
+  is deleted meanwhile. "Stop" ends it. This does not happen while a
+  question of the assistant waits: that stays open as it is, see below.
+- **A call gives no rights to what was said before it.** Words that are
+  still being matched when the call starts are dropped. Words that were
+  not matched yet are matched, and speak for their own voice only.
+- **A second miss gets a short refusal** (decision 2261): "Sorry, I
   don't recognise your voice.", spoken and in the conversation on the
   screen. Nobody carries on as a guest there, also where guests are
-  allowed. An owner who is refused by mistake hears the same and says it
-  again. What is matched is what was said with the wake word in it, with
-  the strictness of the assistant that was called. A voice that cannot be
-  matched, for example because the speaker model is missing, is refused
-  too.
+  allowed. The strictness is that of the assistant that was called. A
+  voice that cannot be matched, for example because the speaker model is
+  missing, is refused at once.
 - **A refused voice does not end a question that the assistant asked,** on
   any device. It can be answered for the time it had left when that voice
   began to speak. From then on every voice that answers it is matched and
@@ -370,6 +421,11 @@ How a held key is handled, as the bullet above says.
 - Push-to-talk, pressing while the assistant is thinking (decision 1983).
   Reading: the request being worked on is replaced only once words are
   said in the hold. A tap while thinking changes nothing.
+- Talking while the assistant thinks. Reading: an answer that is ready
+  waits until the person is done speaking, 30 seconds at most. What one
+  recognised speaker said meanwhile is one next request. The newest 8
+  turns are kept, for 2 minutes. "Stop" alone drops the request being
+  worked on.
 - Push-to-talk, pressing during a call started with a button.
   Reading: the press is ignored, since a call listens without a wake
   word until End. The call still answers at each pause.

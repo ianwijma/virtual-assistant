@@ -3,7 +3,6 @@ import { expect, test } from "vitest";
 import { createFakeAssistantInterface } from "./assistants";
 import { createFakeServerTransport } from "./fakeServer";
 import {
-  adminLinkToken,
   confirmCode,
   peopleOf,
   redeemAdminLink,
@@ -15,10 +14,7 @@ import {
   waitForSetupNeeded,
 } from "./firstRun";
 
-test("the admin link token is read from the address and redeemed", async () => {
-  expect(adminLinkToken("?admin_link=abc")).toBe("abc");
-  expect(adminLinkToken("?other=1")).toBeUndefined();
-
+test("the admin link token is redeemed", async () => {
   const answering = (type: string) =>
     ({
       request: async () => ({ type, body: {} }),
@@ -61,11 +57,15 @@ test("the household step sends the language of the welcome", async () => {
     },
   } as unknown as Parameters<typeof saveHousehold>[0];
 
-  await saveHousehold(bridge, "Lovelace", "en");
+  await saveHousehold(bridge, "Lovelace", "en", "Europe/London");
   expect(sent).toEqual([
     [
       "setup.household",
-      { household_name: "Lovelace", interface_language: "en" },
+      {
+        household_name: "Lovelace",
+        interface_language: "en",
+        time_zone: "Europe/London",
+      },
     ],
   ]);
 });
@@ -88,7 +88,7 @@ test("the first run goes from the welcome to the people page", async () => {
     confirmCode(bridge, "ada@example.org", "000000"),
   ).rejects.toThrow("wrong");
   await confirmCode(bridge, "ada@example.org", "123456");
-  await saveHousehold(bridge, "Lovelace", "en");
+  await saveHousehold(bridge, "Lovelace", "en", "Europe/London");
   expect(assistants.made()).toEqual([]);
   // The assistant is made when the AI provider is saved, before the speech step.
   const household = await saveAiProvider(assistants, {

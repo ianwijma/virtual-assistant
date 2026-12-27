@@ -49,9 +49,10 @@ which screen it opens on, in the settings of the app on that device.
 - **The All sheet on the phone has a tile "Admin panel".** It is the quick
   link described under [Settings](#settings), and opens the panel in the
   phone's browser. It is a link and not an area, so it cannot be one of
-  the four on the bar.
+  the four on the bar. From 600 wide it is the last entry of the side bar.
 - **Back, the button or the gesture, goes out step by step.** It first
-  closes what is open: the All sheet, then the settings. Then it goes to
+  closes what is open: the All sheet, then a page of the settings, then
+  the settings. Then it goes to
   the screen the app opens on, and from there it leaves the app.
 - **The Overview is Notifications, at every width.** It has the same
   three sections as on every device, with the assistant's card on top and
@@ -250,10 +251,6 @@ dependency under the GPL that lacks such a permission. See
   now.
   Feedback (owner, 2026-12-09): keep the notification row for now; a
   component thread designs the card.
-- The Admin panel tile sits in the All sheet, which only the narrow
-  layout has. A phone in landscape or a tablet (600 or wider) has no way
-  to open the admin panel from the app. Where does the link go in the
-  wide layout?
 - Which key signs the APK of the first release? The owner said "For now,
   Android apps are unsigned." Android does not install an APK without any
   signature.

@@ -43,6 +43,7 @@ heem-protocol = { path = "crates/protocol" }
 heem-voice = { path = "crates/voice" }
 hostname = "0.4.2"
 hound = "3.5.1"
+iana-time-zone = "0.1.65"
 if-addrs = "0.15.0"
 include_dir = "0.7.4"
 jiff = "0.2.46"

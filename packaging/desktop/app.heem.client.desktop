@@ -2,5 +2,6 @@
 Type=Application
 Name=Heem
 Exec=/usr/bin/heem-client
+Icon=heem-client
 Terminal=false
 NoDisplay=true

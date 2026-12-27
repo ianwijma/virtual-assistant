@@ -40,6 +40,9 @@ pub struct Caller {
     pub guest_assistant: bool,
     /// What the device can do.
     pub capabilities: Capabilities,
+    /// Whether the actor is certainly who spoke this turn. When not, a call that means
+    /// the speaker, such as "my phone", does not run.
+    pub speaker_is_known: bool,
     /// The turn has read text from outside the house, so it is marked.
     pub turn_read_outside: bool,
 }

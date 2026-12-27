@@ -429,6 +429,18 @@ pub const SETTINGS: &[SettingDefinition] = &[
         "household_time_zone",
         ColumnType::Text
     ),
+    single!(
+        "household_time_zone_from_device",
+        HOUSEHOLD,
+        "household_time_zone_from_device",
+        ColumnType::Switch
+    ),
+    single!(
+        "assistant_way_of_talking",
+        HOUSEHOLD,
+        "assistant_way_of_talking",
+        ColumnType::Text
+    ),
     single!("morning_time", PERSON, "morning_minute", MINUTE_OF_DAY),
     SettingDefinition {
         key: "notification_routing_rules",
@@ -458,14 +470,41 @@ pub const SETTINGS: &[SettingDefinition] = &[
         ColumnType::Real { min: 0.0, max: 1.0 }
     ),
     SettingDefinition {
-        key: "interruption_numbers",
-        scopes: HOUSEHOLD,
+        key: super::INTERRUPTION_NUMBERS,
+        scopes: HOUSEHOLD_DEVICE,
         shape: SettingShape::Columns(&[
-            column("interruption_pause_after_ms", COUNT),
-            column("interruption_silence_reset_ms", COUNT),
-            column("interruption_resume_after_ms", COUNT),
+            column(
+                "interruption_pause_after_ms",
+                ColumnType::Integer {
+                    min: 100,
+                    max: Some(10_000),
+                },
+            ),
+            column(
+                "interruption_silence_reset_ms",
+                ColumnType::Integer {
+                    min: 100,
+                    max: Some(5000),
+                },
+            ),
+            column(
+                "interruption_resume_after_ms",
+                ColumnType::Integer {
+                    min: 500,
+                    max: Some(30_000),
+                },
+            ),
         ]),
     },
+    single!(
+        "turn_end_silence_ms",
+        HOUSEHOLD_DEVICE,
+        "turn_end_silence_ms",
+        ColumnType::Integer {
+            min: 300,
+            max: Some(5000)
+        }
+    ),
     single!(
         "speech_to_text_provider",
         HOUSEHOLD,
@@ -504,6 +543,12 @@ pub const SETTINGS: &[SettingDefinition] = &[
         ColumnType::Text
     ),
 ];
+
+/// What holds for the household while a setting was never set, for the settings whose
+/// default is kept here. `None` for the others: their reader has the default.
+pub fn household_default(setting_key: &str) -> Option<Value> {
+    (setting_key == super::KEEP_WRONG_MATCH_SNIPPETS).then_some(Value::Bool(true))
+}
 
 /// The definition of a setting, by its wire key.
 pub fn definition(setting_key: &str) -> Option<&'static SettingDefinition> {

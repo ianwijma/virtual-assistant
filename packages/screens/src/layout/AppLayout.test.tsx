@@ -57,6 +57,38 @@ test("a controlled sheet follows the prop and only asks to change", () => {
   expect(screen.getByText("All areas")).toBeTruthy();
 });
 
+test("the side bar has the links too, and says why one failed", () => {
+  const onPress = vi.fn();
+  const onOpen = vi.fn();
+  render(
+    <ReducedMotionProvider reduced>
+      <AppLayout
+        areas={areas}
+        barKeys={["overview"]}
+        openKey="overview"
+        onOpen={onOpen}
+        onBarChange={() => {}}
+        widthClass="wide"
+        links={[
+          {
+            key: "admin-panel",
+            label: "Admin panel",
+            icon: House,
+            error: "The admin panel could not be opened.",
+            onPress,
+          },
+        ]}
+      >
+        <p>Page</p>
+      </AppLayout>
+    </ReducedMotionProvider>,
+  );
+  fireEvent.click(screen.getByText("Admin panel"));
+  expect(onPress).toHaveBeenCalledOnce();
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(screen.getByText("The admin panel could not be opened.")).toBeTruthy();
+});
+
 test.each(["narrow", "rail", "wide"] as const)(
   "a folded call is muted, ended and unfolded at the %s width",
   (widthClass) => {

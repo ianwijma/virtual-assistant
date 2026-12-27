@@ -1,6 +1,7 @@
 //! The WebSocket every device talks to the server over, at `/connection`.
 
 mod admin_confirmation;
+mod card_replies;
 mod device_control;
 mod registry;
 mod rooms;

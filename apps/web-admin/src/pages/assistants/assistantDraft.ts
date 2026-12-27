@@ -11,10 +11,13 @@ export function newAssistantDraft(providers: AiProvider[]): NewAssistant {
   return {
     assistantName: "",
     wakePhrases: [],
+    otherSpellings: {},
     voice: null,
     language: "en",
     figure: "butterfly",
+    figureChoices: {},
     personality: "",
+    wayOfTalking: "",
     providerName: usableProviders(providers)[0]?.providerName ?? null,
     modelName: "",
     moduleNames: [],
@@ -53,11 +56,52 @@ export function withoutWakePhrase<Draft extends NewAssistant>(
   phrase: string,
 ): Draft {
   const trimmed = phrase.trim();
+  const { [trimmed]: _, ...otherSpellings } = draft.otherSpellings;
   return {
     ...draft,
     wakePhrases: draft.wakePhrases.filter((one) => one !== trimmed),
+    otherSpellings,
   };
 }
+
+/** A copy of the draft in which a wake phrase has one more spelling. */
+export function withSpelling<Draft extends NewAssistant>(
+  draft: Draft,
+  phrase: string,
+  spelling: string,
+): Draft {
+  const others = draft.otherSpellings[phrase] ?? [];
+  if (others.includes(spelling)) return draft;
+  return {
+    ...draft,
+    otherSpellings: {
+      ...draft.otherSpellings,
+      [phrase]: [...others, spelling],
+    },
+  };
+}
+
+/** A copy of the draft in which a wake phrase has that spelling no more. */
+export function withoutSpelling<Draft extends NewAssistant>(
+  draft: Draft,
+  phrase: string,
+  spelling: string,
+): Draft {
+  const others = draft.otherSpellings[phrase] ?? [];
+  return {
+    ...draft,
+    otherSpellings: {
+      ...draft.otherSpellings,
+      [phrase]: others.filter((one) => one !== spelling),
+    },
+  };
+}
+
+/** Every wake phrase with its spellings, as one text to compare. */
+const allSpellings = (draft: NewAssistant) =>
+  draft.wakePhrases
+    .map((one) => [one, ...(draft.otherSpellings[one] ?? [])].join("\t"))
+    .join("\n");
 
 const sorted = (names: string[]) => [...names].sort().join("\n");
 
@@ -65,11 +109,14 @@ const sorted = (names: string[]) => [...names].sort().join("\n");
 export function isDraftChanged(saved: NewAssistant, draft: NewAssistant) {
   return (
     saved.assistantName !== draft.assistantName ||
-    saved.wakePhrases.join("\n") !== draft.wakePhrases.join("\n") ||
+    allSpellings(saved) !== allSpellings(draft) ||
     saved.voice !== draft.voice ||
     saved.language !== draft.language ||
     saved.figure !== draft.figure ||
+    sorted(Object.entries(saved.figureChoices).map(String)) !==
+      sorted(Object.entries(draft.figureChoices).map(String)) ||
     saved.personality !== draft.personality ||
+    saved.wayOfTalking !== draft.wayOfTalking ||
     saved.providerName !== draft.providerName ||
     saved.modelName !== draft.modelName ||
     saved.strictnessPercent !== draft.strictnessPercent ||

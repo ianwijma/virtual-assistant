@@ -48,6 +48,8 @@ export type FeedbackPreviewProps = {
   onRemoveLogs: () => void;
   /** Take back the last step that removed log lines. Left out: no Undo. */
   onUndoLogs?: () => void;
+  /** Go and add a GitHub token. Left out: there is no button for it. */
+  onAddToken?: () => void;
   onCreate: () => void;
   /** Open the created issue. Left out: there is no button for it. */
   onOpenIssue?: () => void;
@@ -113,6 +115,7 @@ export function FeedbackPreview({
   onRestore,
   onRemoveLogs,
   onUndoLogs,
+  onAddToken,
   onCreate,
   onOpenIssue,
   onClose,
@@ -248,8 +251,9 @@ export function FeedbackPreview({
               </Line>
               {!has_github_token ? (
                 <Line icon={<Lock aria-hidden />}>
-                  You have no GitHub token, so you can read this report but not
-                  send it on.
+                  {onAddToken
+                    ? "You need a GitHub token to send this on. You add it in the admin panel. This report stays here."
+                    : "You have no GitHub token, so you can read this report but not send it on."}
                 </Line>
               ) : null}
               <div role="status" className="empty:hidden">
@@ -258,16 +262,28 @@ export function FeedbackPreview({
                     ? "This report is being sent."
                     : null)}
               </div>
-              <Button
-                kind="primary"
-                size="large"
-                block
-                waiting={sending}
-                disabled={!has_github_token || !editable || busy}
-                onClick={onCreate}
-              >
-                Create issue
-              </Button>
+              {!has_github_token && onAddToken ? (
+                <Button
+                  kind="primary"
+                  size="large"
+                  block
+                  disabled={busy}
+                  onClick={onAddToken}
+                >
+                  Add your token
+                </Button>
+              ) : (
+                <Button
+                  kind="primary"
+                  size="large"
+                  block
+                  waiting={sending}
+                  disabled={!has_github_token || !editable || busy}
+                  onClick={onCreate}
+                >
+                  Create issue
+                </Button>
+              )}
             </>
           )}
         </div>

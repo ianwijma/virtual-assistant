@@ -1,5 +1,19 @@
 import { expect, test } from "vitest";
-import { type Route, type StartInput, startRoute } from "./startRoute";
+import {
+  type Route,
+  type StartInput,
+  startLocation,
+  startRoute,
+} from "./startRoute";
+
+test("a link opens the features page it asks for, and nothing else", () => {
+  const asked = "features/feedback";
+  expect(startLocation(asked, "people")).toBe("features/feedback");
+  expect(startLocation(asked, undefined)).toBe("features/feedback");
+  expect(startLocation(asked, "setup/speech")).toBe("setup/speech");
+  expect(startLocation("setup/email", "people")).toBe("people");
+  expect(startLocation(undefined, undefined)).toBeUndefined();
+});
 
 const base: StartInput = {
   signedIn: false,

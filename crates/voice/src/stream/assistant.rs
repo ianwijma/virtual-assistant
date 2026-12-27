@@ -57,6 +57,12 @@ pub trait VoiceAssistant: Send + Sync {
     /// The answer is over.
     async fn finish(&self, outcome: AnswerOutcome);
 
+    /// Whether the answer or announcement of this request may still be said. Asked right
+    /// before its sound goes out: a withdrawal can still be on its way to the loop then.
+    fn may_be_said(&self, _request_id: &str) -> bool {
+        true
+    }
+
     /// The loop is free for the announcement it was asked for (`LoopInput::Announce`).
     /// `None` when it is no longer to be said.
     async fn start_announcement(&self) -> Option<AnswerStart> {

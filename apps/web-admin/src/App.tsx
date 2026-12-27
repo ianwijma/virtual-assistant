@@ -4,6 +4,7 @@ import { AdminReach, onWelcome } from "@heem/screens";
 import { Banner, Button, OutOfReachBanner } from "@heem/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Frame } from "./frame/Frame";
+import { onOpenedLink, openedLink } from "./openedLink";
 import { createAssistantInterface } from "./setup/assistants";
 import {
   type Opened,
@@ -13,7 +14,7 @@ import {
 } from "./setup/firstRun";
 import { SetupScreen } from "./setup/SetupScreen";
 import { SignInScreen } from "./setup/SignInScreen";
-import { type Route, startRoute } from "./startRoute";
+import { type Route, startLocation, startRoute } from "./startRoute";
 import { forgetTyped } from "./typed/keptTyped";
 
 /** How long the start-up waits for the welcome and the pong. */
@@ -161,7 +162,10 @@ function Screens(props: {
       decided = true;
       bridge
         .request("health.ping", {})
-        .then(() => chooseStart(bridge, body, kept, needed, assigned.count))
+        .then(() => {
+          kept = startLocation(openedLink.page, kept);
+          return chooseStart(bridge, body, kept, needed, assigned.count);
+        })
         .then((chosen) => {
           started = true;
           setLocation(kept);
@@ -182,8 +186,6 @@ function Screens(props: {
     };
   }, [bridge, assigned, onStarted]);
 
-  // The phone's one-time link is not kept in the address where the browser is
-  // already signed in (the sign-in screen takes it out itself, after use).
   const routeScreen = start?.route.screen;
   // What was typed for a screen this browser is not on any more is forgotten:
   // of a set-up that is done, and of the person who was signed in before.
@@ -196,12 +198,14 @@ function Screens(props: {
       forgetTyped("features/", "panel/");
     }
   }, [routeScreen]);
+  // A browser that is signed in already has no use for a sign-in link.
   useEffect(() => {
     if (routeScreen === undefined || routeScreen === "signin") return;
-    const url = new URL(window.location.href);
-    if (!url.searchParams.has("admin_link")) return;
-    url.searchParams.delete("admin_link");
-    history.replaceState(history.state, "", url);
+    const drop = () => {
+      openedLink.adminLink = undefined;
+    };
+    drop();
+    return onOpenedLink(drop);
   }, [routeScreen]);
 
   if (opened) return <Frame bridge={bridge} opened={opened} />;
@@ -252,7 +256,8 @@ function Screens(props: {
                 device: signedDevice,
                 ...grant.granted(),
               },
-              location,
+              // A link that opened in this tab may ask for another page.
+              startLocation(openedLink.page, location),
               undefined,
               assigned.count,
               true,

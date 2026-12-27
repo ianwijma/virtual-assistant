@@ -49,12 +49,15 @@ from any state: interrupted ──► stop the model, stop the tools, keep what 
   The limit is there so that a model that gets stuck calling tools stops.
   It is set high so that it is not in the way of normal use.
 - **The model's instructions (the system prompt)** hold the assistant's
-  name, that it is a home assistant that answers briefly, what the device
-  can do, and the assistant's personality and purpose, a text of the
-  assistant record (see [assistants](../voice/assistants.md)). A kitchen
-  assistant that talks like a well-known chef gets that in its
-  instructions. The words are: a first line "You are <name>, a home
-  assistant. Answer briefly."; then, when the assistant record has a
+  name, its way of talking, what the device can do, and the assistant's
+  personality and purpose, a text of the assistant record (see
+  [assistants](../voice/assistants.md)). A kitchen assistant that talks
+  like a well-known chef gets that in its instructions. The words are: a
+  first line "You are <name>." with the way of talking after it: "Talk
+  like a person in the house. Use one or two short sentences unless asked
+  for more. Do not list what you can do. Words are often spoken and may be
+  misheard: use the likely meaning, and ask one short question when
+  unsure."; then, when the assistant record has a
   personality and purpose text, the heading "Your personality and
   purpose:" with that text under it; then the heading "What the device
   you are talking through can do:" with one short sentence in plain
@@ -69,9 +72,20 @@ from any state: interrupted ──► stop the model, stop the tools, keep what 
   not written into the instructions: they reach the model as its list of
   tools with each request, which the gateway builds for each turn. See
   [tools](tools.md).
+- **The way of talking can be changed without a new version.** The
+  household can write its own words, and so can one assistant. An
+  assistant's own words win over the household's, and those win over the
+  ones that come with Heem. Words that were not changed are not stored, so
+  better ones in a later version reach the household. They come in the
+  instructions, so a change is there from the next turn on.
 - **Every turn tells the model the day and the time at home,** in the
-  household's time zone: "It is Friday 15 January 2027, 07:05 at home." It
-  is a message of its own, right before what the turn adds, so all before
+  household's time zone: "It is Friday 15 January 2027, 07:05 at home."
+  A device names its time zone each time it connects. When that is another
+  zone than the household's, the turn names both zones and adds the day and
+  the time there, also when the two clocks read the same now: they may
+  differ in another season. The turn also says whether the answer is read
+  aloud or shown as text: a text may be a little longer. All of it is a
+  message of its own, right before what the turn adds, so all before
   it is the same in the next turn and can be cached, and the person's words
   stay the last message. It is not saved.
 - **A tool call from an answer that was cut off is not run** when the
@@ -173,21 +187,35 @@ further than both. In the code a tool states this as its risk,
 - Every open tool call gets a result, "stopped" if nothing else.
 - The answer is cut to what was spoken, and the model is told.
 
-A home has a television. A short sound such as "mm-hm" does not
-interrupt, an interruption needs about two seconds of speech, and if
-silence follows a false interruption the answer goes on. The numbers
-(decision 979 leaves them to the package "Voice loop"):
+- A tool with an effect that is running when the answer is cut, such as
+  one that sends an email, ends first and its result is saved. So the
+  next request knows of it, and nothing is done twice. A tool with an
+  effect that had not started is not started any more. The wait is 8
+  seconds at most. A tool still running then is saved as "may have
+  happened". The same is saved when a turn fails in the middle of a step.
 
-- The speech pauses after 2000 ms of speech from the person while the
+A home has a television. A short sound such as "mm-hm" does not
+interrupt, an interruption needs about 0.7 seconds of speech, and if
+silence follows a false interruption the answer goes on. A lower number
+means more false stops by a television. The numbers:
+
+- The speech pauses after 700 ms of speech from the person while the
   assistant speaks.
 - A silence longer than 500 ms resets that count.
 - Once paused, words heard confirm the interruption. 4000 ms of silence
   with no words makes the answer go on from what was heard.
-- The numbers are configurable without a code change. They are a
-  household setting, changed by an admin only, in an advanced, folded
-  part of the Speech page. The server reads it when a
-  voice session starts. The code that reads it follows in a small pull
-  request of its own.
+- The final text of what was heard decides, not a text that can still
+  change. When it is the words of the answer itself, from the
+  loudspeaker, the answer goes on at once.
+- The numbers are settings of the household, in an advanced, folded part
+  of the Speech page, and of one device, whose values win. A change
+  counts within a minute, once the device is idle.
+- They count only while the assistant speaks. The silence that ends a
+  person's turn is a setting apart, see
+  [assistants](../voice/assistants.md#settings-of-an-assistant).
+
+What a person says while the assistant thinks is kept (see
+[summoning](../voice/summoning.md#talking-while-the-assistant-thinks)).
 
 ### Saving
 

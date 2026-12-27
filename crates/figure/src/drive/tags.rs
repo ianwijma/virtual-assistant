@@ -45,6 +45,10 @@ pub struct TagDef {
     /// A computed motion, such as `laugh-shake`.
     #[serde(default)]
     pub computed: Option<String>,
+    /// The gesture lifts the body off the floor and holds it there while the reply is spoken:
+    /// metres on top of the lift its clip has.
+    #[serde(default)]
+    pub lift: Option<f64>,
     /// The tag to use when this one cannot be shown.
     #[serde(default)]
     pub fallback: Option<String>,

@@ -150,7 +150,12 @@ credential?: Credential,
 /**
  * What the device can do.
  */
-capabilities: Capabilities, };
+capabilities: Capabilities, 
+/**
+ * The time zone the device is in now, an IANA name such as `Europe/Amsterdam`.
+ * Absent when the device cannot tell.
+ */
+time_zone?: string, };
 
 export type Welcome = { 
 /**
@@ -388,7 +393,12 @@ household_name: string,
  * it as the household's interface language, and keeps English in place of a
  * language the interface does not have.
  */
-interface_language: string, };
+interface_language: string, 
+/**
+ * The household's time zone, an IANA name such as `Europe/Amsterdam`. The
+ * server refuses a name it does not know.
+ */
+time_zone?: string, };
 
 export type SetupAiProvider = { 
 /**
@@ -414,7 +424,7 @@ api_key: string, };
 
 export type SetupSaved = Record<string, never>;
 
-export type SetupRefusedReason = "already_set_up" | "mail_failed" | "admin_not_signed_in" | "provider_not_supported" | "api_key_missing" | "vault_failed" | "assistant_name_not_valid";
+export type SetupRefusedReason = "already_set_up" | "mail_failed" | "admin_not_signed_in" | "provider_not_supported" | "api_key_missing" | "vault_failed" | "assistant_name_not_valid" | "time_zone_not_known";
 
 export type SetupRefused = { 
 /**
@@ -846,6 +856,18 @@ from_sample: number,
  * The loudness (RMS, 0 to 1) of each 20 ms of speech from there on, as far as it came.
  */
 loudness: Array<number>, };
+
+export type SpeechClause = { 
+/**
+ * The words, as they are spoken. Empty for speech that has no captions, such as an
+ * announcement: those of the answer before go away.
+ */
+clause_text: string, 
+/**
+ * Where the clause's audio starts, in samples of the answer, as `voice.played` counts
+ * them. 0 starts a new answer.
+ */
+clause_start_sample: number, };
 
 export type Closed = Record<string, never>;
 
@@ -1697,6 +1719,10 @@ shared_with_household: boolean,
  */
 personality?: string, 
 /**
+ * How it talks, in its instructions. Absent: as the household chose.
+ */
+way_of_talking?: string, 
+/**
  * The AI provider, for example `openrouter`.
  */
 provider_name: string, 
@@ -1765,6 +1791,10 @@ shared_with_household: boolean,
  * The assistant's personality and purpose, part of its instructions.
  */
 personality?: string, 
+/**
+ * How it talks, in its instructions. Absent: as the household chose.
+ */
+way_of_talking?: string, 
 /**
  * The AI provider, for example `openrouter`.
  */
@@ -2288,6 +2318,23 @@ works: boolean,
  * What the provider heard. Empty when it did not work.
  */
 transcript: string, };
+
+export type TryWakePhrase = { 
+/**
+ * The phrase, as typed.
+ */
+phrase: string, 
+/**
+ * The language, for example `en`.
+ */
+language: string, };
+
+export type WakePhraseTried = { 
+/**
+ * The spellings it was heard as that would not wake the assistant. Each can be added as
+ * another spelling. Empty when the phrase was understood each time.
+ */
+suggested_spellings: Array<string>, };
 
 export type SetupSpeech = { 
 /**
@@ -5227,6 +5274,21 @@ steps: Array<RequestTimelineStep>,
  */
 screens: Array<RequestTimelineScreen>, };
 
+export type SummoningDecisionScore = { 
+/**
+ * How close it was, in hundredths.
+ */
+score_percent: number, 
+/**
+ * The lowest score that was enough then, in hundredths.
+ */
+needed_percent: number, 
+/**
+ * The few words that were compared with the wake word. Not there for a voice, nor once
+ * the words are 30 days old.
+ */
+heard_words?: string, };
+
 export type SummoningDecisionEntry = { 
 /**
  * The id of the decision.
@@ -5263,7 +5325,11 @@ reason_code: string,
 /**
  * The reason, as text an admin can read.
  */
-reason_text: string, };
+reason_text: string, 
+/**
+ * How close the wake word or the voice was, when the decision compared one.
+ */
+score?: SummoningDecisionScore, };
 
 export type SettingChangeLogEntry = { 
 /**
@@ -6069,6 +6135,7 @@ export type Messages = {
   "voice.state": VoiceState,
   "voice.played": Played,
   "voice.speech_loudness": SpeechLoudness,
+  "voice.speech_clause": SpeechClause,
   "voice.closed": Closed,
   "call.start": StartCall,
   "call.mute": MuteCall,
@@ -6131,6 +6198,8 @@ export type Messages = {
   "speech.voice_tested": VoiceTested,
   "speech.test_transcription": TestTranscription,
   "speech.transcription_tested": TranscriptionTested,
+  "speech.try_wake_phrase": TryWakePhrase,
+  "speech.wake_phrase_tried": WakePhraseTried,
   "setup.speech": SetupSpeech,
   "modules.list": ListModules,
   "modules.listed": ModulesListed,

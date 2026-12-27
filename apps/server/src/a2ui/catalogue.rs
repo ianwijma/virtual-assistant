@@ -23,7 +23,8 @@ const NO_TAGS_RULE: &str = "Put only the Express lines in the screen_text argume
 tags, no code fence and no surface() line. Give each statement its own line.";
 
 const INTRODUCTION: &str = "Show a card in the chat on the person's screen: a choice, a form, a \
-picture or a summary. A button with Event(...) sends the person's answer back to you, with what \
+picture or a summary. Use one without being asked for a list, a comparison, steps, or three or \
+more facts, and say one short line next to it. A button with Event(...) sends the person's answer back to you, with what \
 they entered. The words you say are the spoken form of the card.";
 
 /// The catalogues, loaded once.

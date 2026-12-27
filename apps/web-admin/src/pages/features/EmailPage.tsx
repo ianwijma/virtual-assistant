@@ -19,8 +19,9 @@ import {
   SettingsLine,
   Surface,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PHONE_QUERY, useMedia } from "../../frame/useMedia";
+import { GMAIL, GmailSteps, passwordToSend } from "../../mail/gmail";
 import { keptFormAfter } from "../../typed/keptTyped";
 import { emailTextLine, NO_BACKGROUND_MODEL } from "../ai/api";
 import { nameAndEmail } from "../member/memberCalls";
@@ -115,6 +116,32 @@ const NEW_MAILBOX: MailboxDraft = {
   newAppPassword: "",
 };
 
+/** What "Use Gmail" fills in. */
+function serversOf({
+  imapHost,
+  imapPort,
+  smtpHost,
+  smtpPort,
+  smtpSecurity,
+}: MailboxDraft) {
+  return { imapHost, imapPort, smtpHost, smtpPort, smtpSecurity };
+}
+
+/** The help under the fields of a new mailbox, for any provider and for Gmail. */
+const HINTS = {
+  other: {
+    // Its placeholder says it already.
+    loginName: undefined,
+    password: "Some providers want an app password here.",
+    server: "See the help pages of your mail provider.",
+  },
+  gmail: {
+    loginName: "Your full Gmail address.",
+    password: "The app password from step 3.",
+    server: "Filled in for Gmail.",
+  },
+};
+
 /** A person here: two may have the same name. */
 const personWords = (one: WatchedMailboxes["people"][number]) =>
   nameAndEmail({ name: one.notificationName, email: one.email });
@@ -184,9 +211,49 @@ export function MailboxView({
     onValueChange: (value: string) =>
       onChange({ ...draft, [field]: Number(value.replace(/\D/g, "")) }),
   });
+  // Gmail is chosen while its server is filled in: this holds after a reload
+  // of the page too, and ends when a person types another server.
+  const gmail = draft.imapHost.trim().toLowerCase() === GMAIL.incoming.host;
+  // The servers that were typed before "Use Gmail", for the way back.
+  const beforeGmail = useRef<MailboxDraft>(undefined);
+  // A mailbox that is there already needs no help to be made.
+  const hints = saved ? undefined : gmail ? HINTS.gmail : HINTS.other;
   return (
     <>
       <SettingsGroup heading="Mailbox">
+        {saved ? null : (
+          <SettingsLine>
+            {gmail ? (
+              <GmailSteps
+                passwordField="App password"
+                onUseOther={() => {
+                  onChange({
+                    ...draft,
+                    ...serversOf(beforeGmail.current ?? NEW_MAILBOX),
+                  });
+                  beforeGmail.current = undefined;
+                }}
+              />
+            ) : (
+              <Button
+                block
+                onClick={() => {
+                  beforeGmail.current = draft;
+                  onChange({
+                    ...draft,
+                    imapHost: GMAIL.incoming.host,
+                    imapPort: GMAIL.incoming.port,
+                    smtpHost: GMAIL.outgoing.host,
+                    smtpPort: GMAIL.outgoing.port,
+                    smtpSecurity: "tls",
+                  });
+                }}
+              >
+                Use Gmail
+              </Button>
+            )}
+          </SettingsLine>
+        )}
         {another ? (
           <SettingsLine>
             <Banner kind="warning">
@@ -219,11 +286,13 @@ export function MailboxView({
           />
           <Field
             label="Login name"
+            hint={hints?.loginName}
             placeholder="Often the email address"
             {...text("loginName")}
           />
           <Field
             label="App password"
+            hint={hints?.password}
             type="password"
             autoComplete="new-password"
             placeholder={
@@ -248,6 +317,7 @@ export function MailboxView({
         <SettingsGrid>
           <Field
             label="Server"
+            hint={hints?.server}
             placeholder="imap.example.com"
             {...text("imapHost")}
           />
@@ -262,6 +332,7 @@ export function MailboxView({
         <SettingsGrid>
           <Field
             label="Server"
+            hint={hints?.server}
             placeholder="smtp.example.com"
             {...text("smtpHost")}
           />
@@ -590,7 +661,10 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
       }
     }
     const { watched: next, mailboxKey } = await features.saveMailbox(
-      draft,
+      {
+        ...draft,
+        newAppPassword: passwordToSend(draft.imapHost, draft.newAppPassword),
+      },
       saved,
     );
     setWatched(next);

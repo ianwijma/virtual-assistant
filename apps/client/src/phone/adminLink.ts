@@ -8,11 +8,13 @@ export type OpenAdminResult = { ok: true } | { ok: false; error: string };
 /**
  * Ask the server for a one-time admin link and open it with `openUrl`
  * (injected, so no Tauri plugin is imported here). A refusal, a denial or no
- * answer in 10 seconds gives a short error and opens nothing.
+ * answer in 10 seconds gives a short error and opens nothing. `page` names the
+ * page to open there, such as `features/feedback`.
  */
 export async function openAdminPanel(
   bridge: Bridge,
   openUrl: (url: string) => Promise<void>,
+  page?: string,
 ): Promise<OpenAdminResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -35,7 +37,11 @@ export async function openAdminPanel(
     if (reply.type !== "admin_link.created") {
       return { ok: false, error: "The server could not make the admin link." };
     }
-    await openUrl((reply.body as AdminLinkCreated).url);
+    const { url } = reply.body as AdminLinkCreated;
+    // The address ends with `#admin_link=...`: the page goes after it.
+    await openUrl(
+      page === undefined ? url : `${url}&page=${encodeURIComponent(page)}`,
+    );
     return { ok: true };
   } catch {
     return { ok: false, error: "The admin panel could not be opened." };

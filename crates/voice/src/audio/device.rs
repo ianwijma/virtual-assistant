@@ -17,6 +17,7 @@ use heem_core::ports::sound::{PlaybackPosition, SoundIn, SoundOut};
 use heem_core::ports::{PortError, PortErrorKind, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
 
+use super::workers::Workers;
 use super::{LinearResampler, f32_to_i16};
 
 /// A refused access is `Refused`, a missing device is `NotFound`, anything
@@ -85,8 +86,7 @@ type Stamped = (u64, AudioFrame);
 pub struct DeviceSoundIn {
     capture_generation: CaptureGeneration,
     chosen: Option<ChosenMicrophone>,
-    /// Ends when the worker of the stream opened last has let go of the device.
-    last_worker: Arc<Mutex<Option<mpsc::Receiver<()>>>>,
+    workers: Workers,
 }
 
 impl DeviceSoundIn {
@@ -118,24 +118,17 @@ impl SoundIn for DeviceSoundIn {
         let (ready_tx, ready_rx) = oneshot::channel::<Result<(), PortError>>();
         let stamp = self.capture_generation.clone();
         let chosen_id = self.chosen.as_ref().and_then(|chosen| chosen());
-        // The old worker may still hold the device (the same exclusive input
-        // as the new one): the new worker waits until it let go. Its sender is
-        // dropped when the thread ends. The wait is on the new worker's
-        // thread, so the caller (the voice loop) is not blocked.
-        let previous = self
-            .last_worker
-            .lock()
-            .ok()
-            .and_then(|mut last| last.take());
-        let (done_tx, done_rx) = mpsc::channel::<()>();
-        if let Ok(mut last) = self.last_worker.lock() {
-            *last = Some(done_rx);
-        }
+        // An old worker may still hold the device (the same exclusive input
+        // as the new one): the new worker waits until it let go. The wait is on
+        // the new worker's thread, so the caller (the voice loop) is not
+        // blocked.
+        let (guard, previous) = self.workers.start();
         std::thread::spawn(move || {
-            // Dropped when this thread ends, which tells the next open.
-            let _worker_done = done_tx;
-            if let Some(previous) = previous {
-                let _ = previous.recv_timeout(TEARDOWN_WAIT);
+            // Dropped when this thread ends, after the stream.
+            let _guard = guard;
+            let deadline = Instant::now() + TEARDOWN_WAIT;
+            for worker in previous {
+                worker.wait_until(deadline);
             }
             // Set by the stream's error callback when the device is gone.
             let failed = Arc::new(AtomicBool::new(false));
@@ -171,6 +164,18 @@ impl SoundIn for DeviceSoundIn {
             std::future::ready(fresh.then_some(frame))
         })))
     }
+
+    async fn released(&self) {
+        self.workers.all_gone().await;
+    }
+}
+
+/// The caller gave the opening up: the device is not started for nobody.
+fn given_up(frames_tx: &UnboundedSender<Stamped>) -> Result<(), PortError> {
+    if frames_tx.is_closed() {
+        return Err(PortError::unavailable("the opening was given up"));
+    }
+    Ok(())
 }
 
 fn build_input(
@@ -211,6 +216,7 @@ fn input_on(
     capture_generation: CaptureGeneration,
     failed: Arc<AtomicBool>,
 ) -> Result<cpal::Stream, PortError> {
+    given_up(&frames_tx)?;
     let supported = device.default_input_config().map_err(device_error)?;
     match supported.sample_format() {
         SampleFormat::F32 => {
@@ -244,6 +250,7 @@ where
     // When the last boundary was seen: a buffer captured before it may still
     // come (the host queues some) and is dropped.
     let mut boundary: Option<cpal::StreamInstant> = None;
+    let wanted = frames_tx.clone();
     let stream = device
         .build_input_stream::<T, _, _>(
             supported.config(),
@@ -289,6 +296,8 @@ where
             None,
         )
         .map_err(device_error)?;
+    // Building it may have taken long: look again right before it starts.
+    given_up(&wanted)?;
     stream.play().map_err(device_error)?;
     Ok(stream)
 }

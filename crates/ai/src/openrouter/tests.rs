@@ -412,6 +412,26 @@ async fn cache_markers_only_for_models_that_take_them() {
 }
 
 #[tokio::test]
+async fn the_first_turn_marks_the_instructions_and_not_the_note_after_them() {
+    let (base_url, server) = fake_openrouter(vec![vec![STOP_CHUNK, DONE]]).await;
+    let provider = OpenRouterProvider::with_base_url("k".to_string(), base_url);
+    let messages = vec![
+        message(ChatRole::System, "Be short."),
+        message(ChatRole::System, "It is Friday, 07:05."),
+        message(ChatRole::User, "Hi"),
+    ];
+    collect(&provider, request("anthropic/claude-sonnet-4", messages)).await;
+    let received = server.await.unwrap();
+
+    let body: Value = serde_json::from_str(&received[0].1).unwrap();
+    assert_eq!(
+        body["messages"][0]["content"][0]["cache_control"],
+        json!({"type":"ephemeral"})
+    );
+    assert_eq!(body["messages"][1]["content"], "It is Friday, 07:05.");
+}
+
+#[tokio::test]
 async fn routing_is_sent_only_when_set() {
     let (base_url, server) =
         fake_openrouter(vec![vec![STOP_CHUNK, DONE], vec![STOP_CHUNK, DONE]]).await;

@@ -10,6 +10,10 @@ use super::{PortError, SendOutsideWasm, Stream, SyncOutsideWasm};
 pub trait SoundIn: SendOutsideWasm + SyncOutsideWasm {
     /// Start the microphone. Frames arrive until the stream is dropped.
     async fn open(&self) -> Result<Stream<'static, AudioFrame>, PortError>;
+    /// Wait until every stream that was dropped, and every opening that was
+    /// given up, has let go of the device. One that lets go at once has
+    /// nothing to wait for.
+    async fn released(&self) {}
 }
 
 /// How far playback has got.

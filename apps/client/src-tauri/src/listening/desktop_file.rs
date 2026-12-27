@@ -1,7 +1,8 @@
 //! The desktop file of the app (Linux). The GlobalShortcuts portal knows the
-//! app by it, and the person can bind a command in the desktop's own settings
-//! to it. A package may install one for every user; then the app writes none.
-//! A file the person changed is never overwritten.
+//! app by it, a Wayland desktop finds the icon of its windows by it, and the
+//! person can bind a command in the desktop's own settings to it. A package may
+//! install one for every user; then the app writes none. A file the person
+//! changed is never overwritten.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -13,7 +14,24 @@ const FILE_NAME: &str = "app.heem.client.desktop";
 
 /// The app's own file, before and after the program.
 const BEFORE_EXEC: &str = "[Desktop Entry]\nType=Application\nName=Heem\nExec=";
-const AFTER_EXEC: &str = "\nTerminal=false\nNoDisplay=true\n";
+const AFTER_EXEC: &str = "\nIcon=app.heem.client\nTerminal=false\nNoDisplay=true\n";
+
+/// The icon that file names, and where it goes in the person's data folder. An
+/// AppImage installs none.
+#[cfg(any(test, target_os = "linux"))]
+const ICON_FILE: &str = "icons/hicolor/256x256/apps/app.heem.client.png";
+#[cfg(target_os = "linux")]
+const ICON_PNG: &[u8] = include_bytes!("../../icons/256x256.png");
+
+/// Write the icon into `data_home`, over an older one.
+#[cfg(any(test, target_os = "linux"))]
+fn write_icon(data_home: &Path, png: &[u8]) -> std::io::Result<()> {
+    let path = data_home.join(ICON_FILE);
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    std::fs::write(path, png)
+}
 
 /// The program the desktop file starts. An AppImage runs from a temporary
 /// mount, so it is the AppImage file itself (`$APPIMAGE`), but only when the
@@ -147,7 +165,13 @@ pub fn write_in_app() {
         .filter(|dir| dir.is_absolute())
         .collect();
     let applications_dir = data_home.join("applications");
-    if let Err(error) = write_when_needed(&applications_dir, &system_data_dirs, &exe) {
+    let written = write_when_needed(&applications_dir, &system_data_dirs, &exe).and_then(|new| {
+        if new {
+            write_icon(&data_home, ICON_PNG)?;
+        }
+        Ok(())
+    });
+    if let Err(error) = written {
         eprintln!("heem: could not write the desktop file: {error}");
     }
 }
@@ -226,6 +250,11 @@ mod tests {
         let written = std::fs::read_to_string(&file).unwrap();
         assert!(written.contains(&format!("Exec={}\n", quoted_exec(&exe))));
         assert!(written.contains("NoDisplay=true"));
+        // The icon it names is the one that is written.
+        write_icon(directory.path(), b"png").unwrap();
+        assert!(written.contains("\nIcon=app.heem.client\n"));
+        let icon = "icons/hicolor/256x256/apps/app.heem.client.png";
+        assert_eq!(std::fs::read(directory.path().join(icon)).unwrap(), b"png");
         // Its program exists.
         assert!(!write_when_needed(&applications, &[], &gone).unwrap());
 

@@ -73,6 +73,8 @@ export type FeedbackReportSheetProps = {
   bridge: Bridge;
   reportKey: string;
   open: boolean;
+  /** Open the page to add a GitHub token. Gives a sentence when that failed. */
+  onAddToken?: () => Promise<string | undefined>;
   onClose: () => void;
 };
 
@@ -85,6 +87,7 @@ export function FeedbackReportSheet({
   bridge,
   reportKey,
   open,
+  onAddToken,
   onClose,
 }: FeedbackReportSheetProps) {
   const [report, setReport] = useState<ReportPreviewed>();
@@ -135,6 +138,25 @@ export function FeedbackReportSheet({
       setSending(false);
     }
   };
+
+  // The token is added in the browser, while the report stays here. Coming
+  // back to this window reads the report again, and with it the token.
+  const withoutToken = open && report?.has_github_token === false;
+  const readAgain = useRef(() => {});
+  readAgain.current = () => void work(async () => void (await load()));
+  useEffect(() => {
+    if (!withoutToken) return;
+    const onFocus = () => readAgain.current();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [withoutToken]);
+  const addToken =
+    onAddToken &&
+    (() =>
+      void work(async () => {
+        const problem = await onAddToken();
+        if (problem) setNotice(problem);
+      }));
 
   /** One change to the report. False when the server did not make it. */
   const change = async (request: () => Promise<Envelope>) => {
@@ -278,6 +300,7 @@ export function FeedbackReportSheet({
             edit(() => bridge.request("feedback.remove_logs", shown()))
           }
           onUndoLogs={undoLogs}
+          onAddToken={addToken}
           onCreate={create}
           onOpenIssue={openIssue}
           onOpenRepository={openRepository}

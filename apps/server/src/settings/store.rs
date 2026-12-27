@@ -8,7 +8,9 @@ use heem_core::notifications::{
     RoutingRule, RuleTarget, RuleWhat, RuleWhen, Weekday, WeeklySchedule, WeeklyWindow,
 };
 use heem_core::ports::PortError;
-use heem_core::settings::{Cell, SettingCells, SettingOwner, SettingShape, definition};
+use heem_core::settings::{
+    Cell, SettingCells, SettingOwner, SettingShape, definition, household_default,
+};
 use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::notifications::NotificationOwner;
 use heem_protocol::pinned_areas::{
@@ -85,6 +87,54 @@ impl SqliteSettingStore {
     /// A store over the database.
     pub fn new(db: Database) -> Self {
         Self { db }
+    }
+
+    /// Run `write` in a transaction of its own, which is stored when it says `true`.
+    pub fn in_transaction(
+        &self,
+        write: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<bool>,
+    ) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            let transaction = connection.transaction()?;
+            let agreed = write(&transaction)?;
+            if agreed {
+                transaction.commit()?;
+            }
+            Ok(agreed)
+        })
+    }
+
+    /// Put the household's time zone, and whether a device named it, inside the
+    /// caller's transaction.
+    pub fn put_time_zone_in(
+        transaction: &rusqlite::Transaction<'_>,
+        zone_name: Option<&str>,
+        from_device: bool,
+    ) -> rusqlite::Result<()> {
+        transaction
+            .execute(
+                "INSERT INTO household_settings \
+                 (household_id, household_time_zone, household_time_zone_from_device) \
+                 VALUES (1, ?1, ?2) ON CONFLICT (household_id) DO UPDATE SET \
+                 household_time_zone = excluded.household_time_zone, \
+                 household_time_zone_from_device = excluded.household_time_zone_from_device",
+                params![zone_name, from_device],
+            )
+            .map(|_| ())
+    }
+
+    /// What holds for a setting: its value, or the household's default while it was never
+    /// set. `None` when the catalogue has no default for it either.
+    pub fn value_or_default(
+        &self,
+        owner: &SettingOwner,
+        setting_key: &str,
+    ) -> Result<Option<Value>, PortError> {
+        let value = self.value(owner, setting_key)?;
+        Ok(match owner {
+            SettingOwner::Household => value.or_else(|| household_default(setting_key)),
+            _ => value,
+        })
     }
 
     /// The value of a setting. `None` when the setting is unknown or not set.

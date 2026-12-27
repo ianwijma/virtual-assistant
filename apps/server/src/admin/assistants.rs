@@ -83,6 +83,7 @@ fn new_assistant(draft: AssistantDraft) -> Result<NewAssistant, ()> {
         owner: owner_of(&draft.owner),
         shared_with_household: draft.shared_with_household,
         personality: draft.personality,
+        way_of_talking: draft.way_of_talking,
         provider_name: draft.provider_name,
         model_name: draft.model_name,
         devices: devices_of(&draft.devices),
@@ -113,6 +114,7 @@ fn record_of(assistant: Assistant) -> AssistantRecord {
         },
         shared_with_household: assistant.shared_with_household,
         personality: assistant.personality,
+        way_of_talking: assistant.way_of_talking,
         provider_name: assistant.provider_name,
         model_name: assistant.model_name,
         modules: match assistant.modules {
@@ -976,6 +978,7 @@ mod tests {
             },
             shared_with_household: false,
             personality: None,
+            way_of_talking: None,
             provider_name: "openrouter".into(),
             model_name: "model".into(),
             modules: ModuleChoice::Named {

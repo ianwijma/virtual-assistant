@@ -73,6 +73,7 @@ async fn a_guest_is_served_by_a_household_assistant_but_never_by_a_persons_assis
             role: None,
         },
         capabilities: Capabilities::default(),
+        speaker_is_known: true,
     };
     let typed = |assistant| Typed {
         about_email: None,
@@ -167,6 +168,7 @@ async fn a_persons_assistant_answers_only_that_person_unless_shared() {
             role: Some(Role::Admin),
         },
         capabilities: Capabilities::default(),
+        speaker_is_known: true,
     };
     let typed = |assistant| Typed {
         about_email: None,
@@ -262,6 +264,7 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
             TurnOrigin {
                 actor: actor.clone(),
                 capabilities: Capabilities::default(),
+                speaker_is_known: true,
             },
             Typed {
                 about_email: None,
@@ -322,6 +325,7 @@ async fn run_scripted(script: Vec<Vec<AiEvent>>) -> Vec<Seen> {
                     role: Some(Role::Admin),
                 },
                 capabilities: Capabilities::default(),
+                speaker_is_known: true,
             },
             Typed {
                 about_email: None,
@@ -414,6 +418,7 @@ async fn a_failure_in_a_later_step_does_not_repeat_the_words_of_an_earlier_step(
                         role: Some(Role::Admin),
                     },
                     capabilities: Capabilities::default(),
+                    speaker_is_known: true,
                 },
                 Typed {
                     about_email: None,
@@ -540,6 +545,7 @@ fn person_origin() -> TurnOrigin {
             role: Some(Role::Admin),
         },
         capabilities: Capabilities::default(),
+        speaker_is_known: true,
     }
 }
 
@@ -1100,6 +1106,7 @@ fn guest_origin() -> TurnOrigin {
             role: None,
         },
         capabilities: Capabilities::default(),
+        speaker_is_known: true,
     }
 }
 
@@ -1330,6 +1337,213 @@ async fn pieces_dropped_mid_answer_still_save_what_was_heard() {
     );
 }
 
+/// A tool that says when it started, and ends when it is told to.
+struct GatedTool {
+    started: tokio::sync::Notify,
+    may_end: tokio::sync::Notify,
+}
+
+#[async_trait::async_trait]
+impl heem_core::ports::tool::Tool for GatedTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "test.set_timer".to_string(),
+            module: "test".to_string(),
+            description: "Set a timer.".to_string(),
+            parameters: json!({ "type": "object" }),
+            risk: Risk::Change,
+            approval: None,
+            touches_admin_matters: false,
+        }
+    }
+
+    async fn call(
+        &self,
+        _ctx: &heem_core::ports::tool::ToolContext,
+        _args: serde_json::Value,
+    ) -> Result<serde_json::Value, heem_core::ports::PortError> {
+        self.started.notify_one();
+        self.may_end.notified().await;
+        Ok(json!({ "timer": "set" }))
+    }
+}
+
+#[tokio::test]
+async fn a_cut_answer_waits_for_a_tool_with_an_effect_and_saves_its_result() {
+    use heem_voice::stream::AnswerOutcome;
+
+    let tool = Arc::new(GatedTool {
+        started: tokio::sync::Notify::new(),
+        may_end: tokio::sync::Notify::new(),
+    });
+    let setup = approval_setup_with(
+        vec![vec![
+            AiEvent::ToolCall(ToolCall {
+                id: "call-1".to_string(),
+                name: "test.set_timer".to_string(),
+                args: json!({}),
+            }),
+            AiEvent::Done {
+                stop: StopReason::ToolCalls,
+            },
+        ]],
+        vec![tool.clone()],
+    );
+    let conversations = Arc::new(setup.conversations);
+    let origin = person_origin();
+    let turn = conversations
+        .spoken(
+            origin.clone(),
+            setup.assistant.id.clone(),
+            "Set a timer".to_string(),
+            String::new(),
+        )
+        .await
+        .unwrap();
+    tool.started.notified().await;
+    // The person talks over the answer while the timer is being set.
+    drop(turn.pieces);
+    let release = async {
+        tokio::task::yield_now().await;
+        tool.may_end.notify_one();
+    };
+    tokio::join!(
+        turn.ending.finish(AnswerOutcome::Interrupted {
+            heard_text: String::new(),
+        }),
+        release,
+    );
+    let history = history_of(&conversations, &setup.assistant, &origin);
+    let results: Vec<&String> = history
+        .iter()
+        .filter(|(role, _)| *role == ChatRole::Tool)
+        .map(|(_, text)| text)
+        .collect();
+    assert_eq!(results, [&json!({ "timer": "set" }).to_string()]);
+}
+
+/// The results of the tool calls in the history.
+fn tool_results(
+    conversations: &Conversations,
+    assistant: &crate::assistants::Assistant,
+    origin: &TurnOrigin,
+) -> Vec<String> {
+    history_of(conversations, assistant, origin)
+        .into_iter()
+        .filter(|(role, _)| *role == ChatRole::Tool)
+        .map(|(_, text)| text)
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn at_the_limit_the_finished_tool_and_the_open_one_are_both_written_down() {
+    use heem_core::ports::permission::Risk;
+    use heem_voice::stream::AnswerOutcome;
+
+    let hanging = Arc::new(GatedTool {
+        started: tokio::sync::Notify::new(),
+        may_end: tokio::sync::Notify::new(),
+    });
+    let quick = Arc::new(FakeTool::new(
+        ToolSpec {
+            name: "test.add_milk".to_string(),
+            module: "test".to_string(),
+            description: "Add milk.".to_string(),
+            parameters: json!({ "type": "object" }),
+            risk: Risk::Change,
+            approval: None,
+            touches_admin_matters: false,
+        },
+        Ok(json!({ "added": "milk" })),
+    ));
+    let call = |id: &str, name: &str| {
+        AiEvent::ToolCall(ToolCall {
+            id: id.to_string(),
+            name: name.to_string(),
+            args: json!({}),
+        })
+    };
+    let setup = approval_setup_with(
+        vec![vec![
+            call("call-1", "test.add_milk"),
+            call("call-2", "test.set_timer"),
+            AiEvent::Done {
+                stop: StopReason::ToolCalls,
+            },
+        ]],
+        vec![quick, hanging.clone()],
+    );
+    let conversations = Arc::new(setup.conversations);
+    let origin = person_origin();
+    let turn = conversations
+        .spoken(
+            origin.clone(),
+            setup.assistant.id.clone(),
+            "Milk, and a timer".to_string(),
+            String::new(),
+        )
+        .await
+        .unwrap();
+    hanging.started.notified().await;
+    drop(turn.pieces);
+    // The hanging tool never ends: the wait for it does.
+    turn.ending
+        .finish(AnswerOutcome::Interrupted {
+            heard_text: String::new(),
+        })
+        .await;
+    let results = tool_results(&conversations, &setup.assistant, &origin);
+    assert_eq!(results.len(), 2, "{results:?}");
+    assert_eq!(results[0], json!({ "added": "milk" }).to_string());
+    assert!(results[1].contains("may have happened"), "{}", results[1]);
+}
+
+#[tokio::test]
+async fn a_queued_turn_that_is_cut_does_not_wait_for_the_turn_before_it() {
+    use heem_voice::stream::AnswerOutcome;
+
+    let tool = Arc::new(GatedTool {
+        started: tokio::sync::Notify::new(),
+        may_end: tokio::sync::Notify::new(),
+    });
+    let setup = approval_setup_with(
+        vec![vec![
+            AiEvent::ToolCall(ToolCall {
+                id: "call-1".to_string(),
+                name: "test.set_timer".to_string(),
+                args: json!({}),
+            }),
+            AiEvent::Done {
+                stop: StopReason::ToolCalls,
+            },
+        ]],
+        vec![tool.clone()],
+    );
+    let conversations = Arc::new(setup.conversations);
+    let origin = person_origin();
+    let ask = |text: &str| {
+        conversations.spoken(
+            origin.clone(),
+            setup.assistant.id.clone(),
+            text.to_string(),
+            String::new(),
+        )
+    };
+    let _first = ask("Set a timer").await.unwrap();
+    tool.started.notified().await;
+    let queued = ask("And milk").await.unwrap();
+    drop(queued.pieces);
+    // The first turn still runs, and this comes back all the same.
+    let ended = queued.ending.finish(AnswerOutcome::Interrupted {
+        heard_text: String::new(),
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(5), ended)
+        .await
+        .expect("the cut turn ends at once");
+    // Only the first request reached the model.
+    assert_eq!(setup.ai.requests().len(), 1);
+}
+
 #[tokio::test]
 async fn words_saved_with_a_tool_call_are_not_saved_again_from_what_was_heard() {
     use futures::StreamExt;
@@ -1545,6 +1759,7 @@ async fn a_typed_reply_shows_no_tags_and_sends_them_as_events() {
             role: None,
         },
         capabilities: Capabilities::default(),
+        speaker_is_known: true,
     };
     let sink = Arc::new(Collect::default());
     let before = conversations

@@ -17,6 +17,7 @@ import {
 } from "../pages/ai/api";
 import { ReferralLink } from "../ReferralLink";
 import { ELEVENLABS_LINK } from "../referralLinks";
+import { browserTimeZone, timeZoneOptions } from "../timeZones";
 import { forgetTyped, keepTyped } from "../typed/keptTyped";
 import { useTyped, useTypedSecret } from "../typed/useTyped";
 import { type AssistantInterface, DEFAULT_ASSISTANT_NAME } from "./assistants";
@@ -32,6 +33,7 @@ import {
   saveAiProviderOnServer,
   saveHousehold,
   saveSpeech,
+  TIME_ZONE_NOT_KNOWN,
 } from "./firstRun";
 import { EMPTY_MAIL_DRAFT, MailPane } from "./MailPane";
 import { SetupPane } from "./Pane";
@@ -77,6 +79,10 @@ export function SetupScreen(props: {
   const [householdName, setHouseholdName] = useTyped(
     "setup/household",
     resume?.householdName ?? "",
+  );
+  const [timeZone, setTimeZone] = useTyped(
+    "setup/time-zone",
+    browserTimeZone(),
   );
   const [household, setHousehold] = useState<Household | undefined>();
   const [device, setDevice] = useState<string | undefined>(resume?.device);
@@ -157,6 +163,8 @@ export function SetupScreen(props: {
         name={householdName}
         language={language}
         onNameChange={setHouseholdName}
+        timeZone={timeZone}
+        onTimeZoneChange={setTimeZone}
         onBack={back}
         onContinue={next}
       />
@@ -338,14 +346,23 @@ function HouseholdPane(props: {
   name: string;
   /** The language chosen on the welcome, saved with the name. */
   language: string;
+  /** Starts as the browser's own. */
+  timeZone: string;
+  onTimeZoneChange: (timeZone: string) => void;
   onNameChange: (name: string) => void;
   onBack?: () => void;
   onContinue: () => void;
 }) {
   const action = useAction();
+  const zoneRefused = action.problem === TIME_ZONE_NOT_KNOWN;
   const submit = () =>
     action.run(async () => {
-      await saveHousehold(props.bridge, props.name || "Heem", props.language);
+      await saveHousehold(
+        props.bridge,
+        props.name || "Heem",
+        props.language,
+        props.timeZone,
+      );
       props.onContinue();
     });
   return (
@@ -354,7 +371,7 @@ function HouseholdPane(props: {
       steps={STEPS}
       symbol={House}
       title="Your household"
-      lead="Give your home a name."
+      lead="Give your home a name, and check its time zone."
       onBack={props.onBack}
       waiting={action.busy}
       onContinue={submit}
@@ -364,8 +381,18 @@ function HouseholdPane(props: {
         placeholder="Heem"
         value={props.name}
         onValueChange={props.onNameChange}
-        message={action.problem || undefined}
+        message={zoneRefused ? undefined : action.problem || undefined}
       />
+      <Select
+        label="Time zone"
+        options={timeZoneOptions(props.timeZone)}
+        value={props.timeZone}
+        onValueChange={(timeZone) => {
+          action.clear();
+          props.onTimeZoneChange(timeZone);
+        }}
+      />
+      {zoneRefused ? <Banner kind="error">{action.problem}</Banner> : null}
     </SetupPane>
   );
 }

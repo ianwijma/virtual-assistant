@@ -1,6 +1,7 @@
 import { Monitor } from "@heem/assets/icons";
 import { createResetRunner, usePlayback, watchQuietState } from "@heem/screens";
 import { type AllAreasLink, PlayingRow, useMusicPlayer } from "@heem/ui";
+import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useShownAccent } from "./accent/useShownAccent";
@@ -26,6 +27,7 @@ import {
   useRingingTimers,
   useSentItems,
   useSignInEnded,
+  useTalkWhileMuted,
   useTimersInSight,
 } from "./notifications";
 import {
@@ -40,6 +42,8 @@ import { DesktopScreens } from "./screens";
 import { useSession, watchSession } from "./screens/useSession";
 import {
   bridgeSettingsStore,
+  commandKeysFromUrl,
+  fakeCommandKeysApi,
   fakeListeningApi,
   fakeMicrophoneApi,
   fakeResetApi,
@@ -48,10 +52,12 @@ import {
   type SettingsLeaveGate,
   type SettingsStore,
   SettingsView,
+  tauriCommandKeysApi,
   tauriListeningApi,
   tauriMicrophoneApi,
   tauriResetApi,
   useHouseholdDevices,
+  useMicrophoneMute,
 } from "./settings";
 import { deviceForm } from "./setup/device-form";
 import { SetupScreen } from "./setup/SetupScreen";
@@ -74,6 +80,19 @@ const phone = isPhone();
 // time. The phone plays its own in Kotlin; a browser has none.
 const desktopNotificationSound =
   !phone && !inMock ? playNotificationSound : undefined;
+// The person's browser. The desktop opens it itself: the opener plugin is the
+// phone's only (see `open_page.rs`).
+const openBrowser = (url: string): Promise<void> =>
+  phone ? openUrl(url) : invoke("open_page", { url });
+// The admin adds a GitHub token on the admin panel's page "Feedback".
+const addGithubToken = async () => {
+  const result = await openAdminPanel(
+    notificationHub.bridge,
+    openBrowser,
+    "features/feedback",
+  );
+  return result.ok ? undefined : result.error;
+};
 // One subscription to the notification messages feeds the card shelf and the
 // Overview list, so a notification sent before the screens mount reaches both.
 const notificationHub = createNotificationHub(bridge);
@@ -104,6 +123,12 @@ const listeningApi =
   import.meta.env.DEV && inMock
     ? fakeListeningApi(listeningPreview?.status)
     : tauriListeningApi();
+// The global keys of this computer. The phone has none.
+const commandKeysApi = phone
+  ? undefined
+  : import.meta.env.DEV && inMock
+    ? fakeCommandKeysApi(commandKeysFromUrl(location.search))
+    : tauriCommandKeysApi();
 const microphoneApi =
   import.meta.env.DEV && inMock ? fakeMicrophoneApi() : tauriMicrophoneApi();
 const resetApi =
@@ -179,6 +204,7 @@ export function App(props: { walk?: boolean }) {
   const {
     cards,
     showCard,
+    dismiss: dismissCard,
     clearCards,
     listOpen: cardListOpen,
     setListOpen,
@@ -312,8 +338,9 @@ export function App(props: { walk?: boolean }) {
     else pressEscape();
   });
 
-  // The phone's All sheet has a tile that opens the admin panel signed in,
-  // for a person (a household device has none, and gets no tile).
+  // The All sheet has a tile, and the side bar an entry, that opens the admin
+  // panel signed in, for a person (a household device has none, and gets no
+  // link). A member has a page of their own there.
   const {
     personId,
     household,
@@ -358,6 +385,10 @@ export function App(props: { walk?: boolean }) {
   const timersInSight = useTimersInSight(
     screen === "main" && openKey === "timers",
   );
+  useTalkWhileMuted(showCard, dismissCard, ownCards);
+  const microphoneMute = useMicrophoneMute(
+    phone || kiosk ? undefined : listeningApi,
+  );
   const ringing = useRingingTimers(notificationHub.bridge, ownCards);
   useSentItems(notificationHub.bridge, showCard, playSentItemSound, ownCards);
   useSignInEnded(notificationHub.bridge, clearCards);
@@ -379,10 +410,12 @@ export function App(props: { walk?: boolean }) {
     onPress: () => {
       setAdminBusy(true);
       setAdminError(undefined);
-      void openAdminPanel(notificationHub.bridge, openUrl).then((result) => {
-        setAdminBusy(false);
-        if (!result.ok) setAdminError(result.error);
-      });
+      void openAdminPanel(notificationHub.bridge, openBrowser).then(
+        (result) => {
+          setAdminBusy(false);
+          if (!result.ok) setAdminError(result.error);
+        },
+      );
     },
   };
 
@@ -434,6 +467,7 @@ export function App(props: { walk?: boolean }) {
           <SetupScreen
             bridge={bridge}
             walk={walk}
+            commandKeysApi={commandKeysApi}
             onGranted={() => setScreen("main")}
           />
         </div>
@@ -458,6 +492,7 @@ export function App(props: { walk?: boolean }) {
               startArea={areaAtStart}
               onOpenSettings={openSettings}
               enrolmentApp={phone ? "phone" : "desktop"}
+              microphoneMute={microphoneMute}
               playback={playback}
               onCard={onCard}
               onOpenPlayer={openPlayer}
@@ -473,7 +508,8 @@ export function App(props: { walk?: boolean }) {
               sheetOpen={phone ? sheetOpen : undefined}
               onSheetOpenChange={phone ? setSheetOpen : undefined}
               onOpenKeyChange={setOpenKey}
-              links={phone && personId !== undefined ? [adminLink] : undefined}
+              links={personId !== undefined ? [adminLink] : undefined}
+              onAddGithubToken={addGithubToken}
             />
           )}
         </div>
@@ -485,6 +521,7 @@ export function App(props: { walk?: boolean }) {
             householdDevices={householdDevices}
             assistants={assistants}
             leaveGate={leaveGate}
+            commandKeysApi={commandKeysApi}
             listeningApi={listeningApi}
             microphoneApi={microphoneApi}
             // The household tablet's accent is in its own settings (TabletRoot).

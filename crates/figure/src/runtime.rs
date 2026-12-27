@@ -9,6 +9,7 @@ use heem_protocol::figure::{BonePose, ExpressionWeight, Pose};
 use crate::clip::{ClipSample, HumanoidClip};
 use crate::drivers::{Drivers, ease};
 use crate::error::FigureError;
+use crate::manifest::Manifest;
 use crate::math::{QUAT_IDENTITY, Quat, quat_slerp, vec3_lerp};
 use crate::model::ModelRest;
 use crate::package::FigurePackage;
@@ -145,25 +146,10 @@ impl FigureRuntime {
             FADE_SECONDS,
             start_parts.as_ref(),
         );
-        // Every option uses its first choice: it shows its meshes and holds its expressions.
-        let choices = package.manifest.chosen_choices();
-        let hidden_parts = package
-            .manifest
-            .optional
-            .iter()
-            .filter(|mesh| !choices.iter().any(|choice| choice.show.contains(mesh)))
-            .cloned()
-            .collect();
-        let mut held_expressions = BTreeMap::new();
-        for choice in choices {
-            for (name, weight) in &choice.expressions {
-                held_expressions.insert(name.clone(), *weight);
-            }
-        }
         let mut runtime = Self {
             drivers,
-            held_expressions,
-            hidden_parts,
+            held_expressions: BTreeMap::new(),
+            hidden_parts: Vec::new(),
             state_clips,
             clips,
             hips_rest_position: model.hips_position,
@@ -186,7 +172,23 @@ impl FigureRuntime {
             return Err(FigureError::UnknownState(START_STATE.to_string()));
         }
         runtime.last_base = runtime.sample_state(START_STATE, 0.0);
+        runtime.set_choices(&package.manifest);
         Ok(runtime)
+    }
+
+    /// Every option uses its first choice: it shows its meshes and holds its expressions.
+    pub fn set_choices(&mut self, manifest: &Manifest) {
+        let choices = manifest.chosen_choices();
+        self.hidden_parts = manifest
+            .optional
+            .iter()
+            .filter(|mesh| !choices.iter().any(|choice| choice.show.contains(mesh)))
+            .cloned()
+            .collect();
+        self.held_expressions = choices
+            .into_iter()
+            .flat_map(|choice| choice.expressions.clone())
+            .collect();
     }
 
     /// The names of the states, in order.

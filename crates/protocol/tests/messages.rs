@@ -25,6 +25,7 @@ fn hello_round_trips_through_the_envelope() {
         app_version: "0.1.0".into(),
         credential: None,
         capabilities: Capabilities::default(),
+        time_zone: None,
     };
     let envelope = Envelope::new(MessageIds::new().next(), &hello).unwrap();
     let json = envelope.to_json().unwrap();

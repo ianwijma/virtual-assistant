@@ -7,3 +7,4 @@ export {
   type UseCall,
   useCall,
 } from "./useCall";
+export { useCallCaptions } from "./useCallCaptions";

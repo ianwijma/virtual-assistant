@@ -65,6 +65,7 @@ async fn an_idle_household_tablet_is_sent_at_most_three_bars_with_the_alarm() {
             app_version: "test".to_string(),
             credential: Some(tablet_granted.credential.clone()),
             capabilities: idle_screen(),
+            time_zone: None,
         })
         .await;
 

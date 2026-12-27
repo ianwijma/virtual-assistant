@@ -1,4 +1,5 @@
 import {
+  type CallCaptions,
   CallCaptionsButton,
   CallControls,
   CallHeader,
@@ -21,8 +22,8 @@ export type CallScreenProps = {
   speakerChip?: ReactNode;
   muted: boolean;
   captionsOn?: boolean;
-  /** The words of the moment, shown when captions are on. */
-  caption?: string;
+  /** The assistant's words of the moment, shown when captions are on. */
+  caption?: CallCaptions;
   onToggleCaptions?: () => void;
   onMute: () => void;
   onChat: () => void;
@@ -81,7 +82,7 @@ export function CallScreen({
       </div>
       <CallControls
         muted={muted}
-        captions={captionsOn && caption ? { now: caption } : undefined}
+        captions={captionsOn ? caption : undefined}
         onMute={onMute}
         onChat={onChat}
         onEnd={onEnd}

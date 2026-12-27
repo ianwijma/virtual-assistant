@@ -62,6 +62,66 @@ it("asks for an app password again that the browser threw away with the page", a
   );
 });
 
+it("helps with a new Gmail mailbox, and fills in both servers", async () => {
+  const fake = createFakeFeaturesInterface();
+  const saveMailbox = vi.fn(fake.saveMailbox);
+  const user = show({ ...fake, saveMailbox });
+  await user.click(
+    await screen.findByRole("button", { name: "Add a mailbox" }),
+  );
+  await user.click(await screen.findByRole("button", { name: "Use Gmail" }));
+  screen.getByRole("region", { name: "Gmail app password" });
+  await user.type(screen.getByLabelText("Email address"), "ada@gmail.com");
+  await user.type(screen.getByLabelText("Login name"), "ada@gmail.com");
+  await user.type(screen.getByLabelText("App password"), "abcd efgh ijkl mnop");
+  await user.click(screen.getByRole("button", { name: /^Save/ }));
+  await waitFor(() => expect(saveMailbox).toHaveBeenCalled());
+  expect(saveMailbox.mock.calls[0]?.[0]).toMatchObject({
+    imapHost: "imap.gmail.com",
+    imapPort: 993,
+    smtpHost: "smtp.gmail.com",
+    smtpPort: 465,
+    smtpSecurity: "tls",
+    newAppPassword: "abcdefghijklmnop",
+  });
+});
+
+it("goes back from Gmail to another provider, and keeps what was typed", async () => {
+  const user = show();
+  await user.click(
+    await screen.findByRole("button", { name: "Add a mailbox" }),
+  );
+  await user.type(
+    await screen.findByLabelText("Email address"),
+    "ada@home.example",
+  );
+  const [imap, smtp] = screen.getAllByLabelText("Server");
+  const [, smtpPort] = screen.getAllByLabelText("Port");
+  await user.type(imap as HTMLElement, "imap.home.example");
+  await user.type(smtp as HTMLElement, "smtp.home.example");
+  await user.clear(smtpPort as HTMLElement);
+  await user.type(smtpPort as HTMLElement, "587");
+  await user.click(screen.getByRole("radio", { name: "STARTTLS" }));
+  await user.click(screen.getByRole("button", { name: "Use Gmail" }));
+  screen.getByDisplayValue("imap.gmail.com");
+  await user.click(
+    screen.getByRole("button", { name: "Use another mail account" }),
+  );
+  for (const typed of [
+    "ada@home.example",
+    "imap.home.example",
+    "smtp.home.example",
+    "587",
+  ])
+    screen.getByDisplayValue(typed);
+  expect(
+    screen
+      .getByRole("radio", { name: "STARTTLS" })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
+  screen.getByRole("button", { name: "Use Gmail" });
+});
+
 it("opens as usual when the mailbox with unsaved changes was removed", async () => {
   keepTyped("features/email/gone", {
     fields: { loginName: "x" },

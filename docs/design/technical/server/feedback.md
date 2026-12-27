@@ -53,6 +53,10 @@ release.
   top: whether there is one, whether it works and the GitHub account it
   belongs to. Its button opens a sheet with the steps and the field
   (decision 2216).
+- **Without a token the preview on the desktop has the button "Add your
+  token",** in the place of Create issue. It opens the Feedback page of
+  the admin panel, signed in. The preview stays open, and is read again
+  when the admin comes back to it.
 - **The admin panel explains how** to make a GitHub account and a token,
   in that sheet. It first points the owner of the repository to a token
   for only that repository. Anyone else needs a classic token with the

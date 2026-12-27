@@ -105,6 +105,11 @@ pub struct Hello {
     pub credential: Option<Credential>,
     /// What the device can do.
     pub capabilities: Capabilities,
+    /// The time zone the device is in now, an IANA name such as `Europe/Amsterdam`.
+    /// Absent when the device cannot tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub time_zone: Option<String>,
 }
 
 impl Message for Hello {

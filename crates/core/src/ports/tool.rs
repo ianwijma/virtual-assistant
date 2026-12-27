@@ -69,6 +69,12 @@ pub trait Tool: SendOutsideWasm + SyncOutsideWasm {
         None
     }
 
+    /// Whether these arguments mean who is speaking, such as "my phone". Such a call runs
+    /// only when it is certain who spoke.
+    fn means_the_speaker(&self, _args: &serde_json::Value) -> bool {
+        false
+    }
+
     /// The result holds text from outside the house, such as an email or copied
     /// text. Reading it marks the turn.
     fn result_comes_from_outside(&self) -> bool {

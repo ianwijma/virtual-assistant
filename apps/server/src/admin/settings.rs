@@ -161,7 +161,7 @@ impl Admin {
                 };
                 let mut pairs = Vec::new();
                 for key in keys {
-                    if let Some(value) = store.value(&owner, &key)? {
+                    if let Some(value) = store.value_or_default(&owner, &key)? {
                         pairs.push((key, value));
                     }
                 }
@@ -250,6 +250,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_panel_reads_the_default_of_the_sound_clips_until_it_is_switched_off() {
+        let harness = Harness::new();
+        let key = "keep_wrong_match_snippets";
+        let read = || ReadSettings {
+            owner: SettingOwner::Household,
+            setting_keys: Some(vec![key.into()]),
+        };
+        harness.send(&harness.as_admin, read()).await;
+        assert_eq!(harness.next().body["values"][0]["value"], json!(true));
+
+        harness
+            .send(&harness.as_admin, write(key, json!(false)))
+            .await;
+        assert_eq!(harness.next().body["denied"], json!([]));
+        harness.send(&harness.as_admin, read()).await;
+        assert_eq!(harness.next().body["values"][0]["value"], json!(false));
+    }
+
+    #[tokio::test]
     async fn only_an_admin_writes_or_reads_household_settings() {
         let harness = Harness::new();
         harness
@@ -258,7 +277,7 @@ mod tests {
         assert_eq!(harness.next().body["denied"], json!(["speech_voice"]));
         let read = || ReadSettings {
             owner: SettingOwner::Household,
-            setting_keys: None,
+            setting_keys: Some(vec!["speech_voice".into()]),
         };
         harness.send(&harness.as_member, read()).await;
         assert_eq!(harness.next().kind, "permission.denied");

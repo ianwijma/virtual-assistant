@@ -11,7 +11,7 @@ mod catalogue;
 
 pub use catalogue::{
     Cell, ColumnType, INTERFACE_LANGUAGES, SETTINGS, SettingCells, SettingColumn,
-    SettingDefinition, SettingShape, definition,
+    SettingDefinition, SettingShape, definition, household_default,
 };
 
 /// The kind of event that carries a changed setting.
@@ -37,6 +37,17 @@ pub const CONTINUOUS_CONVERSATION: &str = "continuous";
 /// The long silence that ends a conversation, in whole seconds. A device's value wins over
 /// the household's.
 pub const CONVERSATION_SILENCE_SECONDS: &str = "conversation_silence_seconds";
+
+/// When speech over the answer interrupts it: an object of three numbers in milliseconds. A
+/// device's value wins over the household's, as a whole.
+pub const INTERRUPTION_NUMBERS: &str = "interruption_numbers";
+
+/// The silence that ends a person's turn, in milliseconds. A device's value wins over the
+/// household's.
+pub const TURN_END_SILENCE_MS: &str = "turn_end_silence_ms";
+
+/// Whether the sound of a reported wrong voice match is kept with its report.
+pub const KEEP_WRONG_MATCH_SNIPPETS: &str = "keep_wrong_match_snippets";
 
 /// The household devices a person allows to show and say what their notifications hold.
 /// Only the person themselves may change it.

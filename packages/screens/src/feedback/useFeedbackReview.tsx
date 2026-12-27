@@ -10,6 +10,8 @@ import { FeedbackReportSheet } from "./FeedbackReportSheet";
 export function useFeedbackReview(
   bridge: Bridge,
   enabled: boolean,
+  /** Open the page to add a GitHub token. Gives a sentence when that failed. */
+  onAddToken?: () => Promise<string | undefined>,
 ): {
   /** Open the report of a notification, when it names one. */
   openReport: (notification: Notification) => void;
@@ -58,6 +60,7 @@ export function useFeedbackReview(
           bridge={bridge}
           reportKey={shown.reportKey}
           open={shown.open}
+          onAddToken={onAddToken}
           onClose={() =>
             setShown((before) => before && { ...before, open: false })
           }

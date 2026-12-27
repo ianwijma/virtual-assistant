@@ -281,6 +281,44 @@ async fn answer_waits_for_a_late_speaker() {
 }
 
 #[test]
+fn the_words_of_a_near_miss_are_forgotten_and_its_score_stays() {
+    let database = Database::open_in_memory().unwrap();
+    let log = SqliteSummoningLog::new(database.clone());
+    for at in [10, 1_000] {
+        log.record(SummoningLogEntry {
+            at: Timestamp(at),
+            device: device("hall"),
+            assistant: Some(heem()),
+            person: None,
+            from_state: SummoningState::Idle,
+            to_state: SummoningState::Idle,
+            reason: SummoningReason::WakeWordNearlyHeard,
+            score: Some(DecisionScore {
+                score: 0.799,
+                needed: 0.8,
+                heard_words: Some("hey ham".into()),
+            }),
+        });
+    }
+    assert_eq!(
+        log.forget_heard_words_before(Timestamp(100), 10).unwrap(),
+        1
+    );
+    let kept: Vec<(i64, i64, Option<String>)> = database
+        .with(|connection| {
+            connection
+                .prepare(
+                    "SELECT score_percent, needed_percent, heard_words
+                     FROM summoning_decision_scores ORDER BY decision_id",
+                )?
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                .collect()
+        })
+        .unwrap();
+    assert_eq!(kept, [(79, 80, None), (79, 80, Some("hey ham".into()))]);
+}
+
+#[test]
 fn sqlite_log_stores_a_decision_and_reads_it_back() {
     let log = SqliteSummoningLog::new(Database::open_in_memory().unwrap());
     log.record(SummoningLogEntry {
@@ -293,6 +331,7 @@ fn sqlite_log_stores_a_decision_and_reads_it_back() {
         reason: SummoningReason::AnotherDeviceAnswered {
             answering_device: device("kitchen"),
         },
+        score: None,
     });
     let stored = log.recent_for_device(&device("hall"), 10).unwrap();
     assert_eq!(
@@ -911,8 +950,15 @@ fn a_talk_over_in_a_call_keeps_the_speaker_for_one_turn_only() {
     summoner.on_call_started(&hall, heem(), None);
     summoner.on_speaker(&hall, SpeakerMatch::Person(person()), &guests());
     answered(&mut summoner);
+    assert!(summoner.speaker_heard(&hall));
     summoner.on_talked_over(&hall);
     assert_eq!(summoner.speaker(&hall), Some(&Speaker::Person(person())));
+    // The permissions stay, but the voice counts only when it is theirs.
+    assert!(!summoner.speaker_heard(&hall));
+    summoner.on_speaker(&hall, SpeakerMatch::Unrecognised, &guests());
+    assert!(!summoner.speaker_heard(&hall));
+    summoner.on_speaker(&hall, SpeakerMatch::Person(person()), &guests());
+    assert!(summoner.speaker_heard(&hall));
     answered(&mut summoner);
     summoner.on_speaking_done(&hall, false);
     summoner.on_speaker(&hall, SpeakerMatch::Unrecognised, &guests());

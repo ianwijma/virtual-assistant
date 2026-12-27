@@ -231,6 +231,7 @@ fn step_kind(step: TimelineStep) -> &'static str {
         TimelineStep::Resumed => "resumed",
         TimelineStep::Interrupted => "interrupted",
         TimelineStep::Finished => "finished",
+        TimelineStep::KeptTurnDropped => "kept_turn_dropped",
     }
 }
 
@@ -248,6 +249,7 @@ fn step_from_kind(kind: &str) -> Option<TimelineStep> {
         "resumed" => TimelineStep::Resumed,
         "interrupted" => TimelineStep::Interrupted,
         "finished" => TimelineStep::Finished,
+        "kept_turn_dropped" => TimelineStep::KeptTurnDropped,
         _ => return None,
     })
 }

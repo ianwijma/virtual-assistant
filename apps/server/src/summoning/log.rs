@@ -9,6 +9,8 @@ use super::state::{FollowUpReason, RingKind, SummoningState};
 pub enum SummoningReason {
     /// A wake word was heard.
     WakeWordHeard { score: f32 },
+    /// Something was nearly the wake word, and the device did not wake.
+    WakeWordNearlyHeard,
     /// This device heard the wake word best.
     PickedHeardBest { score: f32 },
     /// Another device was picked.
@@ -104,6 +106,7 @@ impl SummoningReason {
     pub fn code(&self) -> &'static str {
         match self {
             Self::WakeWordHeard { .. } => "wake_word_heard",
+            Self::WakeWordNearlyHeard => "wake_word_nearly_heard",
             Self::PickedHeardBest { .. } => "picked_heard_best",
             Self::AnotherDeviceAnswered { .. } => "another_device_answered",
             Self::WakeIgnoredBusy => "wake_ignored_busy",
@@ -154,6 +157,7 @@ impl SummoningReason {
     pub fn describe(&self) -> String {
         match self {
             Self::WakeWordHeard { score } => format!("wake word heard (score {score:.2})"),
+            Self::WakeWordNearlyHeard => "nearly the wake word, did not wake".to_string(),
             Self::PickedHeardBest { score } => {
                 format!("heard it best (score {score:.2})")
             }
@@ -174,6 +178,9 @@ impl SummoningReason {
             }
             Self::FollowUpOpened(FollowUpReason::NotificationSpoken) => {
                 "follow-up opened, notification spoken".to_string()
+            }
+            Self::FollowUpOpened(FollowUpReason::SecondTry) => {
+                "voice not recognised, asked to say it again".to_string()
             }
             Self::FollowUpOpened(FollowUpReason::Continuous) => {
                 "the conversation listens on".to_string()
@@ -237,6 +244,19 @@ pub struct SummoningLogEntry {
     pub to_state: SummoningState,
     /// Why.
     pub reason: SummoningReason,
+    /// How close it was, when the decision compared something.
+    pub score: Option<DecisionScore>,
+}
+
+/// How close a wake word or a voice was, and how close it had to be.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DecisionScore {
+    /// How close it was, from 0 to 1.
+    pub score: f32,
+    /// The lowest score that is enough.
+    pub needed: f32,
+    /// The few words that were compared with the wake word. `None` for a voice.
+    pub heard_words: Option<String>,
 }
 
 /// Where the decisions are written.

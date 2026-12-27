@@ -15,7 +15,8 @@ A figure module (see figures/bee/build.py) provides:
     apply_option_shapes(obj, shapes)
 
 Arguments after `--`: --kind, --accessory, --out, --steps
-(build,validate,render,export), --quick (fewer renders), --debug-glb (also
+(build,validate,render,export; or textures alone, which only paints the
+choices' textures into <out>/textures), --quick (fewer renders), --debug-glb (also
 write <id>.glb).
 """
 
@@ -230,6 +231,10 @@ def main(fig):
     steps = a.steps.split(",")
     blend = os.path.join(out, f"{fig.ID}.blend")
     summary = {}
+    if steps == ["textures"]:  # only paint the choices' textures: needs no model and no .blend
+        fig.paint(texture_dir(fig))
+        log("painted", texture_dir(fig))
+        return
     if "build" in steps:
         reset()
         build(fig)

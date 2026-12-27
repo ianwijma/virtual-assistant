@@ -168,6 +168,7 @@ pub fn protocol_ts() -> String {
     o.message::<voice::VoiceState>();
     o.message::<voice::Played>();
     o.message::<voice::SpeechLoudness>();
+    o.message::<voice::SpeechClause>();
     o.message::<voice::Closed>();
     // Call.
     o.message::<call::StartCall>();
@@ -315,6 +316,8 @@ pub fn protocol_ts() -> String {
     o.message::<admin::VoiceTested>();
     o.message::<admin::TestTranscription>();
     o.message::<admin::TranscriptionTested>();
+    o.message::<admin::TryWakePhrase>();
+    o.message::<admin::WakePhraseTried>();
     o.message::<admin::SetupSpeech>();
     o.message::<admin::ListModules>();
     o.message::<admin::ModulesListed>();
@@ -594,6 +597,7 @@ pub fn protocol_ts() -> String {
     o.plain::<admin_logs::RequestTimelineStep>();
     o.plain::<admin_logs::RequestTimelineScreen>();
     o.plain::<admin_logs::RequestTimelineEntry>();
+    o.plain::<admin_logs::SummoningDecisionScore>();
     o.plain::<admin_logs::SummoningDecisionEntry>();
     o.plain::<admin_logs::SettingChangeLogEntry>();
     o.plain::<admin_logs::AdminAccessKind>();
