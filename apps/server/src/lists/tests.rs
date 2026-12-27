@@ -25,7 +25,9 @@ use crate::db::devices::{DeviceAccess, MemoryDevices};
 use crate::db::event_log::SqliteEventLog;
 
 struct World {
+    db: Database,
     log: Arc<ListsEventLog>,
+    shares: Arc<SqliteEventLog>,
     service: Arc<ListService>,
     tools: Vec<Arc<dyn Tool>>,
     context: ToolContext,
@@ -40,11 +42,15 @@ fn world_with_people(people: &[&str]) -> World {
     add_people(&db, people);
     let devices = Arc::new(MemoryDevices::new());
     devices.set(device("b"), Some(DeviceAccess::Household));
+    for id in people {
+        let access = DeviceAccess::Personal(PersonId(id.to_string()));
+        devices.set(device(&format!("{id}-phone")), Some(access));
+    }
     let clock = Arc::new(FakeClock::new(Timestamp(1000)));
     let inner = Arc::new(SqliteEventLog::new(db.clone(), devices, clock.clone()));
-    let store = Arc::new(SqliteListStore::new(db, clock));
-    let service = Arc::new(ListService::new(store.clone()));
-    let log = Arc::new(ListsEventLog::new(inner, store));
+    let store = Arc::new(SqliteListStore::new(db.clone(), clock));
+    let service = Arc::new(ListService::new(store));
+    let log = Arc::new(ListsEventLog::new(inner.clone(), service.clone()));
     let mut tools = heem_modules::lists::tools(service.clone());
     tools.push(Arc::new(AddListItem::new(service.clone())));
     let context = ToolContext {
@@ -57,7 +63,9 @@ fn world_with_people(people: &[&str]) -> World {
         capabilities: Default::default(),
     };
     World {
+        db,
         log,
+        shares: inner,
         service,
         tools,
         context,
@@ -87,11 +95,24 @@ impl World {
             .unwrap();
         let mut context = self.context.clone();
         context.actor.person = person.map(|id| PersonId(id.to_string()));
+        // As the gateway does for a tool that asks for an approval, given at once.
+        let args = match tool.spec().approval {
+            Some(_) => tool.settle_arguments(&context, args).await?,
+            None => args,
+        };
         tool.call(&context, args).await
     }
 
     fn session(&self) -> SyncSession {
         SyncSession::new(self.log.clone(), self.log.clone(), device("b"), None)
+    }
+
+    /// A session of a person's own phone.
+    fn phone_session(&self, person: &str) -> SyncSession {
+        let phone = device(&format!("{person}-phone"));
+        let person = Some(PersonId(person.to_string()));
+        SyncSession::new(self.log.clone(), self.log.clone(), phone, person)
+            .with_shared_history(self.shares.clone())
     }
 
     async fn list_id(&self) -> ListId {
@@ -719,12 +740,200 @@ fn only_a_known_person_renames_a_list_and_not_to_a_name_they_already_see() {
     });
 }
 
+#[test]
+fn a_list_is_shared_to_look_at_then_to_change_and_goes_when_the_share_ends() {
+    block_on(async {
+        let w = world_with_people(&["ada", "sam", "jo"]);
+        let ada = Some("ada");
+        let made = json!({ "name": "Gifts", "private": true });
+        w.tool_as(ada, "lists.create_list", made).await.unwrap();
+        let book = json!({ "list": "Gifts", "text": "book" });
+        w.tool_as(ada, "lists.add_item", book).await.unwrap();
+        let share = |may_change: bool| json!({ "list_name": "gifts", "person_name": "Sam", "may_change": may_change });
+        w.tool_as(ada, "lists.share_list", share(false))
+            .await
+            .unwrap();
+
+        // Sam's phone gets the list with its item, and Jo's does not.
+        let theirs = LogId::Person(PersonId("ada".to_string()));
+        let view = async |client: &SyncClient| {
+            ListView::from_events(client.events(&theirs, Seq(0)).await.unwrap())
+        };
+        let (phone, other) = (
+            SyncClient::new(memory_sync_stores()),
+            SyncClient::new(memory_sync_stores()),
+        );
+        let mut session = w.phone_session("sam");
+        connect(&phone, &mut session).await;
+        connect(&other, &mut w.phone_session("jo")).await;
+        assert!(view(&other).await.lists().is_empty());
+        let list = view(&phone).await.list_named("Gifts").unwrap().clone();
+        assert_eq!(list.items.len(), 1);
+
+        // To look at: neither the phone nor the assistant changes it for Sam.
+        let tick = |id: &str, version: Version| {
+            let change = change_item_change(
+                ChangeId(id.to_string()),
+                theirs.clone(),
+                &list.id,
+                &list.items[0].id,
+                None,
+                Some(true),
+                version,
+                None,
+            );
+            heem_core::lists::view::with_based_on_log(change, Some(theirs.clone()))
+        };
+        let version = list.items[0].version;
+        let push = |change| heem_protocol::sync::Push {
+            changes: vec![change],
+        };
+        let result = session.on_push(push(tick("t1", version))).await.unwrap();
+        assert_eq!(result.refused.len(), 1);
+        let pen = || json!({ "list": "Gifts", "text": "pen" });
+        let sam = Some("sam");
+        assert!(w.tool_as(sam, "lists.add_item", pen()).await.is_err());
+
+        // To change: both do. The name stays the owner's.
+        w.tool_as(ada, "lists.share_list", share(true))
+            .await
+            .unwrap();
+        let result = session.on_push(push(tick("t2", version))).await.unwrap();
+        assert_eq!(result.accepted.len(), 1, "{result:?}");
+        w.tool_as(sam, "lists.add_item", pen()).await.unwrap();
+        let rename = json!({ "list_name": "Gifts", "new_name": "Mine" });
+        assert!(w.tool_as(sam, "lists.rename_list", rename).await.is_err());
+        let again = json!({ "list_name": "Gifts", "person_name": "Jo" });
+        assert!(w.tool_as(sam, "lists.share_list", again).await.is_err());
+        let new = session.new_events().await.unwrap();
+        receive(&phone, &mut session, new).await;
+        let list_now = view(&phone).await.list_named("Gifts").unwrap().clone();
+        assert!(list_now.items[0].ticked);
+        assert_eq!(list_now.items.len(), 2);
+
+        // The share ends while a change of Sam's waits on the phone: the change is
+        // refused, and the list goes.
+        let stop = json!({ "list_name": "Gifts", "person_name": "Sam" });
+        w.tool_as(ada, "lists.stop_sharing_list", stop)
+            .await
+            .unwrap();
+        phone
+            .change(tick("t3", list_now.items[0].version))
+            .await
+            .unwrap();
+        connect(&phone, &mut w.phone_session("sam")).await;
+        assert!(view(&phone).await.lists().is_empty());
+        assert!(phone.waiting().await.unwrap().is_empty());
+        let read = json!({ "list_name": "Gifts" });
+        assert!(w.tool_as(sam, "lists.read_list", read).await.is_err());
+        let left = json!({ "list_name": "Gifts" });
+        let left = w.tool_as(ada, "lists.read_list", left).await.unwrap();
+        assert_eq!(left["items"].as_array().unwrap().len(), 2);
+    });
+}
+
+#[test]
+fn an_approved_share_goes_to_the_person_it_was_asked_for_whoever_has_the_name_now() {
+    block_on(async {
+        let w = world_with_people(&["ada", "sam", "jo"]);
+        let made = json!({ "name": "Gifts", "private": true });
+        let made = w
+            .tool_as(Some("ada"), "lists.create_list", made)
+            .await
+            .unwrap();
+        let list = ListId(made["list_id"].as_str().unwrap().to_string());
+        let mut tools = w.tools.iter();
+        let tool = tools
+            .find(|tool| tool.spec().name == "lists.share_list")
+            .unwrap();
+        let mut context = w.context.clone();
+        context.actor.person = Some(PersonId("ada".to_string()));
+        let asked = json!({ "list_name": "gifts", "person_name": "SAM" });
+        let settled = tool.settle_arguments(&context, asked).await.unwrap();
+        let read_back = tool.approval_read_back(&context, &settled).unwrap();
+        assert_eq!(
+            read_back,
+            "Share the list “Gifts” with sam. sam can change what is on it."
+        );
+
+        // Before the answer the names change hands.
+        w.db.with(|c| {
+            c.execute_batch(
+                "UPDATE people SET person_name = 'samuel' WHERE person_id = 'sam';
+                 UPDATE people SET person_name = 'sam' WHERE person_id = 'jo';",
+            )
+        })
+        .unwrap();
+        tool.call(&context, settled.clone()).await.unwrap();
+        let sees = |id: &str| {
+            let person = PersonId(id.to_string());
+            w.service.store.is_visible_to(&list, &person).unwrap()
+        };
+        assert!(sees("sam"));
+        assert!(!sees("jo"));
+
+        // Somebody who left meanwhile gets nothing.
+        w.db.with(|c| {
+            c.execute(
+                "UPDATE people SET removed_at = 1 WHERE person_id = 'sam'",
+                [],
+            )
+        })
+        .unwrap();
+        assert!(tool.call(&context, settled).await.is_err());
+    });
+}
+
+#[test]
+fn a_share_ends_when_the_list_goes_to_the_household_and_a_household_list_has_none() {
+    block_on(async {
+        let w = world_with_people(&["ada", "sam"]);
+        let ada = PersonId("ada".to_string());
+        let sam = PersonId("sam".to_string());
+        let made = json!({ "name": "Trip", "private": true });
+        let made = w
+            .tool_as(Some("ada"), "lists.create_list", made)
+            .await
+            .unwrap();
+        let list = ListId(made["list_id"].as_str().unwrap().to_string());
+        let share = || json!({ "list_name": "Trip", "person_name": "Sam" });
+        w.tool_as(Some("ada"), "lists.share_list", share())
+            .await
+            .unwrap();
+        let may_change = || {
+            w.service
+                .store
+                .may_change_shared(&list, &ada, &sam)
+                .unwrap()
+        };
+        assert_eq!(may_change(), Some(true));
+
+        let own = LogId::Person(ada.clone());
+        let moved = heem_core::lists::move_out_list_change(
+            ChangeId("move".to_string()),
+            own,
+            &list,
+            LogId::Household,
+        );
+        let push = heem_protocol::sync::Push {
+            changes: vec![moved],
+        };
+        let mut session = w.phone_session("ada");
+        assert_eq!(session.on_push(push).await.unwrap().accepted.len(), 1);
+        assert_eq!(may_change(), None);
+        // Everybody has it now, and a guest shares nothing.
+        for who in [Some("ada"), None] {
+            assert!(w.tool_as(who, "lists.share_list", share()).await.is_err());
+        }
+    });
+}
+
 fn add_people(db: &Database, people: &[&str]) {
     db.with(|connection| {
         for person in people {
             connection.execute(
-                "INSERT INTO people (person_id, email, role, invited_at) \
-                 VALUES (?1, ?1 || '@example.org', 'member', 0)",
+                "INSERT INTO people (person_id, person_name, email, role, invited_at) \
+                 VALUES (?1, ?1, ?1 || '@example.org', 'member', 0)",
                 [person],
             )?;
         }

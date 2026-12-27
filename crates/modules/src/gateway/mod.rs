@@ -194,6 +194,19 @@ impl Gateway {
                 Some(kind) => kind,
                 None => ApprovalKind::Personal,
             };
+            let ctx = ToolContext {
+                actor: caller.actor.clone(),
+                assistant: caller.assistant.clone(),
+                capabilities: caller.capabilities.clone(),
+            };
+            let arguments = match tool.settle_arguments(&ctx, arguments).await {
+                Ok(arguments) => arguments,
+                Err(error) => {
+                    return ToolOutcome::Failed {
+                        reason: error.message,
+                    };
+                }
+            };
             return ToolOutcome::NeedsApproval {
                 kind,
                 touches_admin_matters: spec.touches_admin_matters,

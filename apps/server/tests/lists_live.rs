@@ -19,7 +19,9 @@ use heem_core::ports::lists::{ListKind, Lists};
 use heem_protocol::devices::{HouseholdDevices, HouseholdDevicesRead};
 use heem_protocol::enrolment::Done;
 use heem_protocol::ids::{ChangeId, ListId, LogId, Seq, Version};
-use heem_protocol::lists::{ListsSend, ListsSendTargets, ListsSendTargetsRead};
+use heem_protocol::lists::{
+    ListsEndShare, ListsSend, ListsSendTargets, ListsSendTargetsRead, ListsShare,
+};
 use heem_protocol::notifications::{ListRef, NotificationDelivered};
 use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
@@ -1094,6 +1096,95 @@ async fn a_list_made_edited_and_emptied_offline_lands_in_one_push() {
         Some(id("o-create")),
     );
     assert!(!push_stored(&mut a, stale).await);
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_shared_list_is_changed_over_the_connection_only_while_its_owner_lets_the_person() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let id = |text: &str| ChangeId(text.to_string());
+
+    let mut a = TestClient::connect(&server).await;
+    a.hello(None).await;
+    a.set_mail_account(&sink).await;
+    let granted_a = a.sign_in_personal(&sink, "admin@example.org").await;
+    let person_a = granted_a.person.clone().expect("a person");
+    let person_b = a.invite_person("member@example.org", Role::Member).await;
+    let mut b = TestClient::connect(&server).await;
+    b.hello(None).await;
+    b.sign_in_personal(&sink, "member@example.org").await;
+
+    let list = ListId("gifts".to_string());
+    let log = LogId::Person(person_a);
+    let kind = ListKind::Checklist;
+    let made = create_list_change(id("create"), log.clone(), &list, "Gifts", kind);
+    let result: PushResult = a
+        .ask(&Push {
+            changes: vec![made],
+        })
+        .await;
+    assert_eq!(result.accepted.len(), 1, "{result:?}");
+
+    // Person b adds an item. Gives the refusal, without the id of the change.
+    let mut add = async |change: &str, list: &ListId| {
+        let item = format!("item-{change}");
+        let change = add_item_change(id(change), log.clone(), list, &item, "pen");
+        let push = Push {
+            changes: vec![change],
+        };
+        let mut result: PushResult = b.ask(&push).await;
+        assert_eq!(result.accepted.len() + result.refused.len(), 1);
+        let refused = result.refused.pop();
+        refused.map(|refused| (refused.current, refused.version, refused.reason))
+    };
+    let share = |may_change: bool| ListsShare {
+        list_id: list.clone(),
+        person_id: person_b.clone(),
+        may_change,
+    };
+    // The notices of the list that person b has not lost.
+    let notices = || {
+        let names_a_list = |n: &heem_protocol::notifications::Notification| n.list_ref.is_some();
+        server.state.notifications.ids_where(names_a_list).len()
+    };
+
+    // Not shared: the same answer as for a list that does not exist.
+    let not_shared = add("c1", &list).await;
+    assert!(not_shared.is_some());
+    assert_eq!(not_shared, add("c2", &ListId("nowhere".to_string())).await);
+
+    // To look at.
+    let _: Done = a.ask(&share(false)).await;
+    assert_eq!(notices(), 1);
+    assert_eq!(add("c3", &list).await, not_shared);
+
+    // To change.
+    let _: Done = a.ask(&share(true)).await;
+    assert_eq!(notices(), 1);
+    assert_eq!(add("c4", &list).await, None);
+
+    // Ended: refused, and the notice, which nobody saw, is taken back.
+    let _: Done = a
+        .ask(&ListsEndShare {
+            list_id: list.clone(),
+            person_id: person_b.clone(),
+        })
+        .await;
+    assert_eq!(add("c5", &list).await, not_shared);
+    assert_eq!(notices(), 0);
+
+    // The change that was stored is sent again, as when its answer was lost: it stands.
+    assert_eq!(add("c4", &list).await, None);
+    let actor = server
+        .state
+        .identity
+        .actor(&granted_a.device, granted_a.person.as_ref())
+        .unwrap();
+    let items = server.state.lists.items(&actor, &list).await.unwrap();
+    assert_eq!(items.len(), 1);
 
     server.shutdown().await;
 }

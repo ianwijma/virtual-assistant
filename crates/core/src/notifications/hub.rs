@@ -1621,11 +1621,13 @@ impl NotificationHub {
             NotificationOwner::Person { person } if placement.household => Some(person.clone()),
             _ => None,
         };
+        // Nor does a household device show that somebody was given a list.
         if person.is_some()
-            && matches!(
-                notification.kind,
-                NotificationKind::Approval | NotificationKind::VoiceMatchReport
-            )
+            && (notification.list_ref.is_some()
+                || matches!(
+                    notification.kind,
+                    NotificationKind::Approval | NotificationKind::VoiceMatchReport
+                ))
         {
             return None;
         }
@@ -3458,6 +3460,26 @@ mod tests {
             out.iter()
                 .any(|o| matches!(o.message, OutgoingMessage::Delivered(_)))
         );
+    }
+
+    #[test]
+    fn a_notice_of_a_list_reaches_only_its_owners_own_devices() {
+        let mut hub = hub();
+        let mut handing_on = rule(
+            RuleWhat::Everything,
+            &["tablet", "sam-laptop"],
+            Arrival::Sound,
+        );
+        handing_on.targets.push(RuleTarget::Person(person("sam")));
+        hub.set_rules(vec![handing_on]);
+        let mut notice = new_notification(ian(), "assistant");
+        notice.list_ref = Some(ListRef {
+            list_id: heem_protocol::ids::ListId("gifts".to_owned()),
+        });
+        let (id, out) = hub.post(notice, Timestamp(1), at(Weekday::Monday, 12));
+        let reached: Vec<_> = out.into_iter().map(|sent| sent.device).collect();
+        assert_eq!(reached, [device("ian-phone")]);
+        assert!(hub.show_on_device(&id, &device("tablet")).is_empty());
     }
 
     #[test]

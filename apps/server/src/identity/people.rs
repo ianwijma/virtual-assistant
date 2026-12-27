@@ -7,6 +7,7 @@ use rusqlite::{OptionalExtension, Row, params};
 
 use super::Identity;
 use super::secrets::new_id;
+use crate::db::shares::{pause_shares_in, resume_shares_in};
 
 /// A person of the household.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -168,24 +169,35 @@ impl Identity {
     }
 
     /// Mark a person as removed. Their devices stay as they are, so a restore
-    /// brings them back. The last admin who is not removed cannot be removed.
+    /// brings them back. What they shared goes out of the others' sight until then. The
+    /// last admin who is not removed cannot be removed.
     pub fn remove_person(&self, id: &PersonId) -> Result<PersonChange, PortError> {
-        let now = self.clock.now().0;
+        let now = self.clock.now();
         self.change_person(id, true, |tx| {
-            tx.execute(
-                "UPDATE people SET removed_at = COALESCE(removed_at, ?2) WHERE person_id = ?1",
-                params![id.0, now],
-            )
+            let removed = tx.execute(
+                "UPDATE people SET removed_at = ?2 WHERE person_id = ?1 AND removed_at IS NULL",
+                params![id.0, now.0],
+            )?;
+            if removed > 0 {
+                pause_shares_in(tx, id, now)?;
+            }
+            Ok(removed)
         })
     }
 
-    /// Bring a removed person back.
+    /// Bring a removed person back, with what they shared.
     pub fn restore_person(&self, id: &PersonId) -> Result<PersonChange, PortError> {
+        let now = self.clock.now();
         self.change_person(id, false, |tx| {
-            tx.execute(
-                "UPDATE people SET removed_at = NULL WHERE person_id = ?1",
+            let restored = tx.execute(
+                "UPDATE people SET removed_at = NULL
+                 WHERE person_id = ?1 AND removed_at IS NOT NULL",
                 [&id.0],
-            )
+            )?;
+            if restored > 0 {
+                resume_shares_in(tx, id, now)?;
+            }
+            Ok(restored)
         })
     }
 

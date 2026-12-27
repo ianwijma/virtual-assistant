@@ -25,6 +25,14 @@ pub trait SharedHistory: SendOutsideWasm + SyncOutsideWasm {
         up_to: Seq,
         limit: u32,
     ) -> Result<Vec<LogEvent>, PortError>;
+    /// Whether the device's person may change this record of another person's log, or
+    /// something in it. Only looking gives false, and so does no share.
+    async fn may_change(
+        &self,
+        device: &DeviceId,
+        log: &LogId,
+        record_key: &str,
+    ) -> Result<bool, PortError>;
     /// Remember that the device stored the history. Ignored for an ended share.
     async fn set_delivered(&self, device: &DeviceId, share: ShareId) -> Result<(), PortError>;
 }
