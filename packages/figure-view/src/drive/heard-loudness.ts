@@ -13,10 +13,22 @@ const SAMPLES_PER_VALUE = 320;
 export class HeardLoudness {
   private fromSample = 0;
   private values: readonly number[] = [];
+  /** Up to where speech had come, in samples of the answer. Kept by `clear`. */
+  private endSample = 0;
 
   report(fromSample: number, values: readonly number[]): void {
     this.fromSample = fromSample;
     this.values = values;
+    this.endSample = fromSample + values.length * SAMPLES_PER_VALUE;
+  }
+
+  /**
+   * Whether a stop at this place cut the speech: there was more to hear. The
+   * device reports a stop after every answer, also after one heard to its end.
+   * The last value may stand for less than 20 ms, so a little is let go.
+   */
+  isCutAt(samplesHeard: number): boolean {
+    return this.endSample > samplesHeard + 2 * SAMPLES_PER_VALUE;
   }
 
   /**

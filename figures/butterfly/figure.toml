@@ -159,10 +159,11 @@ fallback = "smile"
 
 [[tag]]
 name = "fly"
-does = "Lifts off and hovers for a moment, beating its wings"
-when = "Something is exciting or wonderful"
+does = "Takes off and flies on the spot while you talk, beating its wings"
+when = "You are asked to fly, or something is exciting or wonderful"
 kind = "gesture"
 clip = "clips/fly.vrma"        # humanoid part: lift, bob and legs; the wings beat by the driver below
+lift = 0.12                   # it leaves the floor: metres on top of the 0.1 of the clip
 set = { wing-beat = 1.0 }
 needs = ["wings"]
 fallback = "flutter"

@@ -231,6 +231,14 @@ pattern is one small painted texture, so there is no mask and no shader of
 our own. Parts are shown or hidden for an accessory, such as the bee's.
 Only the chosen texture is loaded.
 
+- **Every colour's textures are in the package,** and the first choice's in
+  the model too. The packages are 1.9 MB (axolotl), 2.1 MB (bee) and 6.4 MB
+  (butterfly).
+- **The chosen texture takes the place of the model's own,** which is freed.
+  So a figure uses the same memory in every colour.
+- **When the choice changes while the figure shows,** it goes on the figure
+  as it stands, and what the figure does goes on. The last choice wins.
+
 ```toml
 [[option]]
 name = "colour"
@@ -370,11 +378,12 @@ first kind of each, with no accessory, so the pink axolotl, the bee
 without its crown and flower, and the butterfly, in their own colours, as
 the build scripts make them when no choice is given. The accessory shapes
 are cut out of the packed files, not hidden; hiding at load stays the way
-for the options a file does hold, such as the bee's kinds. The other
-choices come with the options in step 5 of the build.
+for the options a file does hold, such as the bee's kinds. The textures of
+every colour, kind and pattern are in the package beside the model.
 
 **Packing.** A small tool in the `figure` crate, `figure-pack`, packs a
-built figure folder with its manifest into a stored zip. The Blender build
+built figure folder with its manifest and the textures of its choices into
+a stored zip. The Blender build
 calls it as its last step later; until then it is run by hand after the
 build.
 

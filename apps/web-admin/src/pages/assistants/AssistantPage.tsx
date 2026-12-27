@@ -60,7 +60,7 @@ import {
   withoutWakePhrase,
   withWakePhrase,
 } from "./assistantDraft";
-import { figureOptions } from "./figures";
+import { chosenLook, figureLook, figureOptions } from "./figures";
 
 export type AssistantPageProps = {
   assistantsApi: AssistantsApi;
@@ -376,6 +376,7 @@ function AssistantForm(props: {
     }
   };
 
+  const look = figureLook(draft.figure);
   const shownName = draft.assistantName.trim() || "New assistant";
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -389,7 +390,12 @@ function AssistantForm(props: {
           // In view while the settings scroll, only where it stands beside
           // them. Above them it would lie over them.
           className="min-[900px]:sticky min-[900px]:top-4"
-          figure={<AssistantFigure figure={draft.figure} />}
+          figure={
+            <AssistantFigure
+              figure={draft.figure}
+              choices={draft.figureChoices}
+            />
+          }
           name={shownName}
           wakePhrase={draft.wakePhrases[0] ?? ""}
           kind={draft.owner.kind === "household" ? "household" : "personal"}
@@ -410,9 +416,38 @@ function AssistantForm(props: {
                 options={figureOptions(draft.figure)}
                 value={draft.figure}
                 changed={draft.figure !== saved.figure}
-                onValueChange={(figure) => change({ figure })}
+                onValueChange={(figure) =>
+                  // Another figure has other looks; the saved one gets its own back.
+                  change({
+                    figure,
+                    figureChoices:
+                      figure === saved.figure ? saved.figureChoices : {},
+                  })
+                }
               />
             </SettingsLine>
+            {look ? (
+              <SettingsLine>
+                <Select
+                  label={look.label}
+                  options={look.choices}
+                  value={chosenLook(look, draft.figureChoices)}
+                  changed={
+                    draft.figure === saved.figure &&
+                    chosenLook(look, draft.figureChoices) !==
+                      chosenLook(look, saved.figureChoices)
+                  }
+                  onValueChange={(choice) =>
+                    change({
+                      figureChoices: {
+                        ...draft.figureChoices,
+                        [look.option]: choice,
+                      },
+                    })
+                  }
+                />
+              </SettingsLine>
+            ) : null}
             <SettingsLine>
               <SettingsField label="Wake phrases">
                 <div className="flex flex-wrap gap-2">

@@ -291,6 +291,9 @@ are a plain list under the search field.
   design is in [the visual design](../../visual/admin-panel.md).
 - **The assistant's page has a Figure select** to choose the assistant's
   figure. Without a choice, a new assistant gets the default butterfly.
+  Under it stands a select for the figure's look: the axolotl's colour, the
+  kind of bee or the butterfly's wing pattern. The figure on the page's
+  card shows the choice at once, before it is saved.
 - **The messages that list the voices (with provider, language and
   whether installed) and the models of an AI provider** are added by the
   thread of the admin pages for assistants, AI and speech, in a small
