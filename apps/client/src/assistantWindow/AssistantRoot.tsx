@@ -37,6 +37,7 @@ import { useAdvancedHistory } from "../chat/useAdvancedHistory";
 import { useCardLargeSeconds } from "../chat/useCardLargeSeconds";
 import { windowPeer } from "../chat/windowPeer";
 import { wireDevice } from "../launcher/deviceWiring";
+import { openPanelPageHere } from "../launcher/openPanelPage";
 import { useWindowPlayback } from "../media/useWindowPlayback";
 import { createNotificationHub } from "../notificationHub";
 import { useCopyCode } from "../notifications/CopyCodeButton";
@@ -183,6 +184,10 @@ function PersonsAssistant({
 
   const { playback, onCard } = useWindowPlayback(bridge, "assistant");
   const [seenCards] = useState(createSeenCards);
+  const openPanelPage = useCallback(
+    (page: string) => openPanelPageHere(bridge, page),
+    [bridge],
+  );
   const conversation = useConversation(
     bridge,
     assistantId,
@@ -194,6 +199,7 @@ function PersonsAssistant({
       onCardSeen: seenCards.tell,
       peer,
       signIn: signInOf(session),
+      onOpenPanelPage: openPanelPage,
     },
   );
   const emailWords = useEmailWords(bridge, assistantId, conversation.sendTyped);

@@ -3,6 +3,7 @@ import type {
   ComposedCard as ComposedCardMessage,
   CardValues as ComposedCardValues,
   DeviceState,
+  PanelPageOffered,
 } from "@heem/bridge";
 import {
   type CardInUse,
@@ -34,6 +35,7 @@ import {
 } from "./conversationCards";
 import {
   type AssistantConversation,
+  applyOfferedPage,
   applyToolsUsed,
   applyVoiceText,
   conversationEntries,
@@ -46,6 +48,7 @@ import {
   pressLastsMs,
 } from "./conversationPeer";
 import { type OpenedConversation, openedThread } from "./openedConversation";
+import { type OpenPanelPage, PanelPageButton } from "./PanelPageButton";
 import { useCardAnswers } from "./useCardAnswers";
 import {
   intoTheOneThatGoesOn,
@@ -91,6 +94,8 @@ export type ConversationOptions = {
   keepsOf?: string;
   /** Names the conversation that typed words go into. */
   sendInto?: SendInto;
+  /** The same function as long as the page lives. Without it no such button. */
+  onOpenPanelPage?: OpenPanelPage;
 };
 
 /** New values of a card that wait for the other window. */
@@ -121,6 +126,7 @@ export function useConversation(
     opened,
     keepsOf,
     sendInto = intoTheOneThatGoesOn,
+    onOpenPanelPage,
   }: ConversationOptions = {},
 ) {
   const keepsOfNow = useRef(keepsOf);
@@ -257,6 +263,8 @@ export function useConversation(
 
   // The assistants that were given something to answer and have not finished.
   const atWork = useRef(new Set<string>());
+  // The pages offered by the assistants whose answer is still to come.
+  const offered = useRef(new Map<string, PanelPageOffered>());
   // The assistants that said something while another one was shown, until they
   // are shown.
   const unseen = useRef(new Set<string>());
@@ -282,6 +290,7 @@ export function useConversation(
       toldStates,
       takenPresses,
       seenCards,
+      offered,
       atWork,
       unseen,
     ])
@@ -481,10 +490,21 @@ export function useConversation(
         if (message.from === "assistant" && message.done)
           atWork.current.delete(whose);
         else atWork.current.add(whose);
-        changeConversation(whose, (own) => ({
-          ...own,
-          lines: applyVoiceText(own.lines, message, number, id),
-        }));
+        // A page is offered before the answer about it: the button waits until
+        // the answer is complete. Words of the person start something else.
+        const isAnswer = message.from === "assistant";
+        const page = isAnswer && message.done && offered.current.get(whose);
+        if (page || !isAnswer) offered.current.delete(whose);
+        changeConversation(whose, (own) => {
+          const lines = applyVoiceText(own.lines, message, number, id);
+          return {
+            ...own,
+            lines: page ? applyOfferedPage(lines, page) : lines,
+          };
+        });
+      }),
+      bridge.on("help.page_offered", (page) => {
+        offered.current.set(page.assistant, page);
       }),
       // It follows the last words of the answer it is about.
       bridge.on("voice.tools_used", (message) => {
@@ -575,11 +595,15 @@ export function useConversation(
         setMuted(message.muted ?? false);
         // An answer that was cut off is never marked complete. With several at
         // work an idle does not say whose turn ended.
-        if (message.state === "idle" && atWork.current.size === 1)
+        if (message.state === "idle" && atWork.current.size <= 1) {
           atWork.current.clear();
+          // Its answer did not come: the next one is about something else.
+          offered.current.clear();
+        }
       }),
       bridge.on("voice.closed", () => {
         atWork.current.clear();
+        offered.current.clear();
         conversation.current += 1;
         conversationId.current = undefined;
         setDeviceState("idle");
@@ -637,7 +661,18 @@ export function useConversation(
             },
           });
         },
-        { advanced, largeCardIds: largeCards.map(({ cardId }) => cardId) },
+        {
+          advanced,
+          largeCardIds: largeCards.map(({ cardId }) => cardId),
+          drawOfferedPage:
+            onOpenPanelPage &&
+            ((page) =>
+              createElement(PanelPageButton, {
+                pageName: page.page_name,
+                pageAddress: page.page_address,
+                onOpen: onOpenPanelPage,
+              })),
+        },
       ),
     [
       lines,
@@ -648,6 +683,7 @@ export function useConversation(
       largeCards,
       unsent.changed,
       unsent.drop,
+      onOpenPanelPage,
     ],
   );
 

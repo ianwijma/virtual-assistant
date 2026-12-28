@@ -830,9 +830,8 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
 12. After the first release: may an assistant search a person's past
     conversations, and is a short summary of each kept for that? The text
     itself is kept already. [harness memory]
-13. After the first release: does "remember this for me" go to memory
-    instead of a list entry, and are the entries kept that way before then
-    moved into memory? [harness memory]
+13. "Remember that I ..." goes to the page About you now. Are the list
+    entries that were kept that way before moved there? [harness memory]
 14. Is there a memory of the household, who may add to it, and may guests
     hear it? [harness memory]
 15. Does an assistant say when it uses something it remembered, such as

@@ -32,6 +32,8 @@ export type PersonEntry = {
 export type PersonDetail = PersonEntry & {
   hasPhoto: boolean;
   devices: string[];
+  /** How many things the assistants know about them. */
+  knownThingsCount: number;
 };
 
 /** A sign-in code for a person, and until when it works. */
@@ -131,6 +133,7 @@ function detailOf(record: PersonRecord): PersonDetail {
     ...entryOf(record),
     hasPhoto: record.has_photo,
     devices: record.devices,
+    knownThingsCount: record.known_things_count,
   };
 }
 

@@ -10,6 +10,7 @@ import {
   Command,
   House,
   type Icon,
+  IdentificationCard,
   Info,
   Microphone,
   Palette,
@@ -179,6 +180,8 @@ export const settingsGroups: SettingsGroupDefinition[] = [
   { group_id: "notifications", label: "Notifications", icon: Bell },
   // Shown to a person, where the household has devices of its own.
   { group_id: "household_devices", label: "Household devices", icon: House },
+  // Shown to a person, with one row of its own (AboutYouRow), no definitions.
+  { group_id: "about_you", label: "About you", icon: IdentificationCard },
   // The Feedback group has rows of its own (FeedbackSettings), no definitions.
   { group_id: "feedback", label: "Feedback", icon: ChatCircle },
   // The About group is its own page (the Licences screen), no definitions.
