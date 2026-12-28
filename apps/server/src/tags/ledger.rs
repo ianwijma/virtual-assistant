@@ -219,7 +219,7 @@ impl AnswerTags {
         };
         let start = self.clauses[index].start;
         let mut pauses: Vec<Pause> = Vec::new();
-        let mut last_expression_at = None;
+        let mut last_sound_at = None;
         for tag in &self.kept {
             if self.place_of(tag) != TagPlace::Clause(index) {
                 continue;
@@ -227,11 +227,15 @@ impl AnswerTags {
             let place = tag.placed.offset.saturating_sub(start);
             if let OfferedTag::System(SystemTag::Pause { ms }) = tag.offered {
                 pauses.push(Pause {
-                    follows_expression: last_expression_at == Some(place),
+                    follows_sound: last_sound_at == Some(place),
                     ..Pause::new(place, ms)
                 });
             } else if let Some(expression) = VoiceExpression::of_tag(&tag.placed.tag.name) {
-                last_expression_at = Some(place);
+                // Only a sound comes before the pause. A way of saying the words is not
+                // heard until the words are, so the pause can still lead the clause.
+                if !expression.holds_for_the_sentence() {
+                    last_sound_at = Some(place);
+                }
                 for pause in &mut pauses {
                     if pause.place == place {
                         pause
@@ -412,5 +416,31 @@ fn trim_before_cut(out: &mut String, length: usize, skipped: &[Range<usize>]) {
         .any(|range| range.start < length && range.end >= length)
     {
         out.truncate(out.trim_end().len());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use heem_core::character::{TagOffer, strip_tags};
+
+    use super::*;
+
+    #[test]
+    fn only_a_sound_before_a_pause_keeps_it_from_leading_the_clause() {
+        let offer = TagOffer::new(true, None).with_voice_expressions();
+        for (reply, leads) in [
+            ("[[sad]][[pause:500]]Oh.", true),
+            ("[[laugh]][[pause:500]]Oh.", false),
+        ] {
+            let (text, tags) = strip_tags(reply);
+            let mut ledger = AnswerTags::default();
+            ledger.push_text(&text);
+            for placed in tags {
+                let offered = offer.check(&placed.tag).unwrap();
+                ledger.keep(placed, offered);
+            }
+            ledger.note_clause(0, "Oh.");
+            assert_eq!(ledger.pauses_in(0)[0].is_lead(), leads, "{reply}");
+        }
     }
 }

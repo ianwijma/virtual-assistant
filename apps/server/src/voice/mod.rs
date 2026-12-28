@@ -3,6 +3,7 @@
 
 mod cloud_speech;
 mod cloud_voices;
+mod cloud_writer;
 mod frames;
 mod session;
 mod timelines;
@@ -14,6 +15,9 @@ pub use cloud_speech::{
     CloudSpeech, CloudVoiceTest, MakeCloudEngine, OwnVoice, real_cloud_engines,
 };
 pub use cloud_voices::{AskForVoices, CloudCompany, CloudVoices};
+pub use cloud_writer::{
+    CloudWriter, MakeWriter, WritingCompany, chosen_company, names_in_the_house, real_writers,
+};
 pub use frames::{FrameError, MICROPHONE_FRAME_BYTES, decode_microphone, encode_speech};
 pub use session::{VoiceParts, VoiceSession, VoiceSink};
 pub use timelines::{

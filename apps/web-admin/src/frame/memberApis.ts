@@ -27,7 +27,7 @@ export function createMemberAiProvidersApi(): AiProvidersApi {
 
 export function createMemberSpeechApi(): SpeechApi {
   return {
-    voiceList: async () => ({ voices: [], companies: [] }),
+    voiceList: async () => ({ voices: [], companies: [], writers: [] }),
     saveCompanyKey: refuse,
     favourites: async () => [],
     addFavourite: refuse,

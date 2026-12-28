@@ -312,6 +312,7 @@ pub fn protocol_ts() -> String {
     o.plain::<admin::ListedVoice>();
     o.plain::<admin::CloudVoiceState>();
     o.plain::<admin::CloudVoiceProvider>();
+    o.plain::<admin::CloudTranscriptionProvider>();
     o.message::<admin::VoicesListed>();
     o.plain::<favourites::Favourite>();
     o.message::<favourites::ListFavourites>();

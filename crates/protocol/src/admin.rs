@@ -712,6 +712,17 @@ pub struct CloudVoiceProvider {
     pub state: CloudVoiceState,
 }
 
+/// A company that can write down what is said to an assistant: the sound is sent to it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct CloudTranscriptionProvider {
+    /// The provider's name, as in the setting `speech_to_text_provider`.
+    pub provider_name: String,
+    /// The name its key has in the vault.
+    pub key_secret_name: String,
+    /// The vault holds a key for it.
+    pub has_key: bool,
+}
+
 /// Server to device: the voices. Answers `speech.list_voices`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct VoicesListed {
@@ -719,6 +730,8 @@ pub struct VoicesListed {
     pub voices: Vec<ListedVoice>,
     /// The cloud voice companies the server knows.
     pub cloud_providers: Vec<CloudVoiceProvider>,
+    /// The companies that can write down speech.
+    pub transcription_providers: Vec<CloudTranscriptionProvider>,
 }
 
 impl Message for VoicesListed {

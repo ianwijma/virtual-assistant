@@ -267,6 +267,7 @@ fn device_with_check(
                 speech_gap_ms: 200,
                 false_interruption_silence_ms: 1000,
             },
+            request_writer: None,
         },
         Arc::new(CollectingSink(sent_tx)),
     );

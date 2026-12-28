@@ -34,8 +34,9 @@ import {
   type SpeechChoice,
   type SpeechSettingName,
 } from "./api";
+import { CloudTranscription } from "./CloudTranscription";
 import { CloudVoicesGroup } from "./CloudVoicesGroup";
-import { useVoiceList } from "./cloudVoices";
+import { companyTitle, useVoiceList } from "./cloudVoices";
 import { useFavourites } from "./favourites";
 import { MicrophoneTest } from "./MicrophoneTest";
 import { MissingListeningModels } from "./MissingListeningModels";
@@ -169,7 +170,7 @@ export function SpeechPage(props: {
   // The cloud voice keys typed and not saved, by provider name.
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
   const voiceList = useVoiceList(speechApi);
-  const { voices, companies } = voiceList;
+  const { voices, companies, writers } = voiceList;
   const { favourites, setFavourite, favouriteProblem } =
     useFavourites(speechApi);
   const speechModels = useSpeechModels(props.bridge, voices, voiceList.reload);
@@ -196,9 +197,14 @@ export function SpeechPage(props: {
     saved && draft ? unsavedSpeech(saved, draft) : kept,
   );
 
-  const typedKeys = companies.filter((one) =>
-    keyDrafts[one.providerName]?.trim(),
-  );
+  // A company with voices that also writes down speech has one key for both.
+  const typedKeys = [
+    ...companies,
+    ...writers.filter(
+      (one) =>
+        !companies.some((other) => other.providerName === one.providerName),
+    ),
+  ].filter((one) => keyDrafts[one.providerName]?.trim());
   const changeCount =
     saved && draft ? speechChangeCount(saved, draft) + typedKeys.length : 0;
   const changed = changeCount > 0;
@@ -222,6 +228,10 @@ export function SpeechPage(props: {
 
   if (!saved || !draft) return null;
   const { settings, devices } = draft;
+
+  const writer = writers.find(
+    (one) => one.providerName === settings.speechToText,
+  );
 
   const setSettings = (next: SpeechDraft["settings"]) =>
     setDraft({ ...draft, settings: next });
@@ -317,9 +327,25 @@ export function SpeechPage(props: {
               setSettings({ ...settings, speechToText })
             }
           />
+          {writer ? (
+            <CloudTranscription
+              company={writer}
+              hasVoices={companies.some(
+                (one) => one.providerName === writer.providerName,
+              )}
+              keyDraft={keyDrafts[writer.providerName] ?? ""}
+              onKeyDraft={(key) =>
+                setKeyDrafts((now) => ({ ...now, [writer.providerName]: key }))
+              }
+            />
+          ) : null}
           <MicrophoneTest
             speechApi={speechApi}
-            prompt="Listening for 8 seconds at most. Say something."
+            prompt={
+              writer
+                ? `Listening for 8 seconds at most, for ${companyTitle(writer.providerName)}. Say something.`
+                : "Listening for 8 seconds at most. Say something."
+            }
             microphone={props.microphone}
             off={
               settings.speechToText === saved.settings.speechToText

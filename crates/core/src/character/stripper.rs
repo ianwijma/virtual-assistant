@@ -199,9 +199,15 @@ fn parse_tag(inside: &str) -> Option<ReplyTag> {
         Some((name, value)) => (name, Some(value.trim().to_owned())),
         None => (inside, None),
     };
+    let name = name.trim();
+    // A test in a shell command, such as `[[ -f notes ]]`.
+    if name.starts_with('-') {
+        return None;
+    }
+    // `[[laugh!]]` is `laugh`. `[[/whisper]]` keeps its mark: it is no second whisper.
     let name: String = name
-        .trim()
         .chars()
+        .filter(|character| !matches!(character, '!' | '.' | '\''))
         .map(|character| match character {
             ' ' | '_' => '-',
             other => other,
@@ -211,7 +217,7 @@ fn parse_tag(inside: &str) -> Option<ReplyTag> {
     let has_words = name.chars().any(char::is_alphabetic);
     let is_plain = name
         .chars()
-        .all(|character| character.is_alphanumeric() || character == '-');
+        .all(|character| character.is_alphanumeric() || matches!(character, '-' | '/'));
     (has_words && is_plain).then_some(ReplyTag { name, value })
 }
 
@@ -314,6 +320,17 @@ mod tests {
             ["whisper", "breathe-in", "clear-throat", "pause", "dürüm-x"]
         );
         assert_eq!(tags[3].tag.value.as_deref(), Some("500"));
+    }
+
+    #[test]
+    fn a_tag_with_a_mark_is_cut_and_a_shell_command_is_kept() {
+        let (text, tags) = strip_tags("[[laugh!]]So [[/whisper]]yes [[don't.]]no");
+        assert_eq!(text, "So yes no");
+        let names: Vec<&str> = tags.iter().map(|placed| placed.tag.name.as_str()).collect();
+        assert_eq!(names, ["laugh", "/whisper", "dont"]);
+        for command in ["if [[ -f notes ]]; then", "[[ $a == b ]]"] {
+            assert_eq!(strip_tags(command).0, command);
+        }
     }
 
     #[test]

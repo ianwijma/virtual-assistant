@@ -2307,6 +2307,20 @@ key_secret_name: string,
  */
 state: CloudVoiceState, };
 
+export type CloudTranscriptionProvider = { 
+/**
+ * The provider's name, as in the setting `speech_to_text_provider`.
+ */
+provider_name: string, 
+/**
+ * The name its key has in the vault.
+ */
+key_secret_name: string, 
+/**
+ * The vault holds a key for it.
+ */
+has_key: boolean, };
+
 export type VoicesListed = { 
 /**
  * The voices. Empty while the server has none.
@@ -2315,7 +2329,11 @@ voices: Array<ListedVoice>,
 /**
  * The cloud voice companies the server knows.
  */
-cloud_providers: Array<CloudVoiceProvider>, };
+cloud_providers: Array<CloudVoiceProvider>, 
+/**
+ * The companies that can write down speech.
+ */
+transcription_providers: Array<CloudTranscriptionProvider>, };
 
 export type Favourite = { "type": "voice", 
 /**

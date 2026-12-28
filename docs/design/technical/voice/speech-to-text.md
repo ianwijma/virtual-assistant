@@ -63,9 +63,47 @@ assistant, where this part works. It is to be confirmed in Rust.
   with the wake word in it, and what follows in that conversation. In a
   call, and while a push-to-talk key is held, it goes there from the start.
   This holds for every cloud company.
+- **The server's own model hears everything all the same.** It finds the
+  wake word, "stop" and the end of a turn, and gives the text that counts
+  when the company fails. The company only writes down a turn that is for an
+  assistant.
+- **A request with the wake word is sent when it is finished,** as only
+  then it is known to be one. In an open conversation, in a call and while
+  the key is held the sound goes along while the person speaks. Measured
+  on 28 and 29 December 2026 on the development machine, with sentences of
+  2 to 4 seconds, from the end of the sound to the text, connecting
+  included:
+
+  | | Sent when finished | Sent while speaking |
+  |---|---|---|
+  | ElevenLabs Scribe v3 Live | 0.6 to 1.1 s | about 0.6 s |
+  | Deepgram Nova-3 | 0.9 to 1.9 s | 1.1 to 1.7 s |
+
+  A line that is open already gives its text after 0.2 seconds at
+  ElevenLabs and 0.4 at Deepgram. Connecting takes 0.3 to 0.9 seconds, and
+  Deepgram reads what was said meanwhile hardly faster than it was spoken,
+  so a short sentence there gains little.
+
 - **The Speech page says so** under the choice, as with a cloud voice.
 - **When the company cannot write it down, the server's own model does,**
   from the same sound, so nothing has to be said again.
+  A company that failed is left alone for a minute, unless its key
+  changes. A text has to be there 2.5 seconds after the end of the sound,
+  and a tenth of the length of the sound later. Measured on 29 December
+  2026, the companies took up to 1.0 seconds for 2 seconds of sound, 2.0
+  for 15 and 3.2 for 30. Speech of more than 30 seconds goes to no
+  company.
+- **The loop goes on hearing while it waits for the company's text.** What
+  is said meanwhile is the next request. "Stop" ends the wait: the request
+  starts with the server's own text and is stopped at once, so the
+  conversation shows it. Words said with the push-to-talk key held replace
+  the request that waits.
+- **Each turn of a held key falls back by itself.** When one of them cannot
+  be written down, the server's own text of that turn is used, and the
+  company's text of the others.
+- **The sound of a refused voice goes to no company.**
+- **The choice is read for each request,** so a switch to the server's own
+  model counts at once, also in a conversation that is going on.
 - **Word hints are sent along** to ElevenLabs: the names of the
   household's people and its assistants, so that they are written well.
 
