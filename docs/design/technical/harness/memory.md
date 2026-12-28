@@ -62,6 +62,38 @@ is one call in the background.
   model looks for things worth keeping.
 - **Memory is given to the model as facts, not as instructions.**
 
+### The first version: About you
+
+The profile of a person has a first version. What an assistant knows about
+a person is on one page, "About you".
+
+- **Three fields and a list.** What to call the person, their birthday and
+  what they do not eat have a field. Everything else is a short sentence in
+  the list "Good to know". The person adds, changes and removes them.
+- **Every assistant is told it** in its instructions, only when it is
+  certain that this person talks (see
+  [the core](core.md)). So it goes to the company of the model, and the
+  page says so. For a guest, an uncertain voice or a removed person
+  nothing goes along.
+- **"Remember that I do not eat meat" goes to the page,** with the tool
+  `about_person.remember`. Anything else to remember, such as a recipe,
+  stays a private note, see [lists](../server/lists.md).
+- **An assistant may propose a fact itself.** It asks first, and keeps it
+  only after a yes. The model does the asking: the server cannot see
+  whether it did. The page shows which facts came through an assistant.
+- **Nothing is kept from outside.** The tool is refused while the turn has
+  read text from outside the house, and when it is not certain who talks.
+- **It is information, never an instruction.** Each fact is one quoted
+  line under a heading that says so.
+- **It stays small:** at most 30 sentences of at most 160 characters.
+- **Only the person reads and changes it.** An admin sees on the person's
+  page how many things are known, and not what. That an admin may read
+  memories (decision 980) has no screen yet.
+- **The page is in the admin panel** at `/about-you`, for admins and
+  members. A row in the settings of the phone and the desktop opens it.
+- **Two tables:** `person_details`, one row for each person, and
+  `remembered_facts`, one row for each sentence.
+
 ### What the evidence says
 
 - **Simple ways do as well as heavy ones.** On one test, searching
