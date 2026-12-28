@@ -102,6 +102,7 @@ impl EmailService {
             ),
             shown_text: None,
             opened_email: Some(email),
+            conversation: None,
         })
     }
 
@@ -127,6 +128,7 @@ impl EmailService {
             told_text: format!("About the email {}: {words}", email.email_id),
             shown_text: Some(words.to_string()),
             opened_email: Some(email),
+            conversation: None,
         })
     }
 

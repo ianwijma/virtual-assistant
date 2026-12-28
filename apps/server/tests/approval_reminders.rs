@@ -117,6 +117,7 @@ async fn type_and_wait(setup: &mut Setup, text: &str) -> Vec<(u32, String)> {
         .client
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: setup.assistant.id.clone(),
             text: text.to_string(),
         })

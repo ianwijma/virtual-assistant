@@ -30,6 +30,8 @@ export type DeviceId = string;
 
 export type AssistantId = string;
 
+export type ConversationId = string;
+
 export type ListId = string;
 
 export type GalleryId = string;
@@ -805,7 +807,13 @@ text: string,
  * card. When it is gone, or not the person's, the reply is `email.email`
  * without one, and no turn starts.
  */
-about_email?: AboutEmail, };
+about_email?: AboutEmail, 
+/**
+ * The conversation the words go into. Absent: the one that goes on, or a new one when
+ * none does. A chosen one is named in a `conversations.entered`; one that is not the
+ * person's own is answered with `permission.denied`, and no turn starts.
+ */
+conversation?: ChosenConversation, };
 
 export type Speaker = "heard" | "typed" | "assistant";
 
@@ -900,6 +908,120 @@ clause_text: string,
 clause_start_sample: number, };
 
 export type Closed = Record<string, never>;
+
+export type ConversationPlace = { 
+/**
+ * When something was last said in it.
+ */
+last_active_at: Timestamp, 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, };
+
+export type ConversationsList = { 
+/**
+ * Only what comes after this one: the last of the page before. Absent for the first
+ * page.
+ */
+after?: ConversationPlace, };
+
+export type ConversationSummary = { 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, 
+/**
+ * The assistant it is with.
+ */
+assistant: AssistantId, 
+/**
+ * The first words of the person, cut when they are long. Absent when they said none,
+ * as in a summary of an email.
+ */
+first_words?: string, 
+/**
+ * When something was last said in it.
+ */
+last_active_at: Timestamp, 
+/**
+ * Words may go into it. False: it can only be read, as its assistant was removed, or
+ * does not answer this person on this device any more.
+ */
+can_go_on: boolean, };
+
+export type ConversationsPage = { 
+/**
+ * Newest first.
+ */
+conversations: Array<ConversationSummary>, 
+/**
+ * There are older ones.
+ */
+has_more: boolean, };
+
+export type ConversationRead = { 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, 
+/**
+ * Only the lines before this one. Absent for the newest lines.
+ */
+before_line?: number, };
+
+export type ConversationLine = { 
+/**
+ * Its number, as in `voice.text`. A number is left out where no line was shown. An
+ * answer that was cut off has the number of the line after it.
+ */
+line: number, 
+/**
+ * Who it is from.
+ */
+from: Speaker, 
+/**
+ * The words.
+ */
+line_text: string, 
+/**
+ * When it was said.
+ */
+said_at: Timestamp, };
+
+export type ConversationLines = { 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, 
+/**
+ * The assistant it is with.
+ */
+assistant: AssistantId, 
+/**
+ * Oldest first.
+ */
+lines: Array<ConversationLine>, 
+/**
+ * There are earlier lines.
+ */
+has_more: boolean, };
+
+export type ChosenConversation = { "choice": "new" } | { "choice": "kept", 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, };
+
+export type ConversationEntered = { 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, 
+/**
+ * The assistant it is with.
+ */
+assistant: AssistantId, };
 
 export type StartCall = { 
 /**
@@ -6715,6 +6837,11 @@ export type Messages = {
   "voice.speech_loudness": SpeechLoudness,
   "voice.speech_clause": SpeechClause,
   "voice.closed": Closed,
+  "conversations.list": ConversationsList,
+  "conversations.page": ConversationsPage,
+  "conversations.read": ConversationRead,
+  "conversations.lines": ConversationLines,
+  "conversations.entered": ConversationEntered,
   "call.start": StartCall,
   "call.mute": MuteCall,
   "call.end": EndCall,

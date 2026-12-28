@@ -839,6 +839,7 @@ mod vendor_turns {
                         assistant: self.assistant.id.clone(),
                         text: text.to_string(),
                         about_email: None,
+                        conversation: None,
                     },
                     sink.clone(),
                 )
