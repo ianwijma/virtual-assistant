@@ -350,7 +350,7 @@ fn can_be_placed(app: &tauri::App) -> bool {
 
 /// Whether the app draws on X11, which includes XWayland.
 #[cfg(target_os = "linux")]
-fn display_is_x11() -> bool {
+pub(crate) fn display_is_x11() -> bool {
     use gtk::gdk::prelude::*;
     gtk::gdk::Display::default().is_some_and(|display| display.backend().is_x11())
 }

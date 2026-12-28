@@ -234,6 +234,24 @@ pub fn create_launcher_window(app: &mut tauri::App) -> tauri::Result<()> {
             tell_focus_lost(&lost);
         }
     });
+    #[cfg(target_os = "linux")]
+    if crate::card_window::display_is_x11() {
+        take_keyboard_when_mapped(&window)?;
+    }
+    Ok(())
+}
+
+/// Ask for the keyboard each time the window is on the screen. Tao drops
+/// `set_focus` on a window that is not mapped yet, as at the start of the app, and
+/// not every window manager gives a new window the keyboard by itself.
+#[cfg(target_os = "linux")]
+fn take_keyboard_when_mapped(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    use gtk::prelude::*;
+
+    window.gtk_window()?.connect_map_event(|shown, _| {
+        shown.present_with_time(gtk::gdk::ffi::GDK_CURRENT_TIME as u32);
+        gtk::glib::Propagation::Proceed
+    });
     Ok(())
 }
 
