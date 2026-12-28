@@ -38,7 +38,7 @@ No iOS app was built.
 |---|---|---|
 | Apple Developer Program | $99 a year | Needed for push, TestFlight and the App Store. Enrolling works from an iPhone |
 | GitHub runner `xcode-27` | Free | 3 cores, 7 GB. At most 5 macOS jobs at once, 6 hours for each (verified) |
-| App Store Connect API key | Free | Signs and uploads from CI. Kept in a protected GitHub environment, as the repository is public |
+| Certificate, profiles and App Store Connect API key | With the paid account | The certificate and profiles sign, the key lets CI upload. Kept in a protected GitHub environment, as the repository is public |
 | `pymobiledevice3` or `libimobiledevice` | Free | Logs and page inspection from Linux. Support for the newest iOS was not confirmed |
 | Push relay | Hosting | A small service of the project (decision 762). It is infrastructure, so it goes through the homelab project |
 
@@ -99,13 +99,16 @@ Read in the code (verified). The size of each piece of work is a judgement.
   and Focus (verified), and rings with the app closed.
 - **An alarm set elsewhere may not reach a closed iPhone.** Apple does not
   promise that a silent push arrives, and advises at most two or three an
-  hour (verified). Whether the notification extension may set an alarm is
-  disputed: a forum answer says no, one blog says it worked (reported). An
-  ordinary notification at the moment of ringing does arrive.
-- **Notifications away from home.** With an empty wake-up the extension has
-  about 30 seconds to fetch the text from home (verified). Away without
-  Tailscale it cannot. An encrypted text in the push does arrive, so that was
-  chosen (decision 2446).
+  hour (verified). An app that was swiped away does not get it (assumed).
+  Whether the notification extension may set an alarm is disputed: a forum
+  answer says no, one blog says it worked (reported). An ordinary
+  notification at the moment of ringing is more likely to arrive, but is not
+  promised either.
+- **Notifications away from home.** A silent wake-up runs the app in the
+  background. The extension that fills in a text runs only for a push with
+  an alert, and has about 30 seconds (verified). Either way the text cannot
+  be fetched from home without Tailscale, so the push carries it encrypted
+  (decision 2446). Apple allows 4 KB for a push in all.
 - **The home network.** Extensions share the app's permission for it, and
   finding the server with Bonjour by its named service needs no special
   permission from Apple (verified).

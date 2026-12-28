@@ -64,7 +64,11 @@ tablet.
   another setting, only when the app starts again or the switch is put off
   and on. With the switch off, the swipe from the top edge does nothing.
 - **iPad:** the app listens while it is open in the foreground, so it runs
-  as a kiosk.
+  as a kiosk. The kiosk is Apple's Guided Access, which a person starts and
+  ends on the iPad with its own passcode. An app may do that by itself only
+  on an iPad that a company manages. So the "Kiosk mode" switch and leaving
+  with an admin's code do not exist for an iPad, and a removed iPad stays in
+  Guided Access: it shows nothing of the household and says how to end it.
 - **A household computer has no kiosk mode: its household screen is full
   screen.** Esc takes it back to a window, and anyone can do that, without
   a code. F11 switches full screen on and off, and the app is full screen

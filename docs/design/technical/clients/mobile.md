@@ -300,11 +300,12 @@ A Mac is rented for a day only when a bug cannot be found otherwise.
 **The lowest version is iOS 26,** on an iPhone 11 or later. AlarmKit, which
 rings through silent mode and Focus, needs it.
 
-**The first version is for the owner's own iPhone, with a free Apple
-account.** It is installed again every 7 days. Apple gives push only to a
-paid account, so the project pays for one when the work on push starts.
+**It starts as a trial on the owner's own iPhone, with a free Apple
+account.** The app is installed again every 7 days. Apple gives push only to
+a paid account, so the project pays for one when the work on push starts.
 
-**The first version covers the iPhone and the iPad as a household tablet.**
+**The first supported version covers the iPhone and the iPad as a household
+tablet.**
 
 **An iPhone hears the wake word only while the app is open.** Apple lets
 another assistant take the place of Siri only in Japan, on the side button
@@ -317,10 +318,11 @@ iPhone decrypts it. So the relay and Apple never see what it says, and it
 also shows away from home without Tailscale.
 
 **An alarm that was set on another device is sent to a closed iPhone by
-push.** Apple does not promise that such a push arrives. When the iPhone did
-not confirm the alarm, an ordinary notification with sound comes at the
-moment of ringing. Where the alarm is set, Heem says that the iPhone might
-not get it.
+push.** Apple does not promise that such a push arrives. As on every phone,
+the server sends the ring as a notification when the iPhone has not reported
+it within 10 seconds, here by push and with sound. That one is not promised
+either, and silent mode can mute it. Where the alarm is set, Heem says that
+the iPhone might not get it. See [timers](../server/timers.md).
 
 **The project's own iOS build is published through the App Store under an
 additional permission** of the licence, under section 7 of the GPLv3,
