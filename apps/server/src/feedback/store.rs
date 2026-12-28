@@ -92,6 +92,30 @@ pub struct StoredReport {
     pub review_revision: i64,
     /// The attachments, in order.
     pub attachments: Vec<StoredAttachment>,
+    /// The pictures, in order.
+    pub pictures: Vec<StoredPicture>,
+}
+
+/// One picture of a report. Its file is in the data folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredPicture {
+    /// The place in the report, from 0.
+    pub position: i64,
+    /// The name of the JPEG file.
+    pub file_name: String,
+    /// In pixels.
+    pub width: u32,
+    /// In pixels.
+    pub height: u32,
+    /// Whether an admin removed it. It is then left out of the issue.
+    pub removed: bool,
+}
+
+/// A picture to store, whose file is written already.
+pub struct NewPicture {
+    pub file_name: String,
+    pub width: u32,
+    pub height: u32,
 }
 
 /// A report in a list.
@@ -172,6 +196,7 @@ impl SqliteFeedbackStore {
         transaction: &Transaction<'_>,
         report: &NewReport<'_>,
         attachments: &[AttachmentContent],
+        pictures: &[NewPicture],
     ) -> rusqlite::Result<bool> {
         let added = transaction.execute(
             "INSERT INTO feedback_reports \
@@ -203,6 +228,20 @@ impl SqliteFeedbackStore {
                  (report_key, attachment_position, attachment_kind, fact_label, attachment_text) \
                  VALUES (?1, ?2, ?3, ?4, ?5)",
                 params![report.report_key, position as i64, kind, label, text],
+            )?;
+        }
+        for (position, picture) in pictures.iter().enumerate() {
+            transaction.execute(
+                "INSERT INTO feedback_report_pictures \
+                 (report_key, picture_position, picture_file_name, width_pixels, height_pixels) \
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    report.report_key,
+                    position as i64,
+                    picture.file_name,
+                    picture.width,
+                    picture.height
+                ],
             )?;
         }
         Ok(true)
@@ -257,6 +296,7 @@ impl SqliteFeedbackStore {
                             status: ReportStatus::from_column(&row.get::<_, String>(8)?),
                             review_revision: row.get(9)?,
                             attachments: Vec::new(),
+                            pictures: Vec::new(),
                         })
                     },
                 )
@@ -271,6 +311,22 @@ impl SqliteFeedbackStore {
             )?;
             report.attachments = statement
                 .query_map(params![report_key], attachment_from_row)?
+                .collect::<rusqlite::Result<_>>()?;
+            let mut statement = connection.prepare(
+                "SELECT picture_position, picture_file_name, width_pixels, height_pixels, \
+                 removed_at IS NOT NULL FROM feedback_report_pictures WHERE report_key = ?1 \
+                 ORDER BY picture_position",
+            )?;
+            report.pictures = statement
+                .query_map(params![report_key], |row| {
+                    Ok(StoredPicture {
+                        position: row.get(0)?,
+                        file_name: row.get(1)?,
+                        width: row.get(2)?,
+                        height: row.get(3)?,
+                        removed: row.get(4)?,
+                    })
+                })?
                 .collect::<rusqlite::Result<_>>()?;
             Ok(Some(report))
         })
@@ -335,6 +391,30 @@ impl SqliteFeedbackStore {
                 params![report_key, title, words, edited_by_person_key, edited_at],
             )?;
             Ok(true)
+        })
+    }
+
+    /// Leave a picture out of the issue, by this admin at this time, or with
+    /// `None` put it back.
+    pub fn set_picture_removed(
+        &self,
+        report_key: &str,
+        review_revision: i64,
+        position: i64,
+        removed: Option<(&str, i64)>,
+    ) -> Result<ReportEdit, PortError> {
+        self.edit(report_key, review_revision, |transaction| {
+            let changed = transaction.execute(
+                "UPDATE feedback_report_pictures SET removed_by_person_key = ?3, removed_at = ?4 \
+                 WHERE report_key = ?1 AND picture_position = ?2",
+                params![
+                    report_key,
+                    position,
+                    removed.map(|(person, _)| person),
+                    removed.map(|(_, at)| at)
+                ],
+            )?;
+            Ok(changed > 0)
         })
     }
 

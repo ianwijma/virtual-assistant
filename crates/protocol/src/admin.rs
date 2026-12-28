@@ -1016,6 +1016,9 @@ pub struct ReportPreviewed {
     pub words: String,
     /// Every fact and log line, the removed ones too.
     pub report_attachments: Vec<ReportAttachment>,
+    /// Every picture, the removed ones too. `feedback.read_picture` gives the
+    /// picture itself.
+    pub report_pictures: Vec<ReportPicture>,
     /// Where the report is in its life.
     pub report_status: FeedbackStatus,
     /// The address of the issue, once it is sent.
@@ -1079,6 +1082,66 @@ pub struct ReportAttachment {
     pub is_removed: bool,
 }
 
+/// One picture of a report.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ReportPicture {
+    /// The place of the picture in the report, from 0.
+    #[ts(type = "number")]
+    pub picture_position: i64,
+    /// Its width, in pixels.
+    pub width: u32,
+    /// Its height, in pixels.
+    pub height: u32,
+    /// Whether it is left out of the issue.
+    pub is_removed: bool,
+}
+
+/// Device to server: one picture of a report.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ReadReportPicture {
+    /// The key of the report.
+    pub report_key: String,
+    /// The place of the picture in the report, from 0.
+    #[ts(type = "number")]
+    pub picture_position: i64,
+}
+
+impl Message for ReadReportPicture {
+    const TYPE: &'static str = "feedback.read_picture";
+}
+
+/// Server to device: the picture, exactly as it would become public. Answers
+/// `feedback.read_picture`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ReportPictureRead {
+    /// The JPEG file, as base64.
+    pub picture_base64: String,
+}
+
+impl Message for ReportPictureRead {
+    const TYPE: &'static str = "feedback.picture";
+}
+
+/// Device to server: leave a picture out of the issue, or put it back. Answered
+/// with `feedback.edited`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SetReportPictureRemoved {
+    /// The key of the report.
+    pub report_key: String,
+    /// The revision that was looked at. Refused when the report changed since.
+    #[ts(type = "number")]
+    pub review_revision: i64,
+    /// The place of the picture in the report, from 0.
+    #[ts(type = "number")]
+    pub picture_position: i64,
+    /// Whether it is left out of the issue from now on.
+    pub is_removed: bool,
+}
+
+impl Message for SetReportPictureRemoved {
+    const TYPE: &'static str = "feedback.set_picture_removed";
+}
+
 impl Message for ReportPreviewed {
     const TYPE: &'static str = "feedback.previewed";
 }
@@ -1105,6 +1168,11 @@ impl Message for SendReport {
 pub struct ReportSent {
     /// The address of the issue.
     pub issue_url: String,
+    /// Why the pictures are not in the issue. Absent when they are, and when the
+    /// report has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pictures_problem: Option<String>,
 }
 
 impl Message for ReportSent {

@@ -347,6 +347,10 @@ pub fn protocol_ts() -> String {
     o.message::<admin::RemoveGithubToken>();
     o.message::<admin::GithubTokenState>();
     o.message::<admin::MarkReportReported>();
+    o.plain::<admin::ReportPicture>();
+    o.message::<admin::ReadReportPicture>();
+    o.message::<admin::ReportPictureRead>();
+    o.message::<admin::SetReportPictureRemoved>();
     o.message::<admin::EditReportText>();
     o.message::<admin::RemoveReportAttachment>();
     o.message::<admin::RestoreReportAttachment>();
