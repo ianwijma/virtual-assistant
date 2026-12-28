@@ -233,7 +233,11 @@ main window with areas on a person's computer.
   the top left. The window gets wider for it: 760 by 560. Beside an open
   list or chat is the column of all of them.
 - **Ctrl N makes a new one** in the lists and the chats.
-- **Words typed in the search line over an open area** search the first page.
+- **The keyboard goes into what was opened:** to the bar of a chat, and in any
+  other area Tab goes through it. Words typed in the search line over an open
+  area search the first page.
+- **An opened chat keeps its assistant,** also when another one is spoken to
+  meanwhile. Words that home did not take come back in the bar, with a notice.
 - **A chat whose assistant is gone can be read,** and says so; its bar is off.
 - **Overview is the launcher's first page:** what is running, and the actions
   by use. **Notifications** is the list of all notifications. (reading) It
@@ -378,3 +382,6 @@ clipboard item are decided as drawn. They are written out in
 - What becomes of the reports to review and the refused changes of the
   Overview page?
   Reading: they move to "Notifications".
+- What does a chat that is opened again show of its cards?
+  Reading: its words, and only the cards of this run of the app. Cards are
+  not kept with a chat.

@@ -9,6 +9,7 @@ import {
 } from "@heem/assets/icons";
 import type { Bridge, HouseholdTimer, Notification } from "@heem/bridge";
 import {
+  chatsNotReadWords,
   defaultBarKeys,
   kindIcons,
   listIdOfSlotKey,
@@ -30,6 +31,7 @@ import {
   ApprovalButtons,
   ApprovalView,
   Banner,
+  dropSheets,
   Field,
   Icon,
   LauncherFoot,
@@ -40,6 +42,7 @@ import {
   LauncherResults,
   leaveSheets,
   type PanelAction,
+  sheetsHoldInput,
 } from "@heem/ui";
 import {
   type KeyboardEvent,
@@ -272,7 +275,7 @@ export function LauncherView({
   // The area that was asked for last, and where Back goes from it. It stays drawn
   // while another view shows, so nothing typed in it is lost.
   const [area, setArea] = useState<{ request: AreaRequest; from: View }>();
-  const { conversations: chats } = useConversationList(
+  const { conversations: chats, known: chatsKnown } = useConversationList(
     bridge,
     personId === "" ? undefined : personId,
   );
@@ -288,11 +291,26 @@ export function LauncherView({
   // the page lives: what a person typed is not lost by going back. They are not
   // there for who signs in after them.
   const unsentReplies = useRef(new Map<string, string>());
-  const forgetReplies = useCallback(() => {
-    unsentReplies.current.clear();
+  const showNeutral = useCallback(() => {
+    setView("home");
+    setQuery("");
+    setHighlightedId(undefined);
+    setPanelOpen(false);
+    setReadingId(undefined);
+    setAllOpen(false);
     setReplyText("");
   }, []);
-  useSignInEnded(bridge, forgetReplies);
+  // Nothing of the last person stays: not the open area, nor a word they typed.
+  const closeNow = useRef(onClose);
+  closeNow.current = onClose;
+  const startClean = useCallback(() => {
+    unsentReplies.current.clear();
+    dropSheets();
+    showNeutral();
+    setArea(undefined);
+    closeNow.current();
+  }, [showNeutral]);
+  useSignInEnded(bridge, startClean);
   const typeReply = (text: string) => {
     setReplyText(text);
     // An emptied field is a choice too: a reply that failed does not come back.
@@ -497,15 +515,14 @@ export function LauncherView({
       return;
     }
     const away = closedAt.current;
-    const forgotten = away !== undefined && Date.now() - away > rememberMs;
+    // A sheet with words that are not saved is still there after any time.
+    const forgotten =
+      away !== undefined &&
+      Date.now() - away > rememberMs &&
+      !sheetsHoldInput();
     if (forgotten) {
-      setView("home");
-      setQuery("");
-      setHighlightedId(undefined);
-      setPanelOpen(false);
-      setReadingId(undefined);
-      setAllOpen(false);
-      setReplyText("");
+      dropSheets();
+      showNeutral();
     }
     refreshScores();
     refreshApplications();
@@ -525,6 +542,7 @@ export function LauncherView({
       panelRoot?.querySelector<HTMLElement>('[role="menu"]');
     if (sheet) sheet.focus();
     else if (panel) panel.focus();
+    else if (view === "area" && !forgotten) return enterArea();
     else focusLine();
   }, [active]);
 
@@ -579,27 +597,67 @@ export function LauncherView({
     if (key === "settings") onOpenSettings();
     else if (key === "assistant") onOpenAssistant();
     // The launcher's first page is the overview.
-    else if (key === "overview") showView("home");
-    else if (key === "clipboard") showView("clipboard");
-    else if (key === "chat") showView("chats");
-    else if (key === "lists") showView("lists");
+    else if (key === "overview") leaveArea(() => showView("home"));
+    else if (key === "clipboard") leaveArea(() => showView("clipboard"));
+    else if (key === "chat") leaveArea(() => showView("chats"));
+    else if (key === "lists") leaveArea(() => showView("lists"));
     else openArea({ key });
   };
 
-  const openArea = (wanted: AreaToOpen) => {
-    setArea({
-      request: { ...wanted, at: Date.now() },
-      // From one area to another, Back goes where the first came from.
-      from: view === "area" ? (area?.from ?? "home") : view,
+  /**
+   * Every way out of an area. Words in a sheet that are not saved are asked about
+   * first. The area stays drawn, so its sheet is closed here: out of sight it
+   * would keep Esc and Tab.
+   */
+  const leaveArea = (go: () => void) => {
+    if (view !== "area") return go();
+    leaveSheets(() => {
+      dropSheets();
+      go();
     });
-    showView("area");
   };
-  // It opened a chat: the keyboard goes to the bar.
+  const openArea = (wanted: AreaToOpen) =>
+    leaveArea(() => {
+      setArea({
+        request: { ...wanted, at: Date.now() },
+        // From one area to another, Back goes where the first came from.
+        from: view === "area" ? (area?.from ?? "home") : view,
+      });
+      showView("area");
+    });
+  /**
+   * The keyboard goes into the open area: in a chat to its bar, which may be
+   * drawn a moment later, and else to the area itself, so that Tab goes on in it.
+   */
+  const enterArea = () => {
+    const isChat = area?.request.key === "chat";
+    let looksLeft = isChat ? 20 : 0;
+    let timer: number | undefined;
+    const enter = (isFirst: boolean) => {
+      const place = root.current?.querySelector<HTMLElement>("[data-area]");
+      // The part that scrolls, for the arrow keys.
+      const page =
+        place?.querySelector<HTMLElement>("[data-area-page]") ?? place;
+      const now = document.activeElement;
+      // A sheet or a field took it, or the person put it elsewhere meanwhile.
+      if (!place || !page) return;
+      if (now !== page && now !== place && place.contains(now)) return;
+      if (!isFirst && !place.contains(now) && now !== document.body) return;
+      const bar = isChat
+        ? place.querySelector<HTMLElement>("textarea:not([disabled])")
+        : null;
+      if (bar) return bar.focus();
+      page.focus({ preventScroll: true });
+      if (looksLeft > 0) {
+        looksLeft -= 1;
+        timer = window.setTimeout(() => enter(false), 50);
+      }
+    };
+    enter(true);
+    return () => window.clearTimeout(timer);
+  };
   useEffect(() => {
-    if (view === "area" && area?.request.key === "chat")
-      root.current
-        ?.querySelector<HTMLTextAreaElement>("[data-area] textarea")
-        ?.focus();
+    if (view === "area" && active) return enterArea();
   }, [view, area]);
 
   // Arrows move over the tiles (three to a row); Enter on a tile is its click.
@@ -1063,10 +1121,8 @@ export function LauncherView({
 
   // Esc with no words: one view back, then the launcher closes.
   const back = () => {
-    if (view === "area") {
-      // Words in a sheet that are not saved are asked about first.
-      leaveSheets(() => showView(area?.from ?? "home"));
-    } else if (view === "notification") showView("notifications");
+    if (view === "area") leaveArea(() => showView(area?.from ?? "home"));
+    else if (view === "notification") showView("notifications");
     else if (view !== "home") showView("home");
     else onClose();
   };
@@ -1169,7 +1225,7 @@ export function LauncherView({
 
   const emptyWords: Partial<Record<View, string>> = {
     notifications: "No notifications.",
-    chats: "No chats yet. Ctrl N starts one.",
+    chats: chatsKnown ? "No chats yet. Ctrl N starts one." : chatsNotReadWords,
     lists: "No lists yet. Ctrl N makes one.",
   };
   const nothingToShow = view !== "home" && flat.length === 0;
@@ -1351,12 +1407,15 @@ export function LauncherView({
             areas={chips}
             placeholder={placeholders[view]}
             value={query}
-            onValueChange={(words) => {
-              // Words typed over an area search the first page.
-              if (view === "area") setView("home");
-              setQuery(words);
-              setHighlightedId(undefined);
-            }}
+            onValueChange={(words) =>
+              leaveArea(() => {
+                // Words typed over an area search the first page.
+                if (view === "area") setView("home");
+                setQuery(words);
+                setHighlightedId(undefined);
+              })
+            }
+            tabGoesOn={view === "area"}
             // The chip of the open view is the chosen one.
             area={chosenChip}
             onAreaChange={(id) => {
@@ -1371,7 +1430,10 @@ export function LauncherView({
           {area && renderArea ? (
             <div
               data-area=""
-              className={view === "area" ? "min-h-[0] flex-1" : "hidden"}
+              tabIndex={-1}
+              className={
+                view === "area" ? "min-h-[0] flex-1 outline-none" : "hidden"
+              }
             >
               {renderArea(area.request, view === "area")}
             </div>

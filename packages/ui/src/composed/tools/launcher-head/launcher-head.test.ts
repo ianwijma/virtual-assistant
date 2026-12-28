@@ -6,6 +6,8 @@ describe("launcher head keys", () => {
     expect(nextFocus("line", "Tab", false, 5)).toBe(0);
     expect(nextFocus(0, "Tab", false, 5)).toBe(1);
     expect(nextFocus(4, "Tab", false, 5)).toBe("line");
+    // Over an open area Tab goes on into it.
+    expect(nextFocus(4, "Tab", false, 5, true)).toBeUndefined();
   });
 
   it("Shift Tab goes back, from the first chip to the line", () => {
