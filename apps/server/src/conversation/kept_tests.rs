@@ -11,6 +11,7 @@ use heem_protocol::voice::{Closed, Speaker, Typed, VoiceText};
 use super::store::NewEntry;
 use super::tests::{Collect, MemorySetup, guest_origin, memory_setup, person_origin};
 use super::{NO_SUCH_CONVERSATION, TurnOrigin, turn};
+use crate::assistants::NewAssistant;
 
 fn person() -> PersonId {
     PersonId("person-1".to_string())
@@ -138,8 +139,11 @@ async fn a_person_gets_their_own_conversations_and_nobody_elses() {
     // The guests' conversation is nobody's to go on in, a guest's neither.
     assert_eq!(why_not(&guest_origin().actor, &guests), missing);
 
-    // Its assistant is gone: it can be read, and that is said.
+    // Its assistant is gone: it can be read, and that is said. The last assistant
+    // cannot be removed, so there is another one.
     assert!(page.conversations[0].can_go_on);
+    let another = NewAssistant::default_household("Another", "scripted", "test-model");
+    conversations.assistants.create(another).unwrap();
     conversations.assistants.remove(assistant).unwrap();
     let page = conversations.kept_page(&own_device(), None).unwrap();
     assert!(!page.conversations[0].can_go_on);
