@@ -96,7 +96,9 @@ async fn the_words_of_another_person_are_noted_and_go_with_their_conversation() 
     database
         .with(|connection| {
             connection.execute_batch(
-                "INSERT INTO conversations VALUES ('c1', 'a1', 'bob', 1, 1);
+                "INSERT INTO conversations
+                    (conversation_id, assistant_id, person_id, started_at, last_active_at)
+                 VALUES ('c1', 'a1', 'bob', 1, 1);
                  INSERT INTO conversation_entries
                     (conversation_id, entry_number, role, entry_text, device_id, was_typed,
                      created_at)
