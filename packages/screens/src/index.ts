@@ -27,6 +27,7 @@ export {
   pinnedAreasToKeys,
   resolveBarKeys,
 } from "./layout/pinnedAreas";
+export { useHeemVersions } from "./layout/useHeemVersions";
 export {
   railFrom,
   useWidthClass,

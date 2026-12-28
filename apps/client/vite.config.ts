@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { versionDefine } from "../../scripts/heem-version";
 
 // A production build must ship the real licence list (`bun run licences`, run
 // by `bun run build`). It stops, rather than ship the fixture the dev build
@@ -25,6 +26,7 @@ function requireLicenceList(): Plugin {
 // Tauri loads dist/ in the app and http://localhost:1421 in dev.
 export default defineConfig({
   plugins: [react(), tailwindcss(), requireLicenceList()],
+  define: versionDefine,
   clearScreen: false,
   server: { port: 1421, strictPort: true },
   build: {

@@ -1,4 +1,5 @@
 import type { Bridge } from "@heem/bridge";
+import { onWelcome } from "@heem/screens";
 import { useSyncExternalStore } from "react";
 import { rejectsDevice } from "../rejectsDevice";
 
@@ -49,6 +50,8 @@ export function watchSession(bridge: Bridge): SessionStore {
     listeners: new Set(),
   };
   stores.set(bridge, store);
+  // Keeps the welcome for what asks for it later, such as the version line.
+  onWelcome(bridge, () => {});
   const update = (change: (current: SessionFacts) => SessionFacts) => {
     store.facts = change(store.facts);
     for (const listener of store.listeners) listener();

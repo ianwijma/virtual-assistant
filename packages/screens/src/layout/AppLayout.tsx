@@ -5,6 +5,7 @@ import {
   Banner,
   FoldedCall,
   type FoldedCallCardProps,
+  type HeemVersions,
   type SideBarPerson,
   type TabArea,
   TabBar,
@@ -74,6 +75,8 @@ export type AppLayoutProps = {
    * the person, or a row above the tab bar (narrow).
    */
   foldedCall?: Omit<FoldedCallCardProps, "rail">;
+  /** The version, at the foot of the side bar and of the all-areas sheet. */
+  version?: HeemVersions;
   /** The open area's page. */
   children: ReactNode;
 };
@@ -106,6 +109,7 @@ export function AppLayout({
   pinsChangeable = true,
   playingRow,
   foldedCall,
+  version,
   children,
 }: AppLayoutProps) {
   const measured = useWidthClass();
@@ -227,6 +231,7 @@ export function AppLayout({
           <div className="absolute inset-[0px]">
             <AllAreasSheet
               className="pt-[var(--safe-top,0px)]!"
+              version={version}
               areas={areas}
               links={links}
               barKeys={barKeys}
@@ -266,6 +271,7 @@ export function AppLayout({
         links={links}
         person={person}
         rail={width === "rail"}
+        version={version}
         foldedCall={foldedCall}
         pinEditing={
           pinsChangeable

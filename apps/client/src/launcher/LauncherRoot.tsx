@@ -1,3 +1,4 @@
+import { useHeemVersions } from "@heem/screens";
 import { useEffect, useRef, useState } from "react";
 import { useShownAccent } from "../accent/useShownAccent";
 import { openBridge } from "../bridge";
@@ -58,6 +59,7 @@ function wire(): Wiring {
 export function LauncherRoot() {
   const [{ hub, usage, host, settings }] = useState(wire);
   const session = useSession(hub.bridge);
+  const version = useHeemVersions(hub.bridge);
   const voiceRecorded = useVoiceRecorded(hub.bridge);
   const shownAssistant = useShownAssistant(hub.bridge);
   const microphone = useMicrophoneMute(settings.listeningApi);
@@ -211,6 +213,7 @@ export function LauncherRoot() {
         <div className="h-full w-full bg-bg">
           <SettingsView
             store={settings.store}
+            version={version}
             householdDevices={householdDevices}
             assistants={shownAssistant.assistants}
             commandKeysApi={settings.commandKeysApi}

@@ -1,5 +1,5 @@
 import type { Bridge, DeviceSettings } from "@heem/bridge";
-import { deviceWords } from "@heem/screens";
+import { deviceWords, useHeemVersions } from "@heem/screens";
 import {
   Button,
   PageHead,
@@ -7,6 +7,7 @@ import {
   Select,
   SettingsField,
   Slider,
+  VersionLine,
 } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readOwnDeviceSettings } from "../screens/ownDeviceSettings";
@@ -152,6 +153,7 @@ export function TabletSettings({
   onAdminSheetOpenChange?: (open: boolean) => void;
   onClose: () => void;
 }) {
+  const version = useHeemVersions(bridge);
   const [comfort, setComfort] = useState<Comfort | undefined>();
   const [accentOpen, setAccentOpen] = useState(false);
   const closeAccent = useCallback(() => setAccentOpen(false), []);
@@ -349,6 +351,7 @@ export function TabletSettings({
       <div>
         <Button onClick={onClose}>Back</Button>
       </div>
+      <VersionLine {...version} className="px-0!" />
     </div>
   );
   return (

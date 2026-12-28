@@ -15,6 +15,7 @@ use super::catalogue::Catalogues;
 use super::screen_text_reader::ScreenTextReader;
 use super::text_limits::{TEXT_LIMIT, check_characters, check_text, check_wrapper};
 use super::type_check::check_components;
+use super::way_to_send::add_way_to_send;
 use crate::identity::secrets::new_id;
 
 /// The longest mistake the model reads.
@@ -198,9 +199,12 @@ impl CardDraft {
         // that a later line replaced, and it judges a tree that is not finished.
         // The card is the whole text compiled once, so that what is checked is
         // exactly what is sent.
-        let message = self.compile_whole().map_err(CardMistake::new)?;
-        let (components, data_model) = self.surface(&message).map_err(CardMistake::new)?;
+        let mut message = self.compile_whole().map_err(CardMistake::new)?;
+        // The card's own mistakes come first, before anything is added to it.
+        self.surface(&message).map_err(CardMistake::new)?;
         self.check_tree(&message).map_err(CardMistake::new)?;
+        add_way_to_send(&mut message);
+        let (components, data_model) = self.surface(&message).map_err(CardMistake::new)?;
         let checked = check_components(&self.catalogues, &components, &data_model)
             .map_err(CardMistake::new)?;
         Ok(CheckedCard {
@@ -231,7 +235,7 @@ impl CardDraft {
 
     /// The shape of the tree: no child missing, no cycle and no component that
     /// `root` does not lead to.
-    fn check_tree(&self, message: &Value) -> Result<(), String> {
+    pub(super) fn check_tree(&self, message: &Value) -> Result<(), String> {
         let parser = ExpressParser::new(self.catalogues.compiler.clone(), &self.card_id.0);
         let mut state = parser.new_state();
         state

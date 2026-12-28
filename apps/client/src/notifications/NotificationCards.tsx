@@ -87,7 +87,7 @@ export function NotificationCards({
   return (
     <div
       data-notification-cards=""
-      className="pointer-events-none fixed top-4 right-4 bottom-4 z-[200] flex flex-col items-end"
+      className="pointer-events-none fixed top-[calc(var(--s-4)+var(--safe-top,0px))] right-[calc(var(--s-4)+var(--safe-right,0px))] bottom-[calc(var(--s-4)+var(--safe-bottom,0px))] z-[200] flex flex-col items-end"
     >
       <NotificationStack
         untouchable={held}

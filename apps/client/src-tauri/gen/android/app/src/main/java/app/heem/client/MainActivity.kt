@@ -14,6 +14,7 @@ import android.os.Process
 import android.provider.Settings
 import android.util.Log
 import android.view.View
+import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.app.ActivityCompat
@@ -38,6 +39,12 @@ import uniffi.heem_client_lib.listensWithoutScreens
 import uniffi.heem_client_lib.serverSearchStarted
 import uniffi.heem_client_lib.wantedServerSearch
 
+// Tells the page how large the system bars are, when it asks.
+class BarsChannel(private val read: () -> String) {
+  @JavascriptInterface
+  fun sizes(): String = read()
+}
+
 // The app draws behind the status bar and the navigation bar (edge to edge).
 // Two things keep it usable:
 // - The keyboard: the content view is padded by the keyboard height, so the web
@@ -46,8 +53,12 @@ import uniffi.heem_client_lib.wantedServerSearch
 //   (--android-inset-top/right/bottom/left, in CSS px). The page pads its own
 //   content with them, so the background still runs behind the bars. Padding
 //   the root here would show a solid bar. While the keyboard is open the
-//   bottom inset is 0.
+//   bottom inset is 0. The page also asks for them itself when it starts: sizes
+//   that come while it loads would go to the empty page before it.
 class MainActivity : TauriActivity() {
+  // Top, right, bottom and left in CSS px. Read by the page's own thread.
+  @Volatile private var barSizes = ""
+
   private var webView: WebView? = null
   private var scriptHandler: ScriptHandler? = null
   private var insetsScript: String? = null
@@ -75,6 +86,7 @@ class MainActivity : TauriActivity() {
       val density = resources.displayMetrics.density
       fun css(pixels: Int) = pixels / density
       val bottom = if (keyboard > 0) 0 else bars.bottom
+      barSizes = listOf(bars.top, bars.right, bottom, bars.left).joinToString(" ") { "${css(it)}" }
       insetsScript = """
         (function () {
           var root = document.documentElement;
@@ -316,6 +328,7 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     this.webView = webView
+    webView.addJavascriptInterface(BarsChannel { barSizes }, "HeemBars")
     webView.addJavascriptInterface(KioskChannel(this), "HeemKiosk")
     webView.addJavascriptInterface(HeemLight(RoomLight(this)), "HeemLight")
     webView.addJavascriptInterface(ComfortChannel(this), "HeemComfort")

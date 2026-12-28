@@ -18,6 +18,7 @@ use super::new_values::check_new_values;
 use super::open_cards::{KeptValues, ShownCard};
 use super::request_cards::RequestCards;
 use super::type_check::KNOWN_KEYWORDS;
+use super::way_to_send::DONE_ACTION;
 use super::{CardRounds, CardService};
 use crate::bootstrap::notifications::TableDirectory;
 use crate::connection::{Command, Registry};
@@ -172,6 +173,42 @@ fn one_piece_and_any_cut_give_the_same_card() {
     }
     let characters: Vec<String> = arguments.chars().map(String::from).collect();
     same(&characters.iter().map(String::as_str).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_card_to_choose_on_always_has_a_button_that_sends_it() {
+    let catalogues = catalogues();
+    let added = |text: &str| {
+        let card = whole(&catalogues, text).expect("the card checks out");
+        // What was added is a whole tree too.
+        draft(&catalogues)
+            .check_tree(&card.a2ui_messages[0])
+            .expect("every part is reached");
+        card.action_names.contains(DONE_ACTION)
+    };
+    let picker = "DevicePicker(\"Which devices?\", $/devices, true)\n$/devices = []\n";
+    for text in [
+        // The card of the report: a picker, and no button.
+        format!("root = {picker}"),
+        format!("root = Column([words, pick])\nwords = Text(\"Hi\")\npick = {picker}"),
+        format!("root = Card(pick)\npick = {picker}"),
+        // Its own names stay its own.
+        format!(
+            "root = Column([content, done_button])\ncontent = Text(\"Hi\")\ndone_button = {picker}"
+        ),
+        // A button that opens a page sends nothing.
+        format!(
+            "root = Column([pick, go])\ngo = Button(word, openUrl(\"https://example.com\"))\n\
+             word = Text(\"Open\")\npick = {picker}"
+        ),
+        "root = List(_template($/rooms, row))\nrow = CheckBox($name, $on)\n\
+         $/rooms = [{name: \"Hall\", on: false}]\n"
+            .to_string(),
+    ] {
+        assert!(added(&text), "{text}");
+    }
+    assert!(!added("root = Text(\"Nothing to choose\")\n"));
+    assert!(!added(CARD), "it has a button of its own");
 }
 
 #[test]

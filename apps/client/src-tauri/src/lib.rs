@@ -742,6 +742,8 @@ fn feed_listening(mut taps: VoiceTaps, app: tauri::AppHandle) -> VoiceTaps {
         let app = app.clone();
         taps.text = Some(Box::new(move |message, stored| {
             text(message, stored);
+            #[cfg(target_os = "linux")]
+            linux::tray::on_server_text(&app, message);
             if let Some(control) = app.try_state::<listening::ListeningControl>() {
                 listening::conversation::on_server_text(&control, message);
             }

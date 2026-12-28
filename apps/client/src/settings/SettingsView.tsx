@@ -12,6 +12,7 @@ import {
   BackLink,
   Banner,
   type DeviceKind,
+  type HeemVersions,
   Icon,
   LeaveSheetLayer,
   List,
@@ -31,6 +32,7 @@ import {
   TopBar,
   TopDock,
   TopRoom,
+  VersionLine,
 } from "@heem/ui";
 import {
   lazy,
@@ -202,6 +204,8 @@ export type SettingsViewProps = {
    * "Dangerous actions" (the launcher's settings leave it out).
    */
   dangerous?: Omit<DangerSettingsProps, "shown">;
+  /** The version, under the list of groups. */
+  version?: HeemVersions;
 };
 
 /**
@@ -211,6 +215,10 @@ export type SettingsViewProps = {
  */
 const saveDockClear =
   "mr-[var(--safe-right,0px)] mb-[var(--safe-bottom,0px)] ml-[var(--safe-left,0px)]";
+
+/** What scrolls on a phone's page that lies over the whole window. */
+const phonePageScroll =
+  "min-h-[0] flex-1 overflow-y-auto pr-[calc(var(--s-3)+var(--safe-right,0px))] pb-[calc(var(--s-3)+var(--safe-bottom,0px))] pl-[calc(var(--s-3)+var(--safe-left,0px))]";
 
 /**
  * The width of the groups column: the SideBar's (240 px roomy, 216 px
@@ -250,6 +258,7 @@ const matches = (text: string, search: string) =>
  */
 export function SettingsView({
   store,
+  version,
   assistants = noAssistants,
   playingRow,
   leaveGate,
@@ -746,7 +755,7 @@ export function SettingsView({
   if (settings.loading) return null;
   if (settings.loadError)
     return (
-      <div className="flex h-dvh w-full flex-col justify-between">
+      <div className="flex h-dvh w-full flex-col justify-between pt-[var(--safe-top,0px)]">
         <Banner kind="error">The settings could not be loaded.</Banner>
         {playingDock}
       </div>
@@ -841,6 +850,9 @@ export function SettingsView({
             <p className="m-[0] type-label text-text-2">
               <Icon icon={MagnifyingGlass} small /> No setting matches.
             </p>
+          ) : null}
+          {version && (listOnly || !narrow) ? (
+            <VersionLine {...version} className="mt-auto" />
           ) : null}
         </nav>
         {backShown ? (
@@ -984,7 +996,7 @@ export function SettingsView({
                       />
                     </div>
                   </TopDock>
-                  <div className="min-h-[0] flex-1 overflow-y-auto px-3">
+                  <div className={phonePageScroll}>
                     <TopRoom extra="var(--safe-top, 0px)">
                       <PhoneListeningPage
                         listening={phoneListening}
@@ -1029,7 +1041,7 @@ export function SettingsView({
                   <div
                     className={
                       yourVoiceOnPhone
-                        ? "min-h-[0] flex-1 overflow-y-auto px-3"
+                        ? phonePageScroll
                         : "flex min-h-[0] flex-1 flex-col"
                     }
                   >

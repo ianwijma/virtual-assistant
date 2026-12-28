@@ -41,6 +41,7 @@ import {
   useConversation,
   useEmailWords,
   useFeedbackReview,
+  useHeemVersions,
   useListsCopy,
   useNotifications,
   useRefusedChanges,
@@ -257,6 +258,7 @@ export function DesktopScreens({
     }),
     [bridge],
   );
+  const version = useHeemVersions(bridge);
   const musicPlayer = useMusicPlayer(playback);
   const [openKey, showArea] = useState(
     assistantWindow && startArea === "assistant" ? "overview" : startArea,
@@ -677,6 +679,7 @@ export function DesktopScreens({
                       openKey={openKey}
                       links={links}
                       person={person}
+                      version={version}
                       onOpen={(key) => {
                         hide();
                         onOpen(key);
@@ -716,6 +719,7 @@ export function DesktopScreens({
           : []
       }
       person={person}
+      version={version}
       pinsChangeable={!householdDevice}
       foldedCall={foldedInChat || covered ? undefined : foldedCall}
       playingRow={
