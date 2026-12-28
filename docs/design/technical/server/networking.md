@@ -138,6 +138,10 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
+- How does a browser get HTTPS that it trusts, on a device such as a TV
+  where the household's own certificate may not be installable? The
+  microphone needs it.
+
 - A device that is connected over Tailscale comes back home. When does it
   change to the home address?
   Reading: as soon as home answers there, but not in the middle of a

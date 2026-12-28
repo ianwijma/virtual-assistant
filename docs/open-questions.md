@@ -618,6 +618,37 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     Reading: no. The reply is taken back at once and does not go out later.
     (from the review of #895) [notifications and routing]
 
+### The web version of the app
+
+The owner (28 December 2026) wants a web version that is much like the
+Android app and runs in any browser, for example on a TV. It is mainly for
+household devices, and personal devices are allowed too. All of these are in
+[web version](design/technical/clients/web-voice.md).
+
+98. Does the web version replace the voice page, which is the talking screen
+    only?
+    Suggested answer: yes. There is one web page, and it is the whole app:
+    talking, Overview, lists, timers and settings.
+    (from 2. Next)
+99. What does the web version do while home cannot be reached?
+    Suggested answer: it says so and waits. It keeps no copy of household
+    data, as decision 1390 has it for timers.
+    (from 2. Next)
+100. How is the web version used on a TV, which has a remote and often no
+     microphone or touch?
+     Suggested answer: every screen works with the arrow keys, OK and Back
+     of the remote, from the first version. Without a microphone the
+     buttons for talking are hidden.
+     (from 2. Next)
+101. When does a personal browser show notifications?
+     Suggested answer: only while the page is open. Notifications to a
+     closed page go through Google, Apple or Mozilla, and are left out.
+     (from 2. Next)
+102. At which address does the web version open?
+     Suggested answer: `/app` on the server's own address. The admin panel
+     stays where it is.
+     (from 2. Next)
+
 ## 1. Now
 
 ## 2. Next
@@ -635,6 +666,11 @@ All of these are in [desktop](design/technical/clients/desktop.md).
 
 ### Clients
 
+2. When is the web version of the app built: now, or after the first
+   release as decisions 430, 749 and 1642 say? [web version]
+3. How does a browser get HTTPS that it trusts, on a device such as a TV
+   where the household's own certificate may not be installable? The
+   microphone needs it. [web version] [networking]
 4. Which component is the assistant's card on top of the Overview? The
    phone design and the components page show it, but no component is
    named for it. The screens package draws it with a notification row for

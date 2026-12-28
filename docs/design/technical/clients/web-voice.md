@@ -97,4 +97,29 @@ The page folds as the app does: the call, and the call folded into a chat.
 
 ## Open questions
 
-None at the moment.
+The owner (28 December 2026) wants a web version that is much like the
+Android app and runs in any browser, for example on a TV. It is mainly for
+household devices, and personal devices are allowed too.
+
+- When is it built: now, or after the first release as decisions 430, 749
+  and 1642 say?
+- How does a browser get HTTPS that it trusts, on a device such as a TV
+  where the household's own certificate may not be installable? The
+  microphone needs it.
+- Does it replace the voice page, which is the talking screen only?
+  Suggested answer: yes. There is one web page, and it is the whole app:
+  talking, Overview, lists, timers and settings.
+- What does it do while home cannot be reached?
+  Suggested answer: it says so and waits. It keeps no copy of household
+  data, as decision 1390 has it for timers.
+- How is it used on a TV, which has a remote and often no microphone or
+  touch?
+  Suggested answer: every screen works with the arrow keys, OK and Back of
+  the remote, from the first version. Without a microphone the buttons for
+  talking are hidden.
+- When does a personal browser show notifications?
+  Suggested answer: only while the page is open. Notifications to a closed
+  page go through Google, Apple or Mozilla, and are left out.
+- At which address does it open?
+  Suggested answer: `/app` on the server's own address. The admin panel
+  stays where it is.
