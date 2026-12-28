@@ -42,7 +42,7 @@ export function LauncherArea({
     const result = await openAdminPanel(
       bridge,
       (url) => invoke("open_page", { url }),
-      "features/feedback",
+      "feedback",
     );
     return result.ok ? undefined : result.error;
   }, [bridge]);
