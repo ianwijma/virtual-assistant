@@ -133,6 +133,7 @@ pub fn create_launcher_window(app: &mut tauri::App) -> tauri::Result<()> {
     let lost = window.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::Focused(false) = event
+            && !edge_is_dragged(&lost)
             && let Err(error) =
                 lost.app_handle()
                     .emit_to(LAUNCHER_WINDOW, LAUNCHER_FOCUS_LOST_EVENT, ())
@@ -142,6 +143,42 @@ pub fn create_launcher_window(app: &mut tauri::App) -> tauri::Result<()> {
         }
     });
     Ok(())
+}
+
+/// Whether a person drags an edge of the window now. Some window managers
+/// (Openbox) take the keyboard for that, which looks like a lost focus.
+#[cfg(target_os = "linux")]
+fn edge_is_dragged(window: &tauri::WebviewWindow) -> bool {
+    use gtk::gdk::ModifierType;
+    use gtk::prelude::*;
+
+    /// How near to its edge the window takes a press as a drag, with room for
+    /// what the pointer moved since.
+    const NEAR: i32 = 12;
+
+    let Some(surface) = window.gtk_window().ok().and_then(|window| window.window()) else {
+        return false;
+    };
+    let Some(pointer) = surface
+        .display()
+        .default_seat()
+        .and_then(|seat| seat.pointer())
+    else {
+        return false;
+    };
+    let (_, x, y, held) = surface.device_position(&pointer);
+    let near = |place: i32, length: i32| place.abs() <= NEAR || (place - length).abs() <= NEAR;
+    let along = |place: i32, length: i32| (-NEAR..=length + NEAR).contains(&place);
+    let (width, height) = (surface.width(), surface.height());
+    held.contains(ModifierType::BUTTON1_MASK)
+        && along(x, width)
+        && along(y, height)
+        && (near(x, width) || near(y, height))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn edge_is_dragged(_window: &tauri::WebviewWindow) -> bool {
+    false
 }
 
 /// Hide the launcher: Esc at the top level of its page.

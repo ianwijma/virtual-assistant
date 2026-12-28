@@ -126,5 +126,6 @@ until_true 10 "[ \"\$(measures)\" = '930 460' ]"
 check "its settings open at 930 by 460" "[ \"\$(measures)\" = '930 460' ]"
 xdotool key Escape
 until_true 10 "[ \"\$(measures)\" = '$wider' ]"
-check "back in the list it has the width the person gave it" "[ \"\$(measures)\" = '$wider' ]"
+check "back in the list it has the width the person gave it" \
+  "launcher && [ \"\$(measures)\" = '$wider' ]"
 finish x11
