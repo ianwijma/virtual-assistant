@@ -52,9 +52,19 @@ pub fn who_it_is_for(notification: &Notification, name: &str) -> String {
     format!("{name}, you have {}.", what_it_is(notification))
 }
 
+/// The text without tags. Of an email only the brackets go: `[[Urgent]]` is a word of the
+/// person who wrote it. So it is where nothing else would be left.
+fn without_tags(text: &str, is_email: bool) -> String {
+    let (stripped, _) = strip_tags(text);
+    if is_email || stripped.trim().is_empty() {
+        return text.replace("[[", "").replace("]]", "");
+    }
+    stripped
+}
+
 /// A text as a sentence: without tags and double spaces, with an end.
-fn sentence(text: &str) -> String {
-    let (text, _) = strip_tags(text);
+fn sentence(text: &str, is_email: bool) -> String {
+    let text = without_tags(text, is_email);
     let mut text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if text.ends_with(|last: char| last.is_alphanumeric() || matches!(last, ')' | '"' | '”')) {
         text.push('.');
@@ -77,7 +87,7 @@ fn shortened(text: &str) -> &str {
 fn content(notification: &Notification) -> String {
     [&notification.title[..], shortened(&notification.body)]
         .into_iter()
-        .map(sentence)
+        .map(|text| sentence(text, notification.source_name == EMAIL_SOURCE))
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
@@ -168,6 +178,12 @@ mod tests {
         assert_eq!(
             spoken_text(&tagged, SpokenDetail::Content).unwrap(),
             "Dinner is ready!"
+        );
+        // Words of the person who wrote the email, not a tag of the assistant.
+        let email = notification("email", "[[Urgent]]", "Call [[me]] back");
+        assert_eq!(
+            spoken_text(&email, SpokenDetail::Content).unwrap(),
+            "Urgent. Call me back."
         );
         let long = notification("assistant", "News", &"word ".repeat(200));
         let spoken = spoken_text(&long, SpokenDetail::Content).unwrap();

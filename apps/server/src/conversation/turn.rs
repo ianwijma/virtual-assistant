@@ -523,7 +523,8 @@ impl Conversations {
                 name: "email_read".to_string(),
                 args: json!({ "email_id": email.email_id }),
             };
-            let result = email.read_result.to_string();
+            // What the model reads out of it is then no tag of its own.
+            let result = without_tag_brackets(&email.read_result.to_string());
             reading.push(ChatMessage {
                 tool_calls: vec![call.clone()],
                 ..chat(ChatRole::Assistant, "")
@@ -631,7 +632,10 @@ impl Conversations {
                 // Place 1: the result, after the call.
                 outside.push((1, value["email_id"].as_str().map(str::to_string)));
             }
-            let result = outcome.for_model().to_string();
+            let mut result = outcome.for_model().to_string();
+            if read_outside {
+                result = without_tag_brackets(&result);
+            }
             messages.push(ChatMessage {
                 role: ChatRole::Assistant,
                 text: String::new(),
