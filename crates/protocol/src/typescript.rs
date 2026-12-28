@@ -7,12 +7,12 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    a2ui, admin, admin_confirmation, admin_logs, assistants, audio, call, character, clipboard,
-    conversations, device_control, device_copy, devices, email, enrolment, favourites, feedback,
-    figure, figure_files, glance, health, ids, layouts, lists, live_information, media, models,
-    notifications, people, permission, pinned_areas, push_to_talk, reference, rooms, session,
-    setup, signin, speaker, sync, timer_commands, timers, update, usage_limits, vendor_tools,
-    voice, wallpapers,
+    a2ui, about_you, admin, admin_confirmation, admin_logs, assistants, audio, call, character,
+    clipboard, conversations, device_control, device_copy, devices, email, enrolment, favourites,
+    feedback, figure, figure_files, glance, health, ids, layouts, lists, live_information, media,
+    models, notifications, people, permission, pinned_areas, push_to_talk, reference, rooms,
+    session, setup, signin, speaker, sync, timer_commands, timers, update, usage_limits,
+    vendor_tools, voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -274,6 +274,18 @@ pub fn protocol_ts() -> String {
     o.plain::<figure::Pose>();
     // Reference conversation.
     o.plain::<reference::Step>();
+    // Help.
+    o.message::<crate::help::PanelPageOffered>();
+    // About you.
+    o.plain::<about_you::PersonDetails>();
+    o.plain::<about_you::RememberedFact>();
+    o.message::<about_you::ReadAboutYou>();
+    o.message::<about_you::SavePersonDetails>();
+    o.message::<about_you::AddFact>();
+    o.message::<about_you::ChangeFact>();
+    o.message::<about_you::RemoveFact>();
+    o.message::<about_you::AboutYouChangedMeanwhile>();
+    o.message::<about_you::AboutYou>();
     // Admin.
     o.plain::<rooms::RoomId>();
     o.plain::<admin::AssistantOwner>();

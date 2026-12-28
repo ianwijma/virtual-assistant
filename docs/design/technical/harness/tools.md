@@ -122,6 +122,31 @@ costs words in the prompt.
 | Tools that are hidden until the model searches for them | One more round with the model | Later, for tools from outside |
 | The model writes a small program that calls the tools | Two or three rounds | Not on a spoken turn |
 
+### Help about Heem itself
+
+- **The tool `heem.help` answers questions about Heem.** Every assistant
+  has it. The model picks one topic from a fixed list, so it works in every
+  language and needs no search.
+- **The texts ship with the server,** in
+  `crates/modules/src/help_topics.json`, so they fit its version. They name
+  the page and the labels as a person sees them, and what they still have to
+  press. Each label is listed with the screen it is on. A test looks for it
+  in the code of that screen, checks every page that a text names, and
+  refuses a name that is neither.
+- **An assistant does not make up a setting.** It is told to name only what
+  the text names, and to say that it does not know when no topic fits.
+- **An admin and a member can get another answer.** What only an admin can
+  do is said so to a member. A guest and an uncertain voice get the answer
+  of a guest.
+- **A button under the answer opens the page** of the admin panel, with the
+  one-time sign-in link. It shows only on a person's own phone or computer,
+  and only for a page that the person has. The server sends it as
+  `help.page_offered`, and the app shows it once the answer is complete. When
+  no answer comes, there is no button. The sign-in link is made at the
+  press, for who is signed in then, as everywhere the app opens the panel.
+- **The page "Help" of the admin panel** shows the same texts, see
+  [the admin panel](../clients/web-admin.md#pages).
+
 ### Outside tool servers
 
 Not in the first release, but the harness is built for them.

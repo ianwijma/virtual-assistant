@@ -304,6 +304,12 @@ are a plain list under the search field.
 
 ### Pages
 
+- **The page "Help"** is for everyone, at `/help`. It lists questions about
+  Heem with a search, and a button to the page an answer is about. It uses
+  no AI: these are the texts the assistants answer from, see
+  [help about Heem itself](../harness/tools.md#help-about-heem-itself).
+- **The page "About you"** is for everyone, at `/about-you`, see
+  [memory](../harness/memory.md#the-first-version-about-you).
 - **A person's page** holds their name, photo, email address, role,
   accent, devices and assistants. Inviting a person asks for an email
   address and a role. An admin may change everything on another person's
