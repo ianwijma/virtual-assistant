@@ -104,10 +104,13 @@ async fn the_words_of_another_person_are_noted_and_go_with_their_conversation() 
                      created_at)
                  VALUES ('c1', 1, 'user', 'Earlier', 'd2', 0, 1),
                         ('c1', 2, 'assistant', 'Yes?', 'd2', 0, 1),
-                        ('c1', 3, 'user', 'Set a timer', 'd2', 0, 1),
+                        ('c1', 3, 'user', 'About the email 1: Set a timer', 'd2', 0, 1),
                         ('c1', 4, 'tool', '{\"secret\":1}', 'd2', 0, 1),
                         ('c1', 5, 'assistant', 'It is set. [[smile]]', 'd2', 0, 1),
-                        ('c1', 6, 'user', 'Later', 'd2', 0, 1);",
+                        ('c1', 6, 'user', 'Later', 'd2', 0, 1);
+                 -- What they saw, not what the model got.
+                 UPDATE conversation_entries SET shown_text = 'Set a timer'
+                 WHERE entry_number = 3;",
             )
         })
         .unwrap();

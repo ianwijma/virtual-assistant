@@ -17,7 +17,7 @@
 //! core has one subscription, started by the main page; each message is
 //! emitted to every page that called `bridge_ready`, by its webview label,
 //! except an answer (`re`), which goes only to the page that sent the message
-//! it answers. That a conversation is over goes to every page. The messages that
+//! it answers. That a conversation is over, or another one is entered, goes to every page. The messages that
 //! tell the state of the session go to every page even as an answer, and the latest of each is handed to a page that
 //! becomes ready once forwarding has begun. The core is unsubscribed only when
 //! no page is left.
@@ -62,8 +62,9 @@ const PAGE_LOCATION: &str = "session.page_location";
 const SIGN_IN_STATE_TYPES: [&str; 3] = ["signin.granted", "assistants.assigned", PAGE_LOCATION];
 
 /// What every page hears also when it answers one page's message: a conversation
-/// is over, and each window that shows it has to know. It is not kept.
-const EVERY_PAGE_TYPES: [&str; 1] = ["voice.closed"];
+/// is over, or the words went into this one, and each window that shows it has to
+/// know. It is not kept.
+const EVERY_PAGE_TYPES: [&str; 2] = ["voice.closed", "conversations.entered"];
 
 /// The messages that alert the person once. One of these is kept for an awaited
 /// page that is not ready: nobody sends it again.
@@ -281,10 +282,11 @@ fn forget_last_person(pages: &ServedPages, bridge: &Bridge) {
     bridge.drop_waiting(stays);
 }
 
-/// The main window is gone. When that happened before its page was ready,
-/// nothing began the core's subscription, and the other pages would hear
-/// nothing for the rest of the run: it begins now.
-pub fn main_window_gone<R: Runtime>(app: &AppHandle<R>) {
+/// There is no main window: it is gone, or this start makes none, such as one in
+/// the tray or with the launcher. When its page was never ready, nothing began
+/// the core's subscription, and the other pages would hear nothing for the rest
+/// of the run: it begins now.
+pub fn begin_without_a_main_window<R: Runtime>(app: &AppHandle<R>) {
     if let Some(pages) = app.try_state::<ServedPages>()
         && let Some(bridge) = app.try_state::<Bridge>()
     {
@@ -439,6 +441,12 @@ mod tests {
             pages.receivers(r#"{"type":"voice.closed","id":1,"re":7,"body":{}}"#),
             vec!["assistant".to_owned(), "main".to_owned()]
         );
+        // So does the one that a page's words went into.
+        pages.note_sender("main", r#"{"type":"voice.typed","id":8,"body":{}}"#);
+        assert_eq!(
+            pages.receivers(r#"{"type":"conversations.entered","id":2,"re":8,"body":{}}"#),
+            vec!["assistant".to_owned(), "main".to_owned()]
+        );
         assert!(pages.served().latest_state.is_empty());
     }
 
@@ -466,6 +474,32 @@ mod tests {
         pages.begin_unless_begun(&bridge);
         send();
         assert_eq!(heard.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_start_without_a_main_window_serves_the_launcher_when_it_is_ready() {
+        let bridge = Bridge::new(Arc::new(crate::PingCore));
+        let pages = ServedPages::default();
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let hearing = heard.clone();
+        let _ = pages.emit.set(Box::new(move |label, _| {
+            hearing.lock().unwrap().push(label.to_owned());
+        }));
+        let send = |text: &str| {
+            let envelope = heem_protocol::Envelope::from_json(text).unwrap();
+            bridge.ui().forward(&envelope).unwrap();
+        };
+        // It begins before any page is ready: the state of the session is kept.
+        pages.begin_unless_begun(&bridge);
+        send(r#"{"type":"session.connect_failed","id":1,"body":{}}"#);
+        assert_eq!(pages.served().latest_state.len(), 1);
+        pages.served().labels.insert("launcher".into());
+        pages.note_sender(
+            "launcher",
+            r#"{"type":"device_copy.lists_read","id":5,"body":{}}"#,
+        );
+        send(r#"{"type":"device_copy.lists","id":2,"re":5,"body":{}}"#);
+        assert_eq!(*heard.lock().unwrap(), ["launcher"]);
     }
 
     #[test]

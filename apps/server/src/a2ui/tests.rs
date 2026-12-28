@@ -316,6 +316,7 @@ fn of_two_answers_at_the_same_time_one_is_saved() {
         let entry = NewEntry {
             role: ChatRole::User,
             text: "answer".to_string(),
+            shown_text: None,
             tool_calls: Vec::new(),
             tool_call_id: None,
             device: DeviceId("device".to_string()),

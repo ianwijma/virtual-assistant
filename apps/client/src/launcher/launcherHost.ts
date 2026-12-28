@@ -4,7 +4,13 @@
 import { openAssistantWindow } from "../assistantWindow/assistantWindow";
 import { onWindowMessage, tellWindows } from "../windowMessages";
 
-/** What the launcher asks of the main window. */
+/**
+ * The launcher has every area, as on a person's own computer: the main window is
+ * then the set-up, and after it the window of the settings.
+ */
+export const areasInLauncher = "__HEEM_AREAS_IN_LAUNCHER__" in globalThis;
+
+/** What a part of the app asks to open. */
 export type LauncherCommand =
   | { command: "open_area"; area_key: string }
   | { command: "open_settings" };
@@ -34,8 +40,8 @@ export type LauncherHost = {
 export const launcherListSize = { width: 440, height: 500 };
 /** The clipboard view: the list with a preview beside it (540 wide on the launcher mock-up). */
 export const launcherWideSize = { width: 540, height: 500 };
-/** The settings view: the "Three columns" board (C) of the settings window. */
-export const launcherSettingsSize = { width: 930, height: 460 };
+/** An area, such as the lists: a column of all of them, and the open one. */
+export const launcherAreaSize = { width: 760, height: 560 };
 
 /** The event the desktop sends to the launcher page when the key opened it. */
 const OPEN_EVENT = "launcher-open";
@@ -131,24 +137,40 @@ export function memoryLauncherHost(): LauncherHost {
   };
 }
 
-/** The main window listens for what the launcher hands over. */
+/**
+ * What was asked of this window. An event reaches every page that listens, so
+ * each takes only what is its own: an area goes to the window that has them, the
+ * settings to the main window.
+ */
 export function onLauncherCommand(
+  own: "main" | "launcher",
   listener: (command: LauncherCommand) => void,
 ): () => void {
-  return listenTo<LauncherCommand>(COMMAND_EVENT, listener);
+  return listenTo<LauncherCommand>(COMMAND_EVENT, (asked) => {
+    const isForLauncher = asked.command === "open_area" && areasInLauncher;
+    if (isForLauncher === (own === "launcher")) listener(asked);
+  });
 }
 
-/** The event the main window sends to the launcher when the four chips change. */
+/** The set-up is over: the launcher opens and the main window goes away. */
+export function openLauncherAfterSetUp() {
+  invokeCommand("launcher_after_set_up").catch((error) =>
+    console.warn("launcher: could not open after the set-up", error),
+  );
+}
+
+/** The event that every window hears when the four pinned areas change. */
 const PINNED_AREAS_EVENT = "pinned-areas-changed";
 
 /**
- * The main window tells the launcher its four pinned areas changed. Only in
- * the desktop app; in a browser there is no launcher window to tell.
+ * This window tells the others that the four pinned areas changed: the launcher
+ * shows them as chips, and the main window on its bar where that has the areas.
+ * Only in the desktop app; in a browser there is no other window to tell.
  */
 export function announcePinnedAreas(keys: readonly string[]) {
   if (!("__TAURI_INTERNALS__" in window)) return;
   import("@tauri-apps/api/event")
-    .then(({ emitTo }) => emitTo("launcher", PINNED_AREAS_EVENT, keys))
+    .then(({ emit }) => emit(PINNED_AREAS_EVENT, keys))
     .catch((error) => console.warn("launcher: could not send chips", error));
 }
 
@@ -209,7 +231,7 @@ export function onPinnedAreasRequest(
   });
 }
 
-/** The launcher hears the main window's four pinned areas. */
+/** Hear the four pinned areas when a window changed them, also this one. */
 export function onPinnedAreasChanged(
   listener: (keys: string[]) => void,
 ): () => void {

@@ -58,7 +58,10 @@ Status: draft.
 - **A tag may be written a little differently.** Capitals, spaces and `_`
   do not matter: `[[Clear throat]]` is `[[clear-throat]]`. Any short words
   between `[[` and `]]` are taken out, also when nobody knows the tag, so
-  that they are never spoken, shown or stored.
+  that they are never spoken, shown or stored. So are `[[laugh!]]` and
+  `[[/whisper]]`. A shell test such as `[[ -f notes ]]` is text.
+- **An email that is read out keeps its words:** of `[[Urgent]]` in its
+  subject only the brackets go.
 - **Text from outside holds no tags.** In what a tool brings in from
   outside the house, such as an email, and in a notification that was just
   said, a space comes between brackets that open together before the model

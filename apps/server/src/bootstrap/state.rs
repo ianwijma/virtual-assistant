@@ -283,6 +283,7 @@ impl AppState {
             notifications.clone(),
             vault.clone(),
             Arc::new(github),
+            &config.data_dir,
         ));
         // A clone shares the providers put in later with the conversations.
         let providers = AiProviders::new(vault.clone());
@@ -402,6 +403,10 @@ impl AppState {
             Arc::new(ConversationApprovalTurns::new(settled_sender)),
         )?);
         conversations.set_tool_input_watcher(cards.clone());
+        let shown_cards = cards.clone();
+        conversations.set_unsent_on_cards(Box::new(move |conversation_id| {
+            shown_cards.unsent_on_cards(conversation_id)
+        }));
         conversations.set_approval_asker(Arc::new(TurnApprovalAsker::new(
             approvals.clone(),
             identity.clone(),

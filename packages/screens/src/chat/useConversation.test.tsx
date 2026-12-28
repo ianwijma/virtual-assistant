@@ -134,6 +134,53 @@ function Chat({
 
 const nameField = () => screen.findByLabelText<HTMLInputElement>("Name");
 
+test("what stands on a card that is not sent goes before the next words, but no password", async () => {
+  const { bridge, sent, bring } = fakeBridge();
+  render(<Chat bridge={bridge} open />);
+  bring("a2ui.card", composed);
+  fireEvent.change(await nameField(), { target: { value: "Ada" } });
+  const words = screen.getByPlaceholderText("Message Juno");
+  const say = (text: string) => {
+    fireEvent.change(words, { target: { value: text } });
+    fireEvent.keyDown(words, { key: "Enter" });
+  };
+  say("Use this name");
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent.map(([type]) => type)).toEqual(["a2ui.entered", "voice.typed"]);
+  expect(sent[0]?.[1]).toEqual({
+    card_id: "card-1",
+    assistant: "juno",
+    entered_values: { name: "Ada" },
+  });
+
+  const [message] = composed.a2ui_messages;
+  const { createSurface } = message as (typeof composed.a2ui_messages)[0];
+  bring("a2ui.card", {
+    ...composed,
+    card_id: "card-2",
+    a2ui_messages: [
+      {
+        ...message,
+        createSurface: {
+          ...createSurface,
+          surfaceId: "card-2",
+          components: createSurface.components.map((part) =>
+            part.id === "name"
+              ? { ...part, label: "Password", variant: "obscured" }
+              : part,
+          ),
+        },
+      },
+    ],
+  });
+  fireEvent.change(await screen.findByLabelText("Password"), {
+    target: { value: "secret" },
+  });
+  say("Go on");
+  await waitFor(() => expect(sent).toHaveLength(3));
+  expect(JSON.stringify(sent)).not.toContain("secret");
+});
+
 test("a card is answered once: no line for the person, and it is switched off", async () => {
   const { bridge, sent, bring } = fakeBridge();
   const view = render(<Chat bridge={bridge} open={false} />);

@@ -110,6 +110,7 @@ impl Harness {
                 vault,
                 // Nothing listens there: no test reaches the real GitHub.
                 Arc::new(GitHubIssues::new("http://127.0.0.1:1")),
+                dir.path(),
             )),
             Arc::new(SignInCodes::new(database.clone(), clock.clone())),
             DeviceInvites::new(database.clone(), clock.clone()),

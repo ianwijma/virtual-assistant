@@ -263,8 +263,11 @@ drawn is not yet looked into.
   The client's screens pad their content with the larger of
   `env(safe-area-inset-*)` and `--android-inset-*`, defined once in
   `apps/client/src/safe-area.css`, and the page asks for the full screen
-  with `viewport-fit=cover`. The set-up and chat screens do so; the other
-  screens follow in their own packages.
+  with `viewport-fit=cover`. Every screen does so, and every layer over
+  them: sheets, the call and its stage, and the notification cards. A layer
+  that dims the screen runs behind the bars; what it holds does not. The
+  page also asks the shell for the sizes when it starts
+  (`window.HeemBars`), as sizes set while a page loads are lost.
 - **The app is sideloaded for now and is not in a store.** Every APK,
   built locally or by CI, is signed with one fixed test key that is kept
   in the repository, `sideload-test.jks` in the Android project, and is

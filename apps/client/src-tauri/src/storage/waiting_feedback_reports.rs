@@ -1,6 +1,7 @@
 //! The bug reports and suggestions this device has not been told are filed
 //! (`waiting_feedback_reports`), each with the log lines of when it was written
-//! (`waiting_feedback_report_log_lines`). They are sent again on each new
+//! (`waiting_feedback_report_log_lines`) and the pictures the person added
+//! (`waiting_feedback_report_pictures`). They are sent again on each new
 //! connection.
 
 use heem_core::ports::PortError;
@@ -63,13 +64,14 @@ fn form_of(text: &str) -> Result<DeviceForm, PortError> {
 }
 
 impl DeviceStore {
-    /// Keep a report until home has it, with its lines. A report that is
-    /// already kept stays as it is. The one under the key `replaces` goes in the
+    /// Keep a report until home has it, with its lines and pictures. A report that
+    /// is already kept stays as it is. The one under the key `replaces` goes in the
     /// same transaction, if it is still there. False without a kept sign-in:
     /// nothing is written then.
     pub fn keep_waiting_feedback_report(
         &self,
         report: &WaitingFeedbackReport,
+        pictures_base64: &[String],
         replaces: Option<&str>,
     ) -> Result<bool, PortError> {
         let mut connection = self.lock()?;
@@ -116,12 +118,41 @@ impl DeviceStore {
                     )
                     .map_err(port_error)?;
             }
+            for (position, picture) in (0_i64..).zip(pictures_base64) {
+                transaction
+                    .execute(
+                        "INSERT INTO waiting_feedback_report_pictures \
+                         (device_report_key, picture_position, picture_base64) VALUES (?1, ?2, ?3)",
+                        params![report.device_report_key, position, picture],
+                    )
+                    .map_err(port_error)?;
+            }
         }
         transaction.commit().map_err(port_error)?;
         Ok(true)
     }
 
-    /// Drop a report and its lines. True when it was kept.
+    /// The pictures of a report that waits, as base64. They are large, so they
+    /// are read only to send them.
+    pub fn waiting_feedback_report_pictures(
+        &self,
+        device_report_key: &str,
+    ) -> Result<Vec<String>, PortError> {
+        let connection = self.lock()?;
+        let mut statement = connection
+            .prepare(
+                "SELECT picture_base64 FROM waiting_feedback_report_pictures \
+                 WHERE device_report_key = ?1 ORDER BY picture_position",
+            )
+            .map_err(port_error)?;
+        statement
+            .query_map(params![device_report_key], |row| row.get(0))
+            .map_err(port_error)?
+            .collect::<Result<_, _>>()
+            .map_err(port_error)
+    }
+
+    /// Drop a report, its lines and its pictures. True when it was kept.
     pub fn delete_waiting_feedback_report(
         &self,
         device_report_key: &str,

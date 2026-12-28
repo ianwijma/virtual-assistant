@@ -16,6 +16,7 @@ mod screen_text_reader;
 mod show_tool;
 mod text_limits;
 mod type_check;
+mod unsent_values;
 mod update_tool;
 mod way_to_send;
 
@@ -38,6 +39,7 @@ pub use answer::answer_text;
 pub use draft::{CardDraft, CardMistake, CheckedCard};
 pub use open_cards::{KeptValues, OpenCard, OpenCardStore, ShownCard, StoredCard};
 pub(crate) use show_tool::SHOW_TOOL;
+pub use unsent_values::UnsentOnCards;
 pub(crate) use update_tool::UPDATE_TOOL;
 
 use crate::connection::Registry;
@@ -52,6 +54,7 @@ use fill::Choosable;
 use new_values::{ChangingCards, WaitingUpdates};
 use open_cards::TableOpenCards;
 use request_cards::RequestCards;
+use unsent_values::UnsentValues;
 
 /// The id of our catalogue, as `catalogue/cards.json` has it.
 const CARDS_CATALOGUE_ID: &str = "heem.local:cards/1";
@@ -151,6 +154,7 @@ pub struct CardService {
     request_cards: RequestCards,
     waiting_updates: WaitingUpdates,
     changing_cards: ChangingCards,
+    unsent_values: UnsentValues,
     choosable: Choosable,
     /// Without one, a person's card goes to any device.
     person_check: OnceLock<PersonCheck>,
@@ -184,6 +188,7 @@ impl CardService {
             request_cards: RequestCards::default(),
             waiting_updates: WaitingUpdates::default(),
             changing_cards: ChangingCards::default(),
+            unsent_values: UnsentValues::default(),
             person_check: OnceLock::new(),
         })
     }
@@ -251,6 +256,8 @@ impl CardService {
         card_id: &CardId,
         entry_number: i64,
     ) -> rusqlite::Result<bool> {
+        // The answer says it all.
+        self.unsent_values.forget(card_id);
         self.open_cards
             .note_answered(connection, card_id, entry_number)
     }

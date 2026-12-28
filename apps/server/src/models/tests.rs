@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use axum::Router;
 use axum::routing::get;
+use heem_core::settings::{SPEECH_TO_TEXT_PROVIDER, SettingOwner};
 use heem_protocol::models::{ModelDownloadStage, ModelsList, ModelsStates};
 use heem_protocol::{Envelope, MessageId};
 use heem_voice::catalogue::{CatalogueModel, DownloadFile, ModelKind, Unpack};
@@ -14,6 +15,7 @@ use super::Models;
 use super::store::ModelFileDownload;
 use crate::connection::{Command, Registry};
 use crate::db::Database;
+use crate::settings::SqliteSettingStore;
 
 fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -48,6 +50,15 @@ fn archive() -> Vec<u8> {
     }
     builder.into_inner().unwrap().finish().unwrap()
 }
+
+/// The names of the files in it.
+const MOONSHINE_FILES: [&str; 5] = [
+    "preprocess.onnx",
+    "encode.int8.onnx",
+    "uncached_decode.int8.onnx",
+    "cached_decode.int8.onnx",
+    "tokens.txt",
+];
 
 const VOICE: &[u8] = b"the voice";
 const VOICE_SETTINGS: &[u8] = b"{\"the\":\"settings\"}";
@@ -105,6 +116,8 @@ fn catalogue_model(
         installed_path: installed_path.to_string(),
         voice_id: None,
         voice_name: None,
+        used_by_provider: None,
+        engine_files: MOONSHINE_FILES.map(str::to_string).to_vec(),
         download_files,
     }
 }
@@ -205,6 +218,37 @@ async fn the_models_are_downloaded_unpacked_and_put_in_place() {
     models.run_download().await;
     assert_eq!(requests.load(Ordering::SeqCst), 3);
     assert!(!installed.has_changed().unwrap());
+}
+
+#[tokio::test]
+async fn a_model_of_a_choice_is_listed_and_downloaded_only_while_it_is_chosen() {
+    let archive = archive();
+    let (address, requests) = upstream(archive.clone()).await;
+    let folder = tempfile::tempdir().unwrap();
+    let mut catalogue = catalogue(&address, &archive);
+    catalogue.truncate(1);
+    catalogue[0].used_by_provider = Some("parakeet".to_string());
+    let database = Database::open_in_memory().unwrap();
+    let models = models_with(folder.path(), catalogue, database.clone());
+    let choose = |provider: &str| {
+        SqliteSettingStore::new(database.clone())
+            .put_value(
+                &SettingOwner::Household,
+                SPEECH_TO_TEXT_PROVIDER,
+                &serde_json::json!(provider),
+            )
+            .unwrap();
+    };
+
+    choose("local");
+    models.run_download().await;
+    assert_eq!(stages(&models), []);
+    assert_eq!(requests.load(Ordering::SeqCst), 0);
+
+    choose("parakeet");
+    assert_eq!(stages(&models), [ModelDownloadStage::NotInstalled]);
+    models.run_download().await;
+    assert_eq!(stages(&models), [ModelDownloadStage::Installed]);
 }
 
 #[tokio::test]

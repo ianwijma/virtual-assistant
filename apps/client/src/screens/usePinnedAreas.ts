@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   announcePinnedAreas,
+  onPinnedAreasChanged,
   requestPinnedAreas,
 } from "../launcher/launcherHost";
 import { readOwnDeviceSettings } from "./ownDeviceSettings";
@@ -22,7 +23,6 @@ const SETTING_KEY = "pinned_areas";
 
 /** Where a saved setting stands: whose setting it is and the version the page saw. */
 export type SavedSetting = { owner?: SettingOwner; version?: Version };
-type SavedFour = SavedSetting;
 
 /**
  * The value, owner and version of one setting in what `readOwnDeviceSettings`
@@ -79,6 +79,19 @@ export async function saveDeviceSetting(
 }
 
 /**
+ * Save the four, on the version that is there now: another window of this
+ * computer may have changed them since they were read.
+ */
+export async function savePinnedAreas(
+  bridge: Bridge,
+  keys: readonly string[],
+): Promise<void> {
+  const own = await readOwnDeviceSettings(bridge);
+  const { saved } = readDeviceSetting(own, SETTING_KEY);
+  await saveDeviceSetting(bridge, saved, SETTING_KEY, keysToPinnedAreas(keys));
+}
+
+/**
  * The four areas on the bar of this device. They are read from the
  * `pinned_areas` setting at start (until then the launcher's four, or the
  * defaults) and every change is saved with `device_copy.settings_save`.
@@ -93,7 +106,6 @@ export function usePinnedAreas(
   startingKeys?: string[],
 ): [string[], (keys: string[]) => void] {
   const [barKeys, setBarKeys] = useState(startingKeys ?? defaultBarKeys);
-  const saved = useRef<SavedFour>({});
   // Saves go one after the other, each on the version the one before made.
   const queue = useRef<Promise<void>>(Promise.resolve());
 
@@ -107,15 +119,20 @@ export function usePinnedAreas(
       if (!readDone.current) setBarKeys(keys);
     });
   }, [withLauncher]);
+  // They were changed in the launcher.
+  useEffect(() => {
+    if (!withLauncher) return;
+    return onPinnedAreasChanged(setBarKeys);
+  }, [withLauncher]);
 
   useEffect(() => {
     let live = true;
     const load = () =>
       readOwnDeviceSettings(bridge)
         .then((own) => {
-          const read = readDeviceSetting(own, SETTING_KEY);
-          saved.current = read.saved;
-          const keys = pinnedAreasToKeys(read.value);
+          const keys = pinnedAreasToKeys(
+            readDeviceSetting(own, SETTING_KEY).value,
+          );
           if (live) readDone.current = true;
           if (live && keys) {
             setBarKeys(keys);
@@ -136,25 +153,16 @@ export function usePinnedAreas(
     };
   }, [bridge, withLauncher]);
 
-  const save = useCallback(
-    (keys: string[]) =>
-      saveDeviceSetting(
-        bridge,
-        saved.current,
-        SETTING_KEY,
-        keysToPinnedAreas(keys),
-      ),
-    [bridge],
-  );
-
   const change = useCallback(
     (keys: string[]) => {
       setBarKeys(keys);
       // The launcher's chips follow the four.
       announcePinnedAreas(keys);
-      queue.current = queue.current.then(() => save(keys)).catch(() => {});
+      queue.current = queue.current
+        .then(() => savePinnedAreas(bridge, keys))
+        .catch(() => {});
     },
-    [save],
+    [bridge],
   );
 
   return [barKeys, change];

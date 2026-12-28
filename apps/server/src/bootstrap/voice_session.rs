@@ -29,8 +29,8 @@ use heem_protocol::voice::{Closed, DeviceState, Speaker as LineSpeaker, VoiceSta
 use heem_protocol::{Envelope, Message, MessageId};
 use heem_voice::cloud::{DEFAULT_ELEVENLABS_MODEL, elevenlabs_model_expresses};
 use heem_voice::stream::{
-    AnnouncementEnd, AnswerOutcome, AnswerStart, InterruptionSettings, KeptSpeech, SpeechGate,
-    SpeechOrigin, SummonCheck, SummonVerdict, VoiceAssistant,
+    AnnouncementEnd, AnswerOutcome, AnswerStart, InterruptionSettings, KeptSpeech, RequestWriter,
+    SpeechGate, SpeechOrigin, SummonCheck, SummonVerdict, VoiceAssistant,
 };
 use heem_voice::wake::{WakeMatch, WakeSensitivity, best_match};
 use rusqlite::OptionalExtension;
@@ -132,6 +132,8 @@ pub struct VoiceWiring {
     sessions: Mutex<HashMap<DeviceId, (ConnectionId, Arc<SessionLink>)>>,
     /// Who knows the cards shown in the requests, for their timelines.
     request_screens: OnceLock<Arc<dyn RequestScreens>>,
+    /// Writes down the requests in the cloud, when the household chose that.
+    request_writer: OnceLock<Arc<dyn RequestWriter>>,
     /// Counts the ticks, so the settings are not read at each of them.
     ticks: AtomicU64,
 }
@@ -176,8 +178,14 @@ impl VoiceWiring {
             wake_sensitivity,
             sessions: Mutex::new(HashMap::new()),
             request_screens: OnceLock::new(),
+            request_writer: OnceLock::new(),
             ticks: AtomicU64::new(0),
         }
+    }
+
+    /// Have the requests written down by the company the household chooses. Set once.
+    pub fn set_request_writer(&self, writer: Arc<dyn RequestWriter>) {
+        let _ = self.request_writer.set(writer);
     }
 
     /// The device's connection closed, after its voice session was closed: the summoner
@@ -471,6 +479,7 @@ impl VoiceWiring {
             gate: (engines.speech_gate)(),
             clock: self.clock.clone(),
             interruption: turn_taking.interruption,
+            request_writer: self.request_writer.get().cloned(),
             timelines: {
                 let timelines = VoiceTimelines::new(self.database.clone(), self.clock.clone())
                     .with_origin(device, person)
@@ -2649,6 +2658,24 @@ impl SummonCheck for SummonerCheck {
 
     fn speech_origin(&self) -> SpeechOrigin {
         self.summoner.lock().unwrap().speech_origin(&self.device)
+    }
+
+    fn is_spoken_to(&self) -> bool {
+        matches!(
+            self.state_now(),
+            SummoningState::Listening | SummoningState::FollowUp
+        )
+    }
+
+    fn is_answered(&self) -> bool {
+        self.state_now() == SummoningState::Thinking
+    }
+
+    fn request_in(&self, heard_text: &str) -> String {
+        match self.wake_phrase_in(heard_text) {
+            Some(found) => text_after(heard_text, found.heard_at.end),
+            None => heard_text.to_string(),
+        }
     }
 
     async fn check_said(&self, heard_text: &str, speech: KeptSpeech<'_>) -> SummonVerdict {

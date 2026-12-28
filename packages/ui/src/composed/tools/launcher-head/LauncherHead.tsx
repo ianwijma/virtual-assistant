@@ -44,6 +44,8 @@ export type LauncherHeadProps = {
   onClose?: () => void;
   /** A view is open: a Back button stands before the line. */
   onBack?: () => void;
+  /** What is under the head takes the keyboard: Tab goes on into it. */
+  tabGoesOn?: boolean;
   /** Talking: the compact chat bar takes the line's place and the chips go. It is the conversation's own part. */
   chatBar?: ReactNode;
   /** The server is waited for: the thin line shows over the hairline. */
@@ -78,6 +80,7 @@ export function LauncherHead({
   onAllChosen,
   onClose,
   onBack,
+  tabGoesOn,
   chatBar,
   waiting,
   waitStill,
@@ -132,6 +135,7 @@ export function LauncherHead({
       event.shiftKey,
       // The talking view has no chips: Tab is left to the chat bar.
       chatBar ? 0 : chipCount,
+      tabGoesOn,
     );
     if (next === undefined) return;
     event.preventDefault();

@@ -387,6 +387,14 @@ rules above hold for all of them. Each is drawn on its page in
   bar with the search field in focus.
 - **At the foot of the side bar the admin panel shows the avatar, name and
   role.** The app shows only the avatar and name.
+- **The version stands at the very foot of every menu:** the side bar and
+  its rail, the sheet of all areas, the list of settings, the household
+  tablet's settings, the tray icon's menu and the admin panel. It is one
+  component, `VersionLine`: "Heem 0.0.1-rc.6". When the server runs another
+  version, both are named and a hint says which one is behind, "Update the
+  app" or "Update the server", in the warning colour. A rail shows only the
+  app's numbers, in that colour when the two differ. The tray's menu names
+  both and has no hint.
 - **On a personal device the four pinned areas are edited in the side bar
   like the slots of the tab bar.** The pencil turns into Done and each of the
   four gets a number. A touch on one chooses it, and a touch on an area

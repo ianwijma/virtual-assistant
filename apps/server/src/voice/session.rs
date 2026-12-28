@@ -13,7 +13,7 @@ use heem_protocol::push_to_talk::PushToTalkChange;
 use heem_protocol::voice::{DeviceState, Speaker, SpeechClause, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageIds};
 use heem_voice::stream::{
-    InterruptionSettings, LoopInput, LoopOutput, LoopState, SpeechGate, SummonCheck,
+    InterruptionSettings, LoopInput, LoopOutput, LoopState, RequestWriter, SpeechGate, SummonCheck,
     VoiceAssistant, VoiceLoop,
 };
 
@@ -49,6 +49,8 @@ pub struct VoiceParts {
     pub clock: Arc<dyn Clock>,
     /// When speech over the answer counts as an interruption.
     pub interruption: InterruptionSettings,
+    /// Gives a better text of the requests.
+    pub request_writer: Option<Arc<dyn RequestWriter>>,
     /// Where the timings of finished requests are kept, for the whole server.
     pub timelines: VoiceTimelines,
 }
@@ -82,7 +84,8 @@ impl VoiceSession {
             parts.gate,
             parts.clock,
             parts.interruption,
-        );
+        )
+        .with_request_writer(parts.request_writer);
         tokio::spawn(voice_loop.run(input_rx, report_rx, output_tx));
 
         let timelines = parts.timelines;

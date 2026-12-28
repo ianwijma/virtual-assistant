@@ -53,6 +53,13 @@ rules.
   goes up with the face.
 - **The axolotl does not fly or float.** Asked to fly or swim, it swishes
   its tail.
+- **A figure in a pose of one frame, such as listening, goes on living.**
+  Reading: the movement of its idle clip is added to the pose, a small shift
+  of weight, and its idle beats go on, such as the wings and the gills. Only
+  a muted figure is held still.
+- **A figure that is made during a conversation starts in the state the
+  device is in,** and `voice.closed` brings it back to idle: the server sends
+  no state after it.
 
 ## The layers
 

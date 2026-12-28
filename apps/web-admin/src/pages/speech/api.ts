@@ -7,6 +7,7 @@ import type {
   ElevenLabsVoice,
   Favourite,
   ListedVoice,
+  ParakeetState,
   SettingValue,
   WakeWordTested,
 } from "@heem/bridge";
@@ -22,7 +23,11 @@ import {
 } from "../../turnTaking/turnTaking";
 import { unsavedFields } from "../../typed/keptTyped";
 import { ask } from "../assistants/ask";
-import { type CloudCompany, companyOfVoice } from "./cloudVoices";
+import {
+  type CloudCompany,
+  companyOfVoice,
+  type TranscriptionCompany,
+} from "./cloudVoices";
 import { sameFavourite } from "./favourites";
 
 /** A choice in a list: what is stored, and what the admin reads. */
@@ -65,9 +70,15 @@ export type DeviceSensitivity = {
   wakeSensitivity: number | null;
 };
 
+/** The choice for the larger model on the server, which has a download of its own. */
+export const PARAKEET = "parakeet";
+
 export const SPEECH_TO_TEXT: readonly SpeechChoice[] = [
-  // The server takes `local` only until a cloud engine exists (crates/core/src/settings/catalogue.rs).
+  // The values the server takes: crates/core/src/settings/catalogue.rs.
   { value: "local", title: "Moonshine, on this server" },
+  { value: PARAKEET, title: "Parakeet, on this server" },
+  { value: "elevenlabs", title: "ElevenLabs, in the cloud" },
+  { value: "deepgram", title: "Deepgram, in the cloud" },
 ];
 
 export const TEXT_TO_SPEECH: readonly SpeechChoice[] = [
@@ -94,13 +105,22 @@ export type SpeechVoice = {
   downloadBytes?: number;
 };
 
-/** The voices an admin can choose, and the companies that offer cloud voices. */
-export type VoiceList = { voices: SpeechVoice[]; companies: CloudCompany[] };
+/** The voices an admin can choose, and the companies that offer cloud voices or write down speech. */
+export type VoiceList = {
+  voices: SpeechVoice[];
+  companies: CloudCompany[];
+  writers: TranscriptionCompany[];
+  /** Parakeet on the server, while it is the saved choice. */
+  parakeet?: ParakeetState;
+};
 
 export interface SpeechApi {
   voiceList(): Promise<VoiceList>;
   /** Keeps a company's key in the vault, in place of an earlier one. */
-  saveCompanyKey(company: CloudCompany, key: string): Promise<void>;
+  saveCompanyKey(
+    company: { providerName: string; keySecretName: string },
+    key: string,
+  ): Promise<void>;
   /** The voices and models the person who asks has starred. */
   favourites(): Promise<Favourite[]>;
   /** Stars a voice or a model; resolves with every favourite. */
@@ -281,6 +301,12 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
         keySecretName: one.key_secret_name,
         state: one.state,
       })),
+      writers: listed.transcription_providers.map((one) => ({
+        providerName: one.provider_name,
+        keySecretName: one.key_secret_name,
+        hasKey: one.has_key,
+      })),
+      parakeet: listed.parakeet,
     };
   };
   const readHousehold = async (): Promise<SpeechSettings> => {
@@ -536,6 +562,7 @@ export function createFakeSpeechApi(
 ): SpeechApi {
   let saved: SpeechSettings = { ...DEFAULT_SETTINGS };
   let listed = companies;
+  const savedKeys = new Set<string>();
   let favourites: Favourite[] = [{ type: "voice", voice_id: "heart" }];
   const devices: DeviceSensitivity[] = [
     {
@@ -559,8 +586,19 @@ export function createFakeSpeechApi(
         ),
       ).map((voice) => ({ ...voice })),
       companies: listed.map((one) => ({ ...one })),
+      writers: ["elevenlabs", "deepgram"].map((providerName) => ({
+        providerName,
+        keySecretName: `${providerName}_api_key`,
+        hasKey:
+          savedKeys.has(providerName) ||
+          listed.some(
+            (one) =>
+              one.providerName === providerName && one.state !== "not_set_up",
+          ),
+      })),
     }),
     async saveCompanyKey(company) {
+      savedKeys.add(company.providerName);
       listed = listed.map((one) =>
         one.providerName === company.providerName
           ? { ...one, state: "ready" }

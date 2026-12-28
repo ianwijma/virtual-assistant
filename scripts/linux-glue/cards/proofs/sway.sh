@@ -18,11 +18,10 @@ unpack
 seed 24
 
 start
-until_true 30 "swaymsg -t get_tree | grep -q '\"name\": \"Heem\"'"
+# The launcher opens. Without a keyboard, as here, it closes by itself.
+until_true 30 "swaymsg -t get_tree | grep -q '\"name\": \"Heem launcher\"'"
 sleep "$SECONDS_OPEN"
-swaymsg '[title="^Heem$"] kill' >/dev/null
-sleep 1
-check "the app lives on without its main window" "kill -0 $pid"
+check "the app lives on with every window closed" "kill -0 $pid"
 seen() { grim - | card_in_picture; }
 check "no card before the ring" "! seen"
 # Longer than the timer takes, also when the main window closed at once.

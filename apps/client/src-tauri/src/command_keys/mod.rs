@@ -23,7 +23,9 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
 
-use crate::launcher::{bring_launcher_forward_with, bring_main_window_forward, launcher_hide};
+use crate::launcher::{
+    bring_app_forward, bring_launcher_forward_with, launcher_hide, show_launcher,
+};
 use crate::listening::shortcut::{
     KEY_CHANGE_TURN, KeyGrabs, PushToTalkKeys, checked_key_combination, share_a_chord,
 };
@@ -415,8 +417,16 @@ struct FlagRequest {
     toggle_mute: bool,
     /// Open the launcher, with the desktop's activation token when it gave one.
     open_launcher: Option<Option<String>>,
-    /// The person started the app itself: no flag asks for one thing.
-    open_app: bool,
+    /// The person started the app itself, such as with its icon: no flag asks
+    /// for one thing. With the desktop's activation token when it gave one.
+    open_app: Option<Option<String>>,
+}
+
+/// Whether no flag asks for one thing. `flags`: without the program.
+fn starts_the_app(flags: &[String]) -> bool {
+    !flags
+        .iter()
+        .any(|flag| flag.starts_with("--") && !flag.starts_with(ACTIVATION_TOKEN_ARGUMENT))
 }
 
 impl FlagRequest {
@@ -430,11 +440,8 @@ impl FlagRequest {
             .map(str::to_owned);
         Self {
             toggle_mute: has(TOGGLE_MUTE_FLAG),
-            open_launcher: has(OPEN_LAUNCHER_FLAG).then_some(token),
-            open_app: !arguments
-                .iter()
-                .skip(1)
-                .any(|argument| argument.starts_with("--")),
+            open_launcher: has(OPEN_LAUNCHER_FLAG).then(|| token.clone()),
+            open_app: starts_the_app(arguments.get(1..).unwrap_or_default()).then_some(token),
         }
     }
 }
@@ -449,8 +456,11 @@ struct Requests {
     mute: bool,
     control: Option<ListeningControl>,
     open_launcher: Option<Option<String>>,
-    /// A second start asked for the app while this one still starts.
-    open_app: bool,
+    /// A second start asked for the app while this one still starts, or this one
+    /// opens the launcher.
+    open_app: Option<Option<String>>,
+    /// The activation token of this start.
+    own_token: Option<String>,
     launcher_ready: bool,
 }
 
@@ -462,9 +472,17 @@ impl EarlyRequests {
             mute: request.toggle_mute,
             control: None,
             open_launcher: request.open_launcher,
-            open_app: false,
+            open_app: None,
+            own_token: request.open_app.flatten(),
             launcher_ready: false,
         }))
+    }
+
+    /// This start opens the app, and it has no main window to do so.
+    pub fn app_started(&self) {
+        let mut requests = lock(&self.0);
+        let token = requests.own_token.take();
+        requests.open_app.get_or_insert(token);
     }
 
     /// A second start handed this command line over.
@@ -483,15 +501,15 @@ impl EarlyRequests {
             }
             bring_launcher_forward_with(app, token.as_deref());
         }
-        if request.open_app {
+        if let Some(token) = request.open_app {
             {
                 let mut requests = lock(&self.0);
                 if !requests.launcher_ready {
-                    requests.open_app = true;
+                    requests.open_app = Some(token);
                     return;
                 }
             }
-            bring_main_window_forward(app);
+            bring_app_forward(app, token.as_deref());
         }
     }
 
@@ -520,22 +538,20 @@ impl EarlyRequests {
         let (asked, open_app) = {
             let mut requests = lock(&self.0);
             requests.launcher_ready = true;
-            (
-                requests.open_launcher.take(),
-                std::mem::take(&mut requests.open_app),
-            )
+            (requests.open_launcher.take(), requests.open_app.take())
         };
-        if open_app {
-            bring_main_window_forward(app);
+        if let Some(token) = open_app {
+            bring_app_forward(app, token.as_deref());
         }
+        // Not a second press, which would hide it again.
         if let Some(token) = asked {
-            bring_launcher_forward_with(app, token.as_deref());
+            show_launcher(app, token.as_deref());
         }
     }
 }
 
 /// Start the program again with the desktop's activation token as an argument,
-/// when it opens the launcher and the desktop gave one. A second start hands
+/// when it may open the launcher and the desktop gave one. A second start hands
 /// over only its arguments, and a Wayland desktop gives the launcher the
 /// keyboard only with that token. Returns when there is nothing to pass on, or
 /// when that failed.
@@ -548,7 +564,9 @@ pub fn pass_activation_token_on() {
     let passed_on = arguments
         .iter()
         .any(|argument| argument.starts_with(ACTIVATION_TOKEN_ARGUMENT));
-    if token.is_empty() || passed_on || !arguments.iter().any(|a| a == OPEN_LAUNCHER_FLAG) {
+    let may_open_it =
+        starts_the_app(&arguments) || arguments.iter().any(|a| a == OPEN_LAUNCHER_FLAG);
+    if token.is_empty() || passed_on || !may_open_it {
         return;
     }
     let Ok(program) = std::env::current_exe() else {
@@ -747,16 +765,18 @@ mod tests {
             FlagRequest::of(&arguments)
         };
         let open_app = FlagRequest {
-            open_app: true,
+            open_app: Some(None),
             ..FlagRequest::default()
         };
         assert_eq!(request(&["heem-client"]), open_app);
+        let with_token = request(&["heem-client", "--activation-token=t-1"]);
+        assert_eq!(with_token.open_app, Some(key("t-1")));
         let open = request(&["heem-client", "--open-launcher", "--activation-token=t-1"]);
         assert_eq!(open.open_launcher, Some(key("t-1")));
-        assert!(!open.toggle_mute && !open.open_app);
+        assert!(!open.toggle_mute && open.open_app.is_none());
         let both = request(&["heem-client", "--toggle-mute", "--open-launcher"]);
         assert_eq!(both.open_launcher, Some(None));
-        assert!(both.toggle_mute && !both.open_app);
+        assert!(both.toggle_mute && both.open_app.is_none());
         // A start at login, and the talk key of the desktop, open no window.
         for flag in ["--in-tray", "--toggle-microphone"] {
             assert_eq!(request(&["heem-client", flag]), FlagRequest::default());

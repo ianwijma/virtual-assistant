@@ -37,7 +37,20 @@ pub struct FileFeedback {
     pub device_type: String,
     /// The app's own recent log lines, oldest first.
     pub app_log_lines: Vec<String>,
+    /// The pictures the person added, as base64 of a JPEG or PNG file, at most
+    /// [`REPORT_PICTURES_MAX`]. The server keeps only what is seen in them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub pictures_base64: Vec<String>,
 }
+
+/// The most pictures of one report.
+pub const REPORT_PICTURES_MAX: usize = 4;
+
+/// The most bytes of one picture file. A page makes its pictures smaller first. A
+/// whole report has to go out within the time one message may take, also over a
+/// phone's connection away from home.
+pub const REPORT_PICTURE_BYTES_MAX: usize = 500_000;
 
 impl Message for FileFeedback {
     const TYPE: &'static str = "feedback.file";
@@ -126,6 +139,10 @@ pub struct DeviceFeedbackFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub replaces_device_report_key: Option<String>,
+    /// The pictures the person added, as in `feedback.file`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub pictures_base64: Vec<String>,
 }
 
 impl Message for DeviceFeedbackFile {

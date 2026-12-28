@@ -13,13 +13,22 @@ export type CloudCompany = {
   state: CloudVoiceState;
 };
 
+/** A company that can write down what is said to an assistant. */
+export type TranscriptionCompany = {
+  providerName: string;
+  keySecretName: string;
+  hasKey: boolean;
+};
+
 const COMPANY_TITLES: Record<string, string> = {
   elevenlabs: "ElevenLabs",
   cartesia: "Cartesia",
 };
 
 export const companyTitle = (providerName: string) =>
-  COMPANY_TITLES[providerName] ?? providerName;
+  providerName === "deepgram"
+    ? "Deepgram"
+    : (COMPANY_TITLES[providerName] ?? providerName);
 
 /** The company of a voice such as `elevenlabs:abc`; none for a voice on this server. */
 export function companyOfVoice(voiceId: string): string | undefined {
@@ -59,7 +68,7 @@ export function whyNotSpeaking(
 /** How soon the list is asked for again while a company is still answering. */
 const ASK_AGAIN_MS = 1000;
 
-const EMPTY: VoiceList = { voices: [], companies: [] };
+const EMPTY: VoiceList = { voices: [], companies: [], writers: [] };
 
 /**
  * The voices and the cloud companies. The server answers at once; while it still
@@ -75,8 +84,11 @@ export function useVoiceList(speechApi: SpeechApi, off = false) {
       setProblem("");
     } catch (error) {
       setProblem(error instanceof Error ? error.message : String(error));
-      // A new list too, so a company that is loading is asked for again.
-      setList((now) => ({ ...now }));
+      // A new list too, so what is loading is asked for again.
+      setList((now) => ({
+        ...now,
+        parakeet: now.parakeet && { ...now.parakeet },
+      }));
     }
   }, [speechApi]);
 

@@ -77,6 +77,7 @@ async fn the_server_offers_media_find_to_the_assistant() {
     device
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: assistant.id,
             text: "Hi".to_string(),
         })

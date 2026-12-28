@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # X11 with the window manager in $WM, and a sound server without a real device.
 # The app starts as at login: no window. A talk key shows the bar by itself, the
-# tray says why nothing is heard, and a second start opens the main window. Home
+# tray says why nothing is heard, and a second start opens the launcher. Home
 # is out of reach the whole time.
 set -u
 [ "${1:-}" = --inner ] || exec dbus-run-session -- bash "$0" --inner
@@ -41,7 +41,8 @@ speaker_found() { [ "$(grep -c 'the speaker is back' ~/app.log)" -ge "$1" ]; }
 sound_server
 until_true 60 "[ -n \"\$(window 'Heem launcher')\" ]"
 sleep 3
-check "at login no window opens" "kill -0 $pid && ! visible Heem && ! assistant"
+check "at login no window opens" \
+  "kill -0 $pid && ! visible Heem && ! visible 'Heem launcher' && ! assistant"
 check "both speakers are found once the sound server runs" "until_true 40 'speaker_found 2'"
 until_true 20 "[ -s $autostart ]"
 check "the app starts at login from now on" "grep -q -- ' --in-tray$' $autostart"
@@ -83,6 +84,6 @@ until_true 10 "! assistant"
 check "the bar goes when it is done" "! assistant"
 
 $app >/dev/null 2>&1
-until_true 20 "visible Heem"
-check "starting the app again opens the main window" "visible Heem"
+until_true 20 "visible 'Heem launcher'"
+check "starting the app again opens the launcher" "visible 'Heem launcher' && ! visible Heem"
 finish signs

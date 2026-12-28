@@ -8,8 +8,8 @@ use ts_rs::TS;
 use crate::{Envelope, Message, MessageId};
 use crate::{
     a2ui, admin, admin_confirmation, admin_logs, assistants, audio, call, character, clipboard,
-    device_control, device_copy, devices, email, enrolment, favourites, feedback, figure,
-    figure_files, glance, health, ids, layouts, lists, live_information, media, models,
+    conversations, device_control, device_copy, devices, email, enrolment, favourites, feedback,
+    figure, figure_files, glance, health, ids, layouts, lists, live_information, media, models,
     notifications, people, permission, pinned_areas, push_to_talk, reference, rooms, session,
     setup, signin, speaker, sync, timer_commands, timers, update, vendor_tools, voice, wallpapers,
 };
@@ -62,6 +62,7 @@ pub fn protocol_ts() -> String {
     o.plain::<ids::PersonId>();
     o.plain::<ids::DeviceId>();
     o.plain::<ids::AssistantId>();
+    o.plain::<ids::ConversationId>();
     o.plain::<ids::ListId>();
     o.plain::<ids::GalleryId>();
     o.plain::<ids::PictureId>();
@@ -174,6 +175,16 @@ pub fn protocol_ts() -> String {
     o.message::<voice::SpeechLoudness>();
     o.message::<voice::SpeechClause>();
     o.message::<voice::Closed>();
+    // Conversations.
+    o.plain::<conversations::ConversationPlace>();
+    o.message::<conversations::ConversationsList>();
+    o.plain::<conversations::ConversationSummary>();
+    o.message::<conversations::ConversationsPage>();
+    o.message::<conversations::ConversationRead>();
+    o.plain::<conversations::ConversationLine>();
+    o.message::<conversations::ConversationLines>();
+    o.plain::<conversations::ChosenConversation>();
+    o.message::<conversations::ConversationEntered>();
     // Call.
     o.message::<call::StartCall>();
     o.message::<call::MuteCall>();
@@ -312,6 +323,8 @@ pub fn protocol_ts() -> String {
     o.plain::<admin::ListedVoice>();
     o.plain::<admin::CloudVoiceState>();
     o.plain::<admin::CloudVoiceProvider>();
+    o.plain::<admin::CloudTranscriptionProvider>();
+    o.plain::<admin::ParakeetState>();
     o.message::<admin::VoicesListed>();
     o.plain::<favourites::Favourite>();
     o.message::<favourites::ListFavourites>();
@@ -348,11 +361,17 @@ pub fn protocol_ts() -> String {
     o.message::<admin::ReportPreviewed>();
     o.message::<admin::SendReport>();
     o.message::<admin::ReportSent>();
+    o.message::<admin::AddReportPictures>();
+    o.message::<admin::LeaveReportPicturesOut>();
     o.message::<admin::SetGithubToken>();
     o.message::<admin::ReadGithubToken>();
     o.message::<admin::RemoveGithubToken>();
     o.message::<admin::GithubTokenState>();
     o.message::<admin::MarkReportReported>();
+    o.plain::<admin::ReportPicture>();
+    o.message::<admin::ReadReportPicture>();
+    o.message::<admin::ReportPictureRead>();
+    o.message::<admin::SetReportPictureRemoved>();
     o.message::<admin::EditReportText>();
     o.message::<admin::RemoveReportAttachment>();
     o.message::<admin::RestoreReportAttachment>();
@@ -714,6 +733,7 @@ pub fn protocol_ts() -> String {
     // Composed cards.
     o.message::<a2ui::ComposedCard>();
     o.message::<a2ui::CardAnswer>();
+    o.message::<a2ui::CardEntered>();
     o.plain::<a2ui::CardAnswerOutcome>();
     o.message::<a2ui::CardAnswerResult>();
     o.message::<a2ui::CardValues>();

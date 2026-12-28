@@ -1,6 +1,6 @@
 // Development only: screens that need a server, with fixed words, for pictures.
 // Open /src/phone/preview/preview.html?view=call on the client's dev server.
-// The views: figure, call, stage, sheet, menu, settings, card and card-done. With
+// The views: figure, call, stage, sheet, menu, card and card-done. With
 // `&server=0.0.1-rc.5` the server runs another version than the app.
 import { HeemIconProvider } from "@heem/assets/icons";
 import type { Bridge } from "@heem/bridge";
@@ -17,12 +17,6 @@ import butterfly from "../../../../../figures/butterfly/package/butterfly.zip?ur
 import "../../safe-area.css";
 import "../../styles.css";
 import { AssistantFigure } from "../../screens/AssistantFigure";
-import {
-  fakeListeningApi,
-  fakePhoneSettingsApi,
-  fakeSettingsStore,
-  SettingsView,
-} from "../../settings";
 
 /**
  * The real figure through one conversation: idle, listening from second 3 to 8,
@@ -194,21 +188,6 @@ function shown() {
             </Sheet>
           </SheetLayer>
         </div>
-      );
-    case "settings":
-      return (
-        <SettingsView
-          store={fakeSettingsStore()}
-          listeningApi={fakeListeningApi()}
-          phoneSettingsApi={
-            params.has("phone") ? fakePhoneSettingsApi() : undefined
-          }
-          hideListening={params.has("phone")}
-          hideDesktopOnly={params.has("phone")}
-          feedback={{ bridge: {} as Bridge, deviceForm: "phone" }}
-          version={version}
-          onLeave={nothing}
-        />
       );
     case "menu":
       return layout(null);

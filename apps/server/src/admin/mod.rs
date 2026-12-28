@@ -52,8 +52,8 @@ use crate::summoning::Summoner;
 use crate::timers::TimerService;
 use crate::vault::Vault;
 use crate::vendor_tools::VendorTools;
-use crate::voice::CloudVoices;
-pub use speech::{SpeechEngines, VoiceLoader};
+use crate::voice::{CloudVoices, MakeWriter, real_writers};
+pub use speech::{ParakeetEngine, SpeechEngines, VoiceLoader};
 
 /// What the admin handlers need. Each area adds a field only for a service
 /// that is not here yet.
@@ -118,6 +118,8 @@ pub struct Admin {
     voice_loader: Mutex<Option<VoiceLoader>>,
     /// Held by the test that listens to an admin: one at a time.
     speech_tests: Arc<Semaphore>,
+    /// Makes the writer of the cloud company that a speech test goes to.
+    make_writer: Mutex<MakeWriter>,
     ids: Mutex<MessageIds>,
 }
 
@@ -160,6 +162,7 @@ impl Admin {
             summoner: OnceLock::new(),
             voice_loader: Mutex::new(None),
             speech_tests: Arc::new(Semaphore::new(1)),
+            make_writer: Mutex::new(real_writers()),
             vault,
             feedback,
             sign_in_codes,
@@ -226,11 +229,15 @@ impl Admin {
             | "feedback.find_report"
             | "feedback.preview"
             | "feedback.send"
+            | "feedback.add_pictures"
+            | "feedback.leave_pictures_out"
             | "feedback.set_token"
             | "feedback.read_token"
             | "feedback.remove_token"
             | "feedback.mark_reported"
             | "feedback.edit_text"
+            | "feedback.read_picture"
+            | "feedback.set_picture_removed"
             | "feedback.remove_attachment"
             | "feedback.restore_attachment"
             | "feedback.remove_logs"

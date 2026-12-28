@@ -17,6 +17,10 @@ pub struct DeviceId(pub String);
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 pub struct AssistantId(pub String);
 
+/// A conversation's id. An opaque string made by the server.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+pub struct ConversationId(pub String);
+
 /// A list's id. An opaque string.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 pub struct ListId(pub String);

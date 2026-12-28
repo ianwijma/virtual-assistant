@@ -183,17 +183,18 @@ The speech provider is the text-to-speech provider
 Speech to text has a provider of its own (`speech_to_text_provider`). The
 voice no longer implies the provider.
 
-The running server builds its speech engines from these settings, local
-engines only for now:
+The running server builds its speech engines from these settings:
 
 - **The model files are in `<data_dir>/models/`,** with the layout of
   `HEEM_VOICE_MODELS`. Downloading them stays with set-up, a later
   package.
 - **The provider is chosen per side:** `speech_to_text_provider` for
   speech to text and `text_to_speech_provider` for text to speech. They
-  replace the single `speech_provider`. Each takes `local` only for now,
-  and any other name is refused until a cloud engine exists. With
-  `local`, speech to text is Moonshine, and `speech_voice` is a Piper
+  replace the single `speech_provider`. Speech to text takes `local`,
+  `parakeet`, `elevenlabs` or `deepgram`. The local engine is built with
+  each of them, as it finds the wake word, and the choice is read again for
+  each request. Parakeet is loaded beside it while it is chosen and
+  downloaded. With `local`, speech to text is Moonshine, and `speech_voice` is a Piper
   voice file name or `kokoro:<speaker>`. `speech_voice` belongs to text
   to speech, and `speech_language` stays shared.
 - **The set-up message carries both providers.** `setup.speech` has

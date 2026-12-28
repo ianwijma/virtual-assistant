@@ -662,6 +662,19 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     chosen, as a test must test the chosen model. The page says so before
     the recording starts. In the test of the wake word it never does.
     (from the review of #902) [speech to text]
+107. Only what is said to an assistant goes to a cloud company, and with the
+     wake word in front that is known only once the sentence is finished.
+     Its answer then comes later: up to 1 second with ElevenLabs and 2 with
+     Deepgram. In an open conversation it is about 0.6 seconds, and 1 to 2.
+     Is that wait accepted?
+     Reading: yes. Privacy comes before speed here, and an admin chooses
+     the cloud.
+     (from feedback 59) [speech to text]
+108. Parakeet is downloaded when an admin chooses it. What happens to its
+     files, 656 MB, when another model is chosen later?
+     Reading: they stay on the disk, so that going back needs no second
+     download. It only leaves the memory.
+     (from feedback 39) [speech to text]
 
 ### Feedback reports
 
@@ -669,6 +682,16 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      Reading: yes, as a fact beside the version of the app. An admin can
      remove it like every other fact.
      (from feedback 45) [feedback]
+104. The pictures of a report go to a branch of the feedback repository, as
+     in the project Soap Tank. How exactly?
+     Reading: as there. The issue is made first. Then its pictures go to
+     the branch `attachments`, in a folder with the number of the issue,
+     and the issue shows them. They go only while GitHub says that the
+     repository is private: its owner and everyone they invited can see
+     them then. When it fails the issue stays and says so, and an admin
+     can try again. The token needs the right to write issues and the
+     right to write contents.
+     (from feedback 38) [feedback]
 
 ### A touch on a notification, on a phone
 
@@ -683,20 +706,42 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      Reading: no, not while they are removed. A restore brings them back.
      (from the review of #914) [web admin]
 
-### Cards, the figure and the version
+### The areas in the launcher, and a window for the settings
 
-110. Someone ticks things on a card, does not press Done, and just goes on
-     talking. Does the assistant know what is ticked?
-     Suggested answer: yes, it hears what is ticked with the next words.
-     (from feedback 66) [a2ui]
-111. The app and the server run different versions. Does the version line
-     also say which one to update?
-     Suggested answer: yes, "Update the app" or "Update the server".
-     (from feedback 50) [components]
+All of these are in [visual desktop](design/visual/desktop.md).
+
+107. "Actions there should be multiple": which actions does each area get in
+    the launcher?
+    Reading: a list and "New" for Chat, Lists and Timers ("Chats", "New
+    chat", "Lists", "New list"), and one action per list and per recent
+    chat, such as "Wish list", found by its name in the search.
+    (from feedback 46)
+108. "Overview should show you the initial launcher page". What becomes of
+    what only the Overview page of the main window has: reports to review
+    and changes that were refused?
+    Reading: they move to "Notifications", which holds everything that
+    waits for the person. (from feedback 46)
+109. What does a chat that is opened again show of its cards?
+    Reading: its words, and only the cards of this run of the app. Cards are
+    not kept with a chat. (from feedback 46)
+110. Does the main window go away too where the desktop shows no cards of
+    Heem, such as GNOME on Wayland without the extension?
+    Reading: no. It stays there with the areas and the cards, until the
+    extension runs: the cards would show nowhere. (from feedback 46)
+111. How does a person change the four chips without the main window?
+    Reading: in the launcher: "Change the four chips", or Edit in the sheet
+    of all areas. A list can be one of them. (from feedback 46)
+
+### Cards and the figure
+
 112. How does the figure move while it listens?
      Reading: as while it is idle, on top of leaning in: a small shift of
      weight, and its wings or gills go on. Muted, it still stands still.
      (from feedback 64) [figure animation]
+113. What goes along with the next words from a card that was not sent?
+     Reading: all the card holds at that moment, for as long as it is open
+     and the conversation is the same. A card with a password field sends
+     nothing before its button is pressed. (from feedback 66) [a2ui]
 
 ## 1. Now
 

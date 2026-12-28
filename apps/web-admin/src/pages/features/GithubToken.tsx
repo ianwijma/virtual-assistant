@@ -17,17 +17,16 @@ import type { FeaturesInterface, GithubToken } from "./features";
 /** Only that a token was typed is kept for the tab, never the token. */
 const TOKEN_FORM = "features/feedback-token";
 
-/** GitHub's page for a new token, with the name and the one right filled in. */
-const NEW_TOKEN_LINK =
-  "https://github.com/settings/tokens/new?description=Heem%20feedback&scopes=public_repo";
-const SIGN_UP_LINK = "https://github.com/signup";
-
-/** GitHub's page for a token that reaches only the repositories of `owner`. */
-function ownRepositoryTokenLink(owner: string) {
+/**
+ * GitHub's page for a token that reaches only chosen repositories of `owner`,
+ * with its name and its two rights filled in.
+ */
+function newTokenLink(owner: string) {
   const fields = new URLSearchParams({
     name: "Heem feedback",
     target_name: owner,
     issues: "write",
+    contents: "write",
   });
   return `https://github.com/settings/personal-access-tokens/new?${fields}`;
 }
@@ -57,7 +56,7 @@ export function tokenWords(token: GithubToken): {
     case "lacks_right":
       return {
         title: "Your token cannot create issues",
-        description: "It misses the right public_repo. Make a new one.",
+        description: `It cannot open ${token.repository}. Make a new one for that repository.`,
       };
     case "not_accepted":
       return {
@@ -104,37 +103,33 @@ export function TokenSteps({ repository }: { repository: string }) {
     >
       <p className="m-[0]">
         A token is a key. With it, Heem creates issues on GitHub in your name.
-      </p>
-      <p className="m-[0] [overflow-wrap:anywhere]">
-        <b className="text-text">Is {repository} yours?</b> Then{" "}
-        <OutsideLink href={ownRepositoryTokenLink(owner)}>
-          make a token for only that one
-        </OutsideLink>
-        . Pick it under "Only select repositories", and go to step 3.
-      </p>
-      <p className="m-[0]">
-        <b className="text-text">Is it someone else's?</b> Follow all steps.
+        This one opens only the repository for the reports.
       </p>
       <ol className="m-[0] flex list-decimal flex-col gap-2 pl-4">
         <li>
-          Sign in to GitHub. No account?{" "}
-          <OutsideLink href={SIGN_UP_LINK}>Create one</OutsideLink>, it is free.
+          Sign in to GitHub as <b className="text-text">{owner}</b>. A private
+          repository opens only for its owner and the people they invited. Are
+          you invited? GitHub then takes only a classic token with the right{" "}
+          <b className="text-text">repo</b>, which opens all your repositories.
         </li>
         <li>
-          Open <OutsideLink href={NEW_TOKEN_LINK}>New token</OutsideLink>. Only{" "}
-          <b className="text-text">public_repo</b> has to be ticked.
+          Open <OutsideLink href={newTokenLink(owner)}>New token</OutsideLink>.
+          Choose when it expires.
+        </li>
+        <li className="[overflow-wrap:anywhere]">
+          Under "Only select repositories", pick{" "}
+          <b className="text-text">{repository}</b>.
         </li>
         <li>
-          Choose when it expires. Press{" "}
-          <b className="text-text">Generate token</b> at the bottom.
+          The permissions are filled in: <b className="text-text">Issues</b> for
+          the reports and <b className="text-text">Contents</b> for their
+          pictures, both "Read and write".
         </li>
-        <li>Copy the token and paste it below. GitHub shows it only once.</li>
+        <li>
+          Press <b className="text-text">Generate token</b>, copy it and paste
+          it below. GitHub shows it only once.
+        </li>
       </ol>
-      <p className="m-[0]">
-        Know this: with public_repo, a token can also change the code in all
-        your public repositories. GitHub has no smaller right for a repository
-        of someone else.
-      </p>
     </section>
   );
 }

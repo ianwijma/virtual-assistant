@@ -95,6 +95,34 @@ impl Message for CardAnswer {
     const TYPE: &'static str = "a2ui.answer";
 }
 
+/// Device to server: what stands on a card that is not sent yet, after a person changed
+/// something on it. The assistant hears it with the person's next words. It has no
+/// answer. A device does not send it for a card with a password field.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct CardEntered {
+    /// The card.
+    pub card_id: CardId,
+    /// The assistant that composed it.
+    pub assistant: AssistantId,
+    /// The card's data as it is now, unchanged.
+    #[ts(type = "Record<string, unknown>")]
+    pub entered_values: serde_json::Map<String, serde_json::Value>,
+}
+
+impl std::fmt::Debug for CardEntered {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CardEntered")
+            .field("card_id", &self.card_id)
+            .field("assistant", &self.assistant)
+            .field("entered_values", &"..")
+            .finish()
+    }
+}
+
+impl Message for CardEntered {
+    const TYPE: &'static str = "a2ui.entered";
+}
+
 /// Server to device: what came of the answer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct CardAnswerResult {

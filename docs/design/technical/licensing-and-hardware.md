@@ -73,7 +73,7 @@ sold. See [speech to text](voice/speech-to-text.md) and
 |---|---|---|
 | Moonshine | MIT | Default speech to text |
 | Moonshine, the older models for languages other than English | Non-commercial | Not used |
-| Parakeet-TDT 0.6B v3 | CC-BY-4.0, needs attribution | Suggested for bigger machines |
+| Parakeet-TDT 0.6B v3 | CC-BY-4.0, needs attribution | A choice on the Speech page, for bigger machines. Downloaded only when chosen |
 | Whisper | MIT | Allowed; it does not stream |
 | Piper voice "ljspeech" | Public domain: [its publisher](https://brycebeattie.com/files/tts/) releases the LJSpeech medium and high model files as public domain | Default voice |
 | Kokoro-82M | Apache-2.0 | Suggested voice |
