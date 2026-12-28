@@ -1,9 +1,9 @@
 # The app on iPhone and iPad
 
 Research into what an iOS version needs: hardware, software, accounts and
-code. The owner would like to do it without a Mac. Nothing here is decided.
-The questions it raises are 98 to 105 in
-[the open questions](../open-questions.md).
+code. The owner would like to do it without a Mac. What was decided from it
+is in [the phone and tablet app](../design/technical/clients/mobile.md#ios-and-macos),
+and the order of the work in [the iOS plan](../ios-plan.md).
 
 Researched on 28 December 2026. "Verified" means read in this repository,
 tried, or read in documentation of Apple or GitHub. "Reported" means read in
@@ -15,7 +15,8 @@ No iOS app was built.
 - **It can be done without owning a Mac.** The app still has to be built on
   macOS, but GitHub lends one for each build. That is free and unlimited for
   a public repository, which this is (verified).
-- **A real iPhone is needed,** and the paid Apple Developer Program.
+- **A real iPhone is needed.** A free Apple account is enough to start. Push,
+  TestFlight and the App Store need the paid Apple Developer Program.
 - **The screens and the core carry over.** The work is the native part: about
   4,100 lines of Kotlin have to get a counterpart in Swift.
 - **Three things cannot work as on Android:** the wake word with the app
@@ -47,8 +48,11 @@ No iOS app was built.
 - **Tools that build on Linux exist** (`xtool`, `xcross`), but their own
   documentation points out that Apple's licence allows its SDK only on Apple
   hardware. They do not mention Tauri. Not advised.
-- **A free Apple account** installs an app for 7 days at a time, without
-  push. Enough for a first trial only.
+- **A free Apple account** installs an app for 7 days at a time, on at most 3
+  devices with 3 apps each (verified), and without push (reported). GitHub
+  then builds an unsigned app, and a tool on Linux signs and installs it.
+  Impactor and iloader run on Linux (reported, up to iOS 26). The tool is
+  chosen in the trial.
 
 ## What was tried
 
@@ -86,6 +90,11 @@ Read in the code (verified). The size of each piece of work is a judgement.
   background (reported). So it ends with a phone call or when the app is
   swiped away, until the app is opened. An orange dot shows all the time,
   and Apple's review may refuse it.
+- **Another assistant in the place of Siri** is possible only in Japan: on
+  the side button, without a wake word, with an entitlement of Apple
+  (verified). No such choice was found for the EU. A widget that opens the app
+  works everywhere, and the app may then use the microphone, as it is on the
+  screen (assumed).
 - **An alarm the iPhone knows rings well.** AlarmKit goes through silent mode
   and Focus (verified), and rings with the app closed.
 - **An alarm set elsewhere may not reach a closed iPhone.** Apple does not
@@ -93,11 +102,10 @@ Read in the code (verified). The size of each piece of work is a judgement.
   hour (verified). Whether the notification extension may set an alarm is
   disputed: a forum answer says no, one blog says it worked (reported). An
   ordinary notification at the moment of ringing does arrive.
-- **Notifications away from home.** With an empty wake-up (decision 762) the
-  extension has about 30 seconds to fetch the text from home (verified).
-  Away without Tailscale it cannot, and the notification says only that
-  there is something new. The relay could carry the text encrypted instead,
-  with a key that only the server and the iPhone have.
+- **Notifications away from home.** With an empty wake-up the extension has
+  about 30 seconds to fetch the text from home (verified). Away without
+  Tailscale it cannot. An encrypted text in the push does arrive, so that was
+  chosen (decision 2446).
 - **The home network.** Extensions share the app's permission for it, and
   finding the server with Bonjour by its named service needs no special
   permission from Apple (verified).
@@ -114,18 +122,11 @@ Read in the code (verified). The size of each piece of work is a judgement.
 - **TestFlight for the household** needs no App Store review for members of
   the team. Each build works for 90 days (assumed).
 
-## The order
-
-1. **Trial:** the project, the workflow, the Rust conditions and the page.
-   Done when the app opens on an iPhone and chats with the server.
-2. **Voice** with the app open.
-3. **Notifications:** the relay, the server's part and the extension.
-4. **Alarms** with AlarmKit.
-5. **iPad** as a household tablet.
-6. **App Store:** the licence permission, the demo server and the review.
-
 ## Sources
 
+- [Apple: the side button in Japan](https://developer.apple.com/documentation/appintents/launching-your-voice-based-conversational-app-from-the-side-button-of-iphone)
+- [Sideloading tools compared](https://libshortcut.com/blog/install-ipa-iphone-without-jailbreak/)
+  and [free and paid accounts](https://expo.dev/blog/apple-developer-program-explained-free-vs-paid)
 - [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
   and [limits](https://docs.github.com/en/actions/reference/limits)
 - [Apple: memberships](https://developer.apple.com/support/compare-memberships/)

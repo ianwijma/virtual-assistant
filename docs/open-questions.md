@@ -623,39 +623,19 @@ All of these are in [desktop](design/technical/clients/desktop.md).
 All of these are in [mobile], and come from
 [the research into iOS](reference/ios.md).
 
-98. On what is the iOS app built, without a Mac?
-    Suggested answer: on GitHub's macOS runners, free for a public
-    repository. A Mac is rented for a day only when a bug cannot be found
-    otherwise.
-99. When does the project pay for Apple's developer account?
-    Feedback (owner, 2026-12-28): the first version is only for the owner's
-    own iPhone, with a free account. But a free account gets no push, which
-    the encrypted relay and an alarm by push need.
-    Suggested answer: start free, and pay when the work on notifications
-    starts.
-100. Which is the lowest version of iOS?
-    Suggested answer: iOS 26, on an iPhone 11 or later. Alarms that ring
-    through silent mode need it.
-101. When does an iPhone hear the wake word?
-    Feedback (owner, 2026-12-28): "You should be able to register an
-    alternative assistant". Apple allows that only in Japan, on the side
-    button and without a wake word.
-    Suggested answer: only while the app is open. Elsewhere a person opens
-    Heem, listening at once, with the Action button or a phrase to Siri.
-102. What does the push relay carry (now an empty wake-up, decision 762)?
-    Suggested answer: the notification, encrypted with a key that only the
-    server and the iPhone have. It then also shows away from home without
-    Tailscale.
-103. An alarm is set on another device while the app on the iPhone is
-    closed. How does the iPhone ring?
-    Suggested answer: with an ordinary notification with sound at that
-    moment. Once the app was opened, it is a full alarm.
-104. Is the iPad as a household tablet in the first iOS version?
-    Suggested answer: no, the iPhone first and the iPad after it.
-105. When does the work on iOS start (after the first release, decision
-    158)?
-    Suggested answer: a small trial now, until the app opens on an iPhone
-    and chats. The rest after the first release.
+98. The owner wants to "start with a schedule" for iOS. May the building
+    start before the first release is out (decision 158)?
+    Reading: the plan is all that is made now. After that the owner starts
+    each thread when they like, also before the first release.
+    (from decision 2449) [the iOS plan](ios-plan.md)
+99. The owner wants a widget to start talking quickly, in place of a button
+    or a phrase to Siri. When does an iPhone hear the wake word then?
+    Reading: only while the app is open. With the app closed the widget is
+    the way in.
+    (from decision 2445)
+100. Does the widget also start listening on a locked phone?
+    Reading: no. The phone asks to be unlocked first, and then Heem listens.
+    (from decision 2445)
 
 ## 1. Now
 

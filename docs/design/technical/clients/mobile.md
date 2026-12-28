@@ -72,6 +72,9 @@ which screen it opens on, in the settings of the app on that device.
 - **A call has one device message each for starting, muting and ending
   it:** `call.start`, `call.mute` and `call.end`. See
   [the protocol](../server/protocol.md).
+- **A widget starts a conversation,** on Android and on iOS. A touch on it
+  opens Heem, and the assistant listens at once. On a locked phone the
+  person unlocks it first. How it looks is not designed yet.
 - **A touch on a clipboard item copies it to the phone.** Holding it
   opens the item, with its whole content and where and when it was
   copied. Its buttons are the actions of the desktop: Copy, Open, Save to
@@ -286,16 +289,38 @@ admin's approval. See [pairing](../server/pairing.md).
 
 ## iOS and macOS
 
-iOS and macOS are built after the first release. A Mac is planned to be
-available by then; until then a macOS build can be made in GitHub's CI.
-The project publishes its own builds for each platform. Someone who
-builds their own version publishes it themselves.
+macOS is built after the first release. iOS has [a plan](../../../ios-plan.md)
+of its own, and the owner starts its threads. The project publishes its own
+builds for each platform. Someone who builds their own version publishes it
+themselves.
+
+**The iOS app is built on GitHub's macOS runners,** so nobody needs a Mac.
+A Mac is rented for a day only when a bug cannot be found otherwise.
+
+**The lowest version is iOS 26,** on an iPhone 11 or later. AlarmKit, which
+rings through silent mode and Focus, needs it.
+
+**The first version is for the owner's own iPhone, with a free Apple
+account.** It is installed again every 7 days. Apple gives push only to a
+paid account, so the project pays for one when the work on push starts.
+
+**The first version covers the iPhone and the iPad as a household tablet.**
+
+**An iPhone hears the wake word only while the app is open.** Apple lets
+another assistant take the place of Siri only in Japan, on the side button
+and without a wake word.
 
 **Notifications reach an iPhone through a small relay run by the
-project,** once iOS is built, after the first release. The relay sends a
-wake-up without content through Apple's push. The iPhone then fetches
-the notification from the home server itself, so the relay never sees
-what it says.
+project.** The home server encrypts the notification with a key that only it
+and the iPhone have, and the relay passes it on through Apple's push. The
+iPhone decrypts it. So the relay and Apple never see what it says, and it
+also shows away from home without Tailscale.
+
+**An alarm that was set on another device is sent to a closed iPhone by
+push.** Apple does not promise that such a push arrives. When the iPhone did
+not confirm the alarm, an ordinary notification with sound comes at the
+moment of ringing. Where the alarm is set, Heem says that the iPhone might
+not get it.
 
 **The project's own iOS build is published through the App Store under an
 additional permission** of the licence, under section 7 of the GPLv3,
@@ -328,35 +353,13 @@ dependency under the GPL that lacks such a permission. See
 
 These are about iOS, from [the research](../../../reference/ios.md):
 
-- On what is the iOS app built, without a Mac?
-  Suggested answer: on GitHub's macOS runners, free for a public
-  repository. A Mac is rented for a day only when a bug cannot be found
-  otherwise.
-- When does the project pay for Apple's developer account?
-  Feedback (owner, 2026-12-28): the first version is only for the owner's
-  own iPhone, with a free account. But a free account gets no push, which
-  the encrypted relay and an alarm by push need.
-  Suggested answer: start free, and pay when the work on notifications
-  starts.
-- Which is the lowest version of iOS?
-  Suggested answer: iOS 26, on an iPhone 11 or later. Alarms that ring
-  through silent mode need it.
-- When does an iPhone hear the wake word?
-  Feedback (owner, 2026-12-28): "You should be able to register an
-  alternative assistant". Apple allows that only in Japan, on the side
-  button and without a wake word.
-  Suggested answer: only while the app is open. Elsewhere a person opens
-  Heem, listening at once, with the Action button or a phrase to Siri.
-- What does the push relay carry (now an empty wake-up, decision 762)?
-  Suggested answer: the notification, encrypted with a key that only the
-  server and the iPhone have. It then also shows away from home without
-  Tailscale.
-- An alarm is set on another device while the app on the iPhone is closed.
-  How does the iPhone ring?
-  Suggested answer: with an ordinary notification with sound at that moment.
-  Once the app was opened, it is a full alarm.
-- Is the iPad as a household tablet in the first iOS version?
-  Suggested answer: no, the iPhone first and the iPad after it.
-- When does the work on iOS start (after the first release, decision 158)?
-  Suggested answer: a small trial now, until the app opens on an iPhone and
-  chats. The rest after the first release.
+- The owner wants to "start with a schedule" for iOS. May the building start
+  before the first release is out (decision 158)?
+  Reading: the plan is all that is made now. After that the owner starts
+  each thread when they like, also before the first release.
+- The owner wants a widget to start talking quickly, in place of a button or
+  a phrase to Siri. When does an iPhone hear the wake word then?
+  Reading: only while the app is open. With the app closed the widget is the
+  way in.
+- Does the widget also start listening on a locked phone?
+  Reading: no. The phone asks to be unlocked first, and then Heem listens.

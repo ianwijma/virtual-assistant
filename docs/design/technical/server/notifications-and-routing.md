@@ -418,8 +418,8 @@ to personal devices.
 - **There is no Google push and no relay in the first release.** Away from
   home without Tailscale a phone gets nothing until it reconnects, and the
   app says so. UnifiedPush can come later.
-- **On an iPhone, after the first release,** a small relay run by the
-  project wakes the phone. See
+- **On an iPhone** a small relay run by the project passes the
+  notification on, encrypted so that only the iPhone can read it. See
   [the phone and tablet app](../clients/mobile.md#ios-and-macos).
 
 ## Devices confirm what they received
