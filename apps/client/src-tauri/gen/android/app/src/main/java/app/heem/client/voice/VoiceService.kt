@@ -30,6 +30,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import app.heem.client.MainActivity
 import app.heem.client.alarm.AlarmService
+import app.heem.client.alarm.PhoneAlarms
 import app.heem.client.alarm.SendJob
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
@@ -426,7 +427,11 @@ class VoiceService : Service() {
         when {
           // Screens that opened meanwhile have started a relay of their own.
           started == RelayStart.RUNS || MainActivity.openScreens > 0 -> startWorkers()
-          started == RelayStart.NOT_SIGNED_IN -> stopSelf()
+          started == RelayStart.NOT_SIGNED_IN -> {
+            // Something of the last sign-in may be left.
+            PhoneAlarms.signedOut(applicationContext)
+            stopSelf()
+          }
           else -> workerFailed()
         }
       }

@@ -267,6 +267,32 @@ screen in a browser, and it is set up like any other device.
   the server, and the record stays until an admin removes it.
 - Removing a device cancels its credential at once. The device returns to
   its first-run screen the next time it connects.
+- **Until someone pairs it again, a removed device behaves as not signed
+  in,** also after a restart without home. The main window shows the
+  set-up, the launcher and the cards hold nothing of the last person, and
+  nothing rings. The data stays hidden on the device. This starts when
+  home has told the device that it does not know it any more.
+- **When another person pairs a device that still holds someone's data,**
+  everything of the first person is cleared before anything is sent or
+  shown, in the way of [Sign out](settings.md#reset), with a restart of
+  the app. Only the new sign-in and the addresses of that home stay, with
+  what a Sign out keeps on a computer. After the restart the set-up goes
+  on with the step for recording a voice, where a person's own device has
+  one, and then opens the main screens. While the app waits for home before
+  that step, it says "Connecting to your home". When home stays away for 15
+  seconds the main screens open, and the step comes at the next start. The
+  same clearing goes for a change between a person's device and a household
+  device, and when the device does not know whose it was.
+- **A device that does not surely know whose it is shows nothing** of what
+  it holds, until home has said who it belongs to.
+- **While a device is pairing, only the messages of pairing go out,** until
+  it knows that the new sign-in belongs to the same person. Nothing that
+  waited on the device can go out under another name.
+- **When the same person pairs it again,** everything stays, and what
+  waited is sent.
+- **The device remembers who used it last** in the table
+  `signed_in_person`, with the columns `id`, `person_id` and
+  `home_removed_device` (1 after home has removed the device, else 0).
 
 ## The messages
 

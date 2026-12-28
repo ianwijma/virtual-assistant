@@ -80,6 +80,7 @@ import {
   useMicrophoneMute,
 } from "./settings";
 import { deviceForm } from "./setup/device-form";
+import { followSession, voiceStepDoneLocation } from "./setup/followSession";
 import { SetupScreen } from "./setup/SetupScreen";
 import { TabletRoot } from "./tablet/TabletRoot";
 
@@ -485,25 +486,27 @@ export function App(props: { walk?: boolean }) {
     },
   };
 
-  // A device with a kept sign-in opens the main screens: on an authenticated
-  // welcome (a kept credential resumed), and, offline, on the page location
-  // the core replays at start. Only the set-up is left; a visit to Settings
-  // stays. An unpaired device keeps the set-up.
-  useEffect(() => {
-    const toMain = () =>
-      setScreen((current) => (current === "setup" ? "main" : current));
-    const stops = [
-      bridge.on("session.welcome", (body) => {
-        if (body.device) toMain();
+  // Only the set-up is left for the main screens; a visit to Settings stays.
+  const [onlyVoiceStep, setOnlyVoiceStep] = useState(false);
+  // The page is about to load anew: what the set-up still finishes is nobody's.
+  const startsAgain = useRef(false);
+  useEffect(
+    () =>
+      followSession(bridge, {
+        inSetup: () => screenNow.current === "setup",
+        toVoiceStep: () => setOnlyVoiceStep(true),
+        toMain: () =>
+          setScreen((current) => (current === "setup" ? "main" : current)),
+        // The page holds what it showed of the last person in many places, so
+        // it loads anew. The mock's welcome never names a device.
+        startAgain: () => {
+          if (inMock) return;
+          startsAgain.current = true;
+          location.replace(location.pathname);
+        },
       }),
-      bridge.on("session.page_location", (body) => {
-        if (body.location === "main") toMain();
-      }),
-    ];
-    return () => {
-      for (const stop of stops) stop();
-    };
-  }, []);
+    [],
+  );
 
   // The main screens are where a restart returns to: tell the core, which
   // keeps it with the sign-in and forgets it with the sign-in.
@@ -534,7 +537,17 @@ export function App(props: { walk?: boolean }) {
             bridge={bridge}
             walk={walk}
             commandKeysApi={commandKeysApi}
-            onGranted={() => setScreen("main")}
+            onlyVoiceStep={onlyVoiceStep}
+            signedIn={signedIn}
+            onVoiceStepDone={() => {
+              if (startsAgain.current) return;
+              bridge.send("session.page_location", {
+                location: voiceStepDoneLocation,
+              });
+            }}
+            onFinished={() => {
+              if (!startsAgain.current) setScreen("main");
+            }}
           />
         </div>
       )}

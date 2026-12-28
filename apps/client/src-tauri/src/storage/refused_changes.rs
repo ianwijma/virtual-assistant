@@ -325,14 +325,7 @@ fn all_in(connection: &Connection) -> Result<Vec<StoredRefusedChange>, PortError
 
 /// The person the device is signed in as. None for a household device.
 fn signed_in_person_in(connection: &Connection) -> Result<Option<PersonId>, PortError> {
-    let person: Option<String> = connection
-        .query_row(
-            "SELECT person_id FROM signed_in_person WHERE id = 1",
-            [],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(port_error)?;
+    let person = super::signed_in_device::kept_person_id_in(connection)?;
     Ok(person.filter(|id| !id.is_empty()).map(PersonId))
 }
 

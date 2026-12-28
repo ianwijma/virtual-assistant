@@ -2,9 +2,72 @@
 
 use heem_core::ports::PortError;
 use heem_protocol::ids::{DeviceId, PersonId};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{DeviceStore, port_error};
+
+/// The id of the person the device is signed in as, empty for a household
+/// device. None when nothing is kept, or home has removed the device.
+pub(super) fn kept_person_id_in(connection: &Connection) -> Result<Option<String>, PortError> {
+    connection
+        .query_row(
+            "SELECT person_id FROM signed_in_person WHERE id = 1 AND home_removed_device = 0",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(port_error)
+}
+
+/// The condition for a device that keeps a sign-in which counts no more: home
+/// removed it, and nobody has paired it since. A kept sign-in without a person
+/// counts as one too: whose it is nobody knows, as on a device that was removed
+/// before the mark was there, until home names the device again.
+pub(super) const HOME_REMOVED_DEVICE: &str = "(EXISTS (SELECT 1 FROM signed_in_person WHERE home_removed_device = 1) \
+      OR (EXISTS (SELECT 1 FROM kept_sign_in) \
+          AND NOT EXISTS (SELECT 1 FROM signed_in_person)))";
+
+/// Whether [`HOME_REMOVED_DEVICE`] holds.
+pub(super) fn home_removed_device_in(connection: &Connection) -> Result<bool, PortError> {
+    connection
+        .query_row(&format!("SELECT {HOME_REMOVED_DEVICE}"), [], |row| {
+            row.get(0)
+        })
+        .map_err(port_error)
+}
+
+/// Write the device's id, on the caller's connection or transaction.
+pub(super) fn write_signed_in_device(
+    connection: &Connection,
+    device: &DeviceId,
+    signed_in_at_ms: i64,
+) -> Result<(), PortError> {
+    connection
+        .execute(
+            "INSERT OR REPLACE INTO signed_in_device (id, device_id, signed_in_at) \
+             VALUES (1, ?1, MAX(?2, \
+                COALESCE((SELECT signed_in_at + 1 FROM signed_in_device WHERE id = 1), ?2)))",
+            params![device.0, signed_in_at_ms],
+        )
+        .map(|_| ())
+        .map_err(port_error)
+}
+
+/// Write the person home signed the device in as, on the caller's connection
+/// or transaction.
+pub(super) fn write_signed_in_person(
+    connection: &Connection,
+    person: Option<&PersonId>,
+) -> Result<(), PortError> {
+    connection
+        .execute(
+            "INSERT OR REPLACE INTO signed_in_person (id, person_id, home_removed_device) \
+             VALUES (1, ?1, 0)",
+            params![person.map_or("", |person| person.0.as_str())],
+        )
+        .map(|_| ())
+        .map_err(port_error)
+}
 
 /// One sign-in of this device: its id and the moment the id was kept. A reset
 /// followed by a new sign-in with the same id is a new generation.
@@ -23,35 +86,68 @@ impl DeviceStore {
         device: &DeviceId,
         signed_in_at_ms: i64,
     ) -> Result<(), PortError> {
-        self.lock()?
-            .execute(
-                "INSERT OR REPLACE INTO signed_in_device (id, device_id, signed_in_at) \
-                 VALUES (1, ?1, MAX(?2, \
-                    COALESCE((SELECT signed_in_at + 1 FROM signed_in_device WHERE id = 1), ?2)))",
-                params![device.0, signed_in_at_ms],
-            )
-            .map(|_| ())
-            .map_err(port_error)
+        write_signed_in_device(&*self.lock()?, device, signed_in_at_ms)
     }
 
     /// Keep who the server said this device is signed in as: the person, or
     /// none for a household device. None is kept as an empty id, so that a
     /// device with nothing kept is never taken for a household device.
     pub fn keep_signed_in_person(&self, person: Option<&PersonId>) -> Result<(), PortError> {
+        write_signed_in_person(&*self.lock()?, person)
+    }
+
+    /// Home answered without knowing this device: until somebody pairs it, it
+    /// behaves as not signed in, and what it holds is hidden. The person stays,
+    /// to compare with who pairs the device next. True when it was not so yet.
+    pub fn mark_home_removed_device(&self) -> Result<bool, PortError> {
         self.lock()?
             .execute(
-                "INSERT OR REPLACE INTO signed_in_person (id, person_id) VALUES (1, ?1)",
-                params![person.map_or("", |person| person.0.as_str())],
+                "UPDATE signed_in_person SET home_removed_device = 1 \
+                 WHERE home_removed_device = 0",
+                [],
             )
-            .map(|_| ())
+            .map(|changed| changed > 0)
             .map_err(port_error)
     }
 
-    /// Keep nothing about whose this device is.
-    pub fn forget_signed_in_person(&self) -> Result<(), PortError> {
+    /// Whether home removed this device and nobody has paired it since, or it
+    /// is not known whose kept sign-in this is.
+    pub fn home_removed_device(&self) -> Result<bool, PortError> {
+        home_removed_device_in(&*self.lock()?)
+    }
+
+    /// The person home told before the sign-in is kept: written together with
+    /// it, so that it is never there without its person.
+    pub fn keep_person_with_sign_in(&self, person: Option<&PersonId>) {
+        *self.waiting_person() = Some(person.cloned());
+    }
+
+    /// The device home granted, before its sign-in is kept: written together
+    /// with it too.
+    pub fn keep_device_with_sign_in(&self, device: &DeviceId) {
+        *self.waiting_device() = Some(device.clone());
+    }
+
+    /// Whether something fetched for the person may still leave the store, such
+    /// as to the clipboard: an error when the sign-in was forgotten or switched
+    /// since `reset_generation` was read, or home removed the device.
+    pub fn may_still_hand_out(&self, reset_generation: u64) -> Result<(), PortError> {
+        if self.reset_generation() != reset_generation || self.home_removed_device()? {
+            return Err(PortError::other("the sign-in changed"));
+        }
+        Ok(())
+    }
+
+    /// Whose data this device holds, also after home removed the device: the
+    /// person's id, empty for a household device. None when it is not known.
+    pub fn last_person_id(&self) -> Result<Option<String>, PortError> {
         self.lock()?
-            .execute("DELETE FROM signed_in_person", [])
-            .map(|_| ())
+            .query_row(
+                "SELECT person_id FROM signed_in_person WHERE id = 1",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
             .map_err(port_error)
     }
 
@@ -69,18 +165,20 @@ impl DeviceStore {
     }
 
     fn kept_person_id(&self) -> Result<Option<String>, PortError> {
-        self.lock()?
-            .query_row(
-                "SELECT person_id FROM signed_in_person WHERE id = 1",
-                [],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(port_error)
+        kept_person_id_in(&*self.lock()?)
     }
 
-    /// The kept id with its sign-in time, when this device has signed in.
+    /// The kept id with its sign-in time, when this device has signed in. None
+    /// once home has removed the device.
     pub fn signed_in_generation(&self) -> Result<Option<SignedInGeneration>, PortError> {
+        if self.home_removed_device()? {
+            return Ok(None);
+        }
+        self.last_signed_in_generation()
+    }
+
+    /// The kept id with its sign-in time, also after home removed the device.
+    pub fn last_signed_in_generation(&self) -> Result<Option<SignedInGeneration>, PortError> {
         self.lock()?
             .query_row(
                 "SELECT device_id, signed_in_at FROM signed_in_device WHERE id = 1",

@@ -276,7 +276,18 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let kiosk_exit = app.state::<kiosk_exit::KioskExit>().inner().clone();
     #[cfg(mobile)]
     let taps = feed_kiosk_exit(taps, kiosk_exit.clone());
-    let ((core, store, copy), finder) = relay_core_with_finder(&app.path().app_data_dir()?, taps)?;
+    let data_dir = app.path().app_data_dir()?;
+    let ((core, store, copy), finder) = relay_core_with_finder(&data_dir, taps)?;
+    // Another person who pairs this device starts with a cleared one.
+    let restarted = app.handle().clone();
+    let core = core.with_grant_gate(reset::another_person::grant_gate(
+        data_dir,
+        store.clone(),
+        removal.clone(),
+        // A desktop rings only while it runs, and from its store.
+        || {},
+        move || reset::restart_app(Some(&restarted)),
+    ));
     // Pairing states the same capabilities as connecting.
     app.manage(stated_capabilities::StatedCapabilities::of(&core));
     // A reset waits on a household tablet, which the kept sign-in tells.
@@ -375,9 +386,41 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let bridge = Bridge::new(core.clone());
     let ui = bridge.ui();
     tell_page_of_copy_changes(&core, &ui, &copy);
+    // First, so that a window opened while the removal is written gets nothing
+    // of the last person.
+    #[cfg(desktop)]
+    copy.removal_ahead_notice().set({
+        let app = app.handle().clone();
+        move |()| heem_bridge::tauri::drop_waiting_messages(&app)
+    });
+    #[cfg(desktop)]
+    copy.home_removed_notice().set({
+        let app = app.handle().clone();
+        move |()| start_side_windows_again(&app)
+    });
     tauri::async_runtime::spawn(finder.follow(Arc::downgrade(&core)));
     tauri::async_runtime::spawn(async move { core.run(ui).await });
     Ok(bridge)
+}
+
+/// Home removed this device: the launcher, the cards and the assistant go out
+/// of sight, and their pages load again, so that nothing of the last person
+/// stays in them. The main window's page does so itself (`followSession.ts`).
+#[cfg(desktop)]
+fn start_side_windows_again(app: &tauri::AppHandle) {
+    for label in [
+        launcher::LAUNCHER_WINDOW,
+        card_window::CARDS_WINDOW,
+        assistant_window::ASSISTANT_WINDOW,
+    ] {
+        let Some(window) = app.get_webview_window(label) else {
+            continue;
+        };
+        let _ = window.hide();
+        if let Err(error) = window.reload() {
+            eprintln!("heem: could not load the page of the window {label} again: {error}");
+        }
+    }
 }
 
 /// The relay, which tells the reset (and on a phone the kiosk exit) what it
@@ -654,6 +697,13 @@ fn settle_in_for_person(store: &DeviceStore) {
         linux::gnome_extension::install_for_person();
         linux::login_start::keep_for_person();
     }
+}
+
+/// Whether this start goes on with the voice step of the set-up.
+#[cfg(target_os = "linux")]
+fn voice_step_is_left(store: &DeviceStore) -> bool {
+    let page = futures::executor::block_on(LastPageStore::kept(store));
+    page.is_ok_and(|page| page.as_deref() == Some(storage::VOICE_STEP_PAGE))
 }
 
 /// The voice's taps, which also tell the own sounds (once they exist) about
@@ -1076,12 +1126,13 @@ pub fn run() {
             }
             // A start at login opens no window. The tray, the launcher and a
             // second start open it. With nobody signed in the window opens: a
-            // sign-out starts the app again with the same flag.
+            // sign-out starts the app again with the same flag. So it does with
+            // the voice step left, after another person paired the computer.
             #[cfg(target_os = "linux")]
             let in_tray = linux::login_start::started_in_tray()
-                && app
-                    .try_state::<Arc<DeviceStore>>()
-                    .is_some_and(|store| store.signed_in_person().ok().flatten().is_some());
+                && app.try_state::<Arc<DeviceStore>>().is_some_and(|store| {
+                    store.signed_in_person().ok().flatten().is_some() && !voice_step_is_left(&store)
+                });
             #[cfg(not(target_os = "linux"))]
             let in_tray = false;
             if !in_tray {

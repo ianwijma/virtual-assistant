@@ -143,11 +143,16 @@ impl Ui {
 
     /// Ask for a sign-in code and confirm it with the mail that arrives.
     pub(crate) async fn sign_in(&mut self, sink: &SmtpSink) {
+        self.sign_in_as(EMAIL, sink).await;
+    }
+
+    /// [`Self::sign_in`], as the person with this email address.
+    pub(crate) async fn sign_in_as(&mut self, email: &str, sink: &SmtpSink) {
         let before = sink.mails();
-        let _: CodeSent = self.ask("signin.email", json!({ "email": EMAIL })).await;
+        let _: CodeSent = self.ask("signin.email", json!({ "email": email })).await;
         let code = sink.code_after(before).await;
         let _: SignInAccepted = self
-            .ask("signin.code", json!({ "email": EMAIL, "code": code }))
+            .ask("signin.code", json!({ "email": email, "code": code }))
             .await;
     }
 }

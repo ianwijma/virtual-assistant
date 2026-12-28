@@ -1,5 +1,5 @@
 import { HandWaving, HardDrives, Users } from "@heem/assets/icons";
-import type { Bridge, DeviceKind, Granted, MessageId } from "@heem/bridge";
+import type { Bridge, DeviceKind, MessageId } from "@heem/bridge";
 import {
   deviceWords,
   EnrolmentArea,
@@ -53,6 +53,9 @@ import { readVoiceState, showsVoiceStep } from "./voiceStep";
 // English is the only language at first.
 const LANGUAGES = [{ value: "en", label: "English" }];
 
+/** How long the voice step after a restart waits for home. */
+const HOME_WAIT_MS = 15_000;
+
 // Longer than the core takes to give up on an address that does not answer.
 const ANSWER_WITHIN_MS = 15_000;
 
@@ -77,9 +80,22 @@ export function SetupScreen(props: {
   walk: boolean;
   /** The global keys of a computer: the last pane names the launcher's. */
   commandKeysApi?: CommandKeysApi;
-  onGranted: (granted: Granted) => void;
+  /**
+   * The person has just paired this device, and the app cleared itself for
+   * them: only the voice step is left.
+   */
+  onlyVoiceStep?: boolean;
+  /** Home has signed this device in: that step can begin. */
+  signedIn?: boolean;
+  /**
+   * The voice step shows, or home has the voice already. It is offered once,
+   * also when the app closes now.
+   */
+  onVoiceStepDone?: () => void;
+  /** The set-up is over: the app opens. */
+  onFinished: () => void;
 }) {
-  const { bridge, walk, onGranted } = props;
+  const { bridge, walk, onlyVoiceStep, signedIn, onFinished } = props;
   const launcherKeys = workingKeys(
     useCommandKeysStatus(props.commandKeysApi),
     "open_launcher",
@@ -119,21 +135,15 @@ export function SetupScreen(props: {
     setChecking(false);
     setConnectProblem(problem);
   }, []);
-  // The grant of the registered device, kept while the voice step runs. The
-  // app opens only after it.
-  const [grantedNow, setGrantedNow] = useState<Granted>();
   const [wakeWords, setWakeWords] = useState<WakeWordName[]>([]);
   const handled = useRef(false);
   const recorder = useMemo(() => tauriEnrolmentRecorder(), []);
   const microphoneApi = useMemo(() => tauriMicrophoneApi(), []);
   // The app opens; the voice pane (and its enrolment) is unmounted.
-  const finish = useCallback(
-    (granted: Granted) => {
-      setPane("finished");
-      onGranted(granted);
-    },
-    [onGranted],
-  );
+  const finish = useCallback(() => {
+    setPane("finished");
+    onFinished();
+  }, [onFinished]);
 
   // A failed or dropped connection answers the `session.connect`: go back to
   // the server pane, so a person can choose again.
@@ -186,22 +196,44 @@ export function SetupScreen(props: {
   // The device is registered. A person's own device then gets the voice step,
   // unless the server has the voice already or its state is not known: then
   // the app opens as before.
-  const afterGranted = useCallback(
-    async (granted: Granted) => {
-      if (handled.current) return;
-      handled.current = true;
-      const state =
-        kind === "personal" ? await readVoiceState(bridge) : undefined;
-      if (!showsVoiceStep(kind, state)) {
-        onGranted(granted);
-        return;
-      }
-      setWakeWords(state ? wakeWordNames(state, "all") : []);
-      setGrantedNow(granted);
-      setPane("voice");
-    },
-    [bridge, kind, onGranted],
-  );
+  const afterGranted = async () => {
+    if (handled.current) return;
+    handled.current = true;
+    const state =
+      kind === "personal" ? await readVoiceState(bridge) : undefined;
+    // Not known: a step that is left stays for the next start.
+    if (state) props.onVoiceStepDone?.();
+    if (!showsVoiceStep(kind, state)) {
+      onFinished();
+      return;
+    }
+    setWakeWords(state ? wakeWordNames(state, "all") : []);
+    setPane("voice");
+  };
+  const afterGrantedNow = useRef(afterGranted);
+  afterGrantedNow.current = afterGranted;
+
+  // Paired before the restart: the voice step comes once home is back. A home
+  // that stays away does not hold the app up: the step then comes at the next
+  // start.
+  useEffect(() => {
+    if (!onlyVoiceStep) return;
+    const goOn = () => void afterGrantedNow.current();
+    if (signedIn) return goOn();
+    const late = setTimeout(goOn, HOME_WAIT_MS);
+    return () => clearTimeout(late);
+  }, [onlyVoiceStep, signedIn]);
+
+  if (onlyVoiceStep && pane === "welcome") {
+    return (
+      <Backdrop className="flex min-h-screen flex-col">
+        <SetupTop stepCount={steps} step={steps - 1} />
+        <div className="flex flex-1 items-center justify-center gap-2 text-text-2">
+          <Loader /> Connecting to your home
+        </div>
+      </Backdrop>
+    );
+  }
 
   if (pane === "welcome") {
     return (
@@ -286,7 +318,7 @@ export function SetupScreen(props: {
       />
     );
   }
-  if (pane === "voice" && grantedNow) {
+  if (pane === "voice") {
     return (
       <EnrolmentSetupStep
         assistantName={wakeWords[0]?.assistantName ?? "your assistant"}
@@ -294,11 +326,11 @@ export function SetupScreen(props: {
         stepCount={steps}
         stepIndex={steps - 1}
         onStart={() => setPane("recording")}
-        onNotNow={() => finish(grantedNow)}
+        onNotNow={finish}
       />
     );
   }
-  if (pane === "recording" && grantedNow) {
+  if (pane === "recording") {
     return (
       <Backdrop className="flex min-h-screen flex-col">
         <SetupTop stepCount={steps} step={steps - 1} />
@@ -312,7 +344,7 @@ export function SetupScreen(props: {
             microphonePicker={
               isPhone() ? undefined : <MicrophoneSetting api={microphoneApi} />
             }
-            onDone={() => finish(grantedNow)}
+            onDone={finish}
             onStopped={() => setPane("voice")}
           />
         </div>

@@ -42,6 +42,16 @@ static REFUSED: RefusedSignIn = RefusedSignIn::new();
 /// The same for the timers runner: nothing rings on a phone that was removed.
 static RINGS_REFUSED: LazyLock<timers::RefusedSignIn> = LazyLock::new(Default::default);
 
+/// Nothing rings until the server signs this phone in again.
+pub fn refuse_rings() {
+    RINGS_REFUSED.set(true);
+}
+
+/// The server signed this phone in.
+pub fn allow_rings() {
+    RINGS_REFUSED.set(false);
+}
+
 /// The connection that is live, to send something on.
 static LIVE_CORE: OnceLock<Weak<RelayCore>> = OnceLock::new();
 
@@ -138,7 +148,8 @@ fn sign_in_kept() -> bool {
 /// kiosk mode off.
 pub fn kiosk_switched_off() -> bool {
     lock(&RELAY).as_ref().is_some_and(|relay| {
-        let Ok(Some(signed_in)) = relay.store.signed_in_generation() else {
+        // Also of a tablet that home removed: it stays switched off.
+        let Ok(Some(signed_in)) = relay.store.last_signed_in_generation() else {
             return false;
         };
         relay
@@ -249,6 +260,19 @@ impl PhoneRelay {
         let taps = crate::feed_removal(taps, removal.clone());
         let taps = crate::feed_kiosk_exit(taps, kiosk_exit.clone());
         let ((core, store, copy), finder) = crate::relay_core_with_finder(data_dir, taps)?;
+        // Another person who pairs this phone starts with a cleared one.
+        let restarted = app.clone();
+        let core = core.with_grant_gate(reset::another_person::grant_gate(
+            data_dir.to_owned(),
+            store.clone(),
+            removal.clone(),
+            phone_voice::end_rings,
+            move || reset::restart_app(restarted.get()),
+        ));
+        // Before the store says that home removed this phone.
+        copy.removal_ahead_notice()
+            .set(|()| phone_voice::end_rings());
+        copy.signed_in_notice().set(|()| phone_voice::begin_rings());
         let capabilities = StatedCapabilities::of(&core);
         let _ = kiosk_store.set(store.clone());
         // A reset waits on a household tablet, which the kept sign-in tells.
@@ -354,7 +378,6 @@ fn voice_taps() -> VoiceTaps {
             SessionEvent::Ended(_) => android_voice::session_ended(),
             SessionEvent::SignedIn(_) => {
                 REFUSED.signed_in();
-                RINGS_REFUSED.set(false);
                 phone_voice::keep_sign_in_refused(false);
             }
         })),
@@ -382,10 +405,13 @@ fn feed_kiosk_release(
     if let Some(text) = taps.text.take() {
         taps.text = Some(Box::new(move |message, stored| {
             text(message, stored);
+            // The copy has marked a removed device by now, so the kept sign-in
+            // is asked for whatever home said.
             let signed_in = || {
-                store
-                    .get()
-                    .is_some_and(|store| store.signed_in_generation().ok().flatten().is_some())
+                store.get().is_some_and(|store| {
+                    let generation = store.last_signed_in_generation();
+                    generation.ok().flatten().is_some()
+                })
             };
             if kiosk_exit::ends_kiosk(message, signed_in) {
                 // Asked first: a window that comes now takes it up itself.

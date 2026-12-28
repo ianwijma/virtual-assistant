@@ -220,12 +220,15 @@ object VoiceNotifications {
     }
 
     // An admin removed this phone. With the screens open they say so; without
-    // them there is nothing left to listen for.
+    // them there is nothing left to listen for. What was posted for its person
+    // comes down, after the posts that came before.
     override fun signInRefused() {
-      mainHandler.post {
-        // First: nothing of it may ring once the process is gone.
-        PhoneAlarms.signedOut(application)
-        if (MainActivity.openScreens == 0) VoiceService.stopForGood(application)
+      inOrder {
+        mainHandler.post {
+          // First: nothing of it may ring once the process is gone.
+          PhoneAlarms.signedOut(application)
+          if (MainActivity.openScreens == 0) VoiceService.stopForGood(application)
+        }
       }
     }
 
@@ -467,6 +470,16 @@ object VoiceNotifications {
     context.getSystemService(NotificationManager::class.java)
       .activeNotifications
       .firstOrNull { it.tag == notificationId && it.id == SYSTEM_NOTIFICATION_ID }
+
+  // Take down every notification of the server. The app's own, such as the
+  // voice service's, stay.
+  fun takeDownPosted(context: Context) {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    manager.activeNotifications
+      .filter { it.notification.extras.containsKey(EXTRA_DELIVERY_ID) }
+      .forEach { manager.cancel(it.tag, it.id) }
+    manager.cancel(SUMMARY_TAG, SYSTEM_NOTIFICATION_ID)
+  }
 
   // Kept across restarts, newest last: under KEY_SHOWN the deliveries posted,
   // under KEY_WRITTEN those of them the app's own list wrote, whose receipts

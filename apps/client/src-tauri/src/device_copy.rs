@@ -66,7 +66,7 @@ use heem_protocol::device_copy::{
     DeviceTimersRead, DeviceWaitingChange, DeviceWallpaper, DeviceWallpaperPictureBytes,
     DeviceWallpaperPictureRead, DeviceWallpaperRead,
 };
-use heem_protocol::feedback::{DeviceFeedbackDrop, DeviceFeedbackFile};
+use heem_protocol::feedback::DeviceFeedbackFile;
 use heem_protocol::ids::{
     AssistantId, ChangeId, DeviceId, LogId, PersonId, PictureId, Seq, Version,
 };
@@ -96,6 +96,8 @@ use crate::storage::signed_in_device::SignedInGeneration;
 
 /// Filing a bug report or a suggestion.
 mod feedback;
+/// The answers of a device that home removed.
+mod home_removed;
 /// When the copy was last up to date.
 mod last_up_to_date;
 use last_up_to_date::LastUpToDate;
@@ -236,9 +238,6 @@ pub struct DeviceCopy {
     waiting: Mutex<HashMap<ChangeId, WaitingChange>>,
     /// The person this device belongs to, once the server has said so.
     own_person: Mutex<Option<PersonId>>,
-    /// The own person was told before the sign-in was kept, so it is not in the
-    /// store yet.
-    person_unkept: Mutex<bool>,
     /// The people of the household, once the server has told them.
     household: Mutex<Option<Vec<HouseholdMember>>>,
     /// Page reads that wait for the household's answer.
@@ -269,6 +268,12 @@ pub struct DeviceCopy {
     wallpaper_wanted: Arc<Mutex<WallpaperWanted>>,
     /// An item another device sent here: the item, and the device it came from.
     clipboard_notice: Arc<Notice<(ClipboardItemId, DeviceId)>>,
+    /// Home said that it does not know this device any more.
+    home_removed_notice: Arc<Notice<()>>,
+    /// The same, before the store keeps it.
+    removal_ahead_notice: Arc<Notice<()>>,
+    /// Home signed this device in, and that is kept.
+    signed_in_notice: Arc<Notice<()>>,
     /// Held while the person's choice for a refused change is carried out.
     refused_choice: futures::lock::Mutex<()>,
 }
@@ -294,7 +299,6 @@ impl DeviceCopy {
             connection,
             waiting: Mutex::new(HashMap::new()),
             own_person: Mutex::new(None),
-            person_unkept: Mutex::new(false),
             household: Mutex::new(None),
             people_waiting: Mutex::new(PeopleWaiting::default()),
             session: Mutex::new(None),
@@ -310,6 +314,9 @@ impl DeviceCopy {
             wallpaper_notice: Arc::new(Notice::default()),
             wallpaper_wanted: Arc::default(),
             clipboard_notice: Arc::new(Notice::default()),
+            home_removed_notice: Arc::new(Notice::default()),
+            removal_ahead_notice: Arc::new(Notice::default()),
+            signed_in_notice: Arc::new(Notice::default()),
             refused_choice: futures::lock::Mutex::new(()),
         }
     }
@@ -317,6 +324,26 @@ impl DeviceCopy {
     /// The notice fired when another device sent a clipboard item to this one.
     pub fn clipboard_notice(&self) -> Arc<Notice<(ClipboardItemId, DeviceId)>> {
         self.clipboard_notice.clone()
+    }
+
+    /// The notice fired once when home does not know this device any more.
+    #[cfg_attr(not(desktop), allow(dead_code))]
+    pub fn home_removed_notice(&self) -> Arc<Notice<()>> {
+        self.home_removed_notice.clone()
+    }
+
+    /// The notice fired just before the store keeps that. The process may end
+    /// in between: home then says the same again at the next connection.
+    #[cfg_attr(not(any(desktop, target_os = "android")), allow(dead_code))]
+    pub fn removal_ahead_notice(&self) -> Arc<Notice<()>> {
+        self.removal_ahead_notice.clone()
+    }
+
+    /// The notice fired on each connection that home signed this device in on,
+    /// once the sign-in is kept with its device and person.
+    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    pub fn signed_in_notice(&self) -> Arc<Notice<()>> {
+        self.signed_in_notice.clone()
     }
 
     /// The notice fired when the assigned wallpaper gallery changed.
@@ -503,10 +530,17 @@ impl DeviceCopy {
             }
             return;
         }
-        // The layouts are told on every welcome, also before a sign-in.
-        if envelope.is::<Welcome>() {
+        // The layouts are told as soon as the device is signed in. On a
+        // connection that still pairs the relay sends nothing of it.
+        if text.contains("signin.granted") && envelope.is::<Granted>() {
             self.send_layouts_held();
-            self.send_receipts_again();
+        }
+        if let Some(Ok(welcome)) = envelope.decode::<Welcome>() {
+            self.send_layouts_held();
+            // Receipts are of a signed-in device: home may have removed this one.
+            if welcome.device.is_some() {
+                self.send_receipts_again();
+            }
         }
         if let Some(Ok(people)) = envelope.decode::<HouseholdPeople>() {
             // An answer after the sign-in was forgotten is not kept.
@@ -544,7 +578,10 @@ impl DeviceCopy {
                 None
             }
             (Some(Ok(welcome)), _) => Some(welcome.person),
-            (_, Some(Ok(granted))) => Some(granted.person),
+            (_, Some(Ok(granted))) => {
+                self.store.keep_device_with_sign_in(&granted.device);
+                Some(granted.person)
+            }
             _ => None,
         };
         if let Some(person) = signed_in {
@@ -650,44 +687,45 @@ impl DeviceCopy {
         });
     }
 
-    /// Whether the device holds a sign-in.
+    /// Whether the device holds a sign-in that home has not removed.
     fn is_signed_in(&self) -> bool {
         self.store.kept_now().ok().flatten().is_some()
     }
 
     /// Keep the own person in the store, so it is known offline after a
-    /// restart. Only while a sign-in is kept: the store empties the person with
-    /// the sign-in, so one written before the first sign-in is kept would be
-    /// lost. The relay keeps the sign-in just after it shows a grant to the
-    /// host, so the person then waits (`person_unkept`) and is written by
-    /// [`Self::keep_waiting_person`] once the sign-in is kept.
+    /// restart. The relay keeps the sign-in just after it shows a grant to the
+    /// host: before the first one the person waits, and the store writes both
+    /// together. A device that home removed still holds the last sign-in: its
+    /// new person is written at once, which ends the removal.
     fn keep_person(&self) {
-        if !self.is_signed_in() {
-            *lock(&self.person_unkept) = true;
+        let person = lock(&self.own_person).clone();
+        let holds_sign_in = self.store.last_kept_sign_in().ok().flatten().is_some();
+        if !holds_sign_in {
+            self.store.keep_person_with_sign_in(person.as_ref());
             return;
         }
-        *lock(&self.person_unkept) = false;
-        let person = lock(&self.own_person).clone();
         if let Err(error) = self.store.keep_signed_in_person(person.as_ref()) {
             eprintln!("heem: could not keep the person: {error}");
         }
     }
 
-    /// Drop the own person, the kept row and what was cached of the household.
+    /// Home does not know this device: drop the own person and what was cached
+    /// of the household, and mark the kept row.
     fn forget_person(&self) {
         *lock(&self.own_person) = None;
         *lock(&self.household) = None;
-        *lock(&self.person_unkept) = false;
-        if let Err(error) = self.store.forget_signed_in_person() {
-            eprintln!("heem: could not forget the person: {error}");
+        // A store that cannot be read does not hold this back.
+        let is_news = !matches!(self.store.last_person_id(), Ok(None))
+            && !matches!(self.store.home_removed_device(), Ok(true));
+        if is_news {
+            self.removal_ahead_notice.fire(());
         }
-    }
-
-    /// Write the person that was told before the sign-in was kept.
-    fn keep_waiting_person(&self) {
-        let waiting = *lock(&self.person_unkept);
-        if waiting {
-            self.keep_person();
+        match self.store.mark_home_removed_device() {
+            Ok(true) => self.home_removed_notice.fire(()),
+            Ok(false) => {}
+            Err(error) => {
+                eprintln!("heem: could not note that home removed this device: {error}");
+            }
         }
     }
 
@@ -1045,7 +1083,6 @@ impl DeviceCopy {
     /// An error when the store cannot be read, or when the sign-in ended while
     /// the photo was fetched (it is then not kept, nor answered).
     async fn photo(&self, person_id: PersonId) -> Result<DevicePersonPhoto, PortError> {
-        self.keep_waiting_person();
         // The sign-in this read belongs to: a write after a forget or a switch
         // is refused by the store itself.
         let generation = self.store.signed_in_generation()?;
@@ -1301,7 +1338,6 @@ impl DeviceCopy {
     /// person and the assistant of the kept assignments. Each is absent when not
     /// kept, so a device that is not signed in answers none.
     fn identity(&self) -> Result<DeviceIdentity, PortError> {
-        self.keep_waiting_person();
         if self.store.kept_now()?.is_none() {
             // Not signed in: nothing of an earlier sign-in is told.
             return Ok(DeviceIdentity {
@@ -1388,9 +1424,9 @@ fn photo_answer(person_id: PersonId, kept: Option<(String, Vec<u8>)>) -> DeviceP
     }
 }
 
-#[async_trait::async_trait]
-impl DeviceCopyHost for DeviceCopy {
-    async fn answer(&self, message: &Envelope) -> Option<DeviceCopyReply> {
+impl DeviceCopy {
+    /// The answer from what the store holds.
+    async fn answer_from_store(&self, message: &Envelope) -> Option<DeviceCopyReply> {
         if message.is::<DeviceSettingsRead>() {
             return match self.settings().await {
                 Ok(settings) => DeviceCopyReply::of(&settings),
@@ -1402,10 +1438,6 @@ impl DeviceCopyHost for DeviceCopy {
         }
         if let Some(Ok(file)) = message.decode::<DeviceFeedbackFile>() {
             return DeviceCopyReply::of(&self.file_feedback(file).await);
-        }
-        if let Some(Ok(refused)) = message.decode::<DeviceFeedbackDrop>() {
-            self.drop_feedback(&refused.device_report_key);
-            return None;
         }
         if message.is::<DeviceTimersRead>() {
             return match self.timers() {
@@ -1538,6 +1570,32 @@ impl DeviceCopyHost for DeviceCopy {
         }
         None
     }
+}
+
+#[async_trait::async_trait]
+impl DeviceCopyHost for DeviceCopy {
+    async fn answer(&self, message: &Envelope) -> Option<DeviceCopyReply> {
+        // The layouts of our own screens are nobody's.
+        if message.is::<DeviceLayoutRead>() {
+            return self.answer_from_store(message).await;
+        }
+        match self.store.home_removed_device() {
+            Ok(false) => {}
+            Ok(true) => return home_removed::answer(message),
+            Err(error) => return read_failed(&error),
+        }
+        let reply = self.answer_from_store(message).await;
+        // Home may have removed the device while this was read.
+        match self.store.home_removed_device() {
+            Ok(false) => reply,
+            Ok(true) => home_removed::answer(message),
+            Err(error) => read_failed(&error),
+        }
+    }
+
+    fn sign_in_kept(&self) {
+        self.signed_in_notice.fire(());
+    }
 
     async fn sign_in_connected(&self) {
         // A reconnect with no new events sends no page: reconcile here, and
@@ -1550,13 +1608,11 @@ impl DeviceCopyHost for DeviceCopy {
     async fn sign_in_forgotten(&self) {
         self.stop_feedback_sender();
         *lock(&self.own_person) = None;
-        *lock(&self.person_unkept) = false;
         *lock(&self.household) = None;
         lock(&self.last_up_to_date).forget();
     }
 
     async fn sync_handled(&self, message: &Envelope, refused: &[(Change, RefusedChange)]) {
-        self.keep_waiting_person();
         if let Some(Ok(mut result)) = message.decode::<PushResult>() {
             // A newer value of the person's own that is sent again is not refused.
             if !result.refused.is_empty()
@@ -1859,7 +1915,9 @@ mod tests {
     use crate::timers::{DesktopTimers, RingSink, Ringing};
 
     mod feedback_waits;
+    mod home_removed;
     mod list_moves;
+    mod pair_again;
     mod refused_changes;
 
     struct Silent;
@@ -1984,6 +2042,7 @@ mod tests {
     fn offline_copy() -> (Arc<DeviceCopy>, Arc<DeviceStore>, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
         let store = Arc::new(DeviceStore::open(dir.path().join("device.sqlite")).unwrap());
+        store.keep_person_with_sign_in(Some(&PersonId("p1".into())));
         sign_in(&store, "credential");
         let mut copy = DeviceCopy::new(store.clone(), Arc::new(|| None));
         copy.save_wait = Duration::from_secs(60);
@@ -3046,6 +3105,82 @@ mod tests {
         assert_eq!(timers_held.map(|held| held.layout_version), Some(4));
     }
 
+    /// The app's core with its gate for another person; a restart is the test's.
+    fn app_core(
+        dir: &std::path::Path,
+    ) -> (
+        heem_bridge::relay::RelayCore,
+        Arc<DeviceStore>,
+        Arc<DeviceCopy>,
+    ) {
+        let (core, store, copy) =
+            crate::relay_core_with_copy(dir, crate::VoiceTaps::default()).unwrap();
+        let gate = crate::reset::another_person::grant_gate(
+            dir.to_owned(),
+            store.clone(),
+            crate::reset::ServerRemoval::default(),
+            || {},
+            || {},
+        );
+        (core.with_grant_gate(gate), store, copy)
+    }
+
+    /// Receipts go out again on a welcome that signs the device in, and not on
+    /// one that does not know it.
+    #[tokio::test]
+    async fn a_welcome_without_a_device_sends_no_receipt() {
+        use heem_bridge::Bridge;
+        use heem_bridge::relay::RelayCore;
+        use heem_core::fakes::FakeNetwork;
+        use heem_core::ports::network::Frame;
+
+        let (copy, store, _dir) = offline_copy();
+        store
+            .keep_unconfirmed_receipt(&DeliveryId("delivery-1".into()))
+            .unwrap();
+        let network = Arc::new(FakeNetwork::new());
+        let (told, session) = (copy.clone(), copy.clone());
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://home.local:8443/connection")
+                .with_server_message_observer(move |text| {
+                    told.on_server_text(text);
+                })
+                .with_session_observer(move |event| session.on_session_event(&event)),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let ui = bridge.ui();
+        tokio::spawn(async move { relay.run(ui).await });
+        let mut server = loop {
+            if let Some(server) = network.take_server_end() {
+                break server;
+            }
+            tokio::task::yield_now().await;
+        };
+        let welcome = |device: Option<&str>| {
+            Frame::Text(text_of(&Welcome {
+                version: heem_protocol::session::PROTOCOL_VERSION,
+                server_version: "1".into(),
+                household_name: "Home".into(),
+                device: device.map(|id| DeviceId(id.into())),
+                person: device.map(|_| PersonId("p1".into())),
+                role: None,
+            }))
+        };
+        for (device, receipts) in [(None, 0), (Some("d1"), 1)] {
+            server.send(welcome(device)).unwrap();
+            // Until the server hears nothing for a while.
+            let mut count = 0;
+            let quiet = Duration::from_millis(300);
+            while let Ok(frame) = tokio::time::timeout(quiet, server.recv()).await {
+                let Some(Frame::Text(text)) = frame else {
+                    panic!("the connection closed");
+                };
+                count += usize::from(text.contains(NotificationsReceived::TYPE));
+            }
+            assert_eq!(count, receipts, "{device:?}");
+        }
+    }
+
     /// A server with the mail account set up and one signed-in device of this form.
     async fn one_device(
         form: &str,
@@ -3064,12 +3199,17 @@ mod tests {
         let sink = SmtpSink::start().await;
         let address = format!("127.0.0.1:{}", server.https_addr.port());
         let key = server.server_key_fingerprint.clone();
+        // The home is set up from elsewhere: the app sends nothing but the
+        // messages of a pairing before its sign-in.
+        let admin_dir = tempfile::tempdir().unwrap();
+        let (admin_core, _) = crate::relay_core(admin_dir.path()).unwrap();
+        let mut admin = Ui::over(Arc::new(admin_core));
+        admin.connect(&address, Some(&key)).await;
         let dir = tempfile::tempdir().unwrap();
-        let (core, store, copy) =
-            crate::relay_core_with_copy(dir.path(), crate::VoiceTaps::default()).unwrap();
+        let (core, store, copy) = app_core(dir.path());
         let mut ui = Ui::over(Arc::new(core));
         ui.connect(&address, Some(&key)).await;
-        let _: SetupSaved = ui
+        let _: SetupSaved = admin
             .ask(
                 "setup.mail_account",
                 json!({

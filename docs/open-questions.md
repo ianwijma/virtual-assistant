@@ -450,6 +450,13 @@ the owner.
     person asked for it. It never cuts in; after a minute of waiting, or
     after End, it stays text.
     (from feedback 31) [a2ui](design/technical/a2ui.md)
+49. Home refuses a bug report while its page is open (decision 2148). What
+    happens to the report when the person does not press Send again?
+    Reading: it stays on the device and is tried again on the next
+    connection, like one that waited (decision 2152). Until then the row
+    says "Waiting to send" and it counts in the top bar, also while the
+    page says that it was not sent. Pressing Send again replaces it.
+    (from decisions 2148 and 2152) [feedback]
 
 ### Alarms and listening on the phone
 
@@ -509,6 +516,15 @@ All of these are in [visual desktop](design/visual/desktop.md).
     Reading: for one day in the household's time zone, for everyone
     together.
     (from feedback 15) [live information]
+
+### Pairing a removed device again
+
+58. Another person pairs a device, the app restarts, and the voice step
+    comes first. What shows while the app still waits for home?
+    Reading: a loader with "Connecting to your home", for at most 15
+    seconds. When home stays away the main screens open, and the voice
+    step comes at the next start.
+    (from decision 2402) [pairing]
 
 ### Finding home at home and away
 
