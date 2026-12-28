@@ -147,8 +147,11 @@ pub struct CloudWriter {
     names: ReadNames,
     make: MakeWriter,
     /// When it failed last, and with which key. `None` in a test, which always tries.
-    failed: Option<Arc<Mutex<Option<(Instant, String)>>>>,
+    failed: Option<Arc<Mutex<LastFailure>>>,
 }
+
+/// When a company failed last, and with which key.
+type LastFailure = Option<(Instant, String)>;
 
 impl CloudWriter {
     /// For the voice loop: it leaves a company that failed alone for a while.
