@@ -5,6 +5,7 @@ import type {
   EmailReference,
   EmailWordsPurpose,
   Notification,
+  TimerKind,
 } from "@heem/bridge";
 import {
   AppLayout,
@@ -30,7 +31,9 @@ import {
   opensEmail,
   Placeholder,
   personPhotos,
+  QuietFramed,
   QuietProvider,
+  QuietTop,
   resolveBarKeys,
   StageScreen,
   screenAreas,
@@ -39,10 +42,12 @@ import {
   timelineEntriesFromNotifications,
   useCallCaptions,
   useConversation,
+  useConversationList,
   useEmailWords,
   useFeedbackReview,
   useListsCopy,
   useNotifications,
+  useOpenedConversation,
   useRefusedChanges,
   useWidthClass,
 } from "@heem/screens";
@@ -63,7 +68,14 @@ import {
   useMusicPlayer,
 } from "@heem/ui";
 import { invoke } from "@tauri-apps/api/core";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { createSeenCards } from "../chat/seenCards";
 import { useAdvancedHistory } from "../chat/useAdvancedHistory";
@@ -90,6 +102,16 @@ import { useShownAssistant } from "./useShownAssistant";
 import { useTalking } from "./useTalking";
 import { useTimerEntries } from "./useTimerEntries";
 
+/** An area to open, and what to do there. A new `at` asks again. */
+export type AreaRequest = {
+  key: string;
+  at: number;
+  /** Lists: start a new one. Timers: a new one of this kind. */
+  startNew?: "list" | TimerKind;
+  /** Chat: open this conversation, or a new one. */
+  conversation?: "new" | { conversationId: string; assistantId: string };
+};
+
 export type DesktopScreensProps = {
   bridge: Bridge;
   /** The area open at first. Left out: the Overview. */
@@ -97,7 +119,12 @@ export type DesktopScreensProps = {
   /** Called when the person asks for Settings from the sheet or the side bar. */
   onOpenSettings?: () => void;
   /** Open this area now. A new `at` asks again for the same key. */
-  areaRequest?: { key: string; at: number };
+  areaRequest?: AreaRequest;
+  /**
+   * Draw the open area alone, without the bar and the frame: another window has
+   * its own way to the areas (the launcher).
+   */
+  frameless?: boolean;
   /** The all-areas sheet is open (narrow only). Left out, the layout keeps it. */
   sheetOpen?: boolean;
   onSheetOpenChange?: (open: boolean) => void;
@@ -221,6 +248,7 @@ export function DesktopScreens({
   startArea = "overview",
   onOpenSettings,
   areaRequest,
+  frameless = false,
   sheetOpen,
   onSheetOpenChange,
   onOpenKeyChange,
@@ -267,13 +295,19 @@ export function DesktopScreens({
     () => (key: string) => leaveSheets(() => showArea(key)),
   );
   useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
+  // What a request asked to start, once its area is open.
+  const [started, setStarted] = useState<AreaRequest>();
   // The launcher asked for an area.
   useEffect(() => {
     if (!areaRequest) return;
     if (areaRequest.key === "assistant" && assistantWindow)
       assistantWindow.open();
-    else setOpenKey(areaRequest.key);
-  }, [areaRequest, assistantWindow, setOpenKey]);
+    else
+      leaveSheets(() => {
+        showArea(areaRequest.key);
+        setStarted(areaRequest);
+      });
+  }, [areaRequest, assistantWindow]);
   // The four on the bar: read from the `pinned_areas` setting, saved on change.
   const [savedBarKeys, changeBar] = usePinnedAreas(
     bridge,
@@ -336,7 +370,10 @@ export function DesktopScreens({
   // The transcript column of a conversation this screen did not start. Each
   // begins with the column shown.
   const [turnChatShown, setTurnChatShown] = useState(true);
-  const widthClass = useWidthClass();
+  const windowWidthClass = useWidthClass();
+  // Without a side bar an area has the room for two columns sooner.
+  const widthClass =
+    frameless && windowWidthClass === "rail" ? "wide" : windowWidthClass;
 
   const session = useSession(bridge);
   const shown = useShownAssistant(bridge);
@@ -379,6 +416,37 @@ export function DesktopScreens({
   const advanced = useAdvancedHistory(bridge, session.personId);
   const largeSeconds = useCardLargeSeconds(bridge);
   const [seenCards] = useState(createSeenCards);
+  // A person's kept chats, on a device of their own.
+  const chatOwner = householdDevice ? undefined : session.personId;
+  const { conversations } = useConversationList(bridge, chatOwner);
+  const {
+    opened,
+    open: openConversation,
+    startNew: startConversation,
+    leave: leaveConversation,
+    sendInto,
+  } = useOpenedConversation(bridge, chatOwner);
+  // Another assistant was picked: its own conversation shows.
+  const pickAssistant = (id: string) => {
+    leaveConversation();
+    shown.pick(id);
+  };
+  const pick = shown.pick;
+  const assistantIdNow = useRef(assistantId);
+  assistantIdNow.current = assistantId;
+  const openChat = useCallback(
+    (wanted: { conversationId: string; assistantId: string }) => {
+      if (wanted.assistantId !== assistantIdNow.current)
+        pick(wanted.assistantId);
+      openConversation(wanted);
+    },
+    [pick, openConversation],
+  );
+  useEffect(() => {
+    const wanted = started?.conversation;
+    if (wanted === "new") startConversation(assistantIdNow.current);
+    else if (wanted) openChat(wanted);
+  }, [started, openChat, startConversation]);
   const conversation = useConversation(
     bridge,
     assistantId,
@@ -390,9 +458,16 @@ export function DesktopScreens({
       onCardSeen: seenCards.tell,
       peer: assistantWindow?.peer,
       signIn: assistantWindow ? signInOf(session) : undefined,
+      opened,
+      sendInto,
     },
   );
-  const emailWords = useEmailWords(bridge, assistantId, conversation.sendTyped);
+  const emailWords = useEmailWords(
+    bridge,
+    assistantId,
+    conversation.sendTyped,
+    sendInto,
+  );
   const { drop: dropEmail } = emailWords;
   // The email whose sheet is open.
   const [openedEmail, setOpenedEmail] = useState<EmailReference>();
@@ -446,6 +521,8 @@ export function DesktopScreens({
     onSummarise: (email) => {
       setOpenedEmail(undefined);
       setOpenKey("chat");
+      // A summary goes into the conversation that goes on: that one shows.
+      leaveConversation();
       emailWords.summarise(email);
     },
     // The phone keeps what it does today.
@@ -515,7 +592,7 @@ export function DesktopScreens({
   const assistantChoice = {
     assistants: talking ? [] : shown.assistants,
     assistantId,
-    onChooseAssistant: shown.pick,
+    onChooseAssistant: pickAssistant,
   };
   const chatOpen = call.callOn ? call.chatShown : turnChatShown;
   const toggleChat = () => {
@@ -698,37 +775,17 @@ export function DesktopScreens({
     );
   }
 
-  const layout = (
-    <AppLayout
-      areas={areas}
-      barKeys={barKeys}
-      openKey={openKey}
-      onOpen={onOpen}
-      onBarChange={changeBar}
-      pinRequest={pinRequest}
-      sheetOpen={sheetOpen}
-      onSheetOpenChange={onSheetOpenChange}
-      links={links}
-      widthClass={widthClass}
-      dotKeys={
-        hasUnseen(notifications, personId) || refusedChanges.changes.length > 0
-          ? ["overview"]
-          : []
-      }
-      person={person}
-      pinsChangeable={!householdDevice}
-      foldedCall={foldedInChat || covered ? undefined : foldedCall}
-      playingRow={
-        // An open call or conversation lies over it.
-        musicPlayer && !(live && openKey === "assistant") ? (
-          <PlayingRow
-            playback={playback}
-            player={musicPlayer}
-            onOpen={onOpenPlayer}
-          />
-        ) : undefined
-      }
-    >
+  // An open call or conversation lies over it.
+  const playingRow =
+    musicPlayer && !(live && openKey === "assistant") ? (
+      <PlayingRow
+        playback={playback}
+        player={musicPlayer}
+        onOpen={onOpenPlayer}
+      />
+    ) : undefined;
+  const areaPage = (
+    <>
       {openKey === "overview" ? (
         <OverviewScreen
           notifications={notifications}
@@ -842,7 +899,15 @@ export function DesktopScreens({
           {...assistantChoice}
           entries={conversation.entries}
           widthClass={widthClass}
-          conversations={[]}
+          conversations={conversations}
+          openConversationId={opened?.conversationId}
+          onOpenConversation={(id) => {
+            const wanted = conversations.find(
+              (one) => one.conversationId === id,
+            );
+            if (wanted) openChat(wanted);
+          }}
+          onNewConversation={() => startConversation(assistantId)}
           unreachable={!session.signedIn}
           onSend={emailWords.send}
           about={emailWords.about}
@@ -862,18 +927,62 @@ export function DesktopScreens({
           widthClass={widthClass}
           openListId={listIdOfSlotKey(openKey)}
           connected={session.signedIn}
+          newRequest={started?.startNew === "list" ? started.at : undefined}
           onPin={
-            householdDevice
+            // Without the bar there is nothing here to pin it to.
+            householdDevice || frameless
               ? undefined
               : (listId) =>
                   setPinRequest({ key: listSlotKey(listId), at: Date.now() })
           }
         />
       ) : openKey === "timers" ? (
-        <TimersArea bridge={bridge} now={now} widthClass={widthClass} />
+        <TimersArea
+          bridge={bridge}
+          now={now}
+          widthClass={widthClass}
+          newRequest={
+            started?.startNew && started.startNew !== "list"
+              ? { kind: started.startNew, at: started.at }
+              : undefined
+          }
+        />
       ) : (
         <Placeholder name={open?.label ?? openKey} />
       )}
+    </>
+  );
+  const layout = frameless ? (
+    <div className="flex h-full min-h-[0] flex-col gap-2">
+      <QuietTop />
+      <div className="relative min-h-[0] flex-1 overflow-y-auto [--safe-bottom:0px] [--safe-left:0px] [--safe-right:0px] [--safe-top:0px] [--tab-bar-room:var(--s-3)]">
+        <QuietFramed drawn>{areaPage}</QuietFramed>
+      </div>
+      {playingRow ? <div className="flex-none px-3">{playingRow}</div> : null}
+    </div>
+  ) : (
+    <AppLayout
+      areas={areas}
+      barKeys={barKeys}
+      openKey={openKey}
+      onOpen={onOpen}
+      onBarChange={changeBar}
+      pinRequest={pinRequest}
+      sheetOpen={sheetOpen}
+      onSheetOpenChange={onSheetOpenChange}
+      links={links}
+      widthClass={widthClass}
+      dotKeys={
+        hasUnseen(notifications, personId) || refusedChanges.changes.length > 0
+          ? ["overview"]
+          : []
+      }
+      person={person}
+      pinsChangeable={!householdDevice}
+      foldedCall={foldedInChat || covered ? undefined : foldedCall}
+      playingRow={playingRow}
+    >
+      {areaPage}
     </AppLayout>
   );
   return (

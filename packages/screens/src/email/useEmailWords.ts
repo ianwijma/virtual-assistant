@@ -1,5 +1,6 @@
 import type { AboutEmail, Bridge, EmailReference } from "@heem/bridge";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { SendInto } from "../chat/useKeptConversations";
 import { emailKey } from "./useEmail";
 
 /** The email the next words in Chat are about, as the row above the bar names it. */
@@ -39,6 +40,8 @@ export function useEmailWords(
   bridge: Bridge,
   assistantId: string,
   sendPlain: (text: string) => void,
+  /** Names the conversation that the words go into. */
+  sendInto: SendInto = (send) => send(undefined),
 ) {
   const [bars, setBars] = useState<Record<string, Bar>>({});
   const [returned, setReturned] = useState<Returned[]>([]);
@@ -134,12 +137,15 @@ export function useEmailWords(
       sendPlain(text);
       return;
     }
-    const id = bridge.send("voice.typed", {
-      assistant: assistantId,
-      text,
-      about_email: about.about,
+    sendInto((chosen) => {
+      const id = bridge.send("voice.typed", {
+        assistant: assistantId,
+        text,
+        about_email: about.about,
+        ...(chosen && { conversation: chosen }),
+      });
+      sent.current.set(id, { assistantId, words: text, about });
     });
-    sent.current.set(id, { assistantId, words: text, about });
     change({ about: undefined });
   };
 

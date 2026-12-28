@@ -45,7 +45,9 @@ import {
   type PeerMessage,
   pressLastsMs,
 } from "./conversationPeer";
+import { type OpenedConversation, openedThread } from "./openedConversation";
 import { useCardAnswers } from "./useCardAnswers";
+import type { SendInto } from "./useKeptConversations";
 import { usePassedPresses } from "./usePassedPresses";
 
 /** How long a card that was asked for stays large, when nobody chose. */
@@ -75,7 +77,13 @@ export type ConversationOptions = {
    * conversation before is dropped.
    */
   signIn?: string;
+  /** The conversation a person opened from the list: only its lines show. */
+  opened?: OpenedConversation;
+  /** Names the conversation that typed words go into. */
+  sendInto?: SendInto;
 };
+
+const intoTheOneThatGoesOn: SendInto = (send) => send(undefined);
 
 /** New values of a card that wait for the other window. */
 type WaitingValues = {
@@ -102,6 +110,8 @@ export function useConversation(
     onCardSeen,
     peer,
     signIn,
+    opened,
+    sendInto = intoTheOneThatGoesOn,
   }: ConversationOptions = {},
 ) {
   const releasedThereNow = useRef<(updateId: string) => void>(() => {});
@@ -123,15 +133,19 @@ export function useConversation(
   const cardsInUse = useRef(new Map<string, CardInUse>());
   const seenCards = useRef(new Set<string>());
   // Another assistant shows its own conversation, which starts empty.
-  const { lines, cards } = useMemo(
-    () => conversationOf(kept, assistantId),
-    [kept, assistantId],
-  );
+  const { lines, cards } = useMemo(() => {
+    const live = conversationOf(kept, assistantId);
+    return opened?.assistantId === assistantId
+      ? openedThread(opened, live)
+      : live;
+  }, [kept, assistantId, opened]);
   const [deviceState, setDeviceState] = useState<DeviceState>("idle");
   const [muted, setMuted] = useState(false);
 
   // Line numbers start at 1 again in each conversation: `voice.closed` ends one.
   const conversation = useRef(0);
+  // The one that goes on now, when the words that started it chose it.
+  const conversationId = useRef<string>(undefined);
   // What was entered on each card, so it is still there when Chat opens again.
   // In memory only: it is private.
   const enteredValues = useRef(new Map<string, CardValues>());
@@ -447,6 +461,7 @@ export function useConversation(
       peer?.on(hearPeer) ?? (() => {}),
       bridge.on("voice.text", (message) => {
         const number = conversation.current;
+        const id = conversationId.current;
         // Each line goes to its own assistant, shown or not.
         const whose = message.assistant ?? assistantId;
         if (message.from === "assistant" && message.done)
@@ -454,7 +469,7 @@ export function useConversation(
         else atWork.current.add(whose);
         changeConversation(whose, (own) => ({
           ...own,
-          lines: applyVoiceText(own.lines, message, number),
+          lines: applyVoiceText(own.lines, message, number, id),
         }));
       }),
       // It follows the last words of the answer it is about.
@@ -552,8 +567,12 @@ export function useConversation(
       bridge.on("voice.closed", () => {
         atWork.current.clear();
         conversation.current += 1;
+        conversationId.current = undefined;
         setDeviceState("idle");
         setMuted(false);
+      }),
+      bridge.on("conversations.entered", (body) => {
+        conversationId.current = body.conversation_id;
       }),
     ];
     return () => {
@@ -608,9 +627,15 @@ export function useConversation(
   const sendTyped = useCallback(
     (text: string) => {
       atWork.current.add(assistantId);
-      bridge.send("voice.typed", { assistant: assistantId, text });
+      sendInto((chosen) =>
+        bridge.send("voice.typed", {
+          assistant: assistantId,
+          text,
+          ...(chosen && { conversation: chosen }),
+        }),
+      );
     },
-    [bridge, assistantId],
+    [bridge, assistantId, sendInto],
   );
 
   return { entries, deviceState, muted, sendTyped };
