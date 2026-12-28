@@ -103,6 +103,10 @@ check "closing it with the desktop hides it too" "! assistant && kill -0 $pid"
 # it stays open.
 measures() { xwininfo -id "$(window 'Heem launcher')" | awk '/Width|Height/{printf "%s%s", sep, $NF; sep=" "}'; }
 launcher() { visible 'Heem launcher'; }
+# Another window, behind all of the launcher.
+xterm -title beside -geometry 210x60+0+0 >/dev/null 2>&1 &
+until_true 10 "visible beside"
+sleep 1
 xdotool key ctrl+space
 until_true 20 "launcher && [ \"\$(measures)\" = '440 500' ]"
 sleep 1
@@ -128,4 +132,12 @@ xdotool key Escape
 until_true 10 "[ \"\$(measures)\" = '$wider' ]"
 check "back in the list it has the width the person gave it" \
   "launcher && [ \"\$(measures)\" = '$wider' ]"
+# A click on the other window, so near the edge that it could be a drag.
+sleep 1
+right=$(xwininfo -id "$(window 'Heem launcher')" | awk '/Absolute upper-left X/{x=$NF} /Width/{print x + $NF}')
+xdotool mousemove $((right + 4)) $((top + 250)) mousedown 1
+sleep 0.3
+xdotool mouseup 1
+until_true 6 "! launcher"
+check "a click just beside it closes the launcher" "! launcher"
 finish x11

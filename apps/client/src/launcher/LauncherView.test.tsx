@@ -329,6 +329,17 @@ test("a reply to an email is shown once more, and stays when it was not sent", a
   await result("mail_server_failed");
   expect(field()?.value).toBe("Noon is fine");
   expect(page.textContent).toContain("Not sent: the mail server");
+  // Emptied by the person: the words do not come back.
+  await type("");
+  await act(async () =>
+    page
+      .querySelector<HTMLElement>('[data-launcher-head] [aria-label="Back"]')
+      ?.click(),
+  );
+  expect(field()).toBeNull();
+  await press("Carol");
+  expect(field()?.value).toBe("");
+  await type("Noon is fine");
 
   // Again, and it is sent: back to the list.
   await enter();

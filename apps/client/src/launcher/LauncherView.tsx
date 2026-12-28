@@ -249,9 +249,8 @@ export function LauncherView({
   useSignInEnded(bridge, forgetReplies);
   const typeReply = (text: string) => {
     setReplyText(text);
-    if (readingId === undefined) return;
-    if (text.trim() === "") unsentReplies.current.delete(readingId);
-    else unsentReplies.current.set(readingId, text);
+    // An emptied field is a choice too: a reply that failed does not come back.
+    if (readingId !== undefined) unsentReplies.current.set(readingId, text);
   };
   /** This text went out: the words of that reply go, unless they were changed. */
   const replyWentOut = (id: string, text: string) => {
@@ -370,7 +369,8 @@ export function LauncherView({
   useEffect(() => {
     if (!emailSent || readingId === undefined) return;
     emailReplies(bridge).forget(readingId);
-    typeReply("");
+    unsentReplies.current.delete(readingId);
+    setReplyText("");
     if (view !== "notification") return;
     showView("notifications");
     focusLine();
@@ -1200,7 +1200,12 @@ export function LauncherView({
               initial: personName.trim().slice(0, 1).toUpperCase(),
               accentClass: `accent-${personAccent ?? "tide"}`,
             }}
-            hints={viewHints[view]}
+            // With words in the search line Esc clears those first.
+            hints={viewHints[view].map((hint) =>
+              hint.keys === "Esc" && query !== ""
+                ? { ...hint, label: "Clear" }
+                : hint,
+            )}
           />
         </GlassPanel>
         {panelOpen && panelActions.length > 0 ? (

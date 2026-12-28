@@ -175,53 +175,84 @@ pub fn create_launcher_window(app: &mut tauri::App) -> tauri::Result<()> {
     // unsaved changes ask first) and calls `launcher_hide`.
     let lost = window.clone();
     window.on_window_event(move |event| {
-        if let WindowEvent::Focused(false) = event
-            && !edge_is_dragged(&lost)
-            && let Err(error) =
-                lost.app_handle()
-                    .emit_to(LAUNCHER_WINDOW, LAUNCHER_FOCUS_LOST_EVENT, ())
-        {
-            eprintln!("heem: could not tell the page the launcher lost the focus: {error}");
-            let _ = lost.hide();
+        if let WindowEvent::Focused(false) = event {
+            #[cfg(target_os = "linux")]
+            if edge_is_dragged(&lost) {
+                look_again_after_drag(&lost);
+                return;
+            }
+            tell_focus_lost(&lost);
         }
     });
     Ok(())
 }
 
-/// Whether a person drags an edge of the window now. Some window managers
-/// (Openbox) take the keyboard for that, which looks like a lost focus.
+fn tell_focus_lost(window: &tauri::WebviewWindow) {
+    if let Err(error) = window.emit_to(LAUNCHER_WINDOW, LAUNCHER_FOCUS_LOST_EVENT, ()) {
+        eprintln!("heem: could not tell the page the launcher lost the focus: {error}");
+        let _ = window.hide();
+    }
+}
+
+/// The focus went while an edge seemed to be dragged. It may also have been a
+/// click on another window, just beside this one: once the button is up, or
+/// after half a minute, a launcher without the focus closes after all.
+#[cfg(target_os = "linux")]
+fn look_again_after_drag(window: &tauri::WebviewWindow) {
+    use std::time::Duration;
+
+    use gtk::glib::{ControlFlow, timeout_add_local, timeout_add_local_once};
+
+    const LOOK_EVERY: Duration = Duration::from_millis(50);
+    /// The window manager gives the focus back a moment after the drag.
+    const FOCUS_RETURNS_IN: Duration = Duration::from_millis(200);
+
+    let window = window.clone();
+    let mut looks_left = 600;
+    timeout_add_local(LOOK_EVERY, move || {
+        looks_left -= 1;
+        if looks_left > 0 && held_pointer(&window).is_some() {
+            return ControlFlow::Continue;
+        }
+        let window = window.clone();
+        timeout_add_local_once(FOCUS_RETURNS_IN, move || {
+            if window.is_visible().unwrap_or(false) && !window.is_focused().unwrap_or(false) {
+                tell_focus_lost(&window);
+            }
+        });
+        ControlFlow::Break
+    });
+}
+
+/// Whether a person may drag an edge of the window now: the button is down near
+/// it. Some window managers (Openbox) take the keyboard for a drag, which looks
+/// like a lost focus.
 #[cfg(target_os = "linux")]
 fn edge_is_dragged(window: &tauri::WebviewWindow) -> bool {
-    use gtk::gdk::ModifierType;
-    use gtk::prelude::*;
-
     /// How near to its edge the window takes a press as a drag, with room for
     /// what the pointer moved since.
     const NEAR: i32 = 12;
 
-    let Some(surface) = window.gtk_window().ok().and_then(|window| window.window()) else {
+    let Some((surface, x, y)) = held_pointer(window) else {
         return false;
     };
-    let Some(pointer) = surface
-        .display()
-        .default_seat()
-        .and_then(|seat| seat.pointer())
-    else {
-        return false;
-    };
-    let (_, x, y, held) = surface.device_position(&pointer);
     let near = |place: i32, length: i32| place.abs() <= NEAR || (place - length).abs() <= NEAR;
     let along = |place: i32, length: i32| (-NEAR..=length + NEAR).contains(&place);
     let (width, height) = (surface.width(), surface.height());
-    held.contains(ModifierType::BUTTON1_MASK)
-        && along(x, width)
-        && along(y, height)
-        && (near(x, width) || near(y, height))
+    along(x, width) && along(y, height) && (near(x, width) || near(y, height))
 }
 
-#[cfg(not(target_os = "linux"))]
-fn edge_is_dragged(_window: &tauri::WebviewWindow) -> bool {
-    false
+/// Where the pointer is in the window, wherever that is, while its button is
+/// down.
+#[cfg(target_os = "linux")]
+fn held_pointer(window: &tauri::WebviewWindow) -> Option<(gtk::gdk::Window, i32, i32)> {
+    use gtk::prelude::*;
+
+    let surface = window.gtk_window().ok()?.window()?;
+    let pointer = surface.display().default_seat()?.pointer()?;
+    let (_, x, y, held) = surface.device_position(&pointer);
+    held.contains(gtk::gdk::ModifierType::BUTTON1_MASK)
+        .then_some((surface, x, y))
 }
 
 /// Hide the launcher: Esc at the top level of its page.

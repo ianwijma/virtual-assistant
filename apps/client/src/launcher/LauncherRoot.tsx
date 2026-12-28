@@ -103,10 +103,10 @@ export function LauncherRoot() {
   const [sizes] = useState(layoutSizes);
   useEffect(() => {
     // The desktop says each size before the window gets it.
-    const stop = host.onSizing(sizes.giving);
+    const now = () => ({ width: innerWidth, height: innerHeight });
+    const stop = host.onSizing((size) => sizes.giving(size, now()));
     const keep = () => {
-      const size = { width: window.innerWidth, height: window.innerHeight };
-      if (sizes.resized(layoutNow.current, size)) host.keepSize(size);
+      if (sizes.resized(layoutNow.current, now())) host.keepSize(now());
     };
     window.addEventListener("resize", keep);
     return () => {
