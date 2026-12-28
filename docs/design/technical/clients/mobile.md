@@ -323,3 +323,31 @@ dependency under the GPL that lacks such a permission. See
   signature.
   Reading: there is no secret key for now. The APK keeps the public test
   key, as decision 1322 says.
+
+These are about iOS, from [the research](../../../reference/ios.md):
+
+- On what is the iOS app built, without a Mac?
+  Suggested answer: on GitHub's macOS runners, free for a public
+  repository. A Mac is rented for a day only when a bug cannot be found
+  otherwise.
+- Who gets the first iOS version?
+  Suggested answer: the household, through TestFlight. The App Store comes
+  later.
+- Which is the lowest version of iOS?
+  Suggested answer: iOS 26, on an iPhone 11 or later. Alarms that ring
+  through silent mode need it.
+- When does an iPhone hear the wake word?
+  Suggested answer: only while the app is open.
+- What does the push relay carry (now an empty wake-up, decision 762)?
+  Suggested answer: the notification, encrypted with a key that only the
+  server and the iPhone have. It then also shows away from home without
+  Tailscale.
+- An alarm is set on another device while the app on the iPhone is closed.
+  How does the iPhone ring?
+  Suggested answer: with an ordinary notification with sound at that moment.
+  Once the app was opened, it is a full alarm.
+- Is the iPad as a household tablet in the first iOS version?
+  Suggested answer: no, the iPhone first and the iPad after it.
+- When does the work on iOS start (after the first release, decision 158)?
+  Suggested answer: a small trial now, until the app opens on an iPhone and
+  chats. The rest after the first release.

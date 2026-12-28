@@ -1,0 +1,146 @@
+# The app on iPhone and iPad
+
+Research into what an iOS version needs: hardware, software, accounts and
+code. The owner would like to do it without a Mac. Nothing here is decided.
+The questions it raises are 98 to 105 in
+[the open questions](../open-questions.md).
+
+Researched on 28 December 2026. "Verified" means read in this repository,
+tried, or read in documentation of Apple or GitHub. "Reported" means read in
+issues, forums or blogs. "Assumed" is general knowledge that was not checked.
+No iOS app was built.
+
+## In short
+
+- **It can be done without owning a Mac.** The app still has to be built on
+  macOS, but GitHub lends one for each build. That is free and unlimited for
+  a public repository, which this is (verified).
+- **A real iPhone is needed,** and the paid Apple Developer Program.
+- **The screens and the core carry over.** The work is the native part: about
+  4,100 lines of Kotlin have to get a counterpart in Swift.
+- **Three things cannot work as on Android:** the wake word with the app
+  closed, an alarm that was set elsewhere while the app is closed, and kiosk
+  mode that the app switches on by itself.
+
+## Hardware
+
+| What | Needed? | Note |
+|---|---|---|
+| iPhone 11 or later | Yes | The oldest that runs iOS 26 and 27 (reported) |
+| USB cable to the Linux computer | Yes | For logs and for inspecting the page |
+| iPad | Only for the household tablet | |
+| Mac | No | A rented one helps with a hard bug. Scaleway: about €0.22 an hour for an M4, at least 24 hours (reported) |
+
+## Accounts and software
+
+| What | Cost | Note |
+|---|---|---|
+| Apple Developer Program | $99 a year | Needed for push, TestFlight and the App Store. Enrolling works from an iPhone |
+| GitHub runner `xcode-27` | Free | 3 cores, 7 GB. At most 5 macOS jobs at once, 6 hours for each (verified) |
+| App Store Connect API key | Free | Signs and uploads from CI. Kept in a protected GitHub environment, as the repository is public |
+| `pymobiledevice3` or `libimobiledevice` | Free | Logs and page inspection from Linux. Support for the newest iOS was not confirmed |
+| Push relay | Hosting | A small service of the project (decision 762). It is infrastructure, so it goes through the homelab project |
+
+- **Apple asks for the iOS 27 SDK from April 2027** for uploads (reported).
+  Tauri 2.13 with tao 0.38, which the app uses, is newer than the versions
+  reported to start on it. `Info.plist` needs a scene manifest.
+- **Tools that build on Linux exist** (`xtool`, `xcross`), but their own
+  documentation points out that Apple's licence allows its SDK only on Apple
+  hardware. They do not mention Tauri. Not advised.
+- **A free Apple account** installs an app for 7 days at a time, without
+  push. Enough for a first trial only.
+
+## What was tried
+
+`cargo check` for `aarch64-apple-ios`, on Linux:
+
+| Crate | Result |
+|---|---|
+| `heem-protocol`, `heem-core`, `heem-echo`, `heem-bridge` | Compile unchanged |
+| `heem-bridge` with `native-network` or `android-voice` | Stops at `ring`, which needs Apple's C compiler. Not a fault in our code; the rest is unknown until a macOS build |
+
+## Code
+
+Read in the code (verified). The size of each piece of work is a judgement.
+
+| Part | Android now | On iOS | Work |
+|---|---|---|---|
+| Project | `gen/android` | `gen/apple`, made by `tauri ios init` on a macOS runner | Small |
+| Workflow | `android.yml` | `ios.yml`: build, sign, TestFlight | Small |
+| Rust conditions | `target_os = "android"` | `phone_voice` is built for every phone but uses modules that are Android only; the opener plugin is not a dependency on iOS; `discovery` is left out | Small |
+| Bindings | UniFFI to Kotlin | UniFFI to Swift, from the same Rust. `android-voice` gets a neutral name | Small |
+| Page | `isPhone()` looks for Android | Must know iOS. An iPad says it is a Macintosh, so `deviceForm()` takes it for a desktop | Small |
+| Finding the server | `NsdManager` | Apple's Bonjour browser, with the service named in `Info.plist` | Small |
+| Restart after a reset | `RestartActivity` | iOS does not let an app restart itself: start anew inside the process | Medium |
+| Voice | `VoiceService`, 1,232 lines | `AVAudioEngine` and an audio session, with calls and headsets that interrupt | Large |
+| Notifications | `VoiceNotifications`, 609 lines | Apple's push, an extension that fills in the text, and storage shared with it | Large |
+| Alarms | about 1,250 lines | AlarmKit, from iOS 26. Apple draws the ringing screen, and a small widget extension shows a timer that counts down | Large |
+| Server | None | Keeps the push address of each iPhone, and talks to the relay | Medium |
+| Kiosk | `Kiosk.kt` | Guided Access, which a person starts by hand | Small |
+| Room light | Light sensor | The camera (decision 731) | Medium |
+
+## What differs from Android
+
+- **The wake word.** iOS lets an app keep recording when it is locked, if the
+  recording began with the app on the screen. It cannot begin in the
+  background (reported). So it ends with a phone call or when the app is
+  swiped away, until the app is opened. An orange dot shows all the time,
+  and Apple's review may refuse it.
+- **An alarm the iPhone knows rings well.** AlarmKit goes through silent mode
+  and Focus (verified), and rings with the app closed.
+- **An alarm set elsewhere may not reach a closed iPhone.** Apple does not
+  promise that a silent push arrives, and advises at most two or three an
+  hour (verified). Whether the notification extension may set an alarm is
+  disputed: a forum answer says no, one blog says it worked (reported). An
+  ordinary notification at the moment of ringing does arrive.
+- **Notifications away from home.** With an empty wake-up (decision 762) the
+  extension has about 30 seconds to fetch the text from home (verified).
+  Away without Tailscale it cannot, and the notification says only that
+  there is something new. The relay could carry the text encrypted instead,
+  with a key that only the server and the iPhone have.
+- **The home network.** Extensions share the app's permission for it, and
+  finding the server with Bonjour by its named service needs no special
+  permission from Apple (verified).
+
+## App Store
+
+- **The licence permission is decided but not in the repository.** Decision
+  763 adds a permission under section 7 of the GPLv3. `LICENSE` does not hold
+  it yet. It has to be there before the first outside contribution.
+- **The reviewer has no home server.** Apple asks for a working account or a
+  demo mode (verified), so a public demo server is needed.
+- **Third-party AI** needs a clear notice and the person's permission
+  (verified).
+- **TestFlight for the household** needs no App Store review for members of
+  the team. Each build works for 90 days (assumed).
+
+## The order
+
+1. **Trial:** the project, the workflow, the Rust conditions and the page.
+   Done when the app opens on an iPhone and chats with the server.
+2. **Voice** with the app open.
+3. **Notifications:** the relay, the server's part and the extension.
+4. **Alarms** with AlarmKit.
+5. **iPad** as a household tablet.
+6. **App Store:** the licence permission, the demo server and the review.
+
+## Sources
+
+- [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+  and [limits](https://docs.github.com/en/actions/reference/limits)
+- [Apple: memberships](https://developer.apple.com/support/compare-memberships/)
+  and [review guidelines](https://developer.apple.com/app-store/review/guidelines/)
+- [Apple: AlarmKit](https://developer.apple.com/documentation/alarmkit/scheduling-an-alarm-with-alarmkit),
+  [background push](https://developer.apple.com/documentation/usernotifications/pushing-background-updates-to-your-app),
+  [notification extension](https://developer.apple.com/documentation/usernotifications/modifying-content-in-newly-delivered-notifications),
+  [local network](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
+- [AlarmKit in an extension: no](https://developer.apple.com/forums/thread/863185)
+  and [yes](https://blog.jacobstechtavern.com/p/apps-system-design)
+- [Recording in the background](https://github.com/thomaseude/t3code-voice/issues/6)
+- [iOS 27 SDK from April 2027](https://www.macobserver.com/news/april-2027-sdk-requirement-five-platforms/)
+  and [Tauri on it](https://github.com/CrispStrobe/crispaudio/pull/38)
+- [Signing Tauri from CI](https://github.com/yoke-is/yoke/pull/2136)
+- [Which iPhones run iOS 27](https://www.macworld.com/article/1811287/which-version-of-ios-can-my-iphone-run.html)
+- [Rented Macs](https://nomac.app/blog/cloud-mac-services-compared-2026)
+- [xcross](https://github.com/arxdeus/xcross)
+- [Inspecting from Linux](https://github.com/raisulkhairi/ios-inspect-linux)
