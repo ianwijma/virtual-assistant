@@ -275,7 +275,13 @@ item. A new feature adds commands, and they can be bound at once.
   it ends: End, the server closing or refusing the call, a lost
   connection, or the page going away. Locking the computer ends the
   call, on the server too, and the page shows it as ended; after unlock
-  a person starts a new one (decision 2193). While the lock state is not
+  a person starts a new one (decision 2193).
+  When the server [listens on after an
+  answer](../voice/summoning.md#how-a-conversation-closes), the microphone
+  opens as its `voice.state` says `follow_up`, also when only a key
+  started the conversation, and stays open until the state is `idle`, so
+  the person can talk over the next answer too. A lock, End and a lost
+  connection close it. While the lock state is not
   known the microphone is closed, but the call stays. After the call the
   microphone does what the push-to-talk keys, the bound command and
   always listening ask for. A call is not a hold: it sends no push-to-talk message.
@@ -351,8 +357,10 @@ window and the large one. How they look, and what each does, is in
 - **The bar as the sign** comes at once for a talk key, which this computer
   knows of itself, and for the wake word as soon as the server says that it
   listens. It stays while the assistant thinks, speaks and waits for a
-  follow-up or a second try, and goes 0.7 seconds after the end, so it does
-  not blink in between. A typed question and a spoken notification do not
+  follow-up, and goes 0.7 seconds after the listening ends, so it does not
+  blink in between. It goes too when the conversation is still open for the
+  next wake word, and when another application that records stops the
+  listening (decision 2442). A typed question and a spoken notification do not
   show it. When the page loads again the window hides, and the bar does not
   come back for the rest of that answer.
 - **Both windows show the same conversation,** and the assistant picked in one
@@ -568,17 +576,23 @@ only: the assistant can still speak.
   microphone, and of the call with its own Mute button. One sender keeps them
   in order, so an older unmute cannot undo a newer mute. The server holds the
   mute of the conversation, and the page shows what the server says.
+- **While only the conversation is muted, the microphone is closed too:** no
+  sound leaves the computer, also not for a held talk key. The page says
+  "Muted" once what was recorded has gone out. The microphone opens again
+  when the server says that the conversation is unmuted, or when the
+  conversation ends. A recording of the person's voice waits for that too.
 - **It is not kept.** The app starts unmuted (decision 2344).
 
 ### Other applications that record
 
-Always listening waits while another application records from the
-microphone, on a person's own computer. A household computer does not
+Always listening, and listening on after an answer, wait while another
+application records from the microphone, on a person's own computer. A
+household computer does not
 check this. Why, and what still works meanwhile, is in
 [summoning](../voice/summoning.md#ways-to-start-talking-on-a-desktop).
 
 - **On Linux the client asks the sound server,** twice a second and only
-  while always listening is on, over the PulseAudio protocol. PipeWire
+  while always listening is on or a conversation is, over the PulseAudio protocol. PipeWire
   speaks it too (`pipewire-pulse`), and it lists the applications that
   use PipeWire directly as well.
 - **These do not count:** Heem's own recording, a recording that is

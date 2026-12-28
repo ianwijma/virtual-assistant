@@ -49,6 +49,7 @@ use crate::enrolment::{DatabaseVoiceStore, DatabaseWrongMatchLog, WrongMatchRepo
 use crate::feedback::{FeedbackService, GitHubIssues, ServerLogAttachments};
 use crate::figures::FigureCatalog;
 use crate::harness::instructions::DeviceElsewhere;
+use crate::harness::who_talks::WhoTalks;
 use crate::identity::{Identity, Permissions, SystemClock};
 use crate::layouts::{LayoutService, built_in_layouts};
 use crate::lists::{ListService, ListsEventLog, SqliteListStore};
@@ -360,6 +361,15 @@ impl AppState {
         let household_values = SqliteSettingStore::new(database.clone());
         conversations.set_household_way_of_talking(Box::new(move || {
             household_way_of_talking(&household_values)
+        }));
+        let known_people = identity.clone();
+        conversations.set_who_talks(Box::new(move |from| {
+            WhoTalks::read(
+                &known_people,
+                &from.actor.device,
+                from.actor.person.as_ref(),
+                from.speaker_is_known,
+            )
         }));
         // A vendor tool (Claude Code, Codex) calls our tools through this
         // server, on the loopback address.

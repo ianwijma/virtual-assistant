@@ -626,6 +626,18 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     and the settings each keep their size until the app stops.
     (from feedback 48) [visual desktop](design/visual/desktop.md)
 
+### Listening on after an answer, on a computer
+
+99. When the assistant on a computer stops listening, its window goes away.
+    How long does it listen on after an answer, without the talk key or the
+    wake word?
+    Reading: until it was quiet for 30 seconds, the household's long
+    silence, also after the talk key. The window goes with it. Its owner
+    can turn it off on the device's page, and it needs their recorded
+    voice, so that a television can be told from them. This changes
+    decision 2235 for a computer.
+    (from feedback 42 and 43) [summoning]
+
 ## 1. Now
 
 ## 2. Next

@@ -245,8 +245,9 @@ household computer keeps its full screen.
   open until the person presses the button again or ends it.
 - **While the window is closed, the bar appears at the top right as the
   sign that the assistant hears you,** at once for the push-to-talk key and
-  the button, and after the wake word. It goes away when the assistant is
-  done. Speech that is not for the assistant shows nothing (decision 1425).
+  the button, and after the wake word. It goes away when the assistant
+  stops listening, so a person sees whether it still does (decision 2442).
+  Speech that is not for the assistant shows nothing (decision 1425).
   A person who closed the window to keep talking gets no bar until the next
   conversation.
 - **The bar stays on top of other windows; the small and the large window do
