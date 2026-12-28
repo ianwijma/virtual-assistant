@@ -78,15 +78,17 @@ release.
   token",** in the place of Create issue. It opens the Feedback page of
   the admin panel, signed in. The preview stays open, and is read again
   when the admin comes back to it.
-- **The admin panel explains how** to make a GitHub account and a token,
-  in that sheet. It first points the owner of the repository to a token
-  for only that repository. Anyone else needs a classic token with the
-  one right `public_repo`, as GitHub's newer tokens cannot create an issue
-  in a public repository of someone else. The sheet says that this right
-  can also change the code in all their public repositories.
+- **The admin panel explains how** to make a token, in that sheet. It is a
+  token for only the feedback repository, with two rights: to write
+  issues, and to write contents for the pictures. GitHub gives such a
+  token only to the owner of the repository. Someone the owner invited
+  needs a classic token with the right `repo`, which opens all their
+  repositories. The sheet says so.
 - **A token is checked before it is stored.** The server asks GitHub
-  whose it is and what it may do. A token GitHub does not take, or one
-  that may not create issues, is refused, and the earlier one stays. When
+  whose it is, what it may do, and whether it opens the feedback
+  repository. A token GitHub does not take, one that may not create
+  issues, and one that cannot open that repository are refused, and the
+  earlier one stays. When
   GitHub cannot be reached the token is stored, and the page says it was
   not checked. For a token of chosen repositories GitHub does not say what
   it may do, and the page says so.
@@ -137,6 +139,54 @@ release.
   and a suggestion, and the same form as the apps. It sends the errors and
   warnings of the page and the name of the browser as its log lines: only
   the messages, never an object.
+- **A person can add up to 4 pictures** to a report, in the apps and in the
+  admin panel (decision 2471). The page makes each smaller first, so that a
+  report also goes out over a phone's connection. The form says that an
+  admin can send them to GitHub. A report made by talking has none.
+- **The server makes every picture anew,** from what is seen in it. The
+  place, the device and the time that a photo can carry are gone before it
+  is stored. What see-through parts hide becomes white. It takes JPEG and
+  PNG, 4 pictures of 500,000 bytes each, that unpack to at most 32 MB, and
+  keeps a JPEG of at most 2,000 pixels a side. It unpacks one picture at a
+  time. A report with a picture it cannot read is refused.
+- **Pictures get time by their size, both ways:** the app and the server
+  count on a line of at least 16 KB a second, so a slow line does not break
+  the connection. The extra time ends as soon as the other side has them.
+- **The admin sees every picture whole** and can remove each one, on the
+  Feedback page and in the preview on the desktop. The report cannot be
+  sent until every picture is drawn. The page says that the pictures go
+  into the repository, only while it is private, and stay in its history.
+- **The pictures go to the branch `attachments`** of the feedback
+  repository, in a folder with the number of the issue (decisions 2472 and
+  2478). The issue is made first, then the pictures are stored as one
+  commit, and then the issue shows them. A repository without any commit
+  gets a README first, that says what it is for: GitHub takes no files for a
+  branch before that. A removed picture never leaves the
+  server. The link for an admin without a token takes no pictures along.
+- **Pictures go only to a private repository.** The server asks GitHub each
+  time, just before they go. The owner of the repository and everyone they
+  invited to it can see them. When GitHub does not say that it is private,
+  the issue is made without them and the page says why.
+- **When the pictures cannot be added the issue stays,** and says that the
+  Heem server still has them. The report stays on the Feedback page with the
+  reason, "Try the pictures again" for the same issue, and "Leave them out".
+  A server that stopped while it added them counts as failed when it starts
+  again. A new try changes only the line about the pictures in the issue.
+- **The table `feedback_picture_uploads`** says how that went, one row for
+  each report sent with pictures, with exactly the columns `report_key`,
+  `upload_state` (`running`, `added`, `failed` or `left_out`),
+  `failure_text` and `changed_at`.
+- **Picture files without a report are deleted** when the server starts. A
+  server that stops while it stores a report can leave them.
+- **The table `feedback_report_pictures`** holds one row for each picture,
+  with exactly the columns `report_key`, `picture_position`,
+  `picture_file_name`, `width_pixels`, `height_pixels`,
+  `removed_by_person_key` and `removed_at`. The files are in the folder
+  `feedback-pictures` of the data folder.
+- **The table `waiting_feedback_report_pictures` on the device** holds the
+  pictures of a report that waits for home, with exactly the columns
+  `device_report_key`, `picture_position` and `picture_base64`. They are
+  deleted with the report.
 - **The title of a report filed from an app** is the first line of the
   person's words, cut to 80 characters. The person types no separate
   title (decision 1960).
@@ -243,4 +293,5 @@ Its repository name is hard-coded. Here it is a setting with a default.
   household needs no GitHub token. Does it come, where does it run, and
   how does it keep out spam?
 
-One reading is listed under "To confirm": the server's version in a report.
+Two readings are listed under "To confirm": how the pictures get into the
+repository, and the server's version in a report.

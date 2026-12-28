@@ -24,9 +24,12 @@ describe("FeedbackView", () => {
           tokenKnown: true,
           unsaved: true,
           onSend: noChange,
+          readPicture: async () => "",
           onAddToken: noChange,
           onOpenGithub: noChange,
           onMarkReported: noChange,
+          onAddPictures: noChange,
+          onLeavePicturesOut: noChange,
         }}
       />,
     );

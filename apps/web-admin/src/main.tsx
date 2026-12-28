@@ -2,7 +2,7 @@
 import "./openedLink";
 import { HeemIconProvider } from "@heem/assets/icons";
 import { ReducedMotionProvider } from "@heem/ui";
-import "@heem/ui/styles.css";
+import "./styles.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { openBridge } from "./frame/bridge";

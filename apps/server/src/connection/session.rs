@@ -87,7 +87,7 @@ use crate::enrolment::{
     phrases_to_record, send_voice_state_to_connection, send_voice_state_to_person,
     wake_words_of_person,
 };
-use crate::feedback::{AppReport, FeedbackError};
+use crate::feedback::{AppReport, FeedbackError, PictureProblem, clean_pictures};
 use crate::figures::assistants_and_figures_of_device;
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
@@ -788,6 +788,8 @@ impl Session {
                 envelope.kind.as_str(),
                 "feedback.read_token"
                     | "feedback.set_token"
+                    | "feedback.send"
+                    | "feedback.add_pictures"
                     | "speech.test_transcription"
                     | "speech.test_wake_word"
             ) {
@@ -945,7 +947,7 @@ impl Session {
             }
             FileFeedback::TYPE => {
                 if let Some(Ok(feedback)) = envelope.decode::<FileFeedback>() {
-                    self.on_file_feedback(re, feedback);
+                    self.on_file_feedback(re, feedback).await;
                 }
             }
             HouseholdDevicesRead::TYPE => self.on_household_devices(re),
@@ -1331,7 +1333,7 @@ impl Session {
     }
 
     /// The device files a bug report or a suggestion. Guests may file one too.
-    fn on_file_feedback(&mut self, re: MessageId, feedback: FileFeedback) {
+    async fn on_file_feedback(&mut self, re: MessageId, feedback: FileFeedback) {
         let Some(principal) = &self.principal else {
             self.deny(re, NOT_SIGNED_IN);
             return;
@@ -1345,6 +1347,21 @@ impl Session {
             return;
         };
         let device_report_key = feedback.device_report_key;
+        let given = feedback.pictures_base64;
+        // Reading a picture takes a while: off the async threads.
+        let cleaned = tokio::task::spawn_blocking(move || clean_pictures(&given)).await;
+        let pictures = match cleaned {
+            Ok(Ok(pictures)) => pictures,
+            refused => {
+                let reason = match refused {
+                    Ok(Err(PictureProblem::TooMany)) => "the report has too many pictures",
+                    Ok(Err(PictureProblem::TooLarge)) => "a picture is too large",
+                    _ => "a picture cannot be read",
+                };
+                self.refuse_feedback(re, device_report_key, reason);
+                return;
+            }
+        };
         let report = AppReport {
             device_report_key: device_report_key.clone(),
             kind: match feedback.kind {
@@ -1361,6 +1378,7 @@ impl Session {
             platform: feedback.platform,
             device_type: feedback.device_type,
             app_log_lines: feedback.app_log_lines,
+            pictures,
         };
         match self.state.feedback.file_from_app(&actor, report) {
             Ok(report_key) => self.reply(

@@ -1,0 +1,5 @@
+/* The styles of the panel: those of @heem/ui, and the classes of its own pages and of the shared screens. */
+@import "@heem/ui/styles.css";
+
+@source "./**/*.{ts,tsx}";
+@source "../../../packages/screens/src";

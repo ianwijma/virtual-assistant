@@ -2073,7 +2073,11 @@ filed_at: Timestamp,
 /**
  * Where it is in its life.
  */
-status: FeedbackStatus, };
+status: FeedbackStatus, 
+/**
+ * It is sent, but its pictures could not be put into the issue.
+ */
+is_missing_pictures: boolean, };
 
 export type ReportAttachmentKind = "fact" | "log_line";
 
@@ -2612,6 +2616,11 @@ words: string,
  */
 report_attachments: Array<ReportAttachment>, 
 /**
+ * Every picture, the removed ones too. `feedback.read_picture` gives the
+ * picture itself.
+ */
+report_pictures: Array<ReportPicture>, 
+/**
  * Where the report is in its life.
  */
 report_status: FeedbackStatus, 
@@ -2619,6 +2628,11 @@ report_status: FeedbackStatus,
  * The address of the issue, once it is sent.
  */
 issue_url?: string, 
+/**
+ * Why the pictures of a sent report are not in its issue. Absent when they
+ * are, and when there are none.
+ */
+pictures_problem?: string, 
 /**
  * Whether the sender has stored a GitHub token. Without one they cannot send.
  */
@@ -2656,7 +2670,24 @@ export type ReportSent = {
 /**
  * The address of the issue.
  */
-issue_url: string, };
+issue_url: string, 
+/**
+ * Why the pictures are not in the issue. Absent when they are, and when the
+ * report has none.
+ */
+pictures_problem?: string, };
+
+export type AddReportPictures = { 
+/**
+ * The key of the report.
+ */
+report_key: string, };
+
+export type LeaveReportPicturesOut = { 
+/**
+ * The key of the report.
+ */
+report_key: string, };
 
 export type SetGithubToken = { 
 /**
@@ -2687,6 +2718,58 @@ export type MarkReportReported = {
  * The key of the report.
  */
 report_key: string, };
+
+export type ReportPicture = { 
+/**
+ * The place of the picture in the report, from 0.
+ */
+picture_position: number, 
+/**
+ * Its width, in pixels.
+ */
+width: number, 
+/**
+ * Its height, in pixels.
+ */
+height: number, 
+/**
+ * Whether it is left out of the issue.
+ */
+is_removed: boolean, };
+
+export type ReadReportPicture = { 
+/**
+ * The key of the report.
+ */
+report_key: string, 
+/**
+ * The place of the picture in the report, from 0.
+ */
+picture_position: number, };
+
+export type ReportPictureRead = { 
+/**
+ * The JPEG file, as base64.
+ */
+picture_base64: string, };
+
+export type SetReportPictureRemoved = { 
+/**
+ * The key of the report.
+ */
+report_key: string, 
+/**
+ * The revision that was looked at. Refused when the report changed since.
+ */
+review_revision: number, 
+/**
+ * The place of the picture in the report, from 0.
+ */
+picture_position: number, 
+/**
+ * Whether it is left out of the issue from now on.
+ */
+is_removed: boolean, };
 
 export type EditReportText = { 
 /**
@@ -6380,7 +6463,12 @@ device_type: string,
 /**
  * The app's own recent log lines, oldest first.
  */
-app_log_lines: Array<string>, };
+app_log_lines: Array<string>, 
+/**
+ * The pictures the person added, as base64 of a JPEG or PNG file, at most
+ * [`REPORT_PICTURES_MAX`]. The server keeps only what is seen in them.
+ */
+pictures_base64?: Array<string>, };
 
 export type FeedbackFiled = { 
 /**
@@ -6449,7 +6537,11 @@ device_form: DeviceForm,
  * The report home refused that this one takes the place of, when the app
  * still keeps it.
  */
-replaces_device_report_key?: string, };
+replaces_device_report_key?: string, 
+/**
+ * The pictures the person added, as in `feedback.file`.
+ */
+pictures_base64?: Array<string>, };
 
 export type FeedbackOutcome = { "type": "sent" } | { "type": "waiting" } | { "type": "not_sent" } | { "type": "refused", 
 /**
@@ -6691,11 +6783,16 @@ export type Messages = {
   "feedback.previewed": ReportPreviewed,
   "feedback.send": SendReport,
   "feedback.sent": ReportSent,
+  "feedback.add_pictures": AddReportPictures,
+  "feedback.leave_pictures_out": LeaveReportPicturesOut,
   "feedback.set_token": SetGithubToken,
   "feedback.read_token": ReadGithubToken,
   "feedback.remove_token": RemoveGithubToken,
   "feedback.token_state": GithubTokenState,
   "feedback.mark_reported": MarkReportReported,
+  "feedback.read_picture": ReadReportPicture,
+  "feedback.picture": ReportPictureRead,
+  "feedback.set_picture_removed": SetReportPictureRemoved,
   "feedback.edit_text": EditReportText,
   "feedback.remove_attachment": RemoveReportAttachment,
   "feedback.restore_attachment": RestoreReportAttachment,

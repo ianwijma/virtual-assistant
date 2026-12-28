@@ -7,6 +7,7 @@ import { BackLink, Link } from "../../../core/link/Link";
 import { RowTime } from "../../../core/row/Row";
 import { cx } from "../../../core/shared/hooks";
 import { Sheet } from "../../frames/sheet/Sheet";
+import { type PictureFile, ReportPictureView } from "./ReportPictureView";
 
 /** One attached fact or log line, the removed ones too. */
 export type FeedbackAttachment = {
@@ -15,6 +16,15 @@ export type FeedbackAttachment = {
   /** The name of a fact. */
   label?: string;
   attachment_text: string;
+  is_removed: boolean;
+};
+
+/** One picture a person added, the removed ones too. */
+export type FeedbackPicture = {
+  picture_position: number;
+  /** In pixels. */
+  width: number;
+  height: number;
   is_removed: boolean;
 };
 
@@ -30,6 +40,10 @@ export type FeedbackPreviewProps = {
   /** Where the issue goes, as `owner/name`. */
   repository: string;
   report_attachments: readonly FeedbackAttachment[];
+  report_pictures?: readonly FeedbackPicture[];
+  /** The file of each picture that was read, by its position. */
+  pictureFiles?: ReadonlyMap<number, PictureFile>;
+  onSetPictureRemoved?: (position: number, isRemoved: boolean) => void;
   report_status: "waiting_for_review" | "sending" | "sent";
   has_github_token: boolean;
   /** A send ended without saying whether the issue was made. */
@@ -37,6 +51,10 @@ export type FeedbackPreviewProps = {
   /** Open the repository's issues, to look for a send that is uncertain. */
   onOpenRepository?: () => void;
   issue_url?: string;
+  /** Why the pictures of a sent report are not in its issue. */
+  pictures_problem?: string;
+  /** Try again to put them there. */
+  onAddPictures?: () => void;
   /** A change is on its way to the server: nothing else can be pressed. */
   busy?: boolean;
   /** The issue is being created. */
@@ -103,11 +121,16 @@ export function FeedbackPreview({
   filedAtWords,
   repository,
   report_attachments,
+  report_pictures = [],
+  pictureFiles,
+  onSetPictureRemoved,
   report_status,
   has_github_token,
   is_send_uncertain,
   onOpenRepository,
   issue_url,
+  pictures_problem,
+  onAddPictures,
   busy,
   sending,
   notice,
@@ -132,6 +155,11 @@ export function FeedbackPreview({
   const keptFacts = facts.filter((fact) => !fact.is_removed);
   const keptLogs = logs.filter((line) => !line.is_removed);
   const removedLines = logs.length - keptLogs.length;
+  // Nothing goes out that the admin could not see.
+  const [drawn, setDrawn] = useState<ReadonlySet<number>>(new Set());
+  const allPicturesShown = report_pictures.every(
+    (picture) => picture.is_removed || drawn.has(picture.picture_position),
+  );
   const bug = report_kind === "bug_report";
 
   if (logsOpen && keptLogs.length > 0) {
@@ -218,6 +246,25 @@ export function FeedbackPreview({
                   <span className="[overflow-wrap:anywhere]">{issue_url}</span>
                 ) : null}
               </Line>
+              <div role="status" className="type-label text-text empty:hidden">
+                {pictures_problem ? (
+                  <p className="m-0 [overflow-wrap:anywhere]">
+                    The pictures are not in the issue: {pictures_problem}.
+                  </p>
+                ) : null}
+                {notice}
+              </div>
+              {pictures_problem && onAddPictures ? (
+                <Button
+                  size="large"
+                  block
+                  waiting={sending}
+                  disabled={!has_github_token || busy}
+                  onClick={onAddPictures}
+                >
+                  Try the pictures again
+                </Button>
+              ) : null}
               {onOpenIssue ? (
                 <Button size="large" block onClick={onOpenIssue}>
                   Open issue
@@ -278,7 +325,9 @@ export function FeedbackPreview({
                   size="large"
                   block
                   waiting={sending}
-                  disabled={!has_github_token || !editable || busy}
+                  disabled={
+                    !has_github_token || !editable || busy || !allPicturesShown
+                  }
                   onClick={onCreate}
                 >
                   Create issue
@@ -343,6 +392,55 @@ export function FeedbackPreview({
                   }
                 />
               ))}
+          </>
+        ) : null}
+        {report_pictures.length > 0 ? (
+          <>
+            <hr className="m-0 w-full border-0 border-line border-t border-solid" />
+            <span className="type-label text-text-2">
+              Pictures. They go into the repository with the issue, only while
+              it is private, and stay in its history.
+            </span>
+            {report_pictures.map(
+              ({ picture_position: position, ...picture }) =>
+                picture.is_removed ? (
+                  <RemovedNote
+                    key={position}
+                    words={`Picture ${position + 1} removed.`}
+                    onUndo={
+                      editable && !locked
+                        ? () => onSetPictureRemoved?.(position, false)
+                        : undefined
+                    }
+                  />
+                ) : (
+                  <div key={position} className="flex items-start gap-2">
+                    <div className="min-w-[0] flex-1">
+                      <ReportPictureView
+                        name={`Picture ${position + 1}`}
+                        width={picture.width}
+                        height={picture.height}
+                        file={pictureFiles?.get(position)}
+                        onDrawn={() =>
+                          setDrawn((before) => new Set(before).add(position))
+                        }
+                      />
+                    </div>
+                    {editable ? (
+                      <Button
+                        kind="quiet"
+                        size="small"
+                        iconOnly
+                        aria-label={`Remove picture ${position + 1}`}
+                        disabled={locked}
+                        onClick={() => onSetPictureRemoved?.(position, true)}
+                      >
+                        <Icon icon={X} small />
+                      </Button>
+                    ) : null}
+                  </div>
+                ),
+            )}
           </>
         ) : null}
         {keptLogs.length > 0 ? (

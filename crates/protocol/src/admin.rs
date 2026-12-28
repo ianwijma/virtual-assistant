@@ -371,6 +371,8 @@ pub struct ListedReport {
     pub filed_at: Timestamp,
     /// Where it is in its life.
     pub status: FeedbackStatus,
+    /// It is sent, but its pictures could not be put into the issue.
+    pub is_missing_pictures: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -1114,12 +1116,20 @@ pub struct ReportPreviewed {
     pub words: String,
     /// Every fact and log line, the removed ones too.
     pub report_attachments: Vec<ReportAttachment>,
+    /// Every picture, the removed ones too. `feedback.read_picture` gives the
+    /// picture itself.
+    pub report_pictures: Vec<ReportPicture>,
     /// Where the report is in its life.
     pub report_status: FeedbackStatus,
     /// The address of the issue, once it is sent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub issue_url: Option<String>,
+    /// Why the pictures of a sent report are not in its issue. Absent when they
+    /// are, and when there are none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pictures_problem: Option<String>,
     /// Whether the sender has stored a GitHub token. Without one they cannot send.
     pub has_github_token: bool,
     /// GitHub's page for a new issue with this report filled in, for an admin
@@ -1177,6 +1187,66 @@ pub struct ReportAttachment {
     pub is_removed: bool,
 }
 
+/// One picture of a report.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ReportPicture {
+    /// The place of the picture in the report, from 0.
+    #[ts(type = "number")]
+    pub picture_position: i64,
+    /// Its width, in pixels.
+    pub width: u32,
+    /// Its height, in pixels.
+    pub height: u32,
+    /// Whether it is left out of the issue.
+    pub is_removed: bool,
+}
+
+/// Device to server: one picture of a report.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ReadReportPicture {
+    /// The key of the report.
+    pub report_key: String,
+    /// The place of the picture in the report, from 0.
+    #[ts(type = "number")]
+    pub picture_position: i64,
+}
+
+impl Message for ReadReportPicture {
+    const TYPE: &'static str = "feedback.read_picture";
+}
+
+/// Server to device: the picture, exactly as it would go to GitHub. Answers
+/// `feedback.read_picture`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ReportPictureRead {
+    /// The JPEG file, as base64.
+    pub picture_base64: String,
+}
+
+impl Message for ReportPictureRead {
+    const TYPE: &'static str = "feedback.picture";
+}
+
+/// Device to server: leave a picture out of the issue, or put it back. Answered
+/// with `feedback.edited`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SetReportPictureRemoved {
+    /// The key of the report.
+    pub report_key: String,
+    /// The revision that was looked at. Refused when the report changed since.
+    #[ts(type = "number")]
+    pub review_revision: i64,
+    /// The place of the picture in the report, from 0.
+    #[ts(type = "number")]
+    pub picture_position: i64,
+    /// Whether it is left out of the issue from now on.
+    pub is_removed: bool,
+}
+
+impl Message for SetReportPictureRemoved {
+    const TYPE: &'static str = "feedback.set_picture_removed";
+}
+
 impl Message for ReportPreviewed {
     const TYPE: &'static str = "feedback.previewed";
 }
@@ -1203,10 +1273,40 @@ impl Message for SendReport {
 pub struct ReportSent {
     /// The address of the issue.
     pub issue_url: String,
+    /// Why the pictures are not in the issue. Absent when they are, and when the
+    /// report has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pictures_problem: Option<String>,
 }
 
 impl Message for ReportSent {
     const TYPE: &'static str = "feedback.sent";
+}
+
+/// Device to server: try again to put the pictures of a sent report into its
+/// issue, after that failed. Answered with `feedback.sent`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct AddReportPictures {
+    /// The key of the report.
+    pub report_key: String,
+}
+
+impl Message for AddReportPictures {
+    const TYPE: &'static str = "feedback.add_pictures";
+}
+
+/// Device to server: leave the issue of a sent report without the pictures that
+/// could not be put into it. Refused as already sent when they are in it, or on
+/// their way again. Answered with `feedback.edited`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct LeaveReportPicturesOut {
+    /// The key of the report.
+    pub report_key: String,
+}
+
+impl Message for LeaveReportPicturesOut {
+    const TYPE: &'static str = "feedback.leave_pictures_out";
 }
 
 /// Device to server: a report was filed on GitHub by hand, so it leaves the

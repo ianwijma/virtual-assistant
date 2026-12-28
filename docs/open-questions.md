@@ -669,6 +669,16 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      Reading: yes, as a fact beside the version of the app. An admin can
      remove it like every other fact.
      (from feedback 45) [feedback]
+104. The pictures of a report go to a branch of the feedback repository, as
+     in the project Soap Tank. How exactly?
+     Reading: as there. The issue is made first. Then its pictures go to
+     the branch `attachments`, in a folder with the number of the issue,
+     and the issue shows them. They go only while GitHub says that the
+     repository is private: its owner and everyone they invited can see
+     them then. When it fails the issue stays and says so, and an admin
+     can try again. The token needs the right to write issues and the
+     right to write contents.
+     (from feedback 38) [feedback]
 
 ### A touch on a notification, on a phone
 
