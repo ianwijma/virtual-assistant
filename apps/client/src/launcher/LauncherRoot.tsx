@@ -16,12 +16,10 @@ import {
 import { LauncherView } from "./LauncherView";
 import {
   type LauncherHost,
-  launcherListSize,
-  launcherSettingsSize,
-  launcherWideSize,
   memoryLauncherHost,
   tauriLauncherHost,
 } from "./launcherHost";
+import { type LauncherLayout, layoutSizes } from "./layoutSizes";
 import { type SettingsWiring, wireSettings } from "./settingsWiring";
 import {
   type LauncherUsage,
@@ -99,18 +97,27 @@ export function LauncherRoot() {
 
   // The clipboard view has a preview beside its list: the window is wide.
   const [wide, setWide] = useState(false);
+  const layout = settingsOpen ? "settings" : wide ? "wide" : "list";
+  const layoutNow = useRef<LauncherLayout>(layout);
+  layoutNow.current = layout;
+  const [sizes] = useState(layoutSizes);
   useEffect(() => {
-    if (sized.current || settingsOpen || wide) {
-      host.setSize(
-        settingsOpen
-          ? launcherSettingsSize
-          : wide
-            ? launcherWideSize
-            : launcherListSize,
-      );
-    }
+    // The desktop says each size before the window gets it.
+    const now = () => ({ width: innerWidth, height: innerHeight });
+    const stop = host.onSizing((size) => sizes.giving(size, now()));
+    const keep = () => {
+      if (sizes.resized(layoutNow.current, now())) host.keepSize(now());
+    };
+    window.addEventListener("resize", keep);
+    return () => {
+      stop();
+      window.removeEventListener("resize", keep);
+    };
+  }, [sizes, host]);
+  useEffect(() => {
+    if (sized.current || layout !== "list") host.setSize(sizes.of(layout));
     sized.current = true;
-  }, [settingsOpen, wide, host]);
+  }, [layout, sizes, host]);
 
   // Away from the window for a minute: the settings are closed too.
   useEffect(() => {

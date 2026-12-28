@@ -17,7 +17,6 @@ const report = {
   logLines: [{ lineKey: "l1", text: "A secret line" }],
   shownRevision: 3,
   repository: "a/b",
-  newIssueLink: "",
   sendState: "waiting",
 } satisfies FeedbackReports["reports"][number];
 

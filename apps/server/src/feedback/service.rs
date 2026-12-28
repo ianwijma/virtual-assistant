@@ -9,17 +9,21 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::{FEEDBACK_REPOSITORY, SettingOwner};
 use heem_modules::feedback::{FeedbackFiler, FiledReport, ReportKey, ReportKind};
+use heem_protocol::feedback::ReportsChanged;
 use heem_protocol::ids::PersonId;
 use heem_protocol::people::Role as PersonRole;
 use rusqlite::Transaction;
 use sha2::{Digest, Sha256};
 
 use super::github::{CreateIssueError, IssueTracker, TokenCheck};
-use super::preview::{DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview, new_issue_link};
+use super::preview::{
+    DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview, new_issue_link, title_fits,
+};
 use super::store::{
     AttachmentContent, LogRemoval, NewReport, ReportEdit, ReportStatus, ReportSummary, SentIssue,
     SqliteFeedbackStore, StoredReport,
 };
+use super::without_secrets::without_secrets;
 use super::{DEFAULT_FEEDBACK_REPOSITORY, github_token_secret_name};
 use crate::db::Database;
 use crate::identity::Identity;
@@ -28,12 +32,27 @@ use crate::notifications::NotificationService;
 use crate::settings::SqliteSettingStore;
 use crate::vault::{Vault, VaultError};
 
-/// What is attached to a report. The real source is not decided yet.
+/// What a device says of itself for a report. What is not known is left out.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DeviceDetails {
+    /// The version of the app.
+    pub app_version: Option<String>,
+    /// For example `linux`, `android`.
+    pub platform: Option<String>,
+    /// For example `Phone`, `Desktop`.
+    pub device_type: Option<String>,
+    /// The app's own recent log lines, oldest first.
+    pub app_log_lines: Vec<String>,
+}
+
+/// What is attached to a report.
+#[async_trait::async_trait]
 pub trait ReportAttachments: Send + Sync {
-    /// The facts: app version, platform and device type, as label and value.
-    fn facts(&self, actor: &Actor) -> Vec<(String, String)>;
-    /// The recent log lines.
-    fn recent_logs(&self, actor: &Actor) -> Vec<String>;
+    /// The device a person made a report on by talking to an assistant. It may
+    /// have to be asked, so this can take a few seconds.
+    async fn device_details(&self, actor: &Actor) -> DeviceDetails;
+    /// The server's own recent log lines, oldest first.
+    fn server_log_lines(&self) -> Vec<String>;
 }
 
 /// How many of an app's own log lines a report keeps: the last ones.
@@ -45,8 +64,11 @@ const TITLE_CHARS_MAX: usize = 80;
 /// The most characters kept of the person's words.
 const WORDS_CHARS_MAX: usize = 4_000;
 
+/// The most characters of a title an admin writes. GitHub takes 256.
+const EDITED_TITLE_CHARS_MAX: usize = 200;
+
 /// The most characters kept of one log line sent by an app.
-const LOG_LINE_CHARS_MAX: usize = 180;
+pub(super) const LOG_LINE_CHARS_MAX: usize = 180;
 
 /// The most characters kept of the app version, the platform and the device type.
 const FACT_CHARS_MAX: usize = 100;
@@ -87,6 +109,9 @@ pub trait ReportNotifier: Send + Sync {
         report_key: &str,
         keep: &mut KeepReport<'_>,
     ) -> Result<(), PortError>;
+
+    /// Tell the devices of the admins to read the list of reports again.
+    fn reports_changed(&self);
 }
 
 impl ReportNotifier for NotificationService {
@@ -99,6 +124,10 @@ impl ReportNotifier for NotificationService {
     ) -> Result<(), PortError> {
         self.post_feedback_report(title, body, report_key, keep)
     }
+
+    fn reports_changed(&self) {
+        self.send_to_admins(&ReportsChanged {});
+    }
 }
 
 /// Why a report could not be changed or sent.
@@ -110,8 +139,10 @@ pub enum FeedbackError {
     NotAnAdmin,
     /// The report is already sent, or is being sent.
     AlreadySent,
-    /// The report has no words.
+    /// The report has no words, or an edit leaves it without a title or words.
     NoWords,
+    /// The title of an edit is longer than GitHub takes.
+    TitleTooLong,
     /// The app's key for the report is empty or too long.
     BadDeviceReportKey,
     /// The report changed after the preview was looked at.
@@ -136,7 +167,8 @@ impl fmt::Display for FeedbackError {
             Self::NotFound => write!(f, "there is no such report"),
             Self::NotAnAdmin => write!(f, "only an admin may do this"),
             Self::AlreadySent => write!(f, "the report is already sent"),
-            Self::NoWords => write!(f, "the report has no words"),
+            Self::NoWords => write!(f, "the report has no title or no words"),
+            Self::TitleTooLong => write!(f, "the title is too long for GitHub"),
             Self::BadDeviceReportKey => write!(f, "the report's key is empty or too long"),
             Self::ReportChanged => write!(f, "the report changed; look at the preview again"),
             Self::NoGitHubToken => write!(f, "the admin has no GitHub token"),
@@ -274,6 +306,35 @@ impl FeedbackService {
             report_key,
             review_revision,
             position,
+            &person,
+            self.clock.now().0,
+        )?)
+    }
+
+    /// Change the title and the words of the issue. What the person wrote is kept
+    /// beside it.
+    pub fn edit_text(
+        &self,
+        report_key: &str,
+        review_revision: i64,
+        title: &str,
+        words: &str,
+        admin: &Actor,
+    ) -> Result<(), FeedbackError> {
+        let person = admin_person(admin)?;
+        let title = cut_chars(title.trim(), EDITED_TITLE_CHARS_MAX);
+        let words = cut_chars(words.trim(), WORDS_CHARS_MAX);
+        if title.is_empty() || words.is_empty() {
+            return Err(FeedbackError::NoWords);
+        }
+        if !title_fits(&title) {
+            return Err(FeedbackError::TitleTooLong);
+        }
+        edited(self.store.edit_text(
+            report_key,
+            review_revision,
+            &title,
+            &words,
             &person,
             self.clock.now().0,
         )?)
@@ -433,6 +494,7 @@ impl FeedbackService {
                 &issue,
             )
             .map_err(FeedbackError::SendUncertain)?;
+        self.notifier.reports_changed();
         Ok(issue)
     }
 
@@ -450,6 +512,7 @@ impl FeedbackService {
             .store
             .mark_reported(report_key, &person, self.clock.now().0)?
         {
+            self.notifier.reports_changed();
             return Ok(());
         }
         Err(match self.store.report(report_key)? {
@@ -580,8 +643,8 @@ fn admin_person(actor: &Actor) -> Result<String, FeedbackError> {
 #[async_trait::async_trait]
 impl FeedbackFiler for FeedbackService {
     async fn file(&self, actor: &Actor, report: FiledReport) -> Result<ReportKey, PortError> {
-        let facts = self.attachments.facts(actor);
-        self.keep_and_announce(new_id(), actor, &report, facts, Vec::new())
+        let details = self.attachments.device_details(actor).await;
+        self.keep_and_announce(new_id(), actor, &report, details)
     }
 }
 
@@ -604,61 +667,65 @@ impl FeedbackService {
         }
         let report_key = app_report_key(&actor.device.0, &report.device_report_key);
         let title = title_from_words(&words);
-        let facts = vec![
-            (
-                "App version".to_string(),
-                cut_chars(&report.app_version, FACT_CHARS_MAX),
-            ),
-            (
-                "Platform".to_string(),
-                cut_chars(&report.platform, FACT_CHARS_MAX),
-            ),
-            (
-                DEVICE_TYPE_FACT_LABEL.to_string(),
-                cut_chars(&report.device_type, FACT_CHARS_MAX),
-            ),
-        ];
-        let skipped = report
-            .app_log_lines
-            .len()
-            .saturating_sub(APP_LOG_LINES_KEPT);
-        let app_log_lines = report
-            .app_log_lines
-            .into_iter()
-            .skip(skipped)
-            .map(|line| format!("[app] {}", cut_chars(&line, LOG_LINE_CHARS_MAX)))
-            .collect();
+        let details = DeviceDetails {
+            app_version: Some(report.app_version),
+            platform: Some(report.platform),
+            device_type: Some(report.device_type),
+            app_log_lines: report.app_log_lines,
+        };
         let report = FiledReport {
             kind: report.kind,
             title,
             words,
         };
-        self.keep_and_announce(report_key, actor, &report, facts, app_log_lines)
+        self.keep_and_announce(report_key, actor, &report, details)
             .map_err(FeedbackError::Store)
     }
 
-    /// Store a report with its facts and log lines, and tell the admins. The server's own
-    /// log lines follow the given ones, each marked `[server]`. A report already kept
-    /// under `report_key` is left as it is, and the admins are not told again.
+    /// Store a report with what is known of its device and with the server's
+    /// version and log lines, and tell the admins. Each log line is marked `[app]`
+    /// or `[server]`. A report already kept under `report_key` is left as it is,
+    /// and the admins are not told again.
     fn keep_and_announce(
         &self,
         report_key: String,
         actor: &Actor,
         report: &FiledReport,
-        facts: Vec<(String, String)>,
-        log_lines: Vec<String>,
+        details: DeviceDetails,
     ) -> Result<ReportKey, PortError> {
         let FiledReport { kind, title, words } = report;
         let kind = *kind;
         let name = self.display_name(actor);
+        let facts = [
+            ("App version", details.app_version),
+            ("Platform", details.platform),
+            (DEVICE_TYPE_FACT_LABEL, details.device_type),
+            ("Server version", Some(crate::update::running_version())),
+        ];
         let mut attachments: Vec<AttachmentContent> = facts
             .into_iter()
-            .map(|(label, value)| AttachmentContent::Fact { label, value })
+            .filter_map(|(label, value)| {
+                Some(AttachmentContent::Fact {
+                    label: label.to_string(),
+                    value: cut_chars(&value?, FACT_CHARS_MAX),
+                })
+            })
             .collect();
-        attachments.extend(log_lines.into_iter().map(AttachmentContent::LogLine));
-        attachments.extend(self.attachments.recent_logs(actor).into_iter().map(|line| {
-            AttachmentContent::LogLine(format!("[server] {}", cut_chars(&line, LOG_LINE_CHARS_MAX)))
-        }));
+        let marked = |source: &str, line: &str| {
+            AttachmentContent::LogLine(format!(
+                "[{source}] {}",
+                // Before the cut, which could hide what a key looks like.
+                cut_chars(&without_secrets(line), LOG_LINE_CHARS_MAX)
+            ))
+        };
+        let skipped = details
+            .app_log_lines
+            .len()
+            .saturating_sub(APP_LOG_LINES_KEPT);
+        let app_lines = details.app_log_lines.iter().skip(skipped);
+        attachments.extend(app_lines.map(|line| marked("app", line)));
+        let server_lines = self.attachments.server_log_lines();
+        attachments.extend(server_lines.iter().map(|line| marked("server", line)));
         let new_report = NewReport {
             report_key: &report_key,
             kind,
@@ -677,6 +744,7 @@ impl FeedbackService {
             .report_filed(&heading, title, &report_key, &mut |transaction| {
                 SqliteFeedbackStore::insert_report(transaction, &new_report, &attachments)
             })?;
+        self.notifier.reports_changed();
         Ok(ReportKey(report_key))
     }
 }
@@ -706,7 +774,7 @@ fn title_from_words(words: &str) -> String {
 }
 
 /// The first `max` characters of `text`; never splits a character.
-fn cut_chars(text: &str, max: usize) -> String {
+pub(super) fn cut_chars(text: &str, max: usize) -> String {
     match text.char_indices().nth(max) {
         Some((cut, _)) => text[..cut].to_string(),
         None => text.to_string(),

@@ -2355,6 +2355,7 @@ dependencies = [
  "minisign",
  "minisign-verify",
  "rcgen",
+ "regex",
  "reqwest",
  "rusqlite",
  "rusqlite_migration",
