@@ -12,17 +12,6 @@ use tokio::io::AsyncWriteExt;
 /// The folder under the models folder where downloads are made.
 pub const PARTIAL_FOLDER: &str = ".partial";
 
-/// The files the speech to text engine loads from the folder of an archive
-/// (Moonshine, the one archive of the catalogue; see `LocalSpeechToText::new`
-/// in `heem-voice`). A folder without all of them cannot be used.
-const ARCHIVE_ENGINE_FILES: [&str; 5] = [
-    "preprocess.onnx",
-    "encode.int8.onnx",
-    "uncached_decode.int8.onnx",
-    "cached_decode.int8.onnx",
-    "tokens.txt",
-];
-
 /// The files, as paths under the models folder, that must all be there for a
 /// model to count as installed: every file that is saved as it is, and for an
 /// archive the files the engine loads from its folder. A model with a file
@@ -33,7 +22,8 @@ pub fn required_files(model: &CatalogueModel) -> Vec<String> {
         match file.unpack {
             Unpack::None => files.extend(file.saved_as.clone()),
             Unpack::TarBz2 => files.extend(
-                ARCHIVE_ENGINE_FILES
+                model
+                    .engine_files
                     .iter()
                     .map(|name| format!("{}/{name}", model.installed_path)),
             ),

@@ -7,6 +7,7 @@ import type {
   ElevenLabsVoice,
   Favourite,
   ListedVoice,
+  ParakeetState,
   SettingValue,
   WakeWordTested,
 } from "@heem/bridge";
@@ -69,9 +70,13 @@ export type DeviceSensitivity = {
   wakeSensitivity: number | null;
 };
 
+/** The choice for the larger model on the server, which has a download of its own. */
+export const PARAKEET = "parakeet";
+
 export const SPEECH_TO_TEXT: readonly SpeechChoice[] = [
   // The values the server takes: crates/core/src/settings/catalogue.rs.
   { value: "local", title: "Moonshine, on this server" },
+  { value: PARAKEET, title: "Parakeet, on this server" },
   { value: "elevenlabs", title: "ElevenLabs, in the cloud" },
   { value: "deepgram", title: "Deepgram, in the cloud" },
 ];
@@ -105,6 +110,8 @@ export type VoiceList = {
   voices: SpeechVoice[];
   companies: CloudCompany[];
   writers: TranscriptionCompany[];
+  /** Parakeet on the server, while it is the saved choice. */
+  parakeet?: ParakeetState;
 };
 
 export interface SpeechApi {
@@ -299,6 +306,7 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
         keySecretName: one.key_secret_name,
         hasKey: one.has_key,
       })),
+      parakeet: listed.parakeet,
     };
   };
   const readHousehold = async (): Promise<SpeechSettings> => {

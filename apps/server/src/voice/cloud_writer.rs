@@ -9,7 +9,7 @@ use std::time::Duration;
 use futures::channel::{mpsc, oneshot};
 use futures::{FutureExt, StreamExt};
 use heem_core::ports::{PortError, PortErrorKind, boxed};
-use heem_core::settings::{SPEECH_TO_TEXT_PROVIDER, SettingOwner};
+use heem_core::settings::{PARAKEET_PROVIDER, SPEECH_TO_TEXT_PROVIDER, SettingOwner};
 use heem_voice::cloud::{DeepgramWriter, ElevenLabsWriter};
 use heem_voice::stream::{RequestSound, RequestWriter, WrittenRequest, longest_wait};
 use tokio::task::JoinSet;
@@ -145,15 +145,47 @@ fn with_its_end(sound: RequestSound) -> (RequestSound, oneshot::Receiver<usize>)
 /// Reads which company the household chose. `None` when the server's own model does it.
 pub type ReadCompany = Arc<dyn Fn() -> Option<WritingCompany> + Send + Sync>;
 
-/// Reads the company from the household's settings.
-pub fn chosen_company(settings: &SqliteSettingStore) -> Option<WritingCompany> {
+/// The household's choice for speech to text. `None` when there is none, or it cannot be read:
+/// nothing leaves the house while it is not known.
+fn chosen_provider(settings: &SqliteSettingStore) -> Option<String> {
     let chosen = settings.value(&SettingOwner::Household, SPEECH_TO_TEXT_PROVIDER);
     match chosen {
-        Ok(value) => WritingCompany::of_provider(value?.as_str()?),
+        Ok(value) => Some(value?.as_str()?.to_string()),
         Err(error) => {
-            // Nothing leaves the house while it is not known.
             tracing::warn!(%error, "cannot read who writes down the requests");
             None
+        }
+    }
+}
+
+/// Reads the company from the household's settings.
+pub fn chosen_company(settings: &SqliteSettingStore) -> Option<WritingCompany> {
+    WritingCompany::of_provider(&chosen_provider(settings)?)
+}
+
+/// Whether the household chose Parakeet, on this server.
+pub fn is_parakeet_chosen(settings: &SqliteSettingStore) -> bool {
+    chosen_provider(settings).as_deref() == Some(PARAKEET_PROVIDER)
+}
+
+/// Gives Parakeet, while it is chosen and loaded.
+pub type ReadParakeet = Arc<dyn Fn() -> Option<Arc<dyn RequestWriter>> + Send + Sync>;
+
+/// Writes down requests with what the household chose, read for each request: Parakeet, or a
+/// company. While Parakeet is chosen and not loaded, neither does, and the text of the small
+/// model counts.
+pub struct ChosenWriter {
+    /// Parakeet on this server.
+    pub parakeet: ReadParakeet,
+    /// The companies.
+    pub cloud: CloudWriter,
+}
+
+impl RequestWriter for ChosenWriter {
+    fn write_down(&self, language: String, sound: RequestSound) -> WrittenRequest {
+        match (self.parakeet)() {
+            Some(parakeet) => parakeet.write_down(language, sound),
+            None => self.cloud.write_down(language, sound),
         }
     }
 }

@@ -12,11 +12,45 @@ publisher_link = "https://github.com/moonshine-ai/moonshine"
 licence_name = "MIT"
 copyright_lines = ["Copyright (c) 2024 Useful Sensors"]
 installed_path = "sherpa-onnx-moonshine-tiny-en-int8"
+engine_files = [
+    "preprocess.onnx",
+    "encode.int8.onnx",
+    "uncached_decode.int8.onnx",
+    "cached_decode.int8.onnx",
+    "tokens.txt",
+]
 
 [[catalogue_models.download_files]]
 source_address = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-int8.tar.bz2"
 download_sha256 = "d5fe6ec4334fef36255b2a4010412cad4c007e33103fec62fb5d17cad88086f2"
 byte_count = 107600538
+unpack = "tar_bz2"
+
+# Only downloaded where an admin chooses it for speech to text.
+[[catalogue_models]]
+model_key = "parakeet-tdt-0.6b-v3-int8"
+model_kind = "speech_to_text"
+display_name = "Parakeet TDT 0.6B v3"
+publisher_name = "NVIDIA"
+publisher_link = "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
+licence_name = "CC-BY-4.0"
+licence_statement = "Parakeet TDT 0.6B v3 by NVIDIA is licensed under the Creative Commons Attribution 4.0 International licence: https://creativecommons.org/licenses/by/4.0/legalcode. The k2-fsa project converted it to ONNX with 8-bit weights for sherpa-onnx. It comes without warranties."
+# Upstream publishes no copyright notice. The licence asks to name the creator.
+copyright_lines = ["NVIDIA Corporation"]
+installed_path = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+used_by_provider = "parakeet"
+engine_files = [
+    "encoder.int8.onnx",
+    "encoder.int8.weights",
+    "decoder.int8.onnx",
+    "joiner.int8.onnx",
+    "tokens.txt",
+]
+
+[[catalogue_models.download_files]]
+source_address = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"
+download_sha256 = "45894326b0394a80b928be7f80dad937e94275acd0ebbd8de356c95f4d539f9d"
+byte_count = 488140948
 unpack = "tar_bz2"
 
 [[catalogue_models]]
