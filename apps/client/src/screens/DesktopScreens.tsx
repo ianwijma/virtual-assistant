@@ -526,9 +526,12 @@ export function DesktopScreens({
     onSummarise: (email) => {
       setOpenedEmail(undefined);
       setOpenKey("chat");
-      // A summary goes into the conversation that goes on: that one shows.
+      // A summary goes into the conversation that goes on: that one shows. From
+      // an open chat it is the one with the assistant of that chat.
+      const by = chat?.canGoOn ? chat.assistantId : assistantId;
+      if (by !== assistantId) pick(by);
       leaveConversation();
-      emailWords.summarise(email);
+      emailWords.summarise(email, by);
     },
     // The phone keeps what it does today.
     onOpenInMail:
