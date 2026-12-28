@@ -640,6 +640,48 @@ fn a_spoken_report_has_the_facts_and_lines_of_its_device() {
     }
 }
 
+/// A place is given once, when the report comes in: removing one part never
+/// moves another, whatever was removed before.
+#[test]
+fn a_removal_takes_out_the_part_at_its_place_and_no_other() {
+    let tracker = Arc::new(RecordingTracker::default());
+    let vault_dir = tempfile::tempdir().unwrap();
+    let db = Database::open_in_memory().unwrap();
+    let sam = sam(&db);
+    let feedback = Arc::new(service(
+        db.clone(),
+        Arc::new(NoNotifier(db)),
+        tracker.clone(),
+        &vault_dir,
+    ));
+    let key = file_through_tool(&feedback, &sam, "Crash");
+    let text_of = |attachment: &StoredAttachment| match &attachment.content {
+        super::AttachmentContent::Fact { label, value } => format!("- {label}: {value}\n"),
+        super::AttachmentContent::LogLine(line) => format!("{line}\n"),
+    };
+    let parts = feedback
+        .report(&key, &admin())
+        .unwrap()
+        .unwrap()
+        .attachments;
+    let (removed, kept): (Vec<_>, Vec<_>) = parts.iter().partition(|part| part.position % 2 == 0);
+    for part in &removed {
+        let revision = revision_of(&feedback, &key);
+        feedback
+            .remove_attachment(&key, revision, part.position, &admin())
+            .unwrap();
+    }
+    let preview = feedback.preview(&key, &admin()).unwrap();
+    block_on(feedback.set_github_token(&admin(), "test-token")).unwrap();
+    let send = feedback.send(&key, preview.review_revision, &preview.repository, &admin());
+    block_on(send).unwrap();
+    let created = tracker.created.lock().unwrap();
+    let sent = &created[0].3;
+    assert_eq!(*sent, preview.body);
+    assert!(removed.iter().all(|part| !sent.contains(&text_of(part))));
+    assert!(kept.iter().all(|part| sent.contains(&text_of(part))));
+}
+
 #[test]
 fn an_admins_edit_goes_into_the_issue_and_the_persons_words_are_kept() {
     let tracker = Arc::new(RecordingTracker::default());
