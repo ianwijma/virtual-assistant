@@ -14,8 +14,8 @@
 //! messages share that queue with the microphone frames, so the server gets
 //! the press before the first frame and the release after the last.
 //!
-//! One binary message is one 20 ms frame of 320 `i16` samples, little-endian,
-//! mono, 16 kHz, in both directions.
+//! One binary message is one 20 ms frame of `i16` samples, little-endian and
+//! mono: 320 from the microphone (16 kHz), 480 of speech (24 kHz).
 
 use std::future::Future;
 use std::sync::Arc;

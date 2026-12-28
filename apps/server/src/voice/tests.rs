@@ -504,23 +504,17 @@ async fn the_request_sound_and_the_answer_sound_arrive_whole_and_in_order() {
     // The recogniser got the request frames just as they were sent.
     assert_eq!(received.lock().unwrap()[0], request);
     // The answer came back as the voice made it: clause 0, then clause 1.
-    let answer: Vec<AudioFrame> = device
+    let answer: Vec<&Vec<u8>> = device
         .seen
         .iter()
         .filter_map(|sent| match sent {
-            Sent::Binary(bytes) => decode_microphone(bytes).ok(),
+            Sent::Binary(bytes) => Some(bytes),
             Sent::Message(_) => None,
         })
         .collect();
-    assert_eq!(
-        answer,
-        [
-            marked_frame(0, 0),
-            marked_frame(0, 1),
-            marked_frame(1, 0),
-            marked_frame(1, 1)
-        ]
-    );
+    let made = [(0, 0), (0, 1), (1, 0), (1, 1)]
+        .map(|(clause, word_index)| encode_speech(&marked_frame(clause, word_index)));
+    assert_eq!(answer, made.iter().collect::<Vec<_>>());
 }
 
 #[test]

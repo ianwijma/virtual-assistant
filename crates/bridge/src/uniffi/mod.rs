@@ -1116,7 +1116,7 @@ pub fn server_text(text: &str, stored: bool) {
     hub().server_text(text, stored);
 }
 
-/// Act on a binary message from the server: a 640-byte speech frame is
+/// Act on a binary message from the server: a 960-byte speech frame is
 /// played through the listener. Other sizes are ignored. Must not block.
 pub fn server_binary(bytes: Vec<u8>) {
     hub().server_binary(&bytes);
