@@ -53,8 +53,9 @@ pub(crate) fn served_admin_dir(configured: Option<PathBuf>) -> Option<PathBuf> {
 
 /// The first part of every address of the admin panel, such as `devices` in
 /// `/devices/<device id>`. A test of the panel compares them with its pages.
-const PANEL_PAGES: [&str; 27] = [
+const PANEL_PAGES: [&str; 28] = [
     "about",
+    "about-you",
     "admin-access",
     "ai-providers",
     "ai-tools",

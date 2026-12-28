@@ -53,6 +53,7 @@ import {
 import type { FollowedAccent } from "../accent/useShownAccent";
 import type { AssistantWindowApi } from "../assistantWindow/assistantWindow";
 import { useAssistantWindowDraft } from "../assistantWindow/useAssistantWindowSettings";
+import { AboutYouRow, aboutYouWords } from "./AboutYouRow";
 import { AccentRow } from "./AccentRow";
 import { AssistantWindowPage } from "./AssistantWindowPage";
 import {
@@ -201,6 +202,11 @@ export type SettingsViewProps = {
    */
   feedback?: { bridge: Bridge; deviceForm: DeviceForm; open?: boolean };
   /**
+   * Opens the page "About you" of the admin panel, and gives why that failed.
+   * Without it there is no such group (a household device).
+   */
+  onOpenAboutYou?: () => Promise<string | undefined>;
+  /**
    * What "Reset this app" and "Sign out" need. Without it there is no group
    * "Dangerous actions".
    */
@@ -291,6 +297,7 @@ export function SettingsView({
   voiceRecorded,
   openYourVoiceRequest = 0,
   feedback,
+  onOpenAboutYou,
   dangerous,
   householdDevices = noDevices,
   ownWindow,
@@ -652,6 +659,10 @@ export function SettingsView({
     (!search.trim() ||
       matches(doNotDisturbWords.title, search) ||
       matches(doNotDisturbWords.description, search));
+  const aboutYouFound =
+    !!onOpenAboutYou &&
+    (!search.trim() ||
+      Object.values(aboutYouWords).some((text) => matches(text, search)));
   // Voice holds the listening page and About the licences; a search does not
   // look through either.
   const visibleGroups = settingsGroups.filter((group) =>
@@ -669,11 +680,13 @@ export function SettingsView({
                 ? dangerFound
                 : group.group_id === "notifications"
                   ? cardTextFound
-                  : found.some(
-                      (definition) => definition.group_id === group.group_id,
-                    ) ||
-                    (group.group_id === "sound" &&
-                      (microphoneFound || doNotDisturbFound)),
+                  : group.group_id === "about_you"
+                    ? aboutYouFound
+                    : found.some(
+                        (definition) => definition.group_id === group.group_id,
+                      ) ||
+                      (group.group_id === "sound" &&
+                        (microphoneFound || doNotDisturbFound)),
   );
   // While searching, every group that has a hit is shown; otherwise the chosen one.
   const shownGroups = search.trim()
@@ -1276,6 +1289,9 @@ export function SettingsView({
                           api={microphoneApi}
                           missing={missingSound(listening.saved)}
                         />
+                      ) : null}
+                      {group.group_id === "about_you" && onOpenAboutYou ? (
+                        <AboutYouRow onOpen={onOpenAboutYou} />
                       ) : null}
                       {group.group_id === "notifications" && cardTextApi ? (
                         <CardTextSettings api={cardTextApi} />

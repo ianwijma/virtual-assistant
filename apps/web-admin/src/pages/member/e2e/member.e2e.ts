@@ -48,6 +48,7 @@ test("a member signs in to the admin panel on a real server", async ({
       .poll(() => buttons(member))
       .toEqual([
         "Profile",
+        "About you",
         "Assistants",
         "Devices",
         "Settings",

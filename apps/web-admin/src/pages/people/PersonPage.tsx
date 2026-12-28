@@ -325,6 +325,11 @@ export function PersonPage(props: PersonPageProps) {
           title="Assistants"
           description={assistants.length > 0 ? assistants.join(", ") : "None"}
         />
+        <Row
+          title="What assistants know about them"
+          description={`${detail.knownThingsCount} ${detail.knownThingsCount === 1 ? "thing" : "things"}. The list itself is on their own page.`}
+          wrapDescription
+        />
         {/* Provisional: an admin gives a sign-in code from the person's page (Q2). */}
         {removed ? null : (
           <Row

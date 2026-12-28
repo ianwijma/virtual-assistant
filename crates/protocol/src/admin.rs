@@ -293,6 +293,9 @@ pub struct PersonRecord {
     pub has_photo: bool,
     /// The devices of the person.
     pub devices: Vec<DeviceId>,
+    /// How many things the assistants know about the person. What they are is on the
+    /// person's own page "About you" only.
+    pub known_things_count: u32,
 }
 
 /// A device invite, as the admin panel lists it.

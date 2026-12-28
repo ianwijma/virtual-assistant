@@ -28,9 +28,9 @@ Status: draft. Only the outline is decided.
 - "Remember this for me" is handled here. Each remembered thing becomes
   its own private note list, owned by the person speaking, or by the
   household when the person is not known, with one item for each line.
-  It is how an assistant keeps
-  something across conversations, because it has no memory of its own
-  for now. See [assistants](../voice/assistants.md).
+  Something about the person themselves, such as what they do not eat,
+  goes to their page "About you" instead, which every assistant knows. See
+  [memory](../harness/memory.md#the-first-version-about-you).
 - **One list is one entry:** a checklist or a note, with its lines as
   items. The server keeps them in the tables `lists` and `list_items`.
 - **A household checklist "Shopping" exists from the first set-up.** The

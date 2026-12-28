@@ -1820,6 +1820,92 @@ envelope: Envelope, } | { "step": "server",
  */
 envelope: Envelope, } | { "step": "disconnected" } | { "step": "reconnected" };
 
+export type PersonDetails = { 
+/**
+ * What the assistants call the person, when that is not their name.
+ */
+called_name?: string, 
+/**
+ * The birthday.
+ */
+birthday?: CalendarDate, 
+/**
+ * What the person does not eat, in their own words.
+ */
+food_to_avoid?: string, };
+
+export type RememberedFact = { 
+/**
+ * The id of the fact.
+ */
+fact_id: string, 
+/**
+ * The sentence.
+ */
+fact_text: string, 
+/**
+ * It was kept by an assistant, in a conversation. When false, the person wrote it.
+ */
+kept_by_assistant: boolean, 
+/**
+ * The name of that assistant, while it exists.
+ */
+assistant_name?: string, 
+/**
+ * When it was kept.
+ */
+kept_at: Timestamp, };
+
+export type ReadAboutYou = Record<string, never>;
+
+export type SavePersonDetails = { 
+/**
+ * The fields as the person saw them saved when they changed them.
+ */
+seen_details: PersonDetails, 
+/**
+ * The fields as they are to be.
+ */
+details: PersonDetails, };
+
+export type AddFact = { 
+/**
+ * The sentence.
+ */
+fact_text: string, };
+
+export type ChangeFact = { 
+/**
+ * The id of the fact.
+ */
+fact_id: string, 
+/**
+ * The new sentence.
+ */
+fact_text: string, };
+
+export type RemoveFact = { 
+/**
+ * The id of the fact.
+ */
+fact_id: string, };
+
+export type AboutYouChangedMeanwhile = { 
+/**
+ * What is known now.
+ */
+known: AboutYou, };
+
+export type AboutYou = { 
+/**
+ * What has a field of its own.
+ */
+details: PersonDetails, 
+/**
+ * The sentences, oldest first.
+ */
+facts: Array<RememberedFact>, };
+
 export type RoomId = string;
 
 export type AssistantOwner = { "type": "household" } | { "type": "person", 
@@ -2111,7 +2197,12 @@ has_photo: boolean,
 /**
  * The devices of the person.
  */
-devices: Array<DeviceId>, };
+devices: Array<DeviceId>, 
+/**
+ * How many things the assistants know about the person. What they are is on the
+ * person's own page "About you" only.
+ */
+known_things_count: number, };
 
 export type ListedInvite = { 
 /**
@@ -6899,6 +6990,13 @@ export type Messages = {
   "health.ping": Ping,
   "health.pong": Pong,
   "figure_files.assistant_figures": AssistantFigures,
+  "about_you.read": ReadAboutYou,
+  "about_you.save_details": SavePersonDetails,
+  "about_you.add_fact": AddFact,
+  "about_you.change_fact": ChangeFact,
+  "about_you.remove_fact": RemoveFact,
+  "about_you.changed_meanwhile": AboutYouChangedMeanwhile,
+  "about_you.known": AboutYou,
   "admin.refused": AdminRefused,
   "assistants.list": ListAssistants,
   "assistants.listed": AssistantsListed,

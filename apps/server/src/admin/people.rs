@@ -26,6 +26,7 @@ impl Admin {
             has_photo: self.has_photo(&person.id)?,
             devices: self.identity.devices_of_person(&person.id)?,
             name: self.identity.person_name(&person.id)?,
+            known_things_count: self.about_people.count(&person.id)?,
             person: person.id,
             email: person.email,
             role: person.role,

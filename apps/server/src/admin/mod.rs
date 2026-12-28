@@ -1,6 +1,7 @@
 //! The admin panel's messages. `connection` hands every message of a signed-in
 //! device to [`Admin::handle`]; each area adds its arm and its own file.
 
+mod about_you;
 mod assistants;
 mod clipboard;
 mod codes;
@@ -36,6 +37,7 @@ use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use tokio::sync::Semaphore;
 
+use crate::about_you::AboutPeople;
 use crate::access_log::AccessLog;
 use crate::assistants::AssistantStore;
 use crate::clipboard::ClipboardService;
@@ -99,6 +101,8 @@ pub struct Admin {
     /// The lists, read for the admin. A handle on the same tables the list
     /// service uses; built here from the database and the clock.
     list_store: SqliteListStore,
+    /// What the assistants know about each person.
+    about_people: AboutPeople,
     /// The timer service, set once it is built. Until then the timers read is
     /// refused.
     timers: OnceLock<Arc<TimerService>>,
@@ -154,6 +158,7 @@ impl Admin {
             voices: Mutex::new(Vec::new()),
             cloud_voices: CloudVoices::new(vault.clone()),
             list_store: SqliteListStore::new(database.clone(), clock.clone()),
+            about_people: AboutPeople::new(database.clone(), clock.clone()),
             timers: OnceLock::new(),
             clipboard: OnceLock::new(),
             lists: OnceLock::new(),
@@ -221,6 +226,11 @@ impl Admin {
             "favourites.list" | "favourites.add" | "favourites.remove" => {
                 self.handle_favourites(actor, envelope)
             }
+            "about_you.read"
+            | "about_you.save_details"
+            | "about_you.add_fact"
+            | "about_you.change_fact"
+            | "about_you.remove_fact" => self.handle_about_you(actor, envelope),
             "setup.speech" => self.handle_setup_speech(actor, envelope).await,
             "modules.list" => self.handle_modules(actor, envelope),
             "vault.list_names" | "vault.set" | "vault.remove" => self.handle_vault(actor, envelope),

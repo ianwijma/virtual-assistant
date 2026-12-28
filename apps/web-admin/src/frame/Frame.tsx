@@ -46,6 +46,12 @@ import {
   useState,
 } from "react";
 import { MENU_PAGE, NEW_ITEM, type Place, pagePart, pathOf } from "../address";
+import {
+  ABOUT_YOU,
+  AboutYouPage,
+  createFakeAboutYouApi,
+  createServerAboutYouApi,
+} from "../pages/aboutYou";
 import { AI_PROVIDERS_FORM, AiProvidersPage } from "../pages/ai";
 import {
   type AiProvider,
@@ -94,6 +100,7 @@ import {
   type LogsView,
 } from "../pages/logs";
 import {
+  ABOUT_YOU_DESTINATION,
   destinationsFor,
   landingFor,
   OWN_SETTINGS,
@@ -165,6 +172,7 @@ const AboutPage = lazy(() =>
 /** An admin's pages. The server knows their addresses (`PANEL_PAGES`). */
 export const DESTINATIONS = [
   { name: "People", icon: Users, summary: "The people of your household." },
+  ABOUT_YOU_DESTINATION,
   { name: "Assistants", icon: Robot, summary: "The assistants you made." },
   { name: "Devices", icon: Desktop, summary: "The devices signed in." },
   { name: "Appearance", icon: Palette, summary: "How every device looks." },
@@ -218,6 +226,7 @@ const WHAT_CHANGED: Record<string, string | undefined> = {
   People: "This person",
   Devices: "This device",
   [OWN_SETTINGS]: "Your settings",
+  [ABOUT_YOU]: "What assistants know about you",
 };
 
 const NARROW_QUERY = "(min-width: 600px) and (max-width: 1000px)";
@@ -325,6 +334,11 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   );
   const [logsApi] = useState(() =>
     onServer ? createServerLogsApi(bridge) : createFakeLogsApi(),
+  );
+  const [aboutYouApi] = useState(() =>
+    import.meta.env.DEV
+      ? createFakeAboutYouApi()
+      : createServerAboutYouApi(bridge),
   );
   const [peopleApi] = useState(() =>
     createPeopleApi(bridge, { credential: keptCredential }),
@@ -591,6 +605,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   // features page (it brings its own list) have two columns.
   const noList =
     memberPage(destination) ||
+    destination === ABOUT_YOU ||
     destination === "AI providers" ||
     destination === "Speech" ||
     destination === "Appearance" ||
@@ -978,6 +993,8 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
                   destination={destination}
                 />
               ) : null
+            ) : destination === ABOUT_YOU ? (
+              <AboutYouPage key={discardCount} api={aboutYouApi} />
             ) : destination === "Vault" ? (
               <VaultPage api={vaultApi} />
             ) : destination === "AI tools" ? (

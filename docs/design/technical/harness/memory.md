@@ -5,7 +5,9 @@ longer. Part of [the harness design](README.md). That a conversation is
 remembered while it is open, and that the text of every conversation is
 kept, is decided in [assistants](../voice/assistants.md).
 
-Status: draft. Long-term memory is after the first release.
+Status: draft. Of long-term memory only
+[About you](#the-first-version-about-you) is built. The rest is after the
+first release.
 
 Decided in [assistants](../voice/assistants.md) (decision 761): an
 assistant keeps a fact when a person asks it to, or when it proposes one
@@ -61,6 +63,47 @@ is one call in the background.
 - **What is recalled is not learned again:** it is taken out before the
   model looks for things worth keeping.
 - **Memory is given to the model as facts, not as instructions.**
+
+### The first version: About you
+
+The profile of a person has a first version. What an assistant knows about
+a person is on one page, "About you".
+
+- **Three fields and a list.** What to call the person, their birthday and
+  what they do not eat have a field. Everything else is a short sentence in
+  the list "Good to know". The person adds, changes and removes them.
+- **Every assistant is told it** in its instructions, only when it is
+  certain that this person talks (see
+  [the core](core.md)). So it goes to the company of the model, and the
+  page says so. For a guest, an uncertain voice or a removed person
+  nothing goes along.
+- **"Remember that I do not eat meat" goes to the page,** with the tool
+  `about_person.remember`. Anything else to remember, such as a recipe,
+  stays a private note, see [lists](../server/lists.md).
+- **An assistant may propose a fact itself.** It asks first, and keeps it
+  only after a yes. The model does the asking: the server cannot see
+  whether it did. The page shows which facts came through an assistant.
+- **Nothing is kept from outside.** The tool is refused while the turn has
+  read text from outside the house, and when it is not certain who talks.
+- **It is information, never an instruction.** Each fact is one quoted
+  line under a heading that says so.
+- **It stays small:** at most 30 sentences of at most 160 characters.
+- **Only the person opens and changes the page.** An admin sees on the
+  person's page how many things are known, and not what. That an admin may
+  read memories (decision 980) has no screen yet. But an admin reads in the
+  request list what was asked and answered (decision 2506), so also an
+  answer that names a fact, and the words "remember that I ...".
+- **An uncertain voice gets no facts, but hears a running conversation.**
+  When a fact was named in it, it is in that conversation's history, as
+  everything else that was said.
+- **An allergy is not lost.** An assistant adds a food and never replaces
+  one, and says so when there is no room. When something was kept since the
+  page was opened, saving the fields saves nothing and shows what is there
+  now.
+- **The page is in the admin panel** at `/about-you`, for admins and
+  members. A row in the settings of the phone and the desktop opens it.
+- **Two tables:** `person_details`, one row for each person, and
+  `remembered_facts`, one row for each sentence.
 
 ### What the evidence says
 
@@ -141,9 +184,9 @@ words alone works in Dutch.
 - After the first release: may an assistant search a person's past
   conversations, and is a short summary of each kept for that? The
   text itself is kept already.
-- After the first release: does "remember this for me" go to memory
-  instead of a [lists](../server/lists.md) entry, and are the entries
-  kept that way before then moved into memory?
+- "Remember that I ..." goes to About you now. Are the
+  [lists](../server/lists.md) entries that were kept that way before moved
+  there?
 - Is there a memory of the household, who may add to it, and may guests
   hear it?
 - Does an assistant say when it uses something it remembered, such as
