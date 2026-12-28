@@ -161,9 +161,12 @@ impl DigestService {
             refused if next_is_due => {
                 let send = PendingDigest {
                     digest_id: new_id(),
-                    covered_from: refused.map_or(covered_until, |refused| refused.covered_from),
+                    covered_from: refused
+                        .as_ref()
+                        .map_or(covered_until, |refused| refused.covered_from),
                     covered_until: Timestamp(now.0 - LATE_WRITES_MS),
-                    failed_tries: 0,
+                    // The wait between tries goes on growing.
+                    failed_tries: refused.map_or(0, |refused| refused.failed_tries),
                     is_refused: false,
                     next_try_at: Some(now),
                 };
