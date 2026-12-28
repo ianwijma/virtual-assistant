@@ -7,7 +7,9 @@ import type {
   Favourite,
   ListedVoice,
   SettingValue,
+  WakeWordTested,
 } from "@heem/bridge";
+import { unlessLost } from "../../models/modelStates";
 import {
   DEFAULT_TURN_END_MS,
   INTERRUPTION_KEY,
@@ -112,8 +114,8 @@ export interface SpeechApi {
   ): Promise<SpeechSaved>;
   devices(): Promise<DeviceSensitivity[]>;
   saveDevice(device: DeviceSensitivity): Promise<DeviceSensitivity>;
-  /** Listens once with the chosen provider (saved or not) and returns what was heard. */
-  testSpeechToText(speechToText: string): Promise<string>;
+  /** Has the household's speech to text write down what the admin said; "" when it heard nothing. */
+  testSpeechToText(frames: AudioFrame[]): Promise<string>;
   /** Says the text with the chosen provider, voice and language (saved or not); resolves when done. Aborting the signal stops the sound, or keeps it from starting. */
   testVoice(
     voice: { textToSpeech: string; voice: string; language: string },
@@ -122,9 +124,17 @@ export interface SpeechApi {
   ): Promise<void>;
   /** Says a wake phrase with the household's voice; resolves with the spellings it was heard as that would not wake. */
   tryWakePhrase(phrase: string, language: string): Promise<string[]>;
-  /** Waits for the wake word once; true when it woke. */
-  testWakeWord(wakeSensitivity: number): Promise<boolean>;
+  /** Whether what the admin said wakes an assistant, with this sensitivity (saved or not). */
+  testWakeWord(
+    frames: AudioFrame[],
+    wakeSensitivity: number,
+  ): Promise<WakeWordTested>;
+  /** Tells each time the connection is lost. Gives a function that stops it. */
+  onConnectionLost(tell: () => void): () => void;
 }
+
+/** How long a test of what the admin said may take: a little longer than the server's own limit. */
+const LISTENING_TEST_MS = 25_000;
 
 /** The one provider value the server accepts for each side. */
 const LOCAL_PROVIDER = "local";
@@ -165,9 +175,8 @@ function untouchedDefaults(saved: SpeechSettings, settings: SpeechSettings) {
   ].filter((name) => settings[name] === DEFAULT_SETTINGS[name]);
 }
 
-const NOT_ON_THE_SERVER = "Not on the server yet.";
-// Sound from the server: mono 16-bit at 16 kHz (crates/protocol/src/audio.rs).
-const SAMPLE_RATE = 16_000;
+// The assistant's speech: mono 16-bit at 24 kHz (crates/protocol/src/audio.rs).
+const SPEECH_SAMPLE_RATE = 24_000;
 
 const SETTING_KEYS = {
   speechToText: "speech_to_text_provider",
@@ -229,7 +238,7 @@ async function playFrames(
     typeof window === "undefined" ? undefined : window.AudioContext;
   if (!Context || total === 0) return;
   const context = new Context();
-  const buffer = context.createBuffer(1, total, SAMPLE_RATE);
+  const buffer = context.createBuffer(1, total, SPEECH_SAMPLE_RATE);
   const channel = buffer.getChannelData(0);
   let at = 0;
   for (const frame of frames) {
@@ -420,15 +429,19 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
       }
       return { ...device };
     },
-    async testSpeechToText(speechToText) {
-      const answer = await ask(
+    async testSpeechToText(frames) {
+      const answer = await unlessLost(
         bridge,
-        "speech.test_transcription",
-        { provider_name: speechToText, language: "en" },
-        "speech.transcription_tested",
+        () =>
+          ask(
+            bridge,
+            "speech.test_transcription",
+            { language: "en", frames },
+            "speech.transcription_tested",
+          ),
+        LISTENING_TEST_MS,
       );
-      if (!answer.works) throw new Error("The provider could not transcribe.");
-      return answer.transcript;
+      return answer.transcript.trim();
     },
     async testVoice(voice, text, signal) {
       const answer = await ask(
@@ -449,9 +462,30 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
       );
       return answer.suggested_spellings;
     },
-    // Gap: no message tests the wake word yet.
-    testWakeWord: async () => {
-      throw new Error(NOT_ON_THE_SERVER);
+    testWakeWord: (frames, wakeSensitivity) =>
+      unlessLost(
+        bridge,
+        () =>
+          ask(
+            bridge,
+            "speech.test_wake_word",
+            {
+              language: "en",
+              frames,
+              needed_score: turnedAround(wakeSensitivity),
+            },
+            "speech.wake_word_tested",
+          ),
+        LISTENING_TEST_MS,
+      ),
+    onConnectionLost(tell) {
+      // A message kept from before is handed over inside `on`: not a new loss.
+      let armed = false;
+      const stop = bridge.on("session.connect_failed", () => {
+        if (armed) tell();
+      });
+      armed = true;
+      return stop;
     },
   };
 }
@@ -546,7 +580,15 @@ export function createFakeSpeechApi(
     testVoice: async () => {},
     tryWakePhrase: async (phrase) =>
       phrase.toLowerCase() === "hey cheese" ? ["hey chef"] : [],
-    // A test word scoring 0.7 wakes from a sensitivity of 0.3.
-    testWakeWord: async (wakeSensitivity) => wakeSensitivity >= 0.3,
+    // What is said scores 0.7, so it wakes from a sensitivity of 0.3.
+    testWakeWord: async (_, wakeSensitivity) => ({
+      transcript: "Hey, chef.",
+      closest: {
+        phrase: "Hey Jeff",
+        score: 0.7,
+        wakes: wakeSensitivity >= 0.3,
+      },
+    }),
+    onConnectionLost: () => () => {},
   };
 }

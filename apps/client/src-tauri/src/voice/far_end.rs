@@ -4,7 +4,7 @@
 
 use std::collections::VecDeque;
 
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::audio::{AudioFrame, SPEECH_FRAME_SAMPLES};
 
 #[derive(Default)]
 pub struct FarEnd {
@@ -61,7 +61,7 @@ impl FarEnd {
     /// speaker played nothing.
     pub fn frame(&mut self, heard: u64) -> AudioFrame {
         self.take_heard(heard);
-        let samples = (0..FRAME_SAMPLES)
+        let samples = (0..SPEECH_FRAME_SAMPLES)
             .map(|_| self.heard_not_fed.pop_front().unwrap_or(0))
             .collect();
         AudioFrame { samples }
@@ -73,17 +73,17 @@ impl FarEnd {
     pub fn frame_ending_with_sound(&mut self, heard: u64) -> AudioFrame {
         let silent_before = !self.sounding && self.heard_not_fed.is_empty();
         self.take_heard(heard);
-        let taken = self.heard_not_fed.len().min(FRAME_SAMPLES);
+        let taken = self.heard_not_fed.len().min(SPEECH_FRAME_SAMPLES);
         let sound: Vec<i16> = self.heard_not_fed.drain(..taken).collect();
         self.sounding = !sound.is_empty();
-        let mut samples = Vec::with_capacity(FRAME_SAMPLES);
-        let silence = FRAME_SAMPLES - sound.len();
+        let mut samples = Vec::with_capacity(SPEECH_FRAME_SAMPLES);
+        let silence = SPEECH_FRAME_SAMPLES - sound.len();
         if silent_before {
             samples.resize(silence, 0);
             samples.extend(sound);
         } else {
             samples.extend(sound);
-            samples.resize(FRAME_SAMPLES, 0);
+            samples.resize(SPEECH_FRAME_SAMPLES, 0);
         }
         AudioFrame { samples }
     }

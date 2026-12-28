@@ -3,9 +3,9 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use heem_core::ports::text_to_speech::{Clause, ClauseTimings, SpeechChunk, TimingSource};
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
+use heem_protocol::audio::{AudioFrame, SPEECH_FRAME_SAMPLES, SPEECH_SAMPLE_RATE};
 
-use crate::audio::{i16_to_f32, to_frames};
+use crate::audio::{i16_to_f32, to_speech_frames};
 use crate::tts::timings::{estimate_timings, no_timings};
 
 /// The sound of one clause as it arrives.
@@ -35,9 +35,9 @@ impl ClauseAudio {
             .collect();
         self.clause_samples.extend_from_slice(&samples);
         self.waiting.extend_from_slice(&samples);
-        let whole = self.waiting.len() / FRAME_SAMPLES * FRAME_SAMPLES;
+        let whole = self.waiting.len() / SPEECH_FRAME_SAMPLES * SPEECH_FRAME_SAMPLES;
         let ready: Vec<i16> = self.waiting.drain(..whole).collect();
-        to_frames(&ready)
+        to_speech_frames(&ready)
     }
 
     /// Add base64 text that holds the sound. `None` when it is not base64.
@@ -51,11 +51,15 @@ impl ClauseAudio {
     pub(super) fn finish(self, clause: &Clause, timings: Option<ClauseTimings>) -> SpeechChunk {
         let timings = match timings {
             Some(timings) if !timings.words.is_empty() => timings,
-            _ => estimate_timings(&clause.text, &i16_to_f32(&self.clause_samples), SAMPLE_RATE),
+            _ => estimate_timings(
+                &clause.text,
+                &i16_to_f32(&self.clause_samples),
+                SPEECH_SAMPLE_RATE,
+            ),
         };
         SpeechChunk {
             clause: clause.id,
-            frames: to_frames(&self.waiting),
+            frames: to_speech_frames(&self.waiting),
             last: true,
             restarts: false,
             timings: Some(timings),
@@ -92,7 +96,7 @@ mod tests {
     #[test]
     fn an_odd_byte_and_part_of_a_frame_wait_for_the_next_push() {
         let mut audio = ClauseAudio::default();
-        let bytes: Vec<u8> = (0..FRAME_SAMPLES as i16 + 10)
+        let bytes: Vec<u8> = (0..SPEECH_FRAME_SAMPLES as i16 + 10)
             .flat_map(i16::to_le_bytes)
             .collect();
         let (first, second) = bytes.split_at(bytes.len() - 7);
@@ -105,7 +109,7 @@ mod tests {
         let last = audio.finish(&clause, None);
         assert!(last.last);
         assert_eq!(last.frames.len(), 1);
-        assert_eq!(last.frames[0].samples.len(), FRAME_SAMPLES);
-        assert_eq!(last.frames[0].samples[9], FRAME_SAMPLES as i16 + 9);
+        assert_eq!(last.frames[0].samples.len(), SPEECH_FRAME_SAMPLES);
+        assert_eq!(last.frames[0].samples[9], SPEECH_FRAME_SAMPLES as i16 + 9);
     }
 }

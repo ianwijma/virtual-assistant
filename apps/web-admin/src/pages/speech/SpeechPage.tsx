@@ -1,4 +1,4 @@
-import type { Bridge } from "@heem/bridge";
+import type { Bridge, WakeWordTested } from "@heem/bridge";
 import {
   Button,
   FieldMessage,
@@ -37,7 +37,9 @@ import {
 import { CloudVoicesGroup } from "./CloudVoicesGroup";
 import { useVoiceList } from "./cloudVoices";
 import { useFavourites } from "./favourites";
+import { MicrophoneTest } from "./MicrophoneTest";
 import { MissingListeningModels } from "./MissingListeningModels";
+import type { Microphone } from "./microphone";
 import {
   changedDevices,
   draftWithKept,
@@ -57,8 +59,20 @@ import { VoiceSelector } from "./VoiceSelector";
 export type SpeechResults = {
   heardText?: string;
   voicePlayed?: boolean;
-  wakeWoke?: boolean;
+  wake?: WakeWordTested;
 };
+
+const heardLine = (text: string) =>
+  text ? `Heard: “${text}”` : "Nothing was heard.";
+
+function wakeLine({ transcript, closest }: WakeWordTested): string {
+  if (!transcript.trim()) return "Nothing was heard.";
+  if (!closest) return `${heardLine(transcript)} No assistant has a wake word.`;
+  const alike = `“${closest.phrase}”, ${Math.floor(closest.score * 100)}% alike`;
+  return closest.wakes
+    ? `Woke: ${alike}.`
+    : `Did not wake: ${alike}. ${heardLine(transcript)}`;
+}
 
 const TEST_SENTENCE = "Hello, I am your assistant.";
 
@@ -90,12 +104,7 @@ const inHundredths = (sensitivity: number) =>
   Math.floor(sensitivity * 100 + 1e-4) / 100;
 
 /** A Test button with its result line next to it. */
-function TestLine(props: {
-  onTest: () => Promise<void>;
-  result?: string;
-  /** A reason the test is off; shown in place of the result. */
-  off?: string;
-}) {
+function TestLine(props: { onTest: () => Promise<void>; result?: string }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const run = async () => {
@@ -111,16 +120,11 @@ function TestLine(props: {
   };
   return (
     <div className="flex min-w-[0] items-center gap-3">
-      <Button
-        size="small"
-        waiting={busy}
-        disabled={props.off !== undefined}
-        onClick={run}
-      >
+      <Button size="small" waiting={busy} onClick={run}>
         Test
       </Button>
       <span className="type-body min-w-[0] text-text-2">
-        {props.off ?? (problem || props.result)}
+        {problem || props.result}
       </span>
     </div>
   );
@@ -135,6 +139,10 @@ export function SpeechPage(props: {
   initialDraft?: SpeechDraft;
   /** For the preview only: test results already shown. */
   initialResults?: SpeechResults;
+  /** For the preview only: the speech to text test listens. */
+  listening?: boolean;
+  /** For the preview and the tests: stands in for the browser's microphone. */
+  microphone?: Microphone;
   /** Tells the host whether the page holds unsaved changes. */
   onChangedChange?: (changed: boolean) => void;
   /** The host asks for a save by raising this number. */
@@ -145,8 +153,9 @@ export function SpeechPage(props: {
   const { speechApi, onChangedChange } = props;
   const [saved, setSaved] = useState<SpeechDraft | undefined>();
   const [draft, setDraft] = useState<SpeechDraft | undefined>();
-  const [results, setResults] = useState<SpeechResults>(
-    props.initialResults ?? {},
+  const { heardText, wake } = props.initialResults ?? {};
+  const [voicePlayed, setVoicePlayed] = useState(
+    props.initialResults?.voicePlayed ?? false,
   );
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState("");
@@ -308,21 +317,22 @@ export function SpeechPage(props: {
               setSettings({ ...settings, speechToText })
             }
           />
-          <TestLine
+          <MicrophoneTest
+            speechApi={speechApi}
+            prompt="Listening for 8 seconds at most. Say something."
+            microphone={props.microphone}
             off={
               settings.speechToText === saved.settings.speechToText
                 ? undefined
                 : "Save to test this provider."
             }
-            onTest={async () => {
-              const heardText = await speechApi.testSpeechToText(
-                settings.speechToText,
-              );
-              setResults((now) => ({ ...now, heardText }));
-            }}
-            result={
-              results.heardText ? `Heard: “${results.heardText}”` : undefined
+            onHeard={async (frames) =>
+              heardLine(await speechApi.testSpeechToText(frames))
             }
+            initialResult={
+              heardText === undefined ? undefined : heardLine(heardText)
+            }
+            initialStep={props.listening ? "listening" : undefined}
           />
           <MissingListeningModels
             models={speechModels.models}
@@ -403,9 +413,9 @@ export function SpeechPage(props: {
                 },
                 TEST_SENTENCE,
               );
-              setResults((now) => ({ ...now, voicePlayed: true }));
+              setVoicePlayed(true);
             }}
-            result={results.voicePlayed ? "Played." : undefined}
+            result={voicePlayed ? "Played." : undefined}
           />
         </SettingsLine>
       </SettingsGroup>
@@ -448,20 +458,16 @@ export function SpeechPage(props: {
             {percent(1 - inHundredths(settings.wakeSensitivity))} alike or more.
             Logs, Summoning shows how close each try was.
           </span>
-          <TestLine
-            onTest={async () => {
-              const wakeWoke = await speechApi.testWakeWord(
-                settings.wakeSensitivity,
-              );
-              setResults((now) => ({ ...now, wakeWoke }));
-            }}
-            result={
-              results.wakeWoke === undefined
-                ? undefined
-                : results.wakeWoke
-                  ? "Woke."
-                  : "Did not wake."
+          <MicrophoneTest
+            speechApi={speechApi}
+            prompt="Listening for 8 seconds at most. Say a wake word."
+            microphone={props.microphone}
+            onHeard={async (frames) =>
+              wakeLine(
+                await speechApi.testWakeWord(frames, settings.wakeSensitivity),
+              )
             }
+            initialResult={wake ? wakeLine(wake) : undefined}
           />
         </SettingsLine>
         {devices.map((device) => {

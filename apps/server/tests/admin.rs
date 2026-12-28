@@ -25,6 +25,7 @@ use heem_protocol::admin::{
     TestProvider, TestTranscription, TestVoice, TranscriptionTested, VoiceTested, WakePhrase,
     WriteSettings,
 };
+use heem_protocol::audio::AudioFrame;
 use heem_protocol::devices::{DeviceDone, RevokeDevice};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{DeviceId, PersonId};
@@ -312,11 +313,10 @@ async fn an_admin_uses_providers_speech_vault_and_settings() {
     let heard: TranscriptionTested = w
         .admin
         .ask(&TestTranscription {
-            provider_name: None,
             language: "nl".to_string(),
+            frames: vec![AudioFrame::silence(); 3],
         })
         .await;
-    assert!(heard.works);
     assert_eq!(heard.transcript, "hello there");
 
     // The set-up's speech step is stored as the household's values.

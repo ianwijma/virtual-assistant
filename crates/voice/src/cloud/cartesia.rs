@@ -5,7 +5,7 @@ use futures::channel::mpsc::{UnboundedSender, unbounded};
 use futures::stream::StreamExt;
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, Stream, boxed};
-use heem_protocol::audio::AudioFrame;
+use heem_protocol::audio::{AudioFrame, SPEECH_SAMPLE_RATE};
 use serde::Deserialize;
 use tokio_tungstenite::tungstenite::Message;
 
@@ -143,7 +143,7 @@ fn speak_request(voice: &Voice, clause: &Clause) -> String {
         "voice": { "mode": "id", "id": voice.id },
         "language": voice.language,
         "context_id": format!("clause-{}", clause.id),
-        "output_format": { "container": "raw", "encoding": "pcm_s16le", "sample_rate": 16_000 },
+        "output_format": { "container": "raw", "encoding": "pcm_s16le", "sample_rate": SPEECH_SAMPLE_RATE },
         "add_timestamps": true,
         "continue": false,
     })
@@ -228,7 +228,7 @@ mod tests {
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD;
     use heem_core::ports::text_to_speech::TimingSource;
-    use heem_protocol::audio::FRAME_SAMPLES;
+    use heem_protocol::audio::SPEECH_FRAME_SAMPLES;
 
     use super::*;
 
@@ -238,7 +238,7 @@ mod tests {
             id: 1,
             text: "Hello there".to_string(),
         };
-        let bytes: Vec<u8> = (0..FRAME_SAMPLES as i16 + 100)
+        let bytes: Vec<u8> = (0..SPEECH_FRAME_SAMPLES as i16 + 100)
             .flat_map(i16::to_le_bytes)
             .collect();
         let chunk = format!(r#"{{"type":"chunk","data":"{}"}}"#, STANDARD.encode(bytes));
