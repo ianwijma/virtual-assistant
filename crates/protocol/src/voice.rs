@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::conversations::ChosenConversation;
 use crate::email::AboutEmail;
 use crate::envelope::Message;
 use crate::ids::AssistantId;
@@ -20,6 +21,12 @@ pub struct Typed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub about_email: Option<AboutEmail>,
+    /// The conversation the words go into. Absent: the one that goes on, or a new one when
+    /// none does. A chosen one is named in a `conversations.entered`; one that is not the
+    /// person's own is answered with `permission.denied`, and no turn starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub conversation: Option<ChosenConversation>,
 }
 
 impl Message for Typed {

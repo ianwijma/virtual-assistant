@@ -423,9 +423,11 @@ said.
 - **The words of a removed person are not shown,** as long as they are
   removed. Their requests stay in the list, and a restore brings the words
   back.
+- **The words are the ones the person saw,** also for a question about an
+  email, which the model gets together with which email it is.
 - **Some requests show no words,** and their row names the device in that
-  place: a voice that was refused, words about an email, as they are saved
-  together with which email it was, and requests from before this was built.
+  place: a voice that was refused, a summary of an email, for which the
+  person says nothing, and requests from before this was built.
 - **Every tool the assistant used is a step** on the page of the request,
   with its name, when it ran and how it ended. What the tool was given and
   what it gave back is not kept there.

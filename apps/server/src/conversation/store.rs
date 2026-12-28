@@ -33,6 +33,8 @@ pub struct NewEntry {
     pub role: ChatRole,
     /// The words, or for a tool the result as JSON text.
     pub text: String,
+    /// What the person saw as this entry, when that is not `text`. Empty: no line.
+    pub shown_text: Option<String>,
     /// The tool calls an assistant entry asks for.
     pub tool_calls: Vec<ToolCall>,
     /// For a tool entry: the call it answers.
@@ -45,8 +47,8 @@ pub struct NewEntry {
 
 /// The saved conversations.
 pub struct ConversationStore {
-    db: Database,
-    clock: Arc<dyn Clock>,
+    pub(super) db: Database,
+    pub(super) clock: Arc<dyn Clock>,
 }
 
 fn role_text(role: ChatRole) -> &'static str {
@@ -104,6 +106,18 @@ impl ConversationStore {
         person: Option<&PersonId>,
         open_by_voice: Option<&str>,
     ) -> Result<String, PortError> {
+        self.continue_at_device(assistant, person, open_by_voice, None)
+    }
+
+    /// The same at a device that shows a conversation: while that one goes on it is
+    /// continued, also when another device started a newer one.
+    pub(super) fn continue_at_device(
+        &self,
+        assistant: &AssistantId,
+        person: Option<&PersonId>,
+        open_by_voice: Option<&str>,
+        shown: Option<&str>,
+    ) -> Result<String, PortError> {
         let now = self.clock.now().0;
         let oldest = self.oldest_going_on();
         let person = person.map(|person| &person.0);
@@ -113,9 +127,10 @@ impl ConversationStore {
                     "SELECT conversation_id FROM conversations
                      WHERE assistant_id = ?1 AND person_id IS ?2 AND ended_at IS NULL
                        AND (last_active_at >= ?3 OR conversation_id = ?4)
-                     ORDER BY conversation_id IS ?4 DESC, last_active_at DESC, started_at DESC
+                     ORDER BY conversation_id IS ?4 DESC, conversation_id IS ?5 DESC,
+                              last_active_at DESC, started_at DESC
                      LIMIT 1",
-                    params![assistant.0, person, oldest, open_by_voice],
+                    params![assistant.0, person, oldest, open_by_voice, shown],
                     |row| row.get(0),
                 )
                 .optional()?;
@@ -479,11 +494,11 @@ fn insert_entry(
     connection.query_row(
         "INSERT INTO conversation_entries
             (conversation_id, entry_number, role, entry_text, tool_calls_json,
-             tool_call_id, device_id, was_typed, created_at)
+             tool_call_id, device_id, was_typed, created_at, shown_text)
          VALUES (?1,
             (SELECT COALESCE(MAX(entry_number), 0) + 1
              FROM conversation_entries WHERE conversation_id = ?1),
-            ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+            ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          RETURNING entry_number",
         params![
             conversation,
@@ -494,6 +509,7 @@ fn insert_entry(
             entry.device.0,
             entry.was_typed,
             now,
+            entry.shown_text,
         ],
         |row| row.get(0),
     )

@@ -34,8 +34,17 @@ export function FeedbackSettings({
   open = true,
   active = true,
 }: FeedbackSettingsProps) {
-  const { drafts, sent, change, send, clearSent, reset, leavePage } =
-    useFileFeedback(bridge, deviceForm);
+  const {
+    drafts,
+    sent,
+    change,
+    addPictures,
+    removePicture,
+    send,
+    clearSent,
+    reset,
+    leavePage,
+  } = useFileFeedback(bridge, deviceForm);
   // Also when the settings close the page themselves, or go away.
   useEffect(() => {
     if (!page) return;
@@ -53,10 +62,8 @@ export function FeedbackSettings({
   const title = feedbackRows.find((row) => row.kind === page)?.title;
 
   const openPage = (next: FeedbackKind | undefined) => {
-    // A failure is of the page that is left; the words stay.
-    if (page && !drafts[page].sending) {
-      change(page, { words: drafts[page].words });
-    }
+    // A failure is of the page that is left; the words and pictures stay.
+    if (page && !drafts[page].sending) change(page, { failure: undefined });
     clearSent();
     onPageChange(next);
   };
@@ -91,9 +98,11 @@ export function FeedbackSettings({
     <ReportForm
       kind={page}
       {...drafts[page]}
-      onWordsChange={(words) => change(page, { ...drafts[page], words })}
+      onWordsChange={(words) => change(page, { words })}
+      onAddPictures={(added) => void addPictures(page, added)}
+      onRemovePicture={(index) => removePicture(page, index)}
       onSend={() => {
-        void send(page, drafts[page].words).then((left) => {
+        void send(page, drafts[page]).then((left) => {
           // Only the page that was sent closes.
           if (left && pageNow.current === page) onPageChange(undefined);
         });

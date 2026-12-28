@@ -282,6 +282,7 @@ pub async fn reference_conversation() -> Result<ReferenceRun, PortError> {
     device
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: AssistantId("assistant-1".to_string()),
             text: "Add eggs to the shopping list".to_string(),
         })

@@ -135,6 +135,7 @@ async fn a_notification_from_the_tool_reaches_the_device_and_its_action_comes_ba
         .admin
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: setup.assistant.id.clone(),
             text: "Remind me about the bins".to_string(),
         })
@@ -194,6 +195,7 @@ async fn a_personal_notification_without_a_rule_goes_to_the_phone_of_the_person(
         .admin
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: setup.assistant.id.clone(),
             text: "Remind me about the bins".to_string(),
         })
@@ -223,6 +225,7 @@ async fn a_report_without_a_rule_goes_to_the_phone_and_the_desktop_of_an_admin()
     member
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: setup.assistant.id.clone(),
             text: "The lamp is broken".to_string(),
         })
@@ -288,6 +291,7 @@ async fn a_tool_that_needs_an_approval_waits_for_the_device_answer() {
     admin
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: assistant.id.clone(),
             text: "Water the plants".to_string(),
         })
@@ -369,6 +373,7 @@ async fn an_approved_tool_whose_turn_cannot_start_is_closed_and_the_person_is_to
     admin
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: assistant.id.clone(),
             text: "Water the plants".to_string(),
         })
@@ -487,6 +492,7 @@ async fn an_approval_runs_out_with_its_conversation(kind: ApprovalKind, answered
     admin
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: assistant.id.clone(),
             text: "Water the plants".to_string(),
         })
@@ -660,6 +666,7 @@ async fn an_admin_approval_reaches_every_admin_and_the_first_answer_settles_it_f
     member
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: assistant.id.clone(),
             text: "Water the plants".to_string(),
         })
@@ -736,6 +743,7 @@ async fn an_approved_step_is_closed_as_not_run_when_the_assistant_was_removed() 
     admin
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: assistant.id.clone(),
             text: "Water the plants".to_string(),
         })
@@ -811,6 +819,7 @@ async fn a_report_filed_with_the_feedback_tool_reaches_the_admins() {
     member
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: setup.assistant.id.clone(),
             text: "The lamp is broken".to_string(),
         })

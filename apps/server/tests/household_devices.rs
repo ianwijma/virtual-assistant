@@ -5,6 +5,7 @@ mod common;
 
 use common::client::TestClient;
 use common::{SmtpSink, start_server};
+use heem_protocol::conversations::{ConversationsList, ConversationsPage};
 use heem_protocol::devices::{
     ApproveDevice, DeviceDone, HouseholdDevices, HouseholdDevicesRead, ListWaitingDevices,
     RevokeDevice, WaitingDevices,
@@ -55,6 +56,12 @@ async fn a_person_gets_the_names_of_the_households_devices_and_a_shared_device_d
 
     let denied: PermissionDenied = tablet.ask(&HouseholdDevicesRead {}).await;
     assert!(!denied.reason.is_empty());
+
+    // Nor does it get anybody's kept conversations.
+    let own: ConversationsPage = admin.ask(&ConversationsList { after: None }).await;
+    assert!(own.conversations.is_empty() && !own.has_more);
+    let denied: PermissionDenied = tablet.ask(&ConversationsList { after: None }).await;
+    assert!(denied.reason.contains("own device"), "{}", denied.reason);
 
     let _: DeviceDone = admin.ask(&RevokeDevice { device: tablet_id }).await;
     let household: HouseholdDevices = admin.ask(&HouseholdDevicesRead {}).await;

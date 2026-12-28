@@ -2406,6 +2406,7 @@ dependencies = [
  "heem-voice",
  "hostname",
  "if-addrs",
+ "image",
  "include_dir",
  "jiff 0.2.46",
  "lettre",
@@ -2461,6 +2462,7 @@ dependencies = [
  "tokio-rustls",
  "tokio-tungstenite",
  "toml",
+ "tracing",
 ]
 
 [[package]]

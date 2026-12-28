@@ -10,6 +10,7 @@ pub mod calendar_date;
 pub mod call;
 pub mod character;
 pub mod clipboard;
+pub mod conversations;
 pub mod device_control;
 pub mod device_copy;
 pub mod devices;

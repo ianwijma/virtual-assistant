@@ -140,6 +140,7 @@ function scriptedBridge() {
               favourite: false,
             })),
             cloud_providers: [],
+            transcription_providers: [],
           });
         case "ai_providers.list_models":
           return answer("ai_providers.models_listed", {

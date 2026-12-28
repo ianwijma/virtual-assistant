@@ -256,8 +256,13 @@ describe("the server features interface", () => {
             attached(1, "fact", "82%", "Battery"),
             attached(2, "log_line", "first"),
           ],
+          report_pictures: [
+            { picture_position: 0, width: 4, height: 3, is_removed: true },
+            { picture_position: 1, width: 4, height: 3, is_removed: false },
+          ],
         },
       },
+      "feedback.set_picture_removed": { type: "feedback.edited", body: {} },
       "feedback.remove_attachment": { type: "feedback.edited", body: {} },
       "feedback.edit_text": { type: "feedback.edited", body: {} },
     });
@@ -271,10 +276,12 @@ describe("the server features interface", () => {
         { factKey: "fact-1", label: "Battery", value: "82%" },
       ],
       logLines: [{ lineKey: "line-2", text: "first" }],
+      pictures: [{ pictureKey: "picture-1", width: 4, height: 3 }],
     });
     const draft = structuredClone(loaded);
     if (draft.reports[0]) {
       draft.reports[0].title = "Lamps";
+      draft.reports[0].pictures = [];
       draft.reports[0].attachedFacts = draft.reports[0].attachedFacts.filter(
         (fact) => fact.label !== "App version",
       );
@@ -292,6 +299,14 @@ describe("the server features interface", () => {
     expect(
       sent.find((one) => one.type === "feedback.remove_attachment")?.body,
     ).toEqual({ report_key: "r1", review_revision: 1, position: 0 });
+    expect(
+      sent.find((one) => one.type === "feedback.set_picture_removed")?.body,
+    ).toEqual({
+      report_key: "r1",
+      review_revision: 2,
+      picture_position: 1,
+      is_removed: true,
+    });
   });
 
   it("feedback: a save sends the revision the page showed", async () => {
@@ -309,6 +324,7 @@ describe("the server features interface", () => {
             is_removed: false,
           },
         ],
+        report_pictures: [],
       },
     });
     const answers = {
@@ -361,6 +377,7 @@ describe("the server features interface", () => {
             written_title: "Title",
             words: "Words",
             report_attachments: [],
+            report_pictures: [],
             report_status: "waiting_for_review",
           },
         };

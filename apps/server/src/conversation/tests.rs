@@ -27,7 +27,7 @@ use crate::vault::Vault;
 
 /// Collects what a turn sends.
 #[derive(Default)]
-struct Collect(Mutex<Vec<Envelope>>);
+pub(super) struct Collect(pub(super) Mutex<Vec<Envelope>>);
 
 impl ReplySink for Collect {
     fn send(&self, envelope: Envelope) {
@@ -77,6 +77,7 @@ async fn a_guest_is_served_by_a_household_assistant_but_never_by_a_persons_assis
     };
     let typed = |assistant| Typed {
         about_email: None,
+        conversation: None,
         assistant,
         text: "Hi".to_string(),
     };
@@ -172,6 +173,7 @@ async fn a_persons_assistant_answers_only_that_person_unless_shared() {
     };
     let typed = |assistant| Typed {
         about_email: None,
+        conversation: None,
         assistant,
         text: "Hi".to_string(),
     };
@@ -273,6 +275,7 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
             },
             Typed {
                 about_email: None,
+                conversation: None,
                 assistant: assistant.id,
                 text: "Add eggs to the shopping list".to_string(),
             },
@@ -359,6 +362,7 @@ async fn run_scripted(script: Vec<Vec<AiEvent>>) -> Vec<Seen> {
             },
             Typed {
                 about_email: None,
+                conversation: None,
                 assistant: assistant.id,
                 text: "Hi".to_string(),
             },
@@ -452,6 +456,7 @@ async fn a_failure_in_a_later_step_does_not_repeat_the_words_of_an_earlier_step(
                 },
                 Typed {
                     about_email: None,
+                    conversation: None,
                     assistant: assistant.id.clone(),
                     text: "Add eggs".to_string(),
                 },
@@ -574,7 +579,7 @@ fn approval_setup_with(
     }
 }
 
-fn person_origin() -> TurnOrigin {
+pub(super) fn person_origin() -> TurnOrigin {
     TurnOrigin {
         actor: Actor {
             device: DeviceId("device-1".to_string()),
@@ -622,6 +627,7 @@ async fn a_tool_that_needs_an_approval_is_asked_and_the_turn_ends() {
             person_origin(),
             Typed {
                 about_email: None,
+                conversation: None,
                 assistant: setup.assistant.id.clone(),
                 text: "Water the fern".to_string(),
             },
@@ -770,6 +776,7 @@ async fn an_approvals_answer_does_not_close_another_conversation_on_the_device()
         let say_to = async |assistant: &AssistantId| {
             let typed = Typed {
                 about_email: None,
+                conversation: None,
                 assistant: assistant.clone(),
                 text: "Hello".to_string(),
             };
@@ -829,6 +836,7 @@ async fn the_turn_after_an_approval_takes_lines_of_its_own() {
             person_origin(),
             Typed {
                 about_email: None,
+                conversation: None,
                 assistant: setup.assistant.id.clone(),
                 text: "Thanks".to_string(),
             },
@@ -1016,6 +1024,7 @@ async fn refused_beside_an_outside_read(outside_risk: Risk) -> bool {
             person_origin(),
             Typed {
                 about_email: None,
+                conversation: None,
                 assistant: setup.assistant.id.clone(),
                 text: "Show what the mail says".to_string(),
             },
@@ -1056,14 +1065,14 @@ fn a_marked_entry_is_not_saved_without_somewhere_to_keep_the_mark() {
 }
 
 /// Conversations with a household assistant and a clock to move.
-struct MemorySetup {
-    conversations: Arc<Conversations>,
-    clock: Arc<FakeClock>,
-    assistant: crate::assistants::Assistant,
+pub(super) struct MemorySetup {
+    pub(super) conversations: Arc<Conversations>,
+    pub(super) clock: Arc<FakeClock>,
+    pub(super) assistant: crate::assistants::Assistant,
     _folder: tempfile::TempDir,
 }
 
-fn memory_setup() -> MemorySetup {
+pub(super) fn memory_setup() -> MemorySetup {
     let folder = tempfile::tempdir().unwrap();
     let database = Database::open(folder.path().join("test.db")).unwrap();
     let vault = Vault::open(folder.path().join("vault.json")).unwrap();
@@ -1095,9 +1104,10 @@ fn memory_setup() -> MemorySetup {
 
 impl MemorySetup {
     /// The conversation a typed message went into.
-    async fn type_a_message(&self, origin: TurnOrigin) -> String {
+    pub(super) async fn type_a_message(&self, origin: TurnOrigin) -> String {
         let typed = Typed {
             about_email: None,
+            conversation: None,
             assistant: self.assistant.id.clone(),
             text: "Hi".to_string(),
         };
@@ -1109,7 +1119,7 @@ impl MemorySetup {
     }
 
     /// The conversation a spoken request went into, once its answer was heard.
-    async fn say(&self, origin: TurnOrigin) -> String {
+    pub(super) async fn say(&self, origin: TurnOrigin) -> String {
         use heem_voice::stream::AnswerOutcome;
         let person = origin.actor.person.clone();
         let turn = self
@@ -1131,7 +1141,7 @@ impl MemorySetup {
         self.latest(person)
     }
 
-    fn latest(&self, person: Option<PersonId>) -> String {
+    pub(super) fn latest(&self, person: Option<PersonId>) -> String {
         self.conversations
             .store
             .latest_conversation(&self.assistant.id, person.as_ref())
@@ -1140,7 +1150,7 @@ impl MemorySetup {
     }
 }
 
-fn guest_origin() -> TurnOrigin {
+pub(super) fn guest_origin() -> TurnOrigin {
     TurnOrigin {
         actor: Actor {
             device: DeviceId("device-1".to_string()),
@@ -1469,6 +1479,7 @@ async fn a_stuck_tool_does_not_hold_the_turn_nor_the_tool_beside_it_and_is_not_r
             person_origin(),
             Typed {
                 about_email: None,
+                conversation: None,
                 assistant: setup.assistant.id.clone(),
                 text: "Do both".to_string(),
             },
@@ -1513,6 +1524,7 @@ async fn a_typed_request_that_is_dropped_with_its_connection_is_kept_once() {
         person_origin(),
         Typed {
             about_email: None,
+            conversation: None,
             assistant: setup.assistant.id.clone(),
             text: "Set a timer".to_string(),
         },
@@ -1980,6 +1992,7 @@ async fn a_typed_reply_shows_no_tags_and_sends_them_as_events() {
             origin,
             Typed {
                 about_email: None,
+                conversation: None,
                 assistant: assistant.id,
                 text: "Hi".to_string(),
             },

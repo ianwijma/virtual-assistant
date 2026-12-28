@@ -8,12 +8,14 @@ use super::*;
 use crate::app_log_lines;
 
 const MARKER: &str = "written before the restart";
+const ONE_PIXEL_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 /// A person tells the assistant about a bug: the server asks the app they talk
 /// to, and the report has the app's version, platform and log lines.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_report_made_by_talking_has_the_lines_of_the_app() {
     let (server, _data, _sink, one) = one_device("desktop").await;
+    let _ring = app_log_lines::RING_OF_ONE_TEST.lock().await;
     app_log_lines::keep("a line of the app itself");
     let admin = server
         .state
@@ -115,6 +117,7 @@ async fn a_report_written_while_cut_off_reaches_the_server_once() {
         person,
         _dir: dir,
     } = one;
+    let _ring = app_log_lines::RING_OF_ONE_TEST.lock().await;
     app_log_lines::keep(MARKER);
     let filed: DeviceFeedbackOutcome = ui
         .ask(
@@ -124,6 +127,7 @@ async fn a_report_written_while_cut_off_reaches_the_server_once() {
                 "kind": "bug_report",
                 "words": "It stops.",
                 "device_form": "desktop",
+                "pictures_base64": [ONE_PIXEL_PNG],
             }),
         )
         .await;
@@ -165,6 +169,12 @@ async fn a_report_written_while_cut_off_reaches_the_server_once() {
             &attachment.content,
             AttachmentContent::LogLine(line) if line.contains(MARKER)
         )));
+        // The picture waited with it.
+        assert_eq!(report.pictures.len(), 1);
+        assert_eq!(
+            (report.pictures[0].width, report.pictures[0].height),
+            (1, 1)
+        );
         server.shutdown().await;
     }
 }

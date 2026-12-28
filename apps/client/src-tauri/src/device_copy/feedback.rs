@@ -130,7 +130,7 @@ fn cut_words(words: &str) -> String {
 
 /// The message a kept report is sent as. The platform is not kept: it cannot
 /// change on a device.
-fn message_of(report: WaitingFeedbackReport) -> FileFeedback {
+fn message_of(report: WaitingFeedbackReport, pictures_base64: Vec<String>) -> FileFeedback {
     FileFeedback {
         device_report_key: report.device_report_key,
         kind: report.kind,
@@ -139,6 +139,7 @@ fn message_of(report: WaitingFeedbackReport) -> FileFeedback {
         platform: std::env::consts::OS.to_owned(),
         device_type: device_type(report.device_form).to_owned(),
         app_log_lines: report.app_log_lines,
+        pictures_base64,
     }
 }
 
@@ -164,23 +165,32 @@ async fn send_rows<F, Fut>(
             let Some(running) = feedback.running.as_mut().filter(|r| r.session == session) else {
                 return;
             };
-            let reports = store.waiting_feedback_reports();
+            let next = store.waiting_feedback_reports().and_then(|reports| {
+                let next = reports
+                    .into_iter()
+                    .find(|report| running.sent.insert(report.device_report_key.clone()));
+                let Some(report) = next else {
+                    return Ok(None);
+                };
+                store
+                    .waiting_feedback_report_pictures(&report.device_report_key)
+                    .inspect_err(|_| {
+                        running.sent.remove(&report.device_report_key);
+                    })
+                    .map(|pictures| Some(message_of(report, pictures)))
+            });
             // Looked at after the read: rows read after a reset are not this
             // session's to send.
             if store.reset_generation() != reset_generation {
                 return;
             }
-            reports.map(|reports| {
-                reports
-                    .into_iter()
-                    .find(|report| running.sent.insert(report.device_report_key.clone()))
-            })
+            next
         };
         match next {
-            Ok(Some(report)) => {
-                let key = report.device_report_key.clone();
+            Ok(Some(message)) => {
+                let key = message.device_report_key.clone();
                 let sent_as = Arc::new(OnceLock::new());
-                let mut sending = std::pin::pin!(send(message_of(report), sent_as.clone()));
+                let mut sending = std::pin::pin!(send(message, sent_as.clone()));
                 let mut enqueued = false;
                 let mut noted = false;
                 let sent = poll_fn(|context| {
@@ -299,7 +309,10 @@ impl DeviceCopy {
         {
             // Held over the write, so no answer comes before the page waits.
             let mut feedback = lock(&self.feedback);
-            match self.store.keep_waiting_feedback_report(&report, replaces) {
+            let kept =
+                self.store
+                    .keep_waiting_feedback_report(&report, &file.pictures_base64, replaces);
+            match kept {
                 Ok(true) => {}
                 Ok(false) => return FeedbackOutcome::NotSent,
                 Err(error) => {
@@ -520,7 +533,8 @@ mod tests {
             written_at: Timestamp(written_at),
             app_log_lines: Vec::new(),
         };
-        assert!(store.keep_waiting_feedback_report(&report, None).unwrap());
+        let kept = store.keep_waiting_feedback_report(&report, &[], None);
+        assert!(kept.unwrap());
     }
 
     /// A sender for `session`: the keys it sends, each held until `gate` opens.
@@ -580,6 +594,7 @@ mod tests {
             words: "It stops often.".to_owned(),
             device_form: DeviceForm::Desktop,
             replaces_device_report_key: Some("one".to_owned()),
+            pictures_base64: Vec::new(),
         };
         let run = |sql: &str| store.lock().unwrap().execute_batch(sql).unwrap();
         // The new one cannot be written: the old one stays.
@@ -611,6 +626,7 @@ mod tests {
                 words: "It stops.".to_owned(),
                 device_form: DeviceForm::Desktop,
                 replaces_device_report_key: None,
+                pictures_base64: Vec::new(),
             };
             page.file_feedback(again).await.outcome
         });
@@ -700,7 +716,7 @@ mod tests {
                     written_at: Timestamp(2),
                     app_log_lines: Vec::new(),
                 };
-                let kept = store.keep_waiting_feedback_report(&edited, Some("one"));
+                let kept = store.keep_waiting_feedback_report(&edited, &[], Some("one"));
                 assert!(kept.unwrap());
             }
             let sent = sent.clone();

@@ -12,6 +12,7 @@ use heem_core::approvals::{
 };
 use heem_core::character::without_tag_brackets;
 use heem_core::ports::ai::{AiEvent, AiRequest, ChatMessage, ChatRole, StopReason, ToolCall};
+use heem_core::ports::permission::Actor;
 use heem_core::ports::{PortError, PortErrorKind};
 use heem_modules::{Caller, Gateway, ToolOutcome};
 use heem_protocol::ids::{AssistantId, DeviceId};
@@ -48,6 +49,7 @@ pub(super) fn entry(from: &TurnOrigin, role: ChatRole, text: String) -> NewEntry
     NewEntry {
         role,
         text,
+        shown_text: None,
         tool_calls: Vec::new(),
         tool_call_id: None,
         device: from.actor.device.clone(),
@@ -300,6 +302,9 @@ impl Conversations {
         // than the latest, its lines must not join those it shows.
         if !saved.was_latest {
             out.closed();
+            if from.actor.person.is_some() {
+                out.entered(&saved.conversation, &saved.assistant);
+            }
         }
         let outcome =
             AssertUnwindSafe(self.converse_after_answer(from, &saved, &tag_section, &mut out))
@@ -539,7 +544,7 @@ impl Conversations {
             open_lines(out, 1, words);
             return Err(PortError::not_found("the assistant does not exist"));
         };
-        if let Some(refused) = refusal(from, &assistant) {
+        if let Some(refused) = refusal(&from.actor, &assistant) {
             open_lines(out, 1, words);
             match refused {
                 Refusal::NotOnDevice => {
@@ -554,13 +559,37 @@ impl Conversations {
         // The conversation to continue, and the line numbers that follow from it.
         let device = &from.actor.device;
         let speaker = (assistant.id.clone(), from.actor.person.clone());
-        let conversation = self.store.continue_or_start(
-            &assistant.id,
-            from.actor.person.as_ref(),
-            self.open_voice_conversation(device, &speaker).as_deref(),
-        )?;
+        let shown = self.shown_conversation(device);
+        let conversation = match &words.conversation {
+            None => self.store.continue_at_device(
+                &assistant.id,
+                from.actor.person.as_ref(),
+                self.open_voice_conversation(device, &speaker).as_deref(),
+                shown.as_deref(),
+            )?,
+            Some(chosen) => self
+                .enter_chosen(&from.actor, &assistant.id, chosen)
+                .inspect_err(|_| open_lines(out, 1, words))?,
+        };
         // Only a spoken turn leaves its last answer to the caller.
-        self.note_turn(device, speaker, &conversation, out.skip_final_answer);
+        let is_spoken = out.skip_final_answer;
+        let is_other = shown.as_ref() != Some(&conversation);
+        // The device shows another one with this assistant, or chose this one: it is told
+        // where the words went. The lines of the two must not join.
+        let is_told = words.conversation.is_some()
+            || match &shown {
+                Some(shown) if is_other && speaker.1.is_some() => {
+                    self.store.speaker(shown)?.as_ref() == Some(&speaker)
+                }
+                _ => false,
+            };
+        if is_told && !is_spoken {
+            if is_other {
+                out.closed();
+            }
+            out.entered(&conversation, &assistant.id);
+        }
+        self.note_turn(device, speaker, &conversation, is_spoken);
         if let Some(hook) = self.reminder_hook.get() {
             hook.person_spoke(&conversation);
         }
@@ -570,7 +599,12 @@ impl Conversations {
 
         let remembered = self.store.messages_for_model(&conversation)?;
         let earlier_saved_until = self.store.last_entry_at(&conversation)?;
-        let mut entries = vec![entry(from, ChatRole::User, words.told_text.clone())];
+        let shown = words.shown_text.as_deref().unwrap_or_default();
+        let mut entries = vec![NewEntry {
+            shown_text: (shown != words.told_text).then(|| shown.to_string()),
+            was_typed: !is_spoken,
+            ..entry(from, ChatRole::User, words.told_text.clone())
+        }];
         // The calls and results that follow the person's words.
         let mut reading = Vec::new();
         // An email they pointed at is saved and marked as `email_read` would.
@@ -581,7 +615,8 @@ impl Conversations {
                 name: "email_read".to_string(),
                 args: json!({ "email_id": email.email_id }),
             };
-            let result = email.read_result.to_string();
+            // What the model reads out of it is then no tag of its own.
+            let result = without_tag_brackets(&email.read_result.to_string());
             reading.push(ChatMessage {
                 tool_calls: vec![call.clone()],
                 ..chat(ChatRole::Assistant, "")
@@ -607,8 +642,8 @@ impl Conversations {
             self.entry_marks.get().map(|marks| marks.as_ref()),
             &outside,
         )?;
-        // Words about an email are saved with more than the person said.
-        if words.shown_text.as_ref() == Some(&words.told_text)
+        // A summary of an email has no words of the person.
+        if words.shown_text.is_some()
             && let Some(number) = numbers.first()
         {
             out.words_saved(&conversation, *number);
@@ -695,7 +730,10 @@ impl Conversations {
                 // Place 1: the result, after the call.
                 outside.push((1, value["email_id"].as_str().map(str::to_string)));
             }
-            let result = outcome.for_model().to_string();
+            let mut result = outcome.for_model().to_string();
+            if read_outside {
+                result = without_tag_brackets(&result);
+            }
             messages.push(ChatMessage {
                 role: ChatRole::Assistant,
                 text: String::new(),
@@ -1213,18 +1251,18 @@ pub(super) enum Refusal {
 }
 
 /// Whether the assistant answers this person on this device.
-pub(super) fn refusal(from: &TurnOrigin, assistant: &Assistant) -> Option<Refusal> {
-    if !assistant.devices.contains(&from.actor.device) {
+pub(super) fn refusal(actor: &Actor, assistant: &Assistant) -> Option<Refusal> {
+    if !assistant.devices.contains(&actor.device) {
         return Some(Refusal::NotOnDevice);
     }
     // A guest is served only by a household assistant that serves guests. A
     // person's own assistant never serves guests, whoever the owner is
     // (decision 1023).
-    if from.actor.person.is_none() && (!assistant.serves_guests || assistant.owner.is_some()) {
+    if actor.person.is_none() && (!assistant.serves_guests || assistant.owner.is_some()) {
         return Some(Refusal::Guest);
     }
     // A person's own assistant answers only its person, unless it is shared.
-    if let (Some(owner), Some(person)) = (&assistant.owner, &from.actor.person)
+    if let (Some(owner), Some(person)) = (&assistant.owner, &actor.person)
         && owner != person
         && !assistant.shared_with_household
     {

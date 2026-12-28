@@ -33,6 +33,8 @@ struct Removed {
     sink: SmtpSink,
     device: Device,
     list_id: ListId,
+    /// No other test writes its lines while these look at theirs.
+    _ring: tokio::sync::MutexGuard<'static, ()>,
 }
 
 async fn removed_device() -> Removed {
@@ -47,6 +49,7 @@ async fn removed_device() -> Removed {
     assert!(server.state.identity.revoke_device(&one.id).unwrap());
     server.shutdown().await;
 
+    let ring = app_log_lines::RING_OF_ONE_TEST.lock().await;
     app_log_lines::keep(FIRST_LINE);
     let filed: DeviceFeedbackOutcome = one
         .ui
@@ -86,6 +89,7 @@ async fn removed_device() -> Removed {
         sink,
         device: one,
         list_id,
+        _ring: ring,
     }
 }
 
@@ -155,6 +159,7 @@ async fn another_person_starts_with_a_cleared_device() {
         sink,
         device,
         list_id,
+        _ring,
     } = removed_device().await;
     let Device {
         mut ui,
@@ -236,6 +241,7 @@ async fn the_same_person_keeps_what_waits() {
         sink,
         mut device,
         list_id,
+        _ring,
     } = removed_device().await;
     device.ui.sign_in_as(FIRST, &sink).await;
     let _: Granted = device.ui.ask("signin.register", register()).await;

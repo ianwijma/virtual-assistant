@@ -30,6 +30,8 @@ export type DeviceId = string;
 
 export type AssistantId = string;
 
+export type ConversationId = string;
+
 export type ListId = string;
 
 export type GalleryId = string;
@@ -805,7 +807,13 @@ text: string,
  * card. When it is gone, or not the person's, the reply is `email.email`
  * without one, and no turn starts.
  */
-about_email?: AboutEmail, };
+about_email?: AboutEmail, 
+/**
+ * The conversation the words go into. Absent: the one that goes on, or a new one when
+ * none does. A chosen one is named in a `conversations.entered`; one that is not the
+ * person's own is answered with `permission.denied`, and no turn starts.
+ */
+conversation?: ChosenConversation, };
 
 export type Speaker = "heard" | "typed" | "assistant";
 
@@ -900,6 +908,120 @@ clause_text: string,
 clause_start_sample: number, };
 
 export type Closed = Record<string, never>;
+
+export type ConversationPlace = { 
+/**
+ * When something was last said in it.
+ */
+last_active_at: Timestamp, 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, };
+
+export type ConversationsList = { 
+/**
+ * Only what comes after this one: the last of the page before. Absent for the first
+ * page.
+ */
+after?: ConversationPlace, };
+
+export type ConversationSummary = { 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, 
+/**
+ * The assistant it is with.
+ */
+assistant: AssistantId, 
+/**
+ * The first words of the person, cut when they are long. Absent when they said none,
+ * as in a summary of an email.
+ */
+first_words?: string, 
+/**
+ * When something was last said in it.
+ */
+last_active_at: Timestamp, 
+/**
+ * Words may go into it. False: it can only be read, as its assistant was removed, or
+ * does not answer this person on this device any more.
+ */
+can_go_on: boolean, };
+
+export type ConversationsPage = { 
+/**
+ * Newest first.
+ */
+conversations: Array<ConversationSummary>, 
+/**
+ * There are older ones.
+ */
+has_more: boolean, };
+
+export type ConversationRead = { 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, 
+/**
+ * Only the lines before this one. Absent for the newest lines.
+ */
+before_line?: number, };
+
+export type ConversationLine = { 
+/**
+ * Its number, as in `voice.text`. A number is left out where no line was shown. An
+ * answer that was cut off has the number of the line after it.
+ */
+line: number, 
+/**
+ * Who it is from.
+ */
+from: Speaker, 
+/**
+ * The words.
+ */
+line_text: string, 
+/**
+ * When it was said.
+ */
+said_at: Timestamp, };
+
+export type ConversationLines = { 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, 
+/**
+ * The assistant it is with.
+ */
+assistant: AssistantId, 
+/**
+ * Oldest first.
+ */
+lines: Array<ConversationLine>, 
+/**
+ * There are earlier lines.
+ */
+has_more: boolean, };
+
+export type ChosenConversation = { "choice": "new" } | { "choice": "kept", 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, };
+
+export type ConversationEntered = { 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, 
+/**
+ * The assistant it is with.
+ */
+assistant: AssistantId, };
 
 export type StartCall = { 
 /**
@@ -2073,7 +2195,11 @@ filed_at: Timestamp,
 /**
  * Where it is in its life.
  */
-status: FeedbackStatus, };
+status: FeedbackStatus, 
+/**
+ * It is sent, but its pictures could not be put into the issue.
+ */
+is_missing_pictures: boolean, };
 
 export type ReportAttachmentKind = "fact" | "log_line";
 
@@ -2303,6 +2429,26 @@ key_secret_name: string,
  */
 state: CloudVoiceState, };
 
+export type CloudTranscriptionProvider = { 
+/**
+ * The provider's name, as in the setting `speech_to_text_provider`.
+ */
+provider_name: string, 
+/**
+ * The name its key has in the vault.
+ */
+key_secret_name: string, 
+/**
+ * The vault holds a key for it.
+ */
+has_key: boolean, };
+
+export type ParakeetState = { "type": "ready" } | { "type": "not_ready" } | { "type": "failed", 
+/**
+ * Why, written for the admin.
+ */
+reason: string, };
+
 export type VoicesListed = { 
 /**
  * The voices. Empty while the server has none.
@@ -2311,7 +2457,15 @@ voices: Array<ListedVoice>,
 /**
  * The cloud voice companies the server knows.
  */
-cloud_providers: Array<CloudVoiceProvider>, };
+cloud_providers: Array<CloudVoiceProvider>, 
+/**
+ * The companies that can write down speech.
+ */
+transcription_providers: Array<CloudTranscriptionProvider>, 
+/**
+ * How Parakeet on this server is doing, while it is the saved choice for speech to text.
+ */
+parakeet?: ParakeetState, };
 
 export type Favourite = { "type": "voice", 
 /**
@@ -2612,6 +2766,11 @@ words: string,
  */
 report_attachments: Array<ReportAttachment>, 
 /**
+ * Every picture, the removed ones too. `feedback.read_picture` gives the
+ * picture itself.
+ */
+report_pictures: Array<ReportPicture>, 
+/**
  * Where the report is in its life.
  */
 report_status: FeedbackStatus, 
@@ -2619,6 +2778,11 @@ report_status: FeedbackStatus,
  * The address of the issue, once it is sent.
  */
 issue_url?: string, 
+/**
+ * Why the pictures of a sent report are not in its issue. Absent when they
+ * are, and when there are none.
+ */
+pictures_problem?: string, 
 /**
  * Whether the sender has stored a GitHub token. Without one they cannot send.
  */
@@ -2656,7 +2820,24 @@ export type ReportSent = {
 /**
  * The address of the issue.
  */
-issue_url: string, };
+issue_url: string, 
+/**
+ * Why the pictures are not in the issue. Absent when they are, and when the
+ * report has none.
+ */
+pictures_problem?: string, };
+
+export type AddReportPictures = { 
+/**
+ * The key of the report.
+ */
+report_key: string, };
+
+export type LeaveReportPicturesOut = { 
+/**
+ * The key of the report.
+ */
+report_key: string, };
 
 export type SetGithubToken = { 
 /**
@@ -2687,6 +2868,58 @@ export type MarkReportReported = {
  * The key of the report.
  */
 report_key: string, };
+
+export type ReportPicture = { 
+/**
+ * The place of the picture in the report, from 0.
+ */
+picture_position: number, 
+/**
+ * Its width, in pixels.
+ */
+width: number, 
+/**
+ * Its height, in pixels.
+ */
+height: number, 
+/**
+ * Whether it is left out of the issue.
+ */
+is_removed: boolean, };
+
+export type ReadReportPicture = { 
+/**
+ * The key of the report.
+ */
+report_key: string, 
+/**
+ * The place of the picture in the report, from 0.
+ */
+picture_position: number, };
+
+export type ReportPictureRead = { 
+/**
+ * The JPEG file, as base64.
+ */
+picture_base64: string, };
+
+export type SetReportPictureRemoved = { 
+/**
+ * The key of the report.
+ */
+report_key: string, 
+/**
+ * The revision that was looked at. Refused when the report changed since.
+ */
+review_revision: number, 
+/**
+ * The place of the picture in the report, from 0.
+ */
+picture_position: number, 
+/**
+ * Whether it is left out of the issue from now on.
+ */
+is_removed: boolean, };
 
 export type EditReportText = { 
 /**
@@ -6380,7 +6613,12 @@ device_type: string,
 /**
  * The app's own recent log lines, oldest first.
  */
-app_log_lines: Array<string>, };
+app_log_lines: Array<string>, 
+/**
+ * The pictures the person added, as base64 of a JPEG or PNG file, at most
+ * [`REPORT_PICTURES_MAX`]. The server keeps only what is seen in them.
+ */
+pictures_base64?: Array<string>, };
 
 export type FeedbackFiled = { 
 /**
@@ -6449,7 +6687,11 @@ device_form: DeviceForm,
  * The report home refused that this one takes the place of, when the app
  * still keeps it.
  */
-replaces_device_report_key?: string, };
+replaces_device_report_key?: string, 
+/**
+ * The pictures the person added, as in `feedback.file`.
+ */
+pictures_base64?: Array<string>, };
 
 export type FeedbackOutcome = { "type": "sent" } | { "type": "waiting" } | { "type": "not_sent" } | { "type": "refused", 
 /**
@@ -6605,6 +6847,11 @@ export type Messages = {
   "voice.speech_loudness": SpeechLoudness,
   "voice.speech_clause": SpeechClause,
   "voice.closed": Closed,
+  "conversations.list": ConversationsList,
+  "conversations.page": ConversationsPage,
+  "conversations.read": ConversationRead,
+  "conversations.lines": ConversationLines,
+  "conversations.entered": ConversationEntered,
   "call.start": StartCall,
   "call.mute": MuteCall,
   "call.end": EndCall,
@@ -6691,11 +6938,16 @@ export type Messages = {
   "feedback.previewed": ReportPreviewed,
   "feedback.send": SendReport,
   "feedback.sent": ReportSent,
+  "feedback.add_pictures": AddReportPictures,
+  "feedback.leave_pictures_out": LeaveReportPicturesOut,
   "feedback.set_token": SetGithubToken,
   "feedback.read_token": ReadGithubToken,
   "feedback.remove_token": RemoveGithubToken,
   "feedback.token_state": GithubTokenState,
   "feedback.mark_reported": MarkReportReported,
+  "feedback.read_picture": ReadReportPicture,
+  "feedback.picture": ReportPictureRead,
+  "feedback.set_picture_removed": SetReportPictureRemoved,
   "feedback.edit_text": EditReportText,
   "feedback.remove_attachment": RemoveReportAttachment,
   "feedback.restore_attachment": RestoreReportAttachment,

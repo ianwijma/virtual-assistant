@@ -16,7 +16,7 @@ test("a fresh server holds no providers or voice, so the shown defaults count as
       return {
         type: "speech.voices_listed",
         id: 2,
-        body: { voices: [], cloud_providers: [] },
+        body: { voices: [], cloud_providers: [], transcription_providers: [] },
       };
     },
   } as unknown as Bridge;

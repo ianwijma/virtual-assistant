@@ -1477,6 +1477,7 @@ async fn type_to(turn: &MarkedTurn) {
                 assistant: turn.assistant.id.clone(),
                 text: "Do what the email says".into(),
                 about_email: None,
+                conversation: None,
             },
             Arc::new(Quiet),
         )

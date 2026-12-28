@@ -24,6 +24,7 @@ use heem_protocol::admin_confirmation::{
 };
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::clipboard::{ClipboardSearch, ClipboardSendTargetsRead};
+use heem_protocol::conversations::{ConversationRead, ConversationsList};
 use heem_protocol::device_control::DeviceCommandOutcome;
 use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, HouseholdDeviceName,
@@ -80,14 +81,15 @@ use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink
 use crate::a2ui::PressedCard;
 use crate::bootstrap::{AppState, HOUSEHOLD_TIME_ZONE_SETTING, is_known_time_zone};
 use crate::conversation::{
-    OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, PersonsWords, ReplySink, TurnOrigin,
+    NO_SUCH_CONVERSATION, OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, PersonsWords, ReplySink,
+    TurnOrigin,
 };
 use crate::enrolment::{
     EnrolmentError, EnrolmentRecording, EnrolmentRequirements, RecordingKind, VoiceStore,
     phrases_to_record, send_voice_state_to_connection, send_voice_state_to_person,
     wake_words_of_person,
 };
-use crate::feedback::{AppReport, FeedbackError};
+use crate::feedback::{AppReport, FeedbackError, PictureProblem, clean_pictures};
 use crate::figures::assistants_and_figures_of_device;
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
@@ -788,6 +790,8 @@ impl Session {
                 envelope.kind.as_str(),
                 "feedback.read_token"
                     | "feedback.set_token"
+                    | "feedback.send"
+                    | "feedback.add_pictures"
                     | "speech.test_transcription"
                     | "speech.test_wake_word"
             ) {
@@ -945,7 +949,7 @@ impl Session {
             }
             FileFeedback::TYPE => {
                 if let Some(Ok(feedback)) = envelope.decode::<FileFeedback>() {
-                    self.on_file_feedback(re, feedback);
+                    self.on_file_feedback(re, feedback).await;
                 }
             }
             HouseholdDevicesRead::TYPE => self.on_household_devices(re),
@@ -983,6 +987,16 @@ impl Session {
             }
             ListPeople::TYPE => self.on_list_people(re).await?,
             HouseholdPeopleRead::TYPE => self.on_household_people(re)?,
+            ConversationsList::TYPE => {
+                if let Some(Ok(list)) = envelope.decode::<ConversationsList>() {
+                    self.on_conversations_list(re, &list)?;
+                }
+            }
+            ConversationRead::TYPE => {
+                if let Some(Ok(read)) = envelope.decode::<ConversationRead>() {
+                    self.on_conversation_read(re, &read)?;
+                }
+            }
             ListWaitingDevices::TYPE => self.on_list_waiting(re).await?,
             ApproveDevice::TYPE => {
                 if let Some(Ok(approve)) = envelope.decode::<ApproveDevice>() {
@@ -1331,7 +1345,7 @@ impl Session {
     }
 
     /// The device files a bug report or a suggestion. Guests may file one too.
-    fn on_file_feedback(&mut self, re: MessageId, feedback: FileFeedback) {
+    async fn on_file_feedback(&mut self, re: MessageId, feedback: FileFeedback) {
         let Some(principal) = &self.principal else {
             self.deny(re, NOT_SIGNED_IN);
             return;
@@ -1345,6 +1359,21 @@ impl Session {
             return;
         };
         let device_report_key = feedback.device_report_key;
+        let given = feedback.pictures_base64;
+        // Reading a picture takes a while: off the async threads.
+        let cleaned = tokio::task::spawn_blocking(move || clean_pictures(&given)).await;
+        let pictures = match cleaned {
+            Ok(Ok(pictures)) => pictures,
+            refused => {
+                let reason = match refused {
+                    Ok(Err(PictureProblem::TooMany)) => "the report has too many pictures",
+                    Ok(Err(PictureProblem::TooLarge)) => "a picture is too large",
+                    _ => "a picture cannot be read",
+                };
+                self.refuse_feedback(re, device_report_key, reason);
+                return;
+            }
+        };
         let report = AppReport {
             device_report_key: device_report_key.clone(),
             kind: match feedback.kind {
@@ -1361,6 +1390,7 @@ impl Session {
             platform: feedback.platform,
             device_type: feedback.device_type,
             app_log_lines: feedback.app_log_lines,
+            pictures,
         };
         match self.state.feedback.file_from_app(&actor, report) {
             Ok(report_key) => self.reply(
@@ -1590,6 +1620,27 @@ impl Session {
             self.deny(re, NOT_SIGNED_IN);
             return;
         };
+        if let TurnStart::Typed { re, typed } = &start
+            && let Some(chosen) = &typed.conversation
+        {
+            let refused = self
+                .state
+                .identity
+                .actor(&principal.device, principal.person.as_ref())
+                .and_then(|actor| {
+                    self.state
+                        .conversations
+                        .why_not_into(&actor, &typed.assistant, chosen)
+                })
+                .unwrap_or_else(|error| {
+                    tracing::warn!("cannot read whose a conversation is: {error}");
+                    Some(NO_SUCH_CONVERSATION)
+                });
+            if let Some(reason) = refused {
+                self.deny(*re, reason);
+                return;
+            }
+        }
         // A press on an email card is answered when it cannot wait.
         let named_email = match &start {
             TurnStart::EmailSummary { re, asked } => Some((*re, asked.email.clone())),
@@ -1725,7 +1776,12 @@ impl Session {
                             Some(about) => {
                                 let asked = (re, &typed.assistant, &about.email);
                                 run_email_turn(&state, origin, turn.sink, asked, |actor| {
-                                    state.email.words_about(actor, about, &typed.text)
+                                    let words =
+                                        state.email.words_about(actor, about, &typed.text)?;
+                                    Some(PersonsWords {
+                                        conversation: typed.conversation.clone(),
+                                        ..words
+                                    })
                                 })
                                 .await;
                             }
@@ -2949,6 +3005,59 @@ impl Session {
             })
             .collect::<Result<Vec<_>, PortError>>()?;
         self.reply(re, &PeopleListed { people });
+        Ok(())
+    }
+
+    /// The person whose kept conversations this device may show: the one it belongs to. A
+    /// household device has none, also while it recognises somebody. It is denied then.
+    fn person_with_conversations(&mut self, re: MessageId) -> Option<PersonId> {
+        let person = match &self.principal {
+            None => Err(NOT_SIGNED_IN),
+            Some(principal) => principal
+                .person
+                .clone()
+                .ok_or("conversations show on a person's own device only"),
+        };
+        person.map_err(|reason| self.deny(re, reason)).ok()
+    }
+
+    fn on_conversations_list(
+        &mut self,
+        re: MessageId,
+        list: &ConversationsList,
+    ) -> Result<(), PortError> {
+        let Some(person) = self.person_with_conversations(re) else {
+            return Ok(());
+        };
+        let Some(device) = self.principal.as_ref().map(|one| one.device.clone()) else {
+            return Ok(());
+        };
+        let actor = self.state.identity.actor(&device, Some(&person))?;
+        let page = self
+            .state
+            .conversations
+            .kept_page(&actor, list.after.as_ref())?;
+        self.reply(re, &page);
+        Ok(())
+    }
+
+    fn on_conversation_read(
+        &mut self,
+        re: MessageId,
+        read: &ConversationRead,
+    ) -> Result<(), PortError> {
+        let Some(person) = self.person_with_conversations(re) else {
+            return Ok(());
+        };
+        let lines = self.state.conversations.kept_lines(
+            &person,
+            &read.conversation_id,
+            read.before_line,
+        )?;
+        match lines {
+            Some(lines) => self.reply(re, &lines),
+            None => self.deny(re, NO_SUCH_CONVERSATION),
+        }
         Ok(())
     }
 

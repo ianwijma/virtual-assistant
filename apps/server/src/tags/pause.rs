@@ -26,9 +26,9 @@ pub(super) struct Pause {
     pub frame_count: usize,
     /// What the voice does right after it, at the same place: a laugh before the next word.
     pub before: Option<PlacedExpression>,
-    /// The voice does something at the same place before it, so it does not come first in
-    /// the clause, also not at place 0.
-    pub follows_expression: bool,
+    /// The voice makes a sound, such as a laugh, at the same place before it, so it does not
+    /// come first in the clause, also not at place 0.
+    pub follows_sound: bool,
 }
 
 impl Pause {
@@ -39,13 +39,13 @@ impl Pause {
             place,
             frame_count: (ms as usize + frame_ms / 2) / frame_ms,
             before: None,
-            follows_expression: false,
+            follows_sound: false,
         }
     }
 
     /// It comes before all sound of its clause.
     pub fn is_lead(self) -> bool {
-        self.place == 0 && !self.follows_expression
+        self.place == 0 && !self.follows_sound
     }
 
     /// How long it is.

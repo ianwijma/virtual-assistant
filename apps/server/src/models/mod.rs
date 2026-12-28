@@ -33,6 +33,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use heem_core::settings::{SPEECH_TO_TEXT_PROVIDER, SettingOwner};
 use heem_protocol::models::{ModelDownloadStage, ModelKind, ModelState, ModelsStates};
 use heem_protocol::{Envelope, MessageIds};
 use heem_voice::catalogue::{self, CatalogueModel};
@@ -42,6 +43,7 @@ use self::download::{PARTIAL_FOLDER, install_model, matches_pinned_downloads, re
 use self::store::{InstalledModel, ModelFileDownload, ModelStore};
 use crate::connection::{ConnectionId, Registry};
 use crate::db::Database;
+use crate::settings::SqliteSettingStore;
 
 /// How long a connection to an upstream address may take to open.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -65,6 +67,7 @@ struct Live {
 pub struct Models {
     catalogue: Vec<CatalogueModel>,
     models_dir: PathBuf,
+    settings: SqliteSettingStore,
     store: ModelStore,
     client: reqwest::Client,
     registry: Arc<Registry>,
@@ -101,6 +104,7 @@ impl Models {
         Self {
             catalogue,
             models_dir,
+            settings: SqliteSettingStore::new(database.clone()),
             store: ModelStore::new(database),
             client,
             registry,
@@ -121,9 +125,26 @@ impl Models {
         self.states_of(&self.live.lock().unwrap())
     }
 
-    fn states_of(&self, live: &Live) -> Vec<ModelState> {
+    /// The models this server needs. One that only a choice for speech to text
+    /// uses is among them while that is the saved choice.
+    fn needed(&self) -> Vec<&CatalogueModel> {
+        let provider = self
+            .settings
+            .value(&SettingOwner::Household, SPEECH_TO_TEXT_PROVIDER)
+            .ok()
+            .flatten();
+        let provider = provider.as_ref().and_then(|value| value.as_str());
         self.catalogue
             .iter()
+            .filter(|model| {
+                model.used_by_provider.is_none() || model.used_by_provider.as_deref() == provider
+            })
+            .collect()
+    }
+
+    fn states_of(&self, live: &Live) -> Vec<ModelState> {
+        self.needed()
+            .into_iter()
             .map(|model| ModelState {
                 model_key: model.model_key.clone(),
                 model_kind: model_kind(model),
@@ -261,7 +282,7 @@ impl Models {
         }
         live.running = true;
         live.stages.clear();
-        for model in &self.catalogue {
+        for model in self.needed() {
             if !self.is_installed(model) {
                 live.stages.insert(
                     model.model_key.clone(),
@@ -298,14 +319,14 @@ impl Models {
         self.push(&mut live);
     }
 
-    /// Download every model that is not installed, one after the other, and
-    /// say how each went. A model that fails does not stop the others.
+    /// Download every needed model that is not installed, one after the other,
+    /// and say how each went. A model that fails does not stop the others.
     pub(crate) async fn run_download(&self) {
         let _finish = FinishRun(self);
         let _ = tokio::fs::remove_dir_all(self.models_dir.join(PARTIAL_FOLDER)).await;
         self.adopt_unrecorded().await;
         let mut placed_any = false;
-        for model in &self.catalogue {
+        for model in self.needed() {
             if self.is_installed(model) {
                 continue;
             }

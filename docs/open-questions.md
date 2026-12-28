@@ -662,6 +662,19 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     chosen, as a test must test the chosen model. The page says so before
     the recording starts. In the test of the wake word it never does.
     (from the review of #902) [speech to text]
+107. Only what is said to an assistant goes to a cloud company, and with the
+     wake word in front that is known only once the sentence is finished.
+     Its answer then comes later: up to 1 second with ElevenLabs and 2 with
+     Deepgram. In an open conversation it is about 0.6 seconds, and 1 to 2.
+     Is that wait accepted?
+     Reading: yes. Privacy comes before speed here, and an admin chooses
+     the cloud.
+     (from feedback 59) [speech to text]
+108. Parakeet is downloaded when an admin chooses it. What happens to its
+     files, 656 MB, when another model is chosen later?
+     Reading: they stay on the disk, so that going back needs no second
+     download. It only leaves the memory.
+     (from feedback 39) [speech to text]
 
 ### Feedback reports
 
@@ -669,6 +682,16 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      Reading: yes, as a fact beside the version of the app. An admin can
      remove it like every other fact.
      (from feedback 45) [feedback]
+104. The pictures of a report go to a branch of the feedback repository, as
+     in the project Soap Tank. How exactly?
+     Reading: as there. The issue is made first. Then its pictures go to
+     the branch `attachments`, in a folder with the number of the issue,
+     and the issue shows them. They go only while GitHub says that the
+     repository is private: its owner and everyone they invited can see
+     them then. When it fails the issue stays and says so, and an admin
+     can try again. The token needs the right to write issues and the
+     right to write contents.
+     (from feedback 38) [feedback]
 
 ### A touch on a notification, on a phone
 

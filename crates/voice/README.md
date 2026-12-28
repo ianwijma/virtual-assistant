@@ -25,6 +25,8 @@ pull requests that touch this crate and every week. Kokoro and LibriSpeech
 
 - `sherpa-onnx-moonshine-tiny-en-int8/`, from
   <https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-int8.tar.bz2>
+- `sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/`, from
+  <https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2>
 - `silero_vad.onnx`, from
   <https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx>
 - `piper/en_US-ljspeech-medium.onnx` and `.onnx.json`, from

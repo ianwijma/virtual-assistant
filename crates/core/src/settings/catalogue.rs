@@ -147,9 +147,14 @@ const LIGHT_AND_DARK: &[&str] = &[
 ];
 const NIGHT_SCREENS: &[&str] = &["clock", "figure_asleep"];
 const DENSITIES: &[&str] = &["compact", "roomy"];
-/// Only the local engine can be chosen; a cloud provider's name is refused
-/// until it can.
-const SPEECH_TO_TEXT_PROVIDERS: &[&str] = &[super::LOCAL_SPEECH_PROVIDER];
+/// Who writes down what is said to an assistant. The local engine hears everything all the
+/// same, to find the wake word.
+const SPEECH_TO_TEXT_PROVIDERS: &[&str] = &[
+    super::LOCAL_SPEECH_PROVIDER,
+    super::PARAKEET_PROVIDER,
+    "elevenlabs",
+    "deepgram",
+];
 const TEXT_TO_SPEECH_PROVIDERS: &[&str] = &[super::LOCAL_SPEECH_PROVIDER, "elevenlabs", "cartesia"];
 /// The languages the interface can be shown in: English only, until there are
 /// translations.
