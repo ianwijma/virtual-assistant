@@ -1,5 +1,5 @@
 import type { ElevenLabsVoice } from "@heem/bridge";
-import { Select, SettingsField, SettingsLine, Slider } from "@heem/ui";
+import { Button, Select, SettingsField, SettingsLine, Slider } from "@heem/ui";
 
 /**
  * The models of ElevenLabs. The server has the same list
@@ -28,12 +28,11 @@ const MODELS = [
   },
 ];
 
-/** What the server uses while nothing is chosen, and where the sliders start. */
-const USUAL: ElevenLabsVoice = {
-  model_name: "eleven_v4_turbo",
-  stability_percent: 50,
-  similarity_percent: 75,
-};
+/** What the server uses while nothing is chosen: its default model, and the voice's own values. */
+const NOTHING_CHOSEN: ElevenLabsVoice = { model_name: "eleven_v4_turbo" };
+
+/** What ElevenLabs uses for the one value that is not sent. The sliders start here. */
+const USUAL = { stability: 50, similarity: 75 };
 
 export type ElevenLabsFieldsProps = {
   /** `null` while nothing is chosen. */
@@ -44,10 +43,15 @@ export type ElevenLabsFieldsProps = {
 
 /** How an assistant with a voice of ElevenLabs speaks: the model, and how steady and close the voice is. */
 export function ElevenLabsFields(props: ElevenLabsFieldsProps) {
-  const voice = props.voice ?? USUAL;
-  const saved = props.saved ?? USUAL;
+  const voice = props.voice ?? NOTHING_CHOSEN;
+  const saved = props.saved ?? NOTHING_CHOSEN;
   const change = (patch: Partial<ElevenLabsVoice>) =>
     props.onChange({ ...voice, ...patch });
+  // Only what is moved is stored. While neither is, the voice has its own values.
+  const isOwn =
+    voice.stability_percent === undefined &&
+    voice.similarity_percent === undefined;
+  const format = (percent: number) => (isOwn ? "Own" : `${percent}%`);
   return (
     <>
       <SettingsLine>
@@ -67,8 +71,8 @@ export function ElevenLabsFields(props: ElevenLabsFieldsProps) {
         >
           <Slider
             aria-label="Stability"
-            format={(percent) => `${percent}%`}
-            value={voice.stability_percent}
+            format={format}
+            value={voice.stability_percent ?? USUAL.stability}
             onValueChange={(stability_percent) => change({ stability_percent })}
           />
           <span className="type-label flex justify-between text-text-3">
@@ -84,8 +88,8 @@ export function ElevenLabsFields(props: ElevenLabsFieldsProps) {
         >
           <Slider
             aria-label="Similarity"
-            format={(percent) => `${percent}%`}
-            value={voice.similarity_percent}
+            format={format}
+            value={voice.similarity_percent ?? USUAL.similarity}
             onValueChange={(similarity_percent) =>
               change({ similarity_percent })
             }
@@ -96,8 +100,25 @@ export function ElevenLabsFields(props: ElevenLabsFieldsProps) {
           </span>
         </SettingsField>
         <span className="type-caption text-text-2">
+          {isOwn
+            ? "The voice uses its own values until you move a slider. "
+            : ""}
           To hear a change before you save, play a voice in the list above.
         </span>
+        {isOwn ? null : (
+          <Button
+            size="small"
+            className="self-start"
+            onClick={() =>
+              change({
+                stability_percent: undefined,
+                similarity_percent: undefined,
+              })
+            }
+          >
+            Use the voice's own values
+          </Button>
+        )}
       </SettingsLine>
     </>
   );

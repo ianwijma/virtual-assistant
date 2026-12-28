@@ -8,9 +8,9 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
-use heem_core::character::{OfferedTag, SystemTag};
+use heem_core::character::{OfferedTag, SystemTag, VoiceExpression};
 use heem_core::ports::text_to_speech::{
-    Clause, ClauseTimings, SpeechChunk, TextToSpeech, TimingSource, Voice,
+    Clause, ClauseTimings, PlacedExpression, SpeechChunk, TextToSpeech, TimingSource, Voice,
 };
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::SPEECH_SAMPLE_RATE;
@@ -60,8 +60,7 @@ impl Watching {
                 .unwrap()
                 .pauses_in(clause)
                 .into_iter()
-                .map(|(place, ms)| Pause::new(place, ms))
-                .partition(|pause| pause.place == 0);
+                .partition(|pause| pause.is_lead());
             CurrentClause {
                 start_sample: self.samples_so_far,
                 samples: Vec::new(),
@@ -165,12 +164,16 @@ impl Watching {
             if tag.offered == OfferedTag::Voice {
                 continue;
             }
-            // A tag before the clause's words takes effect when the clause starts.
+            // A tag before the clause's words takes effect when the clause starts. One the
+            // voice does too, when the voice does it.
             let at_ms = if place == 0 {
                 0
             } else {
-                timings
-                    .and_then(|timings| voice_time_ms(timings, &span.text, place))
+                let expression = VoiceExpression::of_tag(&tag.placed.tag.name)
+                    .map(|expression| PlacedExpression { place, expression });
+                expression
+                    .and_then(|expression| expression_time_ms(timings?, expression))
+                    .or_else(|| voice_time_ms(timings?, &span.text, place))
                     .unwrap_or_else(|| {
                         let (before, whole) = samples.split_at(current.restarted_at);
                         length_ms(before) + estimate_tag_ms(&span.text, place, whole)
@@ -236,6 +239,16 @@ pub(super) fn estimate_tag_ms(text: &str, place: usize, samples: &[i16]) -> u32 
     let from_ms = first as f64 * 1000.0 / f64::from(SPEECH_SAMPLE_RATE);
     let to_ms = last as f64 * 1000.0 / f64::from(SPEECH_SAMPLE_RATE);
     (from_ms + (to_ms - from_ms) * share) as u32
+}
+
+/// When the voice starts to laugh, whisper and so on, where it says so.
+pub(super) fn expression_time_ms(
+    timings: &ClauseTimings,
+    expression: PlacedExpression,
+) -> Option<u32> {
+    let mut times = timings.expressions.iter();
+    let found = times.find(|time| time.placed == expression)?;
+    Some(found.start_ms)
 }
 
 /// The time of a tag at byte `place` of the clause text from the voice's own timings: the

@@ -1152,8 +1152,9 @@ mod tests {
         seed_household_assistant(&setup).await;
         let lively = ElevenLabsVoice {
             model_name: "eleven_v4".into(),
-            stability_percent: 20,
-            similarity_percent: 90,
+            stability_percent: Some(20),
+            // Never moved, so not stored either.
+            similarity_percent: None,
         };
         let with = |voice: Option<ElevenLabsVoice>| {
             let mut draft = draft(&setup.member, DeviceChoice::Chosen { devices: vec![] });
@@ -1168,7 +1169,7 @@ mod tests {
             draft: with(voice),
         };
         let mut steady = lively.clone();
-        steady.stability_percent = 100;
+        steady.stability_percent = Some(100);
         setup
             .harness
             .send(&setup.admin, change(Some(lively.clone())))
@@ -1189,7 +1190,7 @@ mod tests {
         assert_eq!(setup.harness.next().kind, "assistants.changed");
         assert_eq!(stored().unwrap(), Some(lively.clone().into()));
         // Over the top, and a model that is not offered.
-        steady.stability_percent = 101;
+        steady.stability_percent = Some(101);
         let mut unknown = lively.clone();
         unknown.model_name = "eleven_v1".into();
         for refused in [steady, unknown] {

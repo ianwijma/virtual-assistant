@@ -10,9 +10,10 @@ use super::AssistantStore;
 
 /// Whether these can be stored: a model that is offered, and percentages.
 pub fn are_valid(settings: &ElevenLabsSettings) -> bool {
+    let is_percentage = |value: Option<u8>| value.is_none_or(|percent| percent <= 100);
     ELEVENLABS_MODELS.contains(&settings.model_name.as_str())
-        && settings.stability_percent <= 100
-        && settings.similarity_percent <= 100
+        && is_percentage(settings.stability_percent)
+        && is_percentage(settings.similarity_percent)
 }
 
 /// Store them, inside the transaction that writes the assistant.

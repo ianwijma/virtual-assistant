@@ -10,6 +10,7 @@ use heem_core::approvals::{
     ApprovalForm, ApprovalKind, ApprovalOrigin, ApprovalRequest, SettledApproval, Settlement,
     WaitingToolCall, approval_rows, plain_lines,
 };
+use heem_core::character::without_tag_brackets;
 use heem_core::ports::ai::{AiEvent, AiRequest, ChatMessage, ChatRole, StopReason, ToolCall};
 use heem_core::ports::{PortError, PortErrorKind};
 use heem_modules::{Caller, Gateway, ToolOutcome};
@@ -413,16 +414,18 @@ impl Conversations {
         }];
         let mut outside: Vec<(usize, Option<String>)> = Vec::new();
         for (call, outcome) in unsaved {
+            let mut result = outcome.for_model().to_string();
             if let ToolOutcome::Done(value) = &outcome {
                 out.used_tools.note(&call.name);
                 if self.gateway.result_comes_from_outside(&call.name) {
                     let email_id = value["email_id"].as_str().map(str::to_string);
                     outside.push((entries.len(), email_id));
+                    result = without_tag_brackets(&result);
                 }
             }
             entries.push(NewEntry {
                 tool_call_id: Some(call.id),
-                ..entry(from, ChatRole::Tool, outcome.for_model().to_string())
+                ..entry(from, ChatRole::Tool, result)
             });
         }
         let marks = self.entry_marks.get().map(|marks| marks.as_ref());
@@ -962,7 +965,7 @@ impl Conversations {
                         .watcher
                         .call_failed(&watched.turn_id, &running_call.call.name);
                 }
-                let result = match &outcome {
+                let mut result = match &outcome {
                     ToolOutcome::NeedsApproval {
                         kind,
                         touches_admin_matters,
@@ -1002,6 +1005,8 @@ impl Conversations {
                 {
                     let email_id = value["email_id"].as_str().map(str::to_string);
                     outside.push((entries.len(), email_id));
+                    // What the model reads out of it is then no tag of its own.
+                    result = without_tag_brackets(&result);
                 }
                 messages.push(ChatMessage {
                     role: ChatRole::Tool,

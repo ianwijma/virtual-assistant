@@ -10,7 +10,8 @@ use heem_core::character::{
 use heem_core::fakes::{FakeClock, FakeSpeechToText, FakeTextToSpeech};
 use heem_core::ports::speech_to_text::SttSettings;
 use heem_core::ports::text_to_speech::{
-    Clause, ClauseTimings, SpeechChunk, TextToSpeech, TimingSource, Voice, WordTime,
+    Clause, ClauseTimings, ExpressionTime, PlacedExpression, SpeechChunk, TextToSpeech,
+    TimingSource, Voice, WordTime,
 };
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Envelope;
@@ -808,10 +809,12 @@ async fn estimated_or_unaligned_word_times_fall_back_to_the_tags_own_place() {
     let expected = (clause_ms * (4.0 / 12.0)) as u32;
     let unaligned = ClauseTimings {
         words: vec![word(0, 4, 0)],
+        expressions: Vec::new(),
         source: TimingSource::Voice,
     };
     let estimated = ClauseTimings {
         words: vec![word(0, 4, 0), word(5, 12, 55)],
+        expressions: Vec::new(),
         source: TimingSource::Estimate,
     };
     for timings in [unaligned, estimated] {
@@ -828,6 +831,40 @@ async fn estimated_or_unaligned_word_times_fall_back_to_the_tags_own_place() {
         };
         assert_eq!(at_ms, expected);
     }
+}
+
+#[tokio::test]
+async fn the_figure_laughs_when_the_voice_does_and_not_at_the_next_word() {
+    let timings = ClauseTimings {
+        words: vec![WordTime {
+            text_start: 5,
+            text_end: 12,
+            start_ms: 55,
+        }],
+        expressions: vec![ExpressionTime {
+            placed: PlacedExpression {
+                place: 5,
+                expression: VoiceExpression::Laugh,
+            },
+            start_ms: 15,
+        }],
+        source: TimingSource::Voice,
+    };
+    let seen = run(
+        vec!["Good [[laugh]] [[wink]] morning"],
+        Arc::new(LoudVoiceWithTimings(timings)),
+        2,
+        3,
+    )
+    .await;
+    let times: Vec<(String, u32)> = tag_events(&seen)
+        .into_iter()
+        .map(|event| match event.moment {
+            TagMoment::InClause { at_ms, .. } => (event.tag, at_ms),
+            _ => panic!("in a clause"),
+        })
+        .collect();
+    assert_eq!(times, [("laugh".to_owned(), 15), ("wink".to_owned(), 55)]);
 }
 
 #[tokio::test]
@@ -1030,6 +1067,7 @@ async fn a_held_piece_is_dropped_when_another_voice_starts_the_clause_again() {
                             text_end: 9,
                             start_ms: 60,
                         }],
+                        expressions: Vec::new(),
                         source: TimingSource::Voice,
                     }),
                 };

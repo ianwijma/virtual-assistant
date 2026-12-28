@@ -1742,12 +1742,14 @@ export type ElevenLabsVoice = {
 model_name: string, 
 /**
  * How steady the voice is, from 0 (lively) to 100 (always the same).
+ * Absent while nobody has set it.
  */
-stability_percent: number, 
+stability_percent?: number, 
 /**
- * How close it stays to the original voice, from 0 to 100.
+ * How close it stays to the original voice, from 0 to 100. Absent while
+ * nobody has set it.
  */
-similarity_percent: number, };
+similarity_percent?: number, };
 
 export type AssistantDraft = { 
 /**

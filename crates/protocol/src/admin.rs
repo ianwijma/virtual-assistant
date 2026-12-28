@@ -88,9 +88,15 @@ pub struct ElevenLabsVoice {
     /// The model, for example `eleven_v4_turbo`.
     pub model_name: String,
     /// How steady the voice is, from 0 (lively) to 100 (always the same).
-    pub stability_percent: u8,
-    /// How close it stays to the original voice, from 0 to 100.
-    pub similarity_percent: u8,
+    /// Absent while nobody has set it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub stability_percent: Option<u8>,
+    /// How close it stays to the original voice, from 0 to 100. Absent while
+    /// nobody has set it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub similarity_percent: Option<u8>,
 }
 
 /// What an admin (or the owner) fills in to make or change an assistant.

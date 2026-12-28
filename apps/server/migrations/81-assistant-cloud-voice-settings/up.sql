@@ -7,8 +7,8 @@ CREATE TABLE assistant_cloud_voice_settings (
     assistant_id TEXT PRIMARY KEY REFERENCES assistants (assistant_id) ON DELETE CASCADE,
     -- ElevenLabs' name of the model, for example `eleven_v4_turbo`.
     model_name TEXT NOT NULL,
-    -- How steady the voice is, from 0 (lively) to 100 (always the same).
-    stability_percent INTEGER NOT NULL CHECK (stability_percent BETWEEN 0 AND 100),
-    -- How close it stays to the original voice.
-    similarity_percent INTEGER NOT NULL CHECK (similarity_percent BETWEEN 0 AND 100)
+    -- How steady the voice is, from 0 (lively) to 100 (always the same). NULL: nobody set it.
+    stability_percent INTEGER CHECK (stability_percent BETWEEN 0 AND 100),
+    -- How close it stays to the original voice. NULL: nobody set it.
+    similarity_percent INTEGER CHECK (similarity_percent BETWEEN 0 AND 100)
 );

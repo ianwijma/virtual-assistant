@@ -4,11 +4,11 @@
 //! words is put where the second word starts, which is known only when the clause's sound
 //! is complete, so such a clause is held back until then.
 
-use heem_core::ports::text_to_speech::ClauseTimings;
+use heem_core::ports::text_to_speech::{ClauseTimings, PlacedExpression};
 use heem_protocol::audio::{AudioFrame, FRAME_MS, SPEECH_FRAME_SAMPLES, SPEECH_SAMPLE_RATE};
 use heem_voice::audio::to_speech_frames;
 
-use super::speech::{estimate_tag_ms, voice_time_ms, word_core, words_of};
+use super::speech::{estimate_tag_ms, expression_time_ms, voice_time_ms, word_core, words_of};
 
 /// How far from a word's start the quietest place is looked for: the times of a cloud
 /// voice are off by some tens of milliseconds, and a cut in a loud sound clicks.
@@ -24,6 +24,11 @@ pub(super) struct Pause {
     pub place: usize,
     /// How long it is, in whole frames.
     pub frame_count: usize,
+    /// What the voice does right after it, at the same place: a laugh before the next word.
+    pub before: Option<PlacedExpression>,
+    /// The voice does something at the same place before it, so it does not come first in
+    /// the clause, also not at place 0.
+    pub follows_expression: bool,
 }
 
 impl Pause {
@@ -33,7 +38,14 @@ impl Pause {
         Self {
             place,
             frame_count: (ms as usize + frame_ms / 2) / frame_ms,
+            before: None,
+            follows_expression: false,
         }
+    }
+
+    /// It comes before all sound of its clause.
+    pub fn is_lead(self) -> bool {
+        self.place == 0 && !self.follows_expression
     }
 
     /// How long it is.
@@ -59,10 +71,11 @@ pub(super) fn put_in(
     let mut timed: Vec<(Option<u32>, Pause)> = pauses
         .iter()
         .map(|pause| {
-            (
-                pause_ms(timings.as_ref(), text, pause.place, samples),
-                *pause,
-            )
+            let at_ms = pause
+                .before
+                .and_then(|expression| expression_time_ms(timings.as_ref()?, expression))
+                .or_else(|| pause_ms(timings.as_ref(), text, pause.place, samples));
+            (at_ms, *pause)
         })
         .collect();
     timed.sort_by_key(|(at_ms, _)| at_ms.unwrap_or(u32::MAX));
@@ -131,7 +144,8 @@ fn quiet_place(samples: &[i16], at_ms: u32) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use heem_core::ports::text_to_speech::{TimingSource, WordTime};
+    use heem_core::character::VoiceExpression;
+    use heem_core::ports::text_to_speech::{ExpressionTime, TimingSource, WordTime};
 
     use super::*;
 
@@ -165,6 +179,7 @@ mod tests {
         let mut timings = Some(ClauseTimings {
             // The voice is 15 ms late.
             words: vec![word(0, 4, 0), word(5, 12, 135)],
+            expressions: Vec::new(),
             source: TimingSource::Voice,
         });
         let pause = Pause::new(5, 500);
@@ -178,6 +193,40 @@ mod tests {
         assert!(loud(&out[ms(620)..ms(720)]));
         let starts: Vec<u32> = timings.unwrap().words.iter().map(|w| w.start_ms).collect();
         assert_eq!(starts, [0, 635]);
+    }
+
+    #[test]
+    fn a_pause_before_a_laugh_comes_before_the_laugh_and_one_after_it_before_the_word() {
+        // "Good", then a laugh at 100 ms, then "morning" at 300 ms.
+        let samples = vec![5000_i16; ms(400)];
+        let laugh = PlacedExpression {
+            place: 5,
+            expression: VoiceExpression::Laugh,
+        };
+        let word = |text_start, text_end, start_ms| WordTime {
+            text_start,
+            text_end,
+            start_ms,
+        };
+        for (before, silence_from) in [(Some(laugh), 100), (None, 300)] {
+            let mut timings = Some(ClauseTimings {
+                words: vec![word(0, 4, 0), word(5, 12, 300)],
+                expressions: vec![ExpressionTime {
+                    placed: laugh,
+                    start_ms: 100,
+                }],
+                source: TimingSource::Voice,
+            });
+            let pause = Pause {
+                before,
+                ..Pause::new(5, 100)
+            };
+            let frames = put_in(&[pause], "Good morning", &samples, &mut timings);
+            let out: Vec<i16> = frames.into_iter().flat_map(|frame| frame.samples).collect();
+            assert!(loud(&out[..ms(silence_from - 5)]));
+            assert!(quiet(&out[ms(silence_from + 5)..ms(silence_from + 95)]));
+            assert_eq!(timings.unwrap().words[1].start_ms, 400);
+        }
     }
 
     #[test]

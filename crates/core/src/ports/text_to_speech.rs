@@ -51,8 +51,19 @@ pub struct ClauseTimings {
     /// of the clause text, and starts in milliseconds from the start of the
     /// clause's audio.
     pub words: Vec<WordTime>,
+    /// When the voice laughs, whispers and so on, where it says so. Counted as the words are.
+    pub expressions: Vec<ExpressionTime>,
     /// Where the times came from.
     pub source: TimingSource,
+}
+
+/// The moment an expression of the voice starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExpressionTime {
+    /// What the voice does, and where in the text.
+    pub placed: PlacedExpression,
+    /// When it starts in the clause's audio, in milliseconds.
+    pub start_ms: u32,
 }
 
 /// The moment one word starts.
@@ -91,10 +102,10 @@ pub struct Voice {
 pub struct ElevenLabsSettings {
     /// The model, for example `eleven_v4_turbo`.
     pub model_name: String,
-    /// How steady the voice is, from 0 (lively) to 100 (always the same).
-    pub stability_percent: u8,
-    /// How close it stays to the original voice, from 0 to 100.
-    pub similarity_percent: u8,
+    /// How steady the voice is, from 0 (lively) to 100 (always the same). `None`: not set.
+    pub stability_percent: Option<u8>,
+    /// How close it stays to the original voice, from 0 to 100. `None`: not set.
+    pub similarity_percent: Option<u8>,
 }
 
 impl From<ElevenLabsVoice> for ElevenLabsSettings {

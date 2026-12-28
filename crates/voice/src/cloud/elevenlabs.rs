@@ -4,7 +4,9 @@ use std::ops::Range;
 
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use heem_core::character::VoiceExpression;
-use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
+use heem_core::ports::text_to_speech::{
+    Clause, ClauseTimings, ExpressionTime, PlacedExpression, SpeechChunk, TextToSpeech, Voice,
+};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, SPEECH_SAMPLE_RATE};
 use serde::Deserialize;
@@ -108,13 +110,24 @@ fn request_body(voice: &Voice, text: &RequestText, said_before: &str) -> serde_j
     if !said_before.is_empty() {
         body["previous_text"] = serde_json::json!(said_before);
     }
+    // Only what somebody set: without `voice_settings` the voice speaks with its own.
     if let Some(settings) = &voice.elevenlabs {
-        body["voice_settings"] = serde_json::json!({
-            "stability": f64::from(settings.stability_percent) / 100.0,
-            "similarity_boost": f64::from(settings.similarity_percent) / 100.0,
-        });
+        for (name, percent) in [
+            ("stability", settings.stability_percent),
+            ("similarity_boost", settings.similarity_percent),
+        ] {
+            if let Some(percent) = percent {
+                body["voice_settings"][name] = serde_json::json!(f64::from(percent) / 100.0);
+            }
+        }
     }
     body
+}
+
+/// Words with square brackets, such as the subject of an email, would be taken for a tag,
+/// also one for a sound effect.
+fn without_brackets(words: &str) -> String {
+    words.replace('[', "(").replace(']', ")")
 }
 
 /// The words for an expression in ElevenLabs' own tags.
@@ -149,8 +162,9 @@ fn elevenlabs_tag(expression: VoiceExpression) -> &'static str {
 #[derive(Debug, Default, PartialEq)]
 struct RequestText {
     text: String,
-    /// Where the expressions stand in `text`, in bytes. They are not words of the clause.
-    added: Vec<Range<usize>>,
+    /// The expressions, and where each stands in `text`, in bytes. They are not words of the
+    /// clause.
+    added: Vec<(Range<usize>, PlacedExpression)>,
 }
 
 impl RequestText {
@@ -168,22 +182,19 @@ impl RequestText {
             if !clause.text.is_char_boundary(place) {
                 continue;
             }
-            request.push_words(&clause.text[from..place]);
+            request
+                .text
+                .push_str(&without_brackets(&clause.text[from..place]));
             let start = request.text.len();
             request.text.push_str(elevenlabs_tag(placed.expression));
             request.text.push(' ');
-            request.added.push(start..request.text.len());
+            request.added.push((start..request.text.len(), *placed));
             from = place;
         }
-        request.push_words(&clause.text[from..]);
         request
-    }
-
-    /// Words with square brackets, such as the subject of an email, would be taken for a
-    /// tag, also one for a sound effect.
-    fn push_words(&mut self, words: &str) {
-        self.text
-            .push_str(&words.replace('[', "(").replace(']', ")"));
+            .text
+            .push_str(&without_brackets(&clause.text[from..]));
+        request
     }
 }
 
@@ -222,7 +233,7 @@ impl TextToSpeech for ElevenLabsTextToSpeech {
                 {
                     return;
                 }
-                said_before.push_str(clause.text.trim());
+                said_before.push_str(&without_brackets(clause.text.trim()));
                 said_before.push(' ');
                 said_before = last_characters(&said_before, SAID_BEFORE_CHARACTERS).to_owned();
             }
@@ -374,23 +385,40 @@ impl SpokenClause {
     /// The last chunk. The character times are used only when they cover the
     /// whole text that was sent, one time for each character; when a piece of
     /// the alignment is missing, the times are estimated instead. The
-    /// expressions are left out: they are not in the clause.
+    /// expressions are not among the words, and have times of their own.
     fn finish(self, clause: &Clause, sent: &RequestText) -> SpeechChunk {
         let complete = self.characters.len() == self.character_start_times_ms.len()
             && self.characters.concat() == sent.text;
         let timings = complete.then(|| {
             let mut at = 0;
-            let (characters, times): (Vec<String>, Vec<u32>) = self
+            let mut expressions = Vec::new();
+            let mut characters = Vec::new();
+            let mut times = Vec::new();
+            for (character, start_ms) in self
                 .characters
                 .into_iter()
                 .zip(self.character_start_times_ms)
-                .filter(|(character, _)| {
-                    let start = at;
-                    at += character.len();
-                    !sent.added.iter().any(|added| added.contains(&start))
-                })
-                .unzip();
-            timings_from_character_times(&characters, &times)
+            {
+                let start = at;
+                at += character.len();
+                match sent.added.iter().find(|(added, _)| added.contains(&start)) {
+                    Some((added, placed)) if added.start == start => {
+                        expressions.push(ExpressionTime {
+                            placed: *placed,
+                            start_ms,
+                        });
+                    }
+                    Some(_) => {}
+                    None => {
+                        characters.push(character);
+                        times.push(start_ms);
+                    }
+                }
+            }
+            ClauseTimings {
+                expressions,
+                ..timings_from_character_times(&characters, &times)
+            }
         });
         self.audio.finish(clause, timings)
     }
@@ -401,7 +429,7 @@ mod tests {
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD;
     use futures::StreamExt;
-    use heem_core::ports::text_to_speech::{ElevenLabsSettings, PlacedExpression, TimingSource};
+    use heem_core::ports::text_to_speech::{ElevenLabsSettings, TimingSource};
     use heem_protocol::audio::SPEECH_FRAME_SAMPLES;
 
     use super::*;
@@ -439,6 +467,13 @@ mod tests {
             .map(|word| (word.text_start, word.start_ms))
             .collect();
         assert_eq!(words, [(0, 1100), (3, 1400), (8, 2800)]);
+        // The figure laughs when the voice does, not at the word after it.
+        let expressions: Vec<(usize, u32)> = timings
+            .expressions
+            .iter()
+            .map(|one| (one.placed.place, one.start_ms))
+            .collect();
+        assert_eq!(expressions, [(0, 0), (8, 1900)]);
     }
 
     #[test]
@@ -470,16 +505,22 @@ mod tests {
         );
         voice.elevenlabs = Some(ElevenLabsSettings {
             model_name: "eleven_multilingual_v2".to_string(),
-            stability_percent: 30,
-            similarity_percent: 90,
+            stability_percent: None,
+            similarity_percent: None,
         });
+        // Only a model was chosen: the voice keeps its own settings.
+        let body = request_body(&voice, &text, "Hello there. ");
         assert_eq!(
-            request_body(&voice, &text, "Hello there. "),
+            body,
             serde_json::json!({
                 "text": "Hi", "model_id": "eleven_multilingual_v2",
                 "previous_text": "Hello there. ",
-                "voice_settings": { "stability": 0.3, "similarity_boost": 0.9 },
             })
+        );
+        voice.elevenlabs.as_mut().unwrap().stability_percent = Some(30);
+        assert_eq!(
+            request_body(&voice, &text, "")["voice_settings"],
+            serde_json::json!({ "stability": 0.3 })
         );
     }
 

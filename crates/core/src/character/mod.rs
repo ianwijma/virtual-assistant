@@ -13,5 +13,7 @@ pub use catalogue::{
     figure_tags_from_manifest,
 };
 pub use moment::fire_at_sample;
-pub use stripper::{PlacedTag, ReplyTag, StrippedPiece, TagStripper, strip_tags};
+pub use stripper::{
+    PlacedTag, ReplyTag, StrippedPiece, TagStripper, strip_tags, without_tag_brackets,
+};
 pub use voice_expression::VoiceExpression;

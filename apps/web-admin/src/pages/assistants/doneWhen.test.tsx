@@ -302,14 +302,13 @@ test("an admin sets how a voice of ElevenLabs speaks, and hears it before saving
   expect(model.textContent).toContain("v4 Turbo");
   await user.click(model);
   await user.click(await screen.findByRole("option", { name: "v4" }));
+  // Until a slider is moved the voice has its own values.
+  expect(screen.getAllByText("Own")).toHaveLength(2);
   fireEvent.change(screen.getByRole("slider", { name: "Stability" }), {
     target: { value: "20" },
   });
-  const elevenLabsVoice = {
-    model_name: "eleven_v4",
-    stability_percent: 20,
-    similarity_percent: 75,
-  };
+  // The other slider was not moved, so it is not stored.
+  const elevenLabsVoice = { model_name: "eleven_v4", stability_percent: 20 };
 
   await user.click(screen.getByRole("button", { name: /^Voice(?! model)/ }));
   const voices = await screen.findByRole("dialog", { name: "Choose a voice" });
@@ -318,12 +317,12 @@ test("an admin sets how a voice of ElevenLabs speaks, and hears it before saving
     name: /^Play /,
   });
   await user.click(preview as HTMLElement);
-  expect(tested.mock.calls[0]?.[0]).toMatchObject({ elevenLabsVoice });
+  expect(tested.mock.calls[0]?.[0].elevenLabsVoice).toEqual(elevenLabsVoice);
   await user.keyboard("{Escape}");
 
   await user.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(updated).toHaveBeenCalled());
-  expect(updated.mock.calls[0]?.[0]).toMatchObject({ elevenLabsVoice });
+  expect(updated.mock.calls[0]?.[0].elevenLabsVoice).toEqual(elevenLabsVoice);
 });
 
 test("a member does not see how strict it is or how its cloud voice speaks", async () => {
