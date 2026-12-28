@@ -54,6 +54,12 @@ pub trait VoiceAssistant: Send + Sync {
     /// Start an answer.
     async fn answer(&self, request_text: String) -> Result<AnswerStart, PortError>;
 
+    /// The id of the request whose `answer` just failed, when it had one by then. Its
+    /// timeline gets it.
+    fn take_unanswered_request(&self) -> Option<String> {
+        None
+    }
+
     /// The answer is over.
     async fn finish(&self, outcome: AnswerOutcome);
 

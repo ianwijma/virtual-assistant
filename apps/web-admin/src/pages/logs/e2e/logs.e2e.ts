@@ -78,6 +78,9 @@ function seedVoiceLogs(server: TestServer, ada: string) {
         db.prepare(
           "INSERT INTO request_timeline_screens (request_timeline_id, screen_number, rounds_needed, shown_at_ms) VALUES (?, 1, 2, 900)",
         ).run(lastInsertRowid);
+        db.prepare(
+          "INSERT INTO request_timeline_tool_calls (request_timeline_id, call_number, tool_name, started_at_ms, ended_at_ms, call_outcome) VALUES (?, 1, 'e2e_tool', 850, 880, 'done')",
+        ).run(lastInsertRowid);
       }
     }
     const decision = db.prepare(
@@ -220,6 +223,7 @@ test("the four logs show rows, a filter narrows them and a change is undone", as
     await expect(
       admin.getByText("Composed a screen at 0.90 s, written 2 times"),
     ).toBeVisible();
+    await expect(admin.getByText("e2e_tool")).toBeVisible();
     await shot(admin, "request-detail");
     await admin.getByRole("button", { name: "Back", exact: true }).click();
     await expect(admin.getByText("e2e-hall").first()).toBeVisible();

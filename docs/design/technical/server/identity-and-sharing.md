@@ -273,8 +273,10 @@ an answer that still runs, and it connects again by itself.
   matches the admin who acted and the person whose things were read.
   Entries are kept for 1 year. See
   [web admin](../clients/web-admin.md#the-access-log).
-- **Only admins open the request timeline,** since it shows the first
-  words a person said.
+- **Only admins open the request timeline,** since it shows what everyone
+  said to an assistant and what it answered. Reading another person's words
+  there is logged like the other reads. See
+  [web admin](../clients/web-admin.md#the-request-timeline).
 
 ## Who is acting
 
@@ -361,6 +363,7 @@ On a feature page of the admin panel an admin sees names and counts
 only: for each person how many lists and entries they have, without a
 title, and for each household list its name and the number of entries,
 never an entry. The same rule holds for timers, email and the clipboard.
+The request list is no feature page: it shows the words of everyone.
 
 ## Open questions
 
