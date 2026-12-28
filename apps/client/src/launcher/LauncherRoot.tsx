@@ -41,6 +41,13 @@ type Wiring = {
 /** The settings stay open for this long after the window is hidden. */
 const rememberMs = 60_000;
 
+/** The size each layout starts with. */
+const startSizes = {
+  list: launcherListSize,
+  wide: launcherWideSize,
+  settings: launcherSettingsSize,
+};
+
 // The launcher page has a bridge of its own: the desktop serves every page
 // that asked, and this page's ids start in a range of their own.
 function wire(): Wiring {
@@ -99,18 +106,26 @@ export function LauncherRoot() {
 
   // The clipboard view has a preview beside its list: the window is wide.
   const [wide, setWide] = useState(false);
+  const layout = settingsOpen ? "settings" : wide ? "wide" : "list";
+  const layoutNow = useRef<keyof typeof startSizes>(layout);
+  layoutNow.current = layout;
+  // A person can resize the window by hand: each layout keeps the size it was
+  // given until the app stops. In memory only.
+  const sizes = useRef({ ...startSizes });
   useEffect(() => {
-    if (sized.current || settingsOpen || wide) {
-      host.setSize(
-        settingsOpen
-          ? launcherSettingsSize
-          : wide
-            ? launcherWideSize
-            : launcherListSize,
-      );
-    }
+    if (sized.current || layout !== "list") host.setSize(sizes.current[layout]);
     sized.current = true;
-  }, [settingsOpen, wide, host]);
+  }, [layout, host]);
+  useEffect(() => {
+    const keep = () => {
+      sizes.current[layoutNow.current] = {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      };
+    };
+    window.addEventListener("resize", keep);
+    return () => window.removeEventListener("resize", keep);
+  }, []);
 
   // Away from the window for a minute: the settings are closed too.
   useEffect(() => {

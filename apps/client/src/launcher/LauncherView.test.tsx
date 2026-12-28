@@ -426,5 +426,33 @@ test("Ctrl K in the clipboard opens the item's actions and no other panel", asyn
   (document.activeElement as HTMLElement).blur();
   await show(true);
   expect(panels[0]?.contains(document.activeElement)).toBe(true);
+  const pressEscape = (from: Element) =>
+    act(async () => {
+      from.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+  const back = () =>
+    page.querySelector<HTMLElement>('[data-launcher-head] [aria-label="Back"]');
+  // Esc closes the panel alone; the clipboard stays.
+  await pressEscape(document.activeElement as Element);
+  expect(page.querySelector("[data-action-panel]")).toBeNull();
+  expect(back()).toBeTruthy();
+  // With the keyboard outside the search line, Esc goes back to the actions.
+  (document.activeElement as HTMLElement).blur();
+  await pressEscape(document.body);
+  expect(back()).toBeNull();
+  // The Back button does the same.
+  const again = [...page.querySelectorAll<HTMLElement>("*")].find(
+    (element) =>
+      element.children.length === 0 && element.textContent === "Clipboard",
+  );
+  await act(async () => again?.click());
+  await act(async () => back()?.click());
+  expect(back()).toBeNull();
   await act(async () => root.unmount());
 });

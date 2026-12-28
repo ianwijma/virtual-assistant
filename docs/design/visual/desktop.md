@@ -61,6 +61,12 @@ Status: agreed.
 - **The window grows smoothly.** It is narrow for a plain list and
   widens with a short animation for a view with a preview, and stays
   centred.
+- **A person can make the launcher wider, narrower, higher and lower,** by
+  dragging its edge, in every view. (reading) It does not get smaller than
+  360 by 320. The list, the view with a preview and the settings each keep
+  the size they were given until the app stops.
+- **A view of the launcher has a Back button,** at the left of the search
+  line. It does what Esc does, and Esc works wherever the keyboard is.
 - **The launcher remembers where it was.** Opened again within about a
   minute, it shows the view and the state it was closed in, such as the
   settings page that was open. After that it opens in its neutral state.
@@ -333,3 +339,6 @@ clipboard item are decided as drawn. They are written out in
   with the reason when the person did not choose it.
 - What shows at login when nobody is signed in to Heem?
   Reading: the window with the set-up.
+- How small can the launcher get, and how long does it keep the size a
+  person gave it?
+  Reading: 360 by 320, and until the app stops.

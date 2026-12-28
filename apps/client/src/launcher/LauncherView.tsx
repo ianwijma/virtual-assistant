@@ -891,6 +891,25 @@ export function LauncherView({
     else onClose();
   };
 
+  // Esc works wherever the keyboard is, also after a click beside the search
+  // line. The line, a panel and a sheet take the key first and say so.
+  const escapeNow = useRef(() => {});
+  escapeNow.current = () => {
+    if (query !== "") setQuery("");
+    else back();
+    focusLine();
+  };
+  useEffect(() => {
+    if (!active) return;
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      escapeNow.current();
+    };
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, [active]);
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (panelOpen || event.defaultPrevented) return;
     const inLine = event.target instanceof HTMLInputElement;
@@ -936,7 +955,7 @@ export function LauncherView({
             id: area.key,
             name: area.label,
             icon: <Icon icon={area.icon} />,
-            placeholder: `Open ${area.label}`,
+            placeholder: placeholders[view],
           },
         ]
       : [];
@@ -1131,12 +1150,15 @@ export function LauncherView({
               setQuery(words);
               setHighlightedId(undefined);
             }}
-            area={null}
+            // The chip of the open view is the chosen one.
+            area={view}
             onAreaChange={(id) => {
-              if (id !== null) openAreaKey(id);
+              if (id === null) back();
+              else openAreaKey(id);
             }}
             onAllChosen={() => setAllOpen(true)}
             onClose={back}
+            onBack={view === "home" ? undefined : back}
           />
           {body}
           <LauncherFoot

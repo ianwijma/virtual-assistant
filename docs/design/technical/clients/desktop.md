@@ -59,6 +59,9 @@ other screens. It has its own sizes.
   with a short animation and stays centred. For now only the clipboard has
   a preview. The launcher keeps several kinds of view, so that a later
   feature can use the one that fits it.
+- **Size.** A person can drag the edges of the window. The page keeps the
+  size of each layout in memory, and asks for it again when that layout
+  comes back.
 - **Density.** It uses the compact density.
 - **Lists** show from the device's synced copy. The message that reads
   lists from that copy is added by the Timer and list messages thread, in

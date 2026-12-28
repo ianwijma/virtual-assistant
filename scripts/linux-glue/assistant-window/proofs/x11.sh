@@ -98,4 +98,33 @@ check "it opens again in the size used last" "sized '720 480'"
 wmctrl -c 'Heem assistant'
 until_true 10 "! assistant"
 check "closing it with the desktop hides it too" "! assistant && kill -0 $pid"
+
+# The launcher: a person drags its right edge. It loses no focus over that, so
+# it stays open.
+measures() { xwininfo -id "$(window 'Heem launcher')" | awk '/Width|Height/{printf "%s%s", sep, $NF; sep=" "}'; }
+launcher() { visible 'Heem launcher'; }
+xdotool key ctrl+space
+until_true 20 "launcher && [ \"\$(measures)\" = '440 500' ]"
+sleep 1
+check "the launcher opens at 440 by 500" "[ \"\$(measures)\" = '440 500' ]"
+left=$(xwininfo -id "$(window 'Heem launcher')" | awk '/Absolute upper-left X/{print $NF}')
+top=$(xwininfo -id "$(window 'Heem launcher')" | awk '/Absolute upper-left Y/{print $NF}')
+xdotool mousemove $((left + 438)) $((top + 250)) mousedown 1
+for step in 20 40 80 120 160; do
+  xdotool mousemove $((left + 438 + step)) $((top + 250))
+  sleep 0.1
+done
+xdotool mouseup 1
+until_true 6 "[ \$(measures | cut -d' ' -f1) -gt 560 ]"
+echo "note the launcher after the drag: $(measures)"
+check "dragging its edge makes the launcher wider, and it stays open" \
+  "launcher && [ \$(measures | cut -d' ' -f1) -gt 560 ]"
+import -window root /out/launcher-wider.png
+wider=$(measures)
+xdotool key ctrl+comma
+until_true 10 "[ \"\$(measures)\" = '930 460' ]"
+check "its settings open at 930 by 460" "[ \"\$(measures)\" = '930 460' ]"
+xdotool key Escape
+until_true 10 "[ \"\$(measures)\" = '$wider' ]"
+check "back in the list it has the width the person gave it" "[ \"\$(measures)\" = '$wider' ]"
 finish x11

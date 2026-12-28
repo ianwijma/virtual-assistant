@@ -83,8 +83,8 @@ export function tauriLauncherHost(): LauncherHost {
       return listenTo<null>(FOCUS_LOST_EVENT, listener);
     },
     setSize({ width, height }) {
-      // The desktop resizes and centres it: the window is not resizable by
-      // hand, and a window manager may ignore a plain move.
+      // The desktop resizes and centres it: a window manager may ignore a
+      // plain move.
       invokeCommand("launcher_set_size", { width, height }).catch((error) =>
         console.warn("launcher: could not resize", error),
       );
