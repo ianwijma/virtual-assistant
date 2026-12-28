@@ -553,7 +553,10 @@ fn words_of(
 ) -> rusqlite::Result<Option<RequestWords>> {
     let found = connection
         .query_row(
-            "SELECT entry.conversation_id, entry.entry_number, entry.entry_text, \
+            // What the person saw as their words. A press on a card showed none: the list
+            // then has what the model was told of it.
+            "SELECT entry.conversation_id, entry.entry_number, \
+                    coalesce(nullif(entry.shown_text, ''), entry.entry_text), \
                     (SELECT min(later.entry_number) FROM conversation_entries later \
                      WHERE later.conversation_id = entry.conversation_id \
                      AND later.entry_number > entry.entry_number AND later.role = 'user') \
@@ -599,7 +602,7 @@ fn words_of(
 }
 
 /// The answer as it was shown: a typed one is saved with its reply tags, such as `[[smile]]`.
-fn without_tags(answer: &str) -> String {
+pub(crate) fn without_tags(answer: &str) -> String {
     let mut stripper = TagStripper::new();
     let mut shown = stripper.push(answer).text;
     shown.push_str(&stripper.finish().text);

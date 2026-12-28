@@ -1,7 +1,6 @@
 //! A person's kept conversations: the list, the lines of one as they saw them, and which
 //! one their typed words go into.
 
-use heem_core::character::TagStripper;
 use heem_core::ports::PortError;
 use heem_protocol::conversations::{
     ChosenConversation, ConversationLine, ConversationLines, ConversationPlace,
@@ -13,6 +12,7 @@ use rusqlite::params;
 
 use super::store::ConversationStore;
 use super::{Conversations, SpeakerKey};
+use crate::admin_logs::without_tags;
 use crate::identity::secrets::new_id;
 
 /// The conversations on one page of the list.
@@ -105,15 +105,6 @@ impl Conversations {
             }
         }
     }
-}
-
-/// An answer as it was shown: a typed one is saved with its reply tags, such as
-/// `[[smile]]`.
-fn without_tags(answer: &str) -> String {
-    let mut stripper = TagStripper::new();
-    let mut shown = stripper.push(answer).text;
-    shown.push_str(&stripper.finish().text);
-    shown.trim().to_string()
 }
 
 impl ConversationStore {
@@ -227,7 +218,7 @@ impl ConversationStore {
                 } else {
                     steps.push(words);
                     let said = without_tags(&std::mem::take(&mut steps).join(" "));
-                    (Speaker::Assistant, said)
+                    (Speaker::Assistant, said.trim().to_string())
                 };
                 if !line_text.is_empty() {
                     lines.push(ConversationLine {

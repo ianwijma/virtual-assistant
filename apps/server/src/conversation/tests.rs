@@ -1524,6 +1524,7 @@ async fn a_typed_request_that_is_dropped_with_its_connection_is_kept_once() {
         person_origin(),
         Typed {
             about_email: None,
+            conversation: None,
             assistant: setup.assistant.id.clone(),
             text: "Set a timer".to_string(),
         },
