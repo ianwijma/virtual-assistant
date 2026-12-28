@@ -36,7 +36,7 @@ export function VersionLine({
         title={words}
         className={cx(
           "flex flex-none flex-col items-center type-caption tracking-[0]! [font-weight:400]!",
-          differs ? "text-warning-text" : "text-text-2",
+          differs ? "text-warning" : "text-text-2",
           className,
         )}
       >
@@ -58,7 +58,7 @@ export function VersionLine({
           <span>App {appVersion}</span>
           <span>Server {serverVersion}</span>
           {older ? (
-            <span className="text-warning-text">Update the {older}</span>
+            <span className="text-warning">Update the {older}</span>
           ) : null}
         </>
       ) : (

@@ -683,6 +683,21 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      Reading: no, not while they are removed. A restore brings them back.
      (from the review of #914) [web admin]
 
+### Cards, the figure and the version
+
+110. Someone ticks things on a card, does not press Done, and just goes on
+     talking. Does the assistant know what is ticked?
+     Suggested answer: yes, it hears what is ticked with the next words.
+     (from feedback 66) [a2ui]
+111. The app and the server run different versions. Does the version line
+     also say which one to update?
+     Suggested answer: yes, "Update the app" or "Update the server".
+     (from feedback 50) [components]
+112. How does the figure move while it listens?
+     Reading: as while it is idle, on top of leaning in: a small shift of
+     weight, and its wings or gills go on. Muted, it still stands still.
+     (from feedback 64) [figure animation]
+
 ## 1. Now
 
 ### Feedback reports
