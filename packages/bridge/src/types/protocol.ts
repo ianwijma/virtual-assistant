@@ -2515,6 +2515,19 @@ export type ReportsListed = {
  */
 reports: Array<ListedReport>, };
 
+export type FindReportOfNotification = { 
+/**
+ * The notification.
+ */
+notification_id: NotificationId, };
+
+export type ReportOfNotification = { 
+/**
+ * The report's key. None for a notification that is about no report, or is
+ * gone.
+ */
+report_key?: string, };
+
 export type PreviewReport = { 
 /**
  * The key of the report.
@@ -2880,6 +2893,26 @@ url: string,
  * Until when the link works. It works once.
  */
 valid_until: Timestamp, };
+
+export type ReadAdminLink = { 
+/**
+ * The token from the link.
+ */
+link_token: string, };
+
+export type AdminLinkRead = { 
+/**
+ * The link is for the person who is signed in here.
+ */
+is_for_signed_in_person: boolean, 
+/**
+ * The name of the person the link is for.
+ */
+link_person_name: string, 
+/**
+ * The name of the person who is signed in here.
+ */
+signed_in_person_name: string, };
 
 export type ListCreated = { 
 /**
@@ -6573,6 +6606,8 @@ export type Messages = {
   "settings.written": SettingsWritten,
   "feedback.list": ListReports,
   "feedback.reports": ReportsListed,
+  "feedback.find_report": FindReportOfNotification,
+  "feedback.report_found": ReportOfNotification,
   "feedback.preview": PreviewReport,
   "feedback.previewed": ReportPreviewed,
   "feedback.send": SendReport,
@@ -6614,6 +6649,8 @@ export type Messages = {
   "signin.code_issued": SignInCodeIssued,
   "admin_link.create": CreateAdminLink,
   "admin_link.created": AdminLinkCreated,
+  "admin_link.read": ReadAdminLink,
+  "admin_link.was_read": AdminLinkRead,
   "lists.household_read": HouseholdListsRead,
   "lists.household": HouseholdLists,
   "lists.household_names_read": HouseholdListNamesRead,

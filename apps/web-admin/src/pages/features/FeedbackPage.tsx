@@ -1,4 +1,5 @@
 import {
+  Banner,
   Button,
   Chip,
   Field,
@@ -11,6 +12,7 @@ import {
   Surface,
 } from "@heem/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type OpenItemProps, useOpenItem } from "../../useOpenItem";
 import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
 import type {
   FeaturesInterface,
@@ -350,14 +352,23 @@ export function FeedbackView({
   draft,
   onChange,
   sending,
-}: ViewProps<FeedbackReports> & { sending: Sending }) {
-  const [chosenKey, setChosenKey] = useState<string>();
+  item,
+  onItemChange,
+}: ViewProps<FeedbackReports> & { sending: Sending } & OpenItemProps) {
+  const [chosenKey, setChosenKey] = useOpenItem({ item, onItemChange });
+  // With none chosen the first one shows. It stays when a newer one comes in
+  // above it.
+  const [firstKey, setFirstKey] = useState<string>();
+  const reportOf = (key?: string) =>
+    draft.reports.find((one) => one.reportKey === key);
+  // One that is chosen and gone shows no other in its place: its buttons would
+  // be there for a report nobody asked for.
   const report =
-    draft.reports.find((one) => one.reportKey === chosenKey) ??
-    draft.reports[0];
-  // The report that shows stays when a newer one comes in above it.
-  const shownKey = report?.reportKey;
-  useEffect(() => setChosenKey(shownKey), [shownKey]);
+    chosenKey === undefined
+      ? (reportOf(firstKey) ?? draft.reports[0])
+      : reportOf(chosenKey);
+  const shownFirst = chosenKey === undefined ? report?.reportKey : undefined;
+  useEffect(() => setFirstKey(shownFirst), [shownFirst]);
   return (
     // At the width of a phone (the frame's 599 px) the list stacks above the preview.
     <div className="flex min-w-0 gap-4 max-[599px]:flex-col">
@@ -393,6 +404,11 @@ export function FeedbackView({
               })
             }
           />
+        </div>
+      ) : chosenKey !== undefined ? (
+        // A notification leads here, also after the report was dealt with.
+        <div className="min-w-0 flex-1">
+          <Banner>That report is not waiting any more.</Banner>
         </div>
       ) : null}
     </div>
@@ -573,6 +589,8 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
           <FeedbackView
             draft={draft}
             onChange={onChange}
+            item={props.item}
+            onItemChange={props.onItemChange}
             sending={{
               canSend: canSendWith(tokenState.token),
               tokenKnown: tokenState.token !== undefined,

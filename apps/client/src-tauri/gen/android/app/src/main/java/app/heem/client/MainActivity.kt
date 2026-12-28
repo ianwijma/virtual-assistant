@@ -24,6 +24,8 @@ import app.heem.client.kiosk.KioskChannel
 import app.heem.client.light.HeemLight
 import app.heem.client.light.RoomLight
 import app.heem.client.search.ServerSearch
+import app.heem.client.voice.TappedNotification
+import app.heem.client.voice.TappedNotificationChannel
 import app.heem.client.voice.VoiceService
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -87,6 +89,17 @@ class MainActivity : TauriActivity() {
     }
 
     askPermissions()
+  }
+
+  // The app comes forward while it is open. A page that is still to load asks for
+  // the touched notification itself.
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    if (!TappedNotification.isWaiting) return
+    webView?.evaluateJavascript(
+      "window.dispatchEvent(new Event('${TappedNotification.PAGE_EVENT}'))",
+      null,
+    )
   }
 
   override fun onStart() {
@@ -306,6 +319,7 @@ class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(KioskChannel(this), "HeemKiosk")
     webView.addJavascriptInterface(HeemLight(RoomLight(this)), "HeemLight")
     webView.addJavascriptInterface(ComfortChannel(this), "HeemComfort")
+    webView.addJavascriptInterface(TappedNotificationChannel(), "HeemTapped")
     applyInsets()
   }
 

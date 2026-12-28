@@ -5,6 +5,7 @@ import { ReducedMotionProvider } from "@heem/ui";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { type UnsavedForm, UnsavedForms } from "../../frame/unsavedForm";
 import { createServerVendorToolsApi, VendorToolsPage } from "./index";
 import { RELIST_MS } from "./VendorToolsPage";
 
@@ -94,6 +95,44 @@ test("Install sends the install message", async () => {
       body: { tool_name: "codex" },
     }),
   );
+});
+
+test("a code that is sent on the way out says whether the server took it", async () => {
+  const { bridge } = fakeBridge([waiting, notInstalled("codex")]);
+  const ask = bridge.request;
+  let refuses = true;
+  bridge.request = (async (type: "vendor_tools.sign_in_code", body: never) =>
+    type === "vendor_tools.sign_in_code" && refuses
+      ? { type: "admin.refused", id: 1, body: { reason: "invalid_value" } }
+      : ask(type, body)) as Bridge["request"];
+  let form: UnsavedForm | undefined;
+  render(
+    <ReducedMotionProvider reduced>
+      <UnsavedForms
+        value={(_, now) => {
+          form = now;
+        }}
+      >
+        <VendorToolsPage api={createServerVendorToolsApi(bridge)} />
+      </UnsavedForms>
+    </ReducedMotionProvider>,
+  );
+  const send = async () => {
+    await userEvent.type(
+      await screen.findByLabelText("Code from the page"),
+      "abc",
+    );
+    let went: boolean | undefined;
+    await act(async () => {
+      went = await form?.save();
+    });
+    return went;
+  };
+  // Refused: the frame stays on the page, which says why.
+  expect(await send()).toBe(false);
+  expect(screen.getByRole("alert").textContent).not.toBe("");
+  refuses = false;
+  expect(await send()).toBe(true);
 });
 
 test("a waiting sign-in shows the link and sends the pasted code", async () => {

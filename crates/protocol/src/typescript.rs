@@ -341,6 +341,8 @@ pub fn protocol_ts() -> String {
     o.message::<admin::SettingsWritten>();
     o.message::<admin::ListReports>();
     o.message::<admin::ReportsListed>();
+    o.message::<admin::FindReportOfNotification>();
+    o.message::<admin::ReportOfNotification>();
     o.message::<admin::PreviewReport>();
     o.message::<admin::ReportPreviewed>();
     o.message::<admin::SendReport>();
@@ -382,6 +384,8 @@ pub fn protocol_ts() -> String {
     o.message::<admin::SignInCodeIssued>();
     o.message::<admin::CreateAdminLink>();
     o.message::<admin::AdminLinkCreated>();
+    o.message::<admin::ReadAdminLink>();
+    o.message::<admin::AdminLinkRead>();
     // Lists.
     o.plain::<lists::ListCreated>();
     o.plain::<lists::ListItemAdded>();

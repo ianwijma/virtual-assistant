@@ -670,6 +670,13 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      remove it like every other fact.
      (from feedback 45) [feedback]
 
+### A touch on a notification, on a phone
+
+105. A touch on the notification of a report opens the admin panel. What
+     does a touch on any other notification do?
+     Reading: it opens Heem. Before, it did nothing.
+     (from feedback 52) [mobile]
+
 ## 1. Now
 
 ### Feedback reports

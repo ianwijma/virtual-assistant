@@ -62,7 +62,11 @@ export type PersonRouting = {
 };
 
 /** A person whose routing an admin can open. */
-export type RoutingPerson = { personEmail: string; personName: string };
+export type RoutingPerson = {
+  personId: string;
+  personEmail: string;
+  personName: string;
+};
 
 // Feedback.
 
@@ -504,9 +508,9 @@ export function gradientPicture(from: string, to: string): string {
 }
 
 const SEED_PEOPLE: RoutingPerson[] = [
-  { personEmail: "ian@home.example", personName: "Ian" },
-  { personEmail: "sanne@home.example", personName: "Sanne" },
-  { personEmail: "daan@home.example", personName: "Daan" },
+  { personId: "ian", personEmail: "ian@home.example", personName: "Ian" },
+  { personId: "sanne", personEmail: "sanne@home.example", personName: "Sanne" },
+  { personId: "daan", personEmail: "daan@home.example", personName: "Daan" },
 ];
 
 const seedTarget = (

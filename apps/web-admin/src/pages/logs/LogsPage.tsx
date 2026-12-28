@@ -24,6 +24,7 @@ import {
   Row,
 } from "@heem/ui";
 import { useEffect, useId, useRef, useState } from "react";
+import { type OpenItemProps, useOpenItem } from "../../useOpenItem";
 import { nameAndEmail } from "../member/memberCalls";
 import type { LogsApi } from "./api";
 import {
@@ -152,7 +153,9 @@ function DayInput(props: {
 }
 
 /** One of the four log views: filter chips, then the rows by day. */
-export function LogsPage(props: { api: LogsApi; view: LogsView }) {
+export function LogsPage(
+  props: { api: LogsApi; view: LogsView } & OpenItemProps,
+) {
   const { api, view } = props;
   const [people, setPeople] = useState<(Named & { inChoice: string })[]>([]);
   const [devices, setDevices] = useState<Named[]>([]);
@@ -167,7 +170,7 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
   const [undoing, setUndoing] = useState<ReadonlySet<number>>(new Set());
   const [undoProblem, setUndoProblem] = useState("");
   const [reloadToken, setReloadToken] = useState(0);
-  const [openRequest, setOpenRequest] = useState<number | undefined>();
+  const [openRequest, setOpenRequest] = useOpenItem(props);
   const [loadingMore, setLoadingMore] = useState(false);
   const [sentinel, setSentinel] = useState<HTMLElement | null>(null);
   // Counts the loads of the view and filters; a page reply of an older
@@ -203,11 +206,10 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
     api.listDevices().then(setDevices, () => {});
   }, [api]);
 
-  // Another view or filter starts from nothing and closes the open request.
+  // Another view or filter starts from nothing.
   useEffect(() => {
     setLoaded(undefined);
     setProblem("");
-    setOpenRequest(undefined);
   }, [view, person, device, settingScope, range, custom]);
 
   // Loads the view. A reply that arrives after the view, a filter or the
@@ -566,7 +568,9 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
                       tone: place === slowest ? "slowest" : "quick",
                     }))}
                     share={total / longest}
-                    onClick={() => setOpenRequest(one.request_timeline_id)}
+                    onClick={() =>
+                      setOpenRequest(String(one.request_timeline_id))
+                    }
                   />
                 );
               })}
@@ -631,7 +635,9 @@ export function LogsPage(props: { api: LogsApi; view: LogsView }) {
 
   const opened =
     shown?.view === "requests"
-      ? shown.rows.find((one) => one.request_timeline_id === openRequest)
+      ? shown.rows.find(
+          (one) => String(one.request_timeline_id) === openRequest,
+        )
       : undefined;
   if (opened) {
     const total = opened.steps[opened.steps.length - 1]?.at_ms ?? 0;

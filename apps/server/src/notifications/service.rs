@@ -747,6 +747,15 @@ impl NotificationService {
         Ok(())
     }
 
+    /// The feedback report a notification is about. None when it is about none, or is
+    /// gone. Only an admin may be told.
+    pub fn feedback_report_of(
+        &self,
+        notification: &NotificationId,
+    ) -> Result<Option<String>, PortError> {
+        self.store.feedback_report(notification)
+    }
+
     /// Post the notice that a new version of the server is ready, to one
     /// person. It is answered with the `accept` or `skip_version` action.
     pub fn post_update_notice(&self, person: PersonId, title: &str, body: &str) -> NotificationId {
