@@ -786,7 +786,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               onClick={signOutControl}
             />
           ) : null}
-          <VersionLine {...version} rail />
+          <VersionLine {...version} form="rail" />
         </Glass>
       ) : showDestinations ? (
         // Only the list scrolls: the buttons at the foot stay in sight.

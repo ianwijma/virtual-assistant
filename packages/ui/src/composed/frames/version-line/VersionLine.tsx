@@ -8,8 +8,11 @@ export type HeemVersions = {
 };
 
 export type VersionLineProps = HeemVersions & {
-  /** At the foot of a rail of icons: only the numbers, in two short lines. */
-  rail?: boolean;
+  /**
+   * Left out, a small block at the foot of a menu. `line`: one line, for a bar.
+   * `rail`: only the numbers, in two short lines, under a rail of icons.
+   */
+  form?: "line" | "rail";
   className?: string;
 };
 
@@ -20,7 +23,7 @@ export type VersionLineProps = HeemVersions & {
 export function VersionLine({
   appVersion,
   serverVersion,
-  rail,
+  form,
   className,
 }: VersionLineProps) {
   const differs = serverVersion !== undefined && serverVersion !== appVersion;
@@ -28,7 +31,21 @@ export function VersionLine({
   const words = differs
     ? `App ${appVersion}, server ${serverVersion}`
     : `Heem ${appVersion}`;
-  if (rail) {
+  if (form === "line") {
+    return (
+      <span
+        title={words}
+        className={cx(
+          "type-label whitespace-nowrap",
+          differs ? "text-warning" : "text-text-2",
+          className,
+        )}
+      >
+        {older ? `${words}: update the ${older}` : words}
+      </span>
+    );
+  }
+  if (form === "rail") {
     return (
       <span
         role="note"

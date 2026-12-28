@@ -23,6 +23,7 @@ import {
   sortIntoSections,
   useApprovalAnswer,
   useConversationList,
+  useHeemVersions,
   useListsCopy,
   useRefusedChanges,
 } from "@heem/screens";
@@ -274,6 +275,7 @@ export function LauncherView({
   onLayoutChange,
 }: LauncherViewProps) {
   const root = useRef<HTMLDivElement>(null);
+  const version = useHeemVersions(bridge);
   const closedAt = useRef<number | undefined>(undefined);
   const [view, setView] = useState<View>("home");
   // The clipboard has a preview beside its list, and an area its own columns:
@@ -1520,6 +1522,7 @@ export function LauncherView({
             </div>
           ) : null}
           <LauncherFoot
+            version={version}
             person={{
               name: personName,
               initial: personName.trim().slice(0, 1).toUpperCase(),

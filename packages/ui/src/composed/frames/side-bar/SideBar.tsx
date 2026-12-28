@@ -555,7 +555,9 @@ export function SideBar({
           onPerson={onPerson}
         />
       ) : null}
-      {version ? <VersionLine {...version} rail={rail} /> : null}
+      {version ? (
+        <VersionLine {...version} form={rail ? "rail" : undefined} />
+      ) : null}
     </Ground>
   );
 }
