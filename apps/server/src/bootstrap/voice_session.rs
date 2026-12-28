@@ -4569,6 +4569,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_cards_reply_is_said_on_ones_own_device_when_no_conversation_is_open() {
+        let (check, summoner, state_sink, _sent, _) =
+            rig_with_matcher(Some(PersonId("ana".into())), Arc::new(TwoVoices));
+        ana_lives_here(&check, "member");
+        store_kitchen(&check);
+        let (side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(1));
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+        assert!(!summoner.lock().unwrap().conversation_open(&kitchen()));
+        // As noted at the press on a personal device: no conversation, and nobody matched.
+        let (notice, mut ended) = SpokenNotice::card_reply(
+            "It is done.".into(),
+            check.assistant.clone(),
+            CardReplyFor {
+                ends_before: summoner.lock().unwrap().ends_pressed(&kitchen()),
+                conversation_serial: None,
+                recognised: None,
+            },
+        );
+        check.link().announcing.hand_over(notice);
+        assert!(side.start_announcement().await.is_some(), "it is said");
+        side.finish_announcement(AnnouncementEnd::Spoken).await;
+        assert_eq!(ended.try_recv().unwrap(), AnnouncementEnd::Spoken);
+    }
+
+    #[tokio::test]
     async fn a_waiting_card_reply_is_not_said_after_a_wrong_match_or_the_end() {
         // Before it starts, and while the voice still makes its first sound.
         for (ended_by_report, has_started) in

@@ -852,6 +852,30 @@ async fn a_shown_card_gets_new_values_until_it_is_gone_or_answered() {
     assert!(to_device.try_recv().is_err());
 }
 
+/// The reply to a card's button is read aloud, and may show the next card.
+#[tokio::test]
+async fn a_card_shown_in_a_reply_that_is_read_aloud_counts_as_spoken_too() {
+    let on = service();
+    let (context, first, _to_device) = card_on_device(&on, "root = Text(\"x\")\n").await;
+    on.service.turn_ended("one");
+    on.service.turn_started(WatchedTurn {
+        is_read_aloud: true,
+        ..running_turn("one", &on.conversation)
+    });
+    let shown = on
+        .service
+        .tool()
+        .call(&context, json!({ "screen_text": "root = Text(\"y\")\n" }))
+        .await
+        .unwrap();
+    let second = CardId(shown["card_id"].as_str().unwrap().to_string());
+    let is_spoken = |card_id: &CardId| {
+        let card = on.service.open_cards.shown_card(card_id).unwrap().unwrap();
+        card.shown.made_in_spoken_turn
+    };
+    assert!(!is_spoken(&first) && is_spoken(&second));
+}
+
 #[test]
 fn the_end_of_one_turn_leaves_the_cards_of_another() {
     let on = service();
