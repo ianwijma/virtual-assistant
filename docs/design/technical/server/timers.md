@@ -103,6 +103,10 @@ Status: draft. Only the outline is decided.
   on, it rings at its next time.
 - **A person's stop on any device ends the ring everywhere,** also on a
   device that rings from its own copy.
+- **An iPhone with the app closed may hear late of a stop, a switch or a
+  removal** made on another device, as Apple does not promise that a push
+  arrives. Its alarm can then still ring. It is put right, and a ring is
+  stopped, when the app next wakes or connects.
 - **One rings where it was set.** A person can ask for it to ring
   somewhere else, such as on their phone.
 - **A timer, an alarm or a reminder is also made and changed by hand,** on any
@@ -146,7 +150,9 @@ Status: draft. Only the outline is decided.
 - **An iPhone is trusted with an alarm it has confirmed it holds**
   (decision 2450). With the app closed it may not be able to say that it
   rang, so the server sends no notification for that alarm. It does for one
-  that the iPhone has not confirmed, or that changed since. See
+  that the iPhone has not confirmed, or that changed since. The server keeps
+  what was confirmed over a restart, and the catch-up after a restart
+  follows the same rule. See
   [phone and tablet app](../clients/mobile.md#ios-and-macos).
 - **A device reports a ring only once it is heard,** and the phone does not
   ring again for one that rings, waits or was stopped there.
@@ -185,7 +191,8 @@ Status: draft. Only the outline is decided.
   countdown they saw, also when the device was offline.
 - **After a restart the server waits 30 seconds for devices to
   reconnect,** then rings only the occurrences that fell due while it was
-  down and that no device has reported. The 30 seconds are a constant in
+  down and that no device has reported, except on an iPhone that has
+  confirmed the alarm, as above. The 30 seconds are a constant in
   the timers service.
 - **A device keeps timers in tables of its own in the device store:**
   `timers` and `timer_repeat_days`. They are added in the package "Timer

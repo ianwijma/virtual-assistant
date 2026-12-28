@@ -209,13 +209,16 @@ Done when: The iPad trusts the Linux computer over USB.
 - The household screen with the wake word, and a screen that stays on.
 - Guided Access as the kiosk. The set-up explains how a person starts and
   ends it, as the app cannot.
-- An iPad says at sign-in that the app cannot hold it in kiosk mode. With
-  that the admin panel hides the "Kiosk mode" switch
-  (`apps/web-admin/src/pages/devices`), and the tablet screen leaves out the
-  swipe and the admin's code (`apps/client/src/tablet`).
+- An iPad says at sign-in, in its stated capabilities, that the app cannot
+  hold it in kiosk mode. The server keeps that with the device and gives it
+  to the admin panel with the device's details. With that the panel hides the
+  "Kiosk mode" switch, and the tablet screen leaves out the swipe and the
+  admin's code.
 - What a removed iPad shows while Guided Access still holds it.
 
-Owns: the household folder of the iOS project
+Owns: the household folder of the iOS project, the kiosk parts of
+`apps/client/src/tablet` and `apps/web-admin/src/pages/devices`, and the
+capability in `crates/protocol` and `apps/server`
 
 Needs: Voice on iOS, Reset and sign out, An iPad
 
@@ -258,12 +261,16 @@ Done when: The membership is active.
 - The workflow signs and uploads. The certificate and the App Store Connect
   key are in a protected GitHub environment, and never reach a pull request
   from outside.
+- The app registers with Apple for push. A test build shows its push address
+  on the screen, for the relay's check. It never goes into the logs, as they
+  can be sent with a bug report.
 
 Owns: `.github/workflows/ios.yml`
 
 Needs: Pay for Apple's account
 
-Done when: A build arrives in TestFlight on the iPhone.
+Done when: A build arrives in TestFlight on the iPhone, and gets a push
+address from Apple.
 
 ### Push messages in the protocol
 
@@ -310,8 +317,8 @@ relay, for the push address of a TestFlight build.
 
 ### Notifications on iOS
 
-- The app registers with Apple, gives its push address to the server over the
-  paired connection, and does so again when Apple changes it.
+- The app gives its push address to the server over the paired connection, and
+  does so again when Apple changes it.
 - The key is kept where both the app and the extension can read it, and is
   deleted at a sign out.
 - The extension that decrypts the text on the iPhone, and shows only that
@@ -332,7 +339,8 @@ app's list once, and the server has the receipt.
 ### Alarms by push: the server
 
 - A silent push when an alarm is set, changed or removed on another device.
-- The server knows which version of its alarms an iPhone has confirmed.
+- The server knows which version of its alarms an iPhone has confirmed, and
+  keeps that in a table, so it still knows after a restart.
 - For an alarm that the iPhone has not confirmed, the server sends the ring as
   a notification with sound by push, 10 seconds after the moment. For one it
   has confirmed it sends none (decision 2450).
@@ -343,7 +351,7 @@ Needs: Encrypted push from the server
 
 Done when: The fake iPhone gets each change. The notification goes out for an
 alarm it did not confirm, and for one that changed after it confirmed, and
-not for one it holds.
+not for one it holds, also when the server was restarted in between.
 
 ### Alarms by push: the warning
 
@@ -373,7 +381,7 @@ Done when: Each of these is seen by itself. After a push that arrived, the
 alarm rings on a closed iPhone without a second alert, and a removed one does
 not ring. With the app swiped away, so that the push is not handled, the
 notification comes. An alarm whose removal was dropped is gone after the next
-connection.
+connection, and one that rings by then stops.
 
 ## Stage 5: App Store, later
 
