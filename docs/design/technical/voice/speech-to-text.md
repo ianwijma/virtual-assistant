@@ -123,8 +123,9 @@ assistant, where this part works. It is to be confirmed in Rust.
 - **It reads a turn when it is finished,** as a whole, with at most four
   processor threads, and one turn at a time. Measured on 29 December 2026
   on the development machine: 0.08 seconds for 2 seconds of sound, 0.2 for 6
-  and 1.0 for 30. Loading takes 1.3 seconds. It was not measured on a small
-  server.
+  and 1.0 for 30. Loading takes 1.3 seconds. The small machine of CI, busy
+  with other tests, took 0.6 seconds for 2, 1.4 for 6, and more than the 5.5
+  it may take for 30. It was not measured on a small server.
 - **When it is too slow it rests for a minute,** as a company that failed
   does, and Moonshine's text counts. It has the time a company has.
 - **Sound shorter than 0.1 seconds never reaches it,** as less than 0.01
