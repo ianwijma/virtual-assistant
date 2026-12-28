@@ -31,6 +31,23 @@ An embedded Tailscale keeps its node state (keys, login) in its own
 state folder inside the data folder, in the library's own format, like
 the vendor tools. The vault holds only the auth key, which is used once.
 
+## The household's address
+
+The household has one address that everything builds on: a number address or
+a proper domain name. It is chosen at the beginning (decision 2449).
+
+- Reading: it is chosen in the first set-up of the server. The set-up
+  suggests the number address the server has now, with the advice to keep
+  it fixed in the router. Or an admin enters a domain name they own that
+  leads to the server.
+- **The server's certificate names it,** next to the addresses of the
+  machine.
+- **The [web app](../clients/web-voice.md) always opens at it.** The
+  installed apps use it too, and still try the other addresses they know.
+- **Moving to a new address comes later,** for every client (decision
+  2450). It is
+  [issue 907](https://github.com/ianwijma/virtual-assistant/issues/907).
+
 ## Finding home at home and away
 
 A device that is set up once keeps finding home by itself. This holds for
@@ -140,7 +157,9 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-
+- When and how is the household's address chosen?
+  Reading: in the first set-up of the server, as written under
+  [the household's address](#the-households-address). (To confirm.)
 - A device that is connected over Tailscale comes back home. When does it
   change to the home address?
   Reading: as soon as home answers there, but not in the middle of a

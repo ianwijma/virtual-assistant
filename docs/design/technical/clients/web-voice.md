@@ -29,10 +29,10 @@ who do not want to install the app.
 - **The admin panel has a link to it** (decision 2448).
   Reading: it is called "Open web app".
 - **A browser ties the page to the address it was opened at.** The sign-in,
-  the saved copy and changes that wait belong to that address. Opened at
-  another address of the same server, the page is a new device that has to
-  be set up. Which address it uses is under
-  [Open questions](#open-questions).
+  the saved copy and changes that wait belong to that address. So the web
+  app always opens at [the household's address](../server/networking.md#the-households-address).
+  When that changes, each browser is set up again, until moving to a new
+  address is built.
 - **A public domain comes later.** The same page on a domain of the project
   would need no certificate to be installed. That is
   [issue 905](https://github.com/ianwijma/virtual-assistant/issues/905).
@@ -138,11 +138,10 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- Which of the server's addresses does the web app use? A browser ties the
-  page to one address, and a home address such as 192.168.1.10 can change.
-  Suggested answer: the computer's `.local` name, which stays the same. The
-  link in the admin panel and `/app` at a number address lead there. Where
-  a device does not know the name, the number address is used.
+- When and how is the household's address chosen?
+  Reading: in the first set-up of the server, and the web app always opens
+  at it. See [networking](../server/networking.md#the-households-address).
+  (To confirm.)
 - How does a page know that it only shows things, as on a TV?
   Reading: an admin sets "Only show" for that device in the admin panel.
   (To confirm.)

@@ -633,13 +633,13 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      Reading: the same as the household tablet: the idle screen, talking,
      and the household's lists and timers.
      (from decision 2442) [web app]
-101. Which of the server's addresses does the web app use? A browser ties
-     the page, its sign-in and its saved copy to one address, and a home
-     address such as 192.168.1.10 can change.
-     Suggested answer: the computer's `.local` name, which stays the same.
-     The link in the admin panel and `/app` at a number address lead there.
-     Where a device does not know the name, the number address is used.
-     (from the review of #906) [web app]
+101. When and how is the household's address chosen (decision 2449)?
+     Reading: in the first set-up of the server. It suggests the number
+     address it has now, with the advice to keep that fixed in the router,
+     or an admin enters a domain name they own that leads to the server.
+     The web app always opens at the chosen address, also when somebody
+     opens `/app` at another one.
+     (from the review of #906) [web app] [networking]
 
 ## 1. Now
 
