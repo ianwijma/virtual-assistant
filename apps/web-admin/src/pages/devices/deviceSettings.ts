@@ -128,6 +128,14 @@ const OWN_CONVERSATION_MODE: SettingLine = {
   fallback: "assistant_decides",
 };
 
+/** A person's own computer listens on until they turn it off. */
+const OWN_COMPUTER_CONVERSATION_MODE: SettingLine = {
+  ...OWN_CONVERSATION_MODE,
+  description:
+    "Continuous: the computer listens on without the wake word until it is quiet, and takes every voice as yours. It works once you have recorded your voice.",
+  fallback: "continuous",
+};
+
 /** The device-scope keys of the catalogue the page shows for a household device. */
 const HOUSEHOLD_GROUPS: SettingGroup[] = [
   {
@@ -326,7 +334,12 @@ export function groupsOf(
     {
       heading: CONVERSATIONS.heading,
       lines: own
-        ? [OWN_CONVERSATION_MODE, CONVERSATION_SILENCE]
+        ? [
+            form === "desktop"
+              ? OWN_COMPUTER_CONVERSATION_MODE
+              : OWN_CONVERSATION_MODE,
+            CONVERSATION_SILENCE,
+          ]
         : [CONVERSATION_SILENCE],
     },
     TURN_TAKING,

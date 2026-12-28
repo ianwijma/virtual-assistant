@@ -676,8 +676,8 @@ async fn sign_in_desktop(ui: &mut Ui, sink: &SmtpSink) -> Granted {
     .await
 }
 
-/// The person who signed in has a recorded voice: without one the wake word of their own
-/// desktop is refused. The fake matcher takes every voice as theirs.
+/// The person who signed in has a recorded voice: with one their own desktop listens on after
+/// an answer. The fake matcher takes every voice as theirs.
 fn record_voice(server: &RunningServer, granted: &Granted) {
     let person = granted.person.clone().expect("a personal desktop");
     server
