@@ -643,8 +643,9 @@ All of these are in [desktop](design/technical/clients/desktop.md).
 102. A timer is due on a web app that cannot make a sound, because the
      browser paused the page or blocked its sound. What happens?
      Reading: after 10 seconds it rings on the phone of the person who set
-     it. Without such a phone nothing rings, and the page shows the timer
-     as ended.
+     it, or on the other household devices when nobody was recognised.
+     Without any of these nothing rings, and the page shows the timer as
+     ended.
      (from the review of #906) [web app] [timers]
 
 ## 1. Now

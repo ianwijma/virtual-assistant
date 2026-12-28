@@ -119,8 +119,11 @@ costs what was typed.
   the server. It ends at sign-out or when the device is removed. In the
   browser it lives in the tab's temporary storage, so closing the tab also
   loses it.
-- **The web admin always says desktop at sign-in,** so it is never picked
-  as a person's phone. See [phone and tablet app](mobile.md#personal-use).
+- **The web admin says at sign-in that it is the admin panel,** so it is
+  never picked as a person's phone or as a device that holds timers. See
+  [phone and tablet app](mobile.md#personal-use) and
+  [pairing](../server/pairing.md). The code still says desktop; that
+  changes when the web app gets its own form.
 - **The sign-in screen of a returning admin** is a "Sign in" card with the
   email field, then the mail code, built from the set-up's own email and
   code card without the step dots. Every member can sign in to the panel
@@ -503,6 +506,9 @@ messages. They are listed in
   answers each with `setup.saved` or `setup.refused`. `setup.household`
   carries the household's name and the language chosen on the welcome;
   the server keeps the language as the household's interface language.
+  Reading: the household pane also asks for
+  [the household's address](../server/networking.md#the-households-address),
+  which goes along as `household_address`.
   Until the household is named, the server calls it "Heem".
 - The AI provider pane sends `setup.ai_provider`. Its save makes the
   default household assistant on the server. See

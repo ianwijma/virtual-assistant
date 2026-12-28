@@ -135,8 +135,8 @@ Status: draft. Only the outline is decided.
 - **Which devices hold their own copy of timers:** every device with a
   device store, which are the desktop client, the phone, the tablet and
   the web app (decisions 2356 and 2443), not the admin panel. A household
-  device does, and a personal device that stated its form: the apps and
-  the web app do so, the admin panel does not. The web app rings only
+  device does, and a personal device whose form is phone, tablet, desktop
+  or web app. The web app rings only
   while its page is open.
 - **A phone or tablet must say that it rang.** It may not have the alarm
   yet, run an older app, or be kept from ringing by Android. Without its
@@ -147,9 +147,11 @@ Status: draft. Only the outline is decided.
 - **A web app may be connected and still make no sound:** the browser can
   pause a page in the background or block its sound. Reading: it reports a
   ring only once the sound plays. Without its report within 10 seconds of
-  the moment, the server treats it as a device that is not connected, and
-  the ring goes to the phone of the person who set it. When there is no such
-  phone, nothing rings, and the page shows the timer as ended.
+  the moment, the server treats it as a device that is not connected, as it
+  does a closed page, and the ring falls back as for any device that is off:
+  to the phone of the person who set it, or to the other household devices
+  when nobody was recognised. When there is none of these, nothing rings,
+  and the page shows the timer as ended.
 - **A device reports a ring only once it is heard,** and the phone does not
   ring again for one that rings, waits or was stopped there.
 - **A late report never takes a snooze away.** A ring that was snoozed on

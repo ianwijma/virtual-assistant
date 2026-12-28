@@ -79,11 +79,13 @@ voice need home, as on every client.
   and one earlier visit while home could be reached.
 - **A timer rings only while the page is open.** A closed page cannot ring.
   A page in the background may be paused by the browser, and sound may need
-  one touch on the page first. Then the ring goes to a phone, see
+  one touch on the page first. Then the ring goes to another device, see
   [timers](../server/timers.md).
 - **A browser may delete the copy.** Safari may do so after 7 days on which
-  the browser was used but this page was not touched, unless it is on the Home Screen. A change that was not sent
-  yet is then lost, and the page is set up again.
+  the browser was used but nobody touched this site. A web app that is
+  opened from the Home Screen keeps its own copy, for which this does not
+  hold. A change that was not sent yet is lost with the copy, and the page
+  is set up again.
 
 ## Voice and chat
 
@@ -141,8 +143,9 @@ Assumed, needing a build to confirm:
 ## Open questions
 
 - A timer is due on a web app that cannot make a sound. What happens?
-  Reading: after 10 seconds it rings on the phone of the person who set it.
-  Without such a phone nothing rings. (To confirm.)
+  Reading: after 10 seconds it rings on the phone of the person who set it,
+  or on the other household devices when nobody was recognised. Without any
+  of these nothing rings. (To confirm.)
 - When and how is the household's address chosen?
   Reading: in the first set-up of the server, and the web app always opens
   at it. See [networking](../server/networking.md#the-households-address).
