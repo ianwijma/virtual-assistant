@@ -10,7 +10,7 @@ use std::time::Duration;
 use futures::StreamExt;
 use heem_core::ports::permission::Actor;
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
-use heem_core::ports::text_to_speech::{Clause, TextToSpeech, Voice};
+use heem_core::ports::text_to_speech::{Clause, ElevenLabsSettings, TextToSpeech, Voice};
 use heem_core::ports::wake_word::WakePhrase;
 use heem_core::ports::{PortError, boxed};
 use heem_core::settings::{SPEECH_VOICE, SettingOwner, TEXT_TO_SPEECH_PROVIDER};
@@ -30,6 +30,7 @@ use tokio::sync::OwnedSemaphorePermit;
 use super::Admin;
 use super::permit::admin_only;
 use crate::assistants::AssistantWakePhrase;
+use crate::assistants::cloud_voice_settings::are_valid;
 use crate::voice::CloudCompany;
 
 /// The engines the speech tests run through. A side without a provider has
@@ -141,6 +142,11 @@ impl Admin {
                 let Some(message) = self.decode::<TestVoice>(envelope) else {
                     return Ok(true);
                 };
+                let elevenlabs = message.elevenlabs_voice.map(ElevenLabsSettings::from);
+                if elevenlabs.as_ref().is_some_and(|one| !are_valid(one)) {
+                    self.refuse(actor, re, AdminRefusedReason::InvalidValue, None);
+                    return Ok(true);
+                }
                 let engines = engines.unwrap_or_default();
                 let loader = self.voice_loader.lock().unwrap().clone();
                 let is_cloud = CloudCompany::of_voice(&message.voice_id).is_some();
@@ -200,6 +206,7 @@ impl Admin {
                 let voice = Voice {
                     id: message.voice_id,
                     language: message.language,
+                    elevenlabs,
                 };
                 match speak(engine.as_ref(), voice, sentence).await {
                     Ok(frames) => self.reply(actor, re, &VoiceTested { frames }),
@@ -268,6 +275,7 @@ impl Admin {
                 let voice = Voice {
                     id: self.household_voice()?,
                     language: message.language.clone(),
+                    ..Voice::default()
                 };
                 let mut suggested_spellings = Vec::new();
                 for ending in SAID_AFTER_WAKE_PHRASE {
@@ -424,6 +432,7 @@ async fn speak(
     let clauses = boxed(futures::stream::iter(vec![Clause {
         id: 0,
         text: sentence,
+        ..Clause::default()
     }]));
     let mut chunks = engine.speak(voice, clauses).await?;
     let mut frames = Vec::new();
@@ -548,6 +557,7 @@ mod tests {
             voice_id: "amy".into(),
             language: "en".into(),
             sentence: Some("one two three".into()),
+            elevenlabs_voice: None,
         };
         harness.send(&harness.as_member, voice()).await;
         assert_eq!(harness.next().kind, "permission.denied");

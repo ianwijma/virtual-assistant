@@ -27,7 +27,9 @@ use crate::cancel::OutputDropped;
 
 pub use cartesia::CartesiaTextToSpeech;
 pub use deepgram::DeepgramSpeechToText;
-pub use elevenlabs::ElevenLabsTextToSpeech;
+pub use elevenlabs::{
+    DEFAULT_ELEVENLABS_MODEL, ELEVENLABS_MODELS, ElevenLabsTextToSpeech, elevenlabs_model_expresses,
+};
 pub use voices::{CloudVoice, cartesia_voices, elevenlabs_voices};
 
 /// Told why a voice stopped on the way, which its stream of sound cannot say. The reason

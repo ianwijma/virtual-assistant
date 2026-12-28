@@ -1,6 +1,7 @@
 // The pure part of the assistant page: the draft of a new assistant and the
 // changes made to a draft. No React.
 
+import type { ElevenLabsVoice } from "@heem/bridge";
 import { type AiProvider, usableProviders } from "../ai/api";
 import { type NewAssistant, sameDevices, sameOwner } from "./api";
 
@@ -24,6 +25,7 @@ export function newAssistantDraft(providers: AiProvider[]): NewAssistant {
     owner: { kind: "household" },
     devices: { kind: "all" },
     strictnessPercent: null,
+    elevenLabsVoice: null,
   };
 }
 
@@ -103,6 +105,14 @@ const allSpellings = (draft: NewAssistant) =>
     .map((one) => [one, ...(draft.otherSpellings[one] ?? [])].join("\t"))
     .join("\n");
 
+const sameElevenLabsVoice = (
+  one: ElevenLabsVoice | null,
+  other: ElevenLabsVoice | null,
+) =>
+  one?.model_name === other?.model_name &&
+  one?.stability_percent === other?.stability_percent &&
+  one?.similarity_percent === other?.similarity_percent;
+
 const sorted = (names: string[]) => [...names].sort().join("\n");
 
 /** True when the draft differs from the saved assistant (the id is not compared). */
@@ -120,6 +130,7 @@ export function isDraftChanged(saved: NewAssistant, draft: NewAssistant) {
     saved.providerName !== draft.providerName ||
     saved.modelName !== draft.modelName ||
     saved.strictnessPercent !== draft.strictnessPercent ||
+    !sameElevenLabsVoice(saved.elevenLabsVoice, draft.elevenLabsVoice) ||
     sorted(saved.moduleNames) !== sorted(draft.moduleNames) ||
     !sameOwner(saved.owner, draft.owner) ||
     !sameDevices(saved.devices, draft.devices)

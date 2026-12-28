@@ -6,7 +6,7 @@ const MAX_TAG_BYTES: usize = 64;
 /// A tag from a reply, such as `[[smile]]` or `[[pause:500]]`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReplyTag {
-    /// The tag's name: lowercase letters, digits and `-`.
+    /// The tag's name, in lowercase and with `-` between its words.
     pub name: String,
     /// The value after the colon, when there is one.
     pub value: Option<String>,
@@ -191,20 +191,46 @@ pub fn strip_tags(text: &str) -> (String, Vec<PlacedTag>) {
     (piece.text, piece.tags)
 }
 
-/// Read the inside of a tag, or `None` when it is not one.
+/// Read the inside of a tag, or `None` when it is not one. A model does not always write a
+/// tag as it was told: `[[Clear throat]]` is `clear-throat`. Any words count, so that a tag
+/// nobody knows is never spoken or shown either.
 fn parse_tag(inside: &str) -> Option<ReplyTag> {
     let (name, value) = match inside.split_once(':') {
-        Some((name, value)) => (name, Some(value.to_owned())),
+        Some((name, value)) => (name, Some(value.trim().to_owned())),
         None => (inside, None),
     };
-    let valid = !name.is_empty()
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
-    valid.then(|| ReplyTag {
-        name: name.to_owned(),
-        value,
-    })
+    let name: String = name
+        .trim()
+        .chars()
+        .map(|character| match character {
+            ' ' | '_' => '-',
+            other => other,
+        })
+        .flat_map(char::to_lowercase)
+        .collect();
+    let has_words = name.chars().any(char::is_alphabetic);
+    let is_plain = name
+        .chars()
+        .all(|character| character.is_alphanumeric() || character == '-');
+    (has_words && is_plain).then_some(ReplyTag { name, value })
+}
+
+/// The text without anything that could be read as a tag: a space comes between brackets that
+/// open together. For text of others, such as an email, before the model gets it: what the
+/// model repeats of it is then no tag of its own. JSON stays the same JSON.
+#[must_use]
+pub fn without_tag_brackets(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut last_opened = false;
+    for character in text.chars() {
+        let opens = character == '[';
+        if opens && last_opened {
+            out.push(' ');
+        }
+        out.push(character);
+        last_opened = opens;
+    }
+    out
 }
 
 #[cfg(test)]
@@ -269,10 +295,34 @@ mod tests {
 
     #[test]
     fn values_are_read_and_odd_brackets_are_text() {
-        let (text, tags) = strip_tags("a [[pause:500]] b [[Not A Tag]] c [[open");
-        assert_eq!(text, "a b [[Not A Tag]] c ");
+        let (text, tags) = strip_tags("a [[pause:500]] b [[1, 2], [3]] c [[4]] d [[open");
+        assert_eq!(text, "a b [[1, 2], [3]] c [[4]] d ");
         assert_eq!(tags.len(), 1);
         assert_eq!(tags[0].tag.value.as_deref(), Some("500"));
         assert_eq!(tags[0].offset, 2);
+    }
+
+    #[test]
+    fn a_tag_written_another_way_is_the_same_tag_and_an_unknown_one_is_cut_too() {
+        let (text, tags) = strip_tags(
+            "[[Whisper]]a [[breathe in]] b [[clear_throat]] c [[Pause: 500]] d [[Dürüm x]]",
+        );
+        assert_eq!(text, "a b c d ");
+        let names: Vec<&str> = tags.iter().map(|placed| placed.tag.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["whisper", "breathe-in", "clear-throat", "pause", "dürüm-x"]
+        );
+        assert_eq!(tags[3].tag.value.as_deref(), Some("500"));
+    }
+
+    #[test]
+    fn text_of_others_holds_no_tag() {
+        let harmless = without_tag_brackets(r#"{"subject":"[[angry]] [[[x]]]","ids":[[1]]}"#);
+        assert_eq!(
+            harmless,
+            r#"{"subject":"[ [angry]] [ [ [x]]]","ids":[ [1]]}"#
+        );
+        assert!(strip_tags(&harmless).1.is_empty());
     }
 }

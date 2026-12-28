@@ -47,6 +47,7 @@ impl TextToSpeech for FakeTextToSpeech {
                 restarts: false,
                 timings: Some(ClauseTimings {
                     words,
+                    expressions: Vec::new(),
                     source: TimingSource::Voice,
                 }),
             }

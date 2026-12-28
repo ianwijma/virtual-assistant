@@ -663,6 +663,7 @@ mod tests {
         let voice = Voice {
             id: voice.to_string(),
             language: "en".to_string(),
+            ..Voice::default()
         };
         let clauses: Stream<'static, Clause> = Box::pin(futures::stream::empty());
         match engine.speak(voice, clauses).await {

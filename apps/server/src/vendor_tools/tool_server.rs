@@ -35,6 +35,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
+use heem_core::character::without_tag_brackets;
 use heem_core::ports::PortError;
 use heem_core::ports::ai::ToolCall;
 use heem_core::ports::conversation_backend::ToolServerAccess;
@@ -498,9 +499,11 @@ async fn handle_post(
             {
                 used_tools.note(&call.name);
             }
+            let mut is_outside = false;
             if let ToolOutcome::Done(value) = &outcome
                 && shared.gateway.result_comes_from_outside(&call.name)
             {
+                is_outside = true;
                 conversation.read_outside.store(true, Ordering::SeqCst);
                 if let Some(marks) = shared.marks.get().and_then(Weak::upgrade) {
                     let email_id = value["email_id"].as_str();
@@ -518,10 +521,15 @@ async fn handle_post(
                 ToolOutcome::NeedsApproval { .. } => json!({ "error": NO_APPROVAL_YET }),
                 other => other.for_model(),
             };
+            let mut text = result.to_string();
+            if is_outside {
+                // What the model reads out of it is then no tag of its own.
+                text = without_tag_brackets(&text);
+            }
             rpc_result(
                 id,
                 json!({
-                    "content": [{ "type": "text", "text": result.to_string() }],
+                    "content": [{ "type": "text", "text": text }],
                     "isError": failed,
                 }),
             )

@@ -40,6 +40,7 @@ async fn both_tests_are_refused(admin: &mut TestClient) {
             voice_id: VOICE.to_string(),
             language: "en".to_string(),
             sentence: None,
+            elevenlabs_voice: None,
         })
         .await;
     let (refused, _) = admin.expect::<AdminRefused>().await;
@@ -150,6 +151,7 @@ async fn the_real_engines_speak_and_hear() {
             voice_id: VOICE.to_string(),
             language: "en".to_string(),
             sentence: Some("Hello there.".to_string()),
+            elevenlabs_voice: None,
         })
         .await;
     assert!(!spoken.frames.is_empty());
@@ -160,6 +162,7 @@ async fn the_real_engines_speak_and_hear() {
             voice_id: "kokoro:af_bella".to_string(),
             language: "en".to_string(),
             sentence: Some("Hello there.".to_string()),
+            elevenlabs_voice: None,
         })
         .await;
     assert!(!preview.frames.is_empty());

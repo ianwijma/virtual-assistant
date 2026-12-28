@@ -356,10 +356,12 @@ fn text_to_speech_chunks_carry_clause_id() {
         let voice = Voice {
             id: "v".into(),
             language: "en".into(),
+            ..Voice::default()
         };
         let clause = Clause {
             id: 7,
             text: "hello there".into(),
+            ..Clause::default()
         };
         let clauses = boxed(futures::stream::iter(vec![clause]));
         let chunks: Vec<_> = FakeTextToSpeech::new()
