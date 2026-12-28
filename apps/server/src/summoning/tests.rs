@@ -716,7 +716,7 @@ fn a_sentence_longer_than_the_silence_is_heard_to_its_end() {
         ConversationRules {
             mode: ConversationMode::Continuous,
             silence_ms: 5_000,
-            may_listen_on: true,
+            ..ConversationRules::default()
         },
     );
     open_conversation_on(&mut summoner, &clock, &hall);

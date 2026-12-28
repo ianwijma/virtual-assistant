@@ -452,8 +452,8 @@ export function EnrolmentView({
               </h3>
               <p className={textClass}>
                 On shared devices, your assistants can now recognise you. On
-                your own phone, tablet and computer, the wake word now works for
-                you alone.
+                your own phone and tablet, the wake word now works for you
+                alone, and your own computer listens on after an answer.
               </p>
             </>,
           )}

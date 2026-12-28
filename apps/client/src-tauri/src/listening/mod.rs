@@ -15,9 +15,13 @@
 //! dropped. Listening always is not a hold: it neither sends a message nor is
 //! affected by one.
 //!
-//! Listening always pauses while another application records from the
-//! microphone ([`recorder_check`]), on a person's own computer. A held key, the
-//! toggle and a call are asked for at that moment, so they work on.
+//! After an answer the server may listen on without the wake word. The
+//! microphone is then open too ([`conversation`]), from there until the
+//! conversation is quiet, also when only a push-to-talk key started it.
+//!
+//! Listening always and listening on pause while another application records
+//! from the microphone ([`recorder_check`]), on a person's own computer. A held
+//! key, the toggle and a call are asked for at that moment, so they work on.
 //!
 //! Muted ([`ListeningControl::set_muted`]) goes before all of them: the
 //! microphone stays closed, also for a held key, a call and a recording of the
@@ -33,6 +37,7 @@
 
 pub mod call;
 pub mod commands;
+pub mod conversation;
 pub mod desktop_file;
 mod lock_check;
 #[cfg(target_os = "linux")]
@@ -53,6 +58,7 @@ use futures::channel::oneshot;
 use heem_core::ports::PortError;
 use heem_protocol::ids::Timestamp;
 use heem_protocol::push_to_talk::PushToTalkChange;
+use heem_protocol::voice::DeviceState;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -98,8 +104,8 @@ pub struct ListeningStatus {
     pub lock_state_known: bool,
     /// The computer is known to be locked.
     pub locked: bool,
-    /// The other application that records while always listening waits for it.
-    /// Empty when it has no name.
+    /// The other application that records while always listening, or listening on
+    /// after an answer, waits for it. Empty when it has no name.
     pub paused_by: Option<String>,
     /// Whether the desktop can tell that another application records.
     pub recorders_known: bool,
@@ -108,6 +114,10 @@ pub struct ListeningStatus {
     pub talk_key_on: bool,
     /// A call is on, which holds the microphone open too.
     pub call_on: bool,
+    /// The microphone was told to be open, for whatever reason. Only the tray
+    /// needs it.
+    #[serde(skip)]
+    pub microphone_open: bool,
     /// The microphone should be open, and no sound comes from it. A household
     /// computer on which none ever worked does not say so.
     pub microphone_missing: bool,
@@ -178,6 +188,12 @@ struct ListeningState {
     /// Whether a call is on. Not a hold: the server listens for the whole
     /// call by itself.
     call_on: bool,
+    /// The server is busy with a conversation of this computer: it listens,
+    /// thinks or speaks.
+    in_conversation: bool,
+    /// The server listens on after an answer, without a key or the wake word,
+    /// until the conversation is quiet.
+    listens_on: bool,
     call_ender: Option<CallEnder>,
     /// What is known of the other applications that record. None when always
     /// listening does not wait for them (a household computer).
@@ -226,14 +242,19 @@ impl ListeningState {
             system_keys: self.system_keys.clone(),
             lock_state_known: self.lock_state_known,
             locked: self.lock_state_known && !self.unlocked,
+            // During a turn of a key it is read ahead, and nothing waits yet.
             paused_by: match &self.other_recorder {
-                Some(OtherRecorder::Application(name)) => Some(name.clone()),
+                Some(OtherRecorder::Application(name)) if self.listens_by_itself() => {
+                    Some(name.clone())
+                }
                 _ => None,
             },
-            recorders_known: self.other_recorder != Some(OtherRecorder::Unreadable),
+            recorders_known: !self.listens_by_itself()
+                || self.other_recorder != Some(OtherRecorder::Unreadable),
             key_choice: self.key_choice,
             talk_key_on: self.push_to_talk_on,
             call_on: self.call_on,
+            microphone_open: self.microphone_on,
             microphone_missing: self.microphone_missing
                 && self.microphone_on
                 && (self.microphone_expected || self.call_on || self.push_to_talk_on),
@@ -275,11 +296,30 @@ impl ListeningState {
         }
     }
 
-    /// Always listening is on and waits: another application records, or it is
-    /// not known that none does.
+    /// The microphone would be open though nobody asked for it just now: always
+    /// listening is on, or the server listens on after an answer.
+    fn listens_by_itself(&self) -> bool {
+        self.always_listening_on || self.listens_on
+    }
+
+    /// Listening by itself waits: another application records, or it is not
+    /// known that none does.
     fn waits_for_recorder(&self) -> bool {
-        self.always_listening_on
+        self.listens_by_itself()
             && !matches!(self.other_recorder, None | Some(OtherRecorder::Nobody))
+    }
+
+    /// Whether it matters now if another application records. During a
+    /// conversation it is read ahead, so that it is known when the answer ends.
+    fn asks_for_recorders(&self) -> bool {
+        (self.always_listening_on || self.in_conversation) && self.other_recorder.is_some()
+    }
+
+    /// Nobody is asked any more, so what was read is old.
+    fn forget_recorder_unless_asked(&mut self) {
+        if self.other_recorder.is_some() && !self.asks_for_recorders() {
+            self.other_recorder = Some(OtherRecorder::NotRead);
+        }
     }
 
     /// End the call when the computer is known to be locked. A lock state
@@ -359,6 +399,8 @@ impl ListeningControl {
                 held_keys: HashSet::new(),
                 toggled_open: false,
                 call_on: false,
+                in_conversation: false,
+                listens_on: false,
                 call_ender: None,
                 other_recorder: None,
                 unlocked: false,
@@ -469,6 +511,23 @@ impl ListeningControl {
         self.apply(&mut state, PushToTalkChange::Released);
     }
 
+    /// The server said what this computer does now, or its session ended (idle).
+    /// Once it listens on after an answer, the microphone stays open until it is
+    /// idle, so the person can also talk over the next answer. A household
+    /// computer listens always.
+    pub fn on_server_state(&self, server_state: DeviceState) {
+        let mut state = self.state();
+        state.in_conversation = server_state != DeviceState::Idle;
+        match server_state {
+            // A lock ended it here: what the server still waits for is not heard.
+            DeviceState::FollowUp => state.listens_on = state.unlocked,
+            DeviceState::Idle => state.listens_on = false,
+            _ => {}
+        }
+        state.forget_recorder_unless_asked();
+        self.apply(&mut state, PushToTalkChange::Released);
+    }
+
     /// The person ends the conversation: a talk key that is held, the toggle and
     /// a call no longer keep the microphone open, at once. What was said since a
     /// press is dropped. Then the server is told, behind the end of the hold.
@@ -480,6 +539,7 @@ impl ListeningControl {
         state.pending_toggle = false;
         state.held_keys.clear();
         state.call_on = false;
+        state.listens_on = false;
         self.apply(&mut state, PushToTalkChange::Cancelled);
         // Under the lock, so that a new press comes behind it.
         self.switch.end_conversation()
@@ -577,10 +637,7 @@ impl ListeningControl {
         store::write_always_listening(&self.store, on, now_ms())?;
         let mut state = self.state();
         state.always_listening_on = on;
-        // Nobody is asked while it is off, so what was read is old.
-        if !on && state.other_recorder.is_some() {
-            state.other_recorder = Some(OtherRecorder::NotRead);
-        }
+        state.forget_recorder_unless_asked();
         self.apply(&mut state, PushToTalkChange::Released);
         Ok(())
     }
@@ -596,21 +653,15 @@ impl ListeningControl {
     /// Whether it matters now if another application records.
     #[cfg(any(test, target_os = "linux"))]
     fn asks_for_recorders(&self) -> bool {
-        let state = self.state();
-        state.always_listening_on && state.other_recorder.is_some()
+        self.state().asks_for_recorders()
     }
 
     /// What was read of the other applications that record. One that comes
-    /// after always listening was turned off is dropped.
+    /// when it no longer matters is dropped.
     #[cfg(any(test, target_os = "linux"))]
     fn on_other_recorder(&self, recorder: OtherRecorder) {
         let mut state = self.state();
-        if state.always_listening_on
-            && state
-                .other_recorder
-                .as_ref()
-                .is_some_and(|known| *known != recorder)
-        {
+        if state.asks_for_recorders() && state.other_recorder.as_ref() != Some(&recorder) {
             state.other_recorder = Some(recorder);
             self.apply(&mut state, PushToTalkChange::Released);
         }
@@ -769,6 +820,7 @@ impl ListeningControl {
         if locked {
             state.toggled_open = false;
             state.held_keys.clear();
+            state.listens_on = false;
             // The lock screen takes the keyboard: a release may never come.
             self.talk_keys.clear();
         } else if pending_toggle {
@@ -788,6 +840,7 @@ impl ListeningControl {
         state.pending_toggle = false;
         state.toggled_open = false;
         state.held_keys.clear();
+        state.listens_on = false;
         self.apply(&mut state, PushToTalkChange::Cancelled);
     }
 
@@ -810,13 +863,13 @@ impl ListeningControl {
             });
         }
         let waits = state.waits_for_recorder();
-        let always = state.always_listening_on && !waits;
-        let wanted = talking || (open_allowed && (always || state.call_on));
+        let by_itself = state.listens_by_itself() && !waits;
+        let wanted = talking || (open_allowed && (by_itself || state.call_on));
         if wanted != state.microphone_on {
             state.microphone_on = wanted;
             // What was said before the mute still counts (decision 1493), so it
             // is ended as before a pause.
-            let muted_in_listening = state.muted && (always || state.call_on);
+            let muted_in_listening = state.muted && (by_itself || state.call_on);
             if !wanted && state.unlocked && (waits || muted_in_listening) {
                 self.switch.pause();
             } else {

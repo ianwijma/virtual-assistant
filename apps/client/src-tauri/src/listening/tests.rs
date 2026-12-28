@@ -454,6 +454,70 @@ async fn always_listening_waits_while_another_application_records() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_microphone_is_open_while_the_server_listens_on() {
+    let (desk, control) = desk_with_control().await;
+    let open = || control.state().microphone_on;
+    let says = |state| {
+        let message = VoiceState {
+            state,
+            muted: false,
+            notification_arrived: false,
+        };
+        let text = heem_protocol::Envelope::new(heem_protocol::MessageId(1), &message)
+            .unwrap()
+            .to_json()
+            .unwrap();
+        super::conversation::on_server_text(&control, &text);
+    };
+    control.wait_for_recorders();
+    control.on_lock_changed(false);
+
+    // Only a key started it, and it is let go.
+    control.push_to_talk(control.generation(), KEY, true);
+    says(DeviceState::Listening);
+    control.push_to_talk(control.generation(), KEY, false);
+    says(DeviceState::Thinking);
+    assert!(!open());
+    // Who records is read before the answer is over.
+    assert!(control.asks_for_recorders());
+    control.on_other_recorder(OtherRecorder::Nobody);
+    says(DeviceState::Speaking);
+    assert!(!open());
+
+    // From the first time it listens on, until it is quiet.
+    for state in [
+        DeviceState::FollowUp,
+        DeviceState::Listening,
+        DeviceState::Thinking,
+        DeviceState::Speaking,
+        DeviceState::FollowUp,
+    ] {
+        says(state);
+        assert!(open(), "{state:?}");
+    }
+    says(DeviceState::Idle);
+    assert!(!open() && !control.asks_for_recorders());
+
+    // Another application records, the computer locks, or the connection ends.
+    says(DeviceState::FollowUp);
+    assert!(!open(), "not before it is known that nobody records");
+    control.on_other_recorder(OtherRecorder::Nobody);
+    assert!(open());
+    control.on_other_recorder(OtherRecorder::Application("Zoom".to_owned()));
+    assert!(!open());
+    assert_eq!(control.status().paused_by.as_deref(), Some("Zoom"));
+    control.on_other_recorder(OtherRecorder::Nobody);
+    control.on_lock_changed(true);
+    control.on_lock_changed(false);
+    assert!(!open());
+    says(DeviceState::FollowUp);
+    assert!(open());
+    super::conversation::session_ended(&control);
+    assert!(!open());
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_pause_right_after_the_request_still_gets_its_whole_answer() {
     let (desk, control) = desk_with_control().await;
     control.wait_for_recorders();
