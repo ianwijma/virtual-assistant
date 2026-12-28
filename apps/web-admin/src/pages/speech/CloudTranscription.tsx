@@ -15,9 +15,10 @@ export function CloudTranscription(props: {
   return (
     <>
       <span className="type-caption text-text-2">
-        What you say to an assistant is sent to {title} as sound, and so is what
-        others say while a conversation is open. This server finds the wake word
-        itself. Without the wake word, the talk key or a call nothing is sent.
+        What you say to an assistant is sent to {title} as sound: the whole
+        sentence with the wake word in it, and what you and others say while a
+        conversation is open. This server finds the wake word itself. Without
+        the wake word, the talk key or a call nothing is sent.
         {providerName === "elevenlabs"
           ? " The names of the people and the assistants go along, so that they are written well."
           : ""}{" "}

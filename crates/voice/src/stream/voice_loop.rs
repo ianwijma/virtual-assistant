@@ -332,7 +332,7 @@ impl KeptTurn {
         SpokenTurn {
             frames: self.frames.clone(),
             is_cut: self.frames.len() >= MAX_UTTERANCE_FRAMES,
-            writing: None,
+            text: None,
         }
     }
 
@@ -455,7 +455,7 @@ struct Runner {
     last_stop_expected_since_ms: Option<u64>,
 }
 
-/// Frames kept from before the recogniser reports speech: 200 ms at 20 ms a frame.
+/// Frames kept from before the gate notices speech over an answer: 200 ms at 20 ms a frame.
 const PRE_ROLL_FRAMES: usize = 10;
 
 /// The longest utterance kept for the summon check: 30 s at 20 ms a frame.
@@ -505,7 +505,7 @@ impl UtteranceCapture {
             }
             return;
         }
-        if self.frames.len() >= PRE_ROLL_FRAMES {
+        if self.frames.len() >= crate::stt::PRE_ROLL_FRAMES {
             self.frames.remove(0);
         }
         self.frames.push(frame);
@@ -526,7 +526,7 @@ impl UtteranceCapture {
         let turn = SpokenTurn {
             is_cut: self.speech_frames > MAX_UTTERANCE_FRAMES,
             frames: std::mem::take(&mut self.frames),
-            writing: self.writing.take(),
+            text: self.writing.take().map(LiveWriting::end),
         };
         self.clear();
         turn
@@ -2414,10 +2414,10 @@ mod capture_tests {
     #[test]
     fn utterance_capture_is_bounded_and_take_resets() {
         let mut capture = UtteranceCapture::default();
-        for _ in 0..(PRE_ROLL_FRAMES * 3) {
+        for _ in 0..(crate::stt::PRE_ROLL_FRAMES * 3) {
             capture.push(AudioFrame::silence());
         }
-        assert_eq!(capture.frames.len(), PRE_ROLL_FRAMES);
+        assert_eq!(capture.frames.len(), crate::stt::PRE_ROLL_FRAMES);
 
         capture.speech_started();
         for _ in 0..(MAX_UTTERANCE_FRAMES + 50) {

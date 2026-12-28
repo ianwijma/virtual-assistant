@@ -6,11 +6,12 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use futures::FutureExt;
-use heem_core::ports::{PortError, PortErrorKind};
+use futures::channel::{mpsc, oneshot};
+use futures::{FutureExt, StreamExt};
+use heem_core::ports::{PortError, PortErrorKind, boxed};
 use heem_core::settings::{SPEECH_TO_TEXT_PROVIDER, SettingOwner};
 use heem_voice::cloud::{DeepgramWriter, ElevenLabsWriter};
-use heem_voice::stream::{RequestSound, RequestWriter, WrittenRequest};
+use heem_voice::stream::{RequestSound, RequestWriter, WrittenRequest, longest_wait};
 use tokio::time::Instant;
 
 use crate::assistants::AssistantStore;
@@ -20,10 +21,6 @@ use crate::vault::Vault;
 
 /// How long a company that failed is left alone, so that not every request waits for it.
 const REST_AFTER_FAILURE: Duration = Duration::from_secs(60);
-
-/// How long the text of a finished request may take. A little less than the voice loop waits,
-/// so that a company that does not answer is noticed here.
-const LONGEST_WAIT: Duration = Duration::from_millis(2_900);
 
 /// A company that writes down speech.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,21 +90,54 @@ pub fn real_writers() -> MakeWriter {
 /// Reads the names in the house, for the word hints.
 pub type ReadNames = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
 
-/// How many names are sent along at most, and how long each may be.
+/// How many names are sent along at most, how long each may be, and how long all of them
+/// together: ElevenLabs takes no more.
 const MOST_HINTS: usize = 50;
 const LONGEST_HINT: usize = 40;
+const LONGEST_HINTS_TOGETHER: usize = 1_000;
 
 /// The names as word hints: each once, and none that is no name.
 fn word_hints(names: Vec<String>) -> Vec<String> {
     let mut hints: Vec<String> = Vec::new();
+    let mut together = 0;
     for name in names {
         let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
-        let fits = !name.is_empty() && name.chars().count() <= LONGEST_HINT;
-        if fits && !hints.contains(&name) && hints.len() < MOST_HINTS {
-            hints.push(name);
+        let length = name.chars().count();
+        if !(1..=LONGEST_HINT).contains(&length) || hints.contains(&name) {
+            continue;
         }
+        if hints.len() == MOST_HINTS || together + length > LONGEST_HINTS_TOGETHER {
+            break;
+        }
+        together += length;
+        hints.push(name);
     }
     hints
+}
+
+/// The same sound, and the number of its frames once it has ended. A company that takes no
+/// sound at all does not hold that back.
+fn with_its_end(sound: RequestSound) -> (RequestSound, oneshot::Receiver<usize>) {
+    let (ended, end) = oneshot::channel();
+    match sound {
+        RequestSound::Whole(frames) => {
+            let _ = ended.send(frames.len());
+            (RequestSound::Whole(frames), end)
+        }
+        RequestSound::Live(mut frames) => {
+            let (onward, for_company) = mpsc::unbounded();
+            tokio::spawn(async move {
+                let mut frame_count = 0;
+                while let Some(frame) = frames.next().await {
+                    frame_count += 1;
+                    // One that failed takes no more; the end still counts.
+                    let _ = onward.unbounded_send(frame);
+                }
+                let _ = ended.send(frame_count);
+            });
+            (RequestSound::Live(boxed(for_company)), end)
+        }
+    }
 }
 
 /// Reads which company the household chose. `None` when the server's own model does it.
@@ -201,16 +231,17 @@ impl RequestWriter for CloudWriter {
             WritingCompany::ElevenLabs => word_hints((self.names)()),
             WritingCompany::Deepgram => Vec::new(),
         };
-        let is_whole = matches!(sound, RequestSound::Whole(_));
+        let (sound, end) = with_its_end(sound);
         let text = (self.make)(company, key.clone(), hints).write_down(language, sound);
         let failed = self.failed.clone();
         async move {
-            let text = if is_whole {
-                tokio::time::timeout(LONGEST_WAIT, text)
-                    .await
-                    .unwrap_or_else(|_| Err(PortError::unavailable("no answer in time")))
-            } else {
-                text.await
+            let too_long = async {
+                let frame_count = end.await.unwrap_or_default();
+                tokio::time::sleep(longest_wait(frame_count)).await;
+            };
+            let text = tokio::select! {
+                text = text => text,
+                () = too_long => Err(PortError::unavailable("no answer in time")),
             };
             text.map_err(|error| {
                 tracing::warn!("{title} did not write down a request: {}", error.message);
@@ -236,6 +267,8 @@ impl RequestWriter for CloudWriter {
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use heem_protocol::audio::AudioFrame;
 
     use super::*;
 
@@ -297,6 +330,49 @@ mod tests {
         let test = writer(WritingCompany::ElevenLabs, &vault, asked).always_trying();
         assert_eq!(write(&test).await, refused);
         assert_eq!(write(&test).await, refused);
+    }
+
+    /// Takes the connection, and neither the sound nor the time to answer.
+    struct NeverAnswers;
+
+    impl RequestWriter for NeverAnswers {
+        fn write_down(&self, _language: String, sound: RequestSound) -> WrittenRequest {
+            async move {
+                let _sound = sound;
+                std::future::pending().await
+            }
+            .boxed()
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_company_that_never_answers_live_sound_rests_too() {
+        let folder = tempfile::tempdir().unwrap();
+        let vault = Vault::open(folder.path().join("vault.json")).unwrap();
+        vault.set("deepgram_api_key", "good").unwrap();
+        let company = CloudWriter::new(
+            Arc::new(|| Some(WritingCompany::Deepgram)),
+            vault,
+            Arc::new(Vec::new),
+            Arc::new(|_, _, _| Box::new(NeverAnswers)),
+        );
+        let (frames, sound) = mpsc::unbounded();
+        let text = company.write_down("en".into(), RequestSound::Live(boxed(sound)));
+        frames.unbounded_send(AudioFrame::silence()).unwrap();
+        // The person speaks for a while: the time counts from the end.
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        drop(frames);
+        let ended_at = Instant::now();
+        let error = text.await.unwrap_err();
+        assert_eq!(error.message, "Deepgram cannot be used now.");
+        assert_eq!(ended_at.elapsed(), longest_wait(1));
+        assert!(company.rests("good"));
+    }
+
+    #[test]
+    fn the_names_together_are_not_too_long() {
+        let names = (10..60).map(|n| format!("{n}{}", "x".repeat(38))).collect();
+        assert_eq!(word_hints(names).len(), 25);
     }
 
     #[tokio::test]

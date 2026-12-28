@@ -10,7 +10,7 @@ use futures::channel::mpsc;
 use futures::future::BoxFuture;
 use futures::{FutureExt, select_biased};
 use heem_core::ports::{PortError, Stream, boxed};
-use heem_protocol::audio::AudioFrame;
+use heem_protocol::audio::{AudioFrame, FRAME_MS};
 
 /// The sound of a request.
 pub enum RequestSound {
@@ -30,9 +30,17 @@ pub trait RequestWriter: Send + Sync {
     fn write_down(&self, language: String, sound: RequestSound) -> WrittenRequest;
 }
 
-/// How long the text of a request is waited for, once the request is over. The own
-/// recogniser's text is there already, and counts after that.
-const LONGEST_WAIT: Duration = Duration::from_secs(3);
+/// How long the text may take, from the end of this many frames of sound: 2.5 seconds, and a
+/// tenth of the length of the sound. On 29 December 2026 the companies took 0.6 to 1.0 seconds
+/// for 2 seconds of sound, 1.4 to 2.0 for 15 and 2.0 to 3.2 for 30.
+pub fn longest_wait(frame_count: usize) -> Duration {
+    let sound_ms = frame_count as u64 * u64::from(FRAME_MS);
+    Duration::from_millis(2_500 + sound_ms / 10)
+}
+
+/// How much longer the loop waits than a writer may take, so that the writer is the one that
+/// notices.
+const WRITER_NOTICES_FIRST: Duration = Duration::from_millis(200);
 
 /// A turn that is written down while it is said.
 pub(super) struct LiveWriting {
@@ -55,6 +63,11 @@ impl LiveWriting {
     pub(super) fn push(&self, frame: &AudioFrame) {
         let _ = self.sound.unbounded_send(frame.clone());
     }
+
+    /// The turn is over: the sound ends here, and its text is on its way.
+    pub(super) fn end(self) -> WrittenRequest {
+        self.text
+    }
 }
 
 /// The sound of one turn, and its text when that is on its way already.
@@ -63,7 +76,7 @@ pub(super) struct SpokenTurn {
     pub(super) frames: Vec<AudioFrame>,
     /// Frames are missing: it was longer than what is kept.
     pub(super) is_cut: bool,
-    pub(super) writing: Option<LiveWriting>,
+    pub(super) text: Option<WrittenRequest>,
 }
 
 /// The text of a request that was said in these turns. `None` when one of them cannot be
@@ -80,15 +93,18 @@ pub(super) async fn text_of(
     {
         return None;
     }
-    let texts = turns.into_iter().map(|turn| match turn.writing {
-        // The sender goes here, which ends the sound.
-        Some(LiveWriting { text, .. }) => text,
-        None => writer.write_down(language.to_owned(), RequestSound::Whole(turn.frames)),
+    // The turns are written down beside each other, so the longest one decides.
+    let longest = turns.iter().map(|turn| turn.frames.len()).max();
+    let wait = longest_wait(longest.unwrap_or_default()) + WRITER_NOTICES_FIRST;
+    let texts = turns.into_iter().map(|turn| {
+        turn.text.unwrap_or_else(|| {
+            writer.write_down(language.to_owned(), RequestSound::Whole(turn.frames))
+        })
     });
     let texts = futures::future::try_join_all(texts);
     let written = select_biased! {
         texts = texts.fuse() => texts,
-        () = futures_timer::Delay::new(LONGEST_WAIT).fuse() => {
+        () = futures_timer::Delay::new(wait).fuse() => {
             Err(PortError::unavailable("no text in time"))
         }
     };

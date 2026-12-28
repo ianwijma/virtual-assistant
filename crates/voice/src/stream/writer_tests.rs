@@ -15,7 +15,8 @@ use heem_protocol::push_to_talk::PushToTalkChange;
 
 use super::*;
 
-/// The own recogniser: speech from the second frame on, and this text at the sixth.
+/// The own recogniser: in every six frames speech from the second on, and this text at the
+/// sixth.
 struct HearsText(&'static str);
 
 #[async_trait::async_trait]
@@ -28,7 +29,7 @@ impl SpeechToText for HearsText {
         let text = self.0;
         Ok(boxed(audio.enumerate().filter_map(
             move |(number, _)| async move {
-                match number {
+                match number % 6 {
                     1 => Some(SttEvent::SpeechStarted),
                     5 => Some(SttEvent::EndOfTurn { text: text.into() }),
                     _ => None,
@@ -127,6 +128,19 @@ fn run(
         text,
         received: received.clone(),
     };
+    let (requests, shown) = run_with(heard, Arc::new(company), check, key, 6);
+    let received = received.lock().unwrap().clone();
+    (requests, shown, received)
+}
+
+/// The same with any writer, and this many frames.
+fn run_with(
+    heard: &'static str,
+    writer: Arc<dyn RequestWriter>,
+    check: CalledJeff,
+    key: bool,
+    frame_count: usize,
+) -> (Vec<String>, Vec<String>) {
     let assistant = Arc::new(Answers(Mutex::new(Vec::new())));
     let voice_loop = VoiceLoop::new(
         Arc::new(HearsText(heard)),
@@ -146,7 +160,7 @@ fn run(
             false_interruption_silence_ms: 1000,
         },
     )
-    .with_request_writer(Some(Arc::new(company)));
+    .with_request_writer(Some(writer));
     let mut inputs = Vec::new();
     if key {
         inputs.push(LoopInput::PushToTalk(PushToTalkChange::Pressed));
@@ -155,7 +169,7 @@ fn run(
         LoopInput::Microphone(AudioFrame {
             samples: vec![8000; FRAME_SAMPLES],
         });
-        6
+        frame_count
     ]);
     if key {
         inputs.push(LoopInput::PushToTalk(PushToTalkChange::Released));
@@ -176,8 +190,48 @@ fn run(
         })
         .collect();
     let requests = assistant.0.lock().unwrap().clone();
-    let received = received.lock().unwrap().clone();
-    (requests, shown, received)
+    (requests, shown)
+}
+
+/// Notes whether the sound of a turn had ended when the next one began.
+#[derive(Default)]
+struct TwoLines {
+    sounds: Mutex<Vec<Stream<'static, AudioFrame>>>,
+    first_ended: Mutex<Option<bool>>,
+}
+
+impl RequestWriter for Arc<TwoLines> {
+    fn write_down(&self, _language: String, sound: RequestSound) -> WrittenRequest {
+        let RequestSound::Live(frames) = sound else {
+            panic!("the key says at once that it is for the assistant");
+        };
+        let mut sounds = self.sounds.lock().unwrap();
+        if let Some(first) = sounds.last_mut() {
+            let mut ended = false;
+            while let Some(next) = first.next().now_or_never() {
+                if next.is_none() {
+                    ended = true;
+                    break;
+                }
+            }
+            *self.first_ended.lock().unwrap() = Some(ended);
+        }
+        sounds.push(frames);
+        let text = ["Turn on", "the lights."][sounds.len() - 1];
+        futures::future::ready(Ok(text.to_owned())).boxed()
+    }
+}
+
+#[test]
+fn a_pause_while_the_key_is_held_ends_the_sound_of_that_turn() {
+    let lines = Arc::new(TwoLines::default());
+    let held = CalledJeff {
+        spoken_to: true,
+        answered: true,
+    };
+    let (requests, _) = run_with("turn on", Arc::new(lines.clone()), held, true, 12);
+    assert_eq!(requests, ["Turn on the lights."]);
+    assert_eq!(*lines.first_ended.lock().unwrap(), Some(true));
 }
 
 const NOT_SPOKEN_TO: CalledJeff = CalledJeff {

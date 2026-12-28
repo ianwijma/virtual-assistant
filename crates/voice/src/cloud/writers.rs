@@ -1,21 +1,24 @@
 //! Writing down a request in the cloud: [`ElevenLabsWriter`] and [`DeepgramWriter`].
 
 use std::future::Future;
+use std::pin::pin;
+use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use futures::future::{Either, select};
 use futures::stream::{self, StreamExt};
 use futures::{FutureExt, Sink, SinkExt};
-use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, SAMPLE_RATE};
 use serde::Deserialize;
 use tokio::task::JoinHandle;
+use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::{Error as WebSocketError, Message};
 
-use super::deepgram::DEFAULT_MODEL as DEEPGRAM_MODEL;
+use super::deepgram::{DEFAULT_MODEL as DEEPGRAM_MODEL, ServerMessage, parse_message};
 use super::websocket::connect;
-use super::{DeepgramSpeechToText, runtime, status_error};
+use super::{runtime, status_error};
 use crate::stream::{RequestSound, RequestWriter, WrittenRequest};
 
 /// The model of ElevenLabs that writes while a person speaks.
@@ -100,10 +103,34 @@ impl RequestWriter for ElevenLabsWriter {
                 RequestSound::Whole(frames) => boxed(stream::iter(frames)),
                 RequestSound::Live(frames) => frames,
             };
-            let ((), text) =
-                futures::try_join!(send_to_elevenlabs(sink, frames), committed_text(messages))?;
-            Ok(text)
+            conversation(send_to_elevenlabs(sink, frames), committed_text(messages)).await
         })
+    }
+}
+
+/// How long the reason is waited for when the sound cannot be sent any more.
+const REASON_WAIT: Duration = Duration::from_secs(1);
+
+/// Send the sound and read the text beside it. When the company stops, its own reason comes
+/// before the broken connection it leaves.
+async fn conversation(
+    send: impl Future<Output = Result<(), PortError>>,
+    read: impl Future<Output = Result<String, PortError>>,
+) -> Result<String, PortError> {
+    let (send, read) = (pin!(send), pin!(read));
+    match select(read, send).await {
+        Either::Left((Ok(text), send)) => match send.now_or_never() {
+            Some(Ok(())) => Ok(text),
+            _ => Err(PortError::unavailable(
+                "the company stopped before the end of the sound",
+            )),
+        },
+        Either::Left((Err(reason), _)) => Err(reason),
+        Either::Right((Ok(()), read)) => read.await,
+        Either::Right((Err(broken), read)) => match tokio::time::timeout(REASON_WAIT, read).await {
+            Ok(Err(reason)) => Err(reason),
+            _ => Err(broken),
+        },
     }
 }
 
@@ -212,8 +239,7 @@ impl RequestWriter for DeepgramWriter {
                 started(recording_text(request))
             }
             RequestSound::Live(frames) => {
-                let recogniser = DeepgramSpeechToText::new(self.api_key.clone());
-                started(live_text(recogniser, language, frames))
+                started(live_text(self.api_key.clone(), language, frames))
             }
         }
     }
@@ -260,31 +286,70 @@ async fn recording_text(request: reqwest::RequestBuilder) -> Result<String, Port
 }
 
 async fn live_text(
-    recogniser: DeepgramSpeechToText,
+    api_key: String,
     language: String,
     frames: Stream<'static, AudioFrame>,
 ) -> Result<String, PortError> {
-    // The end of the sound ends the request, never a pause in it.
-    let settings = SttSettings {
-        language,
-        early_end_ms: 300,
-        end_ms: 600_000,
-    };
-    let events = recogniser.transcribe(settings, frames).await?;
-    let texts: Vec<String> = events
-        .filter_map(|event| async {
-            match event {
-                SttEvent::EndOfTurn { text } if !text.is_empty() => Some(text),
-                _ => None,
-            }
-        })
-        .collect()
-        .await;
-    if texts.is_empty() {
-        // Nothing was said, or the line broke off: the recogniser does not say which.
-        return Err(PortError::other("deepgram: there is no text"));
+    let url = reqwest::Url::parse_with_params(
+        "wss://api.deepgram.com/v1/listen",
+        [
+            ("model", DEEPGRAM_MODEL),
+            ("language", &language),
+            ("encoding", "linear16"),
+            ("sample_rate", &SAMPLE_RATE.to_string()),
+            ("channels", "1"),
+            ("smart_format", "true"),
+        ],
+    )
+    .map_err(|_| PortError::other("deepgram: bad address"))?;
+    let authorization = format!("Token {api_key}");
+    let headers = [("Authorization", authorization)];
+    let socket = connect("deepgram", url.as_str(), &headers).await?;
+    let (sink, messages) = socket.split();
+    conversation(send_to_deepgram(sink, frames), closing_text(messages)).await
+}
+
+/// Send the sound, and say that it is over at its end.
+async fn send_to_deepgram(
+    mut sink: impl Sink<Message> + Unpin,
+    mut frames: Stream<'static, AudioFrame>,
+) -> Result<(), PortError> {
+    let broken = |_| PortError::unavailable("deepgram: the connection broke off");
+    while let Some(frame) = frames.next().await {
+        let message = Message::binary(bytes_of(&[frame]));
+        sink.send(message).await.map_err(broken)?;
     }
-    Ok(texts.join(" "))
+    let close = Message::text(r#"{"type":"CloseStream"}"#);
+    sink.send(close).await.map_err(broken)
+}
+
+/// Read until Deepgram closes the line. After a clean close no text means that nothing was
+/// said. A line that breaks off is a failure, also when some of the text came.
+async fn closing_text(
+    mut messages: impl futures::Stream<Item = Result<Message, WebSocketError>> + Unpin,
+) -> Result<String, PortError> {
+    let mut texts: Vec<String> = Vec::new();
+    while let Some(Ok(message)) = messages.next().await {
+        match message {
+            Message::Text(text) => {
+                if let ServerMessage::Results {
+                    transcript,
+                    is_final: true,
+                    ..
+                } = parse_message(text.as_str())
+                    && !transcript.is_empty()
+                {
+                    texts.push(transcript);
+                }
+            }
+            Message::Close(Some(frame)) if frame.code == CloseCode::Normal => {
+                return Ok(texts.join(" "));
+            }
+            Message::Close(_) => break,
+            _ => {}
+        }
+    }
+    Err(PortError::unavailable("deepgram: the line broke off"))
 }
 
 #[cfg(test)]
@@ -317,6 +382,56 @@ mod tests {
         assert_eq!(error.message, "elevenlabs: auth_error");
         // The words so far are not the text.
         assert!(read(&[partial]).is_err());
+    }
+
+    #[test]
+    fn a_line_that_breaks_off_is_no_silence() {
+        let results = |words: &str| {
+            Ok(Message::text(format!(
+                r#"{{"type":"Results","is_final":true,"channel":{{"alternatives":[{{"transcript":"{words}"}}]}}}}"#
+            )))
+        };
+        let close = |code| {
+            use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+            let reason = "".into();
+            Ok(Message::Close(Some(CloseFrame { code, reason })))
+        };
+        let read = |messages: Vec<Result<Message, WebSocketError>>| {
+            futures::executor::block_on(closing_text(stream::iter(messages)))
+        };
+        let whole = read(vec![
+            results("Turn on"),
+            results(""),
+            results("the lights."),
+            close(CloseCode::Normal),
+        ]);
+        assert_eq!(whole.unwrap(), "Turn on the lights.");
+        // Nothing was said.
+        assert_eq!(read(vec![close(CloseCode::Normal)]).unwrap(), "");
+        for broken in [
+            vec![results("Turn on"), Err(WebSocketError::AlreadyClosed)],
+            vec![results("Turn on"), close(CloseCode::Error)],
+        ] {
+            assert_eq!(read(broken).unwrap_err().kind, PortErrorKind::Unavailable);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_companys_reason_comes_before_the_broken_connection() {
+        let broken = || async { Err(PortError::unavailable("broken")) };
+        let refused = async {
+            tokio::task::yield_now().await;
+            Err(PortError::refused("auth_error"))
+        };
+        let error = conversation(broken(), refused).await.unwrap_err();
+        assert_eq!(error.kind, PortErrorKind::Refused);
+        // While sound still goes out.
+        let refused = async { Err(PortError::refused("auth_error")) };
+        let error = conversation(std::future::pending(), refused).await;
+        assert_eq!(error.unwrap_err().kind, PortErrorKind::Refused);
+        // A text before the end of the sound is not the whole text.
+        let early = async { Ok("Turn".to_string()) };
+        assert!(conversation(std::future::pending(), early).await.is_err());
     }
 
     #[test]

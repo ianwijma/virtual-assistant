@@ -82,8 +82,11 @@ assistant, where this part works. It is to be confirmed in Rust.
 - **When the company cannot write it down, the server's own model does,**
   from the same sound, so nothing has to be said again.
   A company that failed is left alone for a minute, unless its key
-  changes. A text that is not there 3 seconds after the request counts as
-  a failure, and so does speech of more than 30 seconds.
+  changes. A text has to be there 2.5 seconds after the end of the sound,
+  and a tenth of the length of the sound later. Measured on 29 December
+  2026, the companies took up to 1.0 seconds for 2 seconds of sound, 2.0
+  for 15 and 3.2 for 30. Speech of more than 30 seconds goes to no
+  company.
 - **The sound of a refused voice goes to no company.**
 - **The choice is read for each request,** so a switch to the server's own
   model counts at once, also in a conversation that is going on.

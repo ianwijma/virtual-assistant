@@ -16,7 +16,7 @@ use crate::vad::{SpeechDetector, TurnEvent, TurnTracker};
 
 /// How many frames before the first detected speech are kept, because the
 /// detector needs a moment to notice speech.
-const PRE_ROLL_FRAMES: usize = 15;
+pub(crate) const PRE_ROLL_FRAMES: usize = 15;
 
 const SAMPLE_RATE_HZ: i32 = 16_000;
 

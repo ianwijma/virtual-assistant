@@ -26,4 +26,4 @@ pub use interruption::{InterruptionEvent, InterruptionSettings, InterruptionTrac
 pub use summon::{KeptSpeech, SpeechOrigin, SummonCheck, SummonVerdict};
 pub use timeline::{RequestTimeline, TimelineMark, TimelineStep};
 pub use voice_loop::{LONGEST_SPEECH, LoopInput, LoopOutput, LoopState, MAX_UTTERANCE, VoiceLoop};
-pub use writer::{RequestSound, RequestWriter, WrittenRequest};
+pub use writer::{RequestSound, RequestWriter, WrittenRequest, longest_wait};
