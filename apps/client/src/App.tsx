@@ -88,6 +88,7 @@ import {
   useListeningNow,
   useMicrophoneMute,
 } from "./settings";
+import { closedWindow } from "./settings/closedWindow";
 import { deviceForm } from "./setup/device-form";
 import { followSession, voiceStepDoneLocation } from "./setup/followSession";
 import { SetupScreen } from "./setup/SetupScreen";
@@ -247,13 +248,18 @@ const onlySettings = areasInLauncher;
  * window stays, for some seconds, and while it waits for home or for a restart
  * the window only goes out of sight. Closed for good, it would stay half done.
  */
-const closeWindow = () => {
-  const { working, waiting, restartDue } = resetRunner.getSnapshot();
-  if (working) return;
-  invoke("main_window_close", {
-    isBusy: waiting !== undefined || restartDue !== undefined,
-  }).catch((error) => console.warn("the window could not be closed", error));
-};
+const { close: closeWindow } = closedWindow(resetRunner, {
+  close: (isBusy) => {
+    invoke("main_window_close", { isBusy }).catch((error) =>
+      console.warn("the window could not be closed", error),
+    );
+  },
+  show: () => {
+    invoke("main_window_show_again").catch((error) =>
+      console.warn("the window could not come back", error),
+    );
+  },
+});
 
 /** `?view=settings` or `?view=main` opens that screen at start. */
 function startScreen(): Screen {
@@ -267,6 +273,13 @@ function startScreen(): Screen {
 export function App(props: { walk?: boolean }) {
   const walk = props.walk ?? false;
   const [screen, setScreen] = useState<Screen>(startScreen);
+  // The desktop names the window after what it shows.
+  useEffect(() => {
+    if (inMock || phone) return;
+    invoke("main_window_shows", { settings: screen === "settings" }).catch(
+      (error) => console.warn("the window could not be named", error),
+    );
+  }, [screen]);
   // The screens to go back to, the last one on top. A window built straight
   // into the settings (by the launcher, for a paired person) goes back to the
   // main home, not to the set-up.

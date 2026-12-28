@@ -146,12 +146,10 @@ export type SettingsViewProps = {
   /** Called when the person leaves Settings. */
   onLeave?: () => void;
   /**
-   * A count that goes up when something else asks to leave (a click away from
-   * the launcher): with unsaved changes the view asks Save, Discard or Stay.
+   * A count that goes up when something else asks to leave (the X of the
+   * window): with unsaved changes the view asks Save, Discard or Stay.
    */
   leaveRequest?: number;
-  /** The person chose Stay on the leave sheet. */
-  onStay?: () => void;
   /**
    * The global keys of this desktop. Without it there is no group "Shortcuts"
    * (the phone).
@@ -177,7 +175,7 @@ export type SettingsViewProps = {
   phoneSettingsApi?: PhoneSettingsApi;
   /**
    * The page "Your voice" in the Voice group. Without it there is no such
-   * page (the launcher's settings leave it out).
+   * page (a household computer).
    */
   yourVoice?: YourVoiceSetup;
   /** Whether the person's voice is recorded, for always listening. */
@@ -202,7 +200,7 @@ export type SettingsViewProps = {
   feedback?: { bridge: Bridge; deviceForm: DeviceForm; open?: boolean };
   /**
    * What "Reset this app" and "Sign out" need. Without it there is no group
-   * "Dangerous actions" (the launcher's settings leave it out).
+   * "Dangerous actions".
    */
   dangerous?: Omit<DangerSettingsProps, "shown">;
   /**
@@ -267,7 +265,6 @@ export function SettingsView({
   active = true,
   onLeave,
   leaveRequest = 0,
-  onStay,
   commandKeysApi,
   assistantWindowApi,
   listeningApi,
@@ -1332,10 +1329,7 @@ export function SettingsView({
           discardAll();
           onLeave?.();
         }}
-        onStay={() => {
-          setAsking(false);
-          onStay?.();
-        }}
+        onStay={() => setAsking(false)}
       />
     </Ground>
   );

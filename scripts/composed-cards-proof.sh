@@ -8,6 +8,8 @@
 # server trusts the mail server's authority through SSL_CERT_FILE, for that one
 # process; its check of certificates stays as it is.
 #
+# On a person's computer it stops after the set-up now: see issue #930.
+#
 # Evidence (pictures, logs, the model requests) goes to $EVIDENCE, default
 # target/composed-cards-proof/<run>/. Everything else this run made is removed
 # when it ends, also when it fails.

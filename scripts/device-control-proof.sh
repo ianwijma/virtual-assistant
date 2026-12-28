@@ -8,14 +8,17 @@
 # opens its Settings view while a second paired device receives nothing. With
 # TARGET_APP set it then asks for the four window actions on an xeyes window.
 #
+# On a person's computer it stops after the set-up now: see issue #930.
+#
 # Needs: bun, cargo, sqlite3, ffmpeg, Xvfb, a built app
 # (cd apps/client && bun run tauri build --debug --no-bundle; APP_BINARY
 # overrides its path), and tools whose paths come from the environment:
 #   TAURI_DRIVER, WEBKIT_WEBDRIVER (see scripts/desktop-screens-proof.sh),
 #   XDOTOOL, WMCTRL   the xdotool and wmctrl binaries (apt-get download; dpkg -x)
 #   WINDOW_MANAGER    an EWMH window manager, for example openbox (without one the
-#                     app does not announce window control); WINDOW_MANAGER_ARGS,
-#                     WINDOW_MANAGER_LIBS and WINDOW_MANAGER_DATA as launcher-proof.sh
+#                     app does not announce window control); WINDOW_MANAGER_ARGS
+#                     its arguments, WINDOW_MANAGER_LIBS its LD_LIBRARY_PATH and
+#                     WINDOW_MANAGER_DATA its XDG_DATA_DIRS
 #   TOOL_LIBS         LD_LIBRARY_PATH for xdotool, wmctrl and the target app
 #   TARGET_APP        the xeyes binary (x11-apps): the window the window actions
 #                     are run on (xterm does not start in a user namespace)

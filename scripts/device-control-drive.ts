@@ -1,7 +1,7 @@
 /// <reference types="node" />
 // Drives the real desktop app (debug build, real core) for the device-control
 // proof, with no person. Run by scripts/device-control-proof.sh. A minimal W3C
-// WebDriver client over fetch, talking to tauri-driver (as launcher-drive.ts).
+// WebDriver client over fetch, talking to tauri-driver.
 //
 // 1. The app is paired through its screens, then a typed turn "open the
 //    settings" is sent from the app's own chat. The stub AI answers it with a
