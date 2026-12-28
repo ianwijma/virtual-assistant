@@ -52,6 +52,7 @@ test("a member signs in to the admin panel on a real server", async ({
         "Assistants",
         "Devices",
         "Settings",
+        "Help",
         "Report a bug or idea",
         "Sign out",
       ]);

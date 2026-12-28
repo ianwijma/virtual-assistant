@@ -134,6 +134,53 @@ function Chat({
 
 const nameField = () => screen.findByLabelText<HTMLInputElement>("Name");
 
+test("the button to a page stands under the answer once it is complete", async () => {
+  const { bridge, bring } = fakeBridge();
+  const onOpenPanelPage = vi.fn(async () => "It could not be opened.");
+  function Entries() {
+    const { entries } = useConversation(bridge, "juno", true, undefined, {
+      onOpenPanelPage,
+    });
+    return entries.map((entry) => (
+      <div key={entry.id} data-testid="entry">
+        {entry.kind === "card" ? entry.card : null}
+        {entry.kind === "message" ? entry.text : null}
+      </div>
+    ));
+  }
+  render(
+    <ReducedMotionProvider reduced>
+      <Entries />
+    </ReducedMotionProvider>,
+  );
+  const shown = () =>
+    screen.queryAllByTestId("entry").map((entry) => entry.textContent);
+  const say = (line: number, from: string, append: string, done = true) =>
+    bring("voice.text", { line, from, append, done, assistant: "juno" });
+  say(1, "typed", "How do I add a voice?");
+  bring("help.page_offered", {
+    assistant: "juno",
+    page_name: "AI providers",
+    page_address: "ai-providers",
+  });
+  say(2, "assistant", "On the page", false);
+  expect(shown()).toEqual(["How do I add a voice?", "On the page"]);
+  say(2, "assistant", " AI providers.");
+  // Only the answer it is about has it.
+  say(3, "typed", "Thanks");
+  say(4, "assistant", "Sure.");
+  expect(shown()).toEqual([
+    "How do I add a voice?",
+    "On the page AI providers.",
+    "Open AI providers",
+    "Thanks",
+    "Sure.",
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "Open AI providers" }));
+  expect(onOpenPanelPage).toHaveBeenCalledWith("ai-providers");
+  expect(await screen.findByText("It could not be opened.")).toBeTruthy();
+});
+
 test("what stands on a card that is not sent goes before the next words, but no password", async () => {
   const { bridge, sent, bring } = fakeBridge();
   render(<Chat bridge={bridge} open />);

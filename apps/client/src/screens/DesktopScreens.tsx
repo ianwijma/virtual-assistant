@@ -28,6 +28,7 @@ import {
   listSlotKey,
   notificationCards,
   type OpenedEmailActions,
+  type OpenPanelPage,
   OverviewScreen,
   opensEmail,
   Placeholder,
@@ -140,6 +141,11 @@ export type DesktopScreensProps = {
    */
   onAddGithubToken?: () => Promise<string | undefined>;
   /**
+   * Opens the page of the admin panel that an answer is about. The same
+   * function as long as the page lives. Without it no such button shows.
+   */
+  onOpenPanelPage?: OpenPanelPage;
+  /**
    * Opens a feedback report somewhere else than in this app: a phone has no
    * review of its own.
    */
@@ -242,6 +248,7 @@ export function DesktopScreens({
   onOpenKeyChange,
   links,
   onAddGithubToken,
+  onOpenPanelPage,
   onOpenReport,
   speakerChip,
   wakeHintShown,
@@ -462,6 +469,7 @@ export function DesktopScreens({
       opened: chat,
       keepsOf: opened?.assistantId,
       sendInto: chat && sendInto,
+      onOpenPanelPage,
     },
   );
   const emailWords = useEmailWords(

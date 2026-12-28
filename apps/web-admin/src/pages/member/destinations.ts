@@ -3,6 +3,7 @@ import {
   GearSix,
   type Icon,
   IdentificationCard,
+  Question,
   Robot,
   UserCircle,
 } from "@heem/assets/icons";
@@ -23,6 +24,13 @@ export const ABOUT_YOU_DESTINATION: Destination = {
   summary: "What assistants know about you.",
 };
 
+/** Questions about Heem itself, for every role. */
+export const HELP_DESTINATION: Destination = {
+  name: "Help",
+  icon: Question,
+  summary: "How Heem works.",
+};
+
 /**
  * What a member reaches. People, AI providers, Speech, Feedback and the logs
  * are left out: the server refuses them to a member. Assistants and Devices
@@ -36,6 +44,7 @@ export const MEMBER_DESTINATIONS: Destination[] = [
   { name: "Devices", icon: Desktop, summary: "The devices signed in." },
   // No feature pages (Timers, Lists, Notifications) for a member for now (decision 1539).
   { name: OWN_SETTINGS, icon: GearSix, summary: "Your own settings." },
+  HELP_DESTINATION,
 ];
 
 /**

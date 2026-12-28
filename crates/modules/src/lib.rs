@@ -11,6 +11,7 @@ pub mod clipboard;
 pub mod device;
 pub mod feedback;
 pub mod gateway;
+pub mod help;
 pub mod lists;
 pub mod live_information;
 pub mod media;

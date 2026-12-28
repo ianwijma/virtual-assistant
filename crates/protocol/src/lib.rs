@@ -24,6 +24,7 @@ pub mod figure;
 pub mod figure_files;
 pub mod glance;
 pub mod health;
+pub mod help;
 pub mod ids;
 pub mod layouts;
 pub mod lists;

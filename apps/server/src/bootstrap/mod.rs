@@ -6,6 +6,7 @@ mod device_control;
 mod log_expiry;
 mod lone_wake;
 pub(crate) mod notifications;
+mod panel_pages;
 mod routes;
 mod speech;
 mod spoken_notifications;

@@ -274,6 +274,8 @@ pub fn protocol_ts() -> String {
     o.plain::<figure::Pose>();
     // Reference conversation.
     o.plain::<reference::Step>();
+    // Help.
+    o.message::<crate::help::PanelPageOffered>();
     // About you.
     o.plain::<about_you::PersonDetails>();
     o.plain::<about_you::RememberedFact>();

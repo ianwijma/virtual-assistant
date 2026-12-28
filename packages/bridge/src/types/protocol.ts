@@ -1820,6 +1820,20 @@ envelope: Envelope, } | { "step": "server",
  */
 envelope: Envelope, } | { "step": "disconnected" } | { "step": "reconnected" };
 
+export type PanelPageOffered = { 
+/**
+ * The assistant that answers.
+ */
+assistant: AssistantId, 
+/**
+ * The name of the page, for the button.
+ */
+page_name: string, 
+/**
+ * The page's address in the panel, without the first `/`, such as `ai-providers`.
+ */
+page_address: string, };
+
 export type PersonDetails = { 
 /**
  * What the assistants call the person, when that is not their name.
@@ -6990,6 +7004,7 @@ export type Messages = {
   "health.ping": Ping,
   "health.pong": Pong,
   "figure_files.assistant_figures": AssistantFigures,
+  "help.page_offered": PanelPageOffered,
   "about_you.read": ReadAboutYou,
   "about_you.save_details": SavePersonDetails,
   "about_you.add_fact": AddFact,

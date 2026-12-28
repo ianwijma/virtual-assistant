@@ -11,6 +11,7 @@ use heem_modules::about_person::tools as about_person_tools;
 use heem_modules::clipboard::tools as clipboard_tools;
 use heem_modules::device::tools as device_tools;
 use heem_modules::feedback::feedback_tools;
+use heem_modules::help::tools as help_tools;
 use heem_modules::lists::tools as list_tools;
 use heem_modules::live_information::tools as live_information_tools;
 use heem_modules::media::tools as media_tools;
@@ -28,6 +29,7 @@ use super::device_control::RegistryDeviceCommands;
 use super::notifications::{
     HouseholdCalendar, RegistryDeviceSender, TableDirectory, household_way_of_talking,
 };
+use super::panel_pages::RegistryPanelPages;
 use super::speech::models_dir;
 use super::spoken_notifications::VoiceSpeechPath;
 use super::voice::{build_summoner, default_wake_sensitivity};
@@ -320,6 +322,10 @@ impl AppState {
         for tool in base_tools(lists.clone())
             .into_iter()
             .chain(about_person_tools(Arc::new(about_people.clone())))
+            .chain(help_tools(Arc::new(RegistryPanelPages::new(
+                connections.clone(),
+                identity.clone(),
+            ))))
             .chain(list_tools(lists.clone()))
             .chain(media_tools(media.clone()))
             .chain(live_information_tools(live_information.clone()))
