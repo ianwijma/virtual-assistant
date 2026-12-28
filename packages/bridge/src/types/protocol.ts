@@ -4721,6 +4721,121 @@ export type TownsFound = {
  */
 towns: Array<TownSummary>, };
 
+export type UsageService = "claude_code" | "codex" | "openrouter" | "elevenlabs" | "cartesia" | "deepgram";
+
+export type UsageUnit = "characters" | "credits" | "dollars";
+
+export type UsageAmount = { "type": "percent", 
+/**
+ * How much is used, from 0 to 100.
+ */
+used_percent: number, } | { "type": "out_of", 
+/**
+ * How much is used. It can be more than the limit.
+ */
+used_amount: number, 
+/**
+ * The limit itself.
+ */
+limit_amount: number, 
+/**
+ * What both count.
+ */
+unit: UsageUnit, } | { "type": "left", 
+/**
+ * How much is left. It can be below zero.
+ */
+left_amount: number, 
+/**
+ * What it counts.
+ */
+unit: UsageUnit, };
+
+export type UsageLimit = { 
+/**
+ * Tells it from the service's other limits, and stays the same.
+ */
+limit_key: string, 
+/**
+ * Its name for people, such as "5 hours".
+ */
+limit_name: string, 
+/**
+ * How far it is.
+ */
+amount: UsageAmount, 
+/**
+ * When it starts again. None: the service does not tell, or it never does.
+ */
+starts_again_at: Timestamp | null, };
+
+export type ServiceUsage = { 
+/**
+ * The service.
+ */
+service_name: UsageService, 
+/**
+ * Its limits, as it told them last.
+ */
+limits: Array<UsageLimit>, 
+/**
+ * When it told them. None: it has not told any.
+ */
+told_at: Timestamp | null, 
+/**
+ * Why it does not tell, or why the last try failed, in one sentence.
+ */
+problem: string | null, };
+
+export type UsageLimitsRead = Record<string, never>;
+
+export type UsageBalanceWarning = { 
+/**
+ * The service.
+ */
+service_name: UsageService, 
+/**
+ * The amount, in what the service counts.
+ */
+warn_below_amount: number, };
+
+export type UsageLimitsSettingsWrite = { 
+/**
+ * From which percentage the admins are warned, 1 to 99. None: only when a limit
+ * is reached.
+ */
+warn_at_percent: number | null, 
+/**
+ * The warnings for what is left. A service that is not in it has none.
+ */
+balance_warnings: Array<UsageBalanceWarning>, 
+/**
+ * A new admin key for Cartesia. Absent: the stored one stays. Empty: it is removed.
+ */
+cartesia_admin_key?: string, };
+
+export type UsageLimitsState = { 
+/**
+ * The services that are set up.
+ */
+services: Array<ServiceUsage>, 
+/**
+ * The services are being asked now: read again in a moment.
+ */
+is_asking: boolean, 
+/**
+ * From which percentage the admins are warned. None: only when a limit is reached.
+ */
+warn_at_percent: number | null, 
+/**
+ * The warnings for what is left, also of a service that is not in `services` now.
+ */
+balance_warnings: Array<UsageBalanceWarning>, 
+/**
+ * Whether an admin key for Cartesia is stored. The key itself is never sent.
+ */
+has_cartesia_admin_key: boolean, };
+
 export type MediaSourceKind = "open_subsonic" | "jellyfin" | "youtube";
 
 export type MediaFindKind = "track" | "album" | "video";
@@ -7060,6 +7175,9 @@ export type Messages = {
   "live_information.tested": LiveInformationTested,
   "live_information.towns_find": TownsFind,
   "live_information.towns_found": TownsFound,
+  "usage_limits.read": UsageLimitsRead,
+  "usage_limits.settings_write": UsageLimitsSettingsWrite,
+  "usage_limits.state": UsageLimitsState,
   "media.sources.list": MediaSourcesList,
   "media.sources.listed": MediaSourcesListed,
   "media.source.connect": MediaSourceConnect,

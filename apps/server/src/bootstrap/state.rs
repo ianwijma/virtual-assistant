@@ -64,6 +64,7 @@ use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::summoning::{SqliteSummoningLog, Summoner};
 use crate::timers::{TableCopyHolders, TimerService, TimersEventLog};
 use crate::update::{SqliteUpdateStateStore, UpdateService};
+use crate::usage_limits::{USAGE_LIMITS_SOURCE, UsageLimitsService};
 use crate::vault::Vault;
 use crate::vendor_tools::VendorTools;
 use crate::vendor_tools::install::HttpReleaseSource;
@@ -154,6 +155,8 @@ pub struct AppState {
     pub wallpapers: Arc<WallpaperService>,
     /// The vendors' AI tools: installing them and signing in.
     pub vendor_tools: Arc<VendorTools>,
+    /// How much of the outside services is used.
+    pub usage_limits: Arc<UsageLimitsService>,
     /// The tool server the vendor tools call our tools through. Stopped at shutdown.
     pub tool_server: Arc<ToolServer>,
     /// The turns of the assistants on a vendor's tool. Closed at shutdown.
@@ -480,6 +483,31 @@ impl AppState {
             config.data_dir.clone(),
         ));
         admin.set_vendor_tools(vendor_tools.clone());
+        let usage_calendar = notification_calendar.clone();
+        let (usage_notifications, usage_people) = (notifications.clone(), identity.clone());
+        let usage_limits = Arc::new(UsageLimitsService::new(
+            database.clone(),
+            vault.clone(),
+            vendor_tools.clone(),
+            connections.clone(),
+            clock.clone(),
+            move || usage_calendar.zone_name(),
+            move |title, text| match usage_people.list_people() {
+                Ok(people) => {
+                    for admin in people.into_iter().filter(|person| {
+                        person.role == heem_protocol::people::Role::Admin && !person.removed
+                    }) {
+                        usage_notifications.post_to_person_from(
+                            admin.id,
+                            USAGE_LIMITS_SOURCE,
+                            title,
+                            text,
+                        );
+                    }
+                }
+                Err(error) => tracing::error!("cannot tell the admins of a limit: {error}"),
+            },
+        ));
         let update = Arc::new(UpdateService::new(
             &config,
             Arc::new(SqliteUpdateStateStore::new(database.clone())),
@@ -573,6 +601,7 @@ impl AppState {
             admin_logs,
             wallpapers,
             vendor_tools,
+            usage_limits,
             tool_server,
             vendor_turns,
             update,

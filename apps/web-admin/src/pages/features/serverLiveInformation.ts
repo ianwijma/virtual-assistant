@@ -17,7 +17,7 @@ export function sentenceOf(detail: string): string {
 }
 
 /** The answer's body. A refusal rejects with what the server says is wrong. */
-function bodyOf(answer: Envelope, expected: string): unknown {
+export function bodyOf(answer: Envelope, expected: string): unknown {
   if (answer.type === expected) return answer.body;
   const { detail } = (answer.body ?? {}) as Partial<AdminRefused>;
   if (answer.type === "admin.refused" && detail) {

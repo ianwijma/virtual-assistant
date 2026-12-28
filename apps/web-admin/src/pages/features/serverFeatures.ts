@@ -45,6 +45,7 @@ import { createHomeSettings } from "./serverHome";
 import { createLiveInformation } from "./serverLiveInformation";
 import { createMailboxes } from "./serverMailboxes";
 import { createRouting } from "./serverRouting";
+import { createUsage } from "./serverUsage";
 import { PartialSaveError } from "./useDraft";
 import {
   hasOtherPictures,
@@ -1296,6 +1297,7 @@ export function createServerFeaturesInterface(
   const conversations = createConversations(bridge);
   const home = createHomeSettings(bridge);
   const liveInformation = createLiveInformation(bridge);
+  const usage = createUsage(bridge);
   return {
     ...routing,
     saveRouting: changing(routing.saveRouting),
@@ -1327,5 +1329,7 @@ export function createServerFeaturesInterface(
     saveHome: changing(home.saveHome),
     ...liveInformation,
     saveLiveInformation: changing(liveInformation.saveLiveInformation),
+    ...usage,
+    saveUsage: changing(usage.saveUsage),
   };
 }

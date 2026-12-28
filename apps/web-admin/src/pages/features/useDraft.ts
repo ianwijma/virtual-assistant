@@ -84,7 +84,11 @@ export function countChanges(saved: object, draft: object): number {
 }
 
 /** The fields that are never kept for the tab: a password or a key is typed again. */
-const SECRET_FIELDS = ["newAppPassword", "newOpenweatherKey"];
+const SECRET_FIELDS = [
+  "newAppPassword",
+  "newOpenweatherKey",
+  "newCartesiaAdminKey",
+];
 
 /**
  * For a page whose draft holds files, or household data that may not stay in

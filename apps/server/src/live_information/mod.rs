@@ -6,7 +6,7 @@
 //! and are forgotten on restart.
 
 mod admin;
-mod outside;
+pub(crate) mod outside;
 mod searxng;
 mod store;
 #[cfg(test)]
