@@ -46,7 +46,7 @@ const sourceOf = (place: string) =>
 
 /** Names that are not of a screen of ours. */
 const OTHER_NAMES =
-  /\b(Claude Code|Codex|ChatGPT|Claude|Gmail|SearXNG|Heem|AI|I)\b/g;
+  /\b(Claude Code|Codex|ChatGPT|Claude|Gmail|SearXNG|JSON|Heem|AI|I)\b/g;
 
 const namesOf = (pages: readonly { name: string }[]) =>
   pages.map((page) => page.name);

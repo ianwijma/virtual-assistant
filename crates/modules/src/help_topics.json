@@ -62,35 +62,40 @@
   {
     "topic_key": "add_an_assistant",
     "question": "How do I make another assistant?",
-    "answer": "On the page Assistants, press Add an assistant. Give it a Name and its Wake phrases, and press Save.",
+    "answer": "On the page Assistants, press Add an assistant. Give it a Name. Type a phrase under Wake phrases and press Add. Then press Save.",
     "page_name": "Assistants",
     "is_for_admins": false,
+    "member_answer": "On the page Assistants, press Add an assistant. Give it a Name. Type a phrase under Wake phrases and press Add. Switch on your devices under Assigned to: at first it is on none. Then press Save.",
+    "member_page_name": "Assistants",
     "named_labels": {
       "web-admin/src/pages/assistants": [
         "Add an assistant",
         "Name",
-        "Wake phrases"
+        "Wake phrases",
+        "Add",
+        "Assigned to"
       ]
     }
   },
   {
     "topic_key": "ai_provider_and_model",
     "question": "How do I choose the AI model an assistant thinks with?",
-    "answer": "First set up the company on the page AI providers. Then choose the assistant on the page Assistants: its Provider and Model are under Brain. Then press Save.",
+    "answer": "First set up the company on the page AI providers: Sign in, or fill in its Key or Address and press Save. Then choose the assistant on the page Assistants. Under Brain, choose the Provider and then a Model, and press Save.",
     "page_name": "AI providers",
     "is_for_admins": true,
     "named_labels": {
       "web-admin/src/pages/assistants": ["Provider", "Brain"],
-      "web-admin/src/pages/ai": ["Model"]
+      "web-admin/src/pages/ai": ["Sign in", "Key", "Address", "Model"]
     }
   },
   {
     "topic_key": "claude_or_chatgpt_subscription",
     "question": "How do I use a Claude or ChatGPT subscription?",
-    "answer": "On the page AI tools, press Install at Claude Code or Codex, and then Sign in. After that you can choose it for an assistant: on the page Assistants, at Provider under Brain.",
+    "answer": "On the page AI tools, press Install at Claude Code or Codex, and then Sign in. Then choose the assistant on the page Assistants. Under Brain, choose it as Provider, choose a Model, and press Save.",
     "page_name": "AI tools",
     "is_for_admins": true,
     "named_labels": {
+      "web-admin/src/pages/ai": ["Model"],
       "web-admin/src/pages/vendor-tools": ["Install", "Sign in"],
       "web-admin/src/pages/assistants": ["Provider", "Brain"]
     }
@@ -129,14 +134,15 @@
   {
     "topic_key": "add_a_household_device",
     "question": "How do I add a tablet or another device of the household?",
-    "answer": "On the page Devices, press Invite a household device and then Make invite. Type the code on the new device. A device that asked to join by itself is on that page under Waiting for approval.",
+    "answer": "On the page Devices, press Invite a household device and then Make invite. Type the code on the new device. A device that asked to join by itself is on that page under Waiting for approval: choose it and press Approve.",
     "page_name": "Devices",
     "is_for_admins": true,
     "named_labels": {
       "web-admin/src/pages/devices": [
         "Invite a household device",
         "Make invite",
-        "Waiting for approval"
+        "Waiting for approval",
+        "Approve"
       ]
     }
   },
@@ -155,11 +161,11 @@
   {
     "topic_key": "my_voice",
     "question": "How do I let Heem recognise my voice, or delete my voice?",
-    "answer": "In the settings of the app on your own phone or computer: Voice, then Your voice. You record it there. Once it is recorded, Delete my voice is there too.",
+    "answer": "In the settings of the app on your own phone or computer: Voice, then Your voice. You record it there. Once it is recorded, Delete my voice is there too: press it, and then Delete.",
     "is_for_admins": false,
     "named_labels": {
       "client/src/settings": ["Voice", "Your voice"],
-      "screens/src/enrolment": ["Delete my voice"]
+      "screens/src/enrolment": ["Delete my voice", "Delete"]
     }
   },
   {
@@ -188,7 +194,7 @@
   {
     "topic_key": "did_not_wake",
     "question": "Why did a device not wake, or wake by itself?",
-    "answer": "The page Summoning shows when a device heard a wake word or nearly heard one, and what it did then. When it heard nothing like one, there is no line. How easily devices wake is on the page Speech, under Wake word: Household sensitivity, and the devices that have a value of their own and do not follow it.",
+    "answer": "The page Summoning shows when a device heard a wake word or nearly heard one, and what it did then. When it heard nothing like one, there is no line. How easily devices wake is on the page Speech, under Wake word: Household sensitivity, and the devices that have a value of their own and do not follow it. Press Save after a change.",
     "page_name": "Summoning",
     "is_for_admins": true,
     "named_labels": {
@@ -206,10 +212,10 @@
   {
     "topic_key": "colours",
     "question": "How do I change the colours?",
-    "answer": "For one phone or computer: in the settings of the app there, under Look, at Accent. For the household: on the page Appearance, at Household accent. A device or a person with colours of their own does not follow that one.",
+    "answer": "For one phone or computer: in the settings of the app there, under Look, at Accent. For the household: on the page Appearance, at Household accent. Then press Save. A device or a person with colours of their own does not follow the household.",
     "page_name": "Appearance",
     "is_for_admins": false,
-    "member_answer": "In the settings of the app on your phone or computer, under Look, at Accent. An admin chooses the colours of the household.",
+    "member_answer": "In the settings of the app on your phone or computer, under Look, at Accent. Then press Save. An admin chooses the colours of the household.",
     "named_labels": {
       "client/src/settings": ["Look", "Accent"],
       "web-admin/src/pages/household": ["Household accent"]
@@ -249,7 +255,7 @@
   {
     "topic_key": "quiet_hours",
     "question": "How do I get no notifications at night?",
-    "answer": "On the page Notifications, choose the person and press Add quiet hours. Choose the hours, press Done and then Save. The notifications of that person wait until the hours end. Timers and alarms still ring.",
+    "answer": "On the page Notifications, choose the person and press Add quiet hours. Choose the hours, press Done and then Save. What goes to that person's own devices waits until the hours end. A device of the household can still show it at night. Timers and alarms still ring.",
     "page_name": "Notifications",
     "is_for_admins": true,
     "named_labels": {
@@ -297,12 +303,13 @@
   {
     "topic_key": "weather",
     "question": "How do I set up the weather at home?",
-    "answer": "On the page Live information, find your town under Your town. Choose a Weather service under Weather, and fill in what it asks for. Then press Save.",
+    "answer": "On the page Live information, type your town under Your town, and press Choose at the right one. Choose a Weather service under Weather, and fill in what it asks for. Then press Save.",
     "page_name": "Live information",
     "is_for_admins": true,
     "named_labels": {
       "web-admin/src/pages/features/LiveInformationPage": [
         "Your town",
+        "Choose",
         "Weather service",
         "Weather"
       ]
@@ -311,7 +318,7 @@
   {
     "topic_key": "web_search",
     "question": "How do I let assistants search the web?",
-    "answer": "It needs a SearXNG server of your own. On the page Live information, under Web search, fill in the Address of SearXNG and press Save.",
+    "answer": "It needs a SearXNG server of your own, whose settings allow answers in JSON. On the page Live information, under Web search, fill in the Address of SearXNG and press Save.",
     "page_name": "Live information",
     "is_for_admins": true,
     "named_labels": {
@@ -368,17 +375,17 @@
   {
     "topic_key": "report_a_bug",
     "question": "How do I report a bug or suggest something?",
-    "answer": "You can tell an assistant. Or in the settings of the app, under Feedback: Report a bug for something that does not work, and Suggest a feature for something you would like. An admin looks at it before it is sent on.",
+    "answer": "You can tell an assistant. Or in the settings of the app, under Feedback: Report a bug for something that does not work, and Suggest a feature for something you would like. Write it down and press Send. An admin looks at it before it is sent on.",
     "is_for_admins": false,
     "named_labels": {
       "client/src/settings": ["Feedback"],
-      "screens/src/feedback": ["Report a bug", "Suggest a feature"]
+      "screens/src/feedback": ["Report a bug", "Suggest a feature", "Send"]
     }
   },
   {
     "topic_key": "sign_out",
     "question": "How do I sign out of the app?",
-    "answer": "In the settings of the app, under Dangerous actions, at Sign out. That removes the device from the household, and what the app keeps on it.",
+    "answer": "In the settings of the app, under Dangerous actions, press Sign out. Type Sign out in the field and press the button Sign out to confirm. That removes the device from the household, and what the app keeps on it.",
     "is_for_admins": false,
     "named_labels": {
       "screens/src/danger": ["Dangerous actions", "Sign out"]
