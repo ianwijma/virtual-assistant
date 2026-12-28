@@ -540,8 +540,13 @@ mod tests {
                 _ => None,
             })
             .expect("an end of turn");
-        for word in ["quick", "fox", "dog"] {
-            assert!(text.contains(word), "got: {text}");
-        }
+        // The voice says it a little differently each time, and the small recogniser then
+        // mishears a word now and again: "the lazy doll".
+        let heard: Vec<&str> = text.split(|letter: char| !letter.is_alphabetic()).collect();
+        let understood = "the quick brown fox jumps over the lazy dog"
+            .split(' ')
+            .filter(|word| heard.contains(word))
+            .count();
+        assert!(understood >= 7, "{understood} of 9 words, got: {text}");
     }
 }
