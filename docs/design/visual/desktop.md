@@ -199,9 +199,9 @@ Status: agreed.
   time passes. See [approvals](../technical/server/approvals.md).
 - **The order of the actions follows this device's own use,** with recent
   use weighing more. Nothing is sent to the server.
-- **(reading) The launcher has no conversation of its own:** no chat bar in
-  place of the search line, and no wide layout for talking. The assistant's
-  window has it.
+- **(reading) Talking is in the assistant's window,** not in the launcher:
+  there is no chat bar in place of the search line. Typed chats are in the
+  launcher, see [the areas](#the-areas-in-the-launcher).
 - **The search line has a row of chips under it,** the person's four areas
   and All. The list shows "Running now" first, then every action with its
   keys at the end, and the highlighted row shows Enter. The foot has the
@@ -230,7 +230,11 @@ main window with areas on a person's computer.
 - **Enter or a click on a row of such a list opens that one.** Esc and Back
   go from it to its list, and from the list to the launcher's first page.
 - **What is open stands under the search line and the chips,** with Back at
-  the top left. The window gets wider for it.
+  the top left. The window gets wider for it: 760 by 560. Beside an open
+  list or chat is the column of all of them.
+- **Ctrl N makes a new one** in the lists and the chats.
+- **Words typed in the search line over an open area** search the first page.
+- **A chat whose assistant is gone can be read,** and says so; its bar is off.
 - **Overview is the launcher's first page:** what is running, and the actions
   by use. **Notifications** is the list of all notifications. (reading) It
   also holds the reports to review and the changes that were refused.

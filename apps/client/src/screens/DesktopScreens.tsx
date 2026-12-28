@@ -22,6 +22,7 @@ import {
   hasEmailButtons,
   hasUnseen,
   householdCards,
+  type ListedConversation,
   ListsArea,
   listIdOfSlotKey,
   listSlotKey,
@@ -109,7 +110,7 @@ export type AreaRequest = {
   /** Lists: start a new one. Timers: a new one of this kind. */
   startNew?: "list" | TimerKind;
   /** Chat: open this conversation, or a new one. */
-  conversation?: "new" | { conversationId: string; assistantId: string };
+  conversation?: "new" | ListedConversation;
 };
 
 export type DesktopScreensProps = {
@@ -435,8 +436,9 @@ export function DesktopScreens({
   const assistantIdNow = useRef(assistantId);
   assistantIdNow.current = assistantId;
   const openChat = useCallback(
-    (wanted: { conversationId: string; assistantId: string }) => {
-      if (wanted.assistantId !== assistantIdNow.current)
+    (wanted: ListedConversation) => {
+      // One that is only read needs no assistant to answer.
+      if (wanted.canGoOn && wanted.assistantId !== assistantIdNow.current)
         pick(wanted.assistantId);
       openConversation(wanted);
     },
@@ -573,6 +575,10 @@ export function DesktopScreens({
   ) : null;
   const chatNotice = emailWords.notice ? (
     <Banner kind="error">{emailWords.notice}</Banner>
+  ) : opened?.canGoOn === false ? (
+    <Banner>
+      You can read this chat. Its assistant does not answer here any more.
+    </Banner>
   ) : (
     copyCode.notice
   );
@@ -908,7 +914,7 @@ export function DesktopScreens({
             if (wanted) openChat(wanted);
           }}
           onNewConversation={() => startConversation(assistantId)}
-          unreachable={!session.signedIn}
+          unreachable={!session.signedIn || opened?.canGoOn === false}
           onSend={emailWords.send}
           about={emailWords.about}
           onDropAbout={emailWords.drop}

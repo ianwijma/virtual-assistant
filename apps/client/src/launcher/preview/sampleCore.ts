@@ -103,21 +103,72 @@ const answers: Record<string, (body: never) => unknown> = {
   "clipboard.send_targets_read": () => ({ send_targets: [] }),
 };
 
+const chat = (conversation_id: string, first_words: string, ago: number) => ({
+  conversation_id,
+  assistant: "juno",
+  first_words,
+  last_active_at: now - ago * minute,
+  can_go_on: true,
+});
+const chatLines = [
+  ["typed", "What is on for tomorrow?"],
+  ["assistant", "The dentist at 10:30, and a parcel between 14:00 and 16:00."],
+  ["typed", "Remind me at 10"],
+  ["assistant", "Done. I will remind you at 10:00."],
+].map(([from, line_text], place) => ({
+  line: place + 1,
+  from,
+  line_text,
+  said_at: now - 6 * minute,
+}));
+/** The requests whose answer has a name of its own. */
+const namedAnswers: Record<string, { type: string; body: unknown }> = {
+  "conversations.list": {
+    type: "conversations.page",
+    body: {
+      conversations: [
+        chat("k1", "What is on for tomorrow?", 6),
+        chat("k2", "How long do I boil an egg?", 190),
+        chat("k3", "Help me write to the landlord", 3000),
+      ],
+      has_more: false,
+    },
+  },
+  "conversations.read": {
+    type: "conversations.lines",
+    body: {
+      conversation_id: "k1",
+      assistant: "juno",
+      lines: chatLines,
+      has_more: false,
+    },
+  },
+};
+
+/** What the core says by itself, once for each listener. */
+const events: Record<string, unknown> = {
+  "session.welcome": { device: "desk", person: "p1", household_name: "Home" },
+  "assistants.assigned": {
+    assistants: [{ assistant: "juno", name: "Juno", wake_phrases: [] }],
+  },
+};
+
 export const sampleCore = {
   send: () => 1,
-  request: async (type: string, body: unknown) => ({
-    type: answers[type] ? type.replace(/_read$/, "") : "error",
-    id: 1,
-    body: answers[type]?.(body as never) ?? {},
-  }),
+  request: async (type: string, body: unknown) => {
+    const named = namedAnswers[type];
+    if (named) return { id: 1, ...named };
+    return {
+      type: answers[type] ? type.replace(/_read$/, "") : "error",
+      id: 1,
+      body: answers[type]?.(body as never) ?? {},
+    };
+  },
   on: (type: string, listener: (body: unknown, envelope: Envelope) => void) => {
-    if (type === "session.welcome")
+    const told = events[type];
+    if (told)
       queueMicrotask(() =>
-        listener({ device: "desk", household_name: "Home" }, {
-          type,
-          id: 1,
-          body: {},
-        } as unknown as Envelope),
+        listener(told, { type, id: 1, body: told } as unknown as Envelope),
       );
     return () => {};
   },

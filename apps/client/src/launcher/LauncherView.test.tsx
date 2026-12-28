@@ -64,7 +64,7 @@ test("an approval that is read back has Approve and Deny, no reply field", async
           active
           assistantName="Juno"
           personName="Ada"
-          onOpenArea={() => {}}
+          onOpenAssistant={() => {}}
           onOpenSettings={() => {}}
           onClose={() => {}}
         />
@@ -131,7 +131,7 @@ test("a chat message whose application takes a reply can be replied to", async (
           signedIn
           assistantName="Juno"
           personName="Ada"
-          onOpenArea={() => {}}
+          onOpenAssistant={() => {}}
           onOpenSettings={() => {}}
           onClose={() => {}}
         />
@@ -247,7 +247,7 @@ test("a reply to an email is shown once more, and stays when it was not sent", a
           assistantName="Juno"
           personId="p1"
           personName="Ada"
-          onOpenArea={() => {}}
+          onOpenAssistant={() => {}}
           onOpenSettings={() => {}}
           onClose={() => {}}
         />
@@ -417,7 +417,7 @@ test("Ctrl K in the clipboard opens the item's actions and no other panel", asyn
             active={active}
             assistantName="Juno"
             personName="Ada"
-            onOpenArea={() => {}}
+            onOpenAssistant={() => {}}
             onOpenSettings={() => {}}
             onClose={() => {}}
           />

@@ -1,0 +1,151 @@
+// @vitest-environment jsdom
+
+import { ReducedMotionProvider } from "@heem/ui";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import type { AreaRequest } from "../screens";
+import { LauncherView } from "./LauncherView";
+import type { LauncherLayout } from "./layoutSizes";
+import { sampleCore } from "./preview/sampleCore";
+
+beforeAll(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }) as unknown as MediaQueryList;
+  window.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  Element.prototype.scrollIntoView = () => {};
+});
+
+const nothing = () => {};
+const usage = { scores: async () => new Map(), used: async () => {} };
+let page: HTMLElement;
+let root: ReturnType<typeof createRoot>;
+let layout: LauncherLayout;
+/** The areas that were drawn, the last one last. */
+let asked: { request: AreaRequest; shown: boolean }[];
+
+beforeEach(async () => {
+  asked = [];
+  page = document.body.appendChild(document.createElement("div"));
+  root = createRoot(page);
+  await act(async () =>
+    root.render(
+      <ReducedMotionProvider reduced>
+        <LauncherView
+          bridge={sampleCore}
+          usage={usage}
+          active
+          assistantName="Juno"
+          personId="p1"
+          personName="Robin"
+          renderArea={(request, shown) => {
+            asked.push({ request, shown });
+            return <textarea aria-label="In the area" />;
+          }}
+          onOpenAssistant={nothing}
+          onOpenSettings={nothing}
+          onClose={nothing}
+          onLayoutChange={(next) => {
+            layout = next;
+          }}
+        />
+      </ReducedMotionProvider>,
+    ),
+  );
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  page.remove();
+});
+
+const line = () => {
+  const found = page.querySelector<HTMLInputElement>(
+    "[data-launcher-head] input",
+  );
+  if (!found) throw new Error("no search line");
+  return found;
+};
+const press = async (words: string) => {
+  // The row, not the chip above it.
+  const found = [...page.querySelectorAll<HTMLElement>("*")]
+    .filter(
+      (element) =>
+        element.children.length === 0 && element.textContent === words,
+    )
+    .at(-1);
+  if (!found) throw new Error(`no "${words}"`);
+  await act(async () => found.click());
+};
+const key = (name: string, ctrlKey = false) =>
+  act(async () => {
+    line().dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: name,
+        ctrlKey,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+const type = (words: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set?.call(line(), words);
+    line().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+test("Lists shows every list, Enter opens one, and Back goes the same way", async () => {
+  await press("Lists");
+  expect(page.textContent).toContain("Hardware store");
+  expect(layout).toBe("list");
+  await press("Hardware store");
+  expect(asked.at(-1)).toMatchObject({
+    request: { key: "list:h" },
+    shown: true,
+  });
+  expect(layout).toBe("area");
+  await key("Escape");
+  expect(page.textContent).toContain("Hardware store");
+  expect(asked.at(-1)?.shown).toBe(false);
+  await key("Escape");
+  expect(page.textContent).toContain("Clipboard");
+});
+
+test("a chat is opened from the list, and Ctrl N starts a new one", async () => {
+  await press("Chats");
+  await press("What is on for tomorrow?");
+  expect(asked.at(-1)?.request).toMatchObject({
+    key: "chat",
+    conversation: { conversationId: "k1", assistantId: "juno" },
+  });
+  await key("Escape");
+  await key("n", true);
+  expect(asked.at(-1)?.request).toMatchObject({
+    key: "chat",
+    conversation: "new",
+  });
+});
+
+test("one list is found by its name on the first page, also from an area", async () => {
+  await press("Timeline");
+  expect(asked.at(-1)?.request.key).toBe("timeline");
+  await type("weekend");
+  expect(asked.at(-1)?.shown).toBe(false);
+  await key("Enter");
+  expect(asked.at(-1)).toMatchObject({
+    request: { key: "list:w" },
+    shown: true,
+  });
+});

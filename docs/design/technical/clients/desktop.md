@@ -66,22 +66,27 @@ other screens. It has its own sizes.
   tiled by Sway, which the app cannot change: a person there adds a rule
   such as `for_window [title="Heem launcher"] floating enable` (not tried).
 - **Density.** It uses the compact density.
-- **Lists** show from the device's synced copy. The message that reads
-  lists from that copy is added by the Timer and list messages thread, in
-  a small pull request of its own. Lists in the launcher follow in a pull
-  request after the Launcher's first one.
-- **Timer keys.** Pause, +1 minute and Cancel on a running timer need the
-  timer's version, which the device's synced copy does not give the page.
-  A small pull request of its own adds a core command that edits a timer
-  from the device copy. The three keys in the launcher follow after the
-  Launcher's first pull request. Until then Enter opens the timer sheet
-  and the three actions are shown dimmed. Pause is Ctrl and P, because
-  Ctrl and Space open the launcher.
+- **Areas.** The launcher draws the shared screens themselves, without their
+  bar and frame (`frameless` of `DesktopScreens`), so an area can do in it
+  what it does everywhere. An area that was opened stays drawn behind the
+  other views until the app stops, so words typed in it are not lost. How a
+  person moves through them is in
+  [the visual design](../../visual/desktop.md#the-areas-in-the-launcher).
+- **Lists** show from the device's synced copy.
+- **Chats** are read from the server: see
+  [the protocol](../server/protocol.md). A chat in the launcher is a mirror
+  of the conversation in the assistant's window, which owns it: only that
+  window answers cards. Words typed in the launcher name their chat.
+- **Music** does not start by itself in the launcher. One window sounds at a
+  time.
+- **Running timers.** Enter on one opens the Timers area, where it can be
+  paused, changed and cancelled.
 
 ### Chips
 
 Under the search field is a row of chips: the person's four areas and
-"All". A chip opens its area. Tab moves to the next chip and Shift with
+"All". A chip opens its area; Overview is the launcher's first page. A list
+that is one of the four has a chip with its name. Tab moves to the next chip and Shift with
 Tab to the one before. The four areas are set on this device. "All" opens
 every area, as in the all-areas sheet, shown inside the launcher.
 

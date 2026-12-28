@@ -13,9 +13,14 @@ const listPages = 5;
 const linePages = 10;
 
 /** A conversation in the list, with the assistant it is with. */
-export type ListedConversation = ConversationSummary & { assistantId: string };
+export type ListedConversation = ConversationSummary & {
+  assistantId: string;
+  /** False: it can only be read, as its assistant does not answer here any more. */
+  canGoOn: boolean;
+};
 
 const listed = (kept: KeptSummary): ListedConversation => ({
+  canGoOn: kept.can_go_on,
   conversationId: kept.conversation_id,
   assistantId: kept.assistant,
   title: kept.first_words ?? "Chat",
@@ -123,7 +128,7 @@ export function useOpenedConversation(
   owner: string | undefined,
 ): {
   opened: OpenedConversation | undefined;
-  open: (conversation: { conversationId: string; assistantId: string }) => void;
+  open: (conversation: ListedConversation) => void;
   startNew: (assistantId: string) => void;
   leave: () => void;
   sendInto: SendInto;
@@ -141,13 +146,19 @@ export function useOpenedConversation(
     waiting.current = undefined;
     change(undefined);
   }, [change]);
-  useEffect(() => leave, [owner, leave]);
+  // Another person, or nobody any more: it is not theirs. The first one may be
+  // known only after a chat was opened.
+  const ownerBefore = useRef(owner);
+  useEffect(() => {
+    const before = ownerBefore.current;
+    ownerBefore.current = owner;
+    if (before !== undefined && before !== owner) leave();
+  }, [owner, leave]);
 
   const open = useCallback(
-    (wanted: { conversationId: string; assistantId: string }) => {
-      const { conversationId, assistantId } = wanted;
+    ({ conversationId, assistantId, canGoOn }: ListedConversation) => {
       waiting.current = undefined;
-      change({ conversationId, assistantId, keptLines: [] });
+      change({ conversationId, assistantId, canGoOn, keptLines: [] });
       readLines(bridge, conversationId).then(
         (keptLines) => {
           if (now.current?.conversationId !== conversationId) return;
@@ -164,7 +175,7 @@ export function useOpenedConversation(
   const startNew = useCallback(
     (assistantId: string) => {
       waiting.current = undefined;
-      change({ assistantId, keptLines: [] });
+      change({ assistantId, canGoOn: true, keptLines: [] });
     },
     [change],
   );

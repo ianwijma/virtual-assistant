@@ -32,6 +32,7 @@ test("kept lines come first, then what came in, with only its own cards", () => 
     {
       assistantId: "juno",
       conversationId: "c1",
+      canGoOn: true,
       keptLines: [kept(1, "Old"), kept(2, "Older words of a live line")],
     },
     {
@@ -44,7 +45,11 @@ test("kept lines come first, then what came in, with only its own cards", () => 
       cards: [card("other", 1), card("own", 2)],
     },
   );
-  expect(thread.lines.map((line) => line.text)).toEqual(["Old", "Live", "Next"]);
+  expect(thread.lines.map((line) => line.text)).toEqual([
+    "Old",
+    "Live",
+    "Next",
+  ]);
   expect(
     thread.cards.map((one) => [one.composed.card_id, one.linesBefore]),
   ).toEqual([["own", 2]]);
@@ -52,7 +57,7 @@ test("kept lines come first, then what came in, with only its own cards", () => 
 
 test("a new conversation is empty until its first words went out", () => {
   const thread = openedThread(
-    { assistantId: "juno", keptLines: [] },
+    { assistantId: "juno", canGoOn: true, keptLines: [] },
     { assistantId: "juno", lines: [live("c1", 1, "Before")], cards: [] },
   );
   expect(thread.lines).toEqual([]);

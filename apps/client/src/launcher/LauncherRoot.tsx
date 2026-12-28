@@ -13,6 +13,7 @@ import {
   useMicrophoneMute,
   workingKeys,
 } from "../settings";
+import { LauncherArea } from "./LauncherArea";
 import { LauncherView } from "./LauncherView";
 import {
   type LauncherHost,
@@ -95,9 +96,9 @@ export function LauncherRoot() {
   const closedAt = useRef<number | undefined>(undefined);
   const sized = useRef(false);
 
-  // The clipboard view has a preview beside its list: the window is wide.
-  const [wide, setWide] = useState(false);
-  const layout = settingsOpen ? "settings" : wide ? "wide" : "list";
+  // The open view decides how large the window is.
+  const [viewLayout, setViewLayout] = useState<LauncherLayout>("list");
+  const layout = settingsOpen ? "settings" : viewLayout;
   const layoutNow = useRef<LauncherLayout>(layout);
   layoutNow.current = layout;
   const [sizes] = useState(layoutSizes);
@@ -197,14 +198,18 @@ export function LauncherRoot() {
               keys: workingKeys(commandKeys, "toggle_mute")?.join(" "),
             }
           }
-          onOpenArea={(key) => {
-            // The assistant has a window of its own.
-            if (key === "assistant") host.openAssistant();
-            else host.handOver({ command: "open_area", area_key: key });
-          }}
+          renderArea={(request, shown) => (
+            <LauncherArea
+              bridge={hub.bridge}
+              request={request}
+              shown={shown && !settingsOpen}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          )}
+          onOpenAssistant={() => host.openAssistant()}
           onOpenSettings={() => setSettingsOpen(true)}
           onClose={() => host.hide()}
-          onWideChange={setWide}
+          onLayoutChange={setViewLayout}
         />
       </div>
       {settingsOpen ? (

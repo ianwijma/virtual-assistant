@@ -135,7 +135,8 @@ export function useConversation(
   // Another assistant shows its own conversation, which starts empty.
   const { lines, cards } = useMemo(() => {
     const live = conversationOf(kept, assistantId);
-    return opened?.assistantId === assistantId
+    // One that can only be read shows beside whichever assistant is picked.
+    return opened && (opened.assistantId === assistantId || !opened.canGoOn)
       ? openedThread(opened, live)
       : live;
   }, [kept, assistantId, opened]);

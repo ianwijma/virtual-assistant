@@ -1,11 +1,16 @@
 import type { ConversationLine as KeptLine } from "@heem/bridge";
-import type { AssistantConversation, ConversationLine } from "./conversationLines";
+import type {
+  AssistantConversation,
+  ConversationLine,
+} from "./conversationLines";
 
 /** The conversation a person opened from the list, or a new one they start. */
 export type OpenedConversation = {
   assistantId: string;
   /** Absent for a new one that has no words yet. */
   conversationId?: string;
+  /** False: it can only be read. */
+  canGoOn: boolean;
   /** Its lines as home keeps them, read when it was opened. */
   keptLines: KeptLine[];
 };
@@ -19,7 +24,8 @@ export function openedThread(
   live: AssistantConversation,
 ): AssistantConversation {
   const { assistantId, conversationId, keptLines } = opened;
-  if (conversationId === undefined) return { assistantId, lines: [], cards: [] };
+  if (conversationId === undefined)
+    return { assistantId, lines: [], cards: [] };
   const isOfIt = (line?: ConversationLine) =>
     line?.conversationId === conversationId;
   const liveLines = live.lines.filter(isOfIt);
