@@ -98,7 +98,8 @@ device forgets its sign-in, and when it pairs with a server whose address
 or pinned key differs from the stored one. Otherwise changes made for one
 household would be pushed into another, and the new server's events at or
 below the old read position would be skipped. The same server and key keep
-the state. The package "Device store wired in the client" builds it.
+the state. This is about pairing again. A signed-in device that reaches its
+server at another address it knows is not pairing, and keeps everything. The package "Device store wired in the client" builds it.
 
 **On a device, each functionality keeps dedicated tables with proper
 columns.** The core's storage ports are five typed stores: the sync

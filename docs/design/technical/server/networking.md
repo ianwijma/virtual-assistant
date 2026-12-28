@@ -39,11 +39,17 @@ a proper domain name. It is chosen at the beginning (decision 2449).
 - Reading: it is chosen in the first set-up of the server. The set-up
   suggests the number address the server has now, with the advice to keep
   it fixed in the router. Or an admin enters a domain name they own that
-  leads to the server.
+  leads to the server. It is part of the household pane, travels as
+  `household_address` in `setup.household`, and is kept as a household
+  setting.
+- Reading: the [web app](../clients/web-voice.md) always opens at it. The
+  link in the admin panel leads to `/app` at the household's address,
+  whatever address the panel itself is open at, and `/app` at any other
+  address of the server sends the browser on to it.
 - **The server's certificate names it,** next to the addresses of the
   machine.
-- **The [web app](../clients/web-voice.md) always opens at it.** The
-  installed apps use it too, and still try the other addresses they know.
+- **The installed apps use it too,** and still try the other addresses they
+  know.
 - **Moving to a new address comes later,** for every client (decision
   2450). It is
   [issue 907](https://github.com/ianwijma/virtual-assistant/issues/907).

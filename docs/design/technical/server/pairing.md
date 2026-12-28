@@ -307,7 +307,9 @@ Signing in a device uses these messages, in the envelope of
   room and its capabilities. For a household device this is its
   announcement. A household device that announces itself again also
   sends its waiting token. The app also says its form there: phone,
-  tablet or desktop. The server keeps it with the device, so it knows
+  tablet or desktop. The web app says that it is the web app, whatever it
+  runs on, so it is never taken for a person's phone. The admin panel says
+  no form. The server keeps it with the device, so it knows
   which device is a person's phone (see
   [notifications and routing](notifications-and-routing.md)). The
   package "Device form at sign-in" builds it.

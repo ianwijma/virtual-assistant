@@ -144,6 +144,12 @@ Status: draft. Only the outline is decided.
   it as a notification, which rings the same. When it is not connected the
   ring waits for it, and goes to no other device. An alarm that rings
   twice is better than one that nobody hears.
+- **A web app may be connected and still make no sound:** the browser can
+  pause a page in the background or block its sound. Reading: it reports a
+  ring only once the sound plays. Without its report within 10 seconds of
+  the moment, the server treats it as a device that is not connected, and
+  the ring goes to the phone of the person who set it. When there is no such
+  phone, nothing rings, and the page shows the timer as ended.
 - **A device reports a ring only once it is heard,** and the phone does not
   ring again for one that rings, waits or was stopped there.
 - **A late report never takes a snooze away.** A ring that was snoozed on
@@ -169,8 +175,10 @@ Status: draft. Only the outline is decided.
   timer id and its due time. The device's report on reconnect settles the
   server's other rings of that occurrence.
 - **A device that holds its own copy always rings from its own copy,**
-  also while it is connected. The server never sends a computer a timer ring,
-  and a phone or tablet only the late one above. It falls back to other devices only when that device is not connected. The
+  also while it is connected. The server never sends a computer or a web app
+  a timer ring, and a phone or tablet only the late one above. It falls back
+  to other devices only when that device is not connected, or is a web app
+  that did not report in time. The
   owner's words: "the device's timer, because you are at the device".
 - **The desktop app rings timers from its own copy.** The package "Timer
   and list messages" wires the device tables, the event apply, the due

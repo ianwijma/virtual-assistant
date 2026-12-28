@@ -288,7 +288,9 @@ messages:
   the household's interface language, a
   [setting](settings.md#the-settings) like the others, and keeps
   English in place of a language the interface does not have. Sent again,
-  the last one counts.
+  the last one counts. Reading: it also holds
+  [the household's address](networking.md#the-households-address)
+  (`household_address`).
 - `setup.saved`: the server's answer when it kept what was sent.
 - `setup.refused`: the server's answer when it did not. The reasons are:
   - `already_set_up`: the server has an admin already, and the sender is

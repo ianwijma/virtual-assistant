@@ -29,8 +29,9 @@ who do not want to install the app.
 - **The admin panel has a link to it** (decision 2448).
   Reading: it is called "Open web app".
 - **A browser ties the page to the address it was opened at.** The sign-in,
-  the saved copy and changes that wait belong to that address. So the web
-  app always opens at [the household's address](../server/networking.md#the-households-address).
+  the saved copy and changes that wait belong to that address.
+  Reading: the web app always opens at
+  [the household's address](../server/networking.md#the-households-address).
   When that changes, each browser is set up again, until moving to a new
   address is built.
 - **A public domain comes later.** The same page on a domain of the project
@@ -78,9 +79,10 @@ voice need home, as on every client.
   and one earlier visit while home could be reached.
 - **A timer rings only while the page is open.** A closed page cannot ring.
   A page in the background may be paused by the browser, and sound may need
-  one touch on the page first.
-- **A browser may delete the copy.** Safari may do so after 7 days in which
-  nobody used the page, unless it is on the Home Screen. A change that was not sent
+  one touch on the page first. Then the ring goes to a phone, see
+  [timers](../server/timers.md).
+- **A browser may delete the copy.** Safari may do so after 7 days on which
+  the browser was used but this page was not touched, unless it is on the Home Screen. A change that was not sent
   yet is then lost, and the page is set up again.
 
 ## Voice and chat
@@ -138,6 +140,9 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
+- A timer is due on a web app that cannot make a sound. What happens?
+  Reading: after 10 seconds it rings on the phone of the person who set it.
+  Without such a phone nothing rings. (To confirm.)
 - When and how is the household's address chosen?
   Reading: in the first set-up of the server, and the web app always opens
   at it. See [networking](../server/networking.md#the-households-address).
