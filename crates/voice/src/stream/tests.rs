@@ -78,6 +78,7 @@ impl VoiceAssistant for ScriptedAssistant {
             voice: Voice {
                 id: format!("voice-{answer_number}"),
                 language: "en".into(),
+                ..Voice::default()
             },
             tag_offer: None,
             request_id: Some(format!("request-{answer_number}")),
@@ -99,6 +100,7 @@ impl VoiceAssistant for ScriptedAssistant {
             voice: Voice {
                 id: "announcer".into(),
                 language: "en".into(),
+                ..Voice::default()
             },
             tag_offer: None,
             request_id: Some("announcement".into()),

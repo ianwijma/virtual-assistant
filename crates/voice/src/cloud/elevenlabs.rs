@@ -1,6 +1,9 @@
 //! `ElevenLabsTextToSpeech`: ElevenLabs' streaming endpoint with timestamps.
 
+use std::ops::Range;
+
 use futures::channel::mpsc::{UnboundedSender, unbounded};
+use heem_core::character::VoiceExpression;
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, SPEECH_SAMPLE_RATE};
@@ -11,15 +14,32 @@ use super::{FailureReport, runtime, status_error, until_dropped};
 use crate::cancel::{OutputDropped, watch};
 use crate::tts::timings::timings_from_character_times;
 
-/// The model used when none is chosen.
-pub const DEFAULT_MODEL: &str = "eleven_flash_v2_5";
+/// The model used when none is chosen (decision 2488).
+pub const DEFAULT_ELEVENLABS_MODEL: &str = "eleven_v4_turbo";
+
+/// The models an admin can choose. The admin panel has the same list with a title for each
+/// (apps/web-admin/src/pages/assistants/ElevenLabsFields.tsx).
+pub const ELEVENLABS_MODELS: [&str; 4] = [
+    DEFAULT_ELEVENLABS_MODEL,
+    "eleven_v4",
+    "eleven_multilingual_v2",
+    "eleven_flash_v2_5",
+];
+
+/// Whether a model can laugh, whisper and so on. The others read the words of a tag out loud.
+pub fn elevenlabs_model_expresses(model_name: &str) -> bool {
+    model_name.starts_with("eleven_v4")
+}
+
+/// How much of what was said before is sent along, in characters, so that a clause goes on
+/// in the same tone.
+const SAID_BEFORE_CHARACTERS: usize = 300;
 
 const BASE_URL: &str = "https://api.elevenlabs.io";
 
 /// Text to speech by ElevenLabs.
 pub struct ElevenLabsTextToSpeech {
     api_key: String,
-    model: String,
     client: reqwest::Client,
     on_failure: Option<FailureReport>,
 }
@@ -43,27 +63,23 @@ impl ElevenLabsTextToSpeech {
         self.failed(PortError::other("elevenlabs: the sound cannot be read"))
     }
 
-    /// With the default model.
+    /// With the API key.
     pub fn new(api_key: String) -> Self {
-        Self::with_model(api_key, DEFAULT_MODEL.to_string())
-    }
-
-    /// With a chosen model.
-    pub fn with_model(api_key: String, model: String) -> Self {
         Self {
             api_key,
-            model,
             client: reqwest::Client::new(),
             on_failure: None,
         }
     }
 
     /// The request for one clause.
-    fn request(&self, voice: &Voice, clause: &Clause) -> reqwest::RequestBuilder {
-        let mut body = serde_json::json!({ "text": clause.text, "model_id": self.model });
-        if !voice.language.is_empty() && self.model.contains("v2_5") {
-            body["language_code"] = serde_json::json!(voice.language);
-        }
+    fn request(
+        &self,
+        voice: &Voice,
+        text: &RequestText,
+        said_before: &str,
+    ) -> reqwest::RequestBuilder {
+        let body = request_body(voice, text, said_before);
         self.client
             .post(format!(
                 "{BASE_URL}/v1/text-to-speech/{}/stream/with-timestamps?output_format=pcm_{SPEECH_SAMPLE_RATE}",
@@ -72,6 +88,110 @@ impl ElevenLabsTextToSpeech {
             .header("xi-api-key", &self.api_key)
             .json(&body)
     }
+}
+
+/// The model a voice speaks with.
+fn model_of(voice: &Voice) -> &str {
+    voice
+        .elevenlabs
+        .as_ref()
+        .map_or(DEFAULT_ELEVENLABS_MODEL, |settings| &settings.model_name)
+}
+
+fn request_body(voice: &Voice, text: &RequestText, said_before: &str) -> serde_json::Value {
+    let model = model_of(voice);
+    let mut body = serde_json::json!({ "text": text.text, "model_id": model });
+    // Multilingual v2 finds the language itself and refuses a code.
+    if !voice.language.is_empty() && model != "eleven_multilingual_v2" {
+        body["language_code"] = serde_json::json!(voice.language);
+    }
+    if !said_before.is_empty() {
+        body["previous_text"] = serde_json::json!(said_before);
+    }
+    if let Some(settings) = &voice.elevenlabs {
+        body["voice_settings"] = serde_json::json!({
+            "stability": f64::from(settings.stability_percent) / 100.0,
+            "similarity_boost": f64::from(settings.similarity_percent) / 100.0,
+        });
+    }
+    body
+}
+
+/// The words for an expression in ElevenLabs' own tags.
+fn elevenlabs_tag(expression: VoiceExpression) -> &'static str {
+    match expression {
+        VoiceExpression::Laugh => "[laughs]",
+        VoiceExpression::Giggle => "[giggles]",
+        VoiceExpression::Chuckle => "[chuckles]",
+        VoiceExpression::Snort => "[snorts]",
+        VoiceExpression::Wheeze => "[wheezing]",
+        VoiceExpression::Sigh => "[sighs]",
+        VoiceExpression::BreatheIn => "[inhales deeply]",
+        VoiceExpression::BreatheOut => "[exhales sharply]",
+        VoiceExpression::ClearThroat => "[clears throat]",
+        VoiceExpression::Whisper => "[whispers]",
+        VoiceExpression::Sarcastic => "[sarcastic]",
+        VoiceExpression::Curious => "[curious]",
+        VoiceExpression::Excited => "[excited]",
+        VoiceExpression::Crying => "[crying]",
+        VoiceExpression::Mischievous => "[mischievously]",
+        VoiceExpression::Happy => "[happy]",
+        VoiceExpression::Sad => "[sad]",
+        VoiceExpression::Angry => "[angry]",
+        VoiceExpression::Annoyed => "[annoyed]",
+        VoiceExpression::Appalled => "[appalled]",
+        VoiceExpression::Thoughtful => "[thoughtful]",
+        VoiceExpression::Surprised => "[surprised]",
+    }
+}
+
+/// The text of a clause as it is sent, with the expressions in it.
+#[derive(Debug, Default, PartialEq)]
+struct RequestText {
+    text: String,
+    /// Where the expressions stand in `text`, in bytes. They are not words of the clause.
+    added: Vec<Range<usize>>,
+}
+
+impl RequestText {
+    fn new(clause: &Clause, model_name: &str) -> Self {
+        if !elevenlabs_model_expresses(model_name) {
+            return Self {
+                text: clause.text.clone(),
+                added: Vec::new(),
+            };
+        }
+        let mut request = Self::default();
+        let mut from = 0;
+        for placed in &clause.expressions {
+            let place = placed.place.clamp(from, clause.text.len());
+            if !clause.text.is_char_boundary(place) {
+                continue;
+            }
+            request.push_words(&clause.text[from..place]);
+            let start = request.text.len();
+            request.text.push_str(elevenlabs_tag(placed.expression));
+            request.text.push(' ');
+            request.added.push(start..request.text.len());
+            from = place;
+        }
+        request.push_words(&clause.text[from..]);
+        request
+    }
+
+    /// Words with square brackets, such as the subject of an email, would be taken for a
+    /// tag, also one for a sound effect.
+    fn push_words(&mut self, words: &str) {
+        self.text
+            .push_str(&words.replace('[', "(").replace(']', ")"));
+    }
+}
+
+/// The end of a text, at most `length` characters of it.
+fn last_characters(text: &str, length: usize) -> &str {
+    let skipped = text.chars().count().saturating_sub(length);
+    let start = text.char_indices().nth(skipped).map_or(0, |(at, _)| at);
+    &text[start..]
 }
 
 #[async_trait::async_trait]
@@ -90,18 +210,21 @@ impl TextToSpeech for ElevenLabsTextToSpeech {
         // only send the first clause after this call returns.
         let this = Self {
             api_key: self.api_key.clone(),
-            model: self.model.clone(),
             client: self.client.clone(),
             on_failure: self.on_failure.clone(),
         };
         runtime.spawn(async move {
+            let mut said_before = String::new();
             while let Some(clause) = dropped.next_of(&mut clauses).await {
                 if !this
-                    .speak_clause(&voice, &clause, &chunks_tx, &mut dropped)
+                    .speak_clause(&voice, &clause, &said_before, &chunks_tx, &mut dropped)
                     .await
                 {
                     return;
                 }
+                said_before.push_str(clause.text.trim());
+                said_before.push(' ');
+                said_before = last_characters(&said_before, SAID_BEFORE_CHARACTERS).to_owned();
             }
         });
         Ok(boxed(chunks_rx))
@@ -112,9 +235,11 @@ impl ElevenLabsTextToSpeech {
     async fn send_request(
         &self,
         voice: &Voice,
-        clause: &Clause,
+        text: &RequestText,
+        said_before: &str,
     ) -> Result<reqwest::Response, PortError> {
-        let response = self.request(voice, clause).send().await.map_err(|error| {
+        let request = self.request(voice, text, said_before);
+        let response = request.send().await.map_err(|error| {
             PortError::unavailable(format!("elevenlabs: {}", error.without_url()))
         })?;
         if response.status().is_success() {
@@ -130,13 +255,16 @@ impl ElevenLabsTextToSpeech {
         &self,
         voice: &Voice,
         clause: &Clause,
+        said_before: &str,
         chunks: &UnboundedSender<SpeechChunk>,
         dropped: &mut OutputDropped,
     ) -> bool {
         if clause.text.trim().is_empty() {
             return chunks.unbounded_send(silent_chunk(clause)).is_ok();
         }
-        let response = match until_dropped(dropped, self.send_request(voice, clause)).await {
+        let text = RequestText::new(clause, model_of(voice));
+        let request = self.send_request(voice, &text, said_before);
+        let response = match until_dropped(dropped, request).await {
             Some(Ok(response)) => response,
             Some(Err(error)) => return self.failed(error),
             None => return false,
@@ -170,7 +298,7 @@ impl ElevenLabsTextToSpeech {
                 return false;
             }
         }
-        chunks.unbounded_send(spoken.finish(clause)).is_ok()
+        chunks.unbounded_send(spoken.finish(clause, &text)).is_ok()
     }
 }
 
@@ -244,13 +372,25 @@ impl SpokenClause {
     }
 
     /// The last chunk. The character times are used only when they cover the
-    /// whole clause text, one time for each character; when a piece of the
-    /// alignment is missing, the times are estimated instead.
-    fn finish(self, clause: &Clause) -> SpeechChunk {
+    /// whole text that was sent, one time for each character; when a piece of
+    /// the alignment is missing, the times are estimated instead. The
+    /// expressions are left out: they are not in the clause.
+    fn finish(self, clause: &Clause, sent: &RequestText) -> SpeechChunk {
         let complete = self.characters.len() == self.character_start_times_ms.len()
-            && self.characters.concat() == clause.text;
+            && self.characters.concat() == sent.text;
         let timings = complete.then(|| {
-            timings_from_character_times(&self.characters, &self.character_start_times_ms)
+            let mut at = 0;
+            let (characters, times): (Vec<String>, Vec<u32>) = self
+                .characters
+                .into_iter()
+                .zip(self.character_start_times_ms)
+                .filter(|(character, _)| {
+                    let start = at;
+                    at += character.len();
+                    !sent.added.iter().any(|added| added.contains(&start))
+                })
+                .unzip();
+            timings_from_character_times(&characters, &times)
         });
         self.audio.finish(clause, timings)
     }
@@ -261,17 +401,102 @@ mod tests {
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD;
     use futures::StreamExt;
-    use heem_core::ports::text_to_speech::TimingSource;
+    use heem_core::ports::text_to_speech::{ElevenLabsSettings, PlacedExpression, TimingSource};
     use heem_protocol::audio::SPEECH_FRAME_SAMPLES;
 
     use super::*;
+
+    fn placed(place: usize, expression: VoiceExpression) -> PlacedExpression {
+        PlacedExpression { place, expression }
+    }
+
+    #[test]
+    fn expressions_are_sent_as_tags_and_take_no_place_in_the_word_times() {
+        let clause = Clause {
+            id: 2,
+            text: "Oh [no] you".to_string(),
+            expressions: vec![
+                placed(0, VoiceExpression::Whisper),
+                placed(8, VoiceExpression::Laugh),
+            ],
+        };
+        let sent = RequestText::new(&clause, "eleven_v4_turbo");
+        // What looks like a tag in the words themselves is not one.
+        assert_eq!(sent.text, "[whispers] Oh (no) [laughs] you");
+
+        let characters: Vec<String> = sent.text.chars().map(String::from).collect();
+        let starts: Vec<f64> = (0..characters.len()).map(|n| n as f64 / 10.0).collect();
+        let line = serde_json::json!({
+            "alignment": { "characters": characters, "character_start_times_seconds": starts },
+        });
+        let mut spoken = SpokenClause::default();
+        spoken.absorb(line.to_string().as_bytes());
+        let timings = spoken.finish(&clause, &sent).timings.expect("timings");
+        assert_eq!(timings.source, TimingSource::Voice);
+        let words: Vec<(usize, u32)> = timings
+            .words
+            .iter()
+            .map(|word| (word.text_start, word.start_ms))
+            .collect();
+        assert_eq!(words, [(0, 1100), (3, 1400), (8, 2800)]);
+    }
+
+    #[test]
+    fn a_model_without_expressions_gets_the_words_only() {
+        let clause = Clause {
+            id: 2,
+            text: "Oh [no]".to_string(),
+            expressions: vec![placed(0, VoiceExpression::Laugh)],
+        };
+        let sent = RequestText::new(&clause, "eleven_flash_v2_5");
+        assert_eq!(sent.text, "Oh [no]");
+    }
+
+    #[test]
+    fn the_settings_of_the_assistant_are_sent() {
+        let mut voice = Voice {
+            language: "en".to_string(),
+            ..Voice::default()
+        };
+        let text = RequestText {
+            text: "Hi".to_string(),
+            added: Vec::new(),
+        };
+        assert_eq!(
+            request_body(&voice, &text, ""),
+            serde_json::json!({
+                "text": "Hi", "model_id": "eleven_v4_turbo", "language_code": "en",
+            })
+        );
+        voice.elevenlabs = Some(ElevenLabsSettings {
+            model_name: "eleven_multilingual_v2".to_string(),
+            stability_percent: 30,
+            similarity_percent: 90,
+        });
+        assert_eq!(
+            request_body(&voice, &text, "Hello there. "),
+            serde_json::json!({
+                "text": "Hi", "model_id": "eleven_multilingual_v2",
+                "previous_text": "Hello there. ",
+                "voice_settings": { "stability": 0.3, "similarity_boost": 0.9 },
+            })
+        );
+    }
+
+    #[test]
+    fn only_the_end_of_a_long_text_is_kept() {
+        assert_eq!(last_characters("één twee", 6), "n twee");
+        assert_eq!(last_characters("twee", 6), "twee");
+    }
 
     #[test]
     fn a_missing_piece_of_the_alignment_gives_estimated_times() {
         let clause = Clause {
             id: 2,
             text: "Hi you".to_string(),
+            ..Clause::default()
         };
+        let sent = RequestText::new(&clause, DEFAULT_ELEVENLABS_MODEL);
         let mut spoken = SpokenClause::default();
         let only_the_end = serde_json::json!({
             "alignment": {
@@ -280,7 +505,7 @@ mod tests {
             },
         });
         spoken.absorb(only_the_end.to_string().as_bytes());
-        let timings = spoken.finish(&clause).timings.expect("timings");
+        let timings = spoken.finish(&clause, &sent).timings.expect("timings");
         assert_eq!(timings.source, TimingSource::Estimate);
     }
 
@@ -289,7 +514,9 @@ mod tests {
         let clause = Clause {
             id: 2,
             text: "Hi you".to_string(),
+            ..Clause::default()
         };
+        let sent = RequestText::new(&clause, DEFAULT_ELEVENLABS_MODEL);
         let bytes: Vec<u8> = (0..SPEECH_FRAME_SAMPLES as i16 * 2 + 50)
             .flat_map(i16::to_le_bytes)
             .collect();
@@ -321,7 +548,7 @@ mod tests {
         }
         assert_eq!(frames, 2);
 
-        let last = spoken.finish(&clause);
+        let last = spoken.finish(&clause, &sent);
         assert!(last.last);
         assert_eq!(last.frames.len(), 1);
         let timings = last.timings.expect("timings");
@@ -345,10 +572,12 @@ mod tests {
         let voice = Voice {
             id: LIVE_TEST_VOICE.to_string(),
             language: "en".to_string(),
+            elevenlabs: None,
         };
         let clauses = futures::stream::iter([Clause {
             id: 1,
             text: "Hello, this is a short test of the cloud voice.".to_string(),
+            expressions: vec![placed(0, VoiceExpression::Laugh)],
         }]);
         let mut chunks = speech.speak(voice, boxed(clauses)).await.expect("connect");
         let mut all = Vec::new();

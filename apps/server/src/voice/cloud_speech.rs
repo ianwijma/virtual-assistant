@@ -121,7 +121,7 @@ impl TextToSpeech for CloudSpeech {
         );
         let cloud_voice = Voice {
             id: id.to_string(),
-            language: voice.language.clone(),
+            ..voice.clone()
         };
         let (chunks_tx, chunks_rx) = mpsc::unbounded_channel();
         let own_voice = self.own_voice.clone();
@@ -279,6 +279,7 @@ async fn speak_with_own(
     let voice = Voice {
         id: own_voice.voice_id.clone(),
         language: language.to_string(),
+        elevenlabs: None,
     };
     own_voice.engine.speak(voice, clauses).await
 }
@@ -315,10 +316,8 @@ impl TextToSpeech for CloudVoiceTest {
         );
         let clauses: Vec<Clause> = clauses.collect().await;
         let clause_count = clauses.len();
-        let voice = Voice {
-            id: id.to_string(),
-            language: voice.language,
-        };
+        let id = id.to_string();
+        let voice = Voice { id, ..voice };
         let speaking = async {
             let mut spoken = engine
                 .speak(voice, boxed(stream::iter(clauses)))
@@ -416,6 +415,7 @@ mod tests {
         Voice {
             id: "elevenlabs:sarah".into(),
             language: "en".into(),
+            ..Voice::default()
         }
     }
 
@@ -426,6 +426,7 @@ mod tests {
                 .map(|(id, text)| Clause {
                     id: id as u32,
                     text: text.into(),
+                    ..Clause::default()
                 }),
         )
     }
@@ -530,6 +531,7 @@ mod tests {
             let clause = Clause {
                 id: 0,
                 text: "One.".into(),
+                ..Clause::default()
             };
             clauses_tx.unbounded_send(clause).unwrap();
             let wait = Duration::from_millis(100);
@@ -588,10 +590,12 @@ mod tests {
             let clauses = boxed(stream::iter([Clause {
                 id: 0,
                 text: "Hello there.".into(),
+                ..Clause::default()
             }]));
             let voice = Voice {
                 id: voice.voice_id,
                 language: "en".into(),
+                ..Voice::default()
             };
             let chunks: Vec<SpeechChunk> = speech
                 .speak(voice, clauses)

@@ -101,6 +101,7 @@ impl VoiceAssistant for ScriptedAssistant {
             voice: Voice {
                 id: "test".into(),
                 language: "en".into(),
+                ..Voice::default()
             },
             tag_offer: None,
             request_id: None,

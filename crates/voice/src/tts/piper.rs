@@ -442,10 +442,12 @@ mod tests {
         let voice = Voice {
             id: "ljspeech".into(),
             language: "en".into(),
+            ..Voice::default()
         };
         let clauses = boxed(stream::iter([Clause {
             id: 7,
             text: text.into(),
+            ..Clause::default()
         }]));
         let chunks: Vec<SpeechChunk> =
             block_on(async { speech.speak(voice, clauses).await.unwrap().collect().await });

@@ -143,6 +143,11 @@ in normal speech and is easy to cut out of text that is still arriving.
   answer can do them: ElevenLabs with v4 Turbo or v4.
 - **The list is all that ElevenLabs names for a voice.** Its sound effects,
   accents and singing are not in it.
+- **A sound comes once, at its tag. A way of speaking,** such as
+  `[[whisper]]`, holds until the sentence ends, also when the sentence is
+  spoken in more than one clause.
+- **A tag of the voice alone is not sent to the device.** It is in the
+  sound, as a pause is.
 - **A voice that cannot do them leaves them out** and says the words as
   usual. So does the server's own voice when it takes over from a cloud
   voice that fails.

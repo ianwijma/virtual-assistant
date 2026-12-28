@@ -1,16 +1,30 @@
 //! Text to speech. A provider part of the server (the `voice` crate) fills it in.
 
+use heem_protocol::admin::ElevenLabsVoice;
 use heem_protocol::audio::AudioFrame;
 
 use super::{PortError, SendOutsideWasm, Stream, SyncOutsideWasm};
+use crate::character::VoiceExpression;
 
 /// A piece of the answer to speak.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Clause {
     /// The clause's number.
     pub id: u32,
     /// The text.
     pub text: String,
+    /// Where the voice laughs, whispers and so on, in the order of the text. A voice that
+    /// cannot do it leaves it out.
+    pub expressions: Vec<PlacedExpression>,
+}
+
+/// An expression of the voice at a place in a clause.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlacedExpression {
+    /// Where it stands in the clause's text, in bytes. 0 is before the words.
+    pub place: usize,
+    /// What the voice does.
+    pub expression: VoiceExpression,
 }
 
 /// Speech audio that belongs to one clause.
@@ -62,12 +76,45 @@ pub enum TimingSource {
 }
 
 /// A voice.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Voice {
     /// The voice's id.
     pub id: String,
     /// The language.
     pub language: String,
+    /// How it is to speak when it is a voice of ElevenLabs. `None`: as it does by itself.
+    pub elevenlabs: Option<ElevenLabsSettings>,
+}
+
+/// How a voice of ElevenLabs is to speak.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ElevenLabsSettings {
+    /// The model, for example `eleven_v4_turbo`.
+    pub model_name: String,
+    /// How steady the voice is, from 0 (lively) to 100 (always the same).
+    pub stability_percent: u8,
+    /// How close it stays to the original voice, from 0 to 100.
+    pub similarity_percent: u8,
+}
+
+impl From<ElevenLabsVoice> for ElevenLabsSettings {
+    fn from(voice: ElevenLabsVoice) -> Self {
+        Self {
+            model_name: voice.model_name,
+            stability_percent: voice.stability_percent,
+            similarity_percent: voice.similarity_percent,
+        }
+    }
+}
+
+impl From<ElevenLabsSettings> for ElevenLabsVoice {
+    fn from(settings: ElevenLabsSettings) -> Self {
+        Self {
+            model_name: settings.model_name,
+            stability_percent: settings.stability_percent,
+            similarity_percent: settings.similarity_percent,
+        }
+    }
 }
 
 /// A speech maker.

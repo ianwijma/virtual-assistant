@@ -11,7 +11,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, expect, test } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import {
   createFakeAiProvidersApi,
   createServerAiProvidersApi,
@@ -278,8 +278,56 @@ test("an admin sets how strict it is in recognising a voice, and an untouched on
   expect(await saved(2)).toMatchObject({ strictness_percent: 75 });
 });
 
-test("a member does not see how strict it is", async () => {
+test("an admin sets how a voice of ElevenLabs speaks, and hears it before saving", async () => {
   const assistantsApi = createFakeAssistantsApi();
+  const [heem] = await assistantsApi.list();
+  const assistant = { ...heem, voice: "elevenlabs:abc" };
+  const speechApi = createFakeSpeechApi();
+  const tested = vi.spyOn(speechApi, "testVoice");
+  const updated = vi.spyOn(assistantsApi, "update");
+  const user = userEvent.setup();
+  render(
+    <ReducedMotionProvider reduced>
+      <AssistantPage
+        assistantsApi={assistantsApi}
+        aiProvidersApi={createFakeAiProvidersApi()}
+        speechApi={speechApi}
+        assistant={assistant}
+        onSaved={() => {}}
+        onRemoved={() => {}}
+      />
+    </ReducedMotionProvider>,
+  );
+  const model = await screen.findByRole("combobox", { name: /^Voice model/ });
+  expect(model.textContent).toContain("v4 Turbo");
+  await user.click(model);
+  await user.click(await screen.findByRole("option", { name: "v4" }));
+  fireEvent.change(screen.getByRole("slider", { name: "Stability" }), {
+    target: { value: "20" },
+  });
+  const elevenLabsVoice = {
+    model_name: "eleven_v4",
+    stability_percent: 20,
+    similarity_percent: 75,
+  };
+
+  await user.click(screen.getByRole("button", { name: /^Voice(?! model)/ }));
+  const voices = await screen.findByRole("dialog", { name: "Choose a voice" });
+  await user.click(within(voices).getByText("Piper"));
+  const [preview] = await within(voices).findAllByRole("button", {
+    name: /^Play /,
+  });
+  await user.click(preview as HTMLElement);
+  expect(tested.mock.calls[0]?.[0]).toMatchObject({ elevenLabsVoice });
+  await user.keyboard("{Escape}");
+
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(updated).toHaveBeenCalled());
+  expect(updated.mock.calls[0]?.[0]).toMatchObject({ elevenLabsVoice });
+});
+
+test("a member does not see how strict it is or how its cloud voice speaks", async () => {
+  const assistantsApi = createFakeAssistantsApi("elevenlabs");
   const [assistant] = await assistantsApi.list();
   render(
     <ReducedMotionProvider reduced>

@@ -269,6 +269,7 @@ pub fn protocol_ts() -> String {
     o.plain::<admin::ModuleChoice>();
     o.plain::<admin::WakePhrase>();
     o.plain::<admin::FigureChoice>();
+    o.plain::<admin::ElevenLabsVoice>();
     o.plain::<admin::AssistantDraft>();
     o.plain::<admin::AssistantRecord>();
     o.plain::<admin::SettingOwner>();

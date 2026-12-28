@@ -14,7 +14,10 @@
 
 use std::ops::Range;
 
-use heem_core::character::{MAX_CHARACTER_TAGS_PER_CLAUSE, OfferedTag, PlacedTag, SystemTag};
+use heem_core::character::{
+    MAX_CHARACTER_TAGS_PER_CLAUSE, OfferedTag, PlacedTag, SystemTag, VoiceExpression,
+};
+use heem_core::ports::text_to_speech::PlacedExpression;
 
 /// A tag that passed the check.
 #[derive(Clone, Debug)]
@@ -226,6 +229,48 @@ impl AnswerTags {
             .collect()
     }
 
+    /// What the voice does in a clause besides saying the words, in the order of the text.
+    /// A way of saying the words goes on into the clauses after it, until the sentence ends.
+    pub fn expressions_in(&self, id: u32) -> Vec<PlacedExpression> {
+        let Some(index) = self.clauses.iter().position(|clause| clause.id == id) else {
+            return Vec::new();
+        };
+        let start = self.clauses[index].start;
+        let mut carried = None;
+        let mut placed = Vec::new();
+        for (tag_index, tag) in self.kept.iter().enumerate() {
+            if matches!(tag.offered, OfferedTag::System(_)) || self.is_over_limit(tag_index) {
+                continue;
+            }
+            let Some(expression) = VoiceExpression::of_tag(&tag.placed.tag.name) else {
+                continue;
+            };
+            let offset = tag.placed.offset;
+            match self.place_of(tag) {
+                TagPlace::Clause(at) if at == index => placed.push(PlacedExpression {
+                    place: offset.saturating_sub(start),
+                    expression,
+                }),
+                TagPlace::Clause(at) if at < index && expression.holds_for_the_sentence() => {
+                    carried =
+                        (!ends_a_sentence(&self.text[offset..start])).then_some(PlacedExpression {
+                            place: 0,
+                            expression,
+                        });
+                }
+                _ => {}
+            }
+        }
+        // Another way of saying the words, right at the start, takes its place.
+        let is_replaced = placed
+            .iter()
+            .any(|one| one.place == 0 && one.expression.holds_for_the_sentence());
+        if let Some(carried) = carried.filter(|_| !is_replaced) {
+            placed.insert(0, carried);
+        }
+        placed
+    }
+
     /// The voice is done. Gives the character tags and pauses that come after the answer.
     pub fn take_after_speech(&mut self) -> Vec<KeptTag> {
         self.take_where(|ledger, tag| {
@@ -332,6 +377,16 @@ impl AnswerTags {
         // A clause without sound at the start leaves the space after its tag behind.
         out.trim_start().to_owned()
     }
+}
+
+/// Whether a sentence ends somewhere in the text: a line that ends, or a word with a full
+/// stop, a question mark or an exclamation mark after it.
+fn ends_a_sentence(text: &str) -> bool {
+    text.contains('\n')
+        || text.split_whitespace().any(|word| {
+            word.trim_end_matches(['"', '\'', ')', '”', '’'])
+                .ends_with(['.', '!', '?', '…'])
+        })
 }
 
 /// A clause without sound at the cut leaves the space before it behind: remove it.
