@@ -132,18 +132,8 @@ async fn setup(heard: Vec<&'static str>) -> Setup {
     let granted = client
         .sign_in_personal_with(&sink, "admin@example.org", shows_the_character)
         .await;
-    // The wake word of a personal device needs its owner's recorded voice.
-    let person = granted.person.clone().expect("a personal device");
-    server
-        .state
-        .database
-        .with(|connection| {
-            connection.execute(
-                "INSERT INTO voiceprints (person_id, voiceprint_bytes) VALUES (?1, x'01')",
-                [&person.0],
-            )
-        })
-        .unwrap();
+    // It is a computer whose owner has no recorded voice: it is idle after an answer, and
+    // needs the wake word again.
     server
         .state
         .assistants
