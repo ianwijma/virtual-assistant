@@ -1,12 +1,13 @@
 // The size of the launcher window in each layout: the one it starts with, until
 // a person drags an edge. In memory only.
 import {
+  launcherAreaSize,
   launcherListSize,
   launcherSettingsSize,
   launcherWideSize,
 } from "./launcherHost";
 
-export type LauncherLayout = "list" | "wide" | "settings";
+export type LauncherLayout = "list" | "wide" | "area" | "settings";
 export type WindowSize = { width: number; height: number };
 
 // A size may come back a pixel off on a scaled screen.
@@ -18,6 +19,7 @@ export function layoutSizes() {
   const sizes: Record<LauncherLayout, WindowSize> = {
     list: launcherListSize,
     wide: launcherWideSize,
+    area: launcherAreaSize,
     settings: launcherSettingsSize,
   };
   // The sizes the app gave the window that it does not have yet, oldest first.

@@ -5,6 +5,7 @@ import { HeemIconProvider } from "@heem/assets/icons";
 import { ReducedMotionProvider } from "@heem/ui";
 import { createRoot } from "react-dom/client";
 import "../../styles.css";
+import { LauncherArea } from "../LauncherArea";
 import { LauncherView } from "../LauncherView";
 import { sampleCore } from "./sampleCore";
 
@@ -26,7 +27,15 @@ if (root) {
             assistantName="Juno"
             personId="p1"
             personName="Robin"
-            onOpenArea={nothing}
+            renderArea={(request, shown) => (
+              <LauncherArea
+                bridge={sampleCore}
+                request={request}
+                shown={shown}
+                onOpenSettings={nothing}
+              />
+            )}
+            onOpenAssistant={nothing}
             onOpenSettings={nothing}
             onClose={nothing}
           />

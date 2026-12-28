@@ -17,7 +17,7 @@
 //! core has one subscription, started by the main page; each message is
 //! emitted to every page that called `bridge_ready`, by its webview label,
 //! except an answer (`re`), which goes only to the page that sent the message
-//! it answers. That a conversation is over goes to every page. The messages that
+//! it answers. That a conversation is over, or another one is entered, goes to every page. The messages that
 //! tell the state of the session go to every page even as an answer, and the latest of each is handed to a page that
 //! becomes ready once forwarding has begun. The core is unsubscribed only when
 //! no page is left.
@@ -62,8 +62,9 @@ const PAGE_LOCATION: &str = "session.page_location";
 const SIGN_IN_STATE_TYPES: [&str; 3] = ["signin.granted", "assistants.assigned", PAGE_LOCATION];
 
 /// What every page hears also when it answers one page's message: a conversation
-/// is over, and each window that shows it has to know. It is not kept.
-const EVERY_PAGE_TYPES: [&str; 1] = ["voice.closed"];
+/// is over, or the words went into this one, and each window that shows it has to
+/// know. It is not kept.
+const EVERY_PAGE_TYPES: [&str; 2] = ["voice.closed", "conversations.entered"];
 
 /// The messages that alert the person once. One of these is kept for an awaited
 /// page that is not ready: nobody sends it again.
@@ -437,6 +438,12 @@ mod tests {
         pages.note_sender("assistant", r#"{"type":"call.start","id":7,"body":{}}"#);
         assert_eq!(
             pages.receivers(r#"{"type":"voice.closed","id":1,"re":7,"body":{}}"#),
+            vec!["assistant".to_owned(), "main".to_owned()]
+        );
+        // So does the one that a page's words went into.
+        pages.note_sender("main", r#"{"type":"voice.typed","id":8,"body":{}}"#);
+        assert_eq!(
+            pages.receivers(r#"{"type":"conversations.entered","id":2,"re":8,"body":{}}"#),
             vec!["assistant".to_owned(), "main".to_owned()]
         );
         assert!(pages.served().latest_state.is_empty());

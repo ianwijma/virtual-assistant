@@ -199,9 +199,9 @@ Status: agreed.
   time passes. See [approvals](../technical/server/approvals.md).
 - **The order of the actions follows this device's own use,** with recent
   use weighing more. Nothing is sent to the server.
-- **(reading) The launcher has no conversation of its own:** no chat bar in
-  place of the search line, and no wide layout for talking. The assistant's
-  window has it.
+- **(reading) Talking is in the assistant's window,** not in the launcher:
+  there is no chat bar in place of the search line. Typed chats are in the
+  launcher, see [the areas](#the-areas-in-the-launcher).
 - **The search line has a row of chips under it,** the person's four areas
   and All. The list shows "Running now" first, then every action with its
   keys at the end, and the highlighted row shows Enter. The foot has the
@@ -217,6 +217,36 @@ Status: agreed.
 - **The account switch shows the people as photos in their rings, and then
   asks for a passcode.** Where the accounts on a shared computer come from
   is for the technical design.
+
+## The areas in the launcher
+
+The launcher holds every area, as Raycast holds its commands. There is no
+main window with areas on a person's computer.
+
+- **An area is a set of actions, not one page.** Each is found in the
+  search. "Chats" lists the conversations and "New chat" starts one;
+  "Lists" lists the lists and "New list" makes one. (reading) A list or a
+  recent chat is an action of its own too, such as "Wish list".
+- **Enter or a click on a row of such a list opens that one.** Esc and Back
+  go from it to its list, and from the list to the launcher's first page.
+- **What is open stands under the search line and the chips,** with Back at
+  the top left. The window gets wider for it: 760 by 560. Beside an open
+  list or chat is the column of all of them.
+- **Ctrl N makes a new one** in the lists and the chats.
+- **The keyboard goes into what was opened:** to the bar of a chat, and in any
+  other area Tab goes through it. Words typed in the search line over an open
+  area search the first page.
+- **An opened chat keeps its assistant,** also when another one is spoken to
+  meanwhile. Words that home did not take come back in the bar, with a notice.
+- **A chat whose assistant is gone can be read,** and says so; its bar is off.
+- **Overview is the launcher's first page:** what is running, and the actions
+  by use. **Notifications** is the list of all notifications. (reading) It
+  also holds the reports to review and the changes that were refused.
+- **Heem's icon opens the launcher** once the set-up is done.
+- **The settings have a window of their own,** laid out like the admin panel:
+  the app's side bar at the left with the groups of settings and their icons,
+  and the page of the chosen group beside it. This replaces the settings as a
+  view of the launcher.
 
 ## The assistant's window
 
@@ -346,3 +376,12 @@ clipboard item are decided as drawn. They are written out in
 - How small can the launcher get, and how long does it keep the size a
   person gave it?
   Reading: 360 by 320, and until the app stops.
+- Which actions does each area get in the launcher?
+  Reading: a list and "New" for Chat, Lists and Timers, and one action per
+  list and per recent chat.
+- What becomes of the reports to review and the refused changes of the
+  Overview page?
+  Reading: they move to "Notifications".
+- What does a chat that is opened again show of its cards?
+  Reading: its words, and only the cards of this run of the app. Cards are
+  not kept with a chat.

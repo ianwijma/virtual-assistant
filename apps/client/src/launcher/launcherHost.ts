@@ -34,6 +34,8 @@ export type LauncherHost = {
 export const launcherListSize = { width: 440, height: 500 };
 /** The clipboard view: the list with a preview beside it (540 wide on the launcher mock-up). */
 export const launcherWideSize = { width: 540, height: 500 };
+/** An area, such as the lists: a column of all of them, and the open one. */
+export const launcherAreaSize = { width: 760, height: 560 };
 /** The settings view: the "Three columns" board (C) of the settings window. */
 export const launcherSettingsSize = { width: 930, height: 460 };
 

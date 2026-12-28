@@ -3,9 +3,10 @@
 import type { Bridge, EmailReference, Notification } from "@heem/bridge";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
+import type { WordsReport } from "../chat/useKeptConversations";
 import { hasEmailButtons, opensEmail } from "./opensEmail";
 import { useEmail } from "./useEmail";
-import { useEmailWords } from "./useEmailWords";
+import { refusedNotice, unsureNotice, useEmailWords } from "./useEmailWords";
 
 afterEach(cleanup);
 
@@ -74,6 +75,34 @@ test("refused words wait for their assistant's empty bar", () => {
   act(() => listeners.get("email.summary_started")?.({}, { re: 2 }));
   act(() => result.current.summarise(emailA));
   expect(sent).toBe(3);
+});
+
+test("plain words that home refuses, or that never went, come back with a notice", () => {
+  let refuse = (_body: unknown, _envelope: unknown) => {};
+  const bridge = {
+    on: (type: string, listener: typeof refuse) => {
+      if (type === "permission.denied") refuse = listener;
+      return () => {};
+    },
+  } as unknown as Bridge;
+  const reports: WordsReport[] = [];
+  const { result } = renderHook(() =>
+    useEmailWords(bridge, "juno", (_, report) => reports.push(report)),
+  );
+  act(() => result.current.send("Eggs"));
+  act(() => reports[0]?.onSent(5));
+  act(() => refuse({}, { re: 4 }));
+  expect(result.current.draft).toBe("");
+  act(() => refuse({}, { re: 5 }));
+  expect(result.current.draft).toBe("Eggs");
+  expect(result.current.notice).toBe(refusedNotice);
+
+  act(() => result.current.setDraft(""));
+  act(() => result.current.send("Milk"));
+  expect(result.current.notice).toBeUndefined();
+  act(() => reports[1]?.notSent("unsure"));
+  expect(result.current.draft).toBe("Milk");
+  expect(result.current.notice).toBe(unsureNotice);
 });
 
 test("another email never shows the details of the one before", async () => {
