@@ -48,14 +48,17 @@ const MEANWHILE =
 
 /**
  * What stays typed once the saved fields are others. A field that changed shows
- * what it is now, so typing over an older text never erases an allergy.
+ * what it is now, so typing over an older text never erases an allergy. One that
+ * is now what was typed was saved, such as right before the page loaded again.
  */
 function stillTyped(
   { seen, typed }: Kept,
   now: PersonDetails,
 ): { typed: Partial<Draft>; dropped: boolean } {
   const [before, after] = [draftOf(seen), draftOf(now)];
-  const isTyped = DRAFT_KEYS.filter((key) => typed[key] !== undefined);
+  const isTyped = DRAFT_KEYS.filter(
+    (key) => typed[key] !== undefined && typed[key].trim() !== after[key],
+  );
   const stays = isTyped.filter((key) => before[key] === after[key]);
   return {
     typed: Object.fromEntries(stays.map((key) => [key, typed[key]])),
@@ -136,6 +139,8 @@ export function AboutYouPage(props: { api: AboutYouApi }) {
   const field = (key: keyof Draft) => ({
     autoComplete: "off",
     changed: changedKeys.includes(key),
+    // The answer may hold more than was sent: nothing is typed until it is there.
+    disabled: saving,
     value: draft[key],
     onValueChange: (value: string) =>
       setTyped((before) => ({ ...before, [key]: value })),
@@ -148,7 +153,6 @@ export function AboutYouPage(props: { api: AboutYouApi }) {
     if (still.dropped) setProblem(MEANWHILE);
   };
   const save = () => {
-    const sent = typed;
     setSaving(true);
     setProblem("");
     api.saveDetails(known.details, detailsOf(draft)).then(
@@ -161,8 +165,7 @@ export function AboutYouPage(props: { api: AboutYouApi }) {
           return;
         }
         setKnown(now);
-        // What was typed while it was sent stays.
-        setTyped((before) => (before === sent ? {} : before));
+        setTyped({});
       },
       (error: Error) => {
         if (!mounted.current) return;
@@ -210,12 +213,14 @@ export function AboutYouPage(props: { api: AboutYouApi }) {
             wrapTitle
             title={fact.fact_text}
             description={sourceOf(fact)}
+            disabled={saving}
             onClick={() => setOpenFact({ kind: "change", fact })}
             end={
               <Button
                 kind="quiet"
                 size="small"
                 iconOnly
+                disabled={saving}
                 aria-label={`Remove: ${fact.fact_text}`}
                 onClick={() => setOpenFact({ kind: "remove", fact })}
               >
@@ -233,6 +238,7 @@ export function AboutYouPage(props: { api: AboutYouApi }) {
           <Row
             leading={<Icon icon={Plus} />}
             title="Add something"
+            disabled={saving}
             onClick={() => setOpenFact({ kind: "add" })}
           />
         )}

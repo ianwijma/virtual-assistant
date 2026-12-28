@@ -70,6 +70,41 @@ test("a person sees, changes and removes what is known about them", async () => 
   expect((await api.read()).facts).toHaveLength(1);
 });
 
+test("nothing can be typed while a save runs, and its answer is what shows", async () => {
+  const api = createFakeAboutYouApi();
+  const { details, facts } = await api.read();
+  type Answer = Awaited<ReturnType<typeof api.saveDetails>>;
+  let answer: (value: Answer) => void = () => {};
+  const saveDetails = vi
+    .spyOn(api, "saveDetails")
+    .mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  render(
+    <ReducedMotionProvider reduced>
+      <AboutYouPage api={api} />
+    </ReducedMotionProvider>,
+  );
+  const labels = [/What to call you/, /Birthday/, /What you do not eat/];
+  const fields = () =>
+    labels.map((label) => screen.getByLabelText<HTMLInputElement>(label));
+  fireEvent.change(await screen.findByLabelText(/What you do not eat/), {
+    target: { value: "Meat, fish" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(fields().map((field) => field.disabled)).toEqual([true, true, true]);
+
+  // An assistant added a food right after the save: it is in the answer.
+  const now = { ...details, food_to_avoid: "Meat, fish, nuts" };
+  answer({ isSaved: true, known: { details: now, facts } });
+  await screen.findByDisplayValue("Meat, fish, nuts");
+  expect(fields().map((field) => field.disabled)).toEqual([
+    false,
+    false,
+    false,
+  ]);
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  expect(saveDetails).toHaveBeenCalledTimes(1);
+});
+
 test("a food that an assistant added meanwhile shows, and is not typed over", async () => {
   const api = createFakeAboutYouApi();
   const { details, facts } = await api.read();
