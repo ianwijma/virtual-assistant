@@ -82,7 +82,7 @@ const TOOL_NOTES: Record<RequestToolOutcome, string | undefined> = {
   failed: "It gave an error.",
   refused: "It was not allowed.",
   timed_out: "It took too long.",
-  approval_needed: "It waits for an approval.",
+  approval_needed: "It needed an approval, and did not run in this request.",
   cut_off: "The request ended first.",
 };
 

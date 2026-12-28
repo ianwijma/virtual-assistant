@@ -1004,6 +1004,8 @@ struct ConversationVoiceAssistant {
     state_sink: Arc<DeviceStateSink>,
     /// The spoken turn that waits to be finished.
     pending: Mutex<Option<SpokenEnding>>,
+    /// The request that was dropped before its answer could start.
+    unanswered_request: Mutex<Option<String>>,
     /// The model was told in this turn what a notification said.
     told_of_notification: AtomicBool,
     /// Where the answering assistant's voice and figure are read, for each answer.
@@ -1037,6 +1039,7 @@ impl ConversationVoiceAssistant {
             policy,
             state_sink,
             pending: Mutex::new(None),
+            unanswered_request: Mutex::new(None),
             told_of_notification: AtomicBool::new(false),
             assistants,
             settings: SqliteSettingStore::new(database),
@@ -1193,6 +1196,10 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         }
     }
 
+    fn take_unanswered_request(&self) -> Option<String> {
+        self.unanswered_request.lock().unwrap().take()
+    }
+
     async fn answer(&self, request_text: String) -> Result<AnswerStart, PortError> {
         // An earlier answer that was never finished ended without being heard.
         let earlier = self.pending.lock().unwrap().take();
@@ -1340,6 +1347,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
                     heard_text: String::new(),
                 })
                 .await;
+            *self.unanswered_request.lock().unwrap() = Some(turn.request_id);
             return Err(PortError::unavailable("the request is no longer answered"));
         };
         *self.pending.lock().unwrap() = Some(turn.ending);

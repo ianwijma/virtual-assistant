@@ -148,6 +148,8 @@ impl VoiceTimelines {
 
     /// Store a timeline with its steps. Returns its id.
     pub fn record(&self, timeline: &RequestTimeline) -> Result<i64, PortError> {
+        // Before the waits below: they are not a part of the request.
+        let finished_at = self.clock.now();
         // By the request's id and not by time: a request can end before what
         // it showed, when speech fails to start.
         let shown = match (&self.screens, &self.origin, &timeline.request_id) {
@@ -166,7 +168,7 @@ impl VoiceTimelines {
             ..RequestDetails::default()
         });
         let device = self.origin.as_ref().map(|origin| &origin.device);
-        self.save(device, timeline, &shown, &details)
+        self.save(finished_at, device, timeline, &shown, &details)
     }
 
     /// Store the timeline of a typed request, which has no speech and no voice loop.
@@ -176,17 +178,17 @@ impl VoiceTimelines {
         timeline: &RequestTimeline,
         details: &RequestDetails,
     ) -> Result<i64, PortError> {
-        self.save(Some(device), timeline, &[], details)
+        self.save(self.clock.now(), Some(device), timeline, &[], details)
     }
 
     fn save(
         &self,
+        finished_at: Timestamp,
         device: Option<&DeviceId>,
         timeline: &RequestTimeline,
         shown: &[RequestScreen],
         details: &RequestDetails,
     ) -> Result<i64, PortError> {
-        let finished_at = self.clock.now().0;
         let device_id = device.map(|device| device.0.as_str());
         let person_id = details.person.as_ref().map(|person| person.0.as_str());
         let first_ms = timeline.first_monotonic_ms().unwrap_or_default();
@@ -196,7 +198,7 @@ impl VoiceTimelines {
             transaction.execute(
                 "INSERT INTO request_timelines (finished_at, device_id, person_id) \
                  VALUES (?1, ?2, ?3)",
-                params![finished_at, device_id, person_id],
+                params![finished_at.0, device_id, person_id],
             )?;
             let id = transaction.last_insert_rowid();
             {

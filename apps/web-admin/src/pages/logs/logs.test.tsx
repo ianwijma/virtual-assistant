@@ -54,7 +54,7 @@ describe("log rows", () => {
     expect([late?.failed, late?.note]).toEqual([true, "It took too long."]);
     expect([asks?.failed, asks?.note]).toEqual([
       false,
-      "It waits for an approval.",
+      "It needed an approval, and did not run in this request.",
     ]);
   });
 

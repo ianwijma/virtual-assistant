@@ -292,7 +292,19 @@ impl AdminLogs {
     ) -> Result<(Vec<RequestTimelineEntry>, bool), PortError> {
         let page_size = self.page_size;
         self.database.with(|connection| {
-            let entries: Vec<RequestTimelineEntry> = {
+            let entries: Vec<RequestTimelineEntry> = if let Some(id) = only_id {
+                // By its key: the filter's query would read the whole table for it.
+                connection
+                    .query_row(
+                        "SELECT request_timeline_id, finished_at, device_id, person_id \
+                         FROM request_timelines WHERE request_timeline_id = ?1",
+                        params![id],
+                        timeline_entry,
+                    )
+                    .optional()?
+                    .into_iter()
+                    .collect()
+            } else {
                 let mut select = connection.prepare(
                     "SELECT request_timeline_id, finished_at, device_id, person_id \
                      FROM request_timelines \
@@ -302,30 +314,11 @@ impl AdminLogs {
                      AND (?4 IS NULL OR device_id = ?4) \
                      AND (?5 IS NULL OR finished_at < ?5 \
                           OR (finished_at = ?5 AND request_timeline_id < ?6)) \
-                     AND (?8 IS NULL OR request_timeline_id = ?8) \
                      ORDER BY finished_at DESC, request_timeline_id DESC \
                      LIMIT ?7",
                 )?;
-                let (since, until, person, device, before_at, before_id, limit) =
-                    page_params(filter, before, page_size);
-                let rows = select.query_map(
-                    params![
-                        since, until, person, device, before_at, before_id, limit, only_id
-                    ],
-                    |row| {
-                        Ok(RequestTimelineEntry {
-                            request_timeline_id: row.get(0)?,
-                            finished_at: Timestamp(row.get(1)?),
-                            device: row.get::<_, Option<String>>(2)?.map(DeviceId),
-                            person: row.get::<_, Option<String>>(3)?.map(PersonId),
-                            steps: Vec::new(),
-                            screens: Vec::new(),
-                            tool_calls: Vec::new(),
-                            was_typed: false,
-                            words: None,
-                        })
-                    },
-                )?;
+                let rows =
+                    select.query_map(page_params(filter, before, page_size), timeline_entry)?;
                 rows.collect::<rusqlite::Result<_>>()?
             };
             let (mut entries, older_entries_exist) = split_page(entries, page_size);
@@ -533,12 +526,27 @@ impl AdminLogs {
     }
 }
 
+/// A row of `request_timelines`, without what its other tables hold.
+fn timeline_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<RequestTimelineEntry> {
+    Ok(RequestTimelineEntry {
+        request_timeline_id: row.get(0)?,
+        finished_at: Timestamp(row.get(1)?),
+        device: row.get::<_, Option<String>>(2)?.map(DeviceId),
+        person: row.get::<_, Option<String>>(3)?.map(PersonId),
+        steps: Vec::new(),
+        screens: Vec::new(),
+        tool_calls: Vec::new(),
+        was_typed: false,
+        words: None,
+    })
+}
+
 /// The most characters of what was asked, and of the answer, that the request list gets.
 const WORDS_CHARS_MAX: usize = 2_000;
 
 /// The words of a request, read from its conversation: what the person said, and what the
 /// assistant said until the person's next words. None when the conversation does not have
-/// them.
+/// them, and while the person is removed: a restore brings them back.
 fn words_of(
     connection: &rusqlite::Connection,
     request_timeline_id: i64,
@@ -553,7 +561,11 @@ fn words_of(
              JOIN conversation_entries entry \
                  ON entry.conversation_id = place.conversation_id \
                  AND entry.entry_number = place.words_entry_number \
-             WHERE place.request_timeline_id = ?1",
+             WHERE place.request_timeline_id = ?1 \
+             AND NOT EXISTS (SELECT 1 FROM request_timelines timeline \
+                             JOIN people ON people.person_id = timeline.person_id \
+                             WHERE timeline.request_timeline_id = ?1 \
+                             AND people.removed_at IS NOT NULL)",
             params![request_timeline_id],
             |row| {
                 Ok((

@@ -13,7 +13,7 @@ use heem_core::approvals::{
 use heem_core::ports::ai::{AiEvent, AiRequest, ChatMessage, ChatRole, StopReason, ToolCall};
 use heem_core::ports::{PortError, PortErrorKind};
 use heem_modules::{Caller, Gateway, ToolOutcome};
-use heem_protocol::ids::AssistantId;
+use heem_protocol::ids::{AssistantId, DeviceId};
 use heem_protocol::voice::DeviceState;
 use heem_voice::stream::{RequestTimeline, TimelineStep};
 use serde_json::json;
@@ -145,6 +145,39 @@ fn start_call(
     })))
 }
 
+/// A typed request that runs. Dropping it keeps it for the request list, once, however the
+/// turn ends: also when the connection is lost and the turn is dropped in the middle, as
+/// its words are saved then and a tool may have run.
+struct TypedRequest<'a> {
+    conversations: &'a Conversations,
+    device: &'a DeviceId,
+    notes: Arc<TurnNotes>,
+    asked_ms: u64,
+    /// `Interrupted` until the turn has ended by itself.
+    last_step: TimelineStep,
+}
+
+impl Drop for TypedRequest<'_> {
+    /// It has fewer steps than a spoken one: no speech, and no voice.
+    fn drop(&mut self) {
+        let mut timeline = RequestTimeline::new();
+        timeline.push(TimelineStep::AssistantAsked, self.asked_ms);
+        if let Some(first_text_ms) = self.notes.first_text_ms() {
+            timeline.push(TimelineStep::AssistantFirstText, first_text_ms);
+        }
+        let now = self.conversations.clock.monotonic_ms();
+        timeline.push(self.last_step, now);
+        let kept = self.conversations.timelines.record_typed(
+            self.device,
+            &timeline,
+            &self.notes.details(),
+        );
+        if let Err(error) = kept {
+            tracing::warn!(%error, "a typed request was not kept for the request list");
+        }
+    }
+}
+
 /// What the model is told of a call with an effect that had not started when the person
 /// spoke over the answer.
 pub(super) fn not_started_after_cut() -> ToolOutcome {
@@ -183,10 +216,16 @@ impl Conversations {
         let mut out = Output::new(sink).with_assistant(assistant_id);
         // Words the server made, such as for the summary of an email, are no request
         // of a person.
-        let typed = words.shown_text.is_some().then(|| {
+        let mut typed = words.shown_text.is_some().then(|| {
             let notes = TurnNotes::new(self.clock.clone(), from.actor.person.clone());
             out.note_for_request_list(notes.clone());
-            (notes, self.clock.monotonic_ms())
+            TypedRequest {
+                conversations: self,
+                device: &from.actor.device,
+                notes,
+                asked_ms: self.clock.monotonic_ms(),
+                last_step: TimelineStep::Interrupted,
+            }
         });
         let tag_section = self.offer_tags(from, assistant_id, &mut out);
         // Set once the typed entry is saved, so a failed turn can be saved whole.
@@ -203,25 +242,8 @@ impl Conversations {
         .catch_unwind()
         .await;
         self.end_turn(from, out, conversation, outcome, "a typed turn");
-        if let Some((notes, asked_ms)) = typed {
-            self.keep_typed_request(from, &notes, asked_ms);
-        }
-    }
-
-    /// Keep a typed request for the request list. It has fewer steps than a spoken one: no
-    /// speech, and no voice.
-    fn keep_typed_request(&self, from: &TurnOrigin, notes: &TurnNotes, asked_ms: u64) {
-        let mut timeline = RequestTimeline::new();
-        timeline.push(TimelineStep::AssistantAsked, asked_ms);
-        if let Some(first_text_ms) = notes.first_text_ms() {
-            timeline.push(TimelineStep::AssistantFirstText, first_text_ms);
-        }
-        timeline.push(TimelineStep::Finished, self.clock.monotonic_ms());
-        let kept = self
-            .timelines
-            .record_typed(&from.actor.device, &timeline, &notes.details());
-        if let Err(error) = kept {
-            tracing::warn!(%error, "a typed request was not kept for the request list");
+        if let Some(typed) = &mut typed {
+            typed.last_step = TimelineStep::Finished;
         }
     }
 

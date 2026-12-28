@@ -420,6 +420,9 @@ said.
   they are. When a conversation is deleted its words are gone from the
   request list too, and the request itself stays. The list gets at most
   2,000 characters of each.
+- **The words of a removed person are not shown,** as long as they are
+  removed. Their requests stay in the list, and a restore brings the words
+  back.
 - **Some requests show no words,** and their row names the device in that
   place: a voice that was refused, words about an email, as they are saved
   together with which email it was, and requests from before this was built.
@@ -427,7 +430,11 @@ said.
   with its name, when it ran and how it ended. What the tool was given and
   what it gave back is not kept there.
 - **A typed request is in the list too,** marked "typed". It has fewer
-  steps: when the assistant was asked, its first words and the end.
+  steps: when the assistant was asked, its first words and the end. When the
+  connection is lost in the middle, the request is in the list too, and ends
+  there.
+- **A tool that needed an approval** says that it did not run in this
+  request. What became of the approval is not on the page.
 - **On a household device the person is the one whose voice was
   recognised.** So the Person filter finds those requests too.
 - **The list of requests** shows a small strip in each row, made of the
@@ -696,6 +703,9 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
+- Does the request list show the words of a person who was removed?
+  Reading: no, not while they are removed. A restore brings them back.
+  (To confirm.)
 - The admin panel does not get the assistants of its device (decision
   1541). What about their figures and the state of the person's voice,
   which names wake phrases?

@@ -83,7 +83,8 @@ pub enum RequestToolOutcome {
     Refused,
     /// It took longer than it may.
     TimedOut,
-    /// It waits for an approval, and did not run.
+    /// It needed an approval, and did not run in this request. What became of the
+    /// approval is not said here.
     ApprovalNeeded,
     /// The request ended while it ran.
     CutOff,

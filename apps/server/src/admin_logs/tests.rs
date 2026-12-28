@@ -172,6 +172,35 @@ async fn the_words_of_another_person_are_noted_and_go_with_their_conversation() 
     };
     assert_eq!(noted(), ["bob"]);
 
+    // While the person is removed their words are not shown, also not on the page of the
+    // request. A restore brings them back.
+    let page = Envelope::new(
+        MessageId(2),
+        &ListRequestTimelines {
+            filter: LogFilter::default(),
+            request_timeline_id: Some(entry.request_timeline_id),
+            before: None,
+        },
+    )
+    .unwrap();
+    for (removed_at, words_show) in [("9", false), ("NULL", true)] {
+        database
+            .with(|connection| {
+                connection.execute_batch(&format!(
+                    "INSERT INTO people (person_id, email, role, invited_at)
+                     VALUES ('bob', 'bob@example.com', 'member', 1)
+                     ON CONFLICT DO NOTHING;
+                     UPDATE people SET removed_at = {removed_at} WHERE person_id = 'bob';"
+                ))
+            })
+            .unwrap();
+        logs.handle(&admin, &page).await.unwrap();
+        let listed: RequestTimelinesListed = next_reply(&mut replies).decode().unwrap().unwrap();
+        assert_eq!(listed.timelines.len(), 1);
+        assert_eq!(listed.timelines[0].words.is_some(), words_show);
+    }
+    assert_eq!(noted(), ["bob", "bob"]);
+
     // The conversation goes, and with it the words. The request itself stays.
     database
         .with(|connection| connection.execute("DELETE FROM conversation_entries", []))
@@ -180,7 +209,7 @@ async fn the_words_of_another_person_are_noted_and_go_with_their_conversation() 
     let listed: RequestTimelinesListed = next_reply(&mut replies).decode().unwrap().unwrap();
     assert_eq!(listed.timelines[0].words, None);
     // Nobody's words were read this time.
-    assert_eq!(noted(), ["bob"]);
+    assert_eq!(noted(), ["bob", "bob"]);
 }
 
 #[tokio::test]

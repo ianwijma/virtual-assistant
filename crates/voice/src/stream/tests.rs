@@ -30,6 +30,9 @@ impl Drop for DropFlag {
     }
 }
 
+/// The request that the assistant of the tests drops before its answer starts.
+const NOT_ANSWERED: &str = "nevermind";
+
 /// The assistant of the tests: it answers with fixed pieces and notes how
 /// each answer ended, and whether its answer stream was already dropped by
 /// then.
@@ -54,7 +57,14 @@ impl VoiceAssistant for ScriptedAssistant {
         !self.withdrawn.contains(&request_id)
     }
 
+    fn take_unanswered_request(&self) -> Option<String> {
+        Some("unanswered".into())
+    }
+
     async fn answer(&self, request_text: String) -> Result<AnswerStart, PortError> {
+        if request_text == NOT_ANSWERED {
+            return Err(PortError::unavailable("no longer answered"));
+        }
         self.requests.lock().unwrap().push(request_text);
         let answer_number = {
             let mut calls = self.calls.lock().unwrap();
@@ -1035,6 +1045,23 @@ fn withdraw(request_id: &str) -> LoopInput {
     LoopInput::WithdrawAnswer {
         request_id: request_id.into(),
     }
+}
+
+#[test]
+fn a_request_dropped_before_its_answer_keeps_its_id_in_the_timeline() {
+    let mut inputs = repeat(3, loud);
+    inputs.push(LoopInput::Closed);
+    let run = run(Arc::new(FakeSpeechToText::new(NOT_ANSWERED, 3)), inputs);
+
+    let request_ids: Vec<Option<&str>> = run
+        .outputs
+        .iter()
+        .filter_map(|output| match output {
+            LoopOutput::RequestFinished(timeline) => Some(timeline.request_id.as_deref()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(request_ids, [Some("unanswered")]);
 }
 
 #[test]
