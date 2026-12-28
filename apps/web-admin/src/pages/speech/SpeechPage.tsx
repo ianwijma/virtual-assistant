@@ -319,7 +319,7 @@ export function SpeechPage(props: {
           />
           <MicrophoneTest
             speechApi={speechApi}
-            prompt="Listening. Say something."
+            prompt="Listening for 8 seconds at most. Say something."
             microphone={props.microphone}
             off={
               settings.speechToText === saved.settings.speechToText
@@ -460,7 +460,7 @@ export function SpeechPage(props: {
           </span>
           <MicrophoneTest
             speechApi={speechApi}
-            prompt="Listening. Say a wake word."
+            prompt="Listening for 8 seconds at most. Say a wake word."
             microphone={props.microphone}
             onHeard={async (frames) =>
               wakeLine(

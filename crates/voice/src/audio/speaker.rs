@@ -87,14 +87,14 @@ pub struct SpeechQueue {
     played: [f32; KERNEL_HALF - 1],
     /// Where the device is between the first waiting sample and the next.
     fraction: f64,
-    /// When something was last queued.
-    queued_at: Option<Instant>,
+    /// Since when there is too little ahead for the filter.
+    short_since: Option<Instant>,
 }
 
 impl SpeechQueue {
-    fn push(&mut self, samples: impl IntoIterator<Item = i16>, now: Instant) {
+    fn push(&mut self, samples: impl IntoIterator<Item = i16>) {
         self.waiting.extend(samples);
-        self.queued_at = Some(now);
+        self.short_since = None;
     }
 
     /// Drop what waits, and what the filter remembers.
@@ -102,10 +102,14 @@ impl SpeechQueue {
         *self = Self::default();
     }
 
-    /// Whether the last samples still wait for the next frame.
-    fn expects_more(&self, now: Instant) -> bool {
-        self.queued_at
-            .is_some_and(|at| now.saturating_duration_since(at) < NEXT_FRAME_WAIT)
+    /// Whether the last samples still wait for the next frame. The wait starts when they are
+    /// all that is left, however long ago they came in.
+    fn waits_for_more(&mut self, now: Instant) -> bool {
+        if self.waiting.len() > KERNEL_HALF {
+            return false;
+        }
+        let since = *self.short_since.get_or_insert(now);
+        now.saturating_duration_since(since) < NEXT_FRAME_WAIT
     }
 
     /// The sample at this distance from the first waiting one. Silence where there is none.
@@ -144,7 +148,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl SpeakerShared {
     pub fn queue_samples(&self, samples: impl IntoIterator<Item = i16>) {
-        lock(&self.queue).push(samples, Instant::now());
+        lock(&self.queue).push(samples);
         self.asked.store(true, Ordering::Relaxed);
     }
 
@@ -221,17 +225,14 @@ impl DeviceFeed {
         device_frames: usize,
         mut play: impl FnMut(f32),
     ) -> (usize, u64) {
-        let kept_back = if queue.expects_more(now) {
-            KERNEL_HALF
-        } else {
-            0
-        };
         let (mut played_frames, mut used_up) = (0, 0);
         for _ in 0..device_frames {
             if queue.waiting.is_empty() {
                 queue.clear();
+                play(0.0);
+                continue;
             }
-            if queue.waiting.len() <= kept_back {
+            if queue.waits_for_more(now) {
                 play(0.0);
                 continue;
             }
@@ -387,11 +388,12 @@ mod tests {
             // It comes in frames, like speech from the server, and the queue runs low
             // before each next one.
             for frame in speech.chunks(480) {
-                queue.push(frame.iter().copied(), start);
+                queue.push(frame.iter().copied());
                 fill(&mut queue, start);
             }
             // No more comes: the last samples are played too.
             fill(&mut queue, start + NEXT_FRAME_WAIT);
+            assert!(queue.waiting.is_empty());
             assert_eq!(used_up, 2400);
             assert!(out.len().abs_diff(device_rate as usize / 10) <= 1);
             for (n, sound) in out.iter().enumerate().skip(100).take(1300) {
@@ -405,15 +407,33 @@ mod tests {
     }
 
     #[test]
+    fn the_last_samples_wait_from_when_they_are_all_that_is_left() {
+        let feed = DeviceFeed::new(48_000.0);
+        let mut queue = SpeechQueue::default();
+        queue.push([20_000; 480]);
+        // The device takes the frame long after it came in.
+        let late = Instant::now() + NEXT_FRAME_WAIT * 10;
+        feed.fill(&mut queue, late, 2000, |_| {});
+        assert_eq!(queue.waiting.len(), KERNEL_HALF);
+        // The next frame is still in time, and the wait starts again after it.
+        queue.push([20_000; 480]);
+        let later = late + NEXT_FRAME_WAIT;
+        feed.fill(&mut queue, later, 2000, |_| {});
+        assert_eq!(queue.waiting.len(), KERNEL_HALF);
+        feed.fill(&mut queue, later + NEXT_FRAME_WAIT, 2000, |_| {});
+        assert!(queue.waiting.is_empty());
+    }
+
+    #[test]
     fn nothing_of_the_old_speech_is_in_the_new_after_a_stop() {
         let feed = DeviceFeed::new(48_000.0);
         let now = Instant::now();
         let mut queue = SpeechQueue::default();
-        queue.push([20_000; 480], now);
+        queue.push([20_000; 480]);
         feed.fill(&mut queue, now, 100, |_| {});
         // The stop, and new speech before the device asks again.
         queue.clear();
-        queue.push([0; 480], now);
+        queue.push([0; 480]);
         feed.fill(&mut queue, now, 100, |sound| assert_eq!(sound, 0.0));
     }
 

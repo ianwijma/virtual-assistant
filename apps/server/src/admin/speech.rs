@@ -25,6 +25,7 @@ use heem_protocol::favourites::Favourite;
 use heem_protocol::ids::AssistantId;
 use heem_voice::audio::speech_as_heard;
 use heem_voice::wake::{DEFAULT_WAKE_SENSITIVITY, best_match};
+use tokio::sync::OwnedSemaphorePermit;
 
 use super::Admin;
 use super::permit::admin_only;
@@ -221,7 +222,10 @@ impl Admin {
                 };
                 let heard = self.hear(speech_to_text, message.language, message.frames);
                 match heard.await {
-                    Ok(transcript) => self.reply(actor, re, &TranscriptionTested { transcript }),
+                    Ok(turns) => {
+                        let transcript = turns.join(" ");
+                        self.reply(actor, re, &TranscriptionTested { transcript });
+                    }
                     Err((reason, detail)) => self.refuse(actor, re, reason, Some(detail)),
                 }
             }
@@ -236,14 +240,13 @@ impl Admin {
                 };
                 let heard = self.hear(speech_to_text, message.language, message.frames);
                 match heard.await {
-                    Ok(transcript) => {
-                        let closest =
-                            self.closest_wake_phrase(&transcript, message.needed_score)?;
+                    Ok(turns) => {
+                        let closest = self.closest_wake_phrase(&turns, message.needed_score)?;
                         self.reply(
                             actor,
                             re,
                             &WakeWordTested {
-                                transcript,
+                                transcript: turns.join(" "),
                                 closest,
                             },
                         );
@@ -276,14 +279,17 @@ impl Admin {
                                 speech_to_text.clone(),
                                 message.language.clone(),
                                 speech_as_heard(&frames),
+                                None,
                             )
                             .await
                         }
                         Err(error) => Err(error),
                     };
                     match heard {
-                        Ok(heard) => {
-                            let spelling = suggested_spelling(&message.phrase, &heard);
+                        Ok(turns) => {
+                            let spelling = turns
+                                .iter()
+                                .find_map(|turn| suggested_spelling(&message.phrase, turn));
                             suggested_spellings
                                 .extend(spelling.filter(|one| !suggested_spellings.contains(one)));
                         }
@@ -311,14 +317,14 @@ impl Admin {
         Ok(true)
     }
 
-    /// Write down what an admin said for a test. One at a time: each takes a processor for a
-    /// while. The error is the refusal: its reason, and words for the admin.
+    /// Write down what an admin said for a test, turn by turn. One at a time: each takes a
+    /// processor for a while. The error is the refusal: its reason, and words for the admin.
     async fn hear(
         &self,
         engine: Arc<dyn SpeechToText>,
         language: String,
         frames: Vec<AudioFrame>,
-    ) -> Result<String, (AdminRefusedReason, String)> {
+    ) -> Result<Vec<String>, (AdminRefusedReason, String)> {
         let is_microphone_sound = frames
             .iter()
             .all(|frame| frame.samples.len() == FRAME_SAMPLES);
@@ -329,8 +335,8 @@ impl Admin {
             ));
         }
         let hearing = async {
-            let _turn = self.speech_tests.acquire().await;
-            transcribe(engine, language, frames).await
+            let permit = self.speech_tests.clone().acquire_owned().await.ok();
+            transcribe(engine, language, frames, permit).await
         };
         match tokio::time::timeout(LONGEST_TEST, hearing).await {
             Ok(heard) => heard.map_err(|error| (AdminRefusedReason::ServiceFailed, error.message)),
@@ -341,11 +347,11 @@ impl Admin {
         }
     }
 
-    /// The wake phrase of any assistant that the words come closest to, matched as the voice
-    /// loop does.
+    /// The wake phrase of any assistant that a turn comes closest to, matched as the voice
+    /// loop does: each turn by itself.
     fn closest_wake_phrase(
         &self,
-        transcript: &str,
+        turns: &[String],
         needed_score: f32,
     ) -> Result<Option<ClosestWakePhrase>, PortError> {
         // One entry for each phrase, so the phrase as typed can be told from its spellings.
@@ -363,7 +369,11 @@ impl Admin {
                 spellings: phrase.spellings(),
             })
             .collect();
-        Ok(best_match(transcript, &wanted).and_then(|found| {
+        let best = turns
+            .iter()
+            .filter_map(|turn| best_match(turn, &wanted))
+            .max_by(|one, other| one.score.total_cmp(&other.score));
+        Ok(best.and_then(|found| {
             let number: usize = found.assistant.0.parse().ok()?;
             Some(ClosestWakePhrase {
                 phrase: phrases[number].phrase.clone(),
@@ -423,35 +433,37 @@ async fn speak(
     Ok(frames)
 }
 
-/// Run a clip through the recogniser and return all it heard: a pause ends a turn, and what
-/// is said after it is a turn of its own.
+/// Run a clip through the recogniser and return the turns it heard: a pause ends a turn, and
+/// what is said after it is a turn of its own. The permit is held until the engine is done,
+/// also when nobody waits for it any more while it starts.
 async fn transcribe(
     engine: Arc<dyn SpeechToText>,
     language: String,
     frames: Vec<AudioFrame>,
-) -> Result<String, PortError> {
+    permit: Option<OwnedSemaphorePermit>,
+) -> Result<Vec<String>, PortError> {
     let settings = SttSettings {
         language,
         early_end_ms: 300,
         end_ms: 600,
     };
     // Starting loads the voice activity model, so it runs off the runtime.
-    let mut events = tokio::task::spawn_blocking(move || {
-        futures::executor::block_on(
+    let (started, _permit) = tokio::task::spawn_blocking(move || {
+        let started = futures::executor::block_on(
             engine.transcribe(settings, boxed(futures::stream::iter(frames))),
-        )
+        );
+        (started, permit)
     })
     .await
-    .map_err(|error| {
-        PortError::unavailable(format!("the speech to text start failed: {error}"))
-    })??;
+    .map_err(|error| PortError::unavailable(format!("the speech to text start failed: {error}")))?;
+    let mut events = started?;
     let mut turns: Vec<String> = Vec::new();
     while let Some(event) = events.next().await {
         if let SttEvent::EndOfTurn { text } = event {
             turns.extend((!text.trim().is_empty()).then(|| text.trim().to_string()));
         }
     }
-    Ok(turns.join(" "))
+    Ok(turns)
 }
 
 #[cfg(test)]
@@ -560,6 +572,7 @@ mod tests {
 
     /// Hears a turn, a pause and another turn, or never comes to an end.
     struct TwoTurns {
+        turns: [&'static str; 2],
         ends: bool,
     }
 
@@ -570,8 +583,8 @@ mod tests {
             _settings: SttSettings,
             _audio: Stream<'static, AudioFrame>,
         ) -> Result<Stream<'static, SttEvent>, PortError> {
-            let turns = ["Good morning.", "", "How are you?"]
-                .map(|text| SttEvent::EndOfTurn { text: text.into() });
+            let [first, second] = self.turns;
+            let turns = [first, "", second].map(|text| SttEvent::EndOfTurn { text: text.into() });
             let turns = futures::stream::iter(turns);
             Ok(if self.ends {
                 boxed(turns)
@@ -595,7 +608,10 @@ mod tests {
         };
         let hears = |ends| {
             harness.admin.set_speech_engines(SpeechEngines {
-                speech_to_text: Some(Arc::new(TwoTurns { ends })),
+                speech_to_text: Some(Arc::new(TwoTurns {
+                    turns: ["Good morning.", "How are you?"],
+                    ends,
+                })),
                 ..SpeechEngines::default()
             });
         };
@@ -650,6 +666,27 @@ mod tests {
                 // The phrase as typed, also when another spelling matched.
                 assert_eq!(answer.body["closest"]["phrase"], "Hey Cheese");
             }
+        }
+
+        // With a pause in it the real loop hears two turns, and neither of them is the phrase.
+        for (turns, wakes) in [
+            (["Hey", "Jeff."], false),
+            (["Good morning.", "Hey Jeff."], true),
+        ] {
+            harness.admin.set_speech_engines(SpeechEngines {
+                speech_to_text: Some(Arc::new(TwoTurns { turns, ends: true })),
+                ..SpeechEngines::default()
+            });
+            let said = TestWakeWord {
+                language: "en".into(),
+                frames: vec![AudioFrame::silence(); 3],
+                needed_score: 0.95,
+            };
+            harness.send(&harness.as_admin, said).await;
+            let answer = harness.next();
+            assert_eq!(answer.body["transcript"], turns.join(" "));
+            let woke = answer.body["closest"]["wakes"] == true;
+            assert_eq!(woke, wakes, "{turns:?}");
         }
     }
 

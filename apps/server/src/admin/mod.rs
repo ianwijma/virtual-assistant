@@ -117,7 +117,7 @@ pub struct Admin {
     /// Loads a voice that is not saved yet, for a voice test.
     voice_loader: Mutex<Option<VoiceLoader>>,
     /// Held by the test that listens to an admin: one at a time.
-    speech_tests: Semaphore,
+    speech_tests: Arc<Semaphore>,
     ids: Mutex<MessageIds>,
 }
 
@@ -159,7 +159,7 @@ impl Admin {
             notifications: OnceLock::new(),
             summoner: OnceLock::new(),
             voice_loader: Mutex::new(None),
-            speech_tests: Semaphore::new(1),
+            speech_tests: Arc::new(Semaphore::new(1)),
             vault,
             feedback,
             sign_in_codes,

@@ -76,7 +76,7 @@ test("the speech to text test writes down what the admin says until Stop", async
   const { microphone } = listeningMicrophone();
   const { heard, tests } = await openPage(microphone);
   await userEvent.click(tests[0] as HTMLElement);
-  await screen.findByText("Listening. Say something.");
+  await screen.findByText("Listening for 8 seconds at most. Say something.");
   expect(heard).toEqual([]);
   await userEvent.click(screen.getByRole("button", { name: "Stop" }));
   await screen.findByText("Heard: “What is the weather today?”");
@@ -87,7 +87,7 @@ test("leaving the page throws the recording away", async () => {
   const { microphone, seen } = listeningMicrophone();
   const { heard, tests, unmount } = await openPage(microphone);
   await userEvent.click(tests[0] as HTMLElement);
-  await screen.findByText("Listening. Say something.");
+  await screen.findByText("Listening for 8 seconds at most. Say something.");
   unmount();
   await Promise.resolve();
   expect(seen.left).toBe(true);
@@ -98,7 +98,7 @@ test("a lost connection ends the recording with a plain line", async () => {
   const { microphone, seen } = listeningMicrophone();
   const { heard, tests, loseConnection } = await openPage(microphone);
   await userEvent.click(tests[0] as HTMLElement);
-  await screen.findByText("Listening. Say something.");
+  await screen.findByText("Listening for 8 seconds at most. Say something.");
   await loseConnection();
   await screen.findByText("The connection to the server was lost. Try again.");
   expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
