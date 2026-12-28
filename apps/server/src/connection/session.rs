@@ -1623,16 +1623,21 @@ impl Session {
         if let TurnStart::Typed { re, typed } = &start
             && let Some(chosen) = &typed.conversation
         {
-            let allowed = self.state.conversations.may_go_into(
-                principal.person.as_ref(),
-                &typed.assistant,
-                chosen,
-            );
-            if !allowed.unwrap_or_else(|error| {
-                tracing::warn!("cannot read whose a conversation is: {error}");
-                false
-            }) {
-                self.deny(*re, NO_SUCH_CONVERSATION);
+            let refused = self
+                .state
+                .identity
+                .actor(&principal.device, principal.person.as_ref())
+                .and_then(|actor| {
+                    self.state
+                        .conversations
+                        .why_not_into(&actor, &typed.assistant, chosen)
+                })
+                .unwrap_or_else(|error| {
+                    tracing::warn!("cannot read whose a conversation is: {error}");
+                    Some(NO_SUCH_CONVERSATION)
+                });
+            if let Some(reason) = refused {
+                self.deny(*re, reason);
                 return;
             }
         }
@@ -3021,13 +3026,18 @@ impl Session {
         re: MessageId,
         list: &ConversationsList,
     ) -> Result<(), PortError> {
-        if let Some(person) = self.person_with_conversations(re) {
-            let page = self
-                .state
-                .conversations
-                .kept_page(&person, list.after.as_ref())?;
-            self.reply(re, &page);
-        }
+        let Some(person) = self.person_with_conversations(re) else {
+            return Ok(());
+        };
+        let Some(device) = self.principal.as_ref().map(|one| one.device.clone()) else {
+            return Ok(());
+        };
+        let actor = self.state.identity.actor(&device, Some(&person))?;
+        let page = self
+            .state
+            .conversations
+            .kept_page(&actor, list.after.as_ref())?;
+        self.reply(re, &page);
         Ok(())
     }
 

@@ -943,7 +943,12 @@ first_words?: string,
 /**
  * When something was last said in it.
  */
-last_active_at: Timestamp, };
+last_active_at: Timestamp, 
+/**
+ * Words may go into it. False: it can only be read, as its assistant was removed, or
+ * does not answer this person on this device any more.
+ */
+can_go_on: boolean, };
 
 export type ConversationsPage = { 
 /**
@@ -967,7 +972,8 @@ before_line?: number, };
 
 export type ConversationLine = { 
 /**
- * Its number, as in `voice.text`. A number is left out where no line was shown.
+ * Its number, as in `voice.text`. A number is left out where no line was shown. An
+ * answer that was cut off has the number of the line after it.
  */
 line: number, 
 /**

@@ -201,7 +201,10 @@ with four fields:
   while it recognises somebody, and so is a guest.
   - `conversations.list` gives the person's own, newest first, with the
     assistant, the first words and when something was last said. They come
-    in pages of 30; `after` names the last one of the page before.
+    in pages of 30; `after` names the last one of the page before. One
+    whose assistant was removed, or does not answer the person on this
+    device any more, has `can_go_on` false: it can only be read, and words
+    for it are denied with that reason.
   - `conversations.read` gives the lines of one as the person saw them, in
     pages of 50, the newest page first; `before_line` asks for earlier
     ones. The numbers are those of `voice.text`.
@@ -213,8 +216,12 @@ with four fields:
   while another goes on. The choice travels with the words, so the server
   keeps none. The server names the conversation in a
   `conversations.entered` before the lines, and sends `voice.closed` first
-  when the device showed another one. Without a choice the words go where
-  they went before: into the conversation that goes on, or a new one.
+  when the device showed another one.
+- **Without a choice the words go into the conversation the device shows,**
+  while that one goes on, also when another device of the person started a
+  newer one. Otherwise they go into the person's newest one that goes on, or
+  a new one. The device is told in the same way when that is not the one it
+  showed.
 - A device is not told that a tool is called: it sees the reply, and the
   tool's effect through sync. A person who has the advanced mode on is
   the exception: the server names the tools that were used, for the

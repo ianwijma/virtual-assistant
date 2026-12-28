@@ -551,7 +551,7 @@ impl Conversations {
             .assistants
             .get(assistant)?
             .ok_or_else(|| PortError::refused("the assistant does not exist"))?;
-        if turn::refusal(from, &found).is_some() {
+        if turn::refusal(&from.actor, &found).is_some() {
             return Err(PortError::refused(
                 "the assistant does not serve this answer",
             ));

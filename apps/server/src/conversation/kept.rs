@@ -1,7 +1,10 @@
 //! A person's kept conversations: the list, the lines of one as they saw them, and which
 //! one their typed words go into.
 
+use std::collections::HashMap;
+
 use heem_core::ports::PortError;
+use heem_core::ports::permission::Actor;
 use heem_protocol::conversations::{
     ChosenConversation, ConversationLine, ConversationLines, ConversationPlace,
     ConversationSummary, ConversationsPage,
@@ -11,7 +14,7 @@ use heem_protocol::voice::Speaker;
 use rusqlite::params;
 
 use super::store::ConversationStore;
-use super::{Conversations, SpeakerKey};
+use super::{Conversations, turn};
 use crate::admin_logs::without_tags;
 use crate::identity::secrets::new_id;
 
@@ -25,19 +28,38 @@ const FIRST_WORDS_CHARS_MAX: usize = 120;
 /// Why a person does not get a conversation. The same words for another person's as for one
 /// that does not exist, so that nobody learns that it does.
 pub const NO_SUCH_CONVERSATION: &str = "the conversation does not exist";
+/// Why a conversation of their own does not go on.
+const ONLY_TO_READ: &str =
+    "the assistant of this conversation does not answer here any more: it can only be read";
 
 impl Conversations {
     /// A page of the conversations of this person, newest first, from after `after` on.
     pub fn kept_page(
         &self,
-        person: &PersonId,
+        actor: &Actor,
         after: Option<&ConversationPlace>,
     ) -> Result<ConversationsPage, PortError> {
-        let mut conversations =
-            self.store
-                .kept_of(person, after, CONVERSATIONS_ON_A_PAGE as i64 + 1)?;
+        let mut conversations = match &actor.person {
+            None => Vec::new(),
+            Some(person) => {
+                self.store
+                    .kept_of(person, after, CONVERSATIONS_ON_A_PAGE as i64 + 1)?
+            }
+        };
         let has_more = conversations.len() > CONVERSATIONS_ON_A_PAGE;
         conversations.truncate(CONVERSATIONS_ON_A_PAGE);
+        let mut answering = HashMap::new();
+        for conversation in &mut conversations {
+            let assistant = &conversation.assistant;
+            conversation.can_go_on = match answering.get(assistant) {
+                Some(answers) => *answers,
+                None => {
+                    let answers = self.answers_here(actor, assistant)?;
+                    answering.insert(assistant.clone(), answers);
+                    answers
+                }
+            };
+        }
         Ok(ConversationsPage {
             conversations,
             has_more,
@@ -62,7 +84,11 @@ impl Conversations {
         if let Some(before_line) = before_line {
             lines.retain(|line| line.line < before_line);
         }
-        let too_many = lines.len().saturating_sub(LINES_ON_A_PAGE);
+        let mut too_many = lines.len().saturating_sub(LINES_ON_A_PAGE);
+        // Two lines with one number stay together: the next page asks by number.
+        while too_many > 0 && lines[too_many - 1].line == lines[too_many].line {
+            too_many -= 1;
+        }
         lines.drain(..too_many);
         Ok(Some(ConversationLines {
             conversation_id: conversation.clone(),
@@ -72,33 +98,44 @@ impl Conversations {
         }))
     }
 
-    /// Whether this person's words to this assistant may go into the chosen conversation.
-    pub fn may_go_into(
-        &self,
-        person: Option<&PersonId>,
-        assistant: &AssistantId,
-        chosen: &ChosenConversation,
-    ) -> Result<bool, PortError> {
-        let ChosenConversation::Kept { conversation_id } = chosen else {
-            return Ok(true);
-        };
-        let owner = self.store.speaker(&conversation_id.0)?;
-        Ok(person.is_some() && owner == Some((assistant.clone(), person.cloned())))
+    /// Whether the assistant is still there and answers this person on this device.
+    fn answers_here(&self, actor: &Actor, assistant: &AssistantId) -> Result<bool, PortError> {
+        let found = self.assistants.get(assistant)?;
+        Ok(found.is_some_and(|found| turn::refusal(actor, &found).is_none()))
     }
 
-    /// The conversation that was chosen for this speaker's words: a new one, or a kept one
+    /// Why words to this assistant may not go into the chosen conversation. `None` when
+    /// they may.
+    pub fn why_not_into(
+        &self,
+        actor: &Actor,
+        assistant: &AssistantId,
+        chosen: &ChosenConversation,
+    ) -> Result<Option<&'static str>, PortError> {
+        let ChosenConversation::Kept { conversation_id } = chosen else {
+            return Ok(None);
+        };
+        let owner = self.store.speaker(&conversation_id.0)?;
+        if actor.person.is_none() || owner != Some((assistant.clone(), actor.person.clone())) {
+            return Ok(Some(NO_SUCH_CONVERSATION));
+        }
+        let answers = self.answers_here(actor, assistant)?;
+        Ok((!answers).then_some(ONLY_TO_READ))
+    }
+
+    /// The conversation that was chosen for this person's words: a new one, or a kept one
     /// that goes on again.
     pub(super) fn enter_chosen(
         &self,
-        speaker: &SpeakerKey,
+        actor: &Actor,
+        assistant: &AssistantId,
         chosen: &ChosenConversation,
     ) -> Result<String, PortError> {
-        let (assistant, person) = speaker;
-        if !self.may_go_into(person.as_ref(), assistant, chosen)? {
-            return Err(PortError::not_found(NO_SUCH_CONVERSATION));
+        if let Some(reason) = self.why_not_into(actor, assistant, chosen)? {
+            return Err(PortError::refused(reason));
         }
         match chosen {
-            ChosenConversation::New => self.store.start(assistant, person.as_ref()),
+            ChosenConversation::New => self.store.start(assistant, actor.person.as_ref()),
             ChosenConversation::Kept { conversation_id } => {
                 self.store.go_on_again(&conversation_id.0)?;
                 Ok(conversation_id.0.clone())
@@ -176,6 +213,8 @@ impl ConversationStore {
                             assistant: AssistantId(row.get(1)?),
                             last_active_at: Timestamp(row.get(2)?),
                             first_words: row.get(3)?,
+                            // Filled in by the caller, who knows the assistants.
+                            can_go_on: false,
                         })
                     },
                 )?
@@ -185,7 +224,8 @@ impl ConversationStore {
 
     /// The lines of a conversation as they were shown, oldest first, with the numbers the
     /// device was told (see [`Self::lines_used`]). An answer that used tools was saved in
-    /// steps and is one line.
+    /// steps and is one line. One that was cut off between two steps has no number of its
+    /// own: it comes with the number of the line after it.
     fn shown_lines(&self, conversation: &str) -> Result<Vec<ConversationLine>, PortError> {
         self.db.with(|connection| {
             let mut statement = connection.prepare(
@@ -196,39 +236,49 @@ impl ConversationStore {
             )?;
             let mut rows = statement.query([conversation])?;
             let mut lines = Vec::new();
+            let mut push = |line, from, words: &str, said_at| {
+                let line_text = words.trim().to_string();
+                if !line_text.is_empty() {
+                    lines.push(ConversationLine {
+                        line,
+                        from,
+                        line_text,
+                        said_at: Timestamp(said_at),
+                    });
+                }
+            };
             let mut number = 0;
+            // The words of the steps of an answer that has not ended, and when they were
+            // said.
             let mut steps: Vec<String> = Vec::new();
+            let mut step_at = 0;
             while let Some(row) = rows.next()? {
                 let is_person = row.get::<_, String>(0)? == "user";
                 let words: String = row.get(1)?;
+                let said_at = row.get(4)?;
                 if row.get(2)? {
                     steps.push(words);
+                    step_at = said_at;
                     continue;
                 }
                 number += 1;
-                let (from, line_text) = if is_person {
-                    steps.clear();
-                    let typed = row.get(3)?;
-                    let from = if typed {
+                if is_person {
+                    let cut_off = std::mem::take(&mut steps).join(" ");
+                    push(number, Speaker::Assistant, &without_tags(&cut_off), step_at);
+                    let from = if row.get(3)? {
                         Speaker::Typed
                     } else {
                         Speaker::Heard
                     };
-                    (from, words.trim().to_string())
+                    push(number, from, &words, said_at);
                 } else {
                     steps.push(words);
                     let said = without_tags(&std::mem::take(&mut steps).join(" "));
-                    (Speaker::Assistant, said.trim().to_string())
-                };
-                if !line_text.is_empty() {
-                    lines.push(ConversationLine {
-                        line: number,
-                        from,
-                        line_text,
-                        said_at: Timestamp(row.get(4)?),
-                    });
+                    push(number, Speaker::Assistant, &said, said_at);
                 }
             }
+            let cut_off = without_tags(&steps.join(" "));
+            push(number + 1, Speaker::Assistant, &cut_off, step_at);
             Ok(lines)
         })
     }

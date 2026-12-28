@@ -1119,7 +1119,7 @@ impl MemorySetup {
     }
 
     /// The conversation a spoken request went into, once its answer was heard.
-    async fn say(&self, origin: TurnOrigin) -> String {
+    pub(super) async fn say(&self, origin: TurnOrigin) -> String {
         use heem_voice::stream::AnswerOutcome;
         let person = origin.actor.person.clone();
         let turn = self
@@ -1141,7 +1141,7 @@ impl MemorySetup {
         self.latest(person)
     }
 
-    fn latest(&self, person: Option<PersonId>) -> String {
+    pub(super) fn latest(&self, person: Option<PersonId>) -> String {
         self.conversations
             .store
             .latest_conversation(&self.assistant.id, person.as_ref())

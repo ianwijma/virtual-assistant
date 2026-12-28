@@ -16,6 +16,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use super::output::Output;
 use super::request_notes::{SettleAtEnd, TurnNotes};
+use super::store::NewEntry;
 use super::turn::entry;
 use super::{Conversations, PersonsWords, ReplySink, TurnOrigin, UsedTools};
 use crate::identity::secrets::new_id;
@@ -248,7 +249,10 @@ impl Conversations {
             if !answer_heard.is_empty() {
                 let saved = conversations.store.append(
                     &conversation,
-                    entry(&from, ChatRole::Assistant, answer_heard),
+                    NewEntry {
+                        was_typed: false,
+                        ..entry(&from, ChatRole::Assistant, answer_heard)
+                    },
                 );
                 if let Err(error) = saved {
                     tracing::warn!("what was heard of a spoken answer was not saved: {error}");

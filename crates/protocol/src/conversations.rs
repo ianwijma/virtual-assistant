@@ -47,6 +47,9 @@ pub struct ConversationSummary {
     pub first_words: Option<String>,
     /// When something was last said in it.
     pub last_active_at: Timestamp,
+    /// Words may go into it. False: it can only be read, as its assistant was removed, or
+    /// does not answer this person on this device any more.
+    pub can_go_on: bool,
 }
 
 /// Server to device: a page of the person's conversations.
@@ -81,7 +84,8 @@ impl Message for ConversationRead {
 /// One kept line, as the person saw it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ConversationLine {
-    /// Its number, as in `voice.text`. A number is left out where no line was shown.
+    /// Its number, as in `voice.text`. A number is left out where no line was shown. An
+    /// answer that was cut off has the number of the line after it.
     pub line: u32,
     /// Who it is from.
     pub from: Speaker,
@@ -122,8 +126,8 @@ pub enum ChosenConversation {
     },
 }
 
-/// Server to device: typed words that chose their conversation went into this one. It
-/// comes before their `voice.text`.
+/// Server to device: the person's words went into this conversation. It comes before their
+/// `voice.text`, when they chose it, and when the device showed another one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ConversationEntered {
     /// The conversation.

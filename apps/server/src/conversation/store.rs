@@ -106,6 +106,18 @@ impl ConversationStore {
         person: Option<&PersonId>,
         open_by_voice: Option<&str>,
     ) -> Result<String, PortError> {
+        self.continue_at_device(assistant, person, open_by_voice, None)
+    }
+
+    /// The same at a device that shows a conversation: while that one goes on it is
+    /// continued, also when another device started a newer one.
+    pub(super) fn continue_at_device(
+        &self,
+        assistant: &AssistantId,
+        person: Option<&PersonId>,
+        open_by_voice: Option<&str>,
+        shown: Option<&str>,
+    ) -> Result<String, PortError> {
         let now = self.clock.now().0;
         let oldest = self.oldest_going_on();
         let person = person.map(|person| &person.0);
@@ -115,9 +127,10 @@ impl ConversationStore {
                     "SELECT conversation_id FROM conversations
                      WHERE assistant_id = ?1 AND person_id IS ?2 AND ended_at IS NULL
                        AND (last_active_at >= ?3 OR conversation_id = ?4)
-                     ORDER BY conversation_id IS ?4 DESC, last_active_at DESC, started_at DESC
+                     ORDER BY conversation_id IS ?4 DESC, conversation_id IS ?5 DESC,
+                              last_active_at DESC, started_at DESC
                      LIMIT 1",
-                    params![assistant.0, person, oldest, open_by_voice],
+                    params![assistant.0, person, oldest, open_by_voice, shown],
                     |row| row.get(0),
                 )
                 .optional()?;

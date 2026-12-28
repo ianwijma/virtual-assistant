@@ -553,10 +553,9 @@ fn words_of(
 ) -> rusqlite::Result<Option<RequestWords>> {
     let found = connection
         .query_row(
-            // What the person saw as their words. A press on a card showed none: the list
-            // then has what the model was told of it.
+            // The words as the person saw them, not as the model got them.
             "SELECT entry.conversation_id, entry.entry_number, \
-                    coalesce(nullif(entry.shown_text, ''), entry.entry_text), \
+                    coalesce(entry.shown_text, entry.entry_text), \
                     (SELECT min(later.entry_number) FROM conversation_entries later \
                      WHERE later.conversation_id = entry.conversation_id \
                      AND later.entry_number > entry.entry_number AND later.role = 'user') \
