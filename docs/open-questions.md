@@ -636,6 +636,12 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     appalled, thoughtful and surprised. Not on it: sound effects such as a
     gunshot, accents and singing.
     (from feedback 56) [reply tags]
+102. Only what is said to an assistant goes to a cloud company. Does what an
+    admin says in a test on the Speech page go there too?
+    Reading: in the test of speech to text it does when a cloud model is
+    chosen, as a test must test the chosen model. The page says so before
+    the recording starts. In the test of the wake word it never does.
+    (from the review of #902) [speech to text]
 
 ## 1. Now
 

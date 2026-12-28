@@ -73,11 +73,15 @@ assistant, where this part works. It is to be confirmed in Rust.
 
 - **Both listen to the admin.** Test turns into Stop, and the page listens
   through the browser's microphone until Stop is pressed, for 8 seconds at
-  most. The sound goes to the server and is not kept.
-- **Speech to text** shows what was heard.
+  most. The sound goes to the server and is not kept. Leaving the page or
+  losing the connection closes the microphone, and nothing is sent.
+- **Speech to text** shows all that was heard. It tests the chosen model:
+  when that is a cloud one, the sound goes to that company, and the page
+  says so before the recording starts.
 - **The wake word** test says whether it woke, the wake word that came
   closest and how alike it was, with the sensitivity on the page, saved or
-  not. It looks at the wake words of every assistant.
+  not. It looks at the wake words of every assistant. It uses the server's
+  own model, as finding the wake word does, and never the cloud.
 
 ## Starting point from the earlier voice assistant
 

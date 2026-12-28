@@ -1,15 +1,22 @@
 import type { AudioFrame } from "@heem/bridge";
 import { Button } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { CONNECTION_LOST } from "../../models/modelStates";
+import type { SpeechApi } from "./api";
 import { browserMicrophone, type Microphone } from "./microphone";
 
 type Step = "idle" | "listening" | "asking";
 
+/** The recording that runs: Stop sends it, leaving throws it away. */
+type Recording = { stop: AbortController; leave: AbortController };
+
 /**
  * A Test button that listens to the admin. The page hears until they press Stop, or for a
- * few seconds, and then shows what `onHeard` makes of it.
+ * few seconds, and then shows what `onHeard` makes of it. Leaving the page or losing the
+ * connection closes the microphone and sends nothing.
  */
 export function MicrophoneTest(props: {
+  speechApi: SpeechApi;
   /** What to say, shown while the page listens. */
   prompt: string;
   /** Asks the server; resolves with the line to show. */
@@ -21,27 +28,50 @@ export function MicrophoneTest(props: {
   initialStep?: Step;
   microphone?: Microphone;
 }) {
+  const { speechApi } = props;
   const microphone = props.microphone ?? browserMicrophone;
   const [step, setStep] = useState<Step>(props.initialStep ?? "idle");
   const [line, setLine] = useState(props.initialResult ?? "");
-  const stop = useRef<AbortController>(undefined);
-  // Leaving the page lets go of the microphone.
-  useEffect(() => () => stop.current?.abort(), []);
+  const recording = useRef<Recording>(undefined);
+
+  useEffect(() => () => recording.current?.leave.abort(), []);
+
+  /** What was said; none when the recording was thrown away. */
+  const listen = async () => {
+    const mine = { stop: new AbortController(), leave: new AbortController() };
+    recording.current = mine;
+    const { signal: left } = mine.leave;
+    const stopHearing = speechApi.onConnectionLost(() => {
+      if (left.aborted) return;
+      mine.leave.abort();
+      setLine(CONNECTION_LOST);
+      setStep("idle");
+    });
+    try {
+      const frames = await microphone({ stop: mine.stop.signal, leave: left });
+      return left.aborted ? undefined : frames;
+    } catch (error) {
+      if (left.aborted) return undefined;
+      throw error;
+    } finally {
+      // From here on a lost connection is told by the request itself.
+      stopHearing();
+      if (recording.current === mine) recording.current = undefined;
+    }
+  };
 
   const test = async () => {
-    const mine = new AbortController();
-    stop.current = mine;
     setLine("");
     setStep("listening");
     try {
-      const frames = await microphone(mine.signal);
+      const frames = await listen();
+      if (!frames) return;
       setStep("asking");
       setLine(await props.onHeard(frames));
     } catch (error) {
       setLine(error instanceof Error ? error.message : String(error));
-    } finally {
-      setStep("idle");
     }
+    setStep("idle");
   };
 
   return (
@@ -50,7 +80,7 @@ export function MicrophoneTest(props: {
         <Button
           size="small"
           kind="primary"
-          onClick={() => stop.current?.abort()}
+          onClick={() => recording.current?.stop.abort()}
         >
           Stop
         </Button>

@@ -9,6 +9,7 @@ import type {
   SettingValue,
   WakeWordTested,
 } from "@heem/bridge";
+import { unlessLost } from "../../models/modelStates";
 import {
   DEFAULT_TURN_END_MS,
   INTERRUPTION_KEY,
@@ -128,7 +129,12 @@ export interface SpeechApi {
     frames: AudioFrame[],
     wakeSensitivity: number,
   ): Promise<WakeWordTested>;
+  /** Tells each time the connection is lost. Gives a function that stops it. */
+  onConnectionLost(tell: () => void): () => void;
 }
+
+/** How long a test of what the admin said may take: a little longer than the server's own limit. */
+const LISTENING_TEST_MS = 25_000;
 
 /** The one provider value the server accepts for each side. */
 const LOCAL_PROVIDER = "local";
@@ -424,11 +430,16 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
       return { ...device };
     },
     async testSpeechToText(frames) {
-      const answer = await ask(
+      const answer = await unlessLost(
         bridge,
-        "speech.test_transcription",
-        { language: "en", frames },
-        "speech.transcription_tested",
+        () =>
+          ask(
+            bridge,
+            "speech.test_transcription",
+            { language: "en", frames },
+            "speech.transcription_tested",
+          ),
+        LISTENING_TEST_MS,
       );
       return answer.transcript.trim();
     },
@@ -452,16 +463,30 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
       return answer.suggested_spellings;
     },
     testWakeWord: (frames, wakeSensitivity) =>
-      ask(
+      unlessLost(
         bridge,
-        "speech.test_wake_word",
-        {
-          language: "en",
-          frames,
-          needed_score: turnedAround(wakeSensitivity),
-        },
-        "speech.wake_word_tested",
+        () =>
+          ask(
+            bridge,
+            "speech.test_wake_word",
+            {
+              language: "en",
+              frames,
+              needed_score: turnedAround(wakeSensitivity),
+            },
+            "speech.wake_word_tested",
+          ),
+        LISTENING_TEST_MS,
       ),
+    onConnectionLost(tell) {
+      // A message kept from before is handed over inside `on`: not a new loss.
+      let armed = false;
+      const stop = bridge.on("session.connect_failed", () => {
+        if (armed) tell();
+      });
+      armed = true;
+      return stop;
+    },
   };
 }
 
@@ -564,5 +589,6 @@ export function createFakeSpeechApi(
         wakes: wakeSensitivity >= 0.3,
       },
     }),
+    onConnectionLost: () => () => {},
   };
 }

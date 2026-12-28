@@ -74,11 +74,57 @@ struct Missing {
     watcher: Option<SpeakerWatcher>,
 }
 
+/// How long the last samples of the queue wait for the next frame, so that the filter does
+/// not take the border between two frames for the end of the sound: two frames.
+const NEXT_FRAME_WAIT: Duration = Duration::from_millis(40);
+
+/// The sound that waits to be played, at the rate of speech (24 kHz), and the last of what
+/// was played, which the filter needs. A stop forgets both at once.
+#[derive(Default)]
+pub struct SpeechQueue {
+    waiting: VecDeque<i16>,
+    /// The samples just played, the newest first.
+    played: [f32; KERNEL_HALF - 1],
+    /// Where the device is between the first waiting sample and the next.
+    fraction: f64,
+    /// When something was last queued.
+    queued_at: Option<Instant>,
+}
+
+impl SpeechQueue {
+    fn push(&mut self, samples: impl IntoIterator<Item = i16>, now: Instant) {
+        self.waiting.extend(samples);
+        self.queued_at = Some(now);
+    }
+
+    /// Drop what waits, and what the filter remembers.
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Whether the last samples still wait for the next frame.
+    fn expects_more(&self, now: Instant) -> bool {
+        self.queued_at
+            .is_some_and(|at| now.saturating_duration_since(at) < NEXT_FRAME_WAIT)
+    }
+
+    /// The sample at this distance from the first waiting one. Silence where there is none.
+    fn at(&self, offset: isize) -> f32 {
+        match usize::try_from(offset) {
+            Ok(ahead) => self
+                .waiting
+                .get(ahead)
+                .map_or(0.0, |sample| f32::from(*sample) / 32768.0),
+            Err(_) => self.played[offset.unsigned_abs() - 1],
+        }
+    }
+}
+
 /// What the speaker's thread, the device's callback and the callers share.
 #[derive(Default)]
 pub struct SpeakerShared {
-    /// Samples waiting to be played, at the rate of speech (24 kHz).
-    pub queue: Mutex<VecDeque<i16>>,
+    /// What waits to be played.
+    pub queue: Mutex<SpeechQueue>,
     /// The samples handed to the device since the last stop, with the time
     /// each is heard.
     pub timeline: Mutex<Timeline>,
@@ -98,7 +144,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl SpeakerShared {
     pub fn queue_samples(&self, samples: impl IntoIterator<Item = i16>) {
-        lock(&self.queue).extend(samples);
+        lock(&self.queue).push(samples, Instant::now());
         self.asked.store(true, Ordering::Relaxed);
     }
 
@@ -140,8 +186,10 @@ impl SpeakerShared {
     fn pass_in_silence(&self, passed: Duration) {
         let mut queue = lock(&self.queue);
         let samples = (passed.as_secs_f64() * f64::from(SPEECH_SAMPLE_RATE)) as usize;
-        let samples = samples.min(queue.len());
-        queue.drain(..samples);
+        let samples = samples.min(queue.waiting.len());
+        queue.waiting.drain(..samples);
+        // What comes next does not go on from what was played.
+        queue.played = Default::default();
         lock(&self.timeline).heard_before += samples as u64;
     }
 }
@@ -151,10 +199,6 @@ pub struct DeviceFeed {
     kernel: SincKernel,
     /// How many queued samples one sample of the device uses up.
     step: f64,
-    /// Where the device is between the first queued sample and the next.
-    fraction: f64,
-    /// The samples just taken from the queue, the newest first.
-    taken: [f32; KERNEL_HALF - 1],
 }
 
 impl DeviceFeed {
@@ -164,38 +208,50 @@ impl DeviceFeed {
         Self {
             kernel: SincKernel::new(speech_rate, device_rate),
             step: speech_rate / device_rate,
-            fraction: 0.0,
-            taken: [0.0; KERNEL_HALF - 1],
         }
     }
 
-    /// The next sample for the device, and how many of the queue it used up. `None` when
-    /// nothing is queued.
-    pub fn next(&mut self, queue: &mut VecDeque<i16>) -> Option<(f32, u64)> {
-        if queue.is_empty() {
-            self.fraction = 0.0;
-            self.taken = [0.0; KERNEL_HALF - 1];
-            return None;
+    /// Fill a buffer of the device, one sample for each of its frames, through `play`. What
+    /// is not there is silence. Gives how many of its frames hold speech, and how many
+    /// samples of the queue they used up.
+    pub fn fill(
+        &self,
+        queue: &mut SpeechQueue,
+        now: Instant,
+        device_frames: usize,
+        mut play: impl FnMut(f32),
+    ) -> (usize, u64) {
+        let kept_back = if queue.expects_more(now) {
+            KERNEL_HALF
+        } else {
+            0
+        };
+        let (mut played_frames, mut used_up) = (0, 0);
+        for _ in 0..device_frames {
+            if queue.waiting.is_empty() {
+                queue.clear();
+            }
+            if queue.waiting.len() <= kept_back {
+                play(0.0);
+                continue;
+            }
+            play(
+                self.kernel
+                    .sound_at(queue.fraction, |offset| queue.at(offset))
+                    .clamp(-1.0, 1.0),
+            );
+            played_frames += 1;
+            queue.fraction += self.step;
+            while queue.fraction >= 1.0
+                && let Some(sample) = queue.waiting.pop_front()
+            {
+                queue.played.rotate_right(1);
+                queue.played[0] = f32::from(sample) / 32768.0;
+                queue.fraction -= 1.0;
+                used_up += 1;
+            }
         }
-        let sound = self
-            .kernel
-            .sound_at(self.fraction, |offset| match usize::try_from(offset) {
-                Ok(ahead) => queue
-                    .get(ahead)
-                    .map_or(0.0, |sample| f32::from(*sample) / 32768.0),
-                Err(_) => self.taken[offset.unsigned_abs() - 1],
-            });
-        self.fraction += self.step;
-        let mut used_up = 0;
-        while self.fraction >= 1.0
-            && let Some(sample) = queue.pop_front()
-        {
-            self.taken.rotate_right(1);
-            self.taken[0] = f32::from(sample) / 32768.0;
-            self.fraction -= 1.0;
-            used_up += 1;
-        }
-        Some((sound, used_up))
+        (played_frames, used_up)
     }
 }
 
@@ -315,22 +371,27 @@ mod tests {
             let speech: Vec<i16> = (0..2400)
                 .map(|n| (tone(n, SPEECH_SAMPLE_RATE) * 16_384.0) as i16)
                 .collect();
-            let mut queue = VecDeque::new();
-            let mut feed = DeviceFeed::new(f64::from(device_rate));
+            let mut queue = SpeechQueue::default();
+            let feed = DeviceFeed::new(f64::from(device_rate));
+            let start = Instant::now();
             let (mut out, mut used_up) = (Vec::new(), 0);
-            // It comes in frames, like speech from the server.
-            for frame in speech.chunks(480) {
-                queue.extend(frame);
-                while queue.len() > KERNEL_HALF {
-                    let (sound, used) = feed.next(&mut queue).unwrap();
-                    out.push(sound);
-                    used_up += used;
-                }
-            }
-            while let Some((sound, used)) = feed.next(&mut queue) {
-                out.push(sound);
+            // Only the speech: the silence of a queue that waits is left out.
+            let mut fill = |queue: &mut SpeechQueue, now| {
+                let mut buffer = Vec::new();
+                let (played, used) = feed.fill(queue, now, 2000, |sound| buffer.push(sound));
+                assert_eq!(buffer.len(), 2000);
+                buffer.truncate(played);
+                out.extend(buffer);
                 used_up += used;
+            };
+            // It comes in frames, like speech from the server, and the queue runs low
+            // before each next one.
+            for frame in speech.chunks(480) {
+                queue.push(frame.iter().copied(), start);
+                fill(&mut queue, start);
             }
+            // No more comes: the last samples are played too.
+            fill(&mut queue, start + NEXT_FRAME_WAIT);
             assert_eq!(used_up, 2400);
             assert!(out.len().abs_diff(device_rate as usize / 10) <= 1);
             for (n, sound) in out.iter().enumerate().skip(100).take(1300) {
@@ -341,6 +402,19 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn nothing_of_the_old_speech_is_in_the_new_after_a_stop() {
+        let feed = DeviceFeed::new(48_000.0);
+        let now = Instant::now();
+        let mut queue = SpeechQueue::default();
+        queue.push([20_000; 480], now);
+        feed.fill(&mut queue, now, 100, |_| {});
+        // The stop, and new speech before the device asks again.
+        queue.clear();
+        queue.push([0; 480], now);
+        feed.fill(&mut queue, now, 100, |sound| assert_eq!(sound, 0.0));
     }
 
     fn wait_until(reached: impl Fn() -> bool) {
@@ -398,7 +472,7 @@ mod tests {
         wait_until(|| *told.lock().unwrap() == [false, true]);
         // An answer passes in silence, so nobody waits for its end.
         shared.queue_samples(vec![1; 1600]);
-        wait_until(|| shared.queue.lock().unwrap().is_empty());
+        wait_until(|| shared.queue.lock().unwrap().waiting.is_empty());
         let heard = shared.timeline.lock().unwrap().heard_at(Instant::now());
         assert_eq!(heard, 1600);
 

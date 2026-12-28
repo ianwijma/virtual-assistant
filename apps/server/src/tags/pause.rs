@@ -135,12 +135,28 @@ mod tests {
 
     use super::*;
 
+    /// Samples in this many milliseconds of speech.
+    const fn ms(milliseconds: usize) -> usize {
+        milliseconds * SPEECH_SAMPLE_RATE as usize / 1000
+    }
+
+    fn loud(sound: &[i16]) -> bool {
+        sound.iter().all(|sample| *sample == 5000)
+    }
+
+    fn quiet(sound: &[i16]) -> bool {
+        sound.iter().all(|sample| *sample == 0)
+    }
+
     #[test]
     fn a_pause_between_two_words_is_silence_before_the_second() {
         // "Good" is loud for 100 ms, then 20 ms of quiet, then "morning".
-        let mut samples = vec![5000_i16; 1600];
-        samples.extend([0; 320]);
-        samples.extend([5000; 1600]);
+        let samples = [
+            vec![5000_i16; ms(100)],
+            vec![0; ms(20)],
+            vec![5000; ms(100)],
+        ]
+        .concat();
         let word = |text_start, text_end, start_ms| WordTime {
             text_start,
             text_end,
@@ -157,24 +173,21 @@ mod tests {
 
         assert_eq!(pause.length_ms(), 500);
         // The sound is whole: nothing of a word is behind the wrong side of the silence.
-        assert!(out[..1600].iter().all(|sample| *sample == 5000));
-        assert!(
-            out[1600..1600 + 320 + 8000]
-                .iter()
-                .all(|sample| *sample == 0)
-        );
-        assert!(out[9920..9920 + 1600].iter().all(|sample| *sample == 5000));
+        assert!(loud(&out[..ms(100)]));
+        assert!(quiet(&out[ms(100)..ms(100 + 20 + 500)]));
+        assert!(loud(&out[ms(620)..ms(720)]));
         let starts: Vec<u32> = timings.unwrap().words.iter().map(|w| w.start_ms).collect();
         assert_eq!(starts, [0, 635]);
     }
 
     #[test]
     fn a_pause_after_the_last_word_is_silence_at_the_end() {
-        let samples = vec![5000_i16; 1600];
+        let samples = vec![5000_i16; ms(100)];
         // The pause stands before the full stop.
         let frames = put_in(&[Pause::new(4, 100)], "Wait.", &samples, &mut None);
         let out: Vec<i16> = frames.into_iter().flat_map(|frame| frame.samples).collect();
-        assert_eq!(out[..1600], samples);
-        assert_eq!(out[1600..], [0; 1600]);
+        assert_eq!(out.len(), ms(200));
+        assert!(loud(&out[..ms(100)]));
+        assert!(quiet(&out[ms(100)..]));
     }
 }

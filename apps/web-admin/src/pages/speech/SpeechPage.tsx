@@ -318,6 +318,7 @@ export function SpeechPage(props: {
             }
           />
           <MicrophoneTest
+            speechApi={speechApi}
             prompt="Listening. Say something."
             microphone={props.microphone}
             off={
@@ -458,6 +459,7 @@ export function SpeechPage(props: {
             Logs, Summoning shows how close each try was.
           </span>
           <MicrophoneTest
+            speechApi={speechApi}
             prompt="Listening. Say a wake word."
             microphone={props.microphone}
             onHeard={async (frames) =>

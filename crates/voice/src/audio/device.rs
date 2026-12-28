@@ -427,7 +427,7 @@ where
 {
     let channels = usize::from(supported.channels());
     let device_rate = f64::from(supported.sample_rate());
-    let mut feed = DeviceFeed::new(device_rate);
+    let feed = DeviceFeed::new(device_rate);
     let shared = Arc::clone(shared);
     let stream = device
         .build_output_stream::<T, _, _>(
@@ -439,20 +439,16 @@ where
                     .saturating_duration_since(info.timestamp().callback);
                 shared.device_asks();
                 let mut queue = shared.queue.lock().expect("sound queue lock");
-                let mut consumed = 0u64;
-                // Frames that really took samples, not the silence after a dry queue.
-                let mut played_frames = 0usize;
-                for group in out.chunks_mut(channels) {
-                    let next = feed.next(&mut queue);
-                    if let Some((_, used_up)) = next {
-                        played_frames += 1;
-                        consumed += used_up;
-                    }
-                    let sound = next.map_or(0.0, |(sound, _)| sound.clamp(-1.0, 1.0));
-                    group.fill(T::from_sample(sound));
-                }
+                let now = Instant::now();
+                let device_frames = out.len() / channels;
+                let mut groups = out.chunks_mut(channels);
+                let (played_frames, consumed) =
+                    feed.fill(&mut queue, now, device_frames, |sound| {
+                        if let Some(group) = groups.next() {
+                            group.fill(T::from_sample(sound));
+                        }
+                    });
                 if consumed > 0 {
-                    let now = Instant::now();
                     let mut timeline = shared.timeline.lock().expect("sound timeline lock");
                     timeline.settle(now);
                     // The buffer reaches the speaker after `delay`, and then

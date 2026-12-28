@@ -5,6 +5,7 @@
 //! tests are refused with `service_failed`.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures::StreamExt;
 use heem_core::ports::permission::Actor;
@@ -19,7 +20,7 @@ use heem_protocol::admin::{
     TestWakeWord, TranscriptionTested, TryWakePhrase, VoiceTested, VoicesListed, WakePhraseTried,
     WakeWordTested,
 };
-use heem_protocol::audio::AudioFrame;
+use heem_protocol::audio::{AudioFrame, FRAME_MS, FRAME_SAMPLES};
 use heem_protocol::favourites::Favourite;
 use heem_protocol::ids::AssistantId;
 use heem_voice::audio::speech_as_heard;
@@ -48,6 +49,13 @@ pub type VoiceLoader = Arc<
         + Send
         + Sync,
 >;
+
+/// The most sound a test takes: 8 seconds, as long as the page listens
+/// (apps/web-admin/src/pages/speech/microphone.ts).
+const LONGEST_TEST_FRAMES: usize = 8 * 1000 / FRAME_MS as usize;
+
+/// How long a test may take, with the wait for another test. The page waits a little longer.
+const LONGEST_TEST: Duration = Duration::from_secs(20);
 
 /// The sentence spoken when the admin gives none.
 fn default_sentence(language: &str) -> &'static str {
@@ -211,14 +219,10 @@ impl Admin {
                     refuse_no_engines();
                     return Ok(true);
                 };
-                match transcribe(speech_to_text, message.language, message.frames).await {
+                let heard = self.hear(speech_to_text, message.language, message.frames);
+                match heard.await {
                     Ok(transcript) => self.reply(actor, re, &TranscriptionTested { transcript }),
-                    Err(error) => self.refuse(
-                        actor,
-                        re,
-                        AdminRefusedReason::ServiceFailed,
-                        Some(error.message),
-                    ),
+                    Err((reason, detail)) => self.refuse(actor, re, reason, Some(detail)),
                 }
             }
             "speech.test_wake_word" => {
@@ -230,7 +234,8 @@ impl Admin {
                     refuse_no_engines();
                     return Ok(true);
                 };
-                match transcribe(speech_to_text, message.language, message.frames).await {
+                let heard = self.hear(speech_to_text, message.language, message.frames);
+                match heard.await {
                     Ok(transcript) => {
                         let closest =
                             self.closest_wake_phrase(&transcript, message.needed_score)?;
@@ -243,12 +248,7 @@ impl Admin {
                             },
                         );
                     }
-                    Err(error) => self.refuse(
-                        actor,
-                        re,
-                        AdminRefusedReason::ServiceFailed,
-                        Some(error.message),
-                    ),
+                    Err((reason, detail)) => self.refuse(actor, re, reason, Some(detail)),
                 }
             }
             "speech.try_wake_phrase" => {
@@ -309,6 +309,36 @@ impl Admin {
             _ => return Ok(false),
         }
         Ok(true)
+    }
+
+    /// Write down what an admin said for a test. One at a time: each takes a processor for a
+    /// while. The error is the refusal: its reason, and words for the admin.
+    async fn hear(
+        &self,
+        engine: Arc<dyn SpeechToText>,
+        language: String,
+        frames: Vec<AudioFrame>,
+    ) -> Result<String, (AdminRefusedReason, String)> {
+        let is_microphone_sound = frames
+            .iter()
+            .all(|frame| frame.samples.len() == FRAME_SAMPLES);
+        if frames.len() > LONGEST_TEST_FRAMES || !is_microphone_sound {
+            return Err((
+                AdminRefusedReason::InvalidValue,
+                "A test takes 8 seconds of sound at most.".to_string(),
+            ));
+        }
+        let hearing = async {
+            let _turn = self.speech_tests.acquire().await;
+            transcribe(engine, language, frames).await
+        };
+        match tokio::time::timeout(LONGEST_TEST, hearing).await {
+            Ok(heard) => heard.map_err(|error| (AdminRefusedReason::ServiceFailed, error.message)),
+            Err(_) => Err((
+                AdminRefusedReason::ServiceFailed,
+                "The speech to text took too long.".to_string(),
+            )),
+        }
     }
 
     /// The wake phrase of any assistant that the words come closest to, matched as the voice
@@ -393,7 +423,8 @@ async fn speak(
     Ok(frames)
 }
 
-/// Run a clip through the recogniser and return what it heard.
+/// Run a clip through the recogniser and return all it heard: a pause ends a turn, and what
+/// is said after it is a turn of its own.
 async fn transcribe(
     engine: Arc<dyn SpeechToText>,
     language: String,
@@ -414,21 +445,23 @@ async fn transcribe(
     .map_err(|error| {
         PortError::unavailable(format!("the speech to text start failed: {error}"))
     })??;
-    let mut transcript = String::new();
+    let mut turns: Vec<String> = Vec::new();
     while let Some(event) = events.next().await {
         if let SttEvent::EndOfTurn { text } = event {
-            transcript = text;
-            break;
+            turns.extend((!text.trim().is_empty()).then(|| text.trim().to_string()));
         }
     }
-    Ok(transcript)
+    Ok(turns.join(" "))
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
+    use futures::StreamExt;
     use heem_core::fakes::{FakeSpeechToText, FakeTextToSpeech};
+    use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
+    use heem_core::ports::{PortError, Stream, boxed};
     use heem_protocol::admin::{
         ListVoices, ListedVoice, TestTranscription, TestVoice, TestWakeWord, TryWakePhrase,
     };
@@ -523,6 +556,64 @@ mod tests {
             )
             .await;
         assert_eq!(harness.next().body["transcript"], "hello there");
+    }
+
+    /// Hears a turn, a pause and another turn, or never comes to an end.
+    struct TwoTurns {
+        ends: bool,
+    }
+
+    #[async_trait::async_trait]
+    impl SpeechToText for TwoTurns {
+        async fn transcribe(
+            &self,
+            _settings: SttSettings,
+            _audio: Stream<'static, AudioFrame>,
+        ) -> Result<Stream<'static, SttEvent>, PortError> {
+            let turns = ["Good morning.", "", "How are you?"]
+                .map(|text| SttEvent::EndOfTurn { text: text.into() });
+            let turns = futures::stream::iter(turns);
+            Ok(if self.ends {
+                boxed(turns)
+            } else {
+                boxed(turns.chain(futures::stream::pending()))
+            })
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_test_gives_all_that_was_said_and_has_limits() {
+        let harness = Harness::new();
+        let test = |frame_count: usize, samples: usize| TestTranscription {
+            language: "en".into(),
+            frames: vec![
+                AudioFrame {
+                    samples: vec![0; samples]
+                };
+                frame_count
+            ],
+        };
+        let hears = |ends| {
+            harness.admin.set_speech_engines(SpeechEngines {
+                speech_to_text: Some(Arc::new(TwoTurns { ends })),
+                ..SpeechEngines::default()
+            });
+        };
+        hears(true);
+        harness.send(&harness.as_admin, test(400, 320)).await;
+        assert_eq!(
+            harness.next().body["transcript"],
+            "Good morning. How are you?"
+        );
+        for too_much in [test(401, 320), test(1, 480), test(1, 319)] {
+            harness.send(&harness.as_admin, too_much).await;
+            assert_eq!(harness.next().body["reason"], "invalid_value");
+        }
+        hears(false);
+        harness.send(&harness.as_admin, test(1, 320)).await;
+        let refused = harness.next();
+        assert_eq!(refused.body["reason"], "service_failed");
+        assert_eq!(refused.body["detail"], "The speech to text took too long.");
     }
 
     #[tokio::test]

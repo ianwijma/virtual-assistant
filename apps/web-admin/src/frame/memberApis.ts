@@ -40,5 +40,6 @@ export function createMemberSpeechApi(): SpeechApi {
     testVoice: refuse,
     tryWakePhrase: refuse,
     testWakeWord: refuse,
+    onConnectionLost: () => () => {},
   };
 }
