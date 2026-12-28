@@ -1215,7 +1215,7 @@ impl Message for ReadReportPicture {
     const TYPE: &'static str = "feedback.read_picture";
 }
 
-/// Server to device: the picture, exactly as it would become public. Answers
+/// Server to device: the picture, exactly as it would go to GitHub. Answers
 /// `feedback.read_picture`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct ReportPictureRead {
@@ -1296,10 +1296,21 @@ impl Message for AddReportPictures {
     const TYPE: &'static str = "feedback.add_pictures";
 }
 
+/// Device to server: leave the issue of a sent report without the pictures that
+/// could not be put into it. Refused as already sent when they are in it, or on
+/// their way again. Answered with `feedback.edited`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct LeaveReportPicturesOut {
+    /// The key of the report.
+    pub report_key: String,
+}
+
+impl Message for LeaveReportPicturesOut {
+    const TYPE: &'static str = "feedback.leave_pictures_out";
+}
+
 /// Device to server: a report was filed on GitHub by hand, so it leaves the
-/// reports that wait. A sent report whose pictures are not in its issue leaves
-/// them too: the issue stays without. Nothing is sent. Answered with
-/// `feedback.edited`.
+/// reports that wait. Nothing is sent. Answered with `feedback.edited`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct MarkReportReported {
     /// The key of the report.

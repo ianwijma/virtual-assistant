@@ -19,6 +19,8 @@ import { useEffect, useRef, useState } from "react";
 const answerWaitMs = 20_000;
 /** GitHub may take longer to create an issue, and to store its pictures. */
 const sendWaitMs = 90_000;
+/** The four pictures of a report come one after the other, also on a slow line. */
+export const PICTURES_WAIT_MS = 240_000;
 
 /** A picture the server gave, as an address a page can show. */
 export const pictureAddress = (read: ReportPictureRead) =>
@@ -146,11 +148,14 @@ export function FeedbackReportSheet({
     for (const { picture_position } of pictures ?? []) {
       if (picturesAsked.current.has(picture_position)) continue;
       picturesAsked.current.add(picture_position);
-      void ask(bridge, () =>
-        bridge.request("feedback.read_picture", {
-          report_key: reportKey,
-          picture_position,
-        }),
+      void ask(
+        bridge,
+        () =>
+          bridge.request("feedback.read_picture", {
+            report_key: reportKey,
+            picture_position,
+          }),
+        PICTURES_WAIT_MS,
       ).then((answer) => {
         const read = answer !== "lost" && answer.type === "feedback.picture";
         const file: PictureFile = read

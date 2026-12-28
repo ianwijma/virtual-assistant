@@ -98,6 +98,14 @@ pub trait IssueTracker: Send + Sync {
 /// The branch of the feedback repository that holds the pictures.
 const PICTURE_BRANCH: &str = "attachments";
 
+/// The first file of a feedback repository that has none.
+const FIRST_README: &str = "# Feedback on Heem
+
+Bug reports and suggestions that people sent from Heem. Each one is an issue.
+
+The branch `attachments` holds the pictures of the issues.
+";
+
 /// How often the branch is moved again after somebody else moved it first.
 const BRANCH_TRIES: usize = 3;
 
@@ -212,6 +220,26 @@ impl GitHubIssues {
         })
     }
 
+    /// Give an empty repository its first commit, on its default branch: a README.
+    /// GitHub takes files for a branch only after that.
+    async fn make_first_commit(&self, repository: &str, token: &str) -> Result<(), PortError> {
+        let url = format!("{}/repos/{repository}/contents/README.md", self.base_url);
+        let request = Self::headers(self.client.put(url), token).json(&json!({
+            "message": "Say what this repository is for",
+            "content": STANDARD.encode(FIRST_README),
+        }));
+        let (status, value) = Self::answer(request).await?;
+        // Somebody else may just have been first.
+        let is_there = matches!(
+            status,
+            StatusCode::CONFLICT | StatusCode::UNPROCESSABLE_ENTITY
+        );
+        if status.is_success() || is_there {
+            return Ok(());
+        }
+        Err(file_refusal(repository, status, &value))
+    }
+
     /// Close an issue.
     pub async fn close_issue(
         &self,
@@ -226,6 +254,18 @@ impl GitHubIssues {
             Self::headers(self.client.patch(url), token).json(&json!({ "state": "closed" }));
         Self::send(request).await.map(|_| ())
     }
+}
+
+/// Why GitHub did not take a file.
+fn file_refusal(repository: &str, status: StatusCode, value: &Value) -> PortError {
+    // How GitHub refuses a token without this right. The issue was made with the
+    // same token, so the repository is there.
+    if matches!(status, StatusCode::FORBIDDEN | StatusCode::NOT_FOUND) {
+        return PortError::refused(format!(
+            "your token has no right to write files (Contents) in {repository}"
+        ));
+    }
+    refusal(status, value)
 }
 
 fn refusal(status: StatusCode, value: &Value) -> PortError {
@@ -366,21 +406,19 @@ impl IssueTracker for GitHubIssues {
         let post = |path: &str, body: Value| {
             Self::headers(self.client.post(format!("{git}/{path}")), token).json(&body)
         };
+        // A repository without any commit takes no files this way, and says so.
+        let (status, _) = Self::answer(get(format!("ref/heads/{PICTURE_BRANCH}"))).await?;
+        if status == StatusCode::CONFLICT {
+            self.make_first_commit(repository, token).await?;
+        }
         let mut files = Vec::new();
         let mut addresses = Vec::new();
         for (position, jpeg) in jpegs.iter().enumerate() {
             let path = format!("attachments/{issue_number}/picture-{}.jpg", position + 1);
             let body = json!({ "content": STANDARD.encode(jpeg), "encoding": "base64" });
             let (status, blob) = Self::answer(post("blobs", body)).await?;
-            // How GitHub refuses a token without this right. The issue was made with
-            // the same token, so the repository is there.
-            if matches!(status, StatusCode::FORBIDDEN | StatusCode::NOT_FOUND) {
-                return Err(PortError::refused(format!(
-                    "your token has no right to write files (Contents) in {repository}"
-                )));
-            }
             if !status.is_success() {
-                return Err(refusal(status, &blob));
+                return Err(file_refusal(repository, status, &blob));
             }
             let sha = sha_of(&blob)?;
             addresses.push(format!(
@@ -492,10 +530,19 @@ mod tests {
         format!("http://{address}")
     }
 
-    /// A stand-in for GitHub's files: every request in order, and a branch that
-    /// somebody else moves once.
+    #[derive(Clone, Copy, PartialEq)]
+    enum FakeRepository {
+        /// Without any commit.
+        Empty,
+        /// Without the branch for the pictures.
+        NoPictures,
+        /// Its branch for the pictures is moved once by somebody else.
+        WithPictures,
+    }
+
+    /// A stand-in for GitHub's files, that keeps every request in order.
     async fn fake_files(
-        branch_is_there: bool,
+        repository: FakeRepository,
     ) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
         use axum::extract::Request;
         use axum::response::IntoResponse;
@@ -507,8 +554,15 @@ mod tests {
             let line = line.replace("/repos/a/b/git/", "");
             let again = kept.lock().unwrap().contains(&line);
             kept.lock().unwrap().push(line.clone());
+            let first_commit = "PUT /repos/a/b/contents/README.md";
+            let has_commit = kept.lock().unwrap().iter().any(|one| one == first_commit);
             let (status, value) = match line.as_str() {
-                "GET ref/heads/attachments" if !branch_is_there => (404, json!({})),
+                _ if repository == FakeRepository::Empty && !has_commit => {
+                    (409, json!({ "message": "Git Repository is empty." }))
+                }
+                "GET ref/heads/attachments" if repository != FakeRepository::WithPictures => {
+                    (404, json!({}))
+                }
                 "GET ref/heads/attachments" => (200, json!({ "object": { "sha": "head" } })),
                 "GET commits/head" => (200, json!({ "tree": { "sha": "old" } })),
                 "PATCH refs/heads/attachments" if !again => (422, json!({ "message": "moved" })),
@@ -526,7 +580,7 @@ mod tests {
     #[tokio::test]
     async fn pictures_become_one_commit_on_their_branch() {
         let jpegs = [vec![1], vec![2]];
-        let (address, asked) = fake_files(true).await;
+        let (address, asked) = fake_files(FakeRepository::WithPictures).await;
         let github = GitHubIssues::new(&address);
         let stored = github.store_pictures("a/b", "token", 7, &jpegs).await;
         assert_eq!(
@@ -543,15 +597,33 @@ mod tests {
             "POST commits",
             "PATCH refs/heads/attachments",
         ];
-        let expected = [&["POST blobs", "POST blobs"][..], &one_try, &one_try].concat();
+        let look = "GET ref/heads/attachments";
+        let files = [look, "POST blobs", "POST blobs"];
+        let expected = [&files[..], &one_try, &one_try].concat();
         assert_eq!(*asked.lock().unwrap(), expected);
 
-        // The first picture ever makes the branch.
-        let (address, asked) = fake_files(false).await;
-        let github = GitHubIssues::new(&address);
-        let stored = github.store_pictures("a/b", "token", 7, &jpegs[..1]).await;
-        assert!(stored.is_ok());
-        assert_eq!(asked.lock().unwrap().last().unwrap(), "POST refs");
+        // The first picture ever makes the branch, and in a repository without any
+        // commit a README goes first.
+        let new_branch = [
+            "POST blobs",
+            look,
+            "POST trees",
+            "POST commits",
+            "POST refs",
+        ];
+        for (repository, before) in [
+            (FakeRepository::NoPictures, &[look][..]),
+            (
+                FakeRepository::Empty,
+                &[look, "PUT /repos/a/b/contents/README.md"],
+            ),
+        ] {
+            let (address, asked) = fake_files(repository).await;
+            let github = GitHubIssues::new(&address);
+            let stored = github.store_pictures("a/b", "token", 7, &jpegs[..1]).await;
+            assert!(stored.is_ok());
+            assert_eq!(*asked.lock().unwrap(), [before, &new_branch].concat());
+        }
     }
 
     #[tokio::test]

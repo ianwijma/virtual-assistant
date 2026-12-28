@@ -154,7 +154,7 @@ it("tries the pictures of a sent report again, or leaves them out", async () => 
   const addFeedbackPictures = vi
     .fn(fake.addFeedbackPictures)
     .mockResolvedValueOnce({ issueLink, picturesProblem: "no answer" });
-  const markFeedbackReported = vi.fn(async () => {});
+  const leaveFeedbackPicturesOut = vi.fn(async () => {});
   const user = userEvent.setup();
   show({
     ...fake,
@@ -166,7 +166,7 @@ it("tries the pictures of a sent report again, or leaves them out", async () => 
       ],
     }),
     addFeedbackPictures,
-    markFeedbackReported,
+    leaveFeedbackPicturesOut,
   });
   await screen.findByText(/not in the issue: a\/b is not private\./);
   await screen.findByText("Your token works");
@@ -185,7 +185,7 @@ it("tries the pictures of a sent report again, or leaves them out", async () => 
   await vi.waitFor(() =>
     expect(screen.queryByText(/not in the issue/)).toBeNull(),
   );
-  expect(markFeedbackReported).toHaveBeenCalledWith(second.reportKey);
+  expect(leaveFeedbackPicturesOut).toHaveBeenCalledWith(second.reportKey);
 });
 
 it("a sent report whose pictures are missing is still listed", async () => {

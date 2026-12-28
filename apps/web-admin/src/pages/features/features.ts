@@ -446,6 +446,8 @@ export interface FeaturesInterface {
   readFilledInIssue(report: FeedbackReport): Promise<FilledInIssue>;
   /** The admin filed it on GitHub by hand: it leaves the list at once. */
   markFeedbackReported(reportKey: string): Promise<void>;
+  /** The issue stays without the pictures that could not be put into it. */
+  leaveFeedbackPicturesOut(reportKey: string): Promise<void>;
   /** The state of the admin's own token. The server asks GitHub. */
   readGithubToken(): Promise<GithubToken>;
   /** Rejects when GitHub does not take the token: nothing is stored then. */
@@ -999,6 +1001,7 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
       link: `https://github.com/${report.repository}/issues/new`,
     }),
     markFeedbackReported: takeOffList,
+    leaveFeedbackPicturesOut: takeOffList,
     readGithubToken: githubToken.load,
     // The mock takes every token, and keeps none.
     saveGithubToken: () =>

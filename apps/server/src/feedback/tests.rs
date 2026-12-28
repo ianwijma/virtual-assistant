@@ -816,12 +816,23 @@ async fn only_the_pictures_an_admin_left_in_go_into_the_issue() {
     set(&tracker.refuse_pictures, true);
     let three = file("three");
     assert!(send(&three).await.pictures_problem.is_some());
-    feedback.mark_reported(&three, &admin()).unwrap();
-    assert!(!is_missing(&feedback, &three));
+    let already_sent = |done| matches!(done, Err(FeedbackError::AlreadySent));
+    // An old page on which the report still waits: marking it leaves the pictures.
+    assert!(already_sent(feedback.mark_reported(&three, &admin())));
+    assert!(is_missing(&feedback, &three));
+    // Another admin tries again: an old page does not end that.
+    let store = super::SqliteFeedbackStore::new(db.clone());
+    store.set_picture_upload(&three, &running, 0).unwrap();
+    assert!(already_sent(feedback.leave_pictures_out(&three, &admin())));
+    let failed = super::store::PictureUpload::Failed("no answer".to_owned());
+    store.set_picture_upload(&three, &failed, 0).unwrap();
     assert!(matches!(
-        feedback.mark_reported(&three, &admin()),
-        Err(FeedbackError::AlreadySent)
+        feedback.leave_pictures_out(&three, &sam),
+        Err(FeedbackError::NotAnAdmin)
     ));
+    feedback.leave_pictures_out(&three, &admin()).unwrap();
+    assert!(!is_missing(&feedback, &three));
+    assert!(already_sent(feedback.leave_pictures_out(&three, &admin())));
 }
 
 /// A place is given once, when the report comes in: removing one part never

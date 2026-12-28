@@ -720,19 +720,36 @@ impl FeedbackService {
 
     /// Take a report off the ones that wait: the admin filed it on GitHub by
     /// hand. Also for a report whose send ended without an answer, but not
-    /// while a send runs. A sent report whose pictures could not be put into the
-    /// issue is taken off too, and the issue stays without them.
+    /// while a send runs.
     pub fn mark_reported(&self, report_key: &str, admin: &Actor) -> Result<(), FeedbackError> {
         let person = admin_person(admin)?;
+        self.take_off(report_key, |now| {
+            self.store.mark_reported(report_key, &person, now)
+        })
+    }
+
+    /// Take a sent report off whose pictures could not be put into the issue: the
+    /// issue stays without them. Not while they are on their way again.
+    pub fn leave_pictures_out(&self, report_key: &str, admin: &Actor) -> Result<(), FeedbackError> {
+        admin_person(admin)?;
+        self.take_off(report_key, |now| {
+            self.store.leave_pictures_out(report_key, now)
+        })
+    }
+
+    /// Take a report off the list with `change`, which says whether there was
+    /// something to change at this time.
+    fn take_off(
+        &self,
+        report_key: &str,
+        change: impl FnOnce(i64) -> Result<bool, PortError>,
+    ) -> Result<(), FeedbackError> {
         // Held over the change, so no send starts meanwhile.
         let sending = self.sending.lock().unwrap();
         if sending.contains(report_key) {
             return Err(FeedbackError::AlreadySent);
         }
-        let now = self.clock.now().0;
-        if self.store.mark_reported(report_key, &person, now)?
-            || self.store.leave_pictures_out(report_key, now)?
-        {
+        if change(self.clock.now().0)? {
             self.notifier.reports_changed();
             return Ok(());
         }

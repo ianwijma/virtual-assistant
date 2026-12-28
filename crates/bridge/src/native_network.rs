@@ -7,7 +7,9 @@
 //! first use). The handshake signatures are still verified.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use futures::stream::{FuturesUnordered, SplitSink};
@@ -19,6 +21,7 @@ use rustls::crypto::{CryptoProvider, WebPkiSupportedAlgorithms};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
 use sha2::{Digest, Sha256};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::time::Instant;
@@ -26,7 +29,53 @@ use tokio_rustls::client::TlsStream;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message as WireMessage;
 
-type Socket = WebSocketStream<TlsStream<TcpStream>>;
+type Socket = WebSocketStream<Listened<TlsStream<TcpStream>>>;
+
+/// A stream that notes in the keep-alive that bytes came in. A large message counts
+/// as heard while it still arrives, and not only when it is whole.
+struct Listened<S> {
+    stream: S,
+    keep_alive: Arc<Mutex<KeepAlive>>,
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for Listened<S> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        let before = buffer.filled().len();
+        let read = Pin::new(&mut self.stream).poll_read(context, buffer);
+        if buffer.filled().len() > before {
+            lock(&self.keep_alive).hear(Instant::now());
+        }
+        read
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for Listened<S> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.stream).poll_write(context, bytes)
+    }
+
+    fn poll_flush(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.stream).poll_flush(context)
+    }
+
+    fn poll_shutdown(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.stream).poll_shutdown(context)
+    }
+}
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -227,6 +276,11 @@ struct KeepAlive {
     /// Until when the large messages that were sent may still be on their way. What
     /// is sent after them, a ping too, waits behind them.
     uploading_until: Option<Instant>,
+    /// The number of the last ping. A pong brings the number of its ping back.
+    last_ping: u64,
+    /// The first ping after the last large message: its pong says that the message
+    /// has arrived.
+    ping_after_upload: u64,
 }
 
 impl KeepAlive {
@@ -235,29 +289,45 @@ impl KeepAlive {
             heard: now,
             unanswered_ping: None,
             uploading_until: None,
+            last_ping: 0,
+            ping_after_upload: 0,
         }
     }
 
     /// A message that gets this much extra time is sent now. Gives until when it may
-    /// be on its way, behind the ones before it.
+    /// be on its way, behind the ones before it. Hold the lock until the message is
+    /// in the queue, so that no ping slips in between.
     fn send(&mut self, now: Instant, extra: Duration) -> Instant {
         let free = self.uploading_until.map_or(now, |until| until.max(now));
         if !extra.is_zero() {
             self.uploading_until = Some(free + extra);
+            self.ping_after_upload = self.last_ping + 1;
         }
         free + extra
     }
 
-    /// Any frame from the peer, a pong too.
+    /// The peer answered the ping that carried this. When that ping went out after
+    /// the large messages, they have arrived, and the extra time ends.
+    fn hear_pong(&mut self, payload: &[u8]) {
+        let number = payload.try_into().map(u64::from_be_bytes);
+        if number.is_ok_and(|number| number >= self.ping_after_upload) {
+            self.uploading_until = None;
+        }
+    }
+
+    /// Anything from the peer: a pong too, and a part of a message.
     fn hear(&mut self, now: Instant) {
         self.heard = now;
     }
 
-    /// Called before the ping is written.
-    fn attempt_ping(&mut self, now: Instant) {
+    /// Called before the ping is written. Gives the ping, with its number. Hold the
+    /// lock until it is in the queue.
+    fn attempt_ping(&mut self, now: Instant) -> WireMessage {
         if self.unanswered().is_none() {
             self.unanswered_ping = Some(now);
         }
+        self.last_ping += 1;
+        WireMessage::Ping(self.last_ping.to_be_bytes().to_vec().into())
     }
 
     /// The ping attempt that nothing was heard after.
@@ -432,13 +502,15 @@ impl Pulse {
     /// connection has ended.
     pub async fn beats(&self, within: Duration) -> bool {
         let asked = Instant::now();
-        lock(&self.keep_alive).attempt_ping(asked);
         let (done, written) = oneshot::channel();
-        let ping = Write::Message {
-            message: WireMessage::Ping(Vec::new().into()),
-            done: Some(done),
+        let queued = {
+            let mut keep_alive = lock(&self.keep_alive);
+            self.jobs.send(Write::Message {
+                message: keep_alive.attempt_ping(asked),
+                done: Some(done),
+            })
         };
-        if self.jobs.send(ping).is_err() {
+        if queued.is_err() {
             return false;
         }
         let answer = async {
@@ -668,7 +740,13 @@ impl PinnedNetwork {
             }
         }
 
-        let (socket, _): (Socket, _) = tokio_tungstenite::client_async(without_scope(address), tls)
+        let keep_alive = Arc::new(Mutex::new(KeepAlive::new(Instant::now())));
+        let listened = Listened {
+            stream: tls,
+            keep_alive: Arc::clone(&keep_alive),
+        };
+        let handshake = tokio_tungstenite::client_async(without_scope(address), listened);
+        let (socket, _): (Socket, _) = handshake
             .await
             .map_err(|e| PortError::not_found(format!("not a Heem server: {e}")))?;
         let (write, mut read) = socket.split();
@@ -685,7 +763,6 @@ impl PinnedNetwork {
         let (frames, incoming) = mpsc::unbounded_channel();
         let timing = self.timing;
         let stopped = Arc::clone(&stop);
-        let keep_alive = Arc::new(Mutex::new(KeepAlive::new(Instant::now())));
         let heard = Arc::new(Notify::new());
         let pulse = Pulse {
             jobs: jobs.clone(),
@@ -704,9 +781,9 @@ impl PinnedNetwork {
                 pings.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
                 loop {
                     pings.tick().await;
-                    lock(&keep_alive).attempt_ping(Instant::now());
+                    let mut keep_alive = lock(&keep_alive);
                     let ping = Write::Message {
-                        message: WireMessage::Ping(Vec::new().into()),
+                        message: keep_alive.attempt_ping(Instant::now()),
                         done: None,
                     };
                     if jobs.send(ping).is_err() {
@@ -718,7 +795,7 @@ impl PinnedNetwork {
 
         // Ends (and so ends the incoming stream) when the peer closes, when the
         // connection is closed, when the writer failed, or when nothing was heard
-        // for `lost_after` since a ping attempt. Any frame, a pong too, counts as heard.
+        // for `lost_after` since a ping attempt. Any bytes, a pong too, count as heard.
         tokio::spawn(async move {
             loop {
                 let deadline = lock(&keep_alive)
@@ -733,6 +810,10 @@ impl PinnedNetwork {
                             WireMessage::Text(text) => Frame::Text(text.as_str().to_owned()),
                             WireMessage::Binary(bytes) => Frame::Binary(bytes.to_vec()),
                             WireMessage::Close(_) => break,
+                            WireMessage::Pong(payload) => {
+                                lock(&keep_alive).hear_pong(&payload);
+                                continue;
+                            }
                             _ => continue,
                         };
                         if frames.send(frame).is_err() {
@@ -786,15 +867,19 @@ impl Connection for PinnedConnection {
             Frame::Binary(bytes) => WireMessage::binary(bytes),
         };
         let extra = self.timing.extra_for(message.len());
-        let gone_by = lock(&self.pulse.keep_alive).send(Instant::now(), extra);
         let (done, written) = oneshot::channel();
         let closed = || PortError::unavailable("the connection is closed");
-        self.jobs
-            .send(Write::Message {
-                message,
-                done: Some(done),
-            })
-            .map_err(|_| closed())?;
+        let gone_by = {
+            let mut keep_alive = lock(&self.pulse.keep_alive);
+            let gone_by = keep_alive.send(Instant::now(), extra);
+            self.jobs
+                .send(Write::Message {
+                    message,
+                    done: Some(done),
+                })
+                .map_err(|_| closed())?;
+            gone_by
+        };
         match tokio::time::timeout_at(gone_by + self.timing.write_within, written).await {
             Ok(Ok(result)) => result,
             Ok(Err(_)) => Err(closed()),
@@ -1299,6 +1384,54 @@ mod tests {
         let lost = after + timing.ping_every + limit;
         assert_eq!(alive.lost_at(limit), Some(lost));
         assert_eq!(alive.send(after, Duration::ZERO), after);
+    }
+
+    #[test]
+    fn the_extra_time_ends_with_the_pong_of_a_ping_after_the_upload() {
+        let limit = Duration::from_secs(30);
+        let start = Instant::now();
+        let second = |count| start + Duration::from_secs(count);
+        let mut alive = KeepAlive::new(start);
+        let payload = |ping: WireMessage| ping.into_data().to_vec();
+        let before = payload(alive.attempt_ping(second(1)));
+        alive.send(second(2), Duration::from_secs(160));
+        let after = payload(alive.attempt_ping(second(3)));
+
+        // The answer to the earlier ping says nothing of the upload.
+        alive.hear(second(4));
+        alive.hear_pong(&before);
+        alive.attempt_ping(second(5));
+        assert_eq!(alive.lost_at(limit), Some(second(162) + limit));
+
+        // This one says that it arrived: a connection that dies now is seen soon.
+        alive.hear(second(6));
+        alive.hear_pong(&after);
+        alive.attempt_ping(second(7));
+        assert_eq!(alive.lost_at(limit), Some(second(7) + limit));
+        assert_eq!(alive.send(second(8), Duration::ZERO), second(8));
+    }
+
+    #[tokio::test]
+    async fn a_part_of_a_message_counts_as_heard() {
+        let start = Instant::now();
+        let keep_alive = Arc::new(Mutex::new(KeepAlive::new(start)));
+        let (near, mut far) = tokio::io::duplex(64);
+        let mut listened = Listened {
+            stream: near,
+            keep_alive: Arc::clone(&keep_alive),
+        };
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        lock(&keep_alive).attempt_ping(Instant::now());
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        assert!(lock(&keep_alive).unanswered().is_some());
+        tokio::io::AsyncWriteExt::write_all(&mut far, b"part")
+            .await
+            .unwrap();
+        let mut part = [0; 4];
+        tokio::io::AsyncReadExt::read_exact(&mut listened, &mut part)
+            .await
+            .unwrap();
+        assert!(lock(&keep_alive).unanswered().is_none());
     }
 
     #[tokio::test]

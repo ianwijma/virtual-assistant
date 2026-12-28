@@ -18,7 +18,7 @@ import type {
   WallpaperGallerySaved,
   WallpaperPictureAdded,
 } from "@heem/bridge";
-import { pictureAddress } from "@heem/screens";
+import { PICTURES_WAIT_MS, pictureAddress } from "@heem/screens";
 import { CONNECTION_LOST, unlessLost } from "../../models/modelStates";
 import { listPeopleOnServer } from "../../setup/firstRun";
 import { refusalLine } from "../member/memberCalls";
@@ -250,21 +250,25 @@ function createFeedback(bridge: Bridge, connection: Bridge) {
     throw new Error(refusalLine(answer) ?? "The pictures were not added.");
   }
 
-  async function markReported(reportKey: string): Promise<void> {
-    const answer = await bridge.request("feedback.mark_reported", {
-      report_key: reportKey,
-    });
-    if (answer.type === "feedback.edited") return;
-    if (
-      answer.type === "admin.refused" &&
-      (answer.body as AdminRefused).reason === "already_sent"
-    ) {
-      throw new Error("This report is being sent, or was sent already.");
-    }
-    throw new Error(
-      refusalLine(answer) ?? "The server did not answer as expected.",
-    );
-  }
+  /** Take a report off the list. `tooLate`: what to say when it changed since. */
+  const takeOff =
+    (
+      type: "feedback.mark_reported" | "feedback.leave_pictures_out",
+      tooLate: string,
+    ) =>
+    async (reportKey: string): Promise<void> => {
+      const answer = await bridge.request(type, { report_key: reportKey });
+      if (answer.type === "feedback.edited") return;
+      if (
+        answer.type === "admin.refused" &&
+        (answer.body as AdminRefused).reason === "already_sent"
+      ) {
+        throw new Error(tooLate);
+      }
+      throw new Error(
+        refusalLine(answer) ?? "The server did not answer as expected.",
+      );
+    };
 
   const positionOfKey = (key: string) => Number(key.split("-")[1]);
 
@@ -427,22 +431,33 @@ function createFeedback(bridge: Bridge, connection: Bridge) {
     watchFeedback: (onChange: () => void) =>
       bridge.on("feedback.reports_changed", onChange),
     readWaitingReports: readWaiting,
-    readReportPicture: async (reportKey: string, pictureKey: string) =>
-      pictureAddress(
-        (await ask(
-          bridge,
-          "feedback.read_picture",
-          {
-            report_key: reportKey,
-            picture_position: positionOfKey(pictureKey),
-          },
-          "feedback.picture",
-        )) as ReportPictureRead,
-      ),
+    readReportPicture: async (reportKey: string, pictureKey: string) => {
+      const report_key = reportKey;
+      const picture_position = positionOfKey(pictureKey);
+      const read = await unlessLost(
+        connection,
+        () =>
+          ask(
+            connection,
+            "feedback.read_picture",
+            { report_key, picture_position },
+            "feedback.picture",
+          ),
+        PICTURES_WAIT_MS,
+      );
+      return pictureAddress(read as ReportPictureRead);
+    },
     sendFeedback: send,
     addFeedbackPictures: addPictures,
     readFilledInIssue,
-    markFeedbackReported: markReported,
+    markFeedbackReported: takeOff(
+      "feedback.mark_reported",
+      "This report is being sent, or was sent already.",
+    ),
+    leaveFeedbackPicturesOut: takeOff(
+      "feedback.leave_pictures_out",
+      "Someone tried the pictures again. Open this page again to see how it went.",
+    ),
   };
 }
 
@@ -1287,7 +1302,9 @@ export function createServerFeaturesInterface(
     ...feedback,
     saveFeedback: changing(feedback.saveFeedback),
     sendFeedback: changing(feedback.sendFeedback),
+    addFeedbackPictures: changing(feedback.addFeedbackPictures),
     markFeedbackReported: changing(feedback.markFeedbackReported),
+    leaveFeedbackPicturesOut: changing(feedback.leaveFeedbackPicturesOut),
     readGithubToken: githubToken.readGithubToken,
     saveGithubToken: changing(githubToken.saveGithubToken),
     removeGithubToken: changing(githubToken.removeGithubToken),

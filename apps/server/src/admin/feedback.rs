@@ -8,12 +8,13 @@ use heem_core::ports::permission::Actor;
 use heem_modules::feedback::ReportKind;
 use heem_protocol::admin::{
     AddReportPictures, AdminRefusedReason, EditReportText, FeedbackStatus,
-    FindReportOfNotification, GithubTokenCheck, GithubTokenState, ListReports, ListedReport,
-    MarkReportReported, PreviewReport, ReadGithubToken, ReadReportPicture, RemoveGithubToken,
-    RemoveReportAttachment, RemoveReportLogs, ReportAttachment, ReportAttachmentKind, ReportEdited,
-    ReportLogUndo, ReportOfNotification, ReportPicture, ReportPictureRead, ReportPreviewed,
-    ReportSent, ReportsListed, RestoreReportAttachment, RestoreReportLogs, SendReport,
-    SetGithubToken, SetReportPictureRemoved,
+    FindReportOfNotification, GithubTokenCheck, GithubTokenState, LeaveReportPicturesOut,
+    ListReports, ListedReport, MarkReportReported, PreviewReport, ReadGithubToken,
+    ReadReportPicture, RemoveGithubToken, RemoveReportAttachment, RemoveReportLogs,
+    ReportAttachment, ReportAttachmentKind, ReportEdited, ReportLogUndo, ReportOfNotification,
+    ReportPicture, ReportPictureRead, ReportPreviewed, ReportSent, ReportsListed,
+    RestoreReportAttachment, RestoreReportLogs, SendReport, SetGithubToken,
+    SetReportPictureRemoved,
 };
 use heem_protocol::feedback::FeedbackKind;
 use heem_protocol::ids::Timestamp;
@@ -220,6 +221,12 @@ impl Admin {
             "feedback.mark_reported" => {
                 if let Some(message) = self.decode::<MarkReportReported>(envelope) {
                     self.edited(actor, re, service.mark_reported(&message.report_key, actor));
+                }
+            }
+            "feedback.leave_pictures_out" => {
+                if let Some(message) = self.decode::<LeaveReportPicturesOut>(envelope) {
+                    let done = service.leave_pictures_out(&message.report_key, actor);
+                    self.edited(actor, re, done);
                 }
             }
             "feedback.read_picture" => {

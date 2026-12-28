@@ -227,6 +227,7 @@ impl Admin {
             | "feedback.preview"
             | "feedback.send"
             | "feedback.add_pictures"
+            | "feedback.leave_pictures_out"
             | "feedback.set_token"
             | "feedback.read_token"
             | "feedback.remove_token"

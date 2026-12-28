@@ -674,7 +674,7 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
   };
 
   const leavePicturesOut = async (report: FeedbackReport) => {
-    await features.markFeedbackReported(report.reportKey);
+    await features.leaveFeedbackPicturesOut(report.reportKey);
     showSent(report.reportKey, { picturesProblem: undefined });
   };
 

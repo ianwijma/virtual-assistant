@@ -149,9 +149,9 @@ release.
   PNG, 4 pictures of 500,000 bytes each, that unpack to at most 32 MB, and
   keeps a JPEG of at most 2,000 pixels a side. It unpacks one picture at a
   time. A report with a picture it cannot read is refused.
-- **A report with pictures gets time to go out by its size:** the app counts
-  on a line of at least 16 KB a second, so a slow line does not break the
-  connection and start the report over.
+- **Pictures get time by their size, both ways:** the app and the server
+  count on a line of at least 16 KB a second, so a slow line does not break
+  the connection. The extra time ends as soon as the other side has them.
 - **The admin sees every picture whole** and can remove each one, on the
   Feedback page and in the preview on the desktop. The report cannot be
   sent until every picture is drawn. The page says that the pictures go
@@ -159,7 +159,9 @@ release.
 - **The pictures go to the branch `attachments`** of the feedback
   repository, in a folder with the number of the issue (decisions 2472 and
   2478). The issue is made first, then the pictures are stored as one
-  commit, and then the issue shows them. A removed picture never leaves the
+  commit, and then the issue shows them. A repository without any commit
+  gets a README first, that says what it is for: GitHub takes no files for a
+  branch before that. A removed picture never leaves the
   server. The link for an admin without a token takes no pictures along.
 - **Pictures go only to a private repository.** The server asks GitHub each
   time, just before they go. The owner of the repository and everyone they

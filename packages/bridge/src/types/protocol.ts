@@ -2683,6 +2683,12 @@ export type AddReportPictures = {
  */
 report_key: string, };
 
+export type LeaveReportPicturesOut = { 
+/**
+ * The key of the report.
+ */
+report_key: string, };
+
 export type SetGithubToken = { 
 /**
  * The token.
@@ -6778,6 +6784,7 @@ export type Messages = {
   "feedback.send": SendReport,
   "feedback.sent": ReportSent,
   "feedback.add_pictures": AddReportPictures,
+  "feedback.leave_pictures_out": LeaveReportPicturesOut,
   "feedback.set_token": SetGithubToken,
   "feedback.read_token": ReadGithubToken,
   "feedback.remove_token": RemoveGithubToken,
