@@ -404,8 +404,8 @@ impl AppState {
         )?);
         conversations.set_tool_input_watcher(cards.clone());
         let shown_cards = cards.clone();
-        conversations.set_unsent_on_cards(Box::new(move |conversation_id| {
-            shown_cards.unsent_on_cards(conversation_id)
+        conversations.set_unsent_on_cards(Box::new(move |conversation_id, actor| {
+            shown_cards.unsent_on_cards(conversation_id, actor)
         }));
         conversations.set_approval_asker(Arc::new(TurnApprovalAsker::new(
             approvals.clone(),

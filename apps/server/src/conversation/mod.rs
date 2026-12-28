@@ -259,8 +259,9 @@ pub type HouseholdWayOfTalking = Box<dyn Fn() -> Option<String> + Send + Sync>;
 /// What the server knows of who a turn is from.
 pub type FindWhoTalks = Box<dyn Fn(&TurnOrigin) -> WhoTalks + Send + Sync>;
 
-/// What stands on the open cards of a conversation that was not sent, by its id.
-pub type FindUnsentOnCards = Box<dyn Fn(&str) -> Option<UnsentOnCards> + Send + Sync>;
+/// What stands on the open cards of a conversation that was not sent, by its id and who
+/// speaks in it now.
+pub type FindUnsentOnCards = Box<dyn Fn(&str, &Actor) -> Option<UnsentOnCards> + Send + Sync>;
 
 /// Runs typed turns and saves the conversations.
 pub struct Conversations {

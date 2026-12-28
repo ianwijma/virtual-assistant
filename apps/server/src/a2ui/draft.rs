@@ -28,6 +28,8 @@ pub struct CheckedCard {
     pub a2ui_messages: Vec<Value>,
     pub action_names: BTreeSet<String>,
     pub uses_addresses: bool,
+    /// It has a password field.
+    pub asks_password: bool,
 }
 
 impl std::fmt::Debug for CheckedCard {
@@ -212,6 +214,9 @@ impl CardDraft {
             a2ui_messages: vec![message],
             action_names: checked.action_names,
             uses_addresses: checked.uses_addresses,
+            asks_password: components
+                .values()
+                .any(|component| component["variant"] == "obscured"),
         })
     }
 

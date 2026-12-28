@@ -57,6 +57,8 @@ pub struct OpenCard {
     pub from_outside: bool,
     pub made_in_spoken_turn: bool,
     pub action_names: BTreeSet<String>,
+    /// It has a password field.
+    pub asks_password: bool,
 }
 
 /// Where shown cards are noted.
@@ -182,6 +184,7 @@ impl OpenCardStore for TableOpenCards {
             from_outside,
             made_in_spoken_turn,
             action_names: checked.action_names,
+            asks_password: checked.asks_password,
         }))
     }
 

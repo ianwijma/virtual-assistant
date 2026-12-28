@@ -1,6 +1,8 @@
 //! A card on which a person can choose or enter something always has a button that
 //! sends it. When the model leaves the button out, the server adds one: "Done".
 
+use std::collections::HashSet;
+
 use serde_json::{Value, json};
 
 use super::type_check::binding_path;
@@ -26,6 +28,44 @@ fn sends_answer(component: &Value) -> bool {
     component["action"]["event"]["name"].is_string()
 }
 
+/// The components a component draws, without the trigger of a modal: whatever button is
+/// in that opens the modal, and sends nothing.
+fn drawn_outside_triggers(component: &Value) -> Vec<&str> {
+    let children = &component["children"];
+    let tabs = component["tabs"].as_array().into_iter().flatten();
+    children
+        .as_array()
+        .into_iter()
+        .flatten()
+        .chain([
+            &children["componentId"],
+            &component["child"],
+            &component["content"],
+        ])
+        .chain(tabs.map(|tab| &tab["child"]))
+        .filter_map(Value::as_str)
+        .collect()
+}
+
+/// Whether a button on the card sends what is entered.
+fn has_way_to_send(components: &[Value]) -> bool {
+    let mut seen = HashSet::new();
+    let mut to_see = vec!["root"];
+    while let Some(id) = to_see.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        let Some(component) = components.iter().find(|component| component["id"] == id) else {
+            continue;
+        };
+        if sends_answer(component) {
+            return true;
+        }
+        to_see.extend(drawn_outside_triggers(component));
+    }
+    false
+}
+
 /// An id that no component has yet.
 fn free_id(components: &[Value], wanted: &str) -> String {
     let mut id = wanted.to_string();
@@ -41,7 +81,7 @@ pub(super) fn add_way_to_send(message: &mut Value) {
     let Some(components) = message["createSurface"]["components"].as_array_mut() else {
         return;
     };
-    if !components.iter().any(takes_entry) || components.iter().any(sends_answer) {
+    if !components.iter().any(takes_entry) || has_way_to_send(components) {
         return;
     }
     let button_id = free_id(components, "done_button");

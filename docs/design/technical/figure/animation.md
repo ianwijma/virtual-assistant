@@ -389,4 +389,6 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+- How does the figure move while it listens?
+  Reading: as while it is idle, on top of leaning in: a small shift of
+  weight, and its wings or gills go on. Muted, it still stands still.

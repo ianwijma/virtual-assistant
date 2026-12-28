@@ -857,7 +857,7 @@ impl Conversations {
         let on_cards = self
             .unsent_on_cards
             .get()
-            .and_then(|find| find(conversation));
+            .and_then(|find| find(conversation, &from.actor));
         if let Some(on_cards) = &on_cards {
             messages.insert(fresh_from, chat(ChatRole::User, &on_cards.told_text));
         }

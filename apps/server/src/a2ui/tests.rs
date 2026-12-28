@@ -4,7 +4,7 @@ use heem_core::notifications::Directory;
 use heem_core::ports::ai::ChatRole;
 use heem_core::ports::permission::Actor;
 use heem_core::ports::tool::ToolContext;
-use heem_protocol::a2ui::{CardValues, CardValuesResult};
+use heem_protocol::a2ui::{CardEntered, CardValues, CardValuesResult};
 use heem_protocol::ids::{AssistantId, CardId, DeviceId, PersonId};
 use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
@@ -204,9 +204,20 @@ fn a_card_to_choose_on_always_has_a_button_that_sends_it() {
         "root = List(_template($/rooms, row))\nrow = CheckBox($name, $on)\n\
          $/rooms = [{name: \"Hall\", on: false}]\n"
             .to_string(),
+        // The button that opens a modal sends nothing, however deep it is in the trigger.
+        format!(
+            "root = Column([more, pick])\nmore = Modal(opener, words)\nopener = Row([open])\n\
+             open = Button(word, Event(\"open\", {{}}))\nword = Text(\"More\")\n\
+             words = Text(\"Hi\")\npick = {picker}"
+        ),
     ] {
         assert!(added(&text), "{text}");
     }
+    // One in what the modal shows does send.
+    assert!(!added(&format!(
+        "root = Modal(opener, inside)\nopener = Text(\"Choose\")\ninside = Column([pick, send])\n\
+         send = Button(word, Event(\"send\", {{}}))\nword = Text(\"Send\")\npick = {picker}"
+    )));
     assert!(!added("root = Text(\"Nothing to choose\")\n"));
     assert!(!added(CARD), "it has a button of its own");
 }
@@ -850,6 +861,59 @@ async fn a_shown_card_gets_new_values_until_it_is_gone_or_answered() {
         .unwrap();
     assert!(tool.call(&context, update).await.is_err());
     assert!(to_device.try_recv().is_err());
+}
+
+fn entered_on(card_id: &CardId, name: &str) -> CardEntered {
+    CardEntered {
+        card_id: card_id.clone(),
+        assistant: AssistantId("one".to_string()),
+        entered_values: json!({ "name": name }).as_object().unwrap().clone(),
+    }
+}
+
+#[tokio::test]
+async fn what_a_guest_ticked_is_heard_on_that_device_only_and_not_after_the_answer() {
+    let on = service();
+    let (context, card_id, _to_device) =
+        card_on_device(&on, "root = TextField(\"Name\", $/name)\n$/name = \"\"\n").await;
+    let here = context.actor;
+    let elsewhere = Actor {
+        device: DeviceId("other".to_string()),
+        ..here.clone()
+    };
+    let heard = |actor: &Actor| on.service.unsent_on_cards(&on.conversation, actor);
+    let entered = entered_on(&card_id, "Ada");
+    assert!(on.service.entered(&here, &entered).unwrap());
+    // Guests share this conversation across devices.
+    assert!(heard(&elsewhere).is_none());
+    assert!(heard(&here).unwrap().told_text.contains("Ada"));
+
+    // It was answered while the values came in.
+    on.database
+        .with(|connection| {
+            connection.execute_batch("PRAGMA foreign_keys = OFF")?;
+            connection.execute("UPDATE composed_cards SET answer_entry_number = 1", [])
+        })
+        .unwrap();
+    assert!(on.service.entered(&here, &entered).unwrap());
+    assert!(heard(&here).is_none());
+}
+
+#[tokio::test]
+async fn nothing_of_a_card_with_a_password_field_is_kept_before_its_button() {
+    let on = service();
+    let (context, card_id, _to_device) = card_on_device(
+        &on,
+        "root = Column([name, word])\nname = TextField(\"Name\", $/name)\n\
+         word = TextField(\"Password\", $/word, variant=\"obscured\")\n\
+         $/name = \"\"\n$/word = \"\"\n",
+    )
+    .await;
+    // A device that sends it all the same.
+    let entered = entered_on(&card_id, "Ada");
+    assert!(on.service.entered(&context.actor, &entered).unwrap());
+    let heard = on.service.unsent_on_cards(&on.conversation, &context.actor);
+    assert!(heard.is_none());
 }
 
 /// The reply to a card's button is read aloud, and may show the next card.
