@@ -691,7 +691,12 @@ async fn a_muted_conversation_sends_no_sound() {
     assert_eq!(sent(), before, "no frame leaves while muted");
     control.push_to_talk(control.generation(), KEY, false);
 
+    // Not before the server says so, which is what the page shows.
     control.set_conversation_muted(false);
+    control.on_server_state(DeviceState::FollowUp, true);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(sent(), before, "the page still says muted");
+    control.on_server_state(DeviceState::FollowUp, false);
     assert!(
         wait_for(Duration::from_secs(5), || sent() > before).await,
         "heard again"
@@ -706,6 +711,38 @@ async fn a_muted_conversation_sends_no_sound() {
     control.on_server_state(DeviceState::Idle, false);
     assert!(control.state().microphone_on);
     desk.server.shutdown().await;
+}
+
+#[test]
+fn the_server_hears_of_the_conversations_mute_once_it_is_in_effect() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = Arc::new(DeviceStore::open(directory.path().join("device.sqlite")).unwrap());
+    // The voice never runs: the test says when the mute is in effect.
+    let room = Arc::new(Room::default());
+    let (_inbox, switch, _voice) = desktop_voice(room.clone(), room, EchoCancelling::Off);
+    let control = ListeningControl::start(store, switch.clone()).unwrap();
+    let told = Arc::new(std::sync::Mutex::new(Vec::new()));
+    control.set_mute_teller(Arc::new({
+        let told = told.clone();
+        move |muted| told.lock().unwrap().push(muted)
+    }));
+    let told = || told.lock().unwrap().clone();
+    control.on_lock_changed(false);
+    control.on_server_state(DeviceState::FollowUp, false);
+
+    control.set_conversation_muted(true);
+    assert!(told().is_empty(), "sound may still go out");
+    switch.say_mute_in_effect(1);
+    assert_eq!(told(), [true]);
+    assert!(control.starts_calls_muted());
+
+    // The conversation ends, and its mute with it: the next call starts unmuted.
+    control.on_server_state(DeviceState::Idle, false);
+    assert!(!control.starts_calls_muted());
+    // The mute of the microphone itself holds for the next call too.
+    control.set_muted(true);
+    control.on_server_state(DeviceState::Idle, true);
+    assert!(control.starts_calls_muted());
 }
 
 #[tokio::test(flavor = "multi_thread")]
