@@ -93,6 +93,14 @@ assistant, where this part works. It is to be confirmed in Rust.
   2026, the companies took up to 1.0 seconds for 2 seconds of sound, 2.0
   for 15 and 3.2 for 30. Speech of more than 30 seconds goes to no
   company.
+- **The loop goes on hearing while it waits for the company's text.** What
+  is said meanwhile is the next request. "Stop" ends the wait: the request
+  starts with the server's own text and is stopped at once, so the
+  conversation shows it. Words said with the push-to-talk key held replace
+  the request that waits.
+- **Each turn of a held key falls back by itself.** When one of them cannot
+  be written down, the server's own text of that turn is used, and the
+  company's text of the others.
 - **The sound of a refused voice goes to no company.**
 - **The choice is read for each request,** so a switch to the server's own
   model counts at once, also in a conversation that is going on.

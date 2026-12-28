@@ -12,6 +12,7 @@ use heem_core::ports::{PortError, PortErrorKind, boxed};
 use heem_core::settings::{SPEECH_TO_TEXT_PROVIDER, SettingOwner};
 use heem_voice::cloud::{DeepgramWriter, ElevenLabsWriter};
 use heem_voice::stream::{RequestSound, RequestWriter, WrittenRequest, longest_wait};
+use tokio::task::JoinSet;
 use tokio::time::Instant;
 
 use crate::assistants::AssistantStore;
@@ -91,7 +92,8 @@ pub fn real_writers() -> MakeWriter {
 pub type ReadNames = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
 
 /// How many names are sent along at most, how long each may be, and how long all of them
-/// together: ElevenLabs takes no more.
+/// together. Tried on 29 December 2026: ElevenLabs takes hints of 40 characters, and 1,000
+/// characters of them, as 25 of 40 and as 50 of 20.
 const MOST_HINTS: usize = 50;
 const LONGEST_HINT: usize = 40;
 const LONGEST_HINTS_TOGETHER: usize = 1_000;
@@ -234,7 +236,10 @@ impl RequestWriter for CloudWriter {
         let (sound, end) = with_its_end(sound);
         let text = (self.make)(company, key.clone(), hints).write_down(language, sound);
         let failed = self.failed.clone();
-        async move {
+        // It runs by itself, so the time counts from the end of the sound, also when the text
+        // is not waited for yet: a held key can go on for long after a turn.
+        let mut work = JoinSet::new();
+        work.spawn(async move {
             let too_long = async {
                 let frame_count = end.await.unwrap_or_default();
                 tokio::time::sleep(longest_wait(frame_count)).await;
@@ -259,6 +264,13 @@ impl RequestWriter for CloudWriter {
                     message,
                 }
             })
+        });
+        // Dropping the request drops the set, which stops the work.
+        async move {
+            match work.join_next().await {
+                Some(Ok(text)) => text,
+                _ => Err(PortError::other("the writing stopped")),
+            }
         }
         .boxed()
     }
@@ -332,13 +344,16 @@ mod tests {
         assert_eq!(write(&test).await, refused);
     }
 
-    /// Takes the connection, and neither the sound nor the time to answer.
-    struct NeverAnswers;
+    /// Takes the connection, and neither the sound nor the time to answer. Holds the first
+    /// value for as long as the connection is open.
+    #[derive(Default)]
+    struct NeverAnswers(Arc<()>);
 
     impl RequestWriter for NeverAnswers {
         fn write_down(&self, _language: String, sound: RequestSound) -> WrittenRequest {
+            let connection = self.0.clone();
             async move {
-                let _sound = sound;
+                let _open = (sound, connection);
                 std::future::pending().await
             }
             .boxed()
@@ -354,7 +369,7 @@ mod tests {
             Arc::new(|| Some(WritingCompany::Deepgram)),
             vault,
             Arc::new(Vec::new),
-            Arc::new(|_, _, _| Box::new(NeverAnswers)),
+            Arc::new(|_, _, _| Box::new(NeverAnswers::default())),
         );
         let (frames, sound) = mpsc::unbounded();
         let text = company.write_down("en".into(), RequestSound::Live(boxed(sound)));
@@ -367,6 +382,41 @@ mod tests {
         assert_eq!(error.message, "Deepgram cannot be used now.");
         assert_eq!(ended_at.elapsed(), longest_wait(1));
         assert!(company.rests("good"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_silent_company_is_left_also_when_nobody_waits_for_the_text() {
+        let folder = tempfile::tempdir().unwrap();
+        let vault = Vault::open(folder.path().join("vault.json")).unwrap();
+        vault.set("deepgram_api_key", "good").unwrap();
+        let open = Arc::new(());
+        let connection = open.clone();
+        let company = CloudWriter::new(
+            Arc::new(|| Some(WritingCompany::Deepgram)),
+            vault,
+            Arc::new(Vec::new),
+            Arc::new(move |_, _, _| Box::new(NeverAnswers(connection.clone()))),
+        );
+        let connections = || Arc::strong_count(&open);
+        let before = connections();
+
+        // A request that is dropped takes its connection along.
+        let dropped = company.write_down("en".into(), RequestSound::Whole(Vec::new()));
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        assert_eq!(connections(), before + 1);
+        drop(dropped);
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        assert_eq!(connections(), before);
+
+        // The first turn of a held key: its text is asked for only at the release.
+        let (frames, sound) = mpsc::unbounded();
+        let text = company.write_down("en".into(), RequestSound::Live(boxed(sound)));
+        frames.unbounded_send(AudioFrame::silence()).unwrap();
+        drop(frames);
+        tokio::time::sleep(longest_wait(1) + Duration::from_millis(1)).await;
+        assert_eq!(connections(), before);
+        assert!(company.rests("good"));
+        text.await.unwrap_err();
     }
 
     #[test]
