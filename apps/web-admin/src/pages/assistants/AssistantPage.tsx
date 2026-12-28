@@ -57,6 +57,7 @@ import {
   STRICTNESS,
   withModule,
 } from "./assistantDraft";
+import { ElevenLabsFields } from "./ElevenLabsFields";
 import { chosenLook, figureLook, figureOptions } from "./figures";
 import { WakePhrasesField } from "./WakePhrasesField";
 
@@ -460,6 +461,7 @@ function AssistantForm(props: {
                   onRetryList={props.onRetryVoices}
                   voiceId={draft.voice}
                   language={draft.language}
+                  elevenLabsVoice={draft.elevenLabsVoice}
                   favourites={favourites}
                   onFavouriteChange={setFavourite}
                   onChoose={(voice) => change({ voice: voice.voiceId })}
@@ -485,6 +487,13 @@ function AssistantForm(props: {
                 )}
               </SettingsLine>
             )}
+            {!member && voiceCompany === "elevenlabs" ? (
+              <ElevenLabsFields
+                voice={draft.elevenLabsVoice}
+                saved={saved.elevenLabsVoice}
+                onChange={(elevenLabsVoice) => change({ elevenLabsVoice })}
+              />
+            ) : null}
             {/* A member chooses no voice, but may know where the words go. */}
             {member && voiceCompany ? (
               <SettingsLine>

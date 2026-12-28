@@ -33,7 +33,10 @@ assistant, where this part works. It is to be confirmed in Rust.
   laugh and whisper. Cartesia uses `sonic-3`.
 - **Each assistant has its own ElevenLabs settings:** the model, how
   steady the voice is (stability) and how close it stays to the original
-  (similarity).
+  (similarity). Only what an admin moved is stored and sent. With neither
+  moved the voice speaks with its own values at ElevenLabs. With one moved
+  ElevenLabs uses its usual value for the other: 50% stability, 75%
+  similarity.
 - **Speech is 24 kHz from the voice to the speaker,** and the microphone
   stays at 16 kHz. At 16 kHz a voice loses everything above 8 kHz and
   sounds dull next to the company's own website. A device brings the

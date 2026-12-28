@@ -4,11 +4,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::StreamExt;
-use heem_core::character::{TagLogContext, TagOffer, figure_tags_from_manifest, fire_at_sample};
+use heem_core::character::{
+    TagLogContext, TagOffer, VoiceExpression, figure_tags_from_manifest, fire_at_sample,
+};
 use heem_core::fakes::{FakeClock, FakeSpeechToText, FakeTextToSpeech};
 use heem_core::ports::speech_to_text::SttSettings;
 use heem_core::ports::text_to_speech::{
-    Clause, ClauseTimings, SpeechChunk, TextToSpeech, TimingSource, Voice, WordTime,
+    Clause, ClauseTimings, ExpressionTime, PlacedExpression, SpeechChunk, TextToSpeech,
+    TimingSource, Voice, WordTime,
 };
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Envelope;
@@ -71,6 +74,7 @@ fn answer_start_with_offer(pieces: Vec<String>, tag_offer: Option<TagOffer>) -> 
         voice: Voice {
             id: "test".into(),
             language: "en".into(),
+            ..Voice::default()
         },
         tag_offer: tag_offer.map(|offer| {
             let context = TagLogContext {
@@ -805,10 +809,12 @@ async fn estimated_or_unaligned_word_times_fall_back_to_the_tags_own_place() {
     let expected = (clause_ms * (4.0 / 12.0)) as u32;
     let unaligned = ClauseTimings {
         words: vec![word(0, 4, 0)],
+        expressions: Vec::new(),
         source: TimingSource::Voice,
     };
     let estimated = ClauseTimings {
         words: vec![word(0, 4, 0), word(5, 12, 55)],
+        expressions: Vec::new(),
         source: TimingSource::Estimate,
     };
     for timings in [unaligned, estimated] {
@@ -825,6 +831,40 @@ async fn estimated_or_unaligned_word_times_fall_back_to_the_tags_own_place() {
         };
         assert_eq!(at_ms, expected);
     }
+}
+
+#[tokio::test]
+async fn the_figure_laughs_when_the_voice_does_and_not_at_the_next_word() {
+    let timings = ClauseTimings {
+        words: vec![WordTime {
+            text_start: 5,
+            text_end: 12,
+            start_ms: 55,
+        }],
+        expressions: vec![ExpressionTime {
+            placed: PlacedExpression {
+                place: 5,
+                expression: VoiceExpression::Laugh,
+            },
+            start_ms: 15,
+        }],
+        source: TimingSource::Voice,
+    };
+    let seen = run(
+        vec!["Good [[laugh]] [[wink]] morning"],
+        Arc::new(LoudVoiceWithTimings(timings)),
+        2,
+        3,
+    )
+    .await;
+    let times: Vec<(String, u32)> = tag_events(&seen)
+        .into_iter()
+        .map(|event| match event.moment {
+            TagMoment::InClause { at_ms, .. } => (event.tag, at_ms),
+            _ => panic!("in a clause"),
+        })
+        .collect();
+    assert_eq!(times, [("laugh".to_owned(), 15), ("wink".to_owned(), 55)]);
 }
 
 #[tokio::test]
@@ -855,11 +895,13 @@ async fn a_pause_is_silence_in_the_sound_and_moves_the_tags_after_it() {
     let clause = |id, text: &str| Clause {
         id,
         text: text.to_owned(),
+        ..Clause::default()
     };
     let speech = super::TaggedSpeech::new(Arc::new(LoudVoiceWithoutTimings), ledger, sink);
     let voice = Voice {
         id: "test".into(),
         language: "en".into(),
+        ..Voice::default()
     };
     let clauses = boxed(futures::stream::iter([
         clause(0, "One."),
@@ -910,6 +952,91 @@ async fn a_pause_is_silence_in_the_sound_and_moves_the_tags_after_it() {
     );
 }
 
+/// What a voice does in a clause: the clause's number, the place and the expression.
+type HeardExpressions = Arc<Mutex<Vec<(u32, usize, VoiceExpression)>>>;
+
+#[tokio::test]
+async fn a_whisper_goes_on_until_the_sentence_ends_and_only_the_figure_hears_of_a_laugh() {
+    /// Keeps the expressions of the clauses it is given.
+    struct ExpressiveVoice(HeardExpressions);
+
+    #[async_trait::async_trait]
+    impl TextToSpeech for ExpressiveVoice {
+        async fn speak(
+            &self,
+            voice: Voice,
+            clauses: Stream<'static, Clause>,
+        ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+            let heard = self.0.clone();
+            let clauses = boxed(clauses.inspect(move |clause| {
+                heard.lock().unwrap().extend(
+                    clause
+                        .expressions
+                        .iter()
+                        .map(|one| (clause.id, one.place, one.expression)),
+                );
+            }));
+            LoudVoiceWithoutTimings.speak(voice, clauses).await
+        }
+    }
+
+    let ledger = Arc::new(Mutex::new(super::AnswerTags::default()));
+    let (sent_tx, mut sent) = mpsc::unbounded_channel();
+    let sink = Arc::new(super::TagSink::new(Arc::new(CollectingSink(sent_tx))));
+    let bee = figure_tags_from_manifest(BEE, &[]).unwrap();
+    let assistant = super::TaggedAssistant::new(
+        Arc::new(AnswersWith(
+            "[[whisper]]Between us, it is late. Well, [[laugh]]good night. [[sigh]]",
+            Arc::default(),
+        )),
+        ledger.clone(),
+        Arc::new(TagOffer::new(true, Some(bee)).with_voice_expressions()),
+        sink.clone(),
+        TagLogContext {
+            assistant: "test".into(),
+            figure: Some("bee".into()),
+            model: "test".into(),
+        },
+    );
+    let mut pieces = assistant.answer("hello".into()).await.unwrap().pieces;
+    while pieces.next().await.is_some() {}
+
+    let texts = ["Between us,", "it is late.", "Well,", "good night."];
+    let clauses: Vec<Clause> = (0..)
+        .zip(texts)
+        .map(|(id, text)| Clause {
+            id,
+            text: text.to_owned(),
+            ..Clause::default()
+        })
+        .collect();
+    let heard = HeardExpressions::default();
+    let speech = super::TaggedSpeech::new(Arc::new(ExpressiveVoice(heard.clone())), ledger, sink);
+    let chunks = speech
+        .speak(Voice::default(), boxed(futures::stream::iter(clauses)))
+        .await
+        .unwrap();
+    assert_eq!(chunks.count().await, 4);
+
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [
+            (0, 0, VoiceExpression::Whisper),
+            (1, 0, VoiceExpression::Whisper),
+            (3, 0, VoiceExpression::Laugh),
+        ]
+    );
+    let mut seen = Vec::new();
+    while let Ok(next) = sent.try_recv() {
+        seen.push(next);
+    }
+    let told: Vec<String> = tag_events(&seen)
+        .into_iter()
+        .map(|event| event.tag)
+        .collect();
+    assert_eq!(told, ["laugh"]);
+}
+
 #[tokio::test]
 async fn a_held_piece_is_dropped_when_another_voice_starts_the_clause_again() {
     /// Gives two frames of each clause, then the whole clause with another voice.
@@ -940,6 +1067,7 @@ async fn a_held_piece_is_dropped_when_another_voice_starts_the_clause_again() {
                             text_end: 9,
                             start_ms: 60,
                         }],
+                        expressions: Vec::new(),
                         source: TimingSource::Voice,
                     }),
                 };
@@ -971,10 +1099,12 @@ async fn a_held_piece_is_dropped_when_another_voice_starts_the_clause_again() {
     let voice = Voice {
         id: "test".into(),
         language: "en".into(),
+        ..Voice::default()
     };
     let clauses = boxed(futures::stream::iter([Clause {
         id: 0,
         text: "Two three.".into(),
+        ..Clause::default()
     }]));
     let chunks: Vec<SpeechChunk> = speech.speak(voice, clauses).await.unwrap().collect().await;
     assert!(chunks[0].frames.is_empty());

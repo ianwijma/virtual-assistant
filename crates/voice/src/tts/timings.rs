@@ -16,6 +16,7 @@ const SILENCE_AMPLITUDE: f32 = 0.01;
 pub fn no_timings(source: TimingSource) -> ClauseTimings {
     ClauseTimings {
         words: Vec::new(),
+        expressions: Vec::new(),
         source,
     }
 }
@@ -149,6 +150,7 @@ pub fn estimate_timings(text: &str, samples: &[f32], sample_rate: u32) -> Clause
                 }
             })
             .collect(),
+        expressions: Vec::new(),
         source: TimingSource::Estimate,
     }
 }
@@ -283,6 +285,7 @@ mod tests {
                     start_ms: 700,
                 },
             ],
+            expressions: Vec::new(),
             source: TimingSource::Voice,
         };
         assert_eq!(tag_time_ms(&timings, 2), 100);

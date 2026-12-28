@@ -7,14 +7,15 @@
 use std::collections::BTreeSet;
 
 use heem_core::ports::permission::Actor;
+use heem_core::ports::text_to_speech::ElevenLabsSettings;
 use heem_core::ports::{PortError, PortErrorKind};
 use heem_core::settings::{SPEECH_VOICE, SettingOwner};
 use heem_modules::AssistantModules;
 use heem_protocol::admin::{
     AdminRefusedReason, AssignAssistant, AssistantChanged, AssistantCreated, AssistantDraft,
     AssistantFound, AssistantOwner, AssistantRecord, AssistantRemoved, AssistantsListed,
-    ChangeAssistant, CreateAssistant, DeviceChoice, FigureChoice, GetAssistant, ListAssistants,
-    ModuleChoice, RemoveAssistant, WakePhrase,
+    ChangeAssistant, CreateAssistant, DeviceChoice, ElevenLabsVoice, FigureChoice, GetAssistant,
+    ListAssistants, ModuleChoice, RemoveAssistant, WakePhrase,
 };
 use heem_protocol::admin_logs::AdminAccessKind;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
@@ -23,6 +24,7 @@ use rusqlite::OptionalExtension;
 
 use super::Admin;
 use super::permit::{admin_only, admin_or_active_own_device};
+use crate::assistants::cloud_voice_settings::{are_valid, store_elevenlabs_settings};
 use crate::assistants::{
     Assistant, AssistantDevices, AssistantFigure, AssistantWakePhrase, Guarded, NewAssistant,
 };
@@ -143,6 +145,7 @@ fn record_of(assistant: Assistant) -> AssistantRecord {
         },
         listen_after_wake_ms: None,
         strictness_percent: None,
+        elevenlabs_voice: None,
     }
 }
 
@@ -268,19 +271,44 @@ fn store_listening_window(
     .map(|_| ())
 }
 
-/// Store the settings of the assistant that have a table of their own, inside the
-/// transaction that writes it. The strictness decides who is recognised, so only an admin
-/// sets it; a member's draft, and a draft without one, keeps what is stored.
-fn store_own_settings(
-    transaction: &rusqlite::Transaction<'_>,
-    id: &AssistantId,
+/// The settings of an assistant that have a table of their own.
+struct OwnSettings {
     listen_after_wake_ms: Option<u32>,
-    admins_strictness_percent: Option<u8>,
-) -> rusqlite::Result<()> {
-    store_listening_window(transaction, id, listen_after_wake_ms)?;
-    match admins_strictness_percent {
-        Some(percent) => store_strictness_percent(transaction, id, percent),
-        None => Ok(()),
+    strictness_percent: Option<u8>,
+    elevenlabs: Option<ElevenLabsSettings>,
+}
+
+impl OwnSettings {
+    /// Those of a draft. The strictness decides who is recognised, and a cloud voice spends
+    /// the household's key, so only an admin sets these; a member's draft, and a draft
+    /// without them, keeps what is stored.
+    fn of_draft(actor: &Actor, draft: &AssistantDraft) -> Self {
+        let is_admin = admin_only(actor);
+        Self {
+            listen_after_wake_ms: draft.listen_after_wake_ms,
+            strictness_percent: draft.strictness_percent.filter(|_| is_admin),
+            elevenlabs: draft
+                .elevenlabs_voice
+                .clone()
+                .filter(|_| is_admin)
+                .map(ElevenLabsSettings::from),
+        }
+    }
+
+    /// Store them inside the transaction that writes the assistant.
+    fn store(
+        &self,
+        transaction: &rusqlite::Transaction<'_>,
+        id: &AssistantId,
+    ) -> rusqlite::Result<()> {
+        store_listening_window(transaction, id, self.listen_after_wake_ms)?;
+        if let Some(percent) = self.strictness_percent {
+            store_strictness_percent(transaction, id, percent)?;
+        }
+        if let Some(settings) = &self.elevenlabs {
+            store_elevenlabs_settings(transaction, id, settings)?;
+        }
+        Ok(())
     }
 }
 
@@ -300,13 +328,15 @@ impl Admin {
         Ok(stored.and_then(|milliseconds| u32::try_from(milliseconds).ok()))
     }
 
-    /// The record of an assistant, with its stored listening time and strictness.
+    /// The record of an assistant, with the settings that have a table of their own.
     fn record_with_window(&self, assistant: Assistant) -> Result<AssistantRecord, PortError> {
         let listen_after_wake_ms = self.listening_window_of(&assistant.id)?;
         let strictness_percent = stored_strictness_percent(&self.database, &assistant.id)?;
+        let elevenlabs = self.assistants.elevenlabs_settings(&assistant.id)?;
         let mut record = record_of(assistant);
         record.listen_after_wake_ms = listen_after_wake_ms;
         record.strictness_percent = strictness_percent;
+        record.elevenlabs_voice = elevenlabs.map(ElevenLabsVoice::from);
         Ok(record)
     }
 
@@ -477,8 +507,7 @@ impl Admin {
             (draft.provider_name, draft.model_name) = member_provider_of(None, &all);
             draft.voice_id = members_voice(draft.voice_id, None);
         }
-        let listen_after_wake_ms = draft.listen_after_wake_ms;
-        let strictness_percent = draft.strictness_percent.filter(|_| admin_only(actor));
+        let own_settings = OwnSettings::of_draft(actor, &draft);
         let Some(new) = self.checked(actor, re, draft)? else {
             return Ok(());
         };
@@ -490,9 +519,9 @@ impl Admin {
             );
             return Ok(());
         }
-        let created = self.assistants.create_with(new, |transaction, id| {
-            store_own_settings(transaction, id, listen_after_wake_ms, strictness_percent)
-        })?;
+        let created = self
+            .assistants
+            .create_with(new, |transaction, id| own_settings.store(transaction, id))?;
         self.note_assistant_access(
             actor,
             &created,
@@ -546,8 +575,7 @@ impl Admin {
             );
             return Ok(());
         }
-        let listen_after_wake_ms = draft.listen_after_wake_ms;
-        let strictness_percent = draft.strictness_percent.filter(|_| admin_only(actor));
+        let own_settings = OwnSettings::of_draft(actor, &draft);
         let Some(new) = self.checked(actor, re, draft)? else {
             return Ok(());
         };
@@ -559,9 +587,7 @@ impl Admin {
             id,
             required_owner.as_ref(),
             |current| merged_for_actor(current, new, &shown),
-            |transaction, id| {
-                store_own_settings(transaction, id, listen_after_wake_ms, strictness_percent)
-            },
+            |transaction, id| own_settings.store(transaction, id),
         )? {
             Guarded::Done(changed) => changed,
             Guarded::NotFound => {
@@ -781,7 +807,12 @@ impl Admin {
         let strictness_valid = draft.strictness_percent.is_none_or(|percent| {
             (LOWEST_STRICTNESS_PERCENT..=HIGHEST_STRICTNESS_PERCENT).contains(&percent)
         });
-        let new = if modules_known && name_given && window_valid && strictness_valid {
+        let voice_valid = draft
+            .elevenlabs_voice
+            .clone()
+            .is_none_or(|voice| are_valid(&voice.into()));
+        let settings_valid = window_valid && strictness_valid && voice_valid;
+        let new = if modules_known && name_given && settings_valid {
             new_assistant(draft).ok()
         } else {
             None
@@ -875,7 +906,8 @@ mod tests {
     use heem_core::ports::permission::{Actor, Role as ActorRole};
     use heem_protocol::admin::{
         AssignAssistant, AssistantDraft, AssistantOwner, ChangeAssistant, CreateAssistant,
-        DeviceChoice, GetAssistant, ListAssistants, ModuleChoice, RemoveAssistant, WakePhrase,
+        DeviceChoice, ElevenLabsVoice, GetAssistant, ListAssistants, ModuleChoice, RemoveAssistant,
+        WakePhrase,
     };
     use heem_protocol::ids::{AssistantId, DeviceId};
     use heem_protocol::people::Role;
@@ -992,6 +1024,7 @@ mod tests {
             devices,
             listen_after_wake_ms: None,
             strictness_percent: None,
+            elevenlabs_voice: None,
         }
     }
 
@@ -1111,6 +1144,63 @@ mod tests {
             assert_eq!(setup.harness.next().kind, "admin.refused");
         }
         assert_eq!(strictness_of(database, &id), 0.8);
+    }
+
+    #[tokio::test]
+    async fn how_a_cloud_voice_speaks_is_an_admins_to_set() {
+        let setup = setup();
+        seed_household_assistant(&setup).await;
+        let lively = ElevenLabsVoice {
+            model_name: "eleven_v4".into(),
+            stability_percent: Some(20),
+            // Never moved, so not stored either.
+            similarity_percent: None,
+        };
+        let with = |voice: Option<ElevenLabsVoice>| {
+            let mut draft = draft(&setup.member, DeviceChoice::Chosen { devices: vec![] });
+            draft.elevenlabs_voice = voice;
+            draft
+        };
+        let id = create(&setup, &setup.member, with(Some(lively.clone()))).await;
+        let stored = || setup.harness.admin.assistants.elevenlabs_settings(&id);
+        assert_eq!(stored().unwrap(), None);
+        let change = |voice| ChangeAssistant {
+            assistant: id.clone(),
+            draft: with(voice),
+        };
+        let mut steady = lively.clone();
+        steady.stability_percent = Some(100);
+        setup
+            .harness
+            .send(&setup.admin, change(Some(lively.clone())))
+            .await;
+        let reply = setup.harness.next();
+        assert_eq!(reply.kind, "assistants.changed", "{:?}", reply.body);
+        assert_eq!(
+            reply.body["assistant"]["elevenlabs_voice"],
+            serde_json::to_value(&lively).unwrap()
+        );
+        // A member's change, and an admin's change that does not name it, keep it.
+        setup
+            .harness
+            .send(&setup.member, change(Some(steady.clone())))
+            .await;
+        assert_eq!(setup.harness.next().kind, "assistants.changed");
+        setup.harness.send(&setup.admin, change(None)).await;
+        assert_eq!(setup.harness.next().kind, "assistants.changed");
+        assert_eq!(stored().unwrap(), Some(lively.clone().into()));
+        // Over the top, and a model that is not offered.
+        steady.stability_percent = Some(101);
+        let mut unknown = lively.clone();
+        unknown.model_name = "eleven_v1".into();
+        for refused in [steady, unknown] {
+            setup
+                .harness
+                .send(&setup.admin, change(Some(refused)))
+                .await;
+            assert_eq!(setup.harness.next().kind, "admin.refused");
+        }
+        assert_eq!(stored().unwrap(), Some(lively.into()));
     }
 
     #[tokio::test]

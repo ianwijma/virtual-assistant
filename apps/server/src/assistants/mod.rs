@@ -1,5 +1,6 @@
 //! The assistants of the household, kept in the database.
 
+pub mod cloud_voice_settings;
 #[cfg(test)]
 mod tests;
 

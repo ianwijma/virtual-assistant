@@ -107,6 +107,7 @@ fn draft(name: &str, owner: AssistantOwner) -> AssistantDraft {
         devices: DeviceChoice::All,
         listen_after_wake_ms: None,
         strictness_percent: None,
+        elevenlabs_voice: None,
     }
 }
 
@@ -307,6 +308,7 @@ async fn an_admin_uses_providers_speech_vault_and_settings() {
             voice_id: "amy".to_string(),
             language: "nl".to_string(),
             sentence: Some("one two three".to_string()),
+            elevenlabs_voice: None,
         })
         .await;
     assert_eq!(voice.frames.len(), 3);
@@ -724,6 +726,7 @@ async fn a_member_gets_only_their_own_things() {
             voice_id: "amy".to_string(),
             language: "en".to_string(),
             sentence: None,
+            elevenlabs_voice: None,
         },
     )
     .await;

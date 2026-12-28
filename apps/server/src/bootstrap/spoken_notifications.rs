@@ -2,6 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use heem_core::character::without_tag_brackets;
 use heem_core::settings::SettingOwner;
 use heem_protocol::ids::{AssistantId, DeviceId};
 use heem_protocol::signin::DeviceForm;
@@ -154,6 +155,8 @@ impl Announcing {
     pub fn prompt_note(&self, conversation_serial: Option<u64>) -> Option<String> {
         let (serial, said) = self.said_last.lock().unwrap().take()?;
         (Some(serial) == conversation_serial).then(|| {
+            // It can be an email's subject: what the model repeats of it is no tag of its own.
+            let said = without_tag_brackets(&said);
             format!(
                 "\nThis device just said a notification aloud: \"{said}\" \
                  The person may be talking about it.\n"

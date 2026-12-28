@@ -1,5 +1,5 @@
 import { Cloud, HardDrives, Lightning, Waveform } from "@heem/assets/icons";
-import type { Favourite } from "@heem/bridge";
+import type { ElevenLabsVoice, Favourite } from "@heem/bridge";
 import {
   Selector,
   type SelectorDownload,
@@ -124,6 +124,8 @@ export type VoiceSelectorProps = {
   voiceId: string | null;
   /** The language the preview speaks. */
   language: string;
+  /** How the preview speaks with a voice of ElevenLabs; none, as it does by itself. */
+  elevenLabsVoice?: ElevenLabsVoice | null;
   favourites: readonly Favourite[];
   onFavouriteChange: (favourite: Favourite, on: boolean) => void;
   onChoose: (voice: SpeechVoice) => void;
@@ -244,6 +246,7 @@ export function VoiceSelector(props: VoiceSelectorProps) {
                   textToSpeech: entry.providerId,
                   voice: entry.entryId,
                   language,
+                  elevenLabsVoice: props.elevenLabsVoice ?? undefined,
                 },
                 sentence,
                 signal,

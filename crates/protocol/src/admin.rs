@@ -83,6 +83,23 @@ pub struct FigureChoice {
     pub choices: BTreeMap<String, String>,
 }
 
+/// How a voice of ElevenLabs is to speak.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ElevenLabsVoice {
+    /// The model, for example `eleven_v4_turbo`.
+    pub model_name: String,
+    /// How steady the voice is, from 0 (lively) to 100 (always the same).
+    /// Absent while nobody has set it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub stability_percent: Option<u8>,
+    /// How close it stays to the original voice, from 0 to 100. Absent while
+    /// nobody has set it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub similarity_percent: Option<u8>,
+}
+
 /// What an admin (or the owner) fills in to make or change an assistant.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct AssistantDraft {
@@ -133,6 +150,11 @@ pub struct AssistantDraft {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub strictness_percent: Option<u8>,
+    /// How it speaks with a voice of ElevenLabs. Absent keeps what is stored.
+    /// Only an admin sets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub elevenlabs_voice: Option<ElevenLabsVoice>,
 }
 
 /// An assistant, as the server keeps it.
@@ -187,6 +209,11 @@ pub struct AssistantRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub strictness_percent: Option<u8>,
+    /// How it speaks with a voice of ElevenLabs. Absent means no stored row:
+    /// the default model, and the voice's own settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub elevenlabs_voice: Option<ElevenLabsVoice>,
 }
 
 /// Whose settings are read or written.
@@ -707,6 +734,10 @@ pub struct TestVoice {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub sentence: Option<String>,
+    /// How a voice of ElevenLabs is to speak it. Absent: as it does by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub elevenlabs_voice: Option<ElevenLabsVoice>,
 }
 
 impl Message for TestVoice {
@@ -1740,6 +1771,7 @@ mod tests {
             },
             listen_after_wake_ms: None,
             strictness_percent: None,
+            elevenlabs_voice: None,
         }
     }
 

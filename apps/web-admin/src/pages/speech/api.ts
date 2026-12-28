@@ -4,6 +4,7 @@
 import type {
   AudioFrame,
   Bridge,
+  ElevenLabsVoice,
   Favourite,
   ListedVoice,
   SettingValue,
@@ -118,7 +119,13 @@ export interface SpeechApi {
   testSpeechToText(frames: AudioFrame[]): Promise<string>;
   /** Says the text with the chosen provider, voice and language (saved or not); resolves when done. Aborting the signal stops the sound, or keeps it from starting. */
   testVoice(
-    voice: { textToSpeech: string; voice: string; language: string },
+    voice: {
+      textToSpeech: string;
+      voice: string;
+      language: string;
+      /** How a voice of ElevenLabs says it; left out, as it does by itself. */
+      elevenLabsVoice?: ElevenLabsVoice;
+    },
     text: string,
     signal?: AbortSignal,
   ): Promise<void>;
@@ -447,7 +454,14 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
       const answer = await ask(
         bridge,
         "speech.test_voice",
-        { voice_id: voice.voice, language: voice.language, sentence: text },
+        {
+          voice_id: voice.voice,
+          language: voice.language,
+          sentence: text,
+          ...(voice.elevenLabsVoice
+            ? { elevenlabs_voice: voice.elevenLabsVoice }
+            : {}),
+        },
         "speech.voice_tested",
       );
       // Audio of an older request that arrives after a newer one began is dropped.

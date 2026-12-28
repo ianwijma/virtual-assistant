@@ -237,6 +237,7 @@ mod tests {
         let clause = Clause {
             id: 1,
             text: "Hello there".to_string(),
+            ..Clause::default()
         };
         let bytes: Vec<u8> = (0..SPEECH_FRAME_SAMPLES as i16 + 100)
             .flat_map(i16::to_le_bytes)
@@ -268,6 +269,7 @@ mod tests {
         let clause = Clause {
             id: 1,
             text: "Hello there friend".to_string(),
+            ..Clause::default()
         };
         let mut spoken = SpokenClause::default();
         spoken.absorb(
@@ -292,10 +294,12 @@ mod tests {
         let voice = Voice {
             id: "abc".to_string(),
             language: "en".to_string(),
+            ..Voice::default()
         };
         let clause = Clause {
             id: 7,
             text: "Hi".to_string(),
+            ..Clause::default()
         };
         let request: serde_json::Value =
             serde_json::from_str(&speak_request(&voice, &clause)).expect("json");
@@ -318,10 +322,12 @@ mod tests {
         let voice = Voice {
             id: LIVE_TEST_VOICE.to_string(),
             language: "en".to_string(),
+            ..Voice::default()
         };
         let clauses = futures::stream::iter([Clause {
             id: 1,
             text: "Hello, this is a short test of the cloud voice.".to_string(),
+            ..Clause::default()
         }]);
         let mut chunks = speech.speak(voice, boxed(clauses)).await.expect("connect");
         let mut all = Vec::new();

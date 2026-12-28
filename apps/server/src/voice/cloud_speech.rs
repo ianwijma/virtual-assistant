@@ -12,7 +12,9 @@ use futures::{StreamExt, stream};
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, PortErrorKind, Stream, boxed};
 use heem_protocol::audio::FRAME_MS;
-use heem_voice::cloud::{CartesiaTextToSpeech, ElevenLabsTextToSpeech, FailureReport};
+use heem_voice::cloud::{
+    CartesiaTextToSpeech, DEFAULT_ELEVENLABS_MODEL, ElevenLabsTextToSpeech, FailureReport,
+};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
@@ -71,8 +73,20 @@ pub struct CloudSpeech {
     make_engine: MakeCloudEngine,
     /// Goes on when the cloud fails. `None` when no voice is installed.
     own_voice: Option<OwnVoice>,
-    /// The voices that failed a short while ago, by id, each with its key at that time.
-    failed: Arc<Mutex<HashMap<String, (Instant, String)>>>,
+    /// The voices that failed a short while ago, each with its key at that time.
+    failed: Arc<Mutex<HashMap<VoiceAndModel, (Instant, String)>>>,
+}
+
+/// The id of a voice, and the model it speaks with where one can be chosen: another
+/// assistant with that voice may use a model that works.
+type VoiceAndModel = (String, String);
+
+fn voice_and_model(voice: &Voice) -> VoiceAndModel {
+    let model_name = voice
+        .elevenlabs
+        .as_ref()
+        .map_or(DEFAULT_ELEVENLABS_MODEL, |settings| &settings.model_name);
+    (voice.id.clone(), model_name.to_string())
 }
 
 impl CloudSpeech {
@@ -86,11 +100,11 @@ impl CloudSpeech {
         }
     }
 
-    fn rests(&self, voice_id: &str, key: &str) -> bool {
+    fn rests(&self, voice: &Voice, key: &str) -> bool {
         self.failed
             .lock()
             .unwrap()
-            .get(voice_id)
+            .get(&voice_and_model(voice))
             .is_some_and(|(at, with_key)| with_key == key && at.elapsed() < REST_AFTER_FAILURE)
     }
 }
@@ -103,7 +117,7 @@ impl TextToSpeech for CloudSpeech {
         clauses: Stream<'static, Clause>,
     ) -> Result<Stream<'static, SpeechChunk>, PortError> {
         let (company, id, key) = match ready_to_speak(&self.vault, &voice.id) {
-            Ok((_, _, key)) if self.rests(&voice.id, &key) => {
+            Ok((_, _, key)) if self.rests(&voice, &key) => {
                 return speak_with_own(self.own_voice.as_ref(), &voice.language, clauses).await;
             }
             Ok(ready) => ready,
@@ -121,7 +135,7 @@ impl TextToSpeech for CloudSpeech {
         );
         let cloud_voice = Voice {
             id: id.to_string(),
-            language: voice.language.clone(),
+            ..voice.clone()
         };
         let (chunks_tx, chunks_rx) = mpsc::unbounded_channel();
         let own_voice = self.own_voice.clone();
@@ -134,7 +148,7 @@ impl TextToSpeech for CloudSpeech {
             failed
                 .lock()
                 .unwrap()
-                .insert(voice.id, (Instant::now(), key));
+                .insert(voice_and_model(&voice), (Instant::now(), key));
             go_on(own_voice, &voice.language, rest, &chunks_tx).await;
         });
         Ok(boxed(stream::unfold(chunks_rx, |mut chunks| async {
@@ -279,6 +293,7 @@ async fn speak_with_own(
     let voice = Voice {
         id: own_voice.voice_id.clone(),
         language: language.to_string(),
+        elevenlabs: None,
     };
     own_voice.engine.speak(voice, clauses).await
 }
@@ -315,10 +330,8 @@ impl TextToSpeech for CloudVoiceTest {
         );
         let clauses: Vec<Clause> = clauses.collect().await;
         let clause_count = clauses.len();
-        let voice = Voice {
-            id: id.to_string(),
-            language: voice.language,
-        };
+        let id = id.to_string();
+        let voice = Voice { id, ..voice };
         let speaking = async {
             let mut spoken = engine
                 .speak(voice, boxed(stream::iter(clauses)))
@@ -359,6 +372,7 @@ impl TextToSpeech for CloudVoiceTest {
 #[cfg(test)]
 mod tests {
     use heem_core::fakes::FakeTextToSpeech;
+    use heem_core::ports::text_to_speech::ElevenLabsSettings;
     use heem_protocol::audio::AudioFrame;
 
     use super::*;
@@ -416,6 +430,7 @@ mod tests {
         Voice {
             id: "elevenlabs:sarah".into(),
             language: "en".into(),
+            ..Voice::default()
         }
     }
 
@@ -426,6 +441,7 @@ mod tests {
                 .map(|(id, text)| Clause {
                     id: id as u32,
                     text: text.into(),
+                    ..Clause::default()
                 }),
         )
     }
@@ -470,6 +486,15 @@ mod tests {
         assert_eq!(spoken(&engine).await, expected);
         // The voice that failed rests, and is tried again later or with another key.
         assert_eq!(spoken(&engine).await, all_own);
+        // Only with that model: another assistant may use one that works.
+        let mut with_other_model = sarah();
+        with_other_model.elevenlabs = Some(ElevenLabsSettings {
+            model_name: "eleven_v4".into(),
+            stability_percent: None,
+            similarity_percent: None,
+        });
+        assert!(engine.rests(&sarah(), "key"));
+        assert!(!engine.rests(&with_other_model, "key"));
         tokio::time::advance(REST_AFTER_FAILURE).await;
         assert_eq!(spoken(&engine).await, expected);
         vault.set("elevenlabs_api_key", "other").unwrap();
@@ -530,6 +555,7 @@ mod tests {
             let clause = Clause {
                 id: 0,
                 text: "One.".into(),
+                ..Clause::default()
             };
             clauses_tx.unbounded_send(clause).unwrap();
             let wait = Duration::from_millis(100);
@@ -542,7 +568,7 @@ mod tests {
             assert!(clauses_tx.is_closed(), "nothing takes clauses any more");
             // An interruption is no failure of the cloud voice.
             let rests = matches!(company, Company::Refuses);
-            assert_eq!(engine.rests("elevenlabs:sarah", "key"), rests);
+            assert_eq!(engine.rests(&sarah(), "key"), rests);
         }
     }
 
@@ -588,10 +614,12 @@ mod tests {
             let clauses = boxed(stream::iter([Clause {
                 id: 0,
                 text: "Hello there.".into(),
+                ..Clause::default()
             }]));
             let voice = Voice {
                 id: voice.voice_id,
                 language: "en".into(),
+                ..Voice::default()
             };
             let chunks: Vec<SpeechChunk> = speech
                 .speak(voice, clauses)
