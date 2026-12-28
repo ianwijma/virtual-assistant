@@ -673,8 +673,8 @@ fn a_removal_takes_out_the_part_at_its_place_and_no_other() {
     }
     let preview = feedback.preview(&key, &admin()).unwrap();
     block_on(feedback.set_github_token(&admin(), "test-token")).unwrap();
-    let send = feedback.send(&key, preview.review_revision, &preview.repository, &admin());
-    block_on(send).unwrap();
+    let (revision, repository) = (preview.review_revision, &preview.repository);
+    block_on(feedback.send(&key, revision, repository, &admin())).unwrap();
     let created = tracker.created.lock().unwrap();
     let sent = &created[0].3;
     assert_eq!(*sent, preview.body);

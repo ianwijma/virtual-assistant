@@ -23,6 +23,7 @@ use super::store::{
     AttachmentContent, LogRemoval, NewReport, ReportEdit, ReportStatus, ReportSummary, SentIssue,
     SqliteFeedbackStore, StoredReport,
 };
+use super::without_secrets::without_secrets;
 use super::{DEFAULT_FEEDBACK_REPOSITORY, github_token_secret_name};
 use crate::db::Database;
 use crate::identity::Identity;
@@ -713,7 +714,8 @@ impl FeedbackService {
         let marked = |source: &str, line: &str| {
             AttachmentContent::LogLine(format!(
                 "[{source}] {}",
-                cut_chars(line, LOG_LINE_CHARS_MAX)
+                // Before the cut, which could hide what a key looks like.
+                cut_chars(&without_secrets(line), LOG_LINE_CHARS_MAX)
             ))
         };
         let skipped = details

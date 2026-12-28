@@ -11,6 +11,7 @@ mod preview;
 mod server_log_lines;
 mod service;
 mod store;
+mod without_secrets;
 
 #[cfg(test)]
 mod tests;

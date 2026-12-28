@@ -124,17 +124,19 @@ release.
   page, for a member too. It opens a sheet with the choice between a bug
   and a suggestion, and the same form as the apps. It sends the errors and
   warnings of the page and the name of the browser as its log lines: only
-  the messages, never an object, and without the end of an address after
-  the `?` and what looks like a token or a key.
+  the messages, never an object.
 - **The title of a report filed from an app** is the first line of the
   person's words, cut to 80 characters. The person types no separate
   title (decision 1960).
 - **The app sends at most its last 200 log lines.** The server adds its
   own last 100, kept in memory and forgotten on restart. Each line is
   marked `[app]` or `[server]` (decision 1961).
-- **The server's log lines are not scrubbed or filtered.** The admin
-  reviews them in the preview and removes what should not go out
-  (decision 1962).
+- **The server takes keys out of every log line,** of an app, of the admin
+  panel and its own, before it keeps the line (decision 2477). A password,
+  a token or a key becomes "[removed]", and an address loses what comes
+  after the `?`. This is by what such things look like, so it can miss
+  one. The admin still reviews every line in the preview and removes what
+  should not go out.
 - **The server cuts what an app sends,** so a full report fits in one
   GitHub issue (limit 65,536 characters): the person's words to 4,000
   characters, each log line to 180 characters, and the version, platform
@@ -194,8 +196,6 @@ release.
   `waiting_feedback_report_log_lines` with exactly the columns
   `device_report_key`, `line_position` and `log_line`, and are deleted
   with it (decision 2146).
-- **The app's log lines are not scrubbed or filtered,** as the server's
-  are not (decision 2144).
 - **Trimming the preview is saved with the save bar.** An admin removes
   facts or log lines from the preview, and the trim is kept with the save
   bar before the report is sent.
