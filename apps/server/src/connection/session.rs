@@ -24,6 +24,7 @@ use heem_protocol::admin_confirmation::{
 };
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::clipboard::{ClipboardSearch, ClipboardSendTargetsRead};
+use heem_protocol::conversations::{ConversationRead, ConversationsList};
 use heem_protocol::device_control::DeviceCommandOutcome;
 use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, HouseholdDeviceName,
@@ -80,7 +81,8 @@ use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink
 use crate::a2ui::PressedCard;
 use crate::bootstrap::{AppState, HOUSEHOLD_TIME_ZONE_SETTING, is_known_time_zone};
 use crate::conversation::{
-    OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, PersonsWords, ReplySink, TurnOrigin,
+    NO_SUCH_CONVERSATION, OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, PersonsWords, ReplySink,
+    TurnOrigin,
 };
 use crate::enrolment::{
     EnrolmentError, EnrolmentRecording, EnrolmentRequirements, RecordingKind, VoiceStore,
@@ -983,6 +985,16 @@ impl Session {
             }
             ListPeople::TYPE => self.on_list_people(re).await?,
             HouseholdPeopleRead::TYPE => self.on_household_people(re)?,
+            ConversationsList::TYPE => {
+                if let Some(Ok(list)) = envelope.decode::<ConversationsList>() {
+                    self.on_conversations_list(re, &list)?;
+                }
+            }
+            ConversationRead::TYPE => {
+                if let Some(Ok(read)) = envelope.decode::<ConversationRead>() {
+                    self.on_conversation_read(re, &read)?;
+                }
+            }
             ListWaitingDevices::TYPE => self.on_list_waiting(re).await?,
             ApproveDevice::TYPE => {
                 if let Some(Ok(approve)) = envelope.decode::<ApproveDevice>() {
@@ -1590,6 +1602,22 @@ impl Session {
             self.deny(re, NOT_SIGNED_IN);
             return;
         };
+        if let TurnStart::Typed { re, typed } = &start
+            && let Some(chosen) = &typed.conversation
+        {
+            let allowed = self.state.conversations.may_go_into(
+                principal.person.as_ref(),
+                &typed.assistant,
+                chosen,
+            );
+            if !allowed.unwrap_or_else(|error| {
+                tracing::warn!("cannot read whose a conversation is: {error}");
+                false
+            }) {
+                self.deny(*re, NO_SUCH_CONVERSATION);
+                return;
+            }
+        }
         // A press on an email card is answered when it cannot wait.
         let named_email = match &start {
             TurnStart::EmailSummary { re, asked } => Some((*re, asked.email.clone())),
@@ -1725,7 +1753,12 @@ impl Session {
                             Some(about) => {
                                 let asked = (re, &typed.assistant, &about.email);
                                 run_email_turn(&state, origin, turn.sink, asked, |actor| {
-                                    state.email.words_about(actor, about, &typed.text)
+                                    let words =
+                                        state.email.words_about(actor, about, &typed.text)?;
+                                    Some(PersonsWords {
+                                        conversation: typed.conversation.clone(),
+                                        ..words
+                                    })
                                 })
                                 .await;
                             }
@@ -2949,6 +2982,54 @@ impl Session {
             })
             .collect::<Result<Vec<_>, PortError>>()?;
         self.reply(re, &PeopleListed { people });
+        Ok(())
+    }
+
+    /// The person whose kept conversations this device may show: the one it belongs to. A
+    /// household device has none, also while it recognises somebody. It is denied then.
+    fn person_with_conversations(&mut self, re: MessageId) -> Option<PersonId> {
+        let person = match &self.principal {
+            None => Err(NOT_SIGNED_IN),
+            Some(principal) => principal
+                .person
+                .clone()
+                .ok_or("conversations show on a person's own device only"),
+        };
+        person.map_err(|reason| self.deny(re, reason)).ok()
+    }
+
+    fn on_conversations_list(
+        &mut self,
+        re: MessageId,
+        list: &ConversationsList,
+    ) -> Result<(), PortError> {
+        if let Some(person) = self.person_with_conversations(re) {
+            let page = self
+                .state
+                .conversations
+                .kept_page(&person, list.after.as_ref())?;
+            self.reply(re, &page);
+        }
+        Ok(())
+    }
+
+    fn on_conversation_read(
+        &mut self,
+        re: MessageId,
+        read: &ConversationRead,
+    ) -> Result<(), PortError> {
+        let Some(person) = self.person_with_conversations(re) else {
+            return Ok(());
+        };
+        let lines = self.state.conversations.kept_lines(
+            &person,
+            &read.conversation_id,
+            read.before_line,
+        )?;
+        match lines {
+            Some(lines) => self.reply(re, &lines),
+            None => self.deny(re, NO_SUCH_CONVERSATION),
+        }
         Ok(())
     }
 

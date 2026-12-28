@@ -304,6 +304,7 @@ async fn ask_for_a_card(setup: &mut Setup, held_replies: usize) -> (CardId, Seen
         .client
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: setup.assistant.id.clone(),
             text: "Ask my name".to_string(),
         })
@@ -439,6 +440,7 @@ async fn an_accepted_answer_is_in_the_history_before_the_model_replies() {
     client
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: assistant.id,
             text: "What did I say?".to_string(),
         })
@@ -587,6 +589,7 @@ async fn an_answer_continues_the_cards_conversation_with_its_marks() {
         .client
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: setup.assistant.id.clone(),
             text: "What time is it?".to_string(),
         })

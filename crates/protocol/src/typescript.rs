@@ -8,8 +8,8 @@ use ts_rs::TS;
 use crate::{Envelope, Message, MessageId};
 use crate::{
     a2ui, admin, admin_confirmation, admin_logs, assistants, audio, call, character, clipboard,
-    device_control, device_copy, devices, email, enrolment, favourites, feedback, figure,
-    figure_files, glance, health, ids, layouts, lists, live_information, media, models,
+    conversations, device_control, device_copy, devices, email, enrolment, favourites, feedback,
+    figure, figure_files, glance, health, ids, layouts, lists, live_information, media, models,
     notifications, people, permission, pinned_areas, push_to_talk, reference, rooms, session,
     setup, signin, speaker, sync, timer_commands, timers, update, vendor_tools, voice, wallpapers,
 };
@@ -62,6 +62,7 @@ pub fn protocol_ts() -> String {
     o.plain::<ids::PersonId>();
     o.plain::<ids::DeviceId>();
     o.plain::<ids::AssistantId>();
+    o.plain::<ids::ConversationId>();
     o.plain::<ids::ListId>();
     o.plain::<ids::GalleryId>();
     o.plain::<ids::PictureId>();
@@ -174,6 +175,16 @@ pub fn protocol_ts() -> String {
     o.message::<voice::SpeechLoudness>();
     o.message::<voice::SpeechClause>();
     o.message::<voice::Closed>();
+    // Conversations.
+    o.plain::<conversations::ConversationPlace>();
+    o.message::<conversations::ConversationsList>();
+    o.plain::<conversations::ConversationSummary>();
+    o.message::<conversations::ConversationsPage>();
+    o.message::<conversations::ConversationRead>();
+    o.plain::<conversations::ConversationLine>();
+    o.message::<conversations::ConversationLines>();
+    o.plain::<conversations::ChosenConversation>();
+    o.message::<conversations::ConversationEntered>();
     // Call.
     o.message::<call::StartCall>();
     o.message::<call::MuteCall>();

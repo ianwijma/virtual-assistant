@@ -46,6 +46,7 @@ pub(super) fn entry(from: &TurnOrigin, role: ChatRole, text: String) -> NewEntry
     NewEntry {
         role,
         text,
+        shown_text: None,
         tool_calls: Vec::new(),
         tool_call_id: None,
         device: from.actor.device.clone(),
@@ -496,11 +497,24 @@ impl Conversations {
         // The conversation to continue, and the line numbers that follow from it.
         let device = &from.actor.device;
         let speaker = (assistant.id.clone(), from.actor.person.clone());
-        let conversation = self.store.continue_or_start(
-            &assistant.id,
-            from.actor.person.as_ref(),
-            self.open_voice_conversation(device, &speaker).as_deref(),
-        )?;
+        let conversation = match &words.conversation {
+            None => self.store.continue_or_start(
+                &assistant.id,
+                from.actor.person.as_ref(),
+                self.open_voice_conversation(device, &speaker).as_deref(),
+            )?,
+            Some(chosen) => {
+                let entered = self
+                    .enter_chosen(&speaker, chosen)
+                    .inspect_err(|_| open_lines(out, 1, words))?;
+                // The lines of another conversation must not join those the device shows.
+                if !self.is_shown(device, &entered) {
+                    out.closed();
+                }
+                out.entered(&entered, &assistant.id);
+                entered
+            }
+        };
         // Only a spoken turn leaves its last answer to the caller.
         self.note_turn(device, speaker, &conversation, out.skip_final_answer);
         if let Some(hook) = self.reminder_hook.get() {
@@ -512,7 +526,11 @@ impl Conversations {
 
         let remembered = self.store.messages_for_model(&conversation)?;
         let earlier_saved_until = self.store.last_entry_at(&conversation)?;
-        let mut entries = vec![entry(from, ChatRole::User, words.told_text.clone())];
+        let shown = words.shown_text.as_deref().unwrap_or_default();
+        let mut entries = vec![NewEntry {
+            shown_text: (shown != words.told_text).then(|| shown.to_string()),
+            ..entry(from, ChatRole::User, words.told_text.clone())
+        }];
         // The calls and results that follow the person's words.
         let mut reading = Vec::new();
         // An email they pointed at is saved and marked as `email_read` would.

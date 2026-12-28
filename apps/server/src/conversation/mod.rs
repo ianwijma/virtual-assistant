@@ -1,6 +1,9 @@
 //! The typed conversation: a person types, the assistant answers, and the reply
 //! streams back to the device as it grows.
 
+mod kept;
+#[cfg(test)]
+mod kept_tests;
 mod on_device;
 mod output;
 pub mod providers;
@@ -24,11 +27,13 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
 use heem_modules::Gateway;
 use heem_protocol::Envelope;
+use heem_protocol::conversations::ChosenConversation;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use heem_protocol::session::Capabilities;
 use heem_protocol::voice::Typed;
 use serde_json::Value;
 
+pub use kept::NO_SUCH_CONVERSATION;
 pub use providers::{AiProviders, OPENROUTER, OPENROUTER_VAULT_SECRET_NAME};
 pub use spoken::{SpokenEnding, SpokenTurn};
 use store::ConversationStore;
@@ -169,6 +174,8 @@ pub struct PersonsWords {
     pub shown_text: Option<String>,
     /// The email the words point at, read into the turn.
     pub opened_email: Option<OpenedEmail>,
+    /// The conversation they chose. `None`: the one that goes on, or a new one.
+    pub conversation: Option<ChosenConversation>,
 }
 
 /// An email the person pointed at. The turn holds it as a reading by
@@ -433,6 +440,7 @@ impl Conversations {
             store::NewEntry {
                 role: heem_core::ports::ai::ChatRole::Assistant,
                 text: sentence.to_string(),
+                shown_text: None,
                 tool_calls: Vec::new(),
                 tool_call_id: None,
                 device: device.clone(),
@@ -474,6 +482,7 @@ impl Conversations {
             told_text: typed.text.clone(),
             shown_text: Some(typed.text),
             opened_email: None,
+            conversation: typed.conversation,
         };
         let speaker = self
             .speaker_turn(&typed.assistant, from.actor.person.as_ref())
@@ -556,7 +565,11 @@ impl Conversations {
         let earlier_saved_until = self.store.last_entry_at(conversation)?;
         let saved = self.store.append_answer(
             conversation,
-            turn::entry(from, ChatRole::User, told_text.to_string()),
+            store::NewEntry {
+                // A press shows no line.
+                shown_text: Some(String::new()),
+                ..turn::entry(from, ChatRole::User, told_text.to_string())
+            },
             marks,
             note,
         )?;

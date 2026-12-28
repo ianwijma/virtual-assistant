@@ -9,7 +9,8 @@ use heem_core::character::{
 use heem_core::ports::ai::ToolCall;
 use heem_modules::ToolOutcome;
 use heem_protocol::character::{TagEvent, TagMoment};
-use heem_protocol::ids::AssistantId;
+use heem_protocol::conversations::ConversationEntered;
+use heem_protocol::ids::{AssistantId, ConversationId};
 use heem_protocol::voice::{Closed, DeviceState, Speaker, ToolsUsed, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
 
@@ -485,6 +486,14 @@ impl Output {
     /// Tell the device the conversation has closed, so its next line starts a new one.
     pub(super) fn closed(&self) {
         self.send(&Closed {});
+    }
+
+    /// Tell the device which conversation the words it chose one for went into.
+    pub(super) fn entered(&self, conversation: &str, assistant: &AssistantId) {
+        self.send(&ConversationEntered {
+            conversation_id: ConversationId(conversation.to_string()),
+            assistant: assistant.clone(),
+        });
     }
 
     /// Something went wrong. When words were already shown, the sentence is added

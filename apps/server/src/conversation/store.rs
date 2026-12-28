@@ -33,6 +33,8 @@ pub struct NewEntry {
     pub role: ChatRole,
     /// The words, or for a tool the result as JSON text.
     pub text: String,
+    /// What the person saw as this entry, when that is not `text`. Empty: no line.
+    pub shown_text: Option<String>,
     /// The tool calls an assistant entry asks for.
     pub tool_calls: Vec<ToolCall>,
     /// For a tool entry: the call it answers.
@@ -45,8 +47,8 @@ pub struct NewEntry {
 
 /// The saved conversations.
 pub struct ConversationStore {
-    db: Database,
-    clock: Arc<dyn Clock>,
+    pub(super) db: Database,
+    pub(super) clock: Arc<dyn Clock>,
 }
 
 fn role_text(role: ChatRole) -> &'static str {
@@ -479,11 +481,11 @@ fn insert_entry(
     connection.query_row(
         "INSERT INTO conversation_entries
             (conversation_id, entry_number, role, entry_text, tool_calls_json,
-             tool_call_id, device_id, was_typed, created_at)
+             tool_call_id, device_id, was_typed, created_at, shown_text)
          VALUES (?1,
             (SELECT COALESCE(MAX(entry_number), 0) + 1
              FROM conversation_entries WHERE conversation_id = ?1),
-            ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+            ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          RETURNING entry_number",
         params![
             conversation,
@@ -494,6 +496,7 @@ fn insert_entry(
             entry.device.0,
             entry.was_typed,
             now,
+            entry.shown_text,
         ],
         |row| row.get(0),
     )

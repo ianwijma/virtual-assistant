@@ -195,8 +195,26 @@ with four fields:
   order with the microphone frames, on the same connection, so the
   request is the sound between the pressed and the released. It names no
   assistant. It has no reply of its own.
-- A conversation has no id of its own: a device is in one conversation at
-  a time.
+- A device is in one conversation at a time. `voice.text` does not name it.
+- **A person's kept conversations have messages of their own,** and only
+  the person's own devices get them. A household device is denied, also
+  while it recognises somebody, and so is a guest.
+  - `conversations.list` gives the person's own, newest first, with the
+    assistant, the first words and when something was last said. They come
+    in pages of 30; `after` names the last one of the page before.
+  - `conversations.read` gives the lines of one as the person saw them, in
+    pages of 50, the newest page first; `before_line` asks for earlier
+    ones. The numbers are those of `voice.text`.
+  - Another person's conversation is refused with the same words as one
+    that does not exist.
+- **Typed words can choose their conversation:** `voice.typed` has
+  `conversation`, which is `new`, or `kept` with an id. The words then go
+  on in an old conversation however long ago it ended, or start a new one
+  while another goes on. The choice travels with the words, so the server
+  keeps none. The server names the conversation in a
+  `conversations.entered` before the lines, and sends `voice.closed` first
+  when the device showed another one. Without a choice the words go where
+  they went before: into the conversation that goes on, or a new one.
 - A device is not told that a tool is called: it sees the reply, and the
   tool's effect through sync. A person who has the advanced mode on is
   the exception: the server names the tools that were used, for the
