@@ -20,4 +20,7 @@ pub use cloud_writer::{
 };
 pub use frames::{FrameError, MICROPHONE_FRAME_BYTES, decode_microphone, encode_speech};
 pub use session::{VoiceParts, VoiceSession, VoiceSink};
-pub use timelines::{RequestScreen, RequestScreens, VoiceTimelines};
+pub use timelines::{
+    RequestDetails, RequestDetailsSource, RequestScreen, RequestScreens, RequestToolCall,
+    VoiceTimelines, WordsPlace,
+};

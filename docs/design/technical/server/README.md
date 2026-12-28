@@ -180,8 +180,8 @@ as a service, and the same thing as a container image.
   value it had before that change, as the log holds it. An Undo is itself
   a change in the log, and can be undone.
 - **Only admins open the request timeline,** which shows each request
-  step by step, with the first words a person said. It also records a
-  screen that an assistant composed.
+  step by step, with what was asked, what was answered and the tools that
+  were used. It also records a screen that an assistant composed.
 
 ## Verified and assumed
 

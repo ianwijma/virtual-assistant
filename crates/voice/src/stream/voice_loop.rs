@@ -1840,6 +1840,7 @@ impl Runner {
     async fn begin_answer(&mut self, request_text: String) -> Flow {
         self.mark(TimelineStep::AssistantAsked);
         let Ok(start) = self.config.assistant.answer(request_text).await else {
+            self.timeline.request_id = self.config.assistant.take_unanswered_request();
             return self.end_request(true).await;
         };
         // Before speech starts: the timeline can end right there.

@@ -662,11 +662,11 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     chosen, as a test must test the chosen model. The page says so before
     the recording starts. In the test of the wake word it never does.
     (from the review of #902) [speech to text]
-106. Only what is said to an assistant goes to a cloud company, and with the
+107. Only what is said to an assistant goes to a cloud company, and with the
      wake word in front that is known only once the sentence is finished.
-     Its answer then comes later: about 1 second with ElevenLabs and 2 with
-     Deepgram. In an open conversation it is 0.2 and 0.4 seconds. Is that
-     wait accepted?
+     Its answer then comes later: up to 1 second with ElevenLabs and 2 with
+     Deepgram. In an open conversation it is about 0.6 seconds, and 1 to 2.
+     Is that wait accepted?
      Reading: yes. Privacy comes before speed here, and an admin chooses
      the cloud.
      (from feedback 59) [speech to text]
@@ -684,6 +684,12 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      does a touch on any other notification do?
      Reading: it opens Heem. Before, it did nothing.
      (from feedback 52) [mobile]
+
+### The request list
+
+106. Does the request list show the words of a person who was removed?
+     Reading: no, not while they are removed. A restore brings them back.
+     (from the review of #914) [web admin]
 
 ## 1. Now
 

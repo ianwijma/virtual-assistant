@@ -69,14 +69,20 @@ assistant, where this part works. It is to be confirmed in Rust.
   assistant.
 - **A request with the wake word is sent when it is finished,** as only
   then it is known to be one. In an open conversation, in a call and while
-  the key is held the sound goes along while the person speaks, which is
-  faster. Measured on 28 December 2026 on the development machine, with
-  sentences of 3 and 4 seconds, from the end of the sound to the text:
+  the key is held the sound goes along while the person speaks. Measured
+  on 28 and 29 December 2026 on the development machine, with sentences of
+  2 to 4 seconds, from the end of the sound to the text, connecting
+  included:
 
   | | Sent when finished | Sent while speaking |
   |---|---|---|
-  | ElevenLabs Scribe v3 Live | 690 to 1100 ms | 210 to 240 ms |
-  | Deepgram Nova-3 | 1670 to 1950 ms | 360 to 390 ms |
+  | ElevenLabs Scribe v3 Live | 0.6 to 1.1 s | about 0.6 s |
+  | Deepgram Nova-3 | 0.9 to 1.9 s | 1.1 to 1.7 s |
+
+  A line that is open already gives its text after 0.2 seconds at
+  ElevenLabs and 0.4 at Deepgram. Connecting takes 0.3 to 0.9 seconds, and
+  Deepgram reads what was said meanwhile hardly faster than it was spoken,
+  so a short sentence there gains little.
 
 - **The Speech page says so** under the choice, as with a cloud voice.
 - **When the company cannot write it down, the server's own model does,**

@@ -129,6 +129,10 @@ impl TaggedAssistant {
 
 #[async_trait::async_trait]
 impl VoiceAssistant for TaggedAssistant {
+    fn take_unanswered_request(&self) -> Option<String> {
+        self.inner.take_unanswered_request()
+    }
+
     async fn answer(&self, request_text: String) -> Result<AnswerStart, PortError> {
         let start = self.inner.answer(request_text).await?;
         self.ledger.lock().unwrap().reset();
