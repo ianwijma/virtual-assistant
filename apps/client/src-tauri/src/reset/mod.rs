@@ -16,7 +16,11 @@
 //! is written leaves the data here, and a reset still works from there. When a
 //! sign-out cannot keep the computer's choices, the failure page can make a
 //! reset of it, which needs no copy of the old database.
+//!
+//! The third kind is not asked by the page: another person pairs a device that
+//! still holds someone's data (`another_person`).
 
+pub mod another_person;
 mod lock;
 mod wipe;
 
@@ -28,6 +32,7 @@ use std::time::Duration;
 
 use futures::future::{Either, select};
 use heem_bridge::relay::OwnRemoval;
+use heem_protocol::ids::DeviceId;
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 use tokio::sync::watch;
@@ -140,7 +145,7 @@ pub fn before_the_store(app: &tauri::App, data_dir: &Path) -> Result<(), &'stati
     }
 }
 
-/// The two ways a device is cleared.
+/// The ways a device is cleared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ResetKind {
@@ -148,21 +153,28 @@ pub enum ResetKind {
     Reset,
     /// As a reset, but the computer's own choices stay.
     SignOut,
+    /// As a sign-out, but the sign-in of the person who just paired the device
+    /// stays too. Only the relay's gate asks for it.
+    AnotherPerson,
 }
 
 /// What the marker file holds.
 #[derive(Serialize, Deserialize)]
 struct PendingReset {
     kind: ResetKind,
+    /// The id home gave the device for another person. Only a sign-in of that
+    /// device stays: any other is still the first person's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    device: Option<DeviceId>,
 }
 
 /// The marker as found. One that cannot be read is an error, not one of these:
 /// it may still ask for a wipe.
 enum Marker {
     Missing,
-    /// It was read and does not parse.
+    /// It was read and does not parse: the next start clears everything.
     Damaged(String),
-    Pending(ResetKind),
+    Pending(PendingReset),
 }
 
 /// What the server answered to this device's own removal, and whether a
@@ -327,7 +339,7 @@ fn read_marker(data_dir: &Path) -> io::Result<Marker> {
             serde_json::from_str::<PendingReset>(&text).map_err(|error| error.to_string())
         });
     Ok(match parsed {
-        Ok(pending) => Marker::Pending(pending.kind),
+        Ok(pending) => Marker::Pending(pending),
         Err(reason) => Marker::Damaged(reason),
     })
 }
@@ -341,16 +353,15 @@ fn sync_folder(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn write_marker(data_dir: &Path, kind: ResetKind) -> io::Result<()> {
+/// Once this succeeds the marker lasts, also over a power cut. After an error
+/// it may be there all the same, and the next start then wipes; the caller
+/// counts on nothing. `device` is only for [`ResetKind::AnotherPerson`].
+fn write_marker(data_dir: &Path, kind: ResetKind, device: Option<&DeviceId>) -> io::Result<()> {
     std::fs::create_dir_all(data_dir)?;
-    let text = serde_json::to_string(&PendingReset { kind })?;
+    let device = device.cloned();
+    let text = serde_json::to_string(&PendingReset { kind, device })?;
     stored_server::write_private(&marker_path(data_dir), &text)?;
-    // The marker has its name now, so the next start wipes: that is a success,
-    // also when the folder cannot be synced.
-    if let Err(error) = sync_folder(data_dir) {
-        eprintln!("heem: could not sync the folder of the reset marker: {error}");
-    }
-    Ok(())
+    sync_folder(data_dir)
 }
 
 /// Why `reset_begin` did not note anything, as the page tells them apart.
@@ -399,10 +410,16 @@ fn begin(
     needs_answer: bool,
     waited_since: Option<u64>,
 ) -> Result<(), BeginRefusal> {
+    if kind == ResetKind::AnotherPerson {
+        return Err(BeginRefusal::other("Only a new pairing may ask for this."));
+    }
     let mut removal = removal.lock();
     match read_marker(data_dir).map_err(BeginRefusal::other)? {
-        // Asked again, such as after a restart that failed.
-        Marker::Pending(pending) if pending == kind => return Ok(()),
+        // Asked again, such as after a restart that failed. It is written
+        // again, as the first write may have failed at its end.
+        Marker::Pending(pending) if pending.kind == kind => {
+            return write_marker(data_dir, kind, None).map_err(BeginRefusal::other);
+        }
         Marker::Pending(_) => {
             return Err(BeginRefusal::other(
                 "Another reset is waiting for a restart.",
@@ -436,18 +453,19 @@ fn begin(
     if let Some(refusal) = refusal {
         return Err(refusal);
     }
-    write_marker(data_dir, kind).map_err(BeginRefusal::other)?;
+    write_marker(data_dir, kind, None).map_err(BeginRefusal::other)?;
     // The marker has used the answer up.
     removal.answer = OwnRemoval::Unanswered;
     Ok(())
 }
 
-/// Make a reset of the sign-out that waits: the next start then clears
-/// everything, which needs nothing of the old database.
+/// Make a reset of the sign-out that waits, or of the clearing for another
+/// person: the next start then clears everything, which needs nothing of the
+/// old database.
 fn reset_for_sign_out(_held: &DataFolderLock, data_dir: &Path) -> Result<(), String> {
     match read_marker(data_dir).map_err(|error| error.to_string())? {
-        Marker::Pending(ResetKind::SignOut) => {
-            write_marker(data_dir, ResetKind::Reset).map_err(|error| error.to_string())
+        Marker::Pending(pending) if pending.kind != ResetKind::Reset => {
+            write_marker(data_dir, ResetKind::Reset, None).map_err(|error| error.to_string())
         }
         _ => Err("No sign out is waiting.".to_owned()),
     }
@@ -498,7 +516,7 @@ pub async fn reset_begin(
 /// a reset only seems to work there, and nothing is written. A fake server
 /// never removes a device, so a sign-out is refused.
 fn simulated(window: &tauri::WebviewWindow, kind: ResetKind) -> Result<(), String> {
-    if window.try_state::<StartFailed>().is_some() || kind == ResetKind::SignOut {
+    if window.try_state::<StartFailed>().is_some() || kind != ResetKind::Reset {
         return Err("This process may not clear the device.".to_owned());
     }
     Ok(())
@@ -566,6 +584,39 @@ fn restart(window: &tauri::WebviewWindow) -> Result<(), String> {
     }
 }
 
+/// Restart the app for another person, from whatever thread and at once back.
+/// `app` is absent on a phone whose screens never opened.
+pub fn restart_app(app: Option<&tauri::AppHandle>) {
+    let app = app.cloned();
+    // Not here: the relay asks on its own task.
+    tauri::async_runtime::spawn(async move {
+        #[cfg(desktop)]
+        if let Some(app) = app {
+            app.request_restart();
+        }
+        #[cfg(not(desktop))]
+        {
+            // Without a window there is no activity to do it, and one that
+            // fails leaves this process with a closed store. The next process
+            // clears the device.
+            let Some(window) = app.and_then(|app| app.get_webview_window("main")) else {
+                std::process::exit(0);
+            };
+            #[cfg(target_os = "android")]
+            let restarted = crate::app_settings::call_activity_or(&window, "restartApp", || {
+                eprintln!("heem: the activity could not restart the app");
+                std::process::exit(0);
+            });
+            #[cfg(not(target_os = "android"))]
+            let restarted = restart(&window);
+            if let Err(error) = restarted {
+                eprintln!("heem: could not restart the app: {error}");
+                std::process::exit(0);
+            }
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -618,8 +669,12 @@ mod tests {
         assert!(ask(ResetKind::Reset).is_err());
         assert!(matches!(
             read_marker(dir),
-            Ok(Marker::Pending(ResetKind::SignOut))
+            Ok(Marker::Pending(pending)) if pending.kind == ResetKind::SignOut
         ));
+
+        // Never the page's to ask, also when it waits already.
+        write_marker(dir, ResetKind::AnotherPerson, None).unwrap();
+        assert!(ask(ResetKind::AnotherPerson).is_err());
     }
 
     #[test]

@@ -33,6 +33,8 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use ::tauri::plugin::{Builder, TauriPlugin};
 use ::tauri::webview::PageLoadEvent;
 use ::tauri::{AppHandle, Emitter, Manager, Runtime, State, Webview};
+use heem_protocol::Envelope;
+use heem_protocol::session::Welcome;
 
 use crate::Bridge;
 
@@ -53,6 +55,11 @@ const SESSION_STATE_TYPES: [&str; 5] = [
     "assistants.assigned",
     "session.page_location",
 ];
+
+const PAGE_LOCATION: &str = "session.page_location";
+
+/// Those of them that hold only while the device is signed in.
+const SIGN_IN_STATE_TYPES: [&str; 3] = ["signin.granted", "assistants.assigned", PAGE_LOCATION];
 
 /// What every page hears also when it answers one page's message: a conversation
 /// is over, and each window that shows it has to know. It is not kept.
@@ -148,9 +155,19 @@ impl ServedPages {
     }
 
     /// Note which page sent the message, so its answer goes back to that page.
+    /// The place a page says it is at takes the place of the kept one: a page
+    /// that comes later does not go back to a step that was done.
     fn note_sender(&self, label: &str, message: &str) {
+        let mut served = self.served();
         if let Some(id) = envelope_number(message, "id") {
-            self.served().asked.insert(id, label.to_owned());
+            served.asked.insert(id, label.to_owned());
+        }
+        if envelope_type(message).as_deref() == Some(PAGE_LOCATION) {
+            for (kind, kept) in &mut served.latest_state {
+                if kind == PAGE_LOCATION {
+                    message.clone_into(kept);
+                }
+            }
         }
     }
 
@@ -185,7 +202,15 @@ impl ServedPages {
         } else if let Some(kind) = kind
             && SESSION_STATE_TYPES.contains(&kind.as_str())
         {
-            served.latest_state.retain(|(kept, _)| *kept != kind);
+            // Home does not know this device: what was told of its last
+            // sign-in is not for a page that comes later.
+            let ends_sign_in = rejects_the_device(message);
+            served.latest_state.retain(|(kept, _)| {
+                *kept != kind && !(ends_sign_in && SIGN_IN_STATE_TYPES.contains(&kept.as_str()))
+            });
+            if ends_sign_in {
+                served.awaited.values_mut().for_each(VecDeque::clear);
+            }
             served.latest_state.push((kind, message.to_owned()));
         } else if let Some(label) = asker {
             return vec![label];
@@ -198,6 +223,15 @@ impl ServedPages {
 fn envelope_type(message: &str) -> Option<String> {
     let envelope: serde_json::Value = serde_json::from_str(message).ok()?;
     envelope.get("type")?.as_str().map(str::to_owned)
+}
+
+/// Whether home says here that it does not know this device: a whole welcome
+/// that names none. A broken one says nothing.
+fn rejects_the_device(message: &str) -> bool {
+    let welcome = Envelope::from_json(message)
+        .ok()
+        .and_then(|envelope| envelope.decode::<Welcome>());
+    matches!(welcome, Some(Ok(welcome)) if welcome.device.is_none())
 }
 
 /// A number field of the envelope's JSON text, such as `id` or `re`.
@@ -223,6 +257,30 @@ pub fn attach_pages<R: Runtime>(app: &AppHandle<R>, bridge: Bridge, pages: Serve
     app.manage(bridge);
 }
 
+/// Home removed this device: the messages that wait for a page are of its last
+/// person, and no page gets them. Call it before the pages load again.
+pub fn drop_waiting_messages<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(pages) = app.try_state::<ServedPages>()
+        && let Some(bridge) = app.try_state::<Bridge>()
+    {
+        forget_last_person(&pages, &bridge);
+    }
+}
+
+/// Drop the alerts kept for a page, and what the bridge still holds, such as
+/// after a start without the main window. Only that the connection failed stays,
+/// and the welcome that rejects the device; one from before still names it.
+fn forget_last_person(pages: &ServedPages, bridge: &Bridge) {
+    let stays = |text: &str| {
+        rejects_the_device(text) || envelope_type(text).as_deref() == Some("session.connect_failed")
+    };
+    // One lock for all of it: a page that is ready now gets none of it.
+    let mut served = pages.served();
+    served.awaited.values_mut().for_each(VecDeque::clear);
+    served.latest_state.retain(|(_, text)| stays(text));
+    bridge.drop_waiting(stays);
+}
+
 /// The main window is gone. When that happened before its page was ready,
 /// nothing began the core's subscription, and the other pages would hear
 /// nothing for the rest of the run: it begins now.
@@ -235,12 +293,14 @@ pub fn main_window_gone<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Take one page off the list; the core is unsubscribed when none is left,
-/// unless it outlives its pages.
-fn release_page(pages: &ServedPages, bridge: &Bridge, label: &str) {
+/// unless it outlives its pages. Only the main page subscribes it again, so
+/// without a main window it goes on for the other pages, which may only be
+/// loading again.
+fn release_page(pages: &ServedPages, bridge: &Bridge, label: &str, has_main_window: bool) {
     let mut served = pages.served();
     served.labels.remove(label);
     served.asked.retain(|_, asker| asker != label);
-    if served.labels.is_empty() && !served.core_outlives_pages {
+    if served.labels.is_empty() && !served.core_outlives_pages && has_main_window {
         served.subscribed = false;
         bridge.unsubscribe();
     }
@@ -254,7 +314,8 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
                 && let Some(bridge) = webview.try_state::<Bridge>()
                 && let Some(pages) = webview.try_state::<ServedPages>()
             {
-                release_page(&pages, &bridge, webview.label());
+                let has_main_window = webview.get_webview_window(MAIN_WINDOW).is_some();
+                release_page(&pages, &bridge, webview.label(), has_main_window);
             }
         })
         .build()
@@ -286,7 +347,9 @@ pub fn bridge_ready<R: Runtime>(
     {
         let mut served = pages.served();
         served.labels.insert(webview.label().to_owned());
-        if served.subscribed {
+        // What was kept is of the last person when another one pairs now.
+        let quiet = bridge.is_quiet();
+        if served.subscribed && !quiet {
             // Forwarding began before this page was ready: hand it the latest
             // session state first. The lock is held, so no newer message
             // overtakes it.
@@ -295,7 +358,7 @@ pub fn bridge_ready<R: Runtime>(
             }
         }
         // The alerts that came while this page was not ready, in order.
-        if let Some(kept) = served.awaited.get_mut(webview.label()) {
+        if !quiet && let Some(kept) = served.awaited.get_mut(webview.label()) {
             for text in kept.drain(..) {
                 let _ = app.emit_to(webview.label(), EVENT, text);
             }
@@ -315,6 +378,12 @@ pub fn emit_to_pages<R: Runtime>(app: &AppHandle<R>, message: &str) {
     let Some(pages) = app.try_state::<ServedPages>() else {
         return;
     };
+    if app
+        .try_state::<Bridge>()
+        .is_some_and(|bridge| bridge.is_quiet())
+    {
+        return;
+    }
     let labels: Vec<String> = pages.served().labels.iter().cloned().collect();
     for label in labels {
         // The window may be gone while the app shuts down. Nothing to do then.
@@ -330,7 +399,8 @@ pub fn bridge_closed<R: Runtime>(
     bridge: State<'_, Bridge>,
     pages: State<'_, ServedPages>,
 ) {
-    release_page(&pages, &bridge, webview.label());
+    let has_main_window = webview.get_webview_window(MAIN_WINDOW).is_some();
+    release_page(&pages, &bridge, webview.label(), has_main_window);
 }
 
 #[cfg(test)]
@@ -433,7 +503,7 @@ mod tests {
 
         // A page comes and goes: forwarding goes on, and nothing waits.
         pages.served().labels.insert("main".into());
-        release_page(&pages, &bridge, "main");
+        release_page(&pages, &bridge, "main", true);
         assert!(pages.served().subscribed);
         send(r#"{"type":"assistants.assigned","id":3,"body":{}}"#);
         assert_eq!(kept(), ["session.welcome", "assistants.assigned"]);
@@ -441,6 +511,81 @@ mod tests {
         let count = waiting.clone();
         bridge.subscribe(move |_| *count.lock().unwrap() += 1);
         assert_eq!(*waiting.lock().unwrap(), 0);
+    }
+
+    #[test]
+    fn a_main_window_opened_after_a_removal_hears_nothing_from_before() {
+        let bridge = Bridge::new(Arc::new(crate::PingCore));
+        let pages = ServedPages::default();
+        // Nothing has begun yet, as after a start in the tray.
+        let known = r#"{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h","device":"d1"}"#;
+        let unknown = known.replace(r#","device":"d1""#, "");
+        let forward = |kind: &str, body: &str| {
+            let text = format!(r#"{{"type":"{kind}","id":1,"body":{body}}}"#);
+            let envelope = Envelope::from_json(&text).unwrap();
+            bridge.ui().forward(&envelope).unwrap();
+        };
+        forward("session.welcome", known);
+        for kind in ["assistants.assigned", "notifications.delivered"] {
+            forward(kind, "{}");
+        }
+        forward("session.connect_failed", r#"{"reason":"gone"}"#);
+        // What a page that is ready before the rejection would get at once.
+        pages.receivers(&format!(
+            r#"{{"type":"session.welcome","id":1,"body":{known}}}"#
+        ));
+        pages.receivers(r#"{"type":"assistants.assigned","id":2,"body":{}}"#);
+        forget_last_person(&pages, &bridge);
+        assert!(pages.served().latest_state.is_empty());
+        // The host hears of the removal before the welcome goes to the pages.
+        forward("session.welcome", &unknown);
+        // Once more: the welcome that rejects the device stays.
+        forget_last_person(&pages, &bridge);
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let hearing = heard.clone();
+        bridge.subscribe(move |text| {
+            hearing
+                .lock()
+                .unwrap()
+                .push((envelope_type(text).unwrap(), rejects_the_device(text)));
+        });
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [
+                ("session.connect_failed".to_owned(), false),
+                ("session.welcome".to_owned(), true)
+            ]
+        );
+    }
+
+    #[test]
+    fn without_a_main_window_the_other_pages_may_all_load_again_at_once() {
+        for has_main_window in [false, true] {
+            let bridge = Bridge::new(Arc::new(crate::PingCore));
+            let pages = ServedPages::default();
+            pages.begin_unless_begun(&bridge);
+            for label in ["cards", "launcher"] {
+                pages.served().labels.insert(label.into());
+            }
+            for label in ["cards", "launcher"] {
+                release_page(&pages, &bridge, label, has_main_window);
+            }
+            // With one, its page begins it again.
+            assert_eq!(pages.served().subscribed, !has_main_window);
+        }
+    }
+
+    #[test]
+    fn a_page_that_comes_later_starts_where_the_last_one_said_it_was() {
+        let at = |id: u32, place: &str| {
+            format!(
+                r#"{{"type":"session.page_location","id":{id},"body":{{"location":"{place}"}}}}"#
+            )
+        };
+        let pages = ServedPages::default();
+        pages.receivers(&at(1, "setup_voice"));
+        pages.note_sender("main", &at(2, "main"));
+        assert_eq!(pages.served().latest_state[0].1, at(2, "main"));
     }
 
     #[test]
@@ -471,17 +616,27 @@ mod tests {
             vec![other.to_owned(), second.to_owned(), failed.to_owned()]
         );
         // A welcome after the failure comes last in the replay, so it wins.
-        let again = r#"{"type":"session.welcome","id":6,"body":{}}"#;
+        let again = r#"{"type":"session.welcome","id":6,"body":{"device":"b"}}"#;
         pages.receivers(again);
-        let kept: Vec<String> = pages
-            .served()
-            .latest_state
-            .iter()
-            .map(|(_, text)| text.clone())
-            .collect();
-        assert_eq!(
-            kept,
-            vec![second.to_owned(), failed.to_owned(), again.to_owned()]
-        );
+        let kept = || -> Vec<String> {
+            let served = pages.served();
+            let texts = served.latest_state.iter().map(|(_, text)| text.clone());
+            texts.collect()
+        };
+        assert_eq!(kept(), [second, failed, again]);
+
+        // Home removed the device: a page that loads again hears nothing of
+        // the last sign-in, and gets none of its alerts.
+        pages.await_page("cards");
+        pages.receivers(r#"{"type":"notifications.delivered","id":7,"body":{}}"#);
+        pages.receivers(r#"{"type":"assistants.assigned","id":8,"body":{}}"#);
+        // A broken welcome says nothing about that.
+        pages.receivers(r#"{"type":"session.welcome","id":9,"body":{"device":1}}"#);
+        assert_eq!(kept().len(), 4);
+        assert_eq!(pages.served().awaited["cards"].len(), 1);
+        let removed = r#"{"type":"session.welcome","id":10,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h"}}"#;
+        pages.receivers(removed);
+        assert_eq!(kept(), [failed, removed]);
+        assert!(pages.served().awaited["cards"].is_empty());
     }
 }

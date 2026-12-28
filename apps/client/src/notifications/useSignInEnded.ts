@@ -1,5 +1,6 @@
 import type { Bridge } from "@heem/bridge";
 import { useEffect } from "react";
+import { rejectsDevice } from "../rejectsDevice";
 
 /**
  * Calls the handler when what this device shows is no longer its person's: the
@@ -15,7 +16,7 @@ export function useSignInEnded(
     if (!enabled) return;
     const stops = [
       bridge.on("session.welcome", (body) => {
-        if (!body.device) onEnded();
+        if (rejectsDevice(body)) onEnded();
       }),
       bridge.on("signin.granted", () => onEnded()),
     ];

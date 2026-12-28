@@ -364,10 +364,13 @@ pub async fn paste<C: SystemClipboard + Sync + ?Sized>(
     system_clipboard: &C,
     row: &StoredClipboardRow,
 ) -> Result<(), PortError> {
+    let generation = store.reset_generation();
     let path = local_content_path(store, connection, row).await?;
     if row.item.content_kind == "image" {
         let content_bytes = std::fs::read(&path)
             .map_err(|error| PortError::other(format!("clipboard content: {error}")))?;
+        // Home may have removed the device while it was fetched.
+        store.may_still_hand_out(generation)?;
         return system_clipboard.write_image(&content_bytes);
     }
     let file_name = row
@@ -390,6 +393,7 @@ pub async fn paste<C: SystemClipboard + Sync + ?Sized>(
     std::fs::File::open(&path)
         .and_then(|mut source| crate::storage::clipboard::write_private_file(&pasted, &mut source))
         .map_err(|error| PortError::other(format!("clipboard file: {error}")))?;
+    store.may_still_hand_out(generation)?;
     system_clipboard.write_files(&[pasted])
 }
 

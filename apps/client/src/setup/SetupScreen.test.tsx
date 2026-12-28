@@ -56,7 +56,7 @@ function onServerPane(form: "desktop" | "tablet" | "phone", typed: string) {
       return () => all.delete(listener);
     },
   } as unknown as Bridge;
-  render(<SetupScreen bridge={bridge} walk={false} onGranted={() => {}} />);
+  render(<SetupScreen bridge={bridge} walk={false} onFinished={() => {}} />);
   fireEvent.click(screen.getByRole("button", { name: "Get started" }));
   fireEvent.change(screen.getByLabelText("Server address"), {
     target: { value: typed },
@@ -69,6 +69,68 @@ function onServerPane(form: "desktop" | "tablet" | "phone", typed: string) {
     });
   return { send, tell };
 }
+
+test("after the restart only the voice step is left, and Not now skips it", async () => {
+  vi.mocked(deviceForm).mockReturnValue("desktop");
+  const bridge = {
+    on: () => () => {},
+    request: async () => ({
+      type: "device_copy.enrolment",
+      body: { state: { parts: [] } },
+    }),
+  } as unknown as Bridge;
+  const done = vi.fn();
+  const finished = vi.fn();
+  const setUp = (signedIn: boolean) => (
+    <SetupScreen
+      bridge={bridge}
+      walk={false}
+      onlyVoiceStep
+      signedIn={signedIn}
+      onVoiceStepDone={done}
+      onFinished={finished}
+    />
+  );
+  const { rerender } = render(setUp(false));
+  expect(screen.queryByText("Hello")).toBeNull();
+  expect(done).not.toHaveBeenCalled();
+
+  rerender(setUp(true));
+  const notNow = await screen.findByText("Not now");
+  expect(done).toHaveBeenCalledOnce();
+  expect(finished).not.toHaveBeenCalled();
+  fireEvent.click(notNow);
+  expect(finished).toHaveBeenCalledOnce();
+});
+
+test("while home stays away the app opens, and the voice step is not done", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.mocked(deviceForm).mockReturnValue("desktop");
+    const bridge = {
+      on: () => () => {},
+      request: async () => ({ type: "device_copy.enrolment", body: {} }),
+    } as unknown as Bridge;
+    const done = vi.fn();
+    const finished = vi.fn();
+    render(
+      <SetupScreen
+        bridge={bridge}
+        walk={false}
+        onlyVoiceStep
+        onVoiceStepDone={done}
+        onFinished={finished}
+      />,
+    );
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(finished).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(finished).toHaveBeenCalledOnce();
+    expect(done).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 test.each([
   ["tablet", "tablet"],

@@ -285,7 +285,14 @@ test("with only the wake word said, closing shows the bar until it is over", asy
 });
 
 test.each([
-  ["the server no longer knows the device", {}],
+  [
+    "the server no longer knows the device",
+    {
+      version: { major: 1, minor: 0 },
+      server_version: "1",
+      household_name: "Home",
+    },
+  ],
   ["another person is signed in", { device: "d1", person: "bob" }],
 ])(
   "when %s, the window hides and nothing of the person stays",

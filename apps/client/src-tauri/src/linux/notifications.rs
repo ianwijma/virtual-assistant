@@ -367,8 +367,12 @@ impl NotificationService {
     /// knows how it ended, so one that is being carried out is left alone, and for one that
     /// ended, also in an earlier run, the end is told again. To be asked in the order the
     /// messages come, before anything is awaited: an end is forgotten once the server
-    /// confirms it.
+    /// confirms it. Nothing is carried out, nor told, while home has removed the device.
     fn begin_request(&self, delivery_id: &DeliveryId) -> bool {
+        let store = self.inner.store.as_ref();
+        if store.is_some_and(|store| !matches!(store.home_removed_device(), Ok(false))) {
+            return false;
+        }
         let mut state = lock(&self.inner.state);
         if state.running_requests.contains(delivery_id) {
             return false;
@@ -987,6 +991,18 @@ mod tests {
         assert_eq!(next_sent(&restarted), told);
         assert!(!restarted.begin_request(&id));
         assert_eq!(next_sent(&restarted), told);
+
+        // Home removed the device: no request is begun, and no end is told.
+        store.keep_signed_in_person(None).unwrap();
+        store.mark_home_removed_device().unwrap();
+        restarted.set_signed_in(false);
+        assert!(!restarted.begin_request(&id));
+        assert!(!restarted.begin_request(&DeliveryId("d2".to_owned())));
+        assert_eq!(next_sent(&restarted), None);
+        store.keep_signed_in_person(None).unwrap();
+        restarted.set_signed_in(true);
+        assert_eq!(next_sent(&restarted), told);
+        assert_eq!(next_sent(&restarted), None);
 
         store
             .forget_ended_source_requests(std::slice::from_ref(&id))

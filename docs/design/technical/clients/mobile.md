@@ -159,8 +159,10 @@ one relay, which belongs to the app's process and not to its screens:
   A phone that is not signed in stops the service instead.
 - **A phone that an admin removes while its screens are closed stops
   listening** as soon as the server answers its sign-in with "not known":
-  the service stops and the process ends. What the device keeps stays, for
-  the screens to act on.
+  the service stops and the process ends, and the notifications it had put
+  up go away. What the device keeps stays, but hidden, until the same
+  person pairs it again. See
+  [removing a device](../server/pairing.md#removing-a-device).
 - **A microphone that does not work never ends the connection,** so
   notifications and reminders go on. When it fails for a while, the phone
   tries again after 1 second, doubling up to 30 seconds, and the ongoing

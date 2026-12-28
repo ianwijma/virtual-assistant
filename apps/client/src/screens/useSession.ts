@@ -1,5 +1,6 @@
 import type { Bridge } from "@heem/bridge";
 import { useSyncExternalStore } from "react";
+import { rejectsDevice } from "../rejectsDevice";
 
 export type SessionFacts = {
   /** The signed-in person, from `session.welcome`. */
@@ -70,7 +71,8 @@ export function watchSession(bridge: Bridge): SessionStore {
       // A welcome with no device is not signed in: it says nothing about who
       // this device is, so it never turns an absent person into a household.
       // What was that person's goes: nobody is known here now.
-      if (body.device === undefined)
+      if (!body.device && !rejectsDevice(body)) return current;
+      if (!body.device)
         return {
           ...current,
           signedIn: false,

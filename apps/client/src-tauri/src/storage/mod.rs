@@ -33,7 +33,7 @@ mod wallpaper_pictures;
 mod tests;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
@@ -42,7 +42,9 @@ use heem_core::ports::storage::{
     KeptSignIn, LastPageStore, OutboxStore, ReadPositionStore, SavedEventStore, SignInStore,
     SyncStores,
 };
-use heem_protocol::ids::{ChangeId, Credential, LogId, PersonId, Seq, Timestamp, Version};
+use heem_protocol::ids::{
+    ChangeId, Credential, DeviceId, LogId, PersonId, Seq, Timestamp, Version,
+};
 use heem_protocol::sync::{Change, LogEvent, LogPosition, RefusedChange};
 use include_dir::{Dir, include_dir};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -134,6 +136,15 @@ pub struct DeviceStore {
     /// Counts the resets of the sync state, so a fold that read events before
     /// a reset writes nothing after it.
     reset_generation: Arc<AtomicU64>,
+    /// Another person pairs this device: the store answers nothing until the
+    /// next start has cleared it. See [`DeviceStore::close`].
+    closed: Arc<AtomicBool>,
+    /// See [`DeviceStore::keep_person_with_sign_in`]. Taken after the
+    /// connection.
+    waiting_person: Arc<Mutex<Option<Option<PersonId>>>>,
+    /// See [`DeviceStore::keep_device_with_sign_in`]. Taken after the
+    /// connection.
+    waiting_device: Arc<Mutex<Option<DeviceId>>>,
     /// See [`DeviceStore::timer_fold`]. Taken before the connection.
     timer_folds: Arc<Mutex<()>>,
     /// Told after the outbox got or lost a change.
@@ -155,9 +166,18 @@ impl DeviceStore {
         }
     }
 
-    /// The kept sign-in, read at once. `SignInStore::kept` is this, for code
-    /// that is not async.
+    /// The kept sign-in, read at once. None once home has removed the device,
+    /// until somebody pairs it.
     pub fn kept_now(&self) -> Result<Option<KeptSignIn>, PortError> {
+        if self.home_removed_device()? {
+            return Ok(None);
+        }
+        self.last_kept_sign_in()
+    }
+
+    /// The kept sign-in, also after home removed the device. `SignInStore::kept`
+    /// is this: only home can tell that it knows the device again.
+    pub fn last_kept_sign_in(&self) -> Result<Option<KeptSignIn>, PortError> {
         self.lock()?
             .query_row(
                 "SELECT server_address, server_key_fingerprint, credential \
@@ -202,6 +222,9 @@ impl DeviceStore {
             wallpapers_folder: path.with_file_name("wallpapers"),
             clipboard_contents_folder: path.with_file_name("clipboard_contents"),
             reset_generation: Arc::new(AtomicU64::new(0)),
+            closed: Arc::default(),
+            waiting_person: Arc::default(),
+            waiting_device: Arc::default(),
             timer_folds: Arc::default(),
             outbox_observer: Arc::default(),
         })
@@ -216,9 +239,90 @@ impl DeviceStore {
         }
     }
 
+    /// The connection. An error once the store is closed.
     pub(crate) fn lock(&self) -> Result<MutexGuard<'_, Connection>, PortError> {
-        self.connection.lock().map_err(poisoned)
+        let connection = self.connection.lock().map_err(poisoned)?;
+        if self.closed.load(Ordering::SeqCst) {
+            return Err(PortError::other("device store: closed"));
+        }
+        Ok(connection)
     }
+
+    fn waiting_person(&self) -> MutexGuard<'_, Option<Option<PersonId>>> {
+        self.waiting_person
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn waiting_device(&self) -> MutexGuard<'_, Option<DeviceId>> {
+        self.waiting_device
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Answer nothing from now on, to anybody. What runs now ends first. It is
+    /// never opened again in this process.
+    pub fn close(&self) {
+        let _connection = self.connection.lock();
+        self.closed.store(true, Ordering::SeqCst);
+    }
+
+    /// On a closed store: put the new sign-in in place of the old one, for the
+    /// next start to carry over when it clears everything else.
+    pub fn keep_for_next_start(
+        &self,
+        sign_in: &KeptSignIn,
+        device: &DeviceId,
+        person: Option<&PersonId>,
+        signed_in_at_ms: i64,
+    ) -> Result<(), PortError> {
+        let mut connection = self.connection.lock().map_err(poisoned)?;
+        let transaction = connection.transaction().map_err(port_error)?;
+        write_kept_sign_in(&transaction, sign_in)?;
+        signed_in_device::write_signed_in_device(&transaction, device, signed_in_at_ms)?;
+        signed_in_device::write_signed_in_person(&transaction, person)?;
+        // The set-up goes on with the step for recording a voice, which only a
+        // person's own device has.
+        let page = match person {
+            Some(_) => VOICE_STEP_PAGE,
+            None => "main",
+        };
+        write_last_page(&transaction, page)?;
+        transaction.commit().map_err(port_error)
+    }
+}
+
+/// The page location that opens the voice step of the set-up, until the page
+/// says that it was shown or is not needed (`src/setup/followSession.ts`).
+pub const VOICE_STEP_PAGE: &str = "setup_voice";
+/// What the page says then. The main screens are kept in its place.
+const VOICE_STEP_DONE_PAGE: &str = "setup_voice_done";
+
+/// Replaces the kept sign-in, on the caller's connection or transaction.
+fn write_kept_sign_in(connection: &Connection, sign_in: &KeptSignIn) -> Result<(), PortError> {
+    connection
+        .execute(
+            "INSERT OR REPLACE INTO kept_sign_in \
+             (id, server_address, server_key_fingerprint, credential) VALUES (1, ?1, ?2, ?3)",
+            params![
+                sign_in.address,
+                sign_in.server_key_fingerprint,
+                sign_in.credential.0
+            ],
+        )
+        .map(|_| ())
+        .map_err(port_error)
+}
+
+/// Replaces the last page, on the caller's connection or transaction.
+fn write_last_page(connection: &Connection, location: &str) -> Result<(), PortError> {
+    connection
+        .execute(
+            "INSERT OR REPLACE INTO last_page (id, page_location) VALUES (1, ?1)",
+            params![location],
+        )
+        .map(|_| ())
+        .map_err(port_error)
 }
 
 /// A row of `outbox_changes` as read, before its log id and fields are parsed.
@@ -540,12 +644,13 @@ impl SavedEventStore for DeviceStore {
 #[async_trait::async_trait]
 impl SignInStore for DeviceStore {
     async fn kept(&self) -> Result<Option<KeptSignIn>, PortError> {
-        self.kept_now()
+        self.last_kept_sign_in()
     }
 
     /// Replaces the sign-in. Pairing with a server whose address or pinned key
     /// differs from the kept one empties the sync state, in the same transaction.
-    /// With no kept sign-in, or the same server and key, the state stays.
+    /// With no kept sign-in, or the same server and key, the state stays. The
+    /// person of the sign-in, told just before, is written with it and stays.
     async fn keep(&self, sign_in: KeptSignIn) -> Result<(), PortError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
@@ -565,22 +670,29 @@ impl SignInStore for DeviceStore {
             };
             address != sign_in.address || !same_key
         });
+        let waiting = self.waiting_person().clone();
+        let person = match waiting {
+            Some(person) => Some(person),
+            // The empty id is a household device.
+            None => signed_in_device::kept_person_id_in(&transaction)?
+                .map(|id| (!id.is_empty()).then_some(PersonId(id))),
+        };
         if switched {
             empty_sync_state(&transaction)?;
             self.reset_generation.fetch_add(1, Ordering::SeqCst);
         }
-        transaction
-            .execute(
-                "INSERT OR REPLACE INTO kept_sign_in \
-                 (id, server_address, server_key_fingerprint, credential) VALUES (1, ?1, ?2, ?3)",
-                params![
-                    sign_in.address,
-                    sign_in.server_key_fingerprint,
-                    sign_in.credential.0
-                ],
-            )
-            .map_err(port_error)?;
+        write_kept_sign_in(&transaction, &sign_in)?;
+        if let Some(person) = person {
+            signed_in_device::write_signed_in_person(&transaction, person.as_ref())?;
+        }
+        let device = self.waiting_device().clone();
+        if let Some(device) = &device {
+            let now = crate::timers::now().0;
+            signed_in_device::write_signed_in_device(&transaction, device, now)?;
+        }
         transaction.commit().map_err(port_error)?;
+        *self.waiting_person() = None;
+        *self.waiting_device() = None;
         drop(connection);
         if switched {
             self.outbox_changed();
@@ -602,6 +714,8 @@ impl SignInStore for DeviceStore {
             empty_sync_state(&transaction)?;
             self.reset_generation.fetch_add(1, Ordering::SeqCst);
             transaction.commit().map_err(port_error)?;
+            *self.waiting_person() = None;
+            *self.waiting_device() = None;
         }
         self.outbox_changed();
         self.remove_person_photo_files();
@@ -668,8 +782,14 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
 
 #[async_trait::async_trait]
 impl LastPageStore for DeviceStore {
+    /// None once home has removed the device: the page then starts with the
+    /// set-up. It is still there for the same person.
     async fn kept(&self) -> Result<Option<String>, PortError> {
-        self.lock()?
+        let connection = self.lock()?;
+        if signed_in_device::home_removed_device_in(&connection)? {
+            return Ok(None);
+        }
+        connection
             .query_row(
                 "SELECT page_location FROM last_page WHERE id = 1",
                 [],
@@ -679,14 +799,24 @@ impl LastPageStore for DeviceStore {
             .map_err(port_error)
     }
 
+    /// A voice step that is left stays so while the page is elsewhere, such as
+    /// when home could not be reached, until the page says that it is done.
     async fn keep(&self, location: String) -> Result<(), PortError> {
-        self.lock()?
-            .execute(
-                "INSERT OR REPLACE INTO last_page (id, page_location) VALUES (1, ?1)",
-                params![location],
+        let connection = self.lock()?;
+        if location == VOICE_STEP_DONE_PAGE {
+            return write_last_page(&connection, "main");
+        }
+        let step_is_left: bool = connection
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM last_page WHERE page_location = ?1)",
+                [VOICE_STEP_PAGE],
+                |row| row.get(0),
             )
             .map_err(port_error)?;
-        Ok(())
+        if step_is_left {
+            return Ok(());
+        }
+        write_last_page(&connection, &location)
     }
 
     async fn forget(&self) -> Result<(), PortError> {

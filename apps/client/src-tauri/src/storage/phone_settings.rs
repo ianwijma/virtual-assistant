@@ -8,6 +8,7 @@ use heem_protocol::ids::Timestamp;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
+use super::signed_in_device::HOME_REMOVED_DEVICE;
 use super::{DeviceStore, port_error};
 
 /// When a personal phone or tablet hears the wake word (decision 2351).
@@ -33,13 +34,16 @@ impl Default for PhoneListeningSetting {
 }
 
 impl DeviceStore {
-    /// When this phone hears the wake word, as the person chose.
+    /// When this phone hears the wake word, as the person chose. Once home has
+    /// removed the phone, as a new one does.
     pub fn phone_listening(&self) -> Result<PhoneListeningSetting, PortError> {
         let kept = self
             .lock()?
             .query_row(
-                "SELECT while_app_open, while_app_closed, while_locked \
-                 FROM phone_listening_setting WHERE id = 1",
+                &format!(
+                    "SELECT while_app_open, while_app_closed, while_locked \
+                     FROM phone_listening_setting WHERE id = 1 AND NOT {HOME_REMOVED_DEVICE}"
+                ),
                 [],
                 |row| {
                     Ok(PhoneListeningSetting {
@@ -116,12 +120,16 @@ impl DeviceStore {
     }
 
     /// Whether the voice of the person signed in here is recorded, as the
-    /// server last said. Not known counts as not recorded.
+    /// server last said. Not known counts as not recorded, and so does a phone
+    /// that home removed.
     pub fn own_voice_recorded(&self) -> Result<bool, PortError> {
         let kept = self
             .lock()?
             .query_row(
-                "SELECT voice_recorded FROM own_voice_recorded WHERE id = 1",
+                &format!(
+                    "SELECT voice_recorded FROM own_voice_recorded \
+                     WHERE id = 1 AND NOT {HOME_REMOVED_DEVICE}"
+                ),
                 [],
                 |row| row.get(0),
             )
@@ -192,6 +200,31 @@ mod tests {
                 .unwrap();
             assert_eq!(store.rings_through_do_not_disturb().unwrap(), rings);
         }
+    }
+
+    #[test]
+    fn a_removed_phone_listens_as_a_new_one_until_it_is_paired_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = DeviceStore::open(dir.path().join("device.sqlite")).unwrap();
+        let chosen = PhoneListeningSetting {
+            while_app_open: false,
+            while_app_closed: true,
+            while_locked: true,
+        };
+        store.keep_phone_listening(&chosen, Timestamp(1)).unwrap();
+        store.keep_own_voice_recorded(true, Timestamp(1)).unwrap();
+        store.keep_signed_in_person(None).unwrap();
+        let listens = || {
+            (
+                store.phone_listening().unwrap(),
+                store.own_voice_recorded().unwrap(),
+            )
+        };
+        assert_eq!(listens(), (chosen, true));
+        store.mark_home_removed_device().unwrap();
+        assert_eq!(listens(), (PhoneListeningSetting::default(), false));
+        store.keep_signed_in_person(None).unwrap();
+        assert_eq!(listens(), (chosen, true));
     }
 
     #[test]

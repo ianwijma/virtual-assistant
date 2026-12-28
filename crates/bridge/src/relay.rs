@@ -38,11 +38,14 @@ use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationAnswerNotSent, NotificationsReceived,
 };
 use heem_protocol::permission::PermissionDenied;
+use heem_protocol::rooms::ListRooms;
 use heem_protocol::session::{
     Capabilities, Connect, ConnectFailed, ConnectFailure, ForgetSignIn, Hello, PROTOCOL_VERSION,
     PageLocation, SessionRetry, Welcome,
 };
-use heem_protocol::signin::{Granted, WaitingForApproval};
+use heem_protocol::signin::{
+    Granted, Register, SignInCode, SignInEmail, SignInInvite, WaitingForApproval,
+};
 use heem_protocol::sync::{Change, Events, Push, PushResult, RefusedChange};
 use heem_protocol::voice::Closed;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
@@ -99,6 +102,10 @@ pub trait DeviceCopyHost: SendOutsideWasm + SyncOutsideWasm {
     /// The sign-in was forgotten and the stores are emptied: drop what the host
     /// keeps in memory for it.
     async fn sign_in_forgotten(&self) {}
+
+    /// A connection signed in, and the sign-in is kept. Told before anything is
+    /// sent on it, so also when the connection is lost right after.
+    fn sign_in_kept(&self) {}
 
     /// A connection signed in and sync started on it. This is told also when
     /// the server then sends no events, so the host can reconcile what it keeps
@@ -176,6 +183,9 @@ struct State {
     /// (a welcome that names the device, or a grant). Binary frames go out
     /// only then. Cleared whenever the connection ends or is replaced.
     signed_in: bool,
+    /// The connection waits for a sign-in that the host's gate has to agree
+    /// to: only [`PAIRING_TYPES`] go out. Never without a gate.
+    pairing: bool,
     /// The number of the open connection, set with `ready`.
     session: Option<SessionId>,
     /// The `wss` URL of the last connection the server signed in. After a
@@ -206,6 +216,8 @@ struct State {
     /// True from a connect request until the connection fails or drops.
     /// UI envelopes with no connection and no connect under way are dropped.
     connecting: bool,
+    /// The host refused a sign-in grant: `run` ends and never starts again.
+    halted: bool,
     /// Counts the ids of messages on the wire.
     wire_ids: MessageIds,
     /// The UI's id for each wire id the relay sent.
@@ -239,11 +251,25 @@ struct State {
     on_call: Option<Arc<dyn CallHook>>,
 }
 
+/// What a device sends to be signed in (`pairing.md`, "The messages").
+const PAIRING_TYPES: [&str; 5] = [
+    SignInEmail::TYPE,
+    SignInCode::TYPE,
+    SignInInvite::TYPE,
+    Register::TYPE,
+    ListRooms::TYPE,
+];
+
 /// The kept voice state is changed and read only under the `state` lock, and
 /// what that decides is queued for the UI under it too: storing, clearing,
 /// reading and their notices keep one order. The lock is short and never
 /// held across an await or the listener; the caller calls `Ui::flush` after.
 impl State {
+    /// Whether a message of this type may go out on the open connection now.
+    fn may_send(&self, kind: &str) -> bool {
+        !self.pairing || PAIRING_TYPES.contains(&kind)
+    }
+
     /// The connection ended or was replaced: its answers will not come.
     fn forget_own_device(&mut self) {
         self.own_device = None;
@@ -350,6 +376,8 @@ pub struct RelayCore {
     /// Taken around saving synced events and around a forget, so a late
     /// batch cannot be saved after the stores were wiped.
     sync_writes: futures::lock::Mutex<()>,
+    /// Asked before anything of a sign-in grant is kept or told.
+    grant_gate: Option<GrantGate>,
     /// Told the text of every message from the server, before it is forwarded.
     server_message_observer: Option<ServerMessageObserver>,
     /// Told every binary frame from the server, such as speech audio.
@@ -381,6 +409,9 @@ pub struct RelayCore {
 
 /// Adjusts the capabilities of a hello from the host's current state.
 type CapabilitiesResolver = Arc<dyn Fn(Capabilities) -> Capabilities + Send + Sync>;
+
+/// Whether the host agrees with a sign-in grant, given what would be kept of it.
+type GrantGate = Arc<dyn Fn(&KeptSignIn, &Granted) -> bool + Send + Sync>;
 
 /// What the host does with the text of a message from the server.
 type ServerMessageObserver = Arc<dyn Fn(&str) + Send + Sync>;
@@ -604,7 +635,7 @@ impl SessionSender {
     pub async fn send_message_with_id<M: Message>(&self, message: &M) -> Option<MessageId> {
         let id = {
             let mut state = lock(&self.state);
-            if !self.is_ready(&state) {
+            if !self.is_ready(&state) || !state.may_send(M::TYPE) {
                 return None;
             }
             state.wire_ids.next()
@@ -651,6 +682,7 @@ impl RelayCore {
             sync: None,
             device_copy: None,
             sync_writes: futures::lock::Mutex::new(()),
+            grant_gate: None,
             server_message_observer: None,
             binary_observer: None,
             session_observer: None,
@@ -707,6 +739,20 @@ impl RelayCore {
         if let Ok(envelope) = Envelope::new(id, message) {
             let _ = ui.forward(&envelope);
         }
+    }
+
+    /// Ask `gate` about every sign-in grant, with what would be kept of it,
+    /// before the credential is kept and before any observer or the UI hears of
+    /// it. True: go on. False: the connection is closed, the UI gets nothing
+    /// more, and [`run`](Self::run) returns for good; the host restarts the
+    /// app. With a gate only the messages of the pairing go out before a
+    /// sign-in, and the UI hears nothing while the gate decides.
+    pub fn with_grant_gate(
+        mut self,
+        gate: impl Fn(&KeptSignIn, &Granted) -> bool + Send + Sync + 'static,
+    ) -> Self {
+        self.grant_gate = Some(Arc::new(gate));
+        self
     }
 
     /// Call `observer` with the text of every message from the server, before
@@ -838,7 +884,7 @@ impl RelayCore {
     /// Whether this attempt is still the newest and has not signed in.
     fn may_drop(&self, attempt: u64) -> bool {
         let state = lock(&self.state);
-        state.attempt == attempt && !state.signed_in
+        state.attempt == attempt && !state.signed_in && !state.halted
     }
 
     /// One attempt as [`session`](Self::session), which `start_afresh` can end.
@@ -884,7 +930,7 @@ impl RelayCore {
             }
         }
         let mut state = lock(&self.state);
-        if state.attempt != attempt {
+        if state.attempt != attempt || state.halted {
             return None;
         }
         state.connecting = true;
@@ -1238,6 +1284,10 @@ impl RelayCore {
                 },
             };
             next = self.session_or_afresh(target, &ui, &mut inbox).await;
+            if lock(&self.state).halted {
+                // For good: the inbox is not put back.
+                return;
+            }
             if next.is_none() {
                 // The connection ended. Go to the server the UI has asked
                 // for, else try the last signed-in server again after a wait.
@@ -1341,6 +1391,7 @@ impl RelayCore {
                     .filter(|(pin, _)| *pin == key)
                     .map(|(_, credential)| credential.clone());
                 hello_had_credential = credential.is_some();
+                state.pairing = self.grant_gate.is_some() && !hello_had_credential;
                 Some(Envelope::new(
                     id,
                     &Hello {
@@ -1403,6 +1454,10 @@ impl RelayCore {
                     break;
                 } else {
                     let envelope = state.waiting.remove(0);
+                    if !state.may_send(&envelope.kind) {
+                        refuse_while_pairing(&mut state, &envelope, ui);
+                        continue;
+                    }
                     Some(self.number(&mut state, envelope))
                 }
             };
@@ -1422,6 +1477,7 @@ impl RelayCore {
             self.call_start_sent(&*connection).await;
         }
 
+        ui.flush();
         if became_ready {
             self.session_started(&connection, session_id);
         }
@@ -1458,6 +1514,12 @@ impl RelayCore {
                     }
                 }
             };
+            self.follow_pairing(&frame, attempt);
+            match self.check_grant(&frame, url, attempt, ui) {
+                GrantCheck::GoOn => {}
+                GrantCheck::Replaced => continue,
+                GrantCheck::Halted => break Interrupt::Halted,
+            }
             let work = async {
                 let text = match frame {
                     Frame::Text(text) => text,
@@ -1645,6 +1707,12 @@ impl RelayCore {
                 break interrupt;
             }
         };
+        if matches!(interrupt, Interrupt::Halted) {
+            // The UI hears nothing: the app restarts.
+            self.tell_host(SessionEvent::Ended(session_id));
+            close_in_time(&*connection).await;
+            return None;
+        }
         if let Interrupt::Switch(request) = interrupt {
             // The UI asked for another server: leave this one.
             let target = self.accept(request);
@@ -1706,6 +1774,90 @@ impl RelayCore {
         None
     }
 
+    /// Whether this connection waits for a sign-in, as its newest frame tells.
+    /// Home counts it as signed in before this side has seen the grant, so
+    /// only the messages of the pairing go out on it until the gate agrees.
+    fn follow_pairing(&self, frame: &Frame, attempt: u64) {
+        let (Some(_), Frame::Text(text)) = (&self.grant_gate, frame) else {
+            return;
+        };
+        if !text.contains(Welcome::TYPE) {
+            return;
+        }
+        let welcome = Envelope::from_json(text)
+            .ok()
+            .and_then(|envelope| envelope.decode::<Welcome>());
+        if let Some(Ok(welcome)) = welcome {
+            let mut state = lock(&self.state);
+            if state.attempt == attempt {
+                state.pairing = welcome.device.is_none();
+            }
+        }
+    }
+
+    /// Ask the host's gate about a sign-in grant, before anything of it is kept
+    /// or told. The gate may write to the disk, so it runs outside the lock:
+    /// meanwhile nothing goes out but messages of the pairing, and the UI gets
+    /// nothing. After a no it never does again.
+    fn check_grant(&self, frame: &Frame, url: &str, attempt: u64, ui: &Ui) -> GrantCheck {
+        let (Some(gate), Frame::Text(text)) = (&self.grant_gate, frame) else {
+            return GrantCheck::GoOn;
+        };
+        if !text.contains(Granted::TYPE) {
+            return GrantCheck::GoOn;
+        }
+        let Some(Ok(granted)) = Envelope::from_json(text)
+            .ok()
+            .and_then(|envelope| envelope.decode::<Granted>())
+        else {
+            return GrantCheck::GoOn;
+        };
+        let sign_in = KeptSignIn {
+            address: url.to_owned(),
+            server_key_fingerprint: self.verified_key(),
+            credential: granted.credential.clone(),
+        };
+        {
+            let mut state = lock(&self.state);
+            if state.attempt != attempt {
+                // The UI went to another server: this sign-in is not wanted,
+                // and could be another person's.
+                return GrantCheck::Replaced;
+            }
+            state.pairing = true;
+            ui.hold();
+        }
+        if gate(&sign_in, &granted) {
+            let wanted = {
+                let mut state = lock(&self.state);
+                let wanted = state.attempt == attempt;
+                if wanted {
+                    state.pairing = false;
+                }
+                wanted
+            };
+            ui.release();
+            return if wanted {
+                GrantCheck::GoOn
+            } else {
+                GrantCheck::Replaced
+            };
+        }
+        ui.close();
+        let mut state = lock(&self.state);
+        state.halted = true;
+        state.ready = None;
+        state.session = None;
+        state.signed_in = false;
+        state.connecting = false;
+        state.credentials.clear();
+        state.retry_url = None;
+        state.waiting.clear();
+        state.ui_ids.clear();
+        state.forget_own_device();
+        GrantCheck::Halted
+    }
+
     /// Tell the device copy that sync handled `message`.
     async fn tell_sync_handled(&self, message: &Envelope, refused: &[(Change, RefusedChange)]) {
         if let Some(host) = &self.device_copy {
@@ -1735,6 +1887,9 @@ impl RelayCore {
                 return;
             }
             run.started = true;
+            if let Some(host) = &self.device_copy {
+                host.sign_in_kept();
+            }
             if let Ok((follow, push)) = sync.on_connected().await {
                 self.send_new(connection, &follow).await;
                 if let Some(push) = push {
@@ -1890,6 +2045,21 @@ impl RelayCore {
     }
 }
 
+/// Answer a message that may not go out while the device pairs, as home answers
+/// one before the sign-in. The caller calls [`Ui::flush`] after the lock.
+fn refuse_while_pairing(state: &mut State, envelope: &Envelope, ui: &Ui) {
+    // A receipt gets no reply.
+    if envelope.kind == NotificationsReceived::TYPE {
+        return;
+    }
+    let denied = PermissionDenied {
+        reason: "this device is not signed in".to_owned(),
+    };
+    if let Ok(answer) = Envelope::reply(state.wire_ids.next(), envelope.id, &denied) {
+        ui.enqueue(&answer);
+    }
+}
+
 /// How long closing a connection may take, whatever the `Connection` does (the
 /// native one bounds it by its write deadline too); after this the connection is
 /// just dropped.
@@ -1907,6 +2077,18 @@ enum Interrupt {
     Switch(Request),
     /// The connection ended.
     Ended,
+    /// The host refused the sign-in: the relay does nothing more.
+    Halted,
+}
+
+/// What comes of a frame that may be a sign-in grant.
+enum GrantCheck {
+    /// Handle it: the host agrees, or it is something else.
+    GoOn,
+    /// A grant on a connection that a newer attempt replaced: drop it.
+    Replaced,
+    /// The host refused it.
+    Halted,
 }
 
 /// Run `work` while still watching the connection. A switch request or the
@@ -1935,6 +2117,10 @@ async fn race<T>(
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 impl Core for RelayCore {
     async fn handle(&self, envelope: Envelope, ui: &Ui) {
+        // The app restarts for another person: nobody is answered any more.
+        if lock(&self.state).halted {
+            return;
+        }
         // `session.page_location`, `session.retry` and `session.forget_sign_in`
         // are between the UI and its own core and never go to the server.
         if envelope.is::<SessionRetry>() {
@@ -2059,6 +2245,13 @@ impl Core for RelayCore {
         let outgoing = {
             let mut state = lock(&self.state);
             match state.ready.clone() {
+                Some(_) if !state.may_send(&envelope.kind) => {
+                    // The two below have an answer of their own.
+                    if !approval_answer && email_reply.is_none() {
+                        refuse_while_pairing(&mut state, &envelope, ui);
+                    }
+                    None
+                }
                 Some(connection) if !only_signed_in || state.signed_in => {
                     Some((connection, self.number(&mut state, envelope)))
                 }
@@ -2072,6 +2265,7 @@ impl Core for RelayCore {
                 }
             }
         };
+        ui.flush();
         let nothing_left = match outgoing {
             // A write can fail after the frame reached the server, so what
             // came of it is unknown: nothing is said.
@@ -4168,6 +4362,40 @@ mod tests {
     }
 
     #[test]
+    fn the_host_hears_of_a_kept_sign_in_before_anything_is_sent() {
+        use heem_core::fakes::memory_sync_stores;
+
+        /// How much was sent when the host heard of it.
+        struct Hearing(Arc<StepConnection>, Mutex<Vec<usize>>);
+        #[async_trait::async_trait]
+        impl DeviceCopyHost for Hearing {
+            async fn answer(&self, _: &Envelope) -> Option<DeviceCopyReply> {
+                None
+            }
+            fn sign_in_kept(&self) {
+                let sent = self.0.sent.lock().unwrap().len();
+                self.1.lock().unwrap().push(sent);
+            }
+        }
+
+        let connection = Arc::new(StepConnection::default());
+        let host = Arc::new(Hearing(connection.clone(), Mutex::default()));
+        let relay = RelayCore::new(Arc::new(FakeNetwork::new()), "wss://example/connection")
+            .with_sync(SyncClient::new(memory_sync_stores()))
+            .with_device_copy(host.clone());
+        let granted = Granted {
+            credential: Credential("new".into()),
+            device: DeviceId("device-1".into()),
+            person: None,
+            role: None,
+        };
+        let granted = Envelope::new(MessageId(1), &granted).unwrap();
+        block_on(relay.sync_step(&*connection, &granted, &mut SyncRun::default()));
+        assert_eq!(*host.1.lock().unwrap(), [0]);
+        assert_eq!(connection.sent.lock().unwrap().len(), 1);
+    }
+
+    #[test]
     fn a_push_without_an_answer_is_sent_again_after_the_wait() {
         block_on(async {
             let connection = StepConnection::default();
@@ -4274,6 +4502,199 @@ mod tests {
             };
             run_until_done(relay.run(bridge.ui()), script).await;
         });
+    }
+
+    #[test]
+    fn a_refused_grant_is_neither_kept_nor_told_and_ends_the_relay() {
+        use heem_core::fakes::MemorySignIn;
+        use heem_core::fakes::{MemoryLastPage, memory_sync_stores};
+
+        let sign_in = Arc::new(MemorySignIn::new());
+        let network = Arc::new(FakeNetwork::new());
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let ended = Arc::new(Mutex::new(0));
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection")
+                .with_stores(sign_in.clone(), Arc::new(MemoryLastPage::new()))
+                .with_sync(SyncClient::new(memory_sync_stores()))
+                .with_connection_key(|| Some("ab12".to_owned()))
+                .with_server_message_observer({
+                    let heard = heard.clone();
+                    move |text| heard.lock().unwrap().push(text.to_owned())
+                })
+                .with_sign_in_observer(|_| panic!("told of the sign-in"))
+                .with_session_observer({
+                    let ended = ended.clone();
+                    move |event| match event {
+                        SessionEvent::Ended(_) => *ended.lock().unwrap() += 1,
+                        SessionEvent::SignedIn(_) => panic!("told of the sign-in"),
+                        SessionEvent::Started(_) => {}
+                    }
+                })
+                .with_grant_gate({
+                    let asked = asked.clone();
+                    move |sign_in, granted| {
+                        asked
+                            .lock()
+                            .unwrap()
+                            .push((sign_in.clone(), granted.device.clone()));
+                        false
+                    }
+                }),
+        );
+        relay.on_credential(|_: &Credential| panic!("told of the credential"));
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            let script = async {
+                wait_until(|| lock(&relay.state).ready.is_some()).await;
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                let granted = Granted {
+                    credential: Credential("new".into()),
+                    device: DeviceId("device-1".into()),
+                    person: None,
+                    role: None,
+                };
+                let granted = Envelope::new(MessageId(3), &granted).unwrap();
+                server
+                    .send(Frame::Text(granted.to_json().unwrap()))
+                    .unwrap();
+                // Nothing is sent after the hello: the connection only closes.
+                assert!(server.recv().await.is_none());
+            };
+            futures::join!(relay.run(bridge.ui()), script);
+            // A later connect finds nobody.
+            relay.run(bridge.ui()).await;
+            assert!(sign_in.kept().await.unwrap().is_none());
+        });
+        let kept = KeptSignIn {
+            address: "wss://example/connection".to_owned(),
+            server_key_fingerprint: Some("ab12".to_owned()),
+            credential: Credential("new".to_owned()),
+        };
+        assert_eq!(
+            *asked.lock().unwrap(),
+            [(kept, DeviceId("device-1".into()))]
+        );
+        assert!(heard.lock().unwrap().is_empty());
+        assert!(got.lock().unwrap().is_empty());
+        assert_eq!(*ended.lock().unwrap(), 1);
+        assert!(lock(&relay.state).credentials.is_empty());
+        assert!(!relay.start_afresh());
+    }
+
+    #[test]
+    fn while_a_device_pairs_only_the_pairing_goes_out_until_the_gate_agrees() {
+        for agrees in [true, false] {
+            let network = Arc::new(FakeNetwork::new());
+            let bridge_in_gate: Arc<Mutex<Option<Bridge>>> = Arc::default();
+            let relay = Arc::new(
+                RelayCore::new(network.clone(), "wss://example/connection").with_grant_gate({
+                    let bridge = bridge_in_gate.clone();
+                    move |_, _| {
+                        // A read that finishes while the gate decides.
+                        let bridge = bridge.lock().unwrap();
+                        let ui = bridge.as_ref().unwrap().ui();
+                        ui.send(&Pong {}).unwrap();
+                        agrees
+                    }
+                }),
+            );
+            let bridge = Bridge::new(relay.clone());
+            *bridge_in_gate.lock().unwrap() = Some(bridge.clone());
+            let got = collect(&bridge);
+            let ping = |id: u32| format!(r#"{{"type":"{}","id":{id},"body":{{}}}}"#, Ping::TYPE);
+            let granted = Granted {
+                credential: Credential("new".into()),
+                device: DeviceId("device-1".into()),
+                person: None,
+                role: None,
+            };
+            let granted = Envelope::new(MessageId(3), &granted).unwrap();
+
+            block_on(async {
+                // It waits for the connection, and does not go out on it.
+                bridge.send(&ping(1)).await.unwrap();
+                let script = async {
+                    wait_until(|| lock(&relay.state).ready.is_some()).await;
+                    let mut server = network.take_server_end().unwrap();
+                    assert_eq!(text(server.recv().await).kind, "session.hello");
+                    bridge.send(&ping(2)).await.unwrap();
+                    bridge
+                        .send(r#"{"type":"rooms.list","id":3,"body":{}}"#)
+                        .await
+                        .unwrap();
+                    assert_eq!(text(server.recv().await).kind, "rooms.list");
+                    let grant = Frame::Text(granted.to_json().unwrap());
+                    server.send(grant).unwrap();
+                    if agrees {
+                        wait_until(|| count_of(&got, Granted::TYPE) == 1).await;
+                        bridge.send(&ping(4)).await.unwrap();
+                        assert_eq!(text(server.recv().await).kind, Ping::TYPE);
+                    } else {
+                        assert!(server.recv().await.is_none());
+                    }
+                };
+                run_until_done(relay.run(bridge.ui()), script).await;
+            });
+            // Each was answered as home answers one before the sign-in.
+            assert_eq!(count_of(&got, PermissionDenied::TYPE), 2);
+            // Handed over after the yes, and never after a no.
+            assert_eq!(count_of(&got, Pong::TYPE), usize::from(agrees));
+            bridge.ui().send(&Pong {}).unwrap();
+            assert_eq!(count_of(&got, Pong::TYPE), 2 * usize::from(agrees));
+        }
+    }
+
+    /// A new attempt in place of one that hangs, as after a change of the
+    /// network: the gate and the hold are the same on it.
+    #[test]
+    fn an_attempt_that_replaces_another_pairs_under_the_same_gate() {
+        let network = Arc::new(FakeNetwork::new());
+        let asked = Arc::new(Mutex::new(0));
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection").with_grant_gate({
+                let asked = asked.clone();
+                move |_, _| {
+                    *asked.lock().unwrap() += 1;
+                    false
+                }
+            }),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+        let granted = Granted {
+            credential: Credential("new".into()),
+            device: DeviceId("device-1".into()),
+            person: None,
+            role: None,
+        };
+        let granted = Envelope::new(MessageId(3), &granted).unwrap();
+        block_on(async {
+            let script = async {
+                wait_until(|| lock(&relay.state).ready.is_some()).await;
+                let mut replaced = network.take_server_end().unwrap();
+                assert_eq!(text(replaced.recv().await).kind, "session.hello");
+                assert!(relay.start_afresh());
+                assert!(replaced.recv().await.is_none());
+                wait_until(|| lock(&relay.state).ready.is_some()).await;
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                let ping = format!(r#"{{"type":"{}","id":4,"body":{{}}}}"#, Ping::TYPE);
+                bridge.send(&ping).await.unwrap();
+                let grant = Frame::Text(granted.to_json().unwrap());
+                server.send(grant).unwrap();
+                assert!(server.recv().await.is_none());
+            };
+            futures::join!(relay.run(bridge.ui()), script);
+        });
+        assert_eq!(*asked.lock().unwrap(), 1);
+        assert_eq!(count_of(&got, PermissionDenied::TYPE), 1);
+        assert_eq!(count_of(&got, Granted::TYPE), 0);
+        assert!(!relay.start_afresh());
     }
 
     #[test]
