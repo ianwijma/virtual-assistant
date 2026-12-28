@@ -174,8 +174,10 @@ pub struct Session {
 /// How long to wait before a voice loop that could not start is tried again.
 const VOICE_RETRY: Duration = Duration::from_secs(1);
 
-/// How many typed turns of one connection may wait; more are ignored.
+/// How many typed turns of one connection may wait; more are denied.
 const MAX_WAITING_TYPED_TURNS: usize = 8;
+/// Said for one more.
+const TOO_MUCH_WAITS: &str = "too much is waiting already";
 
 /// A typed turn waiting its turn: what arrived and from which device. The actor
 /// is built when the turn runs.
@@ -1650,12 +1652,17 @@ impl Session {
                 .map(|about| (*re, about.email.clone())),
             TurnStart::CardAnswer { .. } => None,
         };
+        let (TurnStart::Typed { re, .. }
+        | TurnStart::EmailSummary { re, .. }
+        | TurnStart::CardAnswer { re, .. }) = &start;
+        let re = *re;
         let pending = self.pending_turn(principal.device.clone(), principal.person.clone(), start);
-        // A full queue ignores a plain typed line.
-        if self.turn_queue().try_send(pending).is_err()
-            && let Some((re, email_reference)) = named_email
-        {
-            self.reply(re, &EmailTurnBusy { email_reference });
+        // The words are not taken: the device gives them back to the person.
+        if self.turn_queue().try_send(pending).is_err() {
+            match named_email {
+                Some((re, email_reference)) => self.reply(re, &EmailTurnBusy { email_reference }),
+                None => self.deny(re, TOO_MUCH_WAITS),
+            }
         }
     }
 
@@ -1731,16 +1738,18 @@ impl Session {
         person: Option<PersonId>,
         start: TurnStart,
     ) -> PendingTurn {
+        let words = match &start {
+            TurnStart::Typed { re, .. } => Some(*re),
+            TurnStart::EmailSummary { .. } | TurnStart::CardAnswer { .. } => None,
+        };
+        let sink = ConnectionSink::new(self.commands.clone(), self.state.connections.clone());
         PendingTurn {
             device,
             person,
             recognised_on: None,
             capabilities: self.capabilities.clone(),
             start,
-            sink: Arc::new(ConnectionSink::new(
-                self.commands.clone(),
-                self.state.connections.clone(),
-            )),
+            sink: Arc::new(sink.about_words(words)),
         }
     }
 

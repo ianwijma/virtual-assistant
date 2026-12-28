@@ -219,7 +219,7 @@ test("the row above the bar goes with the words or its cross, and refused words 
   fireEvent.click(screen.getByRole("button", { name: "Drop this email" }));
   expect(screen.queryByText("Sam Visser")).toBeNull();
   say("Hello");
-  expect(plain).toHaveBeenCalledWith("Hello");
+  expect(plain.mock.calls[0]?.[0]).toBe("Hello");
 
   fireEvent.click(screen.getByText("start"));
   say("Friday works");

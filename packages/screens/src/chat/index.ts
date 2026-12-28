@@ -2,6 +2,7 @@ export {
   ChatScreen,
   type ChatScreenProps,
   type ConversationSummary,
+  chatsNotReadWords,
 } from "./ChatScreen";
 export {
   applyVoiceText,

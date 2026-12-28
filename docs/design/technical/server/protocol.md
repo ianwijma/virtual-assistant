@@ -216,7 +216,10 @@ with four fields:
   while another goes on. The choice travels with the words, so the server
   keeps none. The server names the conversation in a
   `conversations.entered` before the lines, and sends `voice.closed` first
-  when the device showed another one.
+  when the device showed another one. It answers the words (`re`), so an app
+  with several windows knows which words went there; every window hears it.
+- **Words that are not taken are denied,** also when too many wait already,
+  so the device can give them back to the person.
 - **Without a choice the words go into the conversation the device shows,**
   while that one goes on, also when another device of the person started a
   newer one. Otherwise they go into the person's newest one that goes on, or
