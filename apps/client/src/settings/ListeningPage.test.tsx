@@ -64,7 +64,7 @@ test("Always listening says why it does not listen", async () => {
 
   // Off: nothing to say.
   show({ ...firstStartStatus, recordersKnown: false }, false);
-  await screen.findByLabelText("Listen for my voice");
+  await screen.findByLabelText("Listen for the wake word");
   expect(screen.queryByRole("status")).toBeNull();
 });
 

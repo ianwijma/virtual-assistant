@@ -269,4 +269,13 @@ test("a computer has no kiosk mode, and only a phone vibrates", () => {
     group.lines.map((one) => one.key),
   );
   expect(own).toContain("conversation_mode");
+  // A computer does so until its owner turns it off.
+  const modeOf = (form: "phone" | "desktop") =>
+    groupsOf("personal", form, true)
+      .flatMap((group) => group.lines)
+      .find((one) => one.key === "conversation_mode")?.fallback;
+  expect([modeOf("phone"), modeOf("desktop")]).toEqual([
+    "assistant_decides",
+    "continuous",
+  ]);
 });

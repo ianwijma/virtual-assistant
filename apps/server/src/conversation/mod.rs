@@ -39,6 +39,7 @@ pub use vendor_turn::{VendorTurn, VendorTurnStart, VendorTurns};
 use crate::assistants::AssistantStore;
 use crate::db::Database;
 use crate::harness::instructions::DeviceElsewhere;
+use crate::harness::who_talks::WhoTalks;
 
 /// A conversation stops this long after its last entry: its unanswered approvals run out
 /// (decision 1504), and a typed one is over. One that is open by voice goes on until that
@@ -245,6 +246,9 @@ pub type FindDeviceElsewhere = Box<dyn Fn(&DeviceId) -> Option<DeviceElsewhere> 
 /// How the household wants its assistants to talk. `None` when it chose nothing.
 pub type HouseholdWayOfTalking = Box<dyn Fn() -> Option<String> + Send + Sync>;
 
+/// What the server knows of who a turn is from.
+pub type FindWhoTalks = Box<dyn Fn(&TurnOrigin) -> WhoTalks + Send + Sync>;
+
 /// Runs typed turns and saves the conversations.
 pub struct Conversations {
     assistants: Arc<AssistantStore>,
@@ -255,6 +259,7 @@ pub struct Conversations {
     calendar: OnceLock<Arc<dyn LocalCalendar>>,
     device_elsewhere: OnceLock<FindDeviceElsewhere>,
     household_way_of_talking: OnceLock<HouseholdWayOfTalking>,
+    who_talks: OnceLock<FindWhoTalks>,
     on_devices: on_device::DeviceConversations,
     locks: Mutex<HashMap<SpeakerKey, Arc<tokio::sync::Mutex<()>>>>,
     approval_asker: OnceLock<Arc<dyn ApprovalAsker>>,
@@ -284,6 +289,7 @@ impl Conversations {
             calendar: OnceLock::new(),
             device_elsewhere: OnceLock::new(),
             household_way_of_talking: OnceLock::new(),
+            who_talks: OnceLock::new(),
             on_devices: on_device::DeviceConversations::default(),
             locks: Mutex::new(HashMap::new()),
             approval_asker: OnceLock::new(),
@@ -313,6 +319,12 @@ impl Conversations {
     /// second call changes nothing.
     pub fn set_household_way_of_talking(&self, read: HouseholdWayOfTalking) {
         let _ = self.household_way_of_talking.set(read);
+    }
+
+    /// Who knows who a turn is from: every turn tells the model. Set once; a second call
+    /// changes nothing.
+    pub fn set_who_talks(&self, find: FindWhoTalks) {
+        let _ = self.who_talks.set(find);
     }
 
     /// Where the turns of an assistant whose provider is a vendor's tool (Claude
