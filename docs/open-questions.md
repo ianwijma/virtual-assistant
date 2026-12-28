@@ -618,36 +618,21 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     Reading: no. The reply is taken back at once and does not go out later.
     (from the review of #895) [notifications and routing]
 
-### The web version of the app
+### The web app
 
-The owner (28 December 2026) wants a web version that is much like the
-Android app and runs in any browser, for example on a TV. It is mainly for
-household devices, and personal devices are allowed too. All of these are in
-[web version](design/technical/clients/web-voice.md).
-
-98. Does the web version replace the voice page, which is the talking screen
-    only?
-    Suggested answer: yes. There is one web page, and it is the whole app:
-    talking, Overview, lists, timers and settings.
-    (from 2. Next)
-99. What does the web version do while home cannot be reached?
-    Suggested answer: it says so and waits. It keeps no copy of household
-    data, as decision 1390 has it for timers.
-    (from 2. Next)
-100. How is the web version used on a TV, which has a remote and often no
-     microphone or touch?
-     Suggested answer: every screen works with the arrow keys, OK and Back
-     of the remote, from the first version. Without a microphone the
-     buttons for talking are hidden.
-     (from 2. Next)
-101. When does a personal browser show notifications?
-     Suggested answer: only while the page is open. Notifications to a
-     closed page go through Google, Apple or Mozilla, and are left out.
-     (from 2. Next)
-102. At which address does the web version open?
-     Suggested answer: `/app` on the server's own address. The admin panel
-     stays where it is.
-     (from 2. Next)
+98. How does a page know that it only shows things, as on a TV (decision
+    2445)?
+    Reading: an admin sets "Only show" for that device in the admin panel.
+    (from decision 2445) [web app]
+99. What is the link in the admin panel called? The owner: "Open Web App or
+    something like that".
+    Reading: "Open web app".
+    (from decision 2448) [web app]
+100. What does the household form of the web app show besides talking
+     (decision 2442)?
+     Reading: the same as the household tablet: the idle screen, talking,
+     and the household's lists and timers.
+     (from decision 2442) [web app]
 
 ## 1. Now
 
@@ -666,11 +651,6 @@ household devices, and personal devices are allowed too. All of these are in
 
 ### Clients
 
-2. When is the web version of the app built: now, or after the first
-   release as decisions 430, 749 and 1642 say? [web version]
-3. How does a browser get HTTPS that it trusts, on a device such as a TV
-   where the household's own certificate may not be installable? The
-   microphone needs it. [web version] [networking]
 4. Which component is the assistant's card on top of the Overview? The
    phone design and the components page show it, but no component is
    named for it. The screens package draws it with a notification row for
@@ -904,8 +884,6 @@ detail.
 
 ### The clients
 
-40. How does a person reach the settings of the voice page, which has no
-    menu? [visual voice page]
 
 ### The mockups
 
@@ -923,7 +901,7 @@ detail.
 [mobile]: design/technical/clients/mobile.md
 [admin panel]: design/technical/clients/web-admin.md
 [web admin]: design/technical/clients/web-admin.md
-[voice page]: design/technical/clients/web-voice.md
+[web app]: design/technical/clients/web-voice.md
 [feedback]: design/technical/server/feedback.md
 [kick-off]: implementation-kickoff.md
 [licensing]: design/technical/licensing-and-hardware.md
@@ -976,7 +954,6 @@ detail.
 [visual tablet]: design/visual/tablet.md
 [visual lists and timers]: design/visual/lists-and-timers.md
 [visual admin panel]: design/visual/admin-panel.md
-[visual voice page]: design/visual/voice-page.md
 [visual voice enrolment]: design/visual/voice-enrolment.md
 [talking screens]: design/visual/talking-screens.md
 [harness]: design/technical/harness/README.md

@@ -22,7 +22,8 @@ only if it is tied to that machine or must respond within a frame.
 
 ## Local first, then sync
 
-Every action on the desktop client and the phone and tablet app, the
+Every action on the desktop client, the phone and tablet app and the
+[web app](../clients/web-voice.md#while-home-cannot-be-reached), the
 clients that store data, follows the same path, so the server is never on
 the fast path. The admin panel stores nothing in the browser: a save there
 waits for the server's acknowledgement.

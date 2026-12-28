@@ -77,16 +77,17 @@ A device that is set up once keeps finding home by itself.
 
 ## When home cannot be reached
 
-A desktop client or a phone or tablet app that reaches the server by
-none of its addresses works from its saved copy, keeps what can wait in its
+A desktop client, a phone or tablet app or a web app that reaches the
+server by none of its addresses works from its saved copy, keeps what can wait in its
 outbox and says that home is out of reach. The admin panel stores no household data
 or system setting in the browser, only session-related things in the
 tab's temporary storage, and says that the server cannot be reached. See [data and sync](data-and-sync.md).
 
 ## Ports and addresses
 
-- **HTTPS on port 443** serves the admin panel and the connection, at
-  the path `/connection`.
+- **HTTPS on port 443** serves the admin panel, the
+  [web app](../clients/web-voice.md) at the path `/app`, and the
+  connection at the path `/connection`.
 - **Plain HTTP on port 80** serves one page only: the certificate of the
   server's own certificate authority as a download, with the steps to
   trust it, and a link to the HTTPS address. This is where a browser
@@ -117,9 +118,7 @@ tab's temporary storage, and says that the server cannot be reached. See [data a
 - **A browser that is not set up** can reach the guest assistant when the
   household setting allows guest access. Voice is a separate condition:
   it needs HTTPS that the browser already trusts, which means the
-  server's own certificate installed on that device. The voice page comes
-  after the first release; the admin panel is the browser client of the
-  first release. A guest on a browser
+  server's own certificate installed on that device. A guest on a browser
   without it gets no microphone. A certificate that browsers already
   trust, which the public name per household gives, lifts that. See
   [pairing](pairing.md).
@@ -138,9 +137,6 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- How does a browser get HTTPS that it trusts, on a device such as a TV
-  where the household's own certificate may not be installable? The
-  microphone needs it.
 
 - A device that is connected over Tailscale comes back home. When does it
   change to the home address?

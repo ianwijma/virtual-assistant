@@ -18,7 +18,7 @@ One look for every screen the system has:
 | [Phone app](../technical/clients/mobile.md), personal | A person's phone | Touch, notifications, a quick talk to an assistant |
 | [Phone app](../technical/clients/mobile.md), household | A tablet or a phone in a room, in kiosk mode | Reading from across a room, anyone using it, guests included |
 | [Admin panel](../technical/clients/web-admin.md) | A browser | Many settings, logs and timelines |
-| [Voice page](../technical/clients/web-voice.md), after the first release | A browser | An assistant's character and a chat |
+| [Web app](../technical/clients/web-voice.md) | A browser, also that of a TV | The same as the phone app, personal or household |
 | [Described screens](../technical/a2ui.md) | Inside every client | Screens that an assistant composes |
 
 Every client is drawn from one component library, written in React and
@@ -27,10 +27,10 @@ TypeScript. See [clients](../technical/clients/README.md).
 ## Decided
 
 - **One look everywhere.** The experience is the same across the desktop
-  client, the phone and tablet app, the admin panel and the voice page,
+  client, the phone and tablet app, the admin panel and the web app,
   and in any screen added later.
 - **A design is reused across clients.** Where two clients do the same
-  thing, they use the same design and the same controls. The voice page
+  thing, they use the same design and the same controls. The web app
   talks to an assistant the way the phone app does, and a card is the
   same card everywhere.
 - **A design choice is made for every client at once.** A choice about
@@ -230,7 +230,7 @@ everywhere is written in the file of its subject, such as
 | [lists-and-timers.md](lists-and-timers.md) | The lists area and the timers area | Started |
 | [talking-screens.md](talking-screens.md) | The assistant, call and chat screens at every width | Started |
 | [admin-panel.md](admin-panel.md) | The admin panel | Started |
-| [voice-page.md](voice-page.md) | The voice page | Started |
+| [voice-page.md](voice-page.md) | The web app | Started |
 | [voice-enrolment.md](voice-enrolment.md) | The screens where a person records or deletes their voice | Started |
 | [mockups/](mockups/README.md) | The low-fidelity mockups of each client | Agreed |
 | [examples/](examples/) | The boards, to open in a browser. See the list below | |
@@ -323,7 +323,7 @@ this work is merged. These decisions reach into it:
 
 | Decision here | Touches |
 |---|---|
-| The voice page comes after the first release, and is the app's talking screen in a browser | [voice page](../technical/clients/web-voice.md), [clients](../technical/clients/README.md) |
+| The web app is part of the first release, and is the phone and tablet app in a browser | [web app](../technical/clients/web-voice.md), [clients](../technical/clients/README.md) |
 | Notifications is the hub for everything that needs a person, with three sections, snooze and actions | [notifications](../technical/server/notifications-and-routing.md) |
 | The first change stands when two people change the same thing; changes wait to be sent while home is out of reach | [data and sync](../technical/server/data-and-sync.md) |
 | Settings per device, some following the household: density, light and dark, glass level, sounds, reduced motion, accent | [clients](../technical/clients/README.md), [identity and sharing](../technical/server/identity-and-sharing.md) |

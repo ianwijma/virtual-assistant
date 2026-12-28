@@ -133,10 +133,11 @@ Status: draft. Only the outline is decided.
   record. A timer the assistant sets or cancels reaches the copy of each
   device that holds its own copy right away: the server wakes those devices.
 - **Which devices hold their own copy of timers:** every device with a
-  device store, which are the desktop client, the phone and the tablet,
-  not the web clients (decision 2356). A household device does, and a
-  personal device that stated its form: the apps do so, a page in a
-  browser does not.
+  device store, which are the desktop client, the phone, the tablet and
+  the web app (decisions 2356 and 2443), not the admin panel. A household
+  device does, and a personal device that stated its form: the apps and
+  the web app do so, the admin panel does not. The web app rings only
+  while its page is open.
 - **A phone or tablet must say that it rang.** It may not have the alarm
   yet, run an older app, or be kept from ringing by Android. Without its
   report within 10 seconds of the moment, the server delivers the ring to

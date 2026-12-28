@@ -68,7 +68,7 @@ later. The figures can be improved later.
   [faces](examples/character-face-board.html) and
   [proportions](examples/character-proportion-board.html).
 - **The character gets most of the screen** wherever the assistant is the
-  subject, as on a household tablet and on the voice page. It stands in
+  subject, as on a household tablet and in the web app. It stands in
   the middle and the rest of the screen is arranged around it. The
   earlier voice assistant did this, and its arrangement is the reference;
   its look is not reused.

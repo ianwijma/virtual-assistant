@@ -88,8 +88,8 @@ tablet.
   `signed_in_person.person_id` may be empty, which means that the server
   said this is a household device. A device without a row is not taken for
   one.
-- **A browser** is not a fallback in the first release. See
-  [voice page](web-voice.md).
+- **A device that cannot run the app** uses the same screen in a browser.
+  See [web app](web-voice.md).
 
 Its settings are kept per device, and the admin panel holds those of a
 device that has no settings screen of its own, such as whether it listens

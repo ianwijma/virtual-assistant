@@ -415,8 +415,8 @@ at all, the assistant hears "no answer" after 5 seconds. See
 ## Timers and lists on the wire
 
 - A device that holds its own copy of timers is one with a device store:
-  the desktop client and the household tablet, not the web clients. The
-  device kind decides, so `hello` carries nothing extra for it. See
+  the desktop client, the phone and tablet app and the web app, not the
+  admin panel. The device kind and its stated form decide, so `hello` carries nothing extra for it. See
   [timers](timers.md).
 - The admin read messages for timers and lists are in `timers.rs` and
   `lists.rs`. They are request and reply, not sync, and the server

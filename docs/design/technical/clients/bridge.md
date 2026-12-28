@@ -62,7 +62,7 @@ shell brings Tauri into the workspace.
 | Adapter | Used by | The core runs |
 |---|---|---|
 | Tauri | The desktop client and the phone and tablet app | Natively, inside the app |
-| Browser worker | The admin panel, and the voice page later | As WebAssembly in a background worker of the page |
+| Browser worker | The admin panel and the web app | As WebAssembly in a background worker of the page |
 | Mock | Screens and components while they are built | Nowhere: it replays [the reference conversation](../server/protocol.md) from fixture data |
 
 ## The mock

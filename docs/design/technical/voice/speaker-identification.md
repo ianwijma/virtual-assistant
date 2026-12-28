@@ -22,7 +22,7 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   samples of speech left fewer members unrecognised. See
   [wake word](wake-word.md) and [what was measured](#what-was-measured). They can do it on any of their
   devices that has a microphone: the phone app or the desktop client,
-  and later a voice page.
+  and the web app.
 - **The recordings are made in this order** (decisions 1748 and 1744):
   the sentences first, then the wake words, one assistant after the
   other. A wake word that is added later is recorded alone, with its five

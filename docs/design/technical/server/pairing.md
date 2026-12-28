@@ -19,7 +19,7 @@ Status: draft. The rules it builds on are in
 2. If none is found, the person types the server's address, or scans a QR
    code that holds it.
    On a guest network the app says that the Wi-Fi keeps devices apart.
-3. A browser cannot search the network. The voice page and the admin panel
+3. A browser cannot search the network. The web app and the admin panel
    are opened by their address.
 
 A QR code or an invite carries the server's address and the fingerprint
@@ -231,10 +231,10 @@ since anybody can send one.
   restart gives a fresh allowance, which nobody on the network can cause.
   How often one code was tried in all is stored with the code.
 
-## A voice page
+## The web app
 
-The voice page comes after the first release. It is the app's talking
-screen in a browser, and it is set up like any other device.
+The [web app](../clients/web-voice.md) is the phone and tablet app in a
+browser, and it is set up like any other device.
 
 1. The page is opened by its address. A browser that is not set up shows
    the same choice screen as other devices: personal or household.
@@ -246,7 +246,7 @@ screen in a browser, and it is set up like any other device.
 3. Household follows steps 2 to 5 of a household device, or uses an
    invite that is typed in.
 4. **A household can allow any browser to reach its guest assistant.**
-   This is a household setting, off at first: a voice page is set up
+   This is a household setting, off at first: a web app is set up
    before use, until an admin allows any browser. Where it is on, a
    browser that is not set up can reach the guest assistant, and a
    quiet link on the page leads to the set-up. Where it is off, the page

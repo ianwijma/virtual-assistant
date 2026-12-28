@@ -13,7 +13,8 @@ Status: draft. Nothing here is built yet.
                  |                           |
         household devices             personal devices
         tablet in kiosk mode          desktop client
-        voice page                    phone app
+        web app                       phone app
+                                      web app
                                       admin panel
 ```
 
@@ -39,7 +40,7 @@ Status: draft. Nothing here is built yet.
 | Harness | [harness/README.md](harness/README.md) | [core](harness/core.md), [backends](harness/backends.md), [tools](harness/tools.md), [skills](harness/skills.md), [memory](harness/memory.md), [voice and background work](harness/voice.md), [research](harness/research.md) |
 | Figure | [figure/README.md](figure/README.md) | [figure data](figure/figure-data.md), [animation](figure/animation.md), [rendering](figure/rendering.md), [standards](figure/standards.md) |
 | Modules | [modules/README.md](modules/README.md) | [live information](modules/live-information.md); the others are named in the README |
-| Clients | [clients/README.md](clients/README.md) | [desktop](clients/desktop.md), [mobile](clients/mobile.md), [admin panel](clients/web-admin.md), [voice page](clients/web-voice.md), [household tablet](clients/household-tablet.md), [the bridge](clients/bridge.md) |
+| Clients | [clients/README.md](clients/README.md) | [desktop](clients/desktop.md), [mobile](clients/mobile.md), [admin panel](clients/web-admin.md), [web app](clients/web-voice.md), [household tablet](clients/household-tablet.md), [the bridge](clients/bridge.md) |
 | Screens sent to devices | [a2ui.md](a2ui.md) | [media sources](media-sources.md) |
 | Project | | [repository layout](repository.md), [licensing and hardware](licensing-and-hardware.md), [design tokens and bundled assets](design-tokens.md) |
 
@@ -73,7 +74,7 @@ How the system looks is in [the visual design](../visual/README.md).
 |---|---|---|
 | Server | Linux, on ARM and x86 | macOS, to run it on a work computer |
 | Admin panel | Yes, with the core built for the browser, which proves that it builds and runs there | |
-| Voice page | | Comes after the first release, as the app's talking screen in a browser |
+| Web app | At `/app` on the server, as a personal and as a household device | On a public domain, without installing a certificate |
 | Desktop client | Linux, on X11 and Wayland, one account per computer | macOS, then Windows; several accounts on one computer, with the account switch and the passcode (decision 1620) |
 | Phone and tablet app | Android | iOS, planned for from the start |
 | System features | Notifications, feedback, lists, timers and reminders, clipboard, new-email notifications, device control | Smart-home control, sealed data and a password manager, a children's role |

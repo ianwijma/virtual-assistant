@@ -147,7 +147,7 @@ stored, at which scope and what it starts as.
 | A reminder that an approval is waiting, after silence | Person | On | Key `approval_reminder_on_silence`, true or false. Starts from 30 seconds of silence; the number is settled while building. See [approvals](approvals.md) |
 | Volume and brightness of a tablet | Device | | Part of a tablet's comfort settings. A household computer keeps its own, and nothing is saved here for it. See [household tablet](../clients/household-tablet.md#areas-and-settings) |
 | Guests allowed | Household, device | Allowed | Either switch refuses guests. See [identity and sharing](identity-and-sharing.md) |
-| Any browser may reach the guest assistant | Household | Off | A voice page is set up before use, until an admin allows any browser. See [pairing](pairing.md) |
+| Any browser may reach the guest assistant | Household | Off | A web app is set up before use, until an admin allows any browser. See [pairing](pairing.md) |
 | A household device's wallpaper gallery | One household device, or all of them | None | A device shows one gallery. One assigned to the device wins over one assigned to all household devices. See [wallpapers](wallpapers.md) |
 | The pinned glance bar | Household, device | None | Set by an admin for each device, and the household can set a default so that it need not be set on each device. See [glance bars](glance-bars.md) |
 | The kinds of glance bar, their order and the chosen lists | Device | Alarms and urgent items | Which kinds a tablet shows, in which order, and which one or two lists it shows. A chosen list always gets a bar, after the kinds, when a place is free. Only household lists can be chosen, and a recognised household member may also change the lists by voice. See [glance bars](glance-bars.md) |
@@ -409,7 +409,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 ## Reset
 
 Resetting an app or a device is in its settings, in the dangerous
-section, on every client including the voice page. It clears what the
+section, on every client including the web app. It clears what the
 device holds and returns it to its first-run screen. On a household
 device it is for an admin, except while home cannot be reached: then
 anyone at the device can reset it after typing the word. A household
@@ -468,7 +468,7 @@ which clears everything, including the three choices.
 The package "Reset and sign out on the clients" of stage 5 builds the
 dangerous section, with reset and signing out, in the settings of the
 desktop app and the phone app, with the danger section component and
-`devices.revoke` (decision 1617). The voice page gets it with its own
+`devices.revoke` (decision 1617). The web app gets it with its own
 package. The same package builds it for the household tablet too, with
 both Reset and Sign out, for an admin (decision 1626), except that while
 home cannot be reached anyone can reset it after typing the word, and

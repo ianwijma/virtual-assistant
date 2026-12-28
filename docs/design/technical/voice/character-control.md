@@ -67,7 +67,7 @@ change while it is built.
   [the research](../../../reference/tag-timing.md).
 - **The figure is drawn with three.js and `@pixiv/three-vrm`** on a
   canvas in the shared web UI, on every client: the desktop, the phone
-  and tablet app, and later the voice page. The Rust core decides the
+  and tablet app, and the web app. The Rust core decides the
   pose and the behaviour, so the character acts the same on every
   client. See [the figure framework](../figure/README.md).
 
