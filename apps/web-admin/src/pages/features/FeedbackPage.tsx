@@ -11,6 +11,7 @@ import {
   Surface,
 } from "@heem/ui";
 import { type ReactNode, useState } from "react";
+import { type OpenItemProps, useOpenItem } from "../../useOpenItem";
 import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
 import type {
   FeaturesInterface,
@@ -252,8 +253,10 @@ export function FeedbackView({
   draft,
   onChange,
   sending,
-}: ViewProps<FeedbackReports> & { sending: Sending }) {
-  const [chosenKey, setChosenKey] = useState<string>();
+  item,
+  onItemChange,
+}: ViewProps<FeedbackReports> & { sending: Sending } & OpenItemProps) {
+  const [chosenKey, setChosenKey] = useOpenItem({ item, onItemChange });
   const report =
     draft.reports.find((one) => one.reportKey === chosenKey) ??
     draft.reports[0];
@@ -364,6 +367,12 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
     >
       {(draft, onChange) => (
         <>
+          {done === undefined &&
+          props.item !== undefined &&
+          !draft.reports.some((one) => one.reportKey === props.item) ? (
+            // A notification leads here, also after the report was dealt with.
+            <Banner>That report is not waiting any more.</Banner>
+          ) : null}
           {done === undefined ? null : (
             <Banner
               action={
@@ -394,6 +403,8 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
           <FeedbackView
             draft={draft}
             onChange={onChange}
+            item={props.item}
+            onItemChange={props.onItemChange}
             sending={{
               canSend: canSendWith(tokenState.token),
               tokenKnown: tokenState.token !== undefined,

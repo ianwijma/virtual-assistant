@@ -207,6 +207,19 @@ costs what was typed.
   with `session.page_location { location }`, and clears the sign-in with
   `session.forget_sign_in`. Both stay between the page and its core and
   never go to the server.
+- **Every view has an address of its own.** The page comes first, by its
+  name in the side bar, then what is open on it: `/ai-tools`,
+  `/people/<person id>`, `/devices/<device id>`, `/feedback/<report key>`,
+  and `/assistants/new` for one that is being added. On a phone the list
+  of pages is `/menu`. An address holds ids only, never a name or an email
+  address.
+- **A reload stays where it was, and the browser's Back and Forward
+  work.** Back asks first when something is not saved, like every other way
+  out, and the address stays until the person has chosen.
+- **An address may be opened before signing in.** The panel goes on to it
+  after the sign-in. A page the person does not have, such as a member at
+  `/vault`, leads to their own first page. A sign-out goes back to the
+  server's own address.
 - **After a reload during the first set-up,** the server sends
   `setup.needed` to the returning admin while the default household
   assistant does not exist yet, so the page can return to its step.
@@ -605,7 +618,8 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   the server's own address that the device connected to. The token stands
   after the `#`, which a browser sends to nobody, and the page takes it
   out of the address before it does anything else. The app may add the
-  page to open, such as `features/feedback`.
+  page to open, such as `feedback/<report key>`. It takes the place of the
+  token in the address, so the token is not in the browser's history.
 - **The provider list holds the supported providers,** OpenRouter,
   Ollama, Claude Code and Codex. A provider's state is `not_set_up`,
   `ready` or `failing`; what each means per kind of provider, and how a

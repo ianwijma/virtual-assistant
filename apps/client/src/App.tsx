@@ -10,7 +10,7 @@ import {
 } from "@heem/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShownAccent } from "./accent/useShownAccent";
 import {
   assistantApart,
@@ -52,6 +52,7 @@ import {
   pressEscape,
   useBackButton,
   useOpeningScreen,
+  watchTappedReport,
 } from "./phone";
 import { DesktopScreens } from "./screens";
 import { useSession, watchSession } from "./screens/useSession";
@@ -105,12 +106,14 @@ const desktopNotificationSound =
 // phone's only (see `open_page.rs`).
 const openBrowser = (url: string): Promise<void> =>
   phone ? openUrl(url) : invoke("open_page", { url });
+// How long a touch on a report's notification waits for the server.
+const REPORT_WAIT_MS = 60_000;
 // The admin adds a GitHub token on the admin panel's page "Feedback".
 const addGithubToken = async () => {
   const result = await openAdminPanel(
     notificationHub.bridge,
     openBrowser,
-    "features/feedback",
+    "feedback",
   );
   return result.ok ? undefined : result.error;
 };
@@ -468,23 +471,43 @@ export function App(props: { walk?: boolean }) {
   );
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminError, setAdminError] = useState<string>();
+  const openPanel = useCallback((page?: string) => {
+    setAdminBusy(true);
+    setAdminError(undefined);
+    void openAdminPanel(notificationHub.bridge, openBrowser, page).then(
+      (result) => {
+        setAdminBusy(false);
+        if (!result.ok) setAdminError(result.error);
+      },
+    );
+  }, []);
   const adminLink: AllAreasLink = {
     key: "admin-panel",
     label: "Admin panel",
     icon: Monitor,
     busy: adminBusy,
     error: adminError,
-    onPress: () => {
-      setAdminBusy(true);
-      setAdminError(undefined);
-      void openAdminPanel(notificationHub.bridge, openBrowser).then(
-        (result) => {
-          setAdminBusy(false);
-          if (!result.ok) setAdminError(result.error);
-        },
-      );
-    },
+    onPress: () => openPanel(),
   };
+  // On a phone a report is reviewed in the admin panel: a touch on its
+  // notification opens the browser there, once the server can sign it in.
+  const [reportToOpen, setReportToOpen] = useState<{
+    reportKey: string;
+    at: number;
+  }>();
+  useEffect(() => {
+    if (!phone) return;
+    return watchTappedReport(notificationHub.bridge, (reportKey) =>
+      setReportToOpen({ reportKey, at: Date.now() }),
+    );
+  }, []);
+  useEffect(() => {
+    if (!reportToOpen || !signedIn) return;
+    setReportToOpen(undefined);
+    // Not a browser out of nowhere, when home is only reached much later.
+    if (Date.now() - reportToOpen.at > REPORT_WAIT_MS) return;
+    openPanel(`feedback/${reportToOpen.reportKey}`);
+  }, [reportToOpen, signedIn, openPanel]);
 
   // Only the set-up is left for the main screens; a visit to Settings stays.
   const [onlyVoiceStep, setOnlyVoiceStep] = useState(false);
@@ -591,6 +614,11 @@ export function App(props: { walk?: boolean }) {
               onOpenKeyChange={setOpenKey}
               links={personId !== undefined ? [adminLink] : undefined}
               onAddGithubToken={addGithubToken}
+              onOpenReport={
+                phone
+                  ? (reportKey) => openPanel(`feedback/${reportKey}`)
+                  : undefined
+              }
             />
           )}
         </div>

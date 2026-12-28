@@ -1,32 +1,35 @@
-/** What a link of the desktop or the phone asks for. */
+import { pathOf, placeAt } from "./address";
+
+/** What a link of the desktop or the phone holds besides its page. */
 export type OpenedLink = {
   /** The token that signs this browser in, once. */
   adminLink?: string;
-  /** The page to open, such as `features/feedback`. */
-  page?: string;
 };
 
 /**
  * Reads the part of the address after the `#`, `#admin_link=...&page=...`, and
  * takes it out of the address and of the browser's history at once. It never
- * leaves the browser by itself, so the token is in no request.
+ * leaves the browser by itself, so the token is in no request. The page, such
+ * as `feedback/<report key>`, becomes the address. None when there is no link.
  */
-export function takeOpenedLink(): OpenedLink {
+export function takeOpenedLink(): OpenedLink | undefined {
   const asked = new URLSearchParams(window.location.hash.slice(1));
-  if (!asked.has("admin_link") && !asked.has("page")) return {};
+  if (!asked.has("admin_link") && !asked.has("page")) return undefined;
   const { pathname, search } = window.location;
-  history.replaceState(history.state, "", `${pathname}${search}`);
-  return {
-    adminLink: asked.get("admin_link") || undefined,
-    page: asked.get("page") || undefined,
-  };
+  const place = placeAt(asked.get("page") ?? "");
+  history.replaceState(
+    history.state,
+    "",
+    place ? pathOf(place) : `${pathname}${search}`,
+  );
+  return { adminLink: asked.get("admin_link") || undefined };
 }
 
 /**
  * The link this page was opened with last. `main.tsx` imports this file first,
  * so the address is clean before anything else runs.
  */
-export const openedLink = takeOpenedLink();
+export const openedLink: OpenedLink = takeOpenedLink() ?? {};
 
 const listeners = new Set<() => void>();
 
@@ -41,8 +44,7 @@ export function onOpenedLink(listener: () => void): () => void {
 
 window.addEventListener("hashchange", () => {
   const next = takeOpenedLink();
-  if (!next.adminLink && !next.page) return;
+  if (!next) return;
   openedLink.adminLink = next.adminLink;
-  openedLink.page = next.page;
   for (const listener of [...listeners]) listener();
 });

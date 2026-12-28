@@ -9,7 +9,7 @@ import { createAssistantInterface } from "./setup/assistants";
 import { type Opened, signOut, trackGrant } from "./setup/firstRun";
 import { SetupScreen } from "./setup/SetupScreen";
 import { SignInScreen } from "./setup/SignInScreen";
-import { type Route, startLocation, startRoute } from "./startRoute";
+import { type Route, startRoute } from "./startRoute";
 import { forgetTyped } from "./typed/keptTyped";
 
 /** How long the start-up waits for the welcome and the pong. */
@@ -28,7 +28,8 @@ export type Start = {
 /**
  * Decides the first screen from what the server and the core said. The same
  * path runs at start-up, after a reload and after a sign-in, on the connection
- * that has just been granted.
+ * that has just been granted. The address names the place that was asked for,
+ * also while the sign-in is on screen.
  *
  * The role comes from the welcome, or from the grant after a sign-in: a
  * member goes to their own page. The default assistant exists when the server
@@ -45,6 +46,7 @@ export function chooseStart(
     signedIn && role === "admin" && needed === undefined;
   const route = startRoute({
     location,
+    address: window.location.pathname,
     signedIn,
     role,
     person,
@@ -103,6 +105,7 @@ function Screens(props: {
               person: body.person,
               role: body.role,
               route: startRoute({
+                address: window.location.pathname,
                 signedIn: true,
                 role: body.role,
                 person: body.person,
@@ -142,10 +145,7 @@ function Screens(props: {
       decided = true;
       bridge
         .request("health.ping", {})
-        .then(() => {
-          kept = startLocation(openedLink.page, kept);
-          return chooseStart(body, kept, needed);
-        })
+        .then(() => chooseStart(body, kept, needed))
         .then((chosen) => {
           started = true;
           setLocation(kept);
@@ -174,7 +174,7 @@ function Screens(props: {
     if (routeScreen !== "setup" && routeScreen !== "welcome") {
       forgetTyped("setup/");
     }
-    if (!["people", "person", "feature", "member"].includes(routeScreen)) {
+    if (routeScreen !== "panel") {
       forgetTyped("features/", "panel/");
     }
   }, [routeScreen]);
@@ -200,27 +200,11 @@ function Screens(props: {
   switch (route.screen) {
     case "no_person":
       return <NoPerson bridge={bridge} device={device} />;
-    case "member":
+    case "panel":
       return (
         <Frame
           bridge={bridge}
-          opened={{ householdName, device, person, role: "member" }}
-        />
-      );
-    case "people":
-    case "person":
-    case "feature":
-      return (
-        <Frame
-          bridge={bridge}
-          opened={{
-            householdName,
-            device,
-            person,
-            role,
-            personId: route.screen === "person" ? route.id : undefined,
-            featureName: route.screen === "feature" ? route.name : undefined,
-          }}
+          opened={{ householdName, device, person, role, place: route.place }}
         />
       );
     case "signin":
@@ -236,8 +220,7 @@ function Screens(props: {
                 device: signedDevice,
                 ...grant.granted(),
               },
-              // A link that opened in this tab may ask for another page.
-              startLocation(openedLink.page, location),
+              location,
               needed,
             );
             setStart(chosen);

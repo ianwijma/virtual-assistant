@@ -36,6 +36,14 @@ release.
   [components](../../visual/components.md#feedback-preview). The
   [admin panel](../clients/web-admin.md) can use the same card later, in
   its own package.
+- **On a phone a report is reviewed in the admin panel.** A touch on its
+  notification, in the phone's own list or in the app, opens the browser
+  with the panel at that report, signed in with the
+  [quick link](../clients/web-admin.md#the-admin-backend). Only an admin's
+  device is told which report a notification is about, and the link leads
+  to the household's own server. When home cannot be reached within a
+  minute, nothing opens. When the report was dealt with meanwhile, the
+  panel says so.
 - **The table `notification_feedback_reports` says which report a
   notification is about,** with exactly the columns `notification_id` and
   `report_key`. A row is deleted when either the notification or the

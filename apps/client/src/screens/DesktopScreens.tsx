@@ -110,6 +110,11 @@ export type DesktopScreensProps = {
    * Gives a sentence when that failed.
    */
   onAddGithubToken?: () => Promise<string | undefined>;
+  /**
+   * Opens a feedback report somewhere else than in this app: a phone has no
+   * review of its own.
+   */
+  onOpenReport?: (reportKey: string) => void;
   /** A chip beside the assistant's name on the assistant screen (wide). */
   speakerChip?: ReactNode;
   /** The written "Tap or say Hey" line on the assistant screen. Default true. */
@@ -221,6 +226,7 @@ export function DesktopScreens({
   onOpenKeyChange,
   links,
   onAddGithubToken,
+  onOpenReport,
   speakerChip,
   wakeHintShown,
   householdDevice = false,
@@ -779,6 +785,9 @@ export function DesktopScreens({
           }
           onOpen={(notification) => {
             review.openReport(notification);
+            if (notification.feedback_report_key) {
+              onOpenReport?.(notification.feedback_report_key);
+            }
             // A new email opens its sheet.
             if (opensEmail(notification, personId)) {
               openEmail(notificationEmail(notification.notification_id));

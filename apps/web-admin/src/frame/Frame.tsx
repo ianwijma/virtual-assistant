@@ -41,7 +41,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { onOpenedLink, openedLink } from "../openedLink";
+import { MENU_PAGE, NEW_ITEM, type Place, pagePart, pathOf } from "../address";
 import { AI_PROVIDERS_FORM, AiProvidersPage } from "../pages/ai";
 import {
   type AiProvider,
@@ -136,6 +136,7 @@ import {
   createMemberSpeechApi,
 } from "./memberApis";
 import { PageScroll } from "./PageSaveBar";
+import { useAddress } from "./useAddress";
 import { PHONE_QUERY, useMedia } from "./useMedia";
 import { useShownAccent } from "./useShownAccent";
 
@@ -196,6 +197,8 @@ function useAssistants(
   bridge: Bridge,
   member: boolean,
   ownPerson: string | undefined,
+  /** The assistant the address names, or `NEW_ITEM`. */
+  openAtStart: string | undefined,
 ) {
   // The built panel talks to the real server; the dev mock keeps the fakes.
   // `DEV` is read here, not passed in, so a release build drops the fakes.
@@ -225,10 +228,11 @@ function useAssistants(
   const [providers, setProviders] = useState<AiProvider[]>([]);
   // After a reload the assistant with unsaved changes is open again.
   const [unsaved] = useState(() => keptFormAfter(ASSISTANT_FORMS));
+  const start = openAtStart ?? unsaved;
   const [chosenId, setChosenId] = useState<string | undefined>(
-    unsaved === NEW_ASSISTANT ? undefined : unsaved,
+    start === NEW_ASSISTANT ? undefined : start,
   );
-  const [adding, setAdding] = useState(unsaved === NEW_ASSISTANT);
+  const [adding, setAdding] = useState(start === NEW_ASSISTANT);
 
   const reload = useCallback(async () => {
     const [listed, listedProviders] = await Promise.all([
@@ -259,6 +263,7 @@ function useAssistants(
     assistants,
     providers,
     chosen,
+    chosenId,
     adding,
     setChosenId,
     setAdding,
@@ -295,8 +300,31 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const [devicesApi] = useState(() => createDevicesApi(bridge));
   const member = opened.role === "member";
   useShownAccent(bridge, opened.person, member);
+  // A member gets only their own destinations; the server still judges every
+  // request and leaves out what is not theirs. Profile and Settings have no
+  // list column.
+  const memberPage = (name: string) =>
+    member && (name === PROFILE || name === OWN_SETTINGS);
+  const destinations = destinationsFor(
+    member ? "member" : "admin",
+    DESTINATIONS,
+  );
+  /** The destination a place is on, when this person has it. */
+  const destinationAt = (place: Place | undefined) =>
+    destinations.find((one) => pagePart(one.name) === place?.page)?.name;
+  // Where the address leads to: what it names wins over anything kept.
+  const [start] = useState(() => {
+    const destination = destinationAt(opened.place);
+    return { destination, item: destination && opened.place?.item };
+  });
+  const startItemOf = (destination: string) =>
+    start.destination === destination ? start.item : undefined;
   // Only an admin on the real server asks for the people and devices.
-  const peopleState = usePeople(peopleApi, onServer && !member);
+  const peopleState = usePeople(
+    peopleApi,
+    onServer && !member,
+    startItemOf("People"),
+  );
   const [sheet, setSheet] = useState<"person" | "device" | undefined>(() =>
     member
       ? undefined
@@ -310,17 +338,8 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const [signOutProblem, setSignOutProblem] = useState("");
   const phone = useMedia(PHONE_QUERY);
   const narrow = useMedia(NARROW_QUERY);
-  // A member gets only their own destinations; the server still judges every
-  // request and leaves out what is not theirs. Profile and Settings have no
-  // list column.
-  const memberPage = (name: string) =>
-    member && (name === PROFILE || name === OWN_SETTINGS);
-  const destinations = destinationsFor(
-    member ? "member" : "admin",
-    DESTINATIONS,
-  );
-  // After a reload the page with unsaved changes, or the features page that was
-  // open, else the landing place.
+  // Without a place in the address: the page with unsaved changes, else the
+  // landing place.
   const [unsavedDevice] = useState(() => keptFormAfter(DEVICE_FORMS));
   const [unsavedDestination] = useState(() => {
     if (keptFormAfter(ASSISTANT_FORMS) !== undefined) return "Assistants";
@@ -335,15 +354,16 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     }
     return unsavedDevice !== undefined ? "Devices" : undefined;
   });
+  const landing = landingFor(member ? "member" : "admin");
   const [destination, setDestination] = useState(
-    () =>
-      unsavedDestination ??
-      (member
-        ? undefined
-        : SHOWN_PAGES.find((page) => page.name === opened.featureName)
-            ?.title) ??
-      landingFor(member ? "member" : "admin"),
+    start.destination ?? unsavedDestination ?? landing,
   );
+  // What is open on a page that brings its own list: a features page or a log.
+  const [item, setItem] = useState(start.item);
+  const openDestination = (name: string) => {
+    setDestination(name);
+    setItem(undefined);
+  };
   // While the Devices destination is open, the waiting list is read again
   // every few seconds. A member reads only the devices list.
   const devicesState = useDevices(
@@ -351,7 +371,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     onServer && (!member || destination === "Devices"),
     destination === "Devices",
     member,
-    unsavedDevice,
+    startItemOf("Devices") ?? unsavedDevice,
   );
   // Removed elsewhere: its unsaved changes would open this place for ever.
   const { devices: listedDevices, setChosen: chooseDevice } = devicesState;
@@ -382,60 +402,23 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     mockPeople[0]?.email,
   );
   // On a phone one level shows at a time. Arrival shows the People list, or
-  // the person page that was open before a reload.
-  const [level, setLevel] = useState<"destinations" | "list" | "page">(
-    opened.personId === undefined && !member && !unsavedDestination
-      ? "list"
-      : "page",
-  );
+  // what the address names.
+  const [level, setLevel] = useState<"destinations" | "list" | "page">(() => {
+    if (opened.place?.page === MENU_PAGE) return "destinations";
+    if (start.destination !== undefined && !memberPage(start.destination)) {
+      return start.item === undefined ? "list" : "page";
+    }
+    return member || unsavedDestination ? "page" : "list";
+  });
   // The way back inside a features page that shows its own second level.
   const innerBack = useRef<(() => void) | null>(null);
   const mockPerson = mockPeople.find((one) => one.email === mockChosen);
   const { people, removed, chosen, setChosen } = peopleState;
   const person = [...people, ...removed].find((one) => one.id === chosen);
 
-  // Kept for a reload, once the people are known: "people/<person id>" while
-  // the person's page is visible and the server gave ids, else "people". On a
-  // phone the page is visible only at the page level. Before the people are
-  // known the stored place is not overwritten.
   const personId = onServer ? person?.id : mockPerson?.id;
   const hasPerson = onServer ? person !== undefined : mockPerson !== undefined;
   const known = onServer ? people.length > 0 : mockPeople.length > 0;
-  const detailVisible = !phone || level === "page";
-  useEffect(() => {
-    if (destination !== "People" || !known) return;
-    keepPageLocation(
-      bridge,
-      personId === undefined || !detailVisible
-        ? "people"
-        : `people/${personId}`,
-    );
-  }, [bridge, destination, known, personId, detailVisible]);
-
-  // A features page is kept as "features/<page key>". Another destination
-  // without a kept place of its own yet clears it back to "people", so a
-  // reload does not return to a features page left earlier.
-  const keptFeature = SHOWN_PAGES.find(
-    (page) => page.title === destination,
-  )?.name;
-  useEffect(() => {
-    if (destination === "People" || member) return;
-    keepPageLocation(
-      bridge,
-      keptFeature === undefined ? "people" : `features/${keptFeature}`,
-    );
-  }, [bridge, destination, keptFeature, member]);
-
-  // After a reload the person of the stored page is chosen, once the people
-  // are known; one that is gone leaves the first person chosen.
-  const restored = useRef(false);
-  useEffect(() => {
-    if (restored.current || people.length === 0) return;
-    restored.current = true;
-    if (people.some((one) => one.id === opened.personId)) {
-      setChosen(opened.personId);
-    }
-  }, [people, opened.personId, setChosen]);
 
   // Only a signed-in browser of the real server has a device to remove.
   const signOutControl =
@@ -446,7 +429,8 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           signOut(bridge, opened.device as string).then(
             () => {
               forgetTyped("");
-              window.location.reload();
+              // Whoever signs in next starts at their own landing page.
+              window.location.replace("/");
             },
             (error: Error) => {
               setSigningOut(false);
@@ -464,6 +448,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     bridge,
     member,
     opened.person,
+    startItemOf("Assistants"),
   );
   // Whether the assistant page shows unsaved changes (decision 296).
   const [pageChanged, setPageChanged] = useState(false);
@@ -486,39 +471,19 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const featureWaiting = useRef<{ go: () => void } | null>(null);
   // Leaving the assistant page with changes asks first: Save, Discard or Stay.
   // The same holds for Speech, AI providers and the features pages.
-  const leave = (go: () => void, changes?: readonly string[]) => {
-    const hasSave =
-      destination === "Assistants" ||
+  const hasUnsaved =
+    pageChanged &&
+    (destination === "Assistants" ||
       destination === "Speech" ||
       destination === "AI providers" ||
       destination === "Appearance" ||
-      featurePage !== undefined;
+      featurePage !== undefined);
+  const leave = (go: () => void, changes?: readonly string[]) => {
     // A newer way out replaces one that still waits for its save.
     featureWaiting.current = null;
-    if (hasSave && pageChanged) setAsking({ go, changes });
+    if (hasUnsaved) setAsking({ go, changes });
     else go();
   };
-  // A link that opens in this tab asks for a page: as if it was pressed in the
-  // side bar, so unsaved changes ask first.
-  const openAskedPage = () => {
-    const title = SHOWN_PAGES.find(
-      (page) => `features/${page.name}` === openedLink.page,
-    )?.title;
-    if (title === undefined || !destinations.some((one) => one.name === title))
-      return;
-    if (title === destination) {
-      setLevel("page");
-      return;
-    }
-    leave(() => {
-      setDestination(title);
-      setLevel("list");
-      setDeep(false);
-    });
-  };
-  const openAsked = useRef(openAskedPage);
-  openAsked.current = openAskedPage;
-  useEffect(() => onOpenedLink(() => openAsked.current()), []);
   // Speech and AI providers report no "saved": their page is clean again when
   // the Save pressed on the leave sheet has finished.
   useEffect(() => {
@@ -578,6 +543,55 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const showDestinations = phone ? shownLevel === "destinations" : true;
   const showList = !noList && (phone ? shownLevel === "list" : true);
   const showPage = phone ? shownLevel === "page" : noList || !narrow || rail;
+  // What is shown has an address of its own, with what is open on the page.
+  let openItem = item;
+  if (destination === "People") openItem = personId;
+  else if (destination === "Devices") openItem = devicesState.chosen;
+  else if (destination === "Assistants") {
+    openItem = assistants.adding ? NEW_ITEM : assistants.chosenId;
+  }
+  let place: Place | undefined;
+  if (showDestinations && phone) place = { page: MENU_PAGE };
+  // Until the people are known, whose page shows is not.
+  else if (destination !== "People" || known) {
+    place = {
+      page: pagePart(destination),
+      item: showPage ? openItem : undefined,
+    };
+  }
+  useAddress({
+    shown: place,
+    mustAsk: () => hasUnsaved,
+    ask: leave,
+    goTo: (asked) => {
+      if (asked?.page === MENU_PAGE) {
+        setLevel("destinations");
+        return;
+      }
+      const name = destinationAt(asked);
+      const asksFor = name && asked?.item;
+      setDestination(name ?? landing);
+      setItem(asksFor);
+      setLevel(
+        asksFor !== undefined || memberPage(name ?? landing) ? "page" : "list",
+      );
+      setDeep(asksFor !== undefined);
+      if (name === "Devices") devicesState.setChosen(asksFor);
+      if (name === "Assistants") {
+        assistants.setAdding(asksFor === NEW_ITEM);
+        assistants.setChosenId(asksFor === NEW_ITEM ? undefined : asksFor);
+      }
+      if (name === "People" && asksFor !== undefined) {
+        setChosen(asksFor);
+        setMockChosen(mockPeople.find((one) => one.id === asksFor)?.email);
+      }
+    },
+  });
+  // Kept with the sign-in too, for a tab that opens the server's own address.
+  const location = place && pathOf(place).slice(1);
+  useEffect(() => {
+    if (location !== undefined) keepPageLocation(bridge, location);
+  }, [bridge, location]);
   // The wait line is at the top of the page column. A phone has one column at
   // a time, and a narrow window may show no page: there it is over them all.
   const lineOverFrame = phone || !showPage;
@@ -664,7 +678,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               icon={<Icon icon={one.icon} />}
               onClick={() =>
                 leave(() => {
-                  setDestination(one.name);
+                  openDestination(one.name);
                   setLevel("list");
                   setDeep(false);
                 })
@@ -699,7 +713,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
                     return;
                   }
                   leave(() => {
-                    setDestination(one.name);
+                    openDestination(one.name);
                     setLevel(memberPage(one.name) ? "page" : "list");
                     setDeep(false);
                   });
@@ -860,15 +874,22 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               <AboutPage />
             </Suspense>
           ) : logsView ? (
-            <LogsPage api={logsApi} view={logsView} />
+            <LogsPage
+              api={logsApi}
+              view={logsView}
+              item={item}
+              onItemChange={setItem}
+            />
           ) : featurePage ? (
             <featurePage.Page
               features={features}
+              item={item}
+              onItemChange={setItem}
               innerBack={innerBack}
               askToLeave={leave}
               // The page asks first, with `askToLeave`.
               onOpenAiProviders={() => {
-                setDestination("AI providers");
+                openDestination("AI providers");
                 setLevel("list");
                 setDeep(false);
               }}
