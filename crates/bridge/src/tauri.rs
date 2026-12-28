@@ -282,10 +282,11 @@ fn forget_last_person(pages: &ServedPages, bridge: &Bridge) {
     bridge.drop_waiting(stays);
 }
 
-/// The main window is gone. When that happened before its page was ready,
-/// nothing began the core's subscription, and the other pages would hear
-/// nothing for the rest of the run: it begins now.
-pub fn main_window_gone<R: Runtime>(app: &AppHandle<R>) {
+/// There is no main window: it is gone, or this start makes none, such as one in
+/// the tray or with the launcher. When its page was never ready, nothing began
+/// the core's subscription, and the other pages would hear nothing for the rest
+/// of the run: it begins now.
+pub fn begin_without_a_main_window<R: Runtime>(app: &AppHandle<R>) {
     if let Some(pages) = app.try_state::<ServedPages>()
         && let Some(bridge) = app.try_state::<Bridge>()
     {

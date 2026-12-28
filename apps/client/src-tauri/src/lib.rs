@@ -1056,7 +1056,7 @@ pub fn run() {
                 #[cfg(desktop)]
                 if window.label() == "main" {
                     card_window::main_window_gone(window.app_handle());
-                    heem_bridge::tauri::main_window_gone(window.app_handle());
+                    heem_bridge::tauri::begin_without_a_main_window(window.app_handle());
                 }
             }
         });
@@ -1181,7 +1181,9 @@ pub fn run() {
             let opens_launcher = launcher::stands_for_the_app(app);
             #[cfg(not(desktop))]
             let opens_launcher = false;
-            if !in_tray && !opens_launcher {
+            if in_tray || opens_launcher {
+                heem_bridge::tauri::begin_without_a_main_window(app.handle());
+            } else {
                 build_main_window(app, &page)?;
             }
             #[cfg(target_os = "linux")]
