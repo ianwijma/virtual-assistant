@@ -1021,8 +1021,8 @@ client. See [the figure framework](../figure/README.md).
   memory; before an answer it knows only its own person. A person
   without a photo shows the initial of their name in the ring. See
   [identity and sharing](../server/identity-and-sharing.md).
-- **The package is proven by a scripted proof run,**
-  `scripts/desktop-screens-proof.sh`, with the evidence in the pull
+- **The real app is proven by scripted runs on sealed test desktops,**
+  `scripts/linux-glue`, started by hand, with the outcome in the pull
   request. CI keeps only the release-fakes check and the unit tests.
 
 ### Connecting to a server

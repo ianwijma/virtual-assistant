@@ -3,8 +3,7 @@
 // real core, no fake) behind a small HTTP server, so one WebDriver session
 // lives through the whole run. run.sh starts it (after tauri-driver) and posts
 // a step name; the answer is `ok ...` or `failed ...`. The WebDriver client
-// and the page helpers are copied from scripts/desktop-screens-drive.ts,
-// scripts/lists-timers-drive.ts and scripts/launcher-drive.ts.
+// and the page helpers are its own.
 //
 //   bun apps/server/tests/joined_screens/desktop.ts
 //

@@ -5,11 +5,11 @@
 // admin panel's page Feedback is opened in a browser. Then the server is
 // stopped, a bug is filed, the app and the server are started again, and the
 // report that waited reaches home once. Run by
-// scripts/desktop-screens-proof.sh with DRIVE=1 SCENARIO=feedback. A minimal
-// W3C WebDriver client over fetch, as in lists-timers-drive.ts.
+// scripts/desktop-screens-proof.sh with SCENARIO=feedback. A minimal
+// W3C WebDriver client over fetch.
 //
 //   DRIVER_URL, APP_BINARY, EVIDENCE, MAIL_DIR, EMAIL, DEVICE_NAME, HTTPS_PORT,
-//   DB   as for desktop-screens-drive.ts
+//   DB   as that script sets them
 //   REPO, DATA, LOG, SERVER_PID_FILE   to stop and start the server
 //
 // Each clause passes or fails, with a screenshot either way. The result lines
