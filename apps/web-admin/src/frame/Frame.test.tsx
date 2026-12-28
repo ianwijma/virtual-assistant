@@ -198,6 +198,30 @@ test("Back asks first when something is unsaved, and Stay keeps the address", as
   expect(leaveSheet()).toBeNull();
 });
 
+test("Back and a reload ask about a secret that is typed in the Vault", async () => {
+  showFrame();
+  await press(/^Timers/);
+  await press(/^Vault/);
+  const asksToStay = () =>
+    !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  await press("Add a secret");
+  expect(asksToStay()).toBe(false);
+  await userEvent.type(screen.getByLabelText("Value"), "s3cret");
+  expect(asksToStay()).toBe(true);
+
+  await goBack();
+  await waitFor(() => expect(leaveSheet()).not.toBeNull());
+  await pressOnSheet("Stay");
+  await waitFor(() => expect(path()).toBe("/vault"));
+  expect(screen.getByLabelText<HTMLInputElement>("Value").value).toBe("s3cret");
+
+  await goBack();
+  await waitFor(() => expect(leaveSheet()).not.toBeNull());
+  await pressOnSheet("Discard");
+  await waitFor(() => expect(path()).toBe("/timers"));
+  expect(asksToStay()).toBe(false);
+});
+
 test("the panel opens at the place in the address", async () => {
   render(
     <ReducedMotionProvider reduced>
@@ -212,6 +236,8 @@ test("the panel opens at the place in the address", async () => {
   );
   await screen.findByText("That report is not waiting any more.");
   expect(path()).toBe("/feedback/gone");
+  // No other report stands in its place, with buttons that work.
+  expect(screen.queryByText("Mark as reported")).toBeNull();
 });
 
 test("a member at an admin's address lands on their own page", () => {

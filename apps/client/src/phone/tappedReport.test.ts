@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-import type { Bridge } from "@heem/bridge";
+import type { Bridge, Envelope } from "@heem/bridge";
 import { afterEach, expect, it, vi } from "vitest";
-import { watchTappedReport } from "./tappedReport";
+import { reportOfNotification, watchTappedNotification } from "./tappedReport";
 
 afterEach(() => {
   window.HeemTapped = undefined;
@@ -20,43 +20,30 @@ function touch(id: string) {
   };
 }
 
-function fakeBridge() {
-  const listeners = new Map<string, (body: unknown) => void>();
-  const bridge = {
-    on(type: string, listener: (body: unknown) => void) {
-      listeners.set(type, listener);
-      return () => listeners.delete(type);
-    },
-  } as unknown as Bridge;
-  const deliver = (notification_id: string, feedback_report_key?: string) =>
-    listeners.get("notifications.delivered")?.({
-      notification: { notification_id, feedback_report_key },
-    });
-  return { bridge, deliver };
-}
-
-it("a touch that starts the app opens its report once it is known", () => {
-  const { bridge, deliver } = fakeBridge();
-  const onReport = vi.fn();
+it("tells of the touch that started the app, and of each later one, once", () => {
+  const onTap = vi.fn();
   touch("n1");
-  watchTappedReport(bridge, onReport);
-  deliver("n2", "other");
-  expect(onReport).not.toHaveBeenCalled();
-  deliver("n1", "report");
-  deliver("n1", "report");
-  expect(onReport.mock.calls).toEqual([["report"]]);
-});
-
-it("a touch while the app is open opens a report, and nothing for the rest", () => {
-  const { bridge, deliver } = fakeBridge();
-  const onReport = vi.fn();
-  watchTappedReport(bridge, onReport);
-  deliver("n1", "report");
-  deliver("n2");
+  const stop = watchTappedNotification(onTap);
+  window.dispatchEvent(new Event("heem-notification-tapped"));
+  expect(onTap.mock.calls).toEqual([["n1"]]);
   touch("n2");
   window.dispatchEvent(new Event("heem-notification-tapped"));
-  expect(onReport).not.toHaveBeenCalled();
-  touch("n1");
+  expect(onTap.mock.calls).toEqual([["n1"], ["n2"]]);
+  stop();
+  touch("n3");
   window.dispatchEvent(new Event("heem-notification-tapped"));
-  expect(onReport.mock.calls).toEqual([["report"]]);
+  expect(onTap).toHaveBeenCalledTimes(2);
+});
+
+it("asks the server for the report, which tells only an admin", async () => {
+  const answering = (type: string, body: unknown) =>
+    ({
+      request: async () => ({ type, id: 2, body }) as Envelope,
+    }) as unknown as Bridge;
+  const found = answering("feedback.report_found", { report_key: "r" });
+  expect(await reportOfNotification(found, "n1")).toBe("r");
+  const none = answering("feedback.report_found", {});
+  expect(await reportOfNotification(none, "n1")).toBeUndefined();
+  const denied = answering("permission.denied", { reason: "no" });
+  expect(await reportOfNotification(denied, "n1")).toBeUndefined();
 });

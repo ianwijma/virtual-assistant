@@ -50,9 +50,10 @@ import {
   isPhone,
   openAdminPanel,
   pressEscape,
+  reportOfNotification,
   useBackButton,
   useOpeningScreen,
-  watchTappedReport,
+  watchTappedNotification,
 } from "./phone";
 import { DesktopScreens } from "./screens";
 import { useSession, watchSession } from "./screens/useSession";
@@ -491,23 +492,30 @@ export function App(props: { walk?: boolean }) {
   };
   // On a phone a report is reviewed in the admin panel: a touch on its
   // notification opens the browser there, once the server can sign it in.
-  const [reportToOpen, setReportToOpen] = useState<{
-    reportKey: string;
+  const [tapped, setTapped] = useState<{
+    notificationId: string;
     at: number;
   }>();
   useEffect(() => {
     if (!phone) return;
-    return watchTappedReport(notificationHub.bridge, (reportKey) =>
-      setReportToOpen({ reportKey, at: Date.now() }),
+    return watchTappedNotification((notificationId) =>
+      setTapped({ notificationId, at: Date.now() }),
     );
   }, []);
   useEffect(() => {
-    if (!reportToOpen || !signedIn) return;
-    setReportToOpen(undefined);
+    if (!tapped || !signedIn) return;
+    setTapped(undefined);
     // Not a browser out of nowhere, when home is only reached much later.
-    if (Date.now() - reportToOpen.at > REPORT_WAIT_MS) return;
-    openPanel(`feedback/${reportToOpen.reportKey}`);
-  }, [reportToOpen, signedIn, openPanel]);
+    const isLate = () => Date.now() - tapped.at > REPORT_WAIT_MS;
+    if (isLate()) return;
+    reportOfNotification(notificationHub.bridge, tapped.notificationId).then(
+      (reportKey) => {
+        if (reportKey && !isLate()) openPanel(`feedback/${reportKey}`);
+      },
+      // The connection was lost: Heem is open, and its list has the row.
+      () => {},
+    );
+  }, [tapped, signedIn, openPanel]);
 
   // Only the set-up is left for the main screens; a visit to Settings stays.
   const [onlyVoiceStep, setOnlyVoiceStep] = useState(false);

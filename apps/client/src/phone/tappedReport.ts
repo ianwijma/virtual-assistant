@@ -1,4 +1,4 @@
-import type { Bridge, Notification } from "@heem/bridge";
+import type { Bridge } from "@heem/bridge";
 
 declare global {
   interface Window {
@@ -14,44 +14,34 @@ declare global {
 const TAPPED_EVENT = "heem-notification-tapped";
 
 /**
- * Calls `onReport` when the person touched the notification of a feedback
- * report, with the report's key. The server names the report only to an admin.
- * `bridge` is the notification hub's, which hands out what came before too: a
- * touch can start the app, and then the page comes after the notification.
+ * Calls `onTap` with the id of a notification that was touched in the phone's
+ * own list: at once for the touch that started the app, and for each later one.
  */
-export function watchTappedReport(
-  bridge: Bridge,
-  onReport: (reportKey: string) => void,
+export function watchTappedNotification(
+  onTap: (notificationId: string) => void,
 ): () => void {
-  let tappedId = "";
-  const known = new Map<string, Notification>();
-  const look = () => {
-    const notification = known.get(tappedId);
-    if (!notification) return;
-    tappedId = "";
-    if (notification.feedback_report_key) {
-      onReport(notification.feedback_report_key);
-    }
-  };
-  const learn = ({ notification }: { notification: Notification }) => {
-    known.set(notification.notification_id, notification);
-    look();
-  };
   const take = () => {
-    tappedId = window.HeemTapped?.take() || tappedId;
-    look();
+    const id = window.HeemTapped?.take();
+    if (id) onTap(id);
   };
   take();
-  const stops = [
-    bridge.on("notifications.delivered", learn),
-    bridge.on("notifications.changed", learn),
-    bridge.on("notifications.removed", ({ notification_id }) => {
-      known.delete(notification_id);
-    }),
-  ];
   window.addEventListener(TAPPED_EVENT, take);
-  return () => {
-    window.removeEventListener(TAPPED_EVENT, take);
-    for (const stop of stops) stop();
-  };
+  return () => window.removeEventListener(TAPPED_EVENT, take);
+}
+
+/**
+ * The key of the feedback report a notification is about. The server is asked,
+ * as Android may have ended the app since the notification came. It answers only
+ * an admin. Undefined for any other notification, and for anyone else.
+ */
+export async function reportOfNotification(
+  bridge: Bridge,
+  notificationId: string,
+): Promise<string | undefined> {
+  const answer = await bridge.request("feedback.find_report", {
+    notification_id: notificationId,
+  });
+  return answer.type === "feedback.report_found"
+    ? (answer.body as { report_key?: string }).report_key
+    : undefined;
 }

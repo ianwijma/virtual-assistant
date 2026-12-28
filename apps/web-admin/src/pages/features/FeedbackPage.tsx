@@ -257,9 +257,12 @@ export function FeedbackView({
   onItemChange,
 }: ViewProps<FeedbackReports> & { sending: Sending } & OpenItemProps) {
   const [chosenKey, setChosenKey] = useOpenItem({ item, onItemChange });
+  // One that is gone shows no other in its place: its buttons would be there
+  // for a report nobody asked for.
   const report =
-    draft.reports.find((one) => one.reportKey === chosenKey) ??
-    draft.reports[0];
+    chosenKey === undefined
+      ? draft.reports[0]
+      : draft.reports.find((one) => one.reportKey === chosenKey);
   return (
     // At the width of a phone (the frame's 599 px) the list stacks above the preview.
     <div className="flex min-w-0 gap-4 max-[599px]:flex-col">
@@ -296,6 +299,11 @@ export function FeedbackView({
             }
           />
         </div>
+      ) : chosenKey !== undefined ? (
+        // A notification leads here, also after the report was dealt with.
+        <div className="min-w-0 flex-1">
+          <Banner>That report is not waiting any more.</Banner>
+        </div>
       ) : null}
     </div>
   );
@@ -303,6 +311,7 @@ export function FeedbackView({
 
 export function FeedbackPage(props: PageProps<FeaturesInterface>) {
   const { features, onUnsavedChanges } = props;
+  const [chosenKey, setChosenKey] = useOpenItem(props);
   const state = useDraft(
     () => features.loadFeedback(),
     (feedback) => features.saveFeedback(feedback),
@@ -319,10 +328,13 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
   // The report that is asked about before it is marked as reported.
   const [marking, setMarking] = useState<FeedbackReport>();
 
-  const takeOffList = (reportKey: string) =>
+  const takeOffList = (reportKey: string) => {
     state.applyToBoth((value) => ({
       reports: value.reports.filter((one) => one.reportKey !== reportKey),
     }));
+    // This page took it off itself: the next one shows.
+    setChosenKey((now) => (now === reportKey ? undefined : now));
+  };
 
   const markReported = async (report: FeedbackReport) => {
     await features.markFeedbackReported(report.reportKey);
@@ -367,12 +379,6 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
     >
       {(draft, onChange) => (
         <>
-          {done === undefined &&
-          props.item !== undefined &&
-          !draft.reports.some((one) => one.reportKey === props.item) ? (
-            // A notification leads here, also after the report was dealt with.
-            <Banner>That report is not waiting any more.</Banner>
-          ) : null}
           {done === undefined ? null : (
             <Banner
               action={
@@ -403,8 +409,8 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
           <FeedbackView
             draft={draft}
             onChange={onChange}
-            item={props.item}
-            onItemChange={props.onItemChange}
+            item={chosenKey}
+            onItemChange={setChosenKey}
             sending={{
               canSend: canSendWith(tokenState.token),
               tokenKnown: tokenState.token !== undefined,

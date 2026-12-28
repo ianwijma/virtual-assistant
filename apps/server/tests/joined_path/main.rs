@@ -72,6 +72,18 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
     let page = https_get(&server, &server.ca_certificate_pem, "/").await;
     assert_eq!(page.status, 200);
     assert!(page.body.contains(MARKER), "{}", page.body);
+    // An address of the panel gives it too. Nothing else does.
+    for (path, status) in [
+        ("/devices/some-device", 200),
+        ("/ai-tools", 200),
+        ("/assets/gone.js", 404),
+        ("/people/some-person/photo/more", 404),
+        ("/no-such-page", 404),
+    ] {
+        let page = https_get(&server, &server.ca_certificate_pem, path).await;
+        assert_eq!(page.status, status, "{path}");
+        assert_eq!(page.body.contains(MARKER), status == 200, "{path}");
+    }
 
     let port = server.https_addr.port();
     let address = format!("wss://localhost:{port}/connection");

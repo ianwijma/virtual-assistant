@@ -89,15 +89,13 @@ class MainActivity : TauriActivity() {
     }
 
     askPermissions()
-    // The page asks for it when it is there. An activity that is made again
-    // has the old intent.
-    if (savedInstanceState == null) TappedNotification.note(intent)
   }
 
-  // A notification was touched while the app was open.
+  // The app comes forward while it is open. A page that is still to load asks for
+  // the touched notification itself.
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    if (!TappedNotification.note(intent)) return
+    if (!TappedNotification.isWaiting) return
     webView?.evaluateJavascript(
       "window.dispatchEvent(new Event('${TappedNotification.PAGE_EVENT}'))",
       null,

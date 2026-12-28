@@ -5,11 +5,12 @@ use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_modules::feedback::ReportKind;
 use heem_protocol::admin::{
-    AdminRefusedReason, FeedbackStatus, GithubTokenCheck, GithubTokenState, ListReports,
-    ListedReport, MarkReportReported, PreviewReport, ReadGithubToken, RemoveGithubToken,
-    RemoveReportAttachment, RemoveReportLogs, ReportAttachment, ReportAttachmentKind, ReportEdited,
-    ReportLogUndo, ReportPreviewed, ReportSent, ReportsListed, RestoreReportAttachment,
-    RestoreReportLogs, SendReport, SetGithubToken,
+    AdminRefusedReason, FeedbackStatus, FindReportOfNotification, GithubTokenCheck,
+    GithubTokenState, ListReports, ListedReport, MarkReportReported, PreviewReport,
+    ReadGithubToken, RemoveGithubToken, RemoveReportAttachment, RemoveReportLogs, ReportAttachment,
+    ReportAttachmentKind, ReportEdited, ReportLogUndo, ReportOfNotification, ReportPreviewed,
+    ReportSent, ReportsListed, RestoreReportAttachment, RestoreReportLogs, SendReport,
+    SetGithubToken,
 };
 use heem_protocol::feedback::FeedbackKind;
 use heem_protocol::ids::Timestamp;
@@ -141,6 +142,17 @@ impl Admin {
                         }
                         Err(error) => self.feedback_failed(actor, re, error),
                     }
+                }
+            }
+            "feedback.find_report" => {
+                if let Some(message) = self.decode::<FindReportOfNotification>(envelope) {
+                    let report_key = match self.notifications.get() {
+                        Some(notifications) => {
+                            notifications.feedback_report_of(&message.notification_id)?
+                        }
+                        None => None,
+                    };
+                    self.reply(actor, re, &ReportOfNotification { report_key });
                 }
             }
             "feedback.preview" => {

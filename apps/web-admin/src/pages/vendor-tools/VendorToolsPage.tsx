@@ -12,6 +12,7 @@ import {
   SettingsLine,
 } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useUnsavedForm } from "../../frame/unsavedForm";
 import { keptTyped } from "../../typed/keptTyped";
 import { useKeptWhileOpen } from "../../typed/useTyped";
 import { TOOL_TITLES, type VendorToolsApi } from "./api";
@@ -110,6 +111,23 @@ function ToolCard(props: {
       },
     );
   };
+
+  const sendCode = () => {
+    const code = pastedCode.trim();
+    if (attemptId === null || code === "") return;
+    setPastedCode("");
+    run(() => api.sendCode(toolName, attemptId, code));
+  };
+  useUnsavedForm(
+    pastedCode.trim() === ""
+      ? undefined
+      : {
+          name: "The pasted code",
+          saveLabel: "Send",
+          isSaving: false,
+          save: sendCode,
+        },
+  );
 
   const installed = state.installed_version !== null;
   const downloading = install.type === "downloading";
@@ -227,13 +245,7 @@ function ToolCard(props: {
                     kind="primary"
                     waiting={working}
                     disabled={pastedCode.trim() === ""}
-                    onClick={() => {
-                      const code = pastedCode.trim();
-                      setPastedCode("");
-                      run(() =>
-                        api.sendCode(toolName, signIn.sign_in_attempt_id, code),
-                      );
-                    }}
+                    onClick={sendCode}
                   >
                     Send
                   </Button>

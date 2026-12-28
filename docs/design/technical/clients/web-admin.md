@@ -214,8 +214,15 @@ costs what was typed.
   of pages is `/menu`. An address holds ids only, never a name or an email
   address.
 - **A reload stays where it was, and the browser's Back and Forward
-  work.** Back asks first when something is not saved, like every other way
-  out, and the address stays until the person has chosen.
+  work.**
+- **Every way out asks first when something is not saved:** a press in the
+  side bar or in a list, Back and Forward, and a link that opens in the same
+  tab. An open sheet asks for itself, with the word of its own button. The
+  address stays until the person has chosen. A reload and a closed tab get
+  the browser's own question, as a password, a key or a secret would be lost.
+- **The server answers only the panel's own addresses with the panel.** It
+  knows them by their first part. A file that is missing and any other
+  address are not found.
 - **An address may be opened before signing in.** The panel goes on to it
   after the sign-in. A page the person does not have, such as a member at
   `/vault`, leads to their own first page. A sign-out goes back to the
@@ -620,6 +627,11 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   out of the address before it does anything else. The app may add the
   page to open, such as `feedback/<report key>`. It takes the place of the
   token in the address, so the token is not in the browser's history.
+- **A quick link never changes who is signed in by itself.** In a browser
+  that is signed in as someone else, the panel says who that is and who the
+  link is for, with Stay and Switch. It asks the server with
+  `admin_link.read`, which does not use the link up. Switch signs this
+  browser out and opens the link again.
 - **The provider list holds the supported providers,** OpenRouter,
   Ollama, Claude Code and Codex. A provider's state is `not_set_up`,
   `ready` or `failing`; what each means per kind of provider, and how a

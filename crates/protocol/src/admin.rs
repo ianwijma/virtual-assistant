@@ -14,6 +14,7 @@ use crate::audio::AudioFrame;
 use crate::envelope::Message;
 use crate::feedback::FeedbackKind;
 use crate::ids::{AssistantId, DeviceId, PersonId, Timestamp};
+use crate::notifications::NotificationId;
 use crate::people::Role;
 use crate::rooms::RoomId;
 use crate::session::Capabilities;
@@ -976,6 +977,32 @@ impl Message for ReportsListed {
     const TYPE: &'static str = "feedback.reports";
 }
 
+/// Device to server: which report a notification is about. For a notification that
+/// was touched in the list of the device itself, which holds no more than its id.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct FindReportOfNotification {
+    /// The notification.
+    pub notification_id: NotificationId,
+}
+
+impl Message for FindReportOfNotification {
+    const TYPE: &'static str = "feedback.find_report";
+}
+
+/// Server to device: the report. Answers `feedback.find_report`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ReportOfNotification {
+    /// The report's key. None for a notification that is about no report, or is
+    /// gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub report_key: Option<String>,
+}
+
+impl Message for ReportOfNotification {
+    const TYPE: &'static str = "feedback.report_found";
+}
+
 /// Device to server: the issue a report would become.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct PreviewReport {
@@ -1582,6 +1609,39 @@ impl std::fmt::Debug for SignInLink {
 
 impl Message for SignInLink {
     const TYPE: &'static str = "signin.link";
+}
+
+/// Browser to server, when it is signed in already: who a one-time link is for.
+/// The link is not used up by this.
+#[derive(Clone, Serialize, Deserialize, TS)]
+pub struct ReadAdminLink {
+    /// The token from the link.
+    pub link_token: String,
+}
+
+impl std::fmt::Debug for ReadAdminLink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ReadAdminLink(..)")
+    }
+}
+
+impl Message for ReadAdminLink {
+    const TYPE: &'static str = "admin_link.read";
+}
+
+/// Server to browser: who a link is for. Answers `admin_link.read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct AdminLinkRead {
+    /// The link is for the person who is signed in here.
+    pub is_for_signed_in_person: bool,
+    /// The name of the person the link is for.
+    pub link_person_name: String,
+    /// The name of the person who is signed in here.
+    pub signed_in_person_name: String,
+}
+
+impl Message for AdminLinkRead {
+    const TYPE: &'static str = "admin_link.was_read";
 }
 
 #[cfg(test)]

@@ -4,9 +4,11 @@ import { AdminReach, onWelcome } from "@heem/screens";
 import { Banner, Button, OutOfReachBanner } from "@heem/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Frame } from "./frame/Frame";
+import { loadOnPurpose } from "./frame/unsavedForm";
 import { onOpenedLink, openedLink } from "./openedLink";
 import { createAssistantInterface } from "./setup/assistants";
 import { type Opened, signOut, trackGrant } from "./setup/firstRun";
+import { OtherPersonLink } from "./setup/OtherPersonLink";
 import { SetupScreen } from "./setup/SetupScreen";
 import { SignInScreen } from "./setup/SignInScreen";
 import { type Route, startRoute } from "./startRoute";
@@ -69,7 +71,11 @@ export function App(props: { bridge: Bridge }) {
   const { bridge } = props;
   const [panelOpen, setPanelOpen] = useState(false);
   return (
-    <AdminReach bridge={bridge} panelOpen={panelOpen}>
+    <AdminReach
+      bridge={bridge}
+      panelOpen={panelOpen}
+      reload={() => loadOnPurpose(() => window.location.reload())}
+    >
       <Screens bridge={bridge} onStarted={setPanelOpen} />
     </AdminReach>
   );
@@ -178,9 +184,10 @@ function Screens(props: {
       forgetTyped("features/", "panel/");
     }
   }, [routeScreen]);
-  // A browser that is signed in already has no use for a sign-in link.
+  // The set-up has no use for a sign-in link. The panel looks who it is for.
   useEffect(() => {
-    if (routeScreen === undefined || routeScreen === "signin") return;
+    if (routeScreen === undefined) return;
+    if (routeScreen === "signin" || routeScreen === "panel") return;
     const drop = () => {
       openedLink.adminLink = undefined;
     };
@@ -202,10 +209,13 @@ function Screens(props: {
       return <NoPerson bridge={bridge} device={device} />;
     case "panel":
       return (
-        <Frame
-          bridge={bridge}
-          opened={{ householdName, device, person, role, place: route.place }}
-        />
+        <>
+          <Frame
+            bridge={bridge}
+            opened={{ householdName, device, person, role, place: route.place }}
+          />
+          <OtherPersonLink bridge={bridge} device={device} />
+        </>
       );
     case "signin":
       return (

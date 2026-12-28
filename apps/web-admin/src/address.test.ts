@@ -1,5 +1,10 @@
+// @vitest-environment jsdom
+
 import { expect, test } from "vitest";
-import { pagePart, pathOf, placeAt } from "./address";
+import routes from "../../server/src/bootstrap/routes.rs?raw";
+import { MENU_PAGE, pagePart, pathOf, placeAt } from "./address";
+import { DESTINATIONS } from "./frame/Frame";
+import { MEMBER_DESTINATIONS } from "./pages/member/destinations";
 
 test("an address and its place are each other's", () => {
   for (const [path, place] of [
@@ -16,6 +21,17 @@ test("an address and its place are each other's", () => {
 test("the server's own address and a broken one name no place", () => {
   expect(placeAt("/")).toBeUndefined();
   expect(placeAt("/%zz")).toBeUndefined();
+});
+
+test("the server answers every page's address with the panel, and no other", () => {
+  const list = routes.slice(routes.indexOf("PANEL_PAGES: [&str"));
+  const served = [
+    ...list.slice(0, list.indexOf("];")).matchAll(/^ {4}"(.+)",$/gm),
+  ].map(([, page]) => page);
+  const pages = [...DESTINATIONS, ...MEMBER_DESTINATIONS].map((one) =>
+    pagePart(one.name),
+  );
+  expect(served.sort()).toEqual([...new Set([...pages, MENU_PAGE])].sort());
 });
 
 test("a place never leads to another server", () => {

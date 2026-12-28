@@ -51,8 +51,50 @@ pub(crate) fn served_admin_dir(configured: Option<PathBuf>) -> Option<PathBuf> {
     admin_build_dir(configured, program_dir.as_deref())
 }
 
+/// The first part of every address of the admin panel, such as `devices` in
+/// `/devices/<device id>`. A test of the panel compares them with its pages.
+const PANEL_PAGES: [&str; 27] = [
+    "about",
+    "admin-access",
+    "ai-providers",
+    "ai-tools",
+    "appearance",
+    "assistants",
+    "audit",
+    "backups",
+    "clipboard",
+    "conversations",
+    "devices",
+    "email",
+    "feedback",
+    "household",
+    "lists",
+    "live-information",
+    "menu",
+    "notifications",
+    "people",
+    "profile",
+    "requests",
+    "settings",
+    "speech",
+    "summoning",
+    "timers",
+    "vault",
+    "wallpapers",
+];
+
+/// The addresses of the panel's pages and of what is open on one: each gives the
+/// panel, which finds its own way. Any other address is not found.
+fn panel_addresses(index: &Path) -> Router {
+    PANEL_PAGES.iter().fold(Router::new(), |router, page| {
+        router
+            .route_service(&format!("/{page}"), ServeFile::new(index))
+            .route_service(&format!("/{page}/{{item}}"), ServeFile::new(index))
+    })
+}
+
 /// The routes of the HTTPS listener: the `/connection` WebSocket and the page.
-/// The page is the admin panel's build folder (an unknown path gets its
+/// The page is the admin panel's build folder (an address of the panel gets its
 /// `index.html`, so the panel's own routes work). That is the folder the config
 /// names, else the `admin` folder next to the server program when it holds an
 /// `index.html`. With neither, it is the test page.
@@ -83,8 +125,8 @@ pub fn https_router(state: AppState) -> Router {
         .route("/figures/{file_name}", get(get_figure_package));
     let router = match admin_dir {
         Some(dir) => {
-            let index = dir.join("index.html");
-            router.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)))
+            let panel = panel_addresses(&dir.join("index.html"));
+            router.fallback_service(ServeDir::new(dir).fallback(panel))
         }
         None => router.route("/", get(test_page)),
     };
