@@ -49,11 +49,17 @@ export function wireDevice(bridge: Bridge, inTauri: boolean): DeviceWiring {
   );
   bridge.send("device_copy.identity_read", {});
   // The fakes are for a development build in a browser: a release build always
-  // uses the desktop's commands.
-  const real = inTauri || !import.meta.env.DEV;
+  // uses the desktop's commands. The test is written out each time, since the
+  // build only leaves a fake out where it sees `DEV` itself.
   return {
     deviceOwner,
-    listeningApi: real ? tauriListeningApi() : fakeListeningApi(),
-    commandKeysApi: real ? tauriCommandKeysApi() : fakeCommandKeysApi(),
+    listeningApi:
+      inTauri || !import.meta.env.DEV
+        ? tauriListeningApi()
+        : fakeListeningApi(),
+    commandKeysApi:
+      inTauri || !import.meta.env.DEV
+        ? tauriCommandKeysApi()
+        : fakeCommandKeysApi(),
   };
 }
