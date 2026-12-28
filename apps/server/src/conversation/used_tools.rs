@@ -10,6 +10,7 @@ use heem_protocol::ids::AssistantId;
 use heem_protocol::voice::ToolsUsed;
 
 use super::Conversations;
+use super::request_notes::TurnNotes;
 use crate::a2ui::SHOW_TOOL;
 
 /// Whether who acts may be told now which tools were used.
@@ -18,7 +19,11 @@ pub type ToolsToldCheck = Box<dyn Fn(&Actor) -> bool + Send + Sync>;
 /// The tools one turn used, noted while it runs. A tool that did its work is
 /// noted, also when the answer then failed.
 #[derive(Default)]
-pub struct UsedTools(Mutex<Names>);
+pub struct UsedTools {
+    names: Mutex<Names>,
+    /// Where the calls are timed, for a turn that is in the request list.
+    notes: Option<Arc<TurnNotes>>,
+}
 
 #[derive(Default)]
 struct Names {
@@ -28,9 +33,32 @@ struct Names {
 }
 
 impl UsedTools {
+    /// The tools of a turn that is in the request list.
+    pub(super) fn timed(notes: Arc<TurnNotes>) -> Arc<Self> {
+        Arc::new(Self {
+            names: Mutex::default(),
+            notes: Some(notes),
+        })
+    }
+
+    /// Run a call, and time it.
+    pub(crate) async fn time(
+        &self,
+        tool_name: &str,
+        call: impl Future<Output = ToolOutcome>,
+    ) -> ToolOutcome {
+        let Some(notes) = &self.notes else {
+            return call.await;
+        };
+        let place = notes.call_started(tool_name);
+        let outcome = call.await;
+        notes.call_ended(place, &outcome);
+        outcome
+    }
+
     /// Note a tool that did its work.
     pub(crate) fn note(&self, tool_name: &str) {
-        let mut names = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut names = self.names.lock().unwrap_or_else(PoisonError::into_inner);
         if tool_name == SHOW_TOOL {
             names.screen_composed = true;
         } else if !names.tool_names.iter().any(|name| name == tool_name) {
@@ -40,7 +68,7 @@ impl UsedTools {
 
     /// What a device is told of them. `None` when none was used.
     pub(crate) fn message(&self, assistant: Option<&AssistantId>) -> Option<ToolsUsed> {
-        let names = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let names = self.names.lock().unwrap_or_else(PoisonError::into_inner);
         (names.screen_composed || !names.tool_names.is_empty()).then(|| ToolsUsed {
             assistant: assistant.cloned(),
             screen_composed: names.screen_composed,

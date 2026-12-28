@@ -407,9 +407,36 @@ are a plain list under the search field.
 
 ## The request timeline
 
-Only admins can open the request timeline, since it shows the first words
-a person said.
+Only admins can open the request timeline, since it shows what people
+said.
 
+- **Each request shows what was asked and what was answered,** on its row
+  and on its page, for everyone in the household. Of a spoken answer that is
+  the part that was heard. Reading another person's words writes one entry
+  for that person in [the access log](#the-access-log), for each page of the
+  list. A guest is nobody of the household: their words show, without an
+  entry.
+- **The words are kept in the conversation only.** The timeline knows where
+  they are. When a conversation is deleted its words are gone from the
+  request list too, and the request itself stays. The list gets at most
+  2,000 characters of each.
+- **The words of a removed person are not shown,** as long as they are
+  removed. Their requests stay in the list, and a restore brings the words
+  back.
+- **Some requests show no words,** and their row names the device in that
+  place: a voice that was refused, words about an email, as they are saved
+  together with which email it was, and requests from before this was built.
+- **Every tool the assistant used is a step** on the page of the request,
+  with its name, when it ran and how it ended. What the tool was given and
+  what it gave back is not kept there.
+- **A typed request is in the list too,** marked "typed". It has fewer
+  steps: when the assistant was asked, its first words and the end. When the
+  connection is lost in the middle, the request is in the list too, and ends
+  there.
+- **A tool that needed an approval** says that it did not run in this
+  request. What became of the approval is not on the page.
+- **On a household device the person is the one whose voice was
+  recognised.** So the Person filter finds those requests too.
 - **The list of requests** shows a small strip in each row, made of the
   steps of that request, so that a slow request stands out.
 - **The page of one request** shows each step as a bar, placed where it fell
@@ -421,8 +448,6 @@ a person said.
   when it took more than one try, how many times it was written. There is
   no name and no link, so an admin never sees what is on another person's
   card.
-- **Only spoken requests have a timeline.** A typed request has none for
-  now.
 - **Clicking a row of the Requests log opens the page of that request,**
   with its bars. It is part of "Admin pages: logs".
 - **All four logs filter by person, device and time.** The Audit log has
@@ -432,8 +457,6 @@ a person said.
   The time filter offers Any time, Today, Last 7 days, Last 30 days and a
   custom range. The four logs sit flat in the side bar after Vault. See
   [the admin panel](../../visual/admin-panel.md).
-- **A request row shows the device name** where the mockup shows the
-  request's first words, because the stored timeline holds no words.
 - **A timeline step is a point in time.** A step's bar length is the time
   until the next step, and the last step has no length.
 
@@ -661,7 +684,9 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   files `timers.rs` and `lists.rs`, handled in `apps/server/src/admin`.
   They are request and reply, not sync, since the admin panel keeps no
   household data.
-- **On a feature page an admin sees names and counts only.** For each
+- **On a feature page an admin sees names and counts only.** The request
+  list is a log and not a feature page: there an admin reads what was said
+  (see [the request timeline](#the-request-timeline)). For each
   person it shows how many lists and entries they have, without a title,
   and for each household list its name and the number of entries, never
   an entry. The same rule holds for timers, email and the clipboard. Of
@@ -678,6 +703,9 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
+- Does the request list show the words of a person who was removed?
+  Reading: no, not while they are removed. A restore brings them back.
+  (To confirm.)
 - The admin panel does not get the assistants of its device (decision
   1541). What about their figures and the state of the person's voice,
   which names wake phrases?

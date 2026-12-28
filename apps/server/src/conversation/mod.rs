@@ -7,6 +7,7 @@ mod kept_tests;
 mod on_device;
 mod output;
 pub mod providers;
+mod request_notes;
 mod spoken;
 pub mod store;
 #[cfg(test)]
@@ -45,6 +46,7 @@ use crate::assistants::AssistantStore;
 use crate::db::Database;
 use crate::harness::instructions::DeviceElsewhere;
 use crate::harness::who_talks::WhoTalks;
+use crate::voice::VoiceTimelines;
 
 /// A conversation stops this long after its last entry: its unanswered approvals run out
 /// (decision 1504), and a typed one is over. One that is open by voice goes on until that
@@ -276,6 +278,10 @@ pub struct Conversations {
     tool_input_watcher: OnceLock<Arc<dyn ToolInputWatcher>>,
     tools_told_check: OnceLock<ToolsToldCheck>,
     vendor_used_tools: used_tools::VendorUsedTools,
+    /// Where a typed request is kept for the request list. The voice loop keeps
+    /// the spoken ones.
+    timelines: VoiceTimelines,
+    waiting_notes: request_notes::WaitingNotes,
 }
 
 impl Conversations {
@@ -291,7 +297,9 @@ impl Conversations {
             assistants,
             providers,
             gateway,
-            store: ConversationStore::new(db, clock.clone()),
+            store: ConversationStore::new(db.clone(), clock.clone()),
+            timelines: VoiceTimelines::new(db, clock.clone()),
+            waiting_notes: request_notes::WaitingNotes::default(),
             clock,
             calendar: OnceLock::new(),
             device_elsewhere: OnceLock::new(),

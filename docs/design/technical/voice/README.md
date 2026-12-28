@@ -190,15 +190,19 @@ the person started and stopped speaking, when each call to a provider or
 a tool was made and when its answer came back, how long a cloud voice
 took to arrive, and when the first sound was played. It is shown per
 request in the [admin panel](../clients/web-admin.md), as in the earlier
-voice assistant. It records timings, and does not need to record what was
-said. It is how latency is understood and improved.
+voice assistant. It is how latency is understood and improved. It records
+timings, and where in the conversation the words are, not the words
+themselves. A typed request has a timeline too, with fewer steps.
 
 Each request's timeline is stored in the database, with its steps, so
 that the admin panel's timeline view can show it.
 
 A stored timeline records the device and the person the request came
 from, so the Admin pages: logs can filter on them. The tables are keyed by
-`request_timeline_id`, and the building thread chooses their columns.
+`request_timeline_id`, and the building thread chooses their columns. Two of
+them are `request_timeline_conversations`, the entry of the conversation that
+holds the words, and `request_timeline_tool_calls`, one row for each use of a
+tool with its name, start, end and outcome.
 
 Stored timelines are kept for 1 year, like the other logs. An older one is
 deleted with its steps and its screens.
