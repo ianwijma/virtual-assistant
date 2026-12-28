@@ -122,15 +122,19 @@ const openBrowser = (url: string): Promise<void> =>
   phone ? openUrl(url) : invoke("open_page", { url });
 // How long a touch on a report's notification waits for the server.
 const REPORT_WAIT_MS = 60_000;
-// The admin adds a GitHub token on the admin panel's page "Feedback".
-const addGithubToken = async () => {
+/** Opens a page of the admin panel, and gives why that failed. */
+const openPanelPage = async (page: string) => {
   const result = await openAdminPanel(
     notificationHub.bridge,
     openBrowser,
-    "feedback",
+    page,
   );
   return result.ok ? undefined : result.error;
 };
+// The admin adds a GitHub token on the admin panel's page "Feedback".
+const addGithubToken = () => openPanelPage("feedback");
+// What the assistants know about a person is on a page of the admin panel.
+const openAboutYou = () => openPanelPage("about-you");
 // One subscription to the notification messages feeds the card shelf and the
 // Overview list, so a notification sent before the screens mount reaches both.
 const notificationHub = createNotificationHub(bridge);
@@ -791,6 +795,8 @@ export function App(props: { walk?: boolean }) {
             hideDesktopOnly={phone}
             showOpeningScreen={phone}
             showVibration={phone && deviceForm() === "phone"}
+            // A household device has no person it could be about.
+            onOpenAboutYou={personId === undefined ? undefined : openAboutYou}
             // The household tablet files no reports from its settings.
             feedback={
               kiosk

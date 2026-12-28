@@ -5,7 +5,9 @@ longer. Part of [the harness design](README.md). That a conversation is
 remembered while it is open, and that the text of every conversation is
 kept, is decided in [assistants](../voice/assistants.md).
 
-Status: draft. Long-term memory is after the first release.
+Status: draft. Of long-term memory only
+[About you](#the-first-version-about-you) is built. The rest is after the
+first release.
 
 Decided in [assistants](../voice/assistants.md) (decision 761): an
 assistant keeps a fact when a person asks it to, or when it proposes one
@@ -173,9 +175,9 @@ words alone works in Dutch.
 - After the first release: may an assistant search a person's past
   conversations, and is a short summary of each kept for that? The
   text itself is kept already.
-- After the first release: does "remember this for me" go to memory
-  instead of a [lists](../server/lists.md) entry, and are the entries
-  kept that way before then moved into memory?
+- "Remember that I ..." goes to About you now. Are the
+  [lists](../server/lists.md) entries that were kept that way before moved
+  there?
 - Is there a memory of the household, who may add to it, and may guests
   hear it?
 - Does an assistant say when it uses something it remembered, such as

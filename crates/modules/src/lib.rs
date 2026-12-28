@@ -5,6 +5,7 @@ use std::sync::Arc;
 use heem_core::ports::lists::Lists;
 use heem_core::ports::tool::Tool;
 
+pub mod about_person;
 pub mod add_list_item;
 pub mod clipboard;
 pub mod device;

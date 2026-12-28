@@ -25,6 +25,7 @@ const admin = [
 test("a member sees only their own destinations and lands on their profile", () => {
   expect(destinationsFor("member", admin).map((one) => one.name)).toEqual([
     "Profile",
+    "About you",
     "Assistants",
     "Devices",
     "Settings",
