@@ -11,6 +11,7 @@ import {
 import { useEffect, useState } from "react";
 import { keptFormAfter, keptTyped } from "../../typed/keptTyped";
 import { useKeptWhileOpen } from "../../typed/useTyped";
+import { useOpenItem } from "../../useOpenItem";
 import {
   FeaturePage,
   type PageProps,
@@ -283,13 +284,14 @@ function RoutingBody(
   },
 ) {
   const { features, people, onUnsavedChanges, askToLeave } = props;
-  // After a reload the person with unsaved changes, or an open sheet, is open again.
-  const [chosenEmail, setChosenEmail] = useState(() => {
+  const [chosenId, setChosenId] = useOpenItem(props);
+  // With none chosen: the person with unsaved changes, or an open sheet.
+  const [first] = useState(() => {
     const unsaved = keptFormAfter(FORM_NAME) ?? keptFormAfter(SHEET_FORM);
-    const first = people.find((one) => one.personEmail === unsaved);
-    return (first ?? people[0])?.personEmail ?? "";
+    return people.find((one) => one.personEmail === unsaved) ?? people[0];
   });
-  const person = people.find((one) => one.personEmail === chosenEmail);
+  const person = people.find((one) => one.personId === chosenId) ?? first;
+  const chosenEmail = person?.personEmail ?? "";
   // The draft is one person's; another person drops it, so ask first.
   const state = useDraft(
     () => features.loadRouting(chosenEmail),
@@ -313,17 +315,15 @@ function RoutingBody(
           {
             id: "people",
             items: people.map((one) => ({
-              id: one.personEmail,
+              id: one.personId,
               title: one.personName,
               description: one.personEmail,
             })),
           },
         ]}
-        selectedId={chosenEmail}
-        onSelect={(email) => {
-          if (email !== chosenEmail) {
-            guard.request(() => setChosenEmail(email));
-          }
+        selectedId={person?.personId}
+        onSelect={(id) => {
+          if (id !== person?.personId) guard.request(() => setChosenId(id));
         }}
       />
       <FeaturePage

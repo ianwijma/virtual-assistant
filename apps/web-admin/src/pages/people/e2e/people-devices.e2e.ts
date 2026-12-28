@@ -306,6 +306,18 @@ test("people and devices on a real server", async ({ browser }) => {
       night_screen: { night_screen: "figure_asleep" },
     });
 
+    // The device has an address of its own, and a reload stays there. Back
+    // leads to the page that was open before.
+    const tabletPath = `/devices/${tablet?.device}`;
+    await expect(admin).toHaveURL(server.origin + tabletPath);
+    await admin.reload();
+    await expect(admin.getByText("Dark from")).toBeVisible();
+    await expect(admin).toHaveURL(server.origin + tabletPath);
+    await destination("AI tools").click();
+    await expect(admin).toHaveURL(`${server.origin}/ai-tools`);
+    await admin.goBack();
+    await expect(admin.getByText("Dark from")).toBeVisible();
+
     // The invited person signs in with a code the admin gave from their page.
     // The card's own mail request replaces an earlier code, so the code is
     // given after the card shows its code form.
@@ -354,8 +366,19 @@ test("people and devices on a real server", async ({ browser }) => {
     ])
       expect(own[field]).toMatch(/^#[0-9a-f]{6}$/);
 
-    // The admin's own core makes a code for another device.
-    const second = await open();
+    // A link of an app signs in and goes on to the page it asks for. The token
+    // is in the address no more, also not one step back.
+    const link = await ask(admin, "admin_link.create", {});
+    const { url } = link.body as Messages["admin_link.created"];
+    const linked = await (await browser.newContext()).newPage();
+    await linked.goto(`${url}&page=devices%2F${tablet?.device}`);
+    await expect(linked.getByText("Dark from")).toBeVisible();
+    await expect(linked).toHaveURL(server.origin + tabletPath);
+
+    // The admin's own core makes a code for another device. The page that was
+    // asked for opens after the sign-in.
+    const second = await (await browser.newContext()).newPage();
+    await second.goto(`${server.origin}/people`);
     await signIn(second, server, ADMIN, async () => {
       const forDevice = await ask(admin, "signin.code_for_device", {});
       expect(forDevice.type).toBe("signin.code_issued");

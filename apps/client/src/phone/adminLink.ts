@@ -9,7 +9,7 @@ export type OpenAdminResult = { ok: true } | { ok: false; error: string };
  * Ask the server for a one-time admin link and open it with `openUrl`
  * (injected, so no Tauri plugin is imported here). A refusal, a denial or no
  * answer in 10 seconds gives a short error and opens nothing. `page` names the
- * page to open there, such as `features/feedback`.
+ * page to open there by its address, such as `feedback/<report key>`.
  */
 export async function openAdminPanel(
   bridge: Bridge,

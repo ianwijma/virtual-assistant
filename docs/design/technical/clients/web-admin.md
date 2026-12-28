@@ -210,6 +210,29 @@ costs what was typed.
   with `session.page_location { location }`, and clears the sign-in with
   `session.forget_sign_in`. Both stay between the page and its core and
   never go to the server.
+- **Every view has an address of its own.** The page comes first, by its
+  name in the side bar, then what is open on it: `/ai-tools`,
+  `/people/<person id>`, `/devices/<device id>`, `/feedback/<report key>`,
+  and `/assistants/new` for one that is being added. On a phone the list
+  of pages is `/menu`. An address holds ids only, never a name or an email
+  address.
+- **A reload stays where it was, and the browser's Back and Forward
+  work.**
+- **Every way out asks first when something is not saved:** a press in the
+  side bar or in a list, Back and Forward, and a link that opens in the same
+  tab. An open sheet asks for itself, with the word of its own button. The
+  address stays until the person has chosen. A reload and a closed tab get
+  the browser's own question, as a password, a key or a secret would be lost.
+- **Sign out and Switch ask too.** When a form is sent as the way out, the
+  page is left only once the server took it. When it was refused, the page
+  stays and says why.
+- **The server answers only the panel's own addresses with the panel.** It
+  knows them by their first part, and which pages have something that can be
+  open on them. A file that is missing and any other address are not found.
+- **An address may be opened before signing in.** The panel goes on to it
+  after the sign-in. A page the person does not have, such as a member at
+  `/vault`, leads to their own first page. A sign-out goes back to the
+  server's own address.
 - **After a reload during the first set-up,** the server sends
   `setup.needed` to the returning admin while the default household
   assistant does not exist yet, so the page can return to its step.
@@ -608,7 +631,13 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   the server's own address that the device connected to. The token stands
   after the `#`, which a browser sends to nobody, and the page takes it
   out of the address before it does anything else. The app may add the
-  page to open, such as `features/feedback`.
+  page to open, such as `feedback/<report key>`. It takes the place of the
+  token in the address, so the token is not in the browser's history.
+- **A quick link never changes who is signed in by itself.** In a browser
+  that is signed in as someone else, the panel says who that is and who the
+  link is for, with Stay and Switch. It asks the server with
+  `admin_link.read`, which does not use the link up. Switch signs this
+  browser out and opens the link again, at the page it asked for.
 - **The provider list holds the supported providers,** OpenRouter,
   Ollama, Claude Code and Codex. A provider's state is `not_set_up`,
   `ready` or `failing`; what each means per kind of provider, and how a

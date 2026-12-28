@@ -46,6 +46,14 @@
             </intent-filter>
         </activity>
 
+        <!-- A touch on a notification. It opens the app and shows nothing. -->
+        <activity
+            android:name=".voice.TappedNotificationActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:excludeFromRecents="true"
+            android:noHistory="true" />
+
         <!-- Restarts the app after a reset or sign out, from its own process. -->
         <activity
             android:name=".RestartActivity"

@@ -223,6 +223,7 @@ impl Admin {
             "vault.list_names" | "vault.set" | "vault.remove" => self.handle_vault(actor, envelope),
             "settings.read" | "settings.write" => self.handle_settings(actor, envelope).await,
             "feedback.list"
+            | "feedback.find_report"
             | "feedback.preview"
             | "feedback.send"
             | "feedback.add_pictures"
@@ -251,6 +252,7 @@ impl Admin {
             "rooms.list" | "rooms.rename" | "rooms.remove" => self.handle_rooms(actor, envelope),
             "signin.code_issue" | "signin.code_for_device" => self.handle_codes(actor, envelope),
             "admin_link.create" => self.handle_quick_link(actor, envelope),
+            "admin_link.read" => self.handle_read_link(actor, envelope),
             "timers.household_read" => self.handle_timers(actor, envelope),
             "lists.household_read" | "lists.household_names_read" => {
                 self.handle_lists(actor, envelope)

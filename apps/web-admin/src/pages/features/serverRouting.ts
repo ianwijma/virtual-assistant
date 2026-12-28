@@ -272,6 +272,8 @@ export function createRouting(bridge: Bridge) {
   return {
     async listRoutingPeople(): Promise<RoutingPerson[]> {
       return (await listPeopleOnServer(bridge)).map((one) => ({
+        // The server always gives one: only the set-up's own people have none.
+        personId: one.id ?? "",
         personEmail: one.email,
         personName: one.name,
       }));

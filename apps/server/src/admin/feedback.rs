@@ -7,13 +7,13 @@ use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_modules::feedback::ReportKind;
 use heem_protocol::admin::{
-    AddReportPictures, AdminRefusedReason, EditReportText, FeedbackStatus, GithubTokenCheck,
-    GithubTokenState, ListReports, ListedReport, MarkReportReported, PreviewReport,
-    ReadGithubToken, ReadReportPicture, RemoveGithubToken, RemoveReportAttachment,
-    RemoveReportLogs, ReportAttachment, ReportAttachmentKind, ReportEdited, ReportLogUndo,
-    ReportPicture, ReportPictureRead, ReportPreviewed, ReportSent, ReportsListed,
-    RestoreReportAttachment, RestoreReportLogs, SendReport, SetGithubToken,
-    SetReportPictureRemoved,
+    AddReportPictures, AdminRefusedReason, EditReportText, FeedbackStatus,
+    FindReportOfNotification, GithubTokenCheck, GithubTokenState, ListReports, ListedReport,
+    MarkReportReported, PreviewReport, ReadGithubToken, ReadReportPicture, RemoveGithubToken,
+    RemoveReportAttachment, RemoveReportLogs, ReportAttachment, ReportAttachmentKind, ReportEdited,
+    ReportLogUndo, ReportOfNotification, ReportPicture, ReportPictureRead, ReportPreviewed,
+    ReportSent, ReportsListed, RestoreReportAttachment, RestoreReportLogs, SendReport,
+    SetGithubToken, SetReportPictureRemoved,
 };
 use heem_protocol::feedback::FeedbackKind;
 use heem_protocol::ids::Timestamp;
@@ -160,6 +160,17 @@ impl Admin {
                         }
                         Err(error) => self.feedback_failed(actor, re, error),
                     }
+                }
+            }
+            "feedback.find_report" => {
+                if let Some(message) = self.decode::<FindReportOfNotification>(envelope) {
+                    let report_key = match self.notifications.get() {
+                        Some(notifications) => {
+                            notifications.feedback_report_of(&message.notification_id)?
+                        }
+                        None => None,
+                    };
+                    self.reply(actor, re, &ReportOfNotification { report_key });
                 }
             }
             "feedback.preview" => {

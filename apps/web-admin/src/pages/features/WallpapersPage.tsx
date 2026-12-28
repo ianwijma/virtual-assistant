@@ -18,6 +18,7 @@ import {
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import { keptTyped } from "../../typed/keptTyped";
+import { type OpenItemProps, useOpenItem } from "../../useOpenItem";
 import { FeaturePage, type PageProps, type ViewProps } from "./FeaturePage";
 import {
   type FeaturesInterface,
@@ -360,24 +361,35 @@ export function WallpapersView({
   readPicture = noFile,
   onRemoveGallery,
   onTryAgain = doNothing,
-}: ViewProps<WallpaperGalleries> & {
-  /** What the server holds: Discard brings it back. */
-  saved?: WallpaperGalleries;
-  saving?: boolean;
-  sent?: Sent;
-  /** The file of a stored picture, to show it. */
-  readPicture?: (pictureKey: string) => Promise<Blob | undefined>;
-  /** Removing a gallery acts at once: it is not an edit of the draft. */
-  onRemoveGallery?: (galleryKey: string) => void;
-  /** Try again on a picture that failed: it is an unsaved change, so it saves. */
-  onTryAgain?: () => void;
-}) {
-  const [chosen, setChosen] = useState<{ key: string; at: number }>();
+  item,
+  onItemChange,
+}: ViewProps<WallpaperGalleries> &
+  OpenItemProps & {
+    /** What the server holds: Discard brings it back. */
+    saved?: WallpaperGalleries;
+    saving?: boolean;
+    sent?: Sent;
+    /** The file of a stored picture, to show it. */
+    readPicture?: (pictureKey: string) => Promise<Blob | undefined>;
+    /** Removing a gallery acts at once: it is not an edit of the draft. */
+    onRemoveGallery?: (galleryKey: string) => void;
+    /** Try again on a picture that failed: it is an unsaved change, so it saves. */
+    onTryAgain?: () => void;
+  }) {
+  const [chosenKey, setChosenKey] = useOpenItem({ item, onItemChange });
   // A gallery that was just saved has a new key: it keeps its place.
+  const [chosenAt, setChosenAt] = useState<number>();
   const gallery =
-    draft.galleries.find((one) => one.galleryKey === chosen?.key) ??
-    draft.galleries[chosen?.at ?? 0] ??
+    draft.galleries.find((one) => one.galleryKey === chosenKey) ??
+    draft.galleries[chosenAt ?? 0] ??
     draft.galleries[0];
+  const savedKey =
+    chosenKey !== undefined && chosenAt !== undefined && isNewKey(chosenKey)
+      ? gallery?.galleryKey
+      : undefined;
+  useEffect(() => {
+    if (savedKey !== undefined) setChosenKey(savedKey);
+  }, [savedKey, setChosenKey]);
   // The note belongs to one gallery: choosing another one drops it.
   const [held, setHeld] = useState<{ galleryKey: string; note: Note }>();
   const note =
@@ -404,10 +416,8 @@ export function WallpapersView({
   };
   const choose = (key: string) => {
     if (key !== gallery?.galleryKey) setHeld(undefined);
-    setChosen({
-      key,
-      at: draft.galleries.findIndex((one) => one.galleryKey === key),
-    });
+    setChosenKey(key);
+    setChosenAt(draft.galleries.findIndex((one) => one.galleryKey === key));
   };
   return (
     <div className="flex min-w-0 flex-col gap-4 md:flex-row">
@@ -436,7 +446,8 @@ export function WallpapersView({
           const made = newGallery();
           change({ ...draft, galleries: [...draft.galleries, made] });
           setHeld(undefined);
-          setChosen({ key: made.galleryKey, at: draft.galleries.length });
+          setChosenKey(made.galleryKey);
+          setChosenAt(draft.galleries.length);
         }}
       />
       {gallery ? (
@@ -472,7 +483,8 @@ export function WallpapersView({
               })
             }
             onRemoveGallery={() => {
-              setChosen(undefined);
+              setChosenKey(undefined);
+              setChosenAt(undefined);
               onRemoveGallery?.(gallery.galleryKey);
             }}
             onTryAgain={onTryAgain}
@@ -546,6 +558,8 @@ export function WallpapersPage(props: PageProps<FeaturesInterface>) {
             onChange={onChange}
             saving={saving}
             sent={sent}
+            item={props.item}
+            onItemChange={props.onItemChange}
             readPicture={features.readWallpaperPicture}
             onTryAgain={() => void save()}
             onRemoveGallery={(galleryKey) => {

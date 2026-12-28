@@ -1,6 +1,7 @@
 import { Banner, LeaveSheetLayer, PageHead } from "@heem/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { PageSaveBar } from "../../frame/PageSaveBar";
+import type { OpenItemProps } from "../../useOpenItem";
 import type { DraftState } from "./useDraft";
 
 /** The props of the pure view each page exports: the draft and a way to change it. */
@@ -16,7 +17,7 @@ export type DraftActions = Pick<
 >;
 
 /** The props every features page takes. */
-export type PageProps<Features> = {
+export type PageProps<Features> = OpenItemProps & {
   features: Features;
   /** Called when the number of unsaved changes changes, so a frame can ask before it switches destination. */
   onUnsavedChanges?: (changeCount: number, actions: DraftActions) => void;
