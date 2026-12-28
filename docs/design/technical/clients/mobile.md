@@ -318,11 +318,14 @@ iPhone decrypts it. So the relay and Apple never see what it says, and it
 also shows away from home without Tailscale.
 
 **An alarm that was set on another device is sent to a closed iPhone by
-push.** Apple does not promise that such a push arrives. As on every phone,
-the server sends the ring as a notification when the iPhone has not reported
-it within 10 seconds, here by push and with sound. That one is not promised
-either, and silent mode can mute it. Where the alarm is set, Heem says that
-the iPhone might not get it. See [timers](../server/timers.md).
+push.** Apple does not promise that such a push arrives. For an alarm that
+the iPhone has not confirmed, the server sends the ring as a notification
+with sound, 10 seconds after the moment as on every phone. That one is not
+promised either, and silent mode can mute it. An alarm that the iPhone has
+confirmed is left to the iPhone. Where the alarm is set, Heem says that the
+iPhone might not get it. An alarm that was removed on another device can
+still ring on an iPhone that did not hear of it. See
+[timers](../server/timers.md).
 
 **The project's own iOS build is published through the App Store under an
 additional permission** of the licence, under section 7 of the GPLv3,

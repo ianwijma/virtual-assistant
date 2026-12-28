@@ -2,7 +2,7 @@
 
 The order in which the iOS app is built, as parts that each fit one
 thread. It follows [the research](reference/ios.md) and decisions 2441 to
-2449. The same plan as a page is the
+2450. The same plan as a page is the
 [Heem iOS Plan](https://artifact.wijma.cloud/page/obffhph6).
 
 Status: written on 28 December 2026 for the owner to review. Nothing is
@@ -209,8 +209,10 @@ Done when: The iPad trusts the Linux computer over USB.
 - The household screen with the wake word, and a screen that stays on.
 - Guided Access as the kiosk. The set-up explains how a person starts and
   ends it, as the app cannot.
-- The admin panel does not offer the "Kiosk mode" switch for an iPad, and
-  the iPad does not offer leaving with an admin's code.
+- An iPad says at sign-in that the app cannot hold it in kiosk mode. With
+  that the admin panel hides the "Kiosk mode" switch
+  (`apps/web-admin/src/pages/devices`), and the tablet screen leaves out the
+  swipe and the admin's code (`apps/client/src/tablet`).
 - What a removed iPad shows while Guided Access still holds it.
 
 Owns: the household folder of the iOS project
@@ -218,8 +220,9 @@ Owns: the household folder of the iOS project
 Needs: Voice on iOS, Reset and sign out, An iPad
 
 Done when: The iPad answers the wake word from its idle screen after a
-night. An iPad that an admin removes shows nothing of the household any
-more, and says how to end Guided Access.
+night. The switch and the swipe are gone for an iPad, and still there for an
+Android tablet. An iPad that an admin removes shows nothing of the household
+any more, and says how to end Guided Access.
 
 ### Room light with the camera
 
@@ -294,14 +297,16 @@ nothing is sent.
 
 - A small service that passes encrypted notifications on to Apple. It keeps
   no text and cannot read any.
+- It signs in to Apple with a push key of its own, for the app's confirmed
+  identifier. The key stays on the relay.
 - Hosting it goes through a thread in the homelab project.
 
 Owns: a new app in `apps`
 
-Needs: Pay for Apple's account, Encrypted push from the server
+Needs: Signed builds through TestFlight, Encrypted push from the server
 
-Done when: A push from the owner's server reaches Apple through the hosted
-relay.
+Done when: Apple accepts a push from the owner's server, through the hosted
+relay, for the push address of a TestFlight build.
 
 ### Notifications on iOS
 
@@ -313,29 +318,32 @@ relay.
   there is something new when it cannot.
 - The actions of a notification.
 - The receipt goes to the server when the app next connects, and only once
-  the app's own list holds the notification. Until then the server keeps it
-  as not confirmed, and the iPhone does not alert twice for one delivery.
+  the app's own list holds the notification. The push and the delivery over
+  the connection carry the same delivery id, so the iPhone alerts once.
 
 Owns: the notification folder of the iOS project
 
 Needs: Signed builds through TestFlight, Push relay
 
 Done when: A notification shows its text on a closed iPhone without
-Tailscale, and is in the app's list once, after the app was opened at home.
+Tailscale. After the app was opened at home there was one alert, it is in the
+app's list once, and the server has the receipt.
 
 ### Alarms by push: the server
 
 - A silent push when an alarm is set, changed or removed on another device.
 - The server knows which version of its alarms an iPhone has confirmed.
-- The rule of 10 seconds stays: without the iPhone's report that it rang, the
-  server sends the ring as a notification with sound, now by push.
+- For an alarm that the iPhone has not confirmed, the server sends the ring as
+  a notification with sound by push, 10 seconds after the moment. For one it
+  has confirmed it sends none (decision 2450).
 
 Owns: the push module in `apps/server`, and its lines in the timers module
 
 Needs: Encrypted push from the server
 
-Done when: The fake iPhone gets each change. When it reports no ring, the
-notification goes out 10 seconds after the moment.
+Done when: The fake iPhone gets each change. The notification goes out for an
+alarm it did not confirm, and for one that changed after it confirmed, and
+not for one it holds.
 
 ### Alarms by push: the warning
 
@@ -353,14 +361,18 @@ confirms.
 
 - A silent push sets, changes or removes the alarm in AlarmKit and confirms
   it to the server when home can be reached.
-
+- Apple may drop a push. So each time the app wakes or connects, it puts
+  AlarmKit in step with all of the server's alarms, not only with the last
+  change. Until then an alarm that was removed elsewhere can still ring.
 Owns: the alarm folder of the iOS project
 
 Needs: Alarms on iOS, Notifications on iOS, Alarms by push: the server
 
-Done when: Both of these are seen apart. After a push that arrived, the
-alarm itself rings on a closed iPhone, and a removed one does not. With the
-app swiped away, so that the push is not handled, the notification comes.
+Done when: Each of these is seen by itself. After a push that arrived, the
+alarm rings on a closed iPhone without a second alert, and a removed one does
+not ring. With the app
+swiped away, so that the push is not handled, the notification comes. An
+alarm whose removal was dropped is gone after the next connection.
 
 ## Stage 5: App Store, later
 

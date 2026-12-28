@@ -2366,3 +2366,4 @@ points through the question input.
 | 2447 | An alarm set on another device is sent to a closed iPhone by push, with an ordinary notification as the fallback, and Heem says that an iPhone might not get it. Decided on 28 December 2026 | [mobile](design/technical/clients/mobile.md#ios-and-macos) |
 | 2448 | The first iOS version covers the iPhone and the iPad as a household tablet. Decided on 28 December 2026 | [mobile](design/technical/clients/mobile.md#ios-and-macos) |
 | 2449 | The work on iOS starts with a plan in the form of the Heem Build Plan. Decided on 28 December 2026 | [the iOS plan](ios-plan.md) |
+| 2450 | The server sends no extra notification for an alarm that an iPhone has confirmed it holds, only for one it has not confirmed. Decided on 29 December 2026 | [timers](design/technical/server/timers.md), [mobile](design/technical/clients/mobile.md#ios-and-macos) |

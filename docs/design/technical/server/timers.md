@@ -143,6 +143,11 @@ Status: draft. Only the outline is decided.
   it as a notification, which rings the same. When it is not connected the
   ring waits for it, and goes to no other device. An alarm that rings
   twice is better than one that nobody hears.
+- **An iPhone is trusted with an alarm it has confirmed it holds**
+  (decision 2450). With the app closed it may not be able to say that it
+  rang, so the server sends no notification for that alarm. It does for one
+  that the iPhone has not confirmed, or that changed since. See
+  [phone and tablet app](../clients/mobile.md#ios-and-macos).
 - **A device reports a ring only once it is heard,** and the phone does not
   ring again for one that rings, waits or was stopped there.
 - **A late report never takes a snooze away.** A ring that was snoozed on

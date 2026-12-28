@@ -102,8 +102,9 @@ Read in the code (verified). The size of each piece of work is a judgement.
   hour (verified). An app that was swiped away does not get it (assumed).
   Whether the notification extension may set an alarm is disputed: a forum
   answer says no, one blog says it worked (reported). An ordinary
-  notification at the moment of ringing is more likely to arrive, but is not
-  promised either.
+  notification, 10 seconds after the moment as on every phone, is more
+  likely to arrive, but is not promised either. It goes only for an alarm
+  that the iPhone has not confirmed (decision 2450).
 - **Notifications away from home.** A silent wake-up runs the app in the
   background. The extension that fills in a text runs only for a push with
   an alert, and has about 30 seconds (verified). Either way the text cannot
