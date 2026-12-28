@@ -364,15 +364,16 @@ confirms.
 - Apple may drop a push. So each time the app wakes or connects, it puts
   AlarmKit in step with all of the server's alarms, not only with the last
   change. Until then an alarm that was removed elsewhere can still ring.
+
 Owns: the alarm folder of the iOS project
 
 Needs: Alarms on iOS, Notifications on iOS, Alarms by push: the server
 
 Done when: Each of these is seen by itself. After a push that arrived, the
 alarm rings on a closed iPhone without a second alert, and a removed one does
-not ring. With the app
-swiped away, so that the push is not handled, the notification comes. An
-alarm whose removal was dropped is gone after the next connection.
+not ring. With the app swiped away, so that the push is not handled, the
+notification comes. An alarm whose removal was dropped is gone after the next
+connection.
 
 ## Stage 5: App Store, later
 
