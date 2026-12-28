@@ -120,12 +120,6 @@ release.
   page, for a member too. It opens a sheet with the choice between a bug
   and a suggestion, and the same form as the apps. It sends the errors and
   warnings of the page and the name of the browser as its log lines.
-- **Pictures can be added to a report** in every app and in the admin panel
-  (decision 2471). This is not built yet. The admin sees them before the
-  issue is made and can remove each one. After the issue is made they go
-  to the branch `attachments` of the feedback repository, in a folder with
-  the number of the issue, and the issue shows them (decision 2472). They
-  are public, and the admin's token needs the right to write there.
 - **The title of a report filed from an app** is the first line of the
   person's words, cut to 80 characters. The person types no separate
   title (decision 1960).
@@ -225,5 +219,5 @@ Its repository name is hard-coded. Here it is a setting with a default.
 
 ## Open questions
 
-None at the moment. Two readings are listed under "To confirm": how the
-pictures get into the repository, and the server's version in a report.
+None at the moment. One reading is listed under "To confirm": the server's
+version in a report.

@@ -620,17 +620,10 @@ All of these are in [desktop](design/technical/clients/desktop.md).
 
 ### Feedback reports
 
-98. The pictures of a report go to the feedback repository, on a branch,
-    as in the project Soap Tank. How exactly?
-    Reading: as there. The issue is made first. Then its pictures go to
-    the branch `attachments`, in a folder with the number of the issue,
-    and the issue shows them. When that fails the issue stays, and says
-    that the pictures could not be stored.
-    (from feedback 38) [feedback]
-99. Does a report also name the version of the server?
-    Reading: yes, as a fact beside the version of the app. An admin can
-    remove it like every other fact.
-    (from feedback 45) [feedback]
+103. Does a report also name the version of the server?
+     Reading: yes, as a fact beside the version of the app. An admin can
+     remove it like every other fact.
+     (from feedback 45) [feedback]
 
 ## 1. Now
 
