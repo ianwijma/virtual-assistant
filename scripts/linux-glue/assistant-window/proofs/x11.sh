@@ -27,7 +27,7 @@ place() {
 sized() { [ "$(place | cut -d' ' -f3,4)" = "$1" ]; }
 right_edge() { place | awk '{print $1 + $3}'; }
 on_top() { xprop -id "$(window 'Heem assistant')" _NET_WM_STATE | grep -q ABOVE; }
-in_front() { [ "$(xdotool getactivewindow 2>/dev/null)" = "$((16#$(window 'Heem assistant' | cut -c3-)))" ]; }
+in_front() { [ "$(xdotool getactivewindow 2>/dev/null)" = "$((16#$(window "$1" | cut -c3-)))" ]; }
 # press FROM_RIGHT: a click on a button in the top row of the window, this far
 # from its right edge.
 press() {
@@ -49,15 +49,19 @@ open_from_launcher() {
 
 launcher() { visible 'Heem launcher'; }
 measures() { xwininfo -id "$(window 'Heem launcher')" | awk '/Width|Height/{printf "%s%s", sep, $NF; sep=" "}'; }
-# A list in the device's own copy: home is out of reach.
-sqlite3 "$db" "INSERT INTO lists (list_id, list_name, list_kind, list_version)
-  VALUES ('g', 'Groceries', 'checklist', 1);" || exit 2
+# A list the device took from home earlier: home is out of reach. The app makes
+# its table of lists from this saved log at every start.
+sqlite3 "$db" "INSERT INTO log_read_positions VALUES ('household', 1);
+  INSERT INTO saved_log_events (log_id, seq, event_kind, record_key, stored_at_ms, event_fields_json)
+    VALUES ('household', 1, 'list.created', 'list:g', $(date +%s%3N),
+      '{\"list_id\":\"g\",\"list_name\":\"Groceries\",\"list_kind\":\"checklist\"}');" || exit 2
 
 start
 until_true 60 launcher
 sleep 4
 check "the app opens the launcher, and no other window" \
   "launcher && ! visible Heem && ! visible 'Heem settings' && ! assistant"
+check "it has the keyboard right after the start" "in_front 'Heem launcher'"
 import -window root /out/start.png
 # The launcher hears the core without a main window: it finds the list, and the
 # window widens for it. Without an answer the last row, "Ask", opens the assistant.
@@ -81,7 +85,7 @@ check "the launcher opens the assistant" "assistant && ! visible Heem"
 assistant || { tail -30 ~/app.log; finish x11; }
 sleep 2
 check "it opens in the small size" "sized '300 380'"
-check "it has the keyboard" in_front
+check "it has the keyboard" "in_front 'Heem assistant'"
 check "the small one does not stay on top" "! on_top"
 edge=$(right_edge)
 echo "note it opened at $(place)"
@@ -172,7 +176,7 @@ xdotool key ctrl+comma
 until_true 20 settings
 sleep 3
 # "Dark", in the first row with three choices.
-press_in_settings 800 240
+press_in_settings 800 287
 sleep 1
 wmctrl -c 'Heem settings'
 sleep 2
