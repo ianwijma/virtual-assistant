@@ -12,9 +12,9 @@ only if it is tied to that machine or must respond within a frame.
 
 | Data | Lives | Notes |
 |---|---|---|
-| People, roles, shares, routing, settings | Server | The desktop client and the phone and tablet app keep a saved, read-only copy; a setting changed offline waits in the outbox. The admin panel loads system settings from the server each time |
+| People, roles, shares, routing, settings | Server | The desktop client, the phone and tablet app and the web app keep a saved, read-only copy; a setting changed offline waits in the outbox. The admin panel loads system settings from the server each time |
 | Credentials held by the server | Server | Not copied to any device |
-| A person's photo and the pictures of wallpaper galleries | Server | The desktop client and the phone and tablet app keep the pictures they show; the admin panel may keep only the signed-in person's own photo. See [wallpapers](wallpapers.md) |
+| A person's photo and the pictures of wallpaper galleries | Server | The desktop client, the phone and tablet app and the web app keep the pictures they show; the admin panel may keep only the signed-in person's own photo. See [wallpapers](wallpapers.md) |
 | Notifications | Server | A desktop is a source and a display |
 | Clipboard | Captured on the device, stored on the server | The device keeps a local index |
 | New email | Server | Kept for a week by default |
@@ -40,7 +40,7 @@ A change that waits is marked on the device, and the top bar counts the
 changes that wait. A page of settings is saved as one batch from a Save
 bar. See [settings](settings.md).
 
-**The desktop client and the phone and tablet app keep a saved copy** of what they follow, and it knows when
+**The desktop client, the phone and tablet app and the web app keep a saved copy** of what they follow, and it knows when
 that copy was last brought up to date. The client works from it while
 home cannot be reached.
 
@@ -117,8 +117,9 @@ these tables, and adds a device-copy read for lists.
 
 **Nothing that must survive a restart is kept only in memory in an
 app.** The in-memory fakes exist for tests only and are never the store
-of a running Tauri app. The browser fills the same typed stores in with
-its tab storage, and the small page-only `sessionStorage` keys in the
+of a running Tauri app. The web app fills the same typed stores in with a
+database in the browser that lasts when the tab is closed. The admin panel
+fills them in with its tab storage, and the small page-only `sessionStorage` keys in the
 bridge and the admin panel stay.
 
 ## The sync model

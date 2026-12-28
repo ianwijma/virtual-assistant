@@ -33,7 +33,10 @@ the vendor tools. The vault holds only the auth key, which is used once.
 
 ## Finding home at home and away
 
-A device that is set up once keeps finding home by itself.
+A device that is set up once keeps finding home by itself. This holds for
+the installed apps. A browser ties the web app and all it keeps to the one
+address it was opened at. See
+[web app](../clients/web-voice.md#where-it-opens).
 
 - **The server tells its addresses** to every signed-in device, with
   `session.server_addresses`: after each sign-in, and to all of them when

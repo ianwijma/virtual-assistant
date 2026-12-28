@@ -11,8 +11,8 @@ A full single-page web application, served by the server. Everything the
 server and the system do can be configured here. It is the place that
 fulfils "a screen for every setting".
 
-It has a link "Open web app", which opens the [web app](web-voice.md) at
-`/app` on the same server (decision 2448).
+It has a link that opens the [web app](web-voice.md) at `/app` on the same
+server (decision 2448). Reading: it is called "Open web app".
 
 ## What it holds
 

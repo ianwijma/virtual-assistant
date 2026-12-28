@@ -26,7 +26,13 @@ who do not want to install the app.
 - **At `/app` on the server's own address** (decision 2447). The admin
   panel stays where it is. The server serves both, so the page knows its
   server and does not search for it.
-- **The admin panel has a link to it,** "Open web app" (decision 2448).
+- **The admin panel has a link to it** (decision 2448).
+  Reading: it is called "Open web app".
+- **A browser ties the page to the address it was opened at.** The sign-in,
+  the saved copy and changes that wait belong to that address. Opened at
+  another address of the same server, the page is a new device that has to
+  be set up. Which address it uses is under
+  [Open questions](#open-questions).
 - **A public domain comes later.** The same page on a domain of the project
   would need no certificate to be installed. That is
   [issue 905](https://github.com/ianwijma/virtual-assistant/issues/905).
@@ -38,8 +44,10 @@ serves the page with the household's own certificate and the steps to
 install it, and a link to the HTTPS address. See
 [networking](../server/networking.md#ports-and-addresses).
 
-A browser that does not trust the certificate has no microphone, and
-cannot open the page while home cannot be reached.
+A browser that does not trust the certificate first shows a warning. Where
+the browser lets a person go past it, the page opens, but it is not relied
+on for the microphone or for opening without home. Some browsers do not let
+a person past it.
 
 ## Personal or household
 
@@ -54,8 +62,8 @@ and waits for an admin's approval. See [pairing](../server/pairing.md).
 - **A page that is not set up shows the choice screen first.** The
   exception is a household that allows any browser to reach its guest
   assistant: there a guest reaches it without set-up, and a quiet link on
-  the page leads to the set-up. Without a trusted certificate the guest can
-  type but not talk. See
+  the page leads to the set-up. Without a trusted certificate the guest has
+  to go past the browser's warning, and can then type but not talk. See
   [identity and sharing](../server/identity-and-sharing.md).
 
 ## While home cannot be reached
@@ -65,19 +73,22 @@ copy in the browser, writes there first, and sends what waits when home is
 back. See [data and sync](../server/data-and-sync.md). The assistant and
 voice need home, as on every client.
 
-- **The page itself is kept in the browser too,** so that it opens without
-  home. A browser allows that only with a trusted certificate.
+- **The page itself is kept in the browser too,** by a service worker with
+  a cache, so that it opens without home. That needs a trusted certificate
+  and one earlier visit while home could be reached.
 - **A timer rings only while the page is open.** A closed page cannot ring.
-- **A browser may delete the copy.** Safari does so after 7 days without
-  use, unless the page is on the Home Screen. A change that was not sent
+  A page in the background may be paused by the browser, and sound may need
+  one touch on the page first.
+- **A browser may delete the copy.** Safari may do so after 7 days in which
+  nobody used the page, unless it is on the Home Screen. A change that was not sent
   yet is then lost, and the page is set up again.
 
 ## Voice and chat
 
 - **The page streams audio to the server,** and the server detects the wake
   word. See [wake word](../voice/wake-word.md).
-- **It listens only while the page is visible.** A browser cannot listen in
-  the background.
+- **It listens only while the page is visible.** Browsers differ in what a
+  hidden page may do, so the web app does not listen there.
 - By default the household form is spoken to.
 - **A button opens the conversation as text.** It shows what has been said
   so far. The person's final text is added when their turn has ended.
@@ -87,11 +98,12 @@ voice need home, as on every client.
 ## On a TV
 
 A TV only shows things (decision 2445): the clock, the timers, the figure
-and the cards. It is controlled by voice where it has a microphone, and
-otherwise from another device. The screens are not made for the remote.
+and the cards. It is controlled by voice where it has a microphone and the
+browser gives the page access to it, and otherwise from another device. The
+screens are not made for the remote.
 
-- **An admin sets "Only show" for the device,** in the admin panel. It hides
-  every button. The set-up itself is done once with whatever the TV's
+- Reading: an admin sets "Only show" for the device in the admin panel. It
+  hides every button. The set-up itself is done once with whatever the TV's
   browser offers.
 
 ## Notifications
@@ -110,8 +122,8 @@ Who wants them at any time installs the app.
 - **The character is drawn as in every client,** with three.js and
   `@pixiv/three-vrm` on a canvas, through WebGL 2, with the pose from the
   Rust core. See [the figure framework](../figure/README.md).
-- **What only the installed app can do is left out:** kiosk mode, the share
-  sheet, listening with the screen off, and alarms while the app is closed.
+- **What needs the installed app is left out:** kiosk mode, being a target
+  in the share sheet of other apps, listening with the screen off, and alarms while the app is closed.
 
 ## Verified and assumed
 
@@ -126,6 +138,11 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
+- Which of the server's addresses does the web app use? A browser ties the
+  page to one address, and a home address such as 192.168.1.10 can change.
+  Suggested answer: the computer's `.local` name, which stays the same. The
+  link in the admin panel and `/app` at a number address lead there. Where
+  a device does not know the name, the number address is used.
 - How does a page know that it only shows things, as on a TV?
   Reading: an admin sets "Only show" for that device in the admin panel.
   (To confirm.)

@@ -633,6 +633,13 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      Reading: the same as the household tablet: the idle screen, talking,
      and the household's lists and timers.
      (from decision 2442) [web app]
+101. Which of the server's addresses does the web app use? A browser ties
+     the page, its sign-in and its saved copy to one address, and a home
+     address such as 192.168.1.10 can change.
+     Suggested answer: the computer's `.local` name, which stays the same.
+     The link in the admin panel and `/app` at a number address lead there.
+     Where a device does not know the name, the number address is used.
+     (from the review of #906) [web app]
 
 ## 1. Now
 
@@ -893,6 +900,9 @@ detail.
 [wake word]: design/technical/voice/wake-word.md
 [speaker identification]: design/technical/voice/speaker-identification.md
 [notifications]: design/technical/server/notifications-and-routing.md
+[notifications and routing]: design/technical/server/notifications-and-routing.md
+[lists and timers]: design/visual/lists-and-timers.md
+[described screens]: design/technical/a2ui.md
 [ai providers]: design/technical/server/ai-providers.md
 [modules]: design/technical/modules/README.md
 [bridge]: design/technical/clients/bridge.md
