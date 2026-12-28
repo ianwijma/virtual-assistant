@@ -19,6 +19,7 @@ use super::interruption::{InterruptionEvent, InterruptionSettings, InterruptionT
 use super::own_words::is_from_reply;
 use super::summon::{KeptSpeech, SpeechOrigin, SummonCheck, SummonVerdict};
 use super::timeline::{RequestTimeline, TimelineStep};
+use super::writer::{LiveWriting, RequestWriter, SpokenTurn, text_of};
 
 /// What the loop is fed.
 #[derive(Clone, Debug, PartialEq)]
@@ -108,6 +109,8 @@ pub struct VoiceLoop {
     gate: Box<dyn SpeechGate>,
     clock: Arc<dyn Clock>,
     interruption: InterruptionSettings,
+    /// Gives a better text of what is said to the assistant.
+    request_writer: Option<Arc<dyn RequestWriter>>,
 }
 
 impl VoiceLoop {
@@ -132,7 +135,14 @@ impl VoiceLoop {
             gate,
             clock,
             interruption,
+            request_writer: None,
         }
+    }
+
+    /// Have the requests written down by another recogniser too.
+    pub fn with_request_writer(mut self, writer: Option<Arc<dyn RequestWriter>>) -> Self {
+        self.request_writer = writer;
+        self
     }
 
     /// Run until `Closed` arrives, the inputs end or the outputs are dropped.
@@ -264,6 +274,8 @@ struct Hold {
     texts: Vec<String>,
     /// The frames of those turns, for the summon check.
     utterance: Vec<AudioFrame>,
+    /// The turns themselves, for the text of the request.
+    turns: Vec<SpokenTurn>,
     /// The clause that played at the press: from here on the reply's words can be heard.
     first_clause: usize,
     /// The text of an answer that ended by itself during the hold. Its last sound may
@@ -315,6 +327,15 @@ struct KeptTurn {
 }
 
 impl KeptTurn {
+    /// Its sound, for the text of the request. As many frames as fit can be a part of it.
+    fn spoken(&self) -> SpokenTurn {
+        SpokenTurn {
+            frames: self.frames.clone(),
+            is_cut: self.frames.len() >= MAX_UTTERANCE_FRAMES,
+            writing: None,
+        }
+    }
+
     fn speech(&self) -> KeptSpeech<'_> {
         KeptSpeech {
             frames: &self.frames,
@@ -463,6 +484,8 @@ struct UtteranceCapture {
     speech_frames: usize,
     /// The recogniser has reported speech.
     speech_started: bool,
+    /// The speech is written down elsewhere while it is said.
+    writing: Option<LiveWriting>,
 }
 
 impl UtteranceCapture {
@@ -472,7 +495,13 @@ impl UtteranceCapture {
         if self.speech_started {
             self.speech_frames += 1;
             if self.frames.len() < MAX_UTTERANCE_FRAMES {
+                if let Some(writing) = &self.writing {
+                    writing.push(&frame);
+                }
                 self.frames.push(frame);
+            } else {
+                // Too long to be written down elsewhere.
+                self.writing = None;
             }
             return;
         }
@@ -489,9 +518,18 @@ impl UtteranceCapture {
 
     /// Hand over the frames and start again.
     fn take(&mut self) -> Vec<AudioFrame> {
-        self.speech_started = false;
-        self.speech_frames = 0;
-        std::mem::take(&mut self.frames)
+        self.take_turn().frames
+    }
+
+    /// Hand over the turn, with its text when that is on its way, and start again.
+    fn take_turn(&mut self) -> SpokenTurn {
+        let turn = SpokenTurn {
+            is_cut: self.speech_frames > MAX_UTTERANCE_FRAMES,
+            frames: std::mem::take(&mut self.frames),
+            writing: self.writing.take(),
+        };
+        self.clear();
+        turn
     }
 
     /// Drop the frames and start again.
@@ -499,6 +537,7 @@ impl UtteranceCapture {
         self.frames.clear();
         self.speech_started = false;
         self.speech_frames = 0;
+        self.writing = None;
     }
 }
 
@@ -1180,8 +1219,10 @@ impl Runner {
         let origin = first.origin;
         let mut texts = Vec::new();
         let mut utterance: Vec<AudioFrame> = Vec::new();
+        let mut spoken = Vec::new();
         self.timeline = RequestTimeline::new();
         for turn in self.next_words.turns.drain(..together) {
+            spoken.push(turn.spoken());
             if texts.is_empty() {
                 self.timeline
                     .push(TimelineStep::SpeechStarted, turn.began_ms);
@@ -1197,12 +1238,13 @@ impl Runner {
             frames: &utterance,
             origin,
         };
+        let heard_text = texts.join(" ");
         let verdict = self
             .config
             .summon_check
-            .check_kept(&texts.join(" "), speech)
+            .check_kept(&heard_text, speech)
             .await;
-        self.follow_verdict(verdict).await
+        self.follow_verdict(verdict, &heard_text, spoken).await
     }
 
     /// A fresh speech recogniser stream. Whatever was open is dropped.
@@ -1582,6 +1624,9 @@ impl Runner {
                 self.speech_origin = self.origin_of_speech(REPORT_DELAY_FRAMES);
                 self.utterance.speech_started();
                 self.mark_once(TimelineStep::SpeechStarted);
+                if self.config.summon_check.is_spoken_to() {
+                    self.write_while_said();
+                }
                 self.config.summon_check.on_speech_started().await;
             }
             SttEvent::EndOfTurn { .. } if self.phase == LoopState::Listening && !words => {
@@ -1593,22 +1638,22 @@ impl Runner {
                 self.utterance.clear();
             }
             SttEvent::EndOfTurn { text } if self.phase == LoopState::Listening && words => {
-                let frames = self.utterance.take();
+                let turn = self.utterance.take_turn();
                 let text = text.trim();
                 if is_stop_word(text) {
-                    self.drop_words_before_stop(&frames).await;
+                    self.drop_words_before_stop(&turn.frames).await;
                 }
                 if self.has_next_words() && !is_stop_word(text) {
                     // What was said while the assistant thought comes before these words.
-                    self.keep_turn(text, frames);
+                    self.keep_turn(text, turn.frames);
                     self.next_words.speaking_since_ms = None;
                 } else {
                     let speech = KeptSpeech {
-                        frames: &frames,
+                        frames: &turn.frames,
                         origin: self.speech_origin,
                     };
                     let verdict = self.config.summon_check.check_said(text, speech).await;
-                    self.follow_verdict(verdict).await?;
+                    self.follow_verdict(verdict, text, vec![turn]).await?;
                 }
             }
             _ => {}
@@ -1616,10 +1661,65 @@ impl Runner {
         Ok(())
     }
 
-    /// What a person said is a request, or overheard.
-    async fn follow_verdict(&mut self, verdict: SummonVerdict) -> Flow {
+    /// Have the speech that just began written down while it is said, when another recogniser
+    /// writes the requests down.
+    fn write_while_said(&mut self) {
+        if let Some(writer) = &self.config.request_writer {
+            let language = &self.config.stt_settings.language;
+            let so_far = &self.utterance.frames;
+            self.utterance.writing = Some(LiveWriting::begin(writer.as_ref(), language, so_far));
+        }
+    }
+
+    /// The text of a request from the other recogniser, or else `request_text`, which came
+    /// from the loop's own. `heard_text` is all that the own one heard.
+    async fn written_request(
+        &mut self,
+        request_text: String,
+        heard_text: &str,
+        turns: Vec<SpokenTurn>,
+    ) -> Result<String, OutputsGone> {
+        let summon_check = self.config.summon_check.clone();
+        let Some(writer) = self.config.request_writer.clone() else {
+            return Ok(request_text);
+        };
+        if !summon_check.is_answered() {
+            return Ok(request_text);
+        }
+        // The person sees at once that they were heard.
+        self.set_phase(LoopState::Thinking).await?;
+        let language = &self.config.stt_settings.language;
+        let Some(written) = text_of(writer.as_ref(), language, turns).await else {
+            return Ok(request_text);
+        };
+        // Without a wake phrase in front the whole text is the request.
+        let request = if request_text == heard_text {
+            written
+        } else {
+            summon_check.request_in(&written)
+        };
+        Ok(if request.trim().is_empty() {
+            request_text
+        } else {
+            request
+        })
+    }
+
+    /// What a person said in these turns is a request, or overheard.
+    async fn follow_verdict(
+        &mut self,
+        verdict: SummonVerdict,
+        heard_text: &str,
+        turns: Vec<SpokenTurn>,
+    ) -> Flow {
         match verdict {
-            SummonVerdict::ForAssistant { request_text } => self.start_answer(request_text).await,
+            SummonVerdict::ForAssistant { request_text } => {
+                self.mark(TimelineStep::SpeechStopped);
+                let request_text = self
+                    .written_request(request_text, heard_text, turns)
+                    .await?;
+                self.start_answer(request_text).await
+            }
             SummonVerdict::NotForAssistant => {
                 // Overheard: nothing is shown. A fresh recogniser and a fresh timeline wait
                 // for the next turn.
@@ -1716,7 +1816,6 @@ impl Runner {
     }
 
     async fn start_answer(&mut self, request_text: String) -> Flow {
-        self.mark(TimelineStep::SpeechStopped);
         self.emit(LoopOutput::Heard {
             text: request_text.clone(),
             done: true,
@@ -2018,6 +2117,7 @@ impl Runner {
         self.held = Some(Hold {
             texts: Vec::new(),
             utterance: Vec::new(),
+            turns: Vec::new(),
             first_clause,
             ended_reply_text: String::new(),
             frames_since_reply: 0,
@@ -2121,7 +2221,10 @@ impl Runner {
         match event {
             SttEvent::SpeechStarted => {
                 self.utterance.speech_started();
+                // The key says that it is for the assistant. Over an answer it can also be
+                // the loudspeaker that is heard.
                 if self.phase == LoopState::Listening {
+                    self.write_while_said();
                     if let Some(hold) = &mut self.held
                         && hold.frames_since_reply > REPLY_TAIL_FRAMES
                     {
@@ -2134,11 +2237,13 @@ impl Runner {
                 }
             }
             SttEvent::EndOfTurn { text } if words => {
-                let frames = self.utterance.take();
+                let turn = self.utterance.take_turn();
                 if let Some(hold) = &mut self.held {
                     hold.texts.push(text.trim().to_owned());
                     let room = MAX_UTTERANCE_FRAMES.saturating_sub(hold.utterance.len());
-                    hold.utterance.extend(frames.into_iter().take(room));
+                    let frames = turn.frames.iter().take(room).cloned();
+                    hold.utterance.extend(frames);
+                    hold.turns.push(turn);
                 }
             }
             SttEvent::EndOfTurn { .. } => {
@@ -2218,6 +2323,7 @@ impl Runner {
             if self.is_too_old(&before) {
                 self.mark(TimelineStep::KeptTurnDropped);
             } else if is_one_voice {
+                hold.turns.insert(0, before.spoken());
                 request = format!("{} {request}", before.text);
                 let room = MAX_UTTERANCE_FRAMES.saturating_sub(before.frames.len());
                 let rest = std::mem::take(&mut hold.utterance);
@@ -2238,7 +2344,9 @@ impl Runner {
             self.timeline.push(TimelineStep::SpeechStarted, at_ms);
         }
         match verdict {
-            SummonVerdict::ForAssistant { request_text } => self.start_answer(request_text).await,
+            verdict @ SummonVerdict::ForAssistant { .. } => {
+                self.follow_verdict(verdict, &request, hold.turns).await
+            }
             SummonVerdict::NotForAssistant => {
                 // A lone "stop": nothing is shown, and a fresh recogniser waits.
                 self.timeline = RequestTimeline::new();

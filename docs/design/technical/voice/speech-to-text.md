@@ -63,9 +63,30 @@ assistant, where this part works. It is to be confirmed in Rust.
   with the wake word in it, and what follows in that conversation. In a
   call, and while a push-to-talk key is held, it goes there from the start.
   This holds for every cloud company.
+- **The server's own model hears everything all the same.** It finds the
+  wake word, "stop" and the end of a turn, and gives the text that counts
+  when the company fails. The company only writes down a turn that is for an
+  assistant.
+- **A request with the wake word is sent when it is finished,** as only
+  then it is known to be one. In an open conversation, in a call and while
+  the key is held the sound goes along while the person speaks, which is
+  faster. Measured on 28 December 2026 on the development machine, with
+  sentences of 3 and 4 seconds, from the end of the sound to the text:
+
+  | | Sent when finished | Sent while speaking |
+  |---|---|---|
+  | ElevenLabs Scribe v3 Live | 690 to 1100 ms | 210 to 240 ms |
+  | Deepgram Nova-3 | 1670 to 1950 ms | 360 to 390 ms |
+
 - **The Speech page says so** under the choice, as with a cloud voice.
 - **When the company cannot write it down, the server's own model does,**
   from the same sound, so nothing has to be said again.
+  A company that failed is left alone for a minute, unless its key
+  changes. A text that is not there 3 seconds after the request counts as
+  a failure, and so does speech of more than 30 seconds.
+- **The sound of a refused voice goes to no company.**
+- **The choice is read for each request,** so a switch to the server's own
+  model counts at once, also in a conversation that is going on.
 - **Word hints are sent along** to ElevenLabs: the names of the
   household's people and its assistants, so that they are written well.
 

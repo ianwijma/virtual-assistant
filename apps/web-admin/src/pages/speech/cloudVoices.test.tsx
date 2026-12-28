@@ -78,6 +78,7 @@ function scriptedServer(storedVoice: string, first: CloudVoiceState) {
             state,
           },
         ],
+        transcription_providers: [],
       };
       if (state === "loading") {
         waits += 1;

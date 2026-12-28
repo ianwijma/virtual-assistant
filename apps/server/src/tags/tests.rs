@@ -186,6 +186,7 @@ async fn run(
             speech_gap_ms: 200,
             false_interruption_silence_ms: 1000,
         },
+        request_writer: None,
     };
     let context = TagLogContext {
         assistant: "test".into(),

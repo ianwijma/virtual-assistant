@@ -85,7 +85,7 @@ function server(first: ModelState["stage"], alwaysListed = false) {
         return new Promise(() => {});
       }
       if (!alwaysListed && states[1]?.stage.type !== "installed")
-        return { voices: [], companies: [] };
+        return { voices: [], companies: [], writers: [] };
       answered.installed += 1;
       return {
         voices: [
@@ -98,6 +98,7 @@ function server(first: ModelState["stage"], alwaysListed = false) {
           },
         ],
         companies: [],
+        writers: [],
       };
     },
   };

@@ -30,7 +30,10 @@ use crate::admin::{Admin, SpeechEngines, VoiceLoader};
 use crate::db::Database;
 use crate::settings::SqliteSettingStore;
 use crate::vault::Vault;
-use crate::voice::{CloudCompany, CloudSpeech, CloudVoiceTest, OwnVoice, real_cloud_engines};
+use crate::voice::{
+    CloudCompany, CloudSpeech, CloudVoiceTest, CloudWriter, OwnVoice, WritingCompany,
+    chosen_company, names_in_the_house, real_cloud_engines, real_writers,
+};
 
 /// The voice the first set-up downloads.
 const DEFAULT_LOCAL_VOICE: &str = "en_US-ljspeech-medium";
@@ -328,7 +331,13 @@ fn build_speech_engines(
 
     let speech_to_text = if wanted.speech_to_text_provider.is_none() {
         None
-    } else if is_local(&wanted.speech_to_text_provider) {
+    } else if is_local(&wanted.speech_to_text_provider)
+        // The own model finds the wake word, and goes on when the company fails.
+        || wanted
+            .speech_to_text_provider
+            .as_deref()
+            .is_some_and(|provider| WritingCompany::of_provider(provider).is_some())
+    {
         match load_speech_to_text(models_dir) {
             Ok(engine) => {
                 Some(Arc::new(engine) as Arc<dyn heem_core::ports::speech_to_text::SpeechToText>)
@@ -475,6 +484,16 @@ fn spawn_reloads(
     tokio::spawn(async move {
         let settings = SqliteSettingStore::new(database);
         let vault = admin.vault.clone();
+        if let Some(voice) = &voice {
+            let settings = admin.settings.clone();
+            let house = admin.clone();
+            voice.set_request_writer(Arc::new(CloudWriter::new(
+                Arc::new(move || chosen_company(settings.values())),
+                vault.clone(),
+                Arc::new(move || names_in_the_house(&house.identity, &house.assistants)),
+                real_writers(),
+            )));
+        }
         // The server's own voice of the last build.
         let mut own_voice: Option<OwnVoice> = None;
         let mut attempted: Option<Wanted> = None;

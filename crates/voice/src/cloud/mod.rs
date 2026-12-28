@@ -1,6 +1,7 @@
 //! Speech to text and text to speech by cloud providers.
 //!
 //! - [`DeepgramSpeechToText`]: Deepgram's live websocket.
+//! - [`ElevenLabsWriter`] and [`DeepgramWriter`]: the text of a request.
 //! - [`ElevenLabsTextToSpeech`]: ElevenLabs' streaming endpoint with timestamps.
 //! - [`CartesiaTextToSpeech`]: Cartesia's websocket with word timestamps.
 //! - [`elevenlabs_voices`] and [`cartesia_voices`]: the voices a key gives.
@@ -16,6 +17,7 @@ mod elevenlabs;
 mod frames;
 mod voices;
 mod websocket;
+mod writers;
 
 use std::future::Future;
 use std::sync::Arc;
@@ -31,6 +33,7 @@ pub use elevenlabs::{
     DEFAULT_ELEVENLABS_MODEL, ELEVENLABS_MODELS, ElevenLabsTextToSpeech, elevenlabs_model_expresses,
 };
 pub use voices::{CloudVoice, cartesia_voices, elevenlabs_voices};
+pub use writers::{DeepgramWriter, ElevenLabsWriter};
 
 /// Told why a voice stopped on the way, which its stream of sound cannot say. The reason
 /// never holds the key.

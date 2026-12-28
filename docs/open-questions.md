@@ -662,6 +662,14 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     chosen, as a test must test the chosen model. The page says so before
     the recording starts. In the test of the wake word it never does.
     (from the review of #902) [speech to text]
+106. Only what is said to an assistant goes to a cloud company, and with the
+     wake word in front that is known only once the sentence is finished.
+     Its answer then comes later: about 1 second with ElevenLabs and 2 with
+     Deepgram. In an open conversation it is 0.2 and 0.4 seconds. Is that
+     wait accepted?
+     Reading: yes. Privacy comes before speed here, and an admin chooses
+     the cloud.
+     (from feedback 59) [speech to text]
 
 ### Feedback reports
 
