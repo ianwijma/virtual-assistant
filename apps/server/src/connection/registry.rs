@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use heem_protocol::conversations::ConversationEntered;
 use heem_protocol::ids::DeviceId;
+use heem_protocol::permission::PermissionDenied;
 use heem_protocol::signin::{Granted, RefusedReason};
 use heem_protocol::{Envelope, MessageId};
 use tokio::sync::mpsc::UnboundedSender;
@@ -328,8 +329,9 @@ impl ConnectionSink {
         }
     }
 
-    /// The turn is about the words in this message: where they went is told as the
-    /// answer to it, so the device knows which of its words it is about.
+    /// The turn is about the words in this message: where they went, or that they are
+    /// not taken, is told as the answer to it, so the device knows which of its words
+    /// it is about.
     pub fn about_words(mut self, words: Option<MessageId>) -> Self {
         self.words = words;
         self
@@ -360,8 +362,8 @@ impl VoiceSink for ConnectionVoiceSink {
 
 impl ReplySink for ConnectionSink {
     fn send(&self, mut envelope: Envelope) {
-        if envelope.is::<ConversationEntered>() {
-            envelope.re = self.words;
+        if envelope.is::<ConversationEntered>() || envelope.is::<PermissionDenied>() {
+            envelope.re = envelope.re.or(self.words);
         }
         let _ = self.commands.send(Command::Send(envelope));
     }

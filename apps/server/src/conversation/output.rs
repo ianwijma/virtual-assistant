@@ -11,6 +11,7 @@ use heem_modules::ToolOutcome;
 use heem_protocol::character::{TagEvent, TagMoment};
 use heem_protocol::conversations::ConversationEntered;
 use heem_protocol::ids::{AssistantId, ConversationId};
+use heem_protocol::permission::PermissionDenied;
 use heem_protocol::voice::{Closed, DeviceState, Speaker, ToolsUsed, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
 
@@ -514,6 +515,13 @@ impl Output {
         self.send(&ConversationEntered {
             conversation_id: ConversationId(conversation.to_string()),
             assistant: assistant.clone(),
+        });
+    }
+
+    /// Tell the device that the words are not taken: it gives them back to the person.
+    pub(super) fn denied(&self, reason: &str) {
+        self.send(&PermissionDenied {
+            reason: reason.to_string(),
         });
     }
 
