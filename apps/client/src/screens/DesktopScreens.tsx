@@ -64,7 +64,6 @@ import {
   leaveSheets,
   type MediaPlayback,
   PlayingRow,
-  type SideBarPerson,
   type TabArea,
   useMusicPlayer,
 } from "@heem/ui";
@@ -95,6 +94,7 @@ import {
   settleAction,
   snoozeAction,
 } from "./notificationActions";
+import { sidePersonOf } from "./sidePerson";
 import { type MissingSound, stateOfTalking } from "./stateOfTalking";
 import { usePeople } from "./usePeople";
 import { usePinnedAreas } from "./usePinnedAreas";
@@ -212,20 +212,6 @@ const householdBarKeys = ["assistant", "lists", "timeline", "chat"];
 
 /** The four where the assistant has a window of its own. */
 const windowBarKeys = ["overview", "lists", "timeline", "chat"];
-
-const accents = [
-  "tide",
-  "ember",
-  "aurora",
-  "moss",
-  "blossom",
-  "cherry",
-  "graphite",
-] as const;
-
-function accentOf(value: unknown): SideBarPerson["accent"] {
-  return accents.find((accent) => accent === value) ?? "tide";
-}
 
 // A page a card points at. The address may be private, so a failure is told
 // without it.
@@ -630,15 +616,8 @@ export function DesktopScreens({
     [notifications, timerEntries],
   );
 
-  const name = me?.name ?? "";
-  const initial = name.trim().slice(0, 1).toUpperCase();
-  const accent = accentOf(me?.accent);
-  const sidePerson: SideBarPerson = {
-    name,
-    initial,
-    accent,
-    photo: me?.photoUrl,
-  };
+  const sidePerson = sidePersonOf(me);
+  const { name, initial } = sidePerson;
   const callPerson = { name, initial, photo: me?.photoUrl };
   const avatar = (
     <Avatar size={32} photo={me?.photoUrl} name={name}>

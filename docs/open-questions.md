@@ -719,6 +719,13 @@ All of these are in [visual desktop](design/visual/desktop.md).
 109. What does a chat that is opened again show of its cards?
     Reading: its words, and only the cards of this run of the app. Cards are
     not kept with a chat. (from feedback 46)
+110. Does the main window go away too where the desktop shows no cards of
+    Heem, such as GNOME on Wayland without the extension?
+    Reading: no. It stays there with the areas and the cards, until the
+    extension runs: the cards would show nowhere. (from feedback 46)
+111. How does a person change the four chips without the main window?
+    Reading: in the launcher: "Change the four chips", or Edit in the sheet
+    of all areas. A list can be one of them. (from feedback 46)
 
 ## 1. Now
 

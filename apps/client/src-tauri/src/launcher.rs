@@ -11,6 +11,8 @@ use tauri::{
     WebviewWindowBuilder, WindowEvent,
 };
 
+use crate::assistant_window::ASSISTANT_WINDOW;
+use crate::card_window::{CARDS_APART_SCRIPT, CARDS_WINDOW};
 use crate::storage::DeviceStore;
 use crate::storage::launcher_action_uses as uses;
 
@@ -141,24 +143,68 @@ fn give_size(window: &tauri::WebviewWindow, width: f64, height: f64) {
     let _ = window.set_size(size);
 }
 
-/// What the launcher asks of the main window.
+/// What a part of the app asks to open.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum LauncherCommand {
-    OpenArea { area_key: String },
+    /// An area: in the launcher, or in the main window where that has them.
+    OpenArea {
+        area_key: String,
+    },
     OpenSettings,
 }
 
-/// The event the main window hears when the launcher hands it a command.
+/// The event the launcher or the main window hears when it gets a command.
 pub const LAUNCHER_COMMAND_EVENT: &str = "launcher-command";
+
+/// Tells the pages of the main window and the launcher that the launcher has
+/// the areas: after the set-up the main window is only the settings.
+pub const AREAS_IN_LAUNCHER_SCRIPT: &str = "window.__HEEM_AREAS_IN_LAUNCHER__ = true;";
+
+/// Whether the launcher has every area, as on a person's own computer. The main
+/// window is then the set-up, and after it the window of the settings.
+///
+/// Not where the cards or the assistant have no window of their own, such as
+/// GNOME on Wayland without the extension: there the main window stays as it
+/// is, or its cards would show nowhere. Nor with the fake core.
+pub fn has_the_areas(manager: &impl Manager<tauri::Wry>) -> bool {
+    manager.get_webview_window(LAUNCHER_WINDOW).is_some() && may_have_the_areas(manager)
+}
+
+/// As [`has_the_areas`], for a launcher that is made now.
+fn may_have_the_areas(manager: &impl Manager<tauri::Wry>) -> bool {
+    manager.try_state::<Arc<DeviceStore>>().is_some()
+        && [CARDS_WINDOW, ASSISTANT_WINDOW]
+            .iter()
+            .all(|label| manager.get_webview_window(label).is_some())
+}
+
+/// Whether the launcher has the areas and somebody has set the app up, so that
+/// opening the app opens the launcher.
+pub fn stands_for_the_app(manager: &impl Manager<tauri::Wry>) -> bool {
+    has_the_areas(manager)
+        && manager
+            .try_state::<Arc<DeviceStore>>()
+            .is_some_and(|store| {
+                store.signed_in_person().ok().flatten().is_some()
+                    && !crate::voice_step_is_left(&store)
+            })
+}
 
 /// Create the launcher window, hidden, so its page listens from the start and
 /// misses no notification.
 pub fn create_launcher_window(app: &mut tauri::App) -> tauri::Result<()> {
     let (width, height) = LAUNCHER_NARROW_SIZE;
     app.manage(WantedSize(Mutex::new((width, height))));
+    let scripts = if may_have_the_areas(app) {
+        // Its Timers area says when the person has a ringing timer in sight.
+        format!("{AREAS_IN_LAUNCHER_SCRIPT}{CARDS_APART_SCRIPT}")
+    } else {
+        String::new()
+    };
     let window =
         WebviewWindowBuilder::new(app, LAUNCHER_WINDOW, WebviewUrl::App(LAUNCHER_PAGE.into()))
+            .initialization_script(scripts)
             .title("Heem launcher")
             .inner_size(LAUNCHER_LEAST.0, LAUNCHER_LEAST.1)
             .min_inner_size(LAUNCHER_LEAST.0, LAUNCHER_LEAST.1)
@@ -263,9 +309,17 @@ pub fn launcher_hide(app: AppHandle) {
     }
 }
 
-/// Hide the launcher, bring the main window forward and give it the command.
+/// Open what the command asks for: an area in the launcher where that has them.
+/// Everything else hides the launcher, brings the main window forward and gives
+/// it the command.
 #[tauri::command]
 pub fn launcher_hand_over(app: AppHandle, command: LauncherCommand) -> Result<(), String> {
+    if matches!(command, LauncherCommand::OpenArea { .. }) && stands_for_the_app(&app) {
+        show_launcher(&app, None);
+        return app
+            .emit_to(LAUNCHER_WINDOW, LAUNCHER_COMMAND_EVENT, command)
+            .map_err(|error| error.to_string());
+    }
     launcher_hide(app.clone());
     if app.get_webview_window(MAIN_WINDOW).is_none() {
         // Closed with X: make it again. Its page is not listening yet, so the
@@ -288,8 +342,36 @@ pub fn launcher_hand_over(app: AppHandle, command: LauncherCommand) -> Result<()
         .map_err(|error| error.to_string())
 }
 
+/// The set-up is over: the launcher opens in place of its window. Not on a
+/// computer that became a household one: that starts again without a launcher.
+#[tauri::command]
+pub fn launcher_after_set_up(app: AppHandle) {
+    let is_a_persons = app
+        .try_state::<Arc<DeviceStore>>()
+        .is_some_and(|store| store.signed_in_person().ok().flatten().is_some());
+    if !is_a_persons || !has_the_areas(&app) {
+        return;
+    }
+    show_launcher(&app, None);
+    if let Some(main) = app.get_webview_window(MAIN_WINDOW)
+        && let Err(error) = main.destroy()
+    {
+        eprintln!("heem: could not close the window of the set-up: {error}");
+    }
+}
+
+/// The person started the app again, such as with its icon: the launcher, or
+/// the main window while the set-up is not done and where that has the areas.
+pub(crate) fn bring_app_forward(app: &AppHandle, activation_token: Option<&str>) {
+    if stands_for_the_app(app) {
+        show_launcher(app, activation_token);
+    } else {
+        bring_main_window_forward(app);
+    }
+}
+
 /// Bring the main window forward, or make it when there is none.
-pub(crate) fn bring_main_window_forward(app: &AppHandle) {
+fn bring_main_window_forward(app: &AppHandle) {
     let Some(main) = app.get_webview_window(MAIN_WINDOW) else {
         if let Err(error) = crate::build_main_window(app, &crate::page()) {
             eprintln!("heem: could not open the main window: {error}");
@@ -327,13 +409,23 @@ pub(crate) fn bring_launcher_forward(app: &AppHandle) {
 /// As [`bring_launcher_forward`], with the activation token the portal gave for
 /// the key press: a Wayland desktop only lets the window take focus with it.
 pub(crate) fn bring_launcher_forward_with(app: &AppHandle, activation_token: Option<&str>) {
+    let in_front = app
+        .get_webview_window(LAUNCHER_WINDOW)
+        .is_some_and(|window| {
+            window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false)
+        });
+    if in_front {
+        launcher_hide(app.clone());
+    } else {
+        show_launcher(app, activation_token);
+    }
+}
+
+/// As [`bring_launcher_forward_with`], and one that is in front already stays.
+pub(crate) fn show_launcher(app: &AppHandle, activation_token: Option<&str>) {
     let Some(window) = app.get_webview_window(LAUNCHER_WINDOW) else {
         return;
     };
-    if window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false) {
-        let _ = window.hide();
-        return;
-    }
     // Placed before and after it is shown: a window manager may place a
     // window itself when it is mapped, and ignore a position set while it
     // was hidden.

@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeListeningApi } from "./listening";
-import { SettingsView } from "./SettingsView";
+import { SettingsView, type SettingsViewProps } from "./SettingsView";
 import { fakeSettingsStore } from "./store";
 
 let wide = false;
@@ -46,10 +46,14 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-async function open(onLeave = vi.fn()) {
+async function open(
+  onLeave = vi.fn(),
+  ownWindow?: SettingsViewProps["ownWindow"],
+) {
   render(
     <ReducedMotionProvider reduced>
       <SettingsView
+        ownWindow={ownWindow}
         store={fakeSettingsStore()}
         listeningApi={fakeListeningApi()}
         onLeave={onLeave}
@@ -97,16 +101,36 @@ test("a window made narrow takes the focus of a group to the way back, and no ot
   expect(document.activeElement).toBe(look());
 });
 
-test("a window made narrow keeps the page, with what was changed", async () => {
+test("a window of its own has the person at the foot, and keeps the focus when narrow", async () => {
   wide = true;
-  await open();
-  expect(back()).toBeNull();
-  const toggle = screen.getByRole("switch", { name: "Reduced motion" });
-  fireEvent.click(toggle);
+  const person = { name: "Robin", initial: "R", accent: "tide" as const };
+  await open(undefined, { person });
+  expect(screen.getByText("Robin")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "About" }));
+  fireEvent.click(look());
+  look().focus();
   setWide(false);
-  expect(back()).not.toBeNull();
-  expect(toggle.getAttribute("aria-checked")).toBe("true");
-  // The list has the Save bar too, so the change is not out of sight.
-  fireEvent.click(back() as HTMLElement);
-  expect(screen.getByRole("button", { name: /^Save/ })).toBeTruthy();
+  expect(document.activeElement).toBe(back());
+  setWide(true);
+  expect(document.activeElement).toBe(look());
 });
+
+test.each([
+  ["in the app", undefined],
+  ["in a window of its own", {}],
+])(
+  "a window made narrow keeps the page, with what was changed: %s",
+  async (_, ownWindow) => {
+    wide = true;
+    await open(undefined, ownWindow);
+    expect(back()).toBeNull();
+    const toggle = screen.getByRole("switch", { name: "Reduced motion" });
+    fireEvent.click(toggle);
+    setWide(false);
+    expect(back()).not.toBeNull();
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    // The list has the Save bar too, so the change is not out of sight.
+    fireEvent.click(back() as HTMLElement);
+    expect(screen.getByRole("button", { name: /^Save/ })).toBeTruthy();
+  },
+);

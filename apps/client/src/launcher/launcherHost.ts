@@ -4,7 +4,13 @@
 import { openAssistantWindow } from "../assistantWindow/assistantWindow";
 import { onWindowMessage, tellWindows } from "../windowMessages";
 
-/** What the launcher asks of the main window. */
+/**
+ * The launcher has every area, as on a person's own computer: the main window is
+ * then the set-up, and after it the window of the settings.
+ */
+export const areasInLauncher = "__HEEM_AREAS_IN_LAUNCHER__" in globalThis;
+
+/** What a part of the app asks to open. */
 export type LauncherCommand =
   | { command: "open_area"; area_key: string }
   | { command: "open_settings" };
@@ -36,8 +42,6 @@ export const launcherListSize = { width: 440, height: 500 };
 export const launcherWideSize = { width: 540, height: 500 };
 /** An area, such as the lists: a column of all of them, and the open one. */
 export const launcherAreaSize = { width: 760, height: 560 };
-/** The settings view: the "Three columns" board (C) of the settings window. */
-export const launcherSettingsSize = { width: 930, height: 460 };
 
 /** The event the desktop sends to the launcher page when the key opened it. */
 const OPEN_EVENT = "launcher-open";
@@ -133,11 +137,26 @@ export function memoryLauncherHost(): LauncherHost {
   };
 }
 
-/** The main window listens for what the launcher hands over. */
+/**
+ * What was asked of this window. An event reaches every page that listens, so
+ * each takes only what is its own: an area goes to the window that has them, the
+ * settings to the main window.
+ */
 export function onLauncherCommand(
+  own: "main" | "launcher",
   listener: (command: LauncherCommand) => void,
 ): () => void {
-  return listenTo<LauncherCommand>(COMMAND_EVENT, listener);
+  return listenTo<LauncherCommand>(COMMAND_EVENT, (asked) => {
+    const isForLauncher = asked.command === "open_area" && areasInLauncher;
+    if (isForLauncher === (own === "launcher")) listener(asked);
+  });
+}
+
+/** The set-up is over: the launcher opens and the main window goes away. */
+export function openLauncherAfterSetUp() {
+  invokeCommand("launcher_after_set_up").catch((error) =>
+    console.warn("launcher: could not open after the set-up", error),
+  );
 }
 
 /** The event the main window sends to the launcher when the four chips change. */

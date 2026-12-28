@@ -4,6 +4,19 @@
 // outcome follow SettingWrite, RefusedSetting and SaveOutcome in
 // apps/server/src/settings/service.rs.
 
+import {
+  Bell,
+  ChatCircle,
+  Command,
+  House,
+  type Icon,
+  Info,
+  Microphone,
+  Palette,
+  Sparkle,
+  SpeakerHigh,
+  Warning,
+} from "@heem/assets/icons";
 import type { OwnColours } from "@heem/screens";
 import { accentName, builtInAccents } from "@heem/ui";
 
@@ -144,29 +157,34 @@ export type SettingDefinition = {
   starts_as: SettingValue;
 };
 
-export type SettingsGroupDefinition = { group_id: string; label: string };
+export type SettingsGroupDefinition = {
+  group_id: string;
+  label: string;
+  /** Before its name in the side bar of the settings window. */
+  icon: Icon;
+};
 
 // General, Voice and Account hold settings outside this package (device name,
 // hotkey, microphone, ...), so only the two groups of these settings are here.
 export const settingsGroups: SettingsGroupDefinition[] = [
-  { group_id: "look", label: "Look" },
+  { group_id: "look", label: "Look", icon: Palette },
   // Desktop only, with a page of its own (ShortcutsPage), no definitions.
-  { group_id: "shortcuts", label: "Shortcuts" },
+  { group_id: "shortcuts", label: "Shortcuts", icon: Command },
   // Desktop only, with a page of its own (AssistantWindowPage), no definitions.
-  { group_id: "assistant_window", label: "Assistant window" },
+  { group_id: "assistant_window", label: "Assistant window", icon: Sparkle },
   // The Voice group has a page of its own (ListeningPage), no definitions.
-  { group_id: "voice", label: "Voice" },
-  { group_id: "sound", label: "Sound" },
+  { group_id: "voice", label: "Voice", icon: Microphone },
+  { group_id: "sound", label: "Sound", icon: SpeakerHigh },
   // Desktop only, with rows of its own (CardTextSettings), no definitions.
-  { group_id: "notifications", label: "Notifications" },
+  { group_id: "notifications", label: "Notifications", icon: Bell },
   // Shown to a person, where the household has devices of its own.
-  { group_id: "household_devices", label: "Household devices" },
+  { group_id: "household_devices", label: "Household devices", icon: House },
   // The Feedback group has rows of its own (FeedbackSettings), no definitions.
-  { group_id: "feedback", label: "Feedback" },
+  { group_id: "feedback", label: "Feedback", icon: ChatCircle },
   // The About group is its own page (the Licences screen), no definitions.
-  { group_id: "about", label: "About" },
+  { group_id: "about", label: "About", icon: Info },
   // Dangerous actions act at once, no definitions; always the last group.
-  { group_id: "danger", label: "Dangerous actions" },
+  { group_id: "danger", label: "Dangerous actions", icon: Warning },
 ];
 
 /** The word for "no accent of its own" in the draft; on the wire it is null. */

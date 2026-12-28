@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import type { AreaRequest } from "../screens";
-import { LauncherView } from "./LauncherView";
+import { LauncherView, type LauncherViewProps } from "./LauncherView";
 import type { LauncherLayout } from "./layoutSizes";
 import { sampleCore } from "./preview/sampleCore";
 
@@ -34,11 +34,8 @@ let layout: LauncherLayout;
 /** The areas that were drawn, the last one last. */
 let asked: { request: AreaRequest; shown: boolean }[];
 
-beforeEach(async () => {
-  asked = [];
-  page = document.body.appendChild(document.createElement("div"));
-  root = createRoot(page);
-  await act(async () =>
+const show = (more: Partial<LauncherViewProps> = {}) =>
+  act(async () =>
     root.render(
       <ReducedMotionProvider reduced>
         <LauncherView
@@ -58,10 +55,17 @@ beforeEach(async () => {
           onLayoutChange={(next) => {
             layout = next;
           }}
+          {...more}
         />
       </ReducedMotionProvider>,
     ),
   );
+
+beforeEach(async () => {
+  asked = [];
+  page = document.body.appendChild(document.createElement("div"));
+  root = createRoot(page);
+  await show();
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -136,6 +140,39 @@ test("a chat is opened from the list, and Ctrl N starts a new one", async () => 
     key: "chat",
     conversation: "new",
   });
+});
+
+test("another part of the app opens an area, and Back goes to the first page", async () => {
+  await show({ areaAsked: { key: "timers", at: 1 } });
+  expect(asked.at(-1)).toMatchObject({
+    request: { key: "timers" },
+    shown: true,
+  });
+  await key("Escape");
+  expect(page.textContent).toContain("Clipboard");
+});
+
+test("a list takes the place of a chip", async () => {
+  const chips = () =>
+    page.querySelector("[data-launcher-head]")?.textContent ?? "";
+  expect(chips()).toContain("Timeline");
+  await press("Change the four chips");
+  const tile = (name: string) =>
+    act(async () =>
+      page.querySelector<HTMLElement>(`[data-tile="${name}"]`)?.click(),
+    );
+  // One of the four is the place, the next touch says what comes there.
+  await tile("timeline");
+  await tile("list:g");
+  expect(chips()).toContain("Groceries");
+  expect(chips()).not.toContain("Timeline");
+});
+
+test("a computer that home does not know is set up again from the first row", async () => {
+  let opened = 0;
+  await show({ setUpNeeded: true, onOpenSettings: () => opened++ });
+  await key("Enter");
+  expect(opened).toBe(1);
 });
 
 test("one list is found by its name on the first page, also from an area", async () => {
