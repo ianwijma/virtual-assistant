@@ -14,7 +14,8 @@ use heem_core::ports::lists::Lists;
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Envelope;
 use heem_protocol::conversations::{
-    ChosenConversation, ConversationLines, ConversationRead, ConversationsList, ConversationsPage,
+    ChosenConversation, ConversationEntered, ConversationLines, ConversationRead,
+    ConversationsList, ConversationsPage,
 };
 use heem_protocol::email::{AboutEmail, EmailReference, EmailSummarise, EmailWordsPurpose};
 use heem_protocol::health::{Ping, Pong};
@@ -201,6 +202,17 @@ async fn a_person_reads_a_kept_conversation_and_cannot_choose_one_that_is_not_th
     let refused: PermissionDenied = setup.client.ask(&typed).await;
     assert_eq!(denied.reason, refused.reason);
     assert_eq!(setup.provider.requests().len(), 1);
+
+    // Where words went is the answer to those words: another window may type too.
+    let new = Typed {
+        conversation: Some(ChosenConversation::New),
+        ..typed
+    };
+    let entered: ConversationEntered = setup.client.ask(&new).await;
+    assert_ne!(
+        entered.conversation_id,
+        page.conversations[0].conversation_id
+    );
 }
 
 #[tokio::test]

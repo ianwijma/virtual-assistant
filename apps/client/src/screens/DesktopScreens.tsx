@@ -405,7 +405,10 @@ export function DesktopScreens({
   const [seenCards] = useState(createSeenCards);
   // A person's kept chats, on a device of their own.
   const chatOwner = householdDevice ? undefined : session.personId;
-  const { conversations } = useConversationList(bridge, chatOwner);
+  const { conversations, known: chatsKnown } = useConversationList(
+    bridge,
+    chatOwner,
+  );
   const {
     opened,
     open: openConversation,
@@ -413,6 +416,14 @@ export function DesktopScreens({
     leave: leaveConversation,
     sendInto,
   } = useOpenedConversation(bridge, chatOwner);
+  // An opened chat keeps its own assistant, also when another one is shown since,
+  // such as by its wake word. It stands in Chat alone: elsewhere what goes on
+  // shows, and words go there.
+  const chat = openKey === "chat" ? opened : undefined;
+  const chatAssistantId = chat?.assistantId ?? assistantId;
+  const chatAssistantName =
+    shown.assistants.find((one) => one.assistantId === chatAssistantId)?.name ??
+    assistantName;
   // Another assistant was picked: its own conversation shows.
   const pickAssistant = (id: string) => {
     leaveConversation();
@@ -437,7 +448,7 @@ export function DesktopScreens({
   }, [started, openChat, startConversation]);
   const conversation = useConversation(
     bridge,
-    assistantId,
+    chatAssistantId,
     session.signedIn,
     onCard,
     {
@@ -446,15 +457,19 @@ export function DesktopScreens({
       onCardSeen: seenCards.tell,
       peer: assistantWindow?.peer,
       signIn: assistantWindow ? signInOf(session) : undefined,
-      opened,
-      sendInto,
+      opened: chat,
+      keepsOf: opened?.assistantId,
+      sendInto: chat && sendInto,
     },
   );
   const emailWords = useEmailWords(
     bridge,
-    assistantId,
-    conversation.sendTyped,
-    sendInto,
+    chatAssistantId,
+    // Refused words come back to a person; a household device stays as it is.
+    householdDevice
+      ? (text) => conversation.sendTyped(text)
+      : conversation.sendTyped,
+    chat && sendInto,
   );
   const { drop: dropEmail } = emailWords;
   // The email whose sheet is open.
@@ -475,6 +490,8 @@ export function DesktopScreens({
     subject: string,
   ) => {
     setOpenedEmail(undefined);
+    // From elsewhere it is about what goes on, not about a chat that was open.
+    if (openKey !== "chat") leaveConversation();
     setOpenKey("chat");
     emailWords.start({ about: { email, purpose }, from, subject });
   };
@@ -561,6 +578,14 @@ export function DesktopScreens({
   ) : null;
   const chatNotice = emailWords.notice ? (
     <Banner kind="error">{emailWords.notice}</Banner>
+  ) : opened?.problem === "gone" ? (
+    <Banner kind="error">
+      This chat is not kept any more. Start a new one, or open another.
+    </Banner>
+  ) : opened?.problem === "not_read" ? (
+    <Banner kind="error">
+      The earlier words could not be read. They come once home can be reached.
+    </Banner>
   ) : opened?.canGoOn === false ? (
     <Banner>
       You can read this chat. Its assistant does not answer here any more.
@@ -880,11 +905,13 @@ export function DesktopScreens({
         )
       ) : openKey === "chat" ? (
         <ChatScreen
-          assistantName={assistantName}
+          assistantName={chatAssistantName}
           {...assistantChoice}
+          assistantId={chatAssistantId}
           entries={conversation.entries}
           widthClass={widthClass}
           conversations={conversations}
+          conversationsKnown={chatsKnown || householdDevice}
           openConversationId={opened?.conversationId}
           onOpenConversation={(id) => {
             const wanted = conversations.find(
@@ -892,7 +919,15 @@ export function DesktopScreens({
             );
             if (wanted) openChat(wanted);
           }}
-          onNewConversation={() => startConversation(assistantId)}
+          onNewConversation={
+            chatOwner === undefined
+              ? undefined
+              : () =>
+                  startConversation(
+                    // One whose assistant is gone gives a new one no assistant.
+                    chat?.canGoOn ? chat.assistantId : assistantId,
+                  )
+          }
           unreachable={!session.signedIn || opened?.canGoOn === false}
           onSend={emailWords.send}
           about={emailWords.about}
@@ -940,7 +975,12 @@ export function DesktopScreens({
   const layout = frameless ? (
     <div className="flex h-full min-h-[0] flex-col gap-2">
       <QuietTop />
-      <div className="relative min-h-[0] flex-1 overflow-y-auto [--safe-bottom:0px] [--safe-left:0px] [--safe-right:0px] [--safe-top:0px] [--tab-bar-room:var(--s-3)]">
+      {/* It takes the keyboard when it opens, so that the arrows scroll it. */}
+      <div
+        data-area-page=""
+        tabIndex={-1}
+        className="relative min-h-[0] flex-1 overflow-y-auto outline-none [--safe-bottom:0px] [--safe-left:0px] [--safe-right:0px] [--safe-top:0px] [--tab-bar-room:var(--s-3)]"
+      >
         <QuietFramed drawn>{areaPage}</QuietFramed>
       </div>
       {playingRow ? <div className="flex-none px-3">{playingRow}</div> : null}

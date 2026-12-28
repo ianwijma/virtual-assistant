@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { ReducedMotionProvider } from "@heem/ui";
-import { act } from "react";
+import { ReducedMotionProvider, Sheet, SheetLayer } from "@heem/ui";
+import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import type { AreaRequest } from "../screens";
@@ -33,13 +33,42 @@ let root: ReturnType<typeof createRoot>;
 let layout: LauncherLayout;
 /** The areas that were drawn, the last one last. */
 let asked: { request: AreaRequest; shown: boolean }[];
+/** Whether a sheet is open in the area. */
+let sheetOpen: boolean;
+let closed: number;
+const listeners = new Map<string, Set<(body: unknown) => void>>();
+/** The sample core, that also says what a test makes it say. */
+const core = {
+  ...sampleCore,
+  on: (type: string, listener: (body: unknown) => void) => {
+    const all = listeners.get(type) ?? new Set();
+    listeners.set(type, all.add(listener));
+    const stop = sampleCore.on(type as "session.welcome", listener);
+    return () => {
+      stop();
+      all.delete(listener);
+    };
+  },
+} as typeof sampleCore;
+
+function Area() {
+  const [open, setOpen] = useState(sheetOpen);
+  return (
+    <>
+      <textarea aria-label="In the area" />
+      <SheetLayer open={open} onDismiss={() => setOpen(false)}>
+        <Sheet title="A sheet" onClose={() => setOpen(false)} />
+      </SheetLayer>
+    </>
+  );
+}
 
 const show = (more: Partial<LauncherViewProps> = {}) =>
   act(async () =>
     root.render(
       <ReducedMotionProvider reduced>
         <LauncherView
-          bridge={sampleCore}
+          bridge={core}
           usage={usage}
           active
           assistantName="Juno"
@@ -47,11 +76,13 @@ const show = (more: Partial<LauncherViewProps> = {}) =>
           personName="Robin"
           renderArea={(request, shown) => {
             asked.push({ request, shown });
-            return <textarea aria-label="In the area" />;
+            return <Area />;
           }}
           onOpenAssistant={nothing}
           onOpenSettings={nothing}
-          onClose={nothing}
+          onClose={() => {
+            closed += 1;
+          }}
           onLayoutChange={(next) => {
             layout = next;
           }}
@@ -63,6 +94,9 @@ const show = (more: Partial<LauncherViewProps> = {}) =>
 
 beforeEach(async () => {
   asked = [];
+  sheetOpen = false;
+  closed = 0;
+  listeners.clear();
   page = document.body.appendChild(document.createElement("div"));
   root = createRoot(page);
   await show();
@@ -173,6 +207,46 @@ test("a computer that home does not know is set up again from the first row", as
   await show({ setUpNeeded: true, onOpenSettings: () => opened++ });
   await key("Enter");
   expect(opened).toBe(1);
+});
+
+test("the keyboard goes to the bar of a chat, and into any other area", async () => {
+  await press("Chats");
+  await press("What is on for tomorrow?");
+  const bar = document.activeElement;
+  expect(bar?.tagName).toBe("TEXTAREA");
+  await act(async () => {
+    const pressed = { key: "Escape", bubbles: true, cancelable: true };
+    bar?.dispatchEvent(new KeyboardEvent("keydown", pressed));
+  });
+  expect(document.activeElement).toBe(line());
+  await key("Escape");
+  await press("Timeline");
+  expect(document.activeElement).toBe(page.querySelector("[data-area]"));
+});
+
+test("leaving an area closes the sheet in it", async () => {
+  sheetOpen = true;
+  await press("Timeline");
+  expect(page.querySelector('[role="dialog"]')).not.toBeNull();
+  await type("weekend");
+  expect(asked.at(-1)?.shown).toBe(false);
+  expect(page.querySelector('[role="dialog"]')).toBeNull();
+});
+
+test("a device that home removed shows nothing of its person any more", async () => {
+  await press("Timeline");
+  await type("a secret");
+  await act(async () => {
+    for (const listener of [...(listeners.get("session.welcome") ?? [])])
+      listener({
+        server_version: "1",
+        household_name: "Home",
+        version: { major: 1 },
+      });
+  });
+  expect(closed).toBe(1);
+  expect(line().value).toBe("");
+  expect(page.querySelector("[data-area]")).toBeNull();
 });
 
 test("one list is found by its name on the first page, also from an area", async () => {

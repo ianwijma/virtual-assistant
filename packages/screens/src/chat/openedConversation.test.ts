@@ -55,6 +55,30 @@ test("kept lines come first, then what came in, with only its own cards", () => 
   ).toEqual([["own", 2]]);
 });
 
+test("lines that were said elsewhere stand between and after those that came in here", () => {
+  const thread = openedThread(
+    {
+      assistantId: "juno",
+      conversationId: "c1",
+      canGoOn: true,
+      keptLines: [1, 2, 3, 4, 5].map((line) => kept(line, `Kept ${line}`)),
+    },
+    {
+      assistantId: "juno",
+      lines: [live("c1", 1, "Live 1"), live("c1", 4, "Live 4")],
+      cards: [card("first", 1), card("later", 2)],
+    },
+  );
+  expect(thread.lines.map((line) => line.text)).toEqual([
+    "Live 1",
+    "Kept 2",
+    "Kept 3",
+    "Live 4",
+    "Kept 5",
+  ]);
+  expect(thread.cards.map((one) => one.linesBefore)).toEqual([1, 4]);
+});
+
 test("a new conversation is empty until its first words went out", () => {
   const thread = openedThread(
     { assistantId: "juno", canGoOn: true, keptLines: [] },

@@ -47,7 +47,11 @@ import {
 } from "./conversationPeer";
 import { type OpenedConversation, openedThread } from "./openedConversation";
 import { useCardAnswers } from "./useCardAnswers";
-import type { SendInto } from "./useKeptConversations";
+import {
+  intoTheOneThatGoesOn,
+  type SendInto,
+  type WordsReport,
+} from "./useKeptConversations";
 import { usePassedPresses } from "./usePassedPresses";
 
 /** How long a card that was asked for stays large, when nobody chose. */
@@ -79,11 +83,14 @@ export type ConversationOptions = {
   signIn?: string;
   /** The conversation a person opened from the list: only its lines show. */
   opened?: OpenedConversation;
+  /**
+   * An assistant whose conversation is not let go of while another one is shown:
+   * the person goes back to it.
+   */
+  keepsOf?: string;
   /** Names the conversation that typed words go into. */
   sendInto?: SendInto;
 };
-
-const intoTheOneThatGoesOn: SendInto = (send) => send(undefined);
 
 /** New values of a card that wait for the other window. */
 type WaitingValues = {
@@ -111,9 +118,12 @@ export function useConversation(
     peer,
     signIn,
     opened,
+    keepsOf,
     sendInto = intoTheOneThatGoesOn,
   }: ConversationOptions = {},
 ) {
+  const keepsOfNow = useRef(keepsOf);
+  keepsOfNow.current = keepsOf;
   const releasedThereNow = useRef<(updateId: string) => void>(() => {});
   const onCardRef = useRef(onCard);
   onCardRef.current = onCard;
@@ -133,13 +143,13 @@ export function useConversation(
   const cardsInUse = useRef(new Map<string, CardInUse>());
   const seenCards = useRef(new Set<string>());
   // Another assistant shows its own conversation, which starts empty.
-  const { lines, cards } = useMemo(() => {
-    const live = conversationOf(kept, assistantId);
-    // One that can only be read shows beside whichever assistant is picked.
-    return opened && (opened.assistantId === assistantId || !opened.canGoOn)
-      ? openedThread(opened, live)
-      : live;
-  }, [kept, assistantId, opened]);
+  const { lines, cards } = useMemo(
+    () =>
+      opened
+        ? openedThread(opened, conversationOf(kept, opened.assistantId))
+        : conversationOf(kept, assistantId),
+    [kept, assistantId, opened],
+  );
   const [deviceState, setDeviceState] = useState<DeviceState>("idle");
   const [muted, setMuted] = useState(false);
 
@@ -286,6 +296,7 @@ export function useConversation(
     ) => {
       if (whose !== assistantId) unseen.current.add(whose);
       const stay = new Set([...atWork.current, ...unseen.current]);
+      if (keepsOfNow.current !== undefined) stay.add(keepsOfNow.current);
       setKept((current) => [
         ...current.filter(
           (one) =>
@@ -626,16 +637,17 @@ export function useConversation(
   );
 
   const sendTyped = useCallback(
-    (text: string) => {
-      atWork.current.add(assistantId);
-      sendInto((chosen) =>
-        bridge.send("voice.typed", {
-          assistant: assistantId,
+    (text: string, report?: WordsReport) =>
+      sendInto(({ assistant = assistantId, conversation: chosen }) => {
+        atWork.current.add(assistant);
+        const id = bridge.send("voice.typed", {
+          assistant,
           text,
           ...(chosen && { conversation: chosen }),
-        }),
-      );
-    },
+        });
+        report?.onSent(id);
+        return id;
+      }, report?.notSent),
     [bridge, assistantId, sendInto],
   );
 
