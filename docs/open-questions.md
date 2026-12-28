@@ -732,6 +732,17 @@ All of these are in [visual desktop](design/visual/desktop.md).
     Reading: in the launcher: "Change the four chips", or Edit in the sheet
     of all areas. A list can be one of them. (from feedback 46)
 
+### Cards and the figure
+
+112. How does the figure move while it listens?
+     Reading: as while it is idle, on top of leaning in: a small shift of
+     weight, and its wings or gills go on. Muted, it still stands still.
+     (from feedback 64) [figure animation]
+113. What goes along with the next words from a card that was not sent?
+     Reading: all the card holds at that moment, for as long as it is open
+     and the conversation is the same. A card with a password field sends
+     nothing before its button is pressed. (from feedback 66) [a2ui]
+
 ## 1. Now
 
 ### Feedback reports

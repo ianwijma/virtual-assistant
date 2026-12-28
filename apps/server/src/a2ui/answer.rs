@@ -7,7 +7,7 @@ use serde_json::json;
 use super::open_cards::OpenCard;
 
 /// The largest answer the server takes.
-const ANSWER_LIMIT: usize = 32 * 1024;
+pub(super) const ANSWER_LIMIT: usize = 32 * 1024;
 
 /// The text for the model, stored as the person's words, so the values are in
 /// the history and can be corrected in words later. What the person entered is

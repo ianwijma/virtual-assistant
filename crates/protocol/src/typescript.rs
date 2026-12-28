@@ -733,6 +733,7 @@ pub fn protocol_ts() -> String {
     // Composed cards.
     o.message::<a2ui::ComposedCard>();
     o.message::<a2ui::CardAnswer>();
+    o.message::<a2ui::CardEntered>();
     o.plain::<a2ui::CardAnswerOutcome>();
     o.message::<a2ui::CardAnswerResult>();
     o.message::<a2ui::CardValues>();

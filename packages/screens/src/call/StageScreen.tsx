@@ -64,8 +64,10 @@ export function StageScreen({
   return (
     <Backdrop className="relative h-[calc(100dvh-var(--away-bar-h,0px))] w-full overflow-hidden">
       <div
-        className="absolute top-[0px] bottom-[0px] left-[0px] flex flex-col pb-4"
-        style={{ right: chatShown ? columnSpace : "0px" }}
+        className="absolute top-[var(--safe-top,0px)] bottom-[var(--safe-bottom,0px)] left-[var(--safe-left,0px)] flex flex-col pb-4"
+        style={{
+          right: `calc(${chatShown ? columnSpace : "0px"} + var(--safe-right, 0px))`,
+        }}
       >
         <QuietTop />
         <div className="relative flex flex-none items-center gap-3 p-3">
@@ -113,6 +115,7 @@ export function StageScreen({
       {chatShown ? (
         <StageColumn
           docked
+          className="mt-[var(--safe-top,0px)] mr-[var(--safe-right,0px)] mb-[var(--safe-bottom,0px)]"
           conversation={{ entries, textSize }}
           chatBar={{
             value: draft,
@@ -130,7 +133,7 @@ export function StageScreen({
             className="absolute inset-[0px] z-10 cursor-default border-0 bg-[color-mix(in_srgb,black_40%,transparent)]"
             onClick={() => setSideBarShown(false)}
           />
-          <div className="absolute top-3 bottom-3 left-3 z-20 flex">
+          <div className="absolute top-[calc(var(--s-3)+var(--safe-top,0px))] bottom-[calc(var(--s-3)+var(--safe-bottom,0px))] left-[calc(var(--s-3)+var(--safe-left,0px))] z-20 flex">
             {sideBar(() => setSideBarShown(false))}
           </div>
         </>

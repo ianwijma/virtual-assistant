@@ -15,7 +15,9 @@ use heem_core::settings::{
 };
 use heem_core::sync::{Positions, SyncSession};
 use heem_modules::feedback::ReportKind;
-use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, CardAnswerResult, CardValuesResult};
+use heem_protocol::a2ui::{
+    CardAnswer, CardAnswerOutcome, CardAnswerResult, CardEntered, CardValuesResult,
+};
 use heem_protocol::admin::SignInLink;
 use heem_protocol::admin_confirmation::{
     AdminConfirmationAccepted, AdminConfirmationCheckCode, AdminConfirmationCodeRequested,
@@ -1047,6 +1049,11 @@ impl Session {
                     self.on_card_answer(re, &answer)?;
                 }
             }
+            CardEntered::TYPE => {
+                if let Some(Ok(entered)) = envelope.decode::<CardEntered>() {
+                    self.on_card_entered(&entered)?;
+                }
+            }
             Typed::TYPE => {
                 if let Some(Ok(typed)) = envelope.decode::<Typed>() {
                     self.queue_turn(TurnStart::Typed { re, typed });
@@ -1664,6 +1671,26 @@ impl Session {
                 None => self.deny(re, TOO_MUCH_WAITS),
             }
         }
+    }
+
+    /// Keep what stands on a card that is not sent, for the person's next words. Taken
+    /// from the same people as its answer: see [`Self::on_card_answer`].
+    fn on_card_entered(&mut self, entered: &CardEntered) -> Result<(), PortError> {
+        let Some(principal) = &self.principal else {
+            return Ok(());
+        };
+        let (device, person) = (principal.device.clone(), principal.person.clone());
+        let actor = self.state.identity.actor(&device, person.as_ref())?;
+        if !self.state.cards.entered(&actor, entered)?
+            && person.is_none()
+            && let Some(recognised) = self.state.voice.recognised_person(&device, self.connection)
+        {
+            let actor = self.state.identity.actor(&device, Some(&recognised))?;
+            if self.state.cards.entered(&actor, entered)? {
+                self.state.voice.card_in_use(&device);
+            }
+        }
+        Ok(())
     }
 
     /// Queue a card's answer. The turn takes it when its time comes; what is

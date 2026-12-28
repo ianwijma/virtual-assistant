@@ -5,6 +5,10 @@ import { Chip } from "../../../core/chip/Chip";
 import { Icon } from "../../../core/icon/Icon";
 import { Hint } from "../../../core/key/Key";
 import { cx } from "../../../core/shared/hooks";
+import {
+  type HeemVersions,
+  VersionLine,
+} from "../../frames/version-line/VersionLine";
 import { type FootHint, hintsThatFit } from "./launcher-foot";
 
 /** The least of the name's text, in pixels, kept before any hint drops. */
@@ -28,6 +32,8 @@ export type LauncherFootProps = Omit<
   hints: FootHint[];
   /** The changes waiting to send, shown while home cannot be reached. */
   waitingCount?: number;
+  /** The version, after the person. */
+  version?: HeemVersions;
   /** Opens the account switch. */
   onOpenAccount?: () => void;
 };
@@ -42,6 +48,7 @@ export function LauncherFoot({
   person,
   hints,
   waitingCount,
+  version,
   onOpenAccount,
   className,
   ...rest
@@ -50,6 +57,7 @@ export function LauncherFoot({
   const nameButton = useRef<HTMLButtonElement>(null);
   const nameText = useRef<HTMLSpanElement>(null);
   const waitingChip = useRef<HTMLDivElement>(null);
+  const versionPlace = useRef<HTMLDivElement>(null);
   const measurer = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(hints.length);
 
@@ -78,17 +86,25 @@ export function LauncherFoot({
         chrome + text.scrollWidth,
         chrome + nameMinimumText,
       );
-      const chipWidth = waitingChip.current
-        ? waitingChip.current.offsetWidth + gap
-        : 0;
-      const room = inner - nameFloor - chipWidth - gap;
+      // What stands between the name and the hints, each with its gap.
+      const between = [waitingChip, versionPlace].reduce(
+        (sum, { current }) => sum + (current ? current.offsetWidth + gap : 0),
+        0,
+      );
+      const room = inner - nameFloor - between - gap;
       setShown(hintsThatFit(widths, room, hintGap));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(rootElement);
     return () => observer.disconnect();
-  }, [hints, person.name, waitingCount]);
+  }, [
+    hints,
+    person.name,
+    waitingCount,
+    version?.appVersion,
+    version?.serverVersion,
+  ]);
 
   return (
     <div
@@ -132,6 +148,11 @@ export function LauncherFoot({
             </span>
             waiting
           </Chip>
+        </div>
+      ) : null}
+      {version ? (
+        <div ref={versionPlace} className="flex flex-none">
+          <VersionLine {...version} form="line" />
         </div>
       ) : null}
       <div className="ml-auto flex h-5 flex-none items-center justify-end gap-4 overflow-hidden">

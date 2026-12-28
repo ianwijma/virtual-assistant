@@ -9,13 +9,15 @@ use heem_protocol::figure::{BonePose, ExpressionWeight, Pose};
 use crate::clip::{ClipSample, HumanoidClip};
 use crate::drivers::{Drivers, ease};
 use crate::error::FigureError;
-use crate::manifest::Manifest;
-use crate::math::{QUAT_IDENTITY, Quat, quat_slerp, vec3_lerp};
+use crate::manifest::{DriverKind, Manifest};
+use crate::math::{QUAT_IDENTITY, Quat, quat_invert, quat_multiply, quat_slerp, vec3_lerp};
 use crate::model::ModelRest;
 use crate::package::FigurePackage;
 
 /// The state the figure starts in.
 pub const START_STATE: &str = "idle";
+/// The state of a muted microphone, in which the figure stands still.
+const MUTED_STATE: &str = "muted";
 /// How long a state change crossfades, in seconds.
 pub const FADE_SECONDS: f64 = 0.42;
 /// The time of the first blink, in seconds.
@@ -69,8 +71,42 @@ struct Fade {
 struct StateClip {
     clip_path: String,
     loops: bool,
+    /// The clip is one pose, such as leaning in to listen: the idle clip's movement goes on
+    /// in it, so that the figure does not freeze.
+    lives_on: bool,
     /// The driver values the clip's part tracks amount to.
     parts: BTreeMap<String, f64>,
+}
+
+/// How the clip of a state plays. A muted figure is held still on purpose.
+fn state_clip(manifest: &Manifest, state: &str, clip_path: &str) -> StateClip {
+    let parts_of = |clip_path: &str| {
+        manifest
+            .clip_settings(clip_path)
+            .map(|settings| settings.parts.clone())
+            .unwrap_or_default()
+    };
+    let loops = manifest.clip_loops(clip_path);
+    let lives_on = !loops && state != MUTED_STATE;
+    let mut parts = parts_of(clip_path);
+    if lives_on && let Some(idle_path) = manifest.states.get(START_STATE) {
+        // The beats go on too: the wings flutter and the gills sway.
+        for (name, value) in parts_of(idle_path) {
+            let beats = manifest
+                .drivers
+                .iter()
+                .any(|driver| driver.name == name && matches!(driver.kind, DriverKind::Beat));
+            if beats {
+                parts.entry(name).or_insert(value);
+            }
+        }
+    }
+    StateClip {
+        clip_path: clip_path.to_string(),
+        loops,
+        lives_on,
+        parts,
+    }
 }
 
 struct Speech {
@@ -120,18 +156,8 @@ impl FigureRuntime {
             .states
             .iter()
             .map(|(state, clip_path)| {
-                (
-                    state.clone(),
-                    StateClip {
-                        clip_path: clip_path.clone(),
-                        loops: package.manifest.clip_loops(clip_path),
-                        parts: package
-                            .manifest
-                            .clip_settings(clip_path)
-                            .map(|settings| settings.parts.clone())
-                            .unwrap_or_default(),
-                    },
-                )
+                let clip = state_clip(&package.manifest, state, clip_path);
+                (state.clone(), clip)
             })
             .collect();
         let start_parts = package
@@ -258,10 +284,38 @@ impl FigureRuntime {
         let state_clip = &self.state_clips[state];
         let sample: ClipSample =
             self.clips[&state_clip.clip_path].sample(state_time, state_clip.loops);
-        BasePose {
+        let mut pose = BasePose {
             rotations: sample.rotations,
             hips_position: sample.hips_position.unwrap_or(self.hips_rest_position),
             expressions: sample.expressions,
+        };
+        if state_clip.lives_on {
+            self.add_idle_movement(&mut pose, state_time);
+        }
+        pose
+    }
+
+    /// Add what the idle clip has moved since its start. That is nothing at first, so the
+    /// movement grows out of the pose.
+    fn add_idle_movement(&self, pose: &mut BasePose, seconds: f64) {
+        let Some(idle) = self.state_clips.get(START_STATE) else {
+            return;
+        };
+        let clip = &self.clips[&idle.clip_path];
+        let start = clip.sample(0.0, idle.loops);
+        let now = clip.sample(seconds, idle.loops);
+        for (bone, rotation) in &now.rotations {
+            let Some(from) = start.rotations.get(bone) else {
+                continue;
+            };
+            let moved = quat_multiply(quat_invert(*from), *rotation);
+            let posed = pose.rotations.entry(bone.clone()).or_insert(QUAT_IDENTITY);
+            *posed = quat_multiply(*posed, moved);
+        }
+        if let (Some(from), Some(to)) = (start.hips_position, now.hips_position) {
+            for axis in 0..3 {
+                pose.hips_position[axis] += to[axis] - from[axis];
+            }
         }
     }
 
@@ -584,6 +638,38 @@ mod tests {
                 let sign = if axis == 0 { 1.0 } else { -1.0 };
                 assert!((left[axis] - sign * right[axis]).abs() < 1e-3);
             }
+        }
+    }
+
+    /// How far the bones turn in ten seconds of a state, once its crossfade is over.
+    fn movement_in(figure: &mut FigureRuntime, state: &str) -> f32 {
+        figure.set_state(state).unwrap();
+        for _ in 0..30 {
+            figure.step(DT, None);
+        }
+        let mut before = figure.step(DT, None);
+        let mut moved = 0.0;
+        for _ in 0..300 {
+            let after = figure.step(DT, None);
+            for bone_after in &after.bones {
+                moved += rotation_distance(bone(&before, &bone_after.bone), bone_after);
+            }
+            before = after;
+        }
+        moved
+    }
+
+    #[test]
+    fn a_figure_that_listens_moves_on_and_a_muted_one_stands_still() {
+        for name in ["butterfly", "bee", "axolotl"] {
+            let (mut figure, _) = committed_runtime(name);
+            let first_idle = movement_in(&mut figure, "idle");
+            let listening = movement_in(&mut figure, "listening");
+            let idle_again = movement_in(&mut figure, "idle");
+            assert!(first_idle > 0.5, "{name} idles: {first_idle}");
+            assert!(listening > first_idle * 0.5, "{name}: {listening}");
+            assert!(idle_again > first_idle * 0.5, "{name}: {idle_again}");
+            assert!(movement_in(&mut figure, "muted") < 0.01, "{name}");
         }
     }
 

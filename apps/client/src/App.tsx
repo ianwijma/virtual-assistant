@@ -1,5 +1,9 @@
 import { Monitor } from "@heem/assets/icons";
-import { createResetRunner, watchQuietState } from "@heem/screens";
+import {
+  createResetRunner,
+  useHeemVersions,
+  watchQuietState,
+} from "@heem/screens";
 import {
   type AllAreasLink,
   dropSheets,
@@ -61,6 +65,7 @@ import {
   watchTappedNotification,
 } from "./phone";
 import { DesktopScreens } from "./screens";
+import { watchVoiceState } from "./screens/lastVoiceState";
 import { sidePersonOf } from "./screens/sidePerson";
 import { usePeople } from "./screens/usePeople";
 import { useSession, watchSession } from "./screens/useSession";
@@ -133,6 +138,7 @@ const notificationHub = createNotificationHub(bridge);
 // screens mount: the session facts listen from the start too. The screens get
 // the hub's bridge, so the store is watched on that same one.
 watchSession(notificationHub.bridge);
+watchVoiceState(notificationHub.bridge);
 watchQuietState(notificationHub.bridge);
 // The feed of the cards this page draws. On a personal desktop the cards have a
 // window of their own (CardsRoot), so there are none here. The fake feed is for
@@ -473,6 +479,7 @@ export function App(props: { walk?: boolean }) {
     unauthenticated,
     assistants,
   } = useSession(notificationHub.bridge);
+  const version = useHeemVersions(notificationHub.bridge);
   const voiceRecorded = useVoiceRecorded(notificationHub.bridge);
   // At the foot of the settings' side bar.
   const people = usePeople(notificationHub.bridge, personId ?? "");
@@ -709,6 +716,7 @@ export function App(props: { walk?: boolean }) {
         <div className={slot("settings")}>
           <SettingsView
             store={phone ? watchedStore : settingsStore}
+            version={version}
             householdDevices={householdDevices}
             assistants={assistants}
             leaveGate={leaveGate}

@@ -17,7 +17,7 @@ import {
   Users,
 } from "@heem/assets/icons";
 import type { Bridge } from "@heem/bridge";
-import { AdminWaitLine, useRefreshCount } from "@heem/screens";
+import { AdminWaitLine, useHeemVersions, useRefreshCount } from "@heem/screens";
 import {
   Avatar,
   Backdrop,
@@ -34,6 +34,7 @@ import {
   Row,
   Search,
   sheetsHoldInput,
+  VersionLine,
 } from "@heem/ui";
 import {
   lazy,
@@ -305,6 +306,7 @@ function useAssistants(
 export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const { bridge, opened } = props;
   const onServer = !import.meta.env.DEV;
+  const version = useHeemVersions(bridge);
   // The dev mock keeps what the set-up learned; the real server is asked.
   const mockPeople: Person[] =
     import.meta.env.DEV && opened.household ? peopleOf(opened.household) : [];
@@ -784,6 +786,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               onClick={signOutControl}
             />
           ) : null}
+          <VersionLine {...version} form="rail" />
         </Glass>
       ) : showDestinations ? (
         // Only the list scrolls: the buttons at the foot stay in sight.
@@ -836,6 +839,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               Sign out
             </Button>
           ) : null}
+          <VersionLine {...version} />
         </Glass>
       ) : null}
       <div

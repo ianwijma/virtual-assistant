@@ -153,7 +153,7 @@ Status: agreed.
 - **The launcher returns to its neutral state after one minute.**
 - **The tray icon's menu holds:** open the launcher, open the assistant, mute
   the microphone, the settings, whether it listens, the state of the
-  connection, and quit. The launcher and the mute name their key, such as
+  connection, quit, and the version. The launcher and the mute name their key, such as
   "Open the launcher (Ctrl Space)".
 - **(reading) The tray's menu says whether the computer listens, and why
   not:** "Listening", "Listening is paused by Zoom" or "Listening is off".

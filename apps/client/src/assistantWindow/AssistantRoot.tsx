@@ -41,6 +41,7 @@ import { useWindowPlayback } from "../media/useWindowPlayback";
 import { createNotificationHub } from "../notificationHub";
 import { useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "../screens/AssistantFigure";
+import { watchVoiceState } from "../screens/lastVoiceState";
 import { stateOfTalking } from "../screens/stateOfTalking";
 import { signInOf, useSession, watchSession } from "../screens/useSession";
 import { useShownAssistant } from "../screens/useShownAssistant";
@@ -76,6 +77,7 @@ function wire() {
   // The page lives as long as the app, and only its cards need notifications.
   const { bridge } = createNotificationHub(own, { newestOnly: true });
   watchSession(bridge);
+  watchVoiceState(bridge);
   const { deviceOwner, listeningApi } = wireDevice(bridge, inTauri);
   const windowApi =
     inTauri || !import.meta.env.DEV

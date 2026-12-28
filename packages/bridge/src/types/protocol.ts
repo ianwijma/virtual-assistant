@@ -6741,6 +6741,20 @@ action_values: Record<string, unknown>,
  */
 entered_values: Record<string, unknown>, };
 
+export type CardEntered = { 
+/**
+ * The card.
+ */
+card_id: CardId, 
+/**
+ * The assistant that composed it.
+ */
+assistant: AssistantId, 
+/**
+ * The card's data as it is now, unchanged.
+ */
+entered_values: Record<string, unknown>, };
+
 export type CardAnswerOutcome = "accepted" | "card_unknown" | "already_answered" | "unknown_action" | "too_large" | "busy";
 
 export type CardAnswerResult = { 
@@ -7182,6 +7196,7 @@ export type Messages = {
   "device_copy.feedback_outcome": DeviceFeedbackOutcome,
   "a2ui.card": ComposedCard,
   "a2ui.answer": CardAnswer,
+  "a2ui.entered": CardEntered,
   "a2ui.answer_result": CardAnswerResult,
   "a2ui.values": CardValues,
   "a2ui.values_result": CardValuesResult,

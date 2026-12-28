@@ -852,9 +852,20 @@ impl Conversations {
             );
             messages.insert(fresh_from, chat(ChatRole::System, &note));
         }
+        // What the person ticked on a card and did not send comes just before, as their
+        // own words do: a card can hold text from outside. It is not saved either.
+        let on_cards = self
+            .unsent_on_cards
+            .get()
+            .and_then(|find| find(conversation, &from.actor));
+        if let Some(on_cards) = &on_cards {
+            messages.insert(fresh_from, chat(ChatRole::User, &on_cards.told_text));
+        }
         let mut caller = caller_for(from, assistant);
         // A turn starts marked when an entry it loads is marked.
-        caller.turn_read_outside = read_outside || self.conversation_is_marked(conversation)?;
+        caller.turn_read_outside = read_outside
+            || on_cards.is_some_and(|on_cards| on_cards.from_outside)
+            || self.conversation_is_marked(conversation)?;
         let tools = self.gateway.tools_for(&caller).await;
         // Tells the watcher that the turn is over, also when it is cancelled.
         // Registered before a vendor's turn too: `screen.show` finds its

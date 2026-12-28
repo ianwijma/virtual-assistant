@@ -147,7 +147,14 @@ const namedAnswers: Record<string, { type: string; body: unknown }> = {
 
 /** What the core says by itself, once for each listener. */
 const events: Record<string, unknown> = {
-  "session.welcome": { device: "desk", person: "p1", household_name: "Home" },
+  "session.welcome": {
+    device: "desk",
+    person: "p1",
+    household_name: "Home",
+    // `?server=0.0.1-rc.7`: the server runs that version.
+    server_version:
+      new URLSearchParams(location.search).get("server") ?? undefined,
+  },
   "assistants.assigned": {
     assistants: [{ assistant: "juno", name: "Juno", wake_phrases: [] }],
   },

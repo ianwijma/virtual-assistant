@@ -178,7 +178,8 @@ with four fields:
   and a notification arrived.
 - `voice.closed` says the conversation has closed. It is sent however the
   conversation closes: by a long silence, by a goodbye, two minutes after
-  the last message of a typed one, or with End.
+  the last message of a typed one, or with End. The device then counts as
+  idle: after End no `voice.state` follows.
 - **A call has three messages from the device:** `call.start`, which names
   the assistant, `call.mute`, with `muted` true or false, and `call.end`.
   The server answers with `voice.state`, `voice.text` and `voice.closed`.

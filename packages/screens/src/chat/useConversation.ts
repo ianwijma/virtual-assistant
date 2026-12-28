@@ -53,6 +53,7 @@ import {
   type WordsReport,
 } from "./useKeptConversations";
 import { usePassedPresses } from "./usePassedPresses";
+import { useUnsentValues } from "./useUnsentValues";
 
 /** How long a card that was asked for stays large, when nobody chose. */
 export const DEFAULT_LARGE_SECONDS = 10;
@@ -171,6 +172,7 @@ export function useConversation(
     [],
   );
   const own = useCardAnswers(bridge, changeCards, connected);
+  const unsent = useUnsentValues(bridge);
   const isMirror = peer?.role === "mirror";
   const signInNow = useRef(signIn);
   signInNow.current = signIn;
@@ -605,9 +607,13 @@ export function useConversation(
             state,
             refusal,
             readEnteredValues: () => enteredValues.current.get(cardId),
-            onValuesChange: (values) =>
-              enteredValues.current.set(cardId, values),
+            onValuesChange: (values) => {
+              enteredValues.current.set(cardId, values);
+              if (state === "open") unsent.changed(composed, values);
+            },
             onAnswer: (actionName, actionValues, values) => {
+              // The answer holds it all.
+              unsent.drop(cardId);
               atWork.current.add(composed.assistant);
               answer(composed, actionName, actionValues, values);
             },
@@ -633,13 +639,23 @@ export function useConversation(
         },
         { advanced, largeCardIds: largeCards.map(({ cardId }) => cardId) },
       ),
-    [lines, cards, answer, answerAgain, advanced, largeCards],
+    [
+      lines,
+      cards,
+      answer,
+      answerAgain,
+      advanced,
+      largeCards,
+      unsent.changed,
+      unsent.drop,
+    ],
   );
 
   const sendTyped = useCallback(
     (text: string, report?: WordsReport) =>
       sendInto(({ assistant = assistantId, conversation: chosen }) => {
         atWork.current.add(assistant);
+        unsent.tellNow();
         const id = bridge.send("voice.typed", {
           assistant,
           text,
@@ -648,7 +664,7 @@ export function useConversation(
         report?.onSent(id);
         return id;
       }, report?.notSent),
-    [bridge, assistantId, sendInto],
+    [bridge, assistantId, sendInto, unsent.tellNow],
   );
 
   return { entries, deviceState, muted, sendTyped };
