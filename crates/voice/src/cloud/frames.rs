@@ -105,6 +105,7 @@ mod tests {
         let clause = Clause {
             id: 3,
             text: "hi".to_string(),
+            ..Clause::default()
         };
         let last = audio.finish(&clause, None);
         assert!(last.last);

@@ -5,6 +5,7 @@ use std::fmt;
 use serde::Deserialize;
 
 use super::stripper::ReplyTag;
+use super::voice_expression::{self, VoiceExpression};
 
 /// The tags of the system. `end` is always offered; `listen` only when the device can
 /// listen, `pause` only when it speaks, and `converse` only where a conversation may
@@ -145,8 +146,11 @@ pub enum SystemTag {
 pub enum OfferedTag {
     /// A tag of the system.
     System(SystemTag),
-    /// A tag of the figure.
+    /// A tag of the figure. With the name of an expression of the voice, the voice does it
+    /// too where it can.
     Character,
+    /// An expression of the voice only.
+    Voice,
 }
 
 /// Why a tag was refused.
@@ -178,6 +182,8 @@ pub struct TagOffer {
     device_speaks: bool,
     /// The conversation may listen on without the wake word, so `converse` is offered.
     may_listen_on: bool,
+    /// The voice can laugh and whisper, so its expressions are offered.
+    voice_expresses: bool,
     /// The tags of the figure.
     figure_tags: Option<Vec<FigureTag>>,
 }
@@ -191,6 +197,7 @@ impl TagOffer {
             device_listens: true,
             device_speaks,
             may_listen_on: false,
+            voice_expresses: false,
             figure_tags: figure_tags.filter(|tags| !tags.is_empty()),
         }
     }
@@ -206,6 +213,13 @@ impl TagOffer {
     #[must_use]
     pub fn with_converse(mut self) -> Self {
         self.may_listen_on = true;
+        self
+    }
+
+    /// Offer the expressions of the voice too: the voice of this answer can do them.
+    #[must_use]
+    pub fn with_voice_expressions(mut self) -> Self {
+        self.voice_expresses = true;
         self
     }
 
@@ -231,14 +245,18 @@ impl TagOffer {
                 .map(|ms| OfferedTag::System(SystemTag::Pause { ms }))
                 .ok_or(TagRefusal::BadValue),
             name => {
-                let offered = self
+                let figure_has_it = self
                     .figure_tags
                     .as_ref()
                     .is_some_and(|tags| tags.iter().any(|figure| figure.name == name));
-                if !offered {
+                let offered = if figure_has_it {
+                    OfferedTag::Character
+                } else if self.voice_expresses && VoiceExpression::of_tag(name).is_some() {
+                    OfferedTag::Voice
+                } else {
                     return Err(TagRefusal::NotOffered);
-                }
-                no_value(value).map(|()| OfferedTag::Character)
+                };
+                no_value(value).map(|()| offered)
             }
         }
     }
@@ -265,6 +283,9 @@ impl TagOffer {
         }
         if self.device_speaks {
             section.push_str("[[pause:ms]] a silence of that many milliseconds.\n");
+        }
+        if self.voice_expresses {
+            section.push_str(&voice_expression::prompt_lines());
         }
         if let Some(tags) = &self.figure_tags {
             section.push_str(
@@ -397,6 +418,23 @@ mod tests {
         assert!(offer.prompt_section().contains("[[end]]"));
         assert_eq!(
             offer.check(&tag("listen", None)),
+            Err(TagRefusal::NotOffered)
+        );
+    }
+
+    #[test]
+    fn a_voice_that_can_laugh_is_offered_it_and_shares_the_laugh_with_the_figure() {
+        let whisper = tag("whisper", None);
+        assert_eq!(bee_offer().check(&whisper), Err(TagRefusal::NotOffered));
+        assert!(!bee_offer().prompt_section().contains("[[whisper]]"));
+
+        let offer = bee_offer().with_voice_expressions();
+        assert!(offer.prompt_section().contains("[[whisper]]"));
+        assert_eq!(offer.check(&whisper), Ok(OfferedTag::Voice));
+        // The figure has this one: the device is told, and the voice does it too.
+        assert_eq!(offer.check(&tag("laugh", None)), Ok(OfferedTag::Character));
+        assert_eq!(
+            offer.check(&tag("gunshot", None)),
             Err(TagRefusal::NotOffered)
         );
     }

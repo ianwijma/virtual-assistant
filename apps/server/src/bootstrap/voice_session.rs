@@ -27,6 +27,7 @@ use heem_protocol::signin::{DeviceForm, DeviceKind};
 use heem_protocol::speaker::{SpeakerGuest, SpeakerRecognised};
 use heem_protocol::voice::{Closed, DeviceState, Speaker as LineSpeaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
+use heem_voice::cloud::{DEFAULT_ELEVENLABS_MODEL, elevenlabs_model_expresses};
 use heem_voice::stream::{
     AnnouncementEnd, AnswerOutcome, AnswerStart, InterruptionSettings, KeptSpeech, SpeechGate,
     SpeechOrigin, SummonCheck, SummonVerdict, VoiceAssistant,
@@ -52,7 +53,9 @@ use crate::summoning::{
     SummoningState,
 };
 use crate::tags::{attach, log_context};
-use crate::voice::{RequestScreens, VoiceParts, VoiceSession, VoiceSink, VoiceTimelines};
+use crate::voice::{
+    CloudCompany, RequestScreens, VoiceParts, VoiceSession, VoiceSink, VoiceTimelines,
+};
 
 /// The language heard when the household has not set one. The same as the admin speech test.
 const DEFAULT_SPEECH_LANGUAGE: &str = "en";
@@ -886,15 +889,38 @@ fn current_guest_policy(
 }
 
 /// The assistant's voice, else the household's, else the default.
-fn voice_for(settings: &SqliteSettingStore, assistant: &Assistant) -> Voice {
+fn voice_for(
+    settings: &SqliteSettingStore,
+    assistants: &AssistantStore,
+    assistant: &Assistant,
+) -> Voice {
     let id = assistant
         .voice_id
         .clone()
         .unwrap_or_else(|| household_text(settings, SPEECH_VOICE, DEFAULT_SPEECH_VOICE));
+    let elevenlabs = assistants
+        .elevenlabs_settings(&assistant.id)
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, "cannot read how the voice of an assistant speaks");
+            None
+        });
     Voice {
         id,
         language: assistant.language.clone(),
+        elevenlabs,
     }
+}
+
+/// Whether a voice can laugh, whisper and so on.
+fn voice_expresses(voice: &Voice) -> bool {
+    let model_name = voice
+        .elevenlabs
+        .as_ref()
+        .map_or(DEFAULT_ELEVENLABS_MODEL, |settings| &settings.model_name);
+    matches!(
+        CloudCompany::of_voice(&voice.id),
+        Some((CloudCompany::ElevenLabs, _))
+    ) && elevenlabs_model_expresses(model_name)
 }
 
 /// A text setting of the household, or `fallback` when it is not set.
@@ -1229,10 +1255,11 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             }
         };
         let voice = match &record {
-            Some(record) => voice_for(&self.settings, record),
+            Some(record) => voice_for(&self.settings, &self.assistants, record),
             None => Voice {
                 id: household_text(&self.settings, SPEECH_VOICE, DEFAULT_SPEECH_VOICE),
                 language: household_text(&self.settings, SPEECH_LANGUAGE, DEFAULT_SPEECH_LANGUAGE),
+                ..Voice::default()
             },
         };
         // A refused voice never reaches the model: the fixed refusal is the answer, and
@@ -1288,6 +1315,9 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         // On a device of one person only once their voice can be told from others.
         if self.summoner.lock().unwrap().may_listen_on(device) {
             offer = offer.with_converse();
+        }
+        if voice_expresses(&voice) {
+            offer = offer.with_voice_expressions();
         }
         let context = match &record {
             Some(record) => log_context(record),
@@ -1460,7 +1490,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             .assistants
             .assigned_to(device)
             .is_ok_and(|assigned| assigned.iter().any(|one| one.assistant == speaker.id));
-        let voice = voice_for(&self.settings, &speaker);
+        let voice = voice_for(&self.settings, &self.assistants, &speaker);
         self.state_sink.begin_answer_of(&speaker.id);
         let follow_up_assistant = if on_device {
             speaker.id

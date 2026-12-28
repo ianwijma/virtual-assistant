@@ -5,6 +5,7 @@
 mod catalogue;
 mod moment;
 mod stripper;
+mod voice_expression;
 
 pub use catalogue::{
     COMMON_TAGS, FigureTag, FigureTagKind, MAX_CHARACTER_TAGS_PER_CLAUSE, ManifestTagsError,
@@ -12,4 +13,7 @@ pub use catalogue::{
     figure_tags_from_manifest,
 };
 pub use moment::fire_at_sample;
-pub use stripper::{PlacedTag, ReplyTag, StrippedPiece, TagStripper, strip_tags};
+pub use stripper::{
+    PlacedTag, ReplyTag, StrippedPiece, TagStripper, strip_tags, without_tag_brackets,
+};
+pub use voice_expression::VoiceExpression;

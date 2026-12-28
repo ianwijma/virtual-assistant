@@ -101,6 +101,7 @@ impl VoiceAssistant for ScriptedAssistant {
             voice: Voice {
                 id: "test".into(),
                 language: "en".into(),
+                ..Voice::default()
             },
             tag_offer: None,
             request_id: None,
@@ -190,6 +191,7 @@ impl TextToSpeech for MarkedVoice {
                 restarts: false,
                 timings: Some(ClauseTimings {
                     words,
+                    expressions: Vec::new(),
                     source: TimingSource::Voice,
                 }),
             }

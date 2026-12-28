@@ -1735,6 +1735,22 @@ figure_id: string,
  */
 choices: { [key in string]: string }, };
 
+export type ElevenLabsVoice = { 
+/**
+ * The model, for example `eleven_v4_turbo`.
+ */
+model_name: string, 
+/**
+ * How steady the voice is, from 0 (lively) to 100 (always the same).
+ * Absent while nobody has set it.
+ */
+stability_percent?: number, 
+/**
+ * How close it stays to the original voice, from 0 to 100. Absent while
+ * nobody has set it.
+ */
+similarity_percent?: number, };
+
 export type AssistantDraft = { 
 /**
  * The name of the assistant.
@@ -1802,7 +1818,12 @@ listen_after_wake_ms?: number,
  * counts as a match, from 40 to 100. Absent keeps what is stored; a new
  * assistant then uses the default of 60. Only an admin sets it.
  */
-strictness_percent?: number, };
+strictness_percent?: number, 
+/**
+ * How it speaks with a voice of ElevenLabs. Absent keeps what is stored.
+ * Only an admin sets it.
+ */
+elevenlabs_voice?: ElevenLabsVoice, };
 
 export type AssistantRecord = { 
 /**
@@ -1875,7 +1896,12 @@ listen_after_wake_ms?: number,
  * counts as a match, from 40 to 100. Absent means no stored row: the
  * default of 60 applies.
  */
-strictness_percent?: number, };
+strictness_percent?: number, 
+/**
+ * How it speaks with a voice of ElevenLabs. Absent means no stored row:
+ * the default model, and the voice's own settings.
+ */
+elevenlabs_voice?: ElevenLabsVoice, };
 
 export type SettingOwner = { "type": "household" } | { "type": "person", 
 /**
@@ -2337,7 +2363,11 @@ language: string,
 /**
  * The sentence. A fixed sentence when absent.
  */
-sentence?: string, };
+sentence?: string, 
+/**
+ * How a voice of ElevenLabs is to speak it. Absent: as it does by itself.
+ */
+elevenlabs_voice?: ElevenLabsVoice, };
 
 export type VoiceTested = { 
 /**

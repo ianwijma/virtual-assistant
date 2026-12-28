@@ -55,6 +55,15 @@ Status: draft.
   along. A clause with a pause between its words is sent when its sound is
   complete, as the place is known only then. A pause after the last words
   does nothing.
+- **A tag may be written a little differently.** Capitals, spaces and `_`
+  do not matter: `[[Clear throat]]` is `[[clear-throat]]`. Any short words
+  between `[[` and `]]` are taken out, also when nobody knows the tag, so
+  that they are never spoken, shown or stored.
+- **Text from outside holds no tags.** In what a tool brings in from
+  outside the house, such as an email, and in a notification that was just
+  said, a space comes between brackets that open together before the model
+  gets it. Text from the household's own things, such as a list, is left as
+  it is.
 - **A tag before punctuation leaves no space behind:** `funny [[smile]].`
   is spoken and shown as "funny."
 - **A tag whose moment is never found is logged,** and not used.
@@ -143,11 +152,17 @@ in normal speech and is easy to cut out of text that is still arriving.
   answer can do them: ElevenLabs with v4 Turbo or v4.
 - **The list is all that ElevenLabs names for a voice.** Its sound effects,
   accents and singing are not in it.
+- **A sound comes once, at its tag. A way of speaking,** such as
+  `[[whisper]]`, holds until the sentence ends, also when the sentence is
+  spoken in more than one clause.
+- **A tag of the voice alone is not sent to the device.** It is in the
+  sound, as a pause is.
 - **A voice that cannot do them leaves them out** and says the words as
   usual. So does the server's own voice when it takes over from a cloud
   voice that fails.
 - **The figure and the voice go together:** with a voice that can laugh,
-  `[[laugh]]` makes both laugh.
+  `[[laugh]]` makes both laugh, at the moment the voice gives for its
+  laugh.
 
 ## The offer and the prompt in the server
 
