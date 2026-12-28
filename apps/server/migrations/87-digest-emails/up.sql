@@ -35,6 +35,10 @@ CREATE TABLE digest_sends (
     covered_from INTEGER NOT NULL,
     covered_until INTEGER NOT NULL,
     failed_tries INTEGER NOT NULL DEFAULT 0,
-    -- Not tried before this time.
-    next_try_at INTEGER NOT NULL
+    -- 1: the mail server refused the last try, so the digest certainly did not go out. The
+    -- next one then takes its time over. 0 after an answer that got lost.
+    is_refused INTEGER NOT NULL DEFAULT 0 CHECK (is_refused IN (0, 1)),
+    -- Not tried before this time. Empty: not tried again, as it was refused for good.
+    next_try_at INTEGER,
+    CHECK (is_refused = 1 OR next_try_at IS NOT NULL)
 );

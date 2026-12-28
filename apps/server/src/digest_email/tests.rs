@@ -37,14 +37,18 @@ impl DeviceSender for NoDevices {
     fn send(&self, _: &DeviceId, _: Envelope) {}
 }
 
-/// What the fake mail server got, and whether it takes a mail.
+/// What the fake mail server got, and with what it refuses a mail, when it does.
 #[derive(Clone, Default)]
 struct MailServer {
     mails: Arc<Mutex<Vec<String>>>,
-    is_refusing: Arc<Mutex<bool>>,
+    refusal: Arc<Mutex<Option<&'static str>>>,
 }
 
 impl MailServer {
+    fn refuse_with(&self, refusal: Option<&'static str>) {
+        *self.refusal.lock().unwrap() = refusal;
+    }
+
     async fn start(&self) -> u16 {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -63,6 +67,7 @@ impl MailServer {
         let _ = write.write_all(b"220 fake\r\n").await;
         let mut mail: Option<String> = None;
         while let Ok(Some(line)) = lines.next_line().await {
+            let refusal = *self.refusal.lock().unwrap();
             let answer = match &mut mail {
                 Some(text) if line == "." => {
                     self.mails.lock().unwrap().push(std::mem::take(text));
@@ -74,8 +79,8 @@ impl MailServer {
                     text.push('\n');
                     continue;
                 }
-                None if line.starts_with("RCPT") && *self.is_refusing.lock().unwrap() => {
-                    "451 later\r\n"
+                None if line.starts_with("RCPT") && refusal.is_some() => {
+                    refusal.unwrap_or_default()
                 }
                 None if line == "DATA" => {
                     mail = Some(String::new());
@@ -478,10 +483,10 @@ async fn an_outage_and_a_restart_lose_nothing_and_send_nothing_twice() {
     let mut world = world().await;
     world.set_minutes_after_two(5);
     world.add(&world.sam, &shopping(), "milk").await;
-    *world.mail_server.is_refusing.lock().unwrap() = true;
+    world.mail_server.refuse_with(Some("451 later\r\n"));
     assert!(world.digests_at(60).await.is_empty());
     world.restart();
-    *world.mail_server.is_refusing.lock().unwrap() = false;
+    world.mail_server.refuse_with(None);
     // What happens meanwhile is for the next one.
     world.set_minutes_after_two(61);
     world.add(&world.sam, &shopping(), "eggs").await;
@@ -495,6 +500,41 @@ async fn an_outage_and_a_restart_lose_nothing_and_send_nothing_twice() {
     assert!(world.digests_at(63).await.is_empty());
     let mails = world.digests_at(120).await;
     assert!(plain_text(&mails[0]).contains("Sam added eggs to Shopping"));
+}
+
+#[tokio::test]
+async fn one_that_was_refused_for_good_is_told_by_the_next() {
+    let world = world().await;
+    world.set_minutes_after_two(5);
+    world.add(&world.sam, &shopping(), "milk").await;
+    world
+        .mail_server
+        .refuse_with(Some("550 no such mailbox\r\n"));
+    assert!(world.digests_at(60).await.is_empty());
+    world.mail_server.refuse_with(None);
+    // The same again would not help, so it is not tried.
+    assert!(world.digests_at(90).await.is_empty());
+    world.add(&world.sam, &shopping(), "eggs").await;
+    let mails = world.digests_at(120).await;
+    assert_eq!(mails.len(), 1);
+    let text = plain_text(&mails[0]);
+    assert!(text.starts_with("14:00 to 16:00"));
+    assert!(text.contains("milk") && text.contains("eggs"));
+}
+
+#[tokio::test]
+async fn who_is_removed_while_a_digest_waits_gets_none() {
+    let world = world().await;
+    world.set_minutes_after_two(5);
+    world.add(&world.sam, &shopping(), "milk").await;
+    world.mail_server.refuse_with(Some("451 later\r\n"));
+    assert!(world.digests_at(60).await.is_empty());
+    world.mail_server.refuse_with(None);
+    world.set_minutes_after_two(62);
+    // After the list of people was read, while the digest of somebody else was sent.
+    world.identity.remove_person(&world.robin).unwrap();
+    world.digests.look_after(&world.robin).await.unwrap();
+    assert!(world.mail_server.take().is_empty());
 }
 
 #[tokio::test]
@@ -543,7 +583,13 @@ async fn a_login_code_never_leaves_the_house_in_a_digest() {
         "Your code is 482913",
         "<1@shop>",
     );
+    // Nobody looks for a code in an email of the household, so any digit is a doubt.
+    world.new_email(None, "mail-2", "Bank", "k3x9p2 to go on", "<2@bank>");
+    world.new_email(None, "mail-3", "School", "Parent evening", "<3@school>");
     let text = plain_text(&world.digests_at(60).await[0]);
-    assert!(text.contains("Email from Shop"));
-    assert!(!text.contains("482913"));
+    for sender in ["Shop", "Bank", "School"] {
+        assert!(text.contains(&format!("Email from {sender}")), "{text}");
+    }
+    assert!(!text.contains("482913") && !text.contains("k3x9p2"));
+    assert!(text.contains("Parent evening"));
 }

@@ -33,18 +33,28 @@ impl Night {
     }
 }
 
-/// Whether a digest is due, for someone whose last one went up to `covered_until`.
-///
-/// The hourly one comes at the whole hour. In the night and in the person's own quiet
-/// hours it waits, and the first one after them holds everything. The daily one comes at
-/// its own time, whatever the hours. One that was missed, as the server was off, comes as
-/// soon as it can.
-pub(super) fn is_due(
+/// Whether a digest waits for the end of the night or of the person's own quiet hours, also
+/// one that is tried again. The daily one never does: its person chose the time.
+pub(super) fn is_held(
     frequency: Frequency,
-    covered_until: Timestamp,
     now: Timestamp,
     night: Night,
     is_quiet: bool,
+    calendar: &dyn LocalCalendar,
+) -> bool {
+    frequency == Frequency::Hourly
+        && (is_quiet || night.contains(calendar.local_time(now).minute_of_day))
+}
+
+/// Whether the next digest is due, for someone whose last one was made at `last_made`. One
+/// that is due may still have to wait: see [`is_held`].
+///
+/// The hourly one comes at the whole hour, and the daily one at its own time. One that was
+/// missed, as the server was off, comes as soon as it can.
+pub(super) fn is_due(
+    frequency: Frequency,
+    last_made: Timestamp,
+    now: Timestamp,
     calendar: &dyn LocalCalendar,
 ) -> bool {
     match frequency {
@@ -52,7 +62,7 @@ pub(super) fn is_due(
             let minute = calendar.local_time(now).minute_of_day;
             let hour_start =
                 now.0 - now.0.rem_euclid(MINUTE_MS) - i64::from(minute % 60) * MINUTE_MS;
-            !night.contains(minute) && !is_quiet && covered_until.0 < hour_start
+            last_made.0 < hour_start
         }
         Frequency::Daily { at_minute } => {
             let today = calendar.local_date(now);
@@ -63,7 +73,7 @@ pub(super) fn is_due(
                 let yesterday = CalendarDate::from_days_since_1970(today.days_since_1970() - 1);
                 calendar.moment_at(yesterday, at_minute)
             };
-            covered_until < last
+            last_made < last
         }
     }
 }
@@ -81,15 +91,10 @@ mod tests {
         ends_minute: 7 * 60,
     };
 
-    fn due(frequency: Frequency, covered_until: i64, now: i64) -> bool {
-        is_due(
-            frequency,
-            Timestamp(covered_until),
-            Timestamp(now),
-            NIGHT,
-            false,
-            &FixedOffsetCalendar { offset_minutes: 0 },
-        )
+    fn due(frequency: Frequency, last_made: i64, now: i64) -> bool {
+        let calendar = FixedOffsetCalendar { offset_minutes: 0 };
+        is_due(frequency, Timestamp(last_made), Timestamp(now), &calendar)
+            && !is_held(frequency, Timestamp(now), NIGHT, false, &calendar)
     }
 
     #[test]

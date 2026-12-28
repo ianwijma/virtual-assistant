@@ -13,7 +13,10 @@ pub(super) struct PendingDigest {
     pub covered_from: Timestamp,
     pub covered_until: Timestamp,
     pub failed_tries: u32,
-    pub next_try_at: Timestamp,
+    /// The mail server refused the last try: it certainly did not go out.
+    pub is_refused: bool,
+    /// None: refused for good, so it is not tried again.
+    pub next_try_at: Option<Timestamp>,
 }
 
 pub(super) struct DigestStore {
@@ -49,14 +52,15 @@ impl DigestStore {
                 covered_from: Timestamp(row.get(1)?),
                 covered_until: Timestamp(row.get(2)?),
                 failed_tries: row.get(3)?,
-                next_try_at: Timestamp(row.get(4)?),
+                is_refused: row.get(4)?,
+                next_try_at: row.get::<_, Option<i64>>(5)?.map(Timestamp),
             })
         };
         self.db.with(|connection| {
             connection
                 .query_row(
-                    "SELECT digest_id, covered_from, covered_until, failed_tries, next_try_at \
-                     FROM digest_sends WHERE person_id = ?1",
+                    "SELECT digest_id, covered_from, covered_until, failed_tries, is_refused, \
+                     next_try_at FROM digest_sends WHERE person_id = ?1",
                     [&person.0],
                     read,
                 )
@@ -65,7 +69,8 @@ impl DigestStore {
     }
 
     /// Move on to the end of a stretch, with the digest that is to be sent about it, both
-    /// or neither. None: nothing happened in it.
+    /// or neither. None: nothing happened in it. It takes the place of a digest that was
+    /// refused, whose time it covers too.
     pub fn cover(
         &self,
         person: &PersonId,
@@ -78,17 +83,20 @@ impl DigestStore {
                 "UPDATE digest_progress SET covered_until = ?2 WHERE person_id = ?1",
                 params![person.0, until.0],
             )?;
+            transaction.execute("DELETE FROM digest_sends WHERE person_id = ?1", [&person.0])?;
             if let Some(send) = send {
                 transaction.execute(
                     "INSERT INTO digest_sends (digest_id, person_id, covered_from, \
-                     covered_until, failed_tries, next_try_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                     covered_until, failed_tries, is_refused, next_try_at) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                     params![
                         send.digest_id,
                         person.0,
                         send.covered_from.0,
                         send.covered_until.0,
                         send.failed_tries,
-                        send.next_try_at.0
+                        send.is_refused,
+                        send.next_try_at.map(|at| at.0)
                     ],
                 )?;
             }
@@ -96,13 +104,19 @@ impl DigestStore {
         })
     }
 
-    /// A try failed: the next one is at `next_try_at`.
-    pub fn postpone(&self, digest_id: &str, next_try_at: Timestamp) -> Result<(), PortError> {
+    /// A try failed: the next one is at `next_try_at`, or never. `is_refused` as in
+    /// [`PendingDigest`].
+    pub fn postpone(
+        &self,
+        digest_id: &str,
+        is_refused: bool,
+        next_try_at: Option<Timestamp>,
+    ) -> Result<(), PortError> {
         self.db.with(|connection| {
             connection.execute(
-                "UPDATE digest_sends SET failed_tries = failed_tries + 1, next_try_at = ?2 \
-                 WHERE digest_id = ?1",
-                params![digest_id, next_try_at.0],
+                "UPDATE digest_sends SET failed_tries = failed_tries + 1, is_refused = ?2, \
+                 next_try_at = ?3 WHERE digest_id = ?1",
+                params![digest_id, is_refused, next_try_at.map(|at| at.0)],
             )?;
             Ok(())
         })

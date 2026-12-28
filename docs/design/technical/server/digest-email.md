@@ -28,6 +28,10 @@ Status: agreed.
 | New emails, in the person's own mailboxes and the household's | Who it is from and the subject | The text. A subject that may hold a login code |
 | Missed notifications | The title. For a reminder, what it is about | The text. What an approval is about: only that something waits |
 
+- **A login code never leaves the house.** The server looks for a code only
+  in a person's own mailbox, see [email](email.md). Of an email nobody
+  looked at, as those of the household, the subject is told only when it has
+  no digit in it: every login code has one.
 - **What the person did or has seen is left out.** A notification or an email
   that was seen, settled or deleted does not come. Who changes a list has
   seen what was changed in it before.
@@ -49,9 +53,16 @@ Status: agreed.
 
 - A digest is noted in `digest_sends` before the mail server gets it, and
   the note goes once the server took it. When sending fails it is tried
-  again after 1, 2, 4 minutes and so on, up to an hour apart.
+  again after 1, 2, 4 minutes and so on, up to an hour apart. The night and
+  quiet hours hold back a later try too.
+- **One that the mail server refused never holds up the next.** It certainly
+  did not go out, so the next one covers its time as well. One that was
+  refused for good is not tried again before that.
 - **Its words are not kept.** Each try makes them again, with what the
-  person may see and has not seen by then.
+  person may see and has not seen by then. The person is read again right
+  before it: one who was removed or switched it off gets none.
+- **A digest stops 30 seconds before the moment it is made,** so that a
+  change that is just being written is told by the next one, and not lost.
 - `digest_progress` holds up to when each person's digests went. The next
   one starts there, so a server that was off tells it later.
 - **One case cannot be known:** the mail server took the email, and the

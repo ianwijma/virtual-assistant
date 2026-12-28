@@ -27,7 +27,7 @@ use heem_core::settings::{
     DIGEST_DAILY_MINUTE, DIGEST_FREQUENCY, DIGEST_NIGHT_ENDS_MINUTE, DIGEST_NIGHT_STARTS_MINUTE,
     SettingOwner,
 };
-use heem_protocol::ids::Timestamp;
+use heem_protocol::ids::{PersonId, Timestamp};
 use heem_protocol::people::Role;
 use jiff::tz::TimeZone;
 use serde::de::DeserializeOwned;
@@ -41,7 +41,7 @@ use crate::notifications::NotificationService;
 use crate::settings::SqliteSettingStore;
 use crate::vault::Vault;
 use gather::Stretch;
-use schedule::{Frequency, Night, is_due};
+use schedule::{Frequency, Night, is_due, is_held};
 use store::{DigestStore, PendingDigest};
 
 /// How the Message-ID of a digest starts. One that arrives in a watched mailbox is known
@@ -61,6 +61,15 @@ const DEFAULT_NIGHT: Night = Night {
     starts_minute: 22 * 60,
     ends_minute: 7 * 60,
 };
+
+/// A digest stops this long before the moment it is made. What happened just now may still
+/// be on its way to the database, with a time from before: the next digest tells it.
+const LATE_WRITES_MS: i64 = 30_000;
+
+/// The moment a digest up to this time was made.
+fn made_at(covered_until: Timestamp) -> Timestamp {
+    Timestamp(covered_until.0 + LATE_WRITES_MS)
+}
 
 /// Makes and sends the digests.
 pub struct DigestService {
@@ -109,11 +118,7 @@ impl DigestService {
     /// Send every digest that is due now, one person after the other.
     async fn send_due(&self) -> Result<(), PortError> {
         for person in self.identity.list_people()? {
-            let Some(frequency) = self.frequency_of(&person) else {
-                self.store.forget(&person.id)?;
-                continue;
-            };
-            if let Err(error) = self.look_after(&person, frequency).await {
+            if let Err(error) = self.look_after(&person.id).await {
                 tracing::warn!("the digest of person {} failed: {error}", person.id.0);
             }
         }
@@ -121,7 +126,20 @@ impl DigestService {
     }
 
     /// Make the digest of a person when it is due, and send the one that is on its way.
-    async fn look_after(&self, person: &Person, frequency: Frequency) -> Result<(), PortError> {
+    async fn look_after(&self, person: &PersonId) -> Result<(), PortError> {
+        // Read now, as sending the digests before this one may have taken minutes: they may
+        // be removed, or have another role, address or choice. Nothing is waited for from
+        // here until the digest is handed to the mail server.
+        let person = self
+            .identity
+            .person_by_id(person)?
+            .filter(|person| !person.removed);
+        let Some(person) = &person else {
+            return Ok(());
+        };
+        let Some(frequency) = self.frequency_of(person) else {
+            return self.store.forget(&person.id);
+        };
         let now = self.clock.now();
         // Kept from the first minute on, also while there is no mail account.
         let covered_until = self.store.covered_until(&person.id, now)?;
@@ -130,38 +148,45 @@ impl DigestService {
         let Some(account) = account else {
             return Ok(());
         };
-        let on_its_way = match self.store.send_of(&person.id)? {
-            Some(send) => Some(send),
-            None if self.is_due(person, frequency, covered_until, now) => {
+        if self.is_held(person, frequency, now) {
+            return Ok(());
+        }
+        let on_its_way = self.store.send_of(&person.id)?;
+        let last_made = made_at(covered_until);
+        let next_is_due = is_due(frequency, last_made, now, self.calendar.as_ref());
+        // One that was refused certainly did not go out, so the next one tells its time too.
+        // One whose answer got lost may have: it goes again as it was, under its own name.
+        let send = match on_its_way {
+            Some(send) if !(send.is_refused && next_is_due) => send,
+            refused if next_is_due => {
                 let send = PendingDigest {
                     digest_id: new_id(),
-                    covered_from: covered_until,
-                    covered_until: now,
+                    covered_from: refused.map_or(covered_until, |refused| refused.covered_from),
+                    covered_until: Timestamp(now.0 - LATE_WRITES_MS),
                     failed_tries: 0,
-                    next_try_at: now,
+                    is_refused: false,
+                    next_try_at: Some(now),
                 };
                 let is_empty = self.moments(person, &send)?.is_empty();
                 self.store
-                    .cover(&person.id, now, (!is_empty).then_some(&send))?;
-                (!is_empty).then_some(send)
+                    .cover(&person.id, send.covered_until, (!is_empty).then_some(&send))?;
+                if is_empty {
+                    return Ok(());
+                }
+                send
             }
-            None => None,
+            _ => return Ok(()),
         };
-        match on_its_way {
-            Some(send) if send.next_try_at <= now => {
-                self.try_to_send(person, frequency, &account, &send).await
-            }
-            _ => Ok(()),
+        if send.next_try_at.is_some_and(|at| at <= now) {
+            self.try_to_send(person, frequency, &account, &send).await
+        } else {
+            Ok(())
         }
     }
 
-    fn is_due(
-        &self,
-        person: &Person,
-        frequency: Frequency,
-        covered_until: Timestamp,
-        now: Timestamp,
-    ) -> bool {
+    /// Whether the digest of a person waits for the end of the night or of their own quiet
+    /// hours.
+    fn is_held(&self, person: &Person, frequency: Frequency, now: Timestamp) -> bool {
         let owner = SettingOwner::Person(person.id.clone());
         let quiet_hours: WeeklySchedule = self
             .setting(&owner, QUIET_HOURS_SETTING)
@@ -175,9 +200,8 @@ impl DigestService {
                 .setting(&household, DIGEST_NIGHT_ENDS_MINUTE)
                 .unwrap_or(DEFAULT_NIGHT.ends_minute),
         };
-        is_due(
+        is_held(
             frequency,
-            covered_until,
             now,
             night,
             quiet_hours.contains(self.calendar.local_time(now)),
@@ -222,8 +246,8 @@ impl DigestService {
         let zone = TimeZone::get(&self.calendar.zone_name()).unwrap_or(TimeZone::UTC);
         let digest = words::write(
             &moments,
-            send.covered_from,
-            send.covered_until,
+            made_at(send.covered_from),
+            made_at(send.covered_until),
             rhythm,
             &zone,
         );
@@ -239,8 +263,10 @@ impl DigestService {
                 let wait = 2_i64
                     .saturating_pow(send.failed_tries)
                     .min(LONGEST_WAIT_MINUTES);
-                let next_try_at = Timestamp(self.clock.now().0 + wait * MINUTE_MS);
-                self.store.postpone(&send.digest_id, next_try_at)?;
+                let next_try_at = (!error.is_permanent())
+                    .then(|| Timestamp(self.clock.now().0 + wait * MINUTE_MS));
+                self.store
+                    .postpone(&send.digest_id, error.did_not_go_out(), next_try_at)?;
                 Err(PortError::unavailable(error.to_string()))
             }
         }

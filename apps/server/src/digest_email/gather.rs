@@ -74,13 +74,13 @@ pub(super) fn gather(
     let mut bare: Option<Moment> = None;
     for email in emails {
         // Deleted is dealt with, as is seen.
-        let is_unseen = notifications
+        let Some(notice) = notifications
             .notification(&email.notification_id)
-            .is_some_and(|notice| is_open_for(&notice, stretch.person));
-        if !is_unseen {
+            .filter(|notice| is_open_for(notice, stretch.person))
+        else {
             continue;
-        }
-        match email.what {
+        };
+        match email.told(&notice) {
             Some(what) => moments.push(Moment { at: email.at, what }),
             None => {
                 let email_count = match &bare {
@@ -176,14 +176,45 @@ fn from_notifications(notifications: &NotificationService, stretch: &Stretch<'_>
 struct NewEmail {
     at: Timestamp,
     notification_id: NotificationId,
-    /// None: no more than that there is one.
-    what: Option<What>,
+    from: String,
+    subject: String,
+    /// It came in the household's mailbox.
+    is_of_household: bool,
+    /// Its owner wants no more told than that there is one.
+    is_bare: bool,
+    /// The login code that was found in it.
+    login_code: Option<String>,
+    /// The check for a login code left doubt.
+    is_in_doubt: bool,
+}
+
+impl NewEmail {
+    /// What the digest tells of it. None: no more than that there is one. A login code
+    /// never leaves the house.
+    fn told(self, notice: &Notification) -> Option<What> {
+        // The watch looks for a code only where the notification can offer it: in a
+        // person's own mailbox, when the notification names the sender. Every login code
+        // has a digit in it, so of an email nobody looked at, a text without one is safe.
+        let was_checked = !self.is_of_household && notice.title == self.from;
+        let check = self.login_code.map_or(CodeCheck::NoCode, CodeCheck::Found);
+        let is_safe = |text: &str| {
+            may_show(text, &check) && (was_checked || !text.chars().any(char::is_numeric))
+        };
+        if self.is_bare || !is_safe(&self.from) {
+            return None;
+        }
+        Some(What::Email {
+            subject: Some(self.subject).filter(|subject| !self.is_in_doubt && is_safe(subject)),
+            from: self.from,
+        })
+    }
 }
 
 /// The new emails of the person's own mailboxes and of the household's.
 fn emails(connection: &Connection, stretch: &Stretch<'_>) -> rusqlite::Result<Vec<NewEmail>> {
     let mut statement = connection.prepare(
         "SELECT emails.notified_at, emails.notification_id, emails.from_display, emails.subject,
+                email_mailboxes.owner_person_id IS NULL,
                 email_mailboxes.owner_person_id IS NOT NULL
                     AND email_mailboxes.notification_level = 'least',
                 (SELECT login_code FROM email_login_codes
@@ -206,19 +237,15 @@ fn emails(connection: &Connection, stretch: &Stretch<'_>) -> rusqlite::Result<Ve
             DIGEST_ID_START
         ],
         |row| {
-            let (from, subject): (String, String) = (row.get(2)?, row.get(3)?);
-            let (is_bare, may_hold_code): (bool, bool) = (row.get(4)?, row.get(6)?);
-            let check = row
-                .get::<_, Option<String>>(5)?
-                .map_or(CodeCheck::NoCode, CodeCheck::Found);
-            let shows = |text: &str| !may_hold_code && may_show(text, &check);
             Ok(NewEmail {
                 at: Timestamp(row.get(0)?),
                 notification_id: NotificationId(row.get(1)?),
-                what: (!is_bare && may_show(&from, &check)).then(|| What::Email {
-                    subject: Some(subject).filter(|subject| shows(subject)),
-                    from,
-                }),
+                from: row.get(2)?,
+                subject: row.get(3)?,
+                is_of_household: row.get(4)?,
+                is_bare: row.get(5)?,
+                login_code: row.get(6)?,
+                is_in_doubt: row.get(7)?,
             })
         },
     )?;

@@ -81,9 +81,32 @@ pub enum MailError {
     Address(String),
     /// The mail could not be built.
     Message(String),
-    /// The mail server could not be reached or refused the mail. Holds the
-    /// server's answer as text.
+    /// The mail server could not be reached, or its answer did not come. Holds what
+    /// went wrong as text. The mail may have gone out.
     Server(String),
+    /// The mail server refused the mail or the sign-in: it did not go out.
+    Refused {
+        /// The server's answer.
+        answer: String,
+        /// Trying the same again will not help.
+        is_permanent: bool,
+    },
+}
+
+impl MailError {
+    /// Whether the mail certainly did not go out.
+    pub fn did_not_go_out(&self) -> bool {
+        !matches!(self, Self::Server(_))
+    }
+
+    /// Whether trying the same again will not help.
+    pub fn is_permanent(&self) -> bool {
+        match self {
+            Self::Address(_) | Self::Message(_) => true,
+            Self::Server(_) => false,
+            Self::Refused { is_permanent, .. } => *is_permanent,
+        }
+    }
 }
 
 impl fmt::Display for MailError {
@@ -91,7 +114,9 @@ impl fmt::Display for MailError {
         match self {
             Self::Address(reason) => write!(f, "email address: {reason}"),
             Self::Message(reason) => write!(f, "mail: {reason}"),
-            Self::Server(answer) => write!(f, "mail server: {answer}"),
+            Self::Server(answer) | Self::Refused { answer, .. } => {
+                write!(f, "mail server: {answer}")
+            }
         }
     }
 }
@@ -263,5 +288,14 @@ async fn deliver(
         .send_raw(&envelope, message.as_bytes())
         .await
         .map(|_| ())
-        .map_err(|e| MailError::Server(e.to_string()))
+        .map_err(|e| {
+            if e.is_permanent() || e.is_transient() {
+                MailError::Refused {
+                    answer: e.to_string(),
+                    is_permanent: e.is_permanent(),
+                }
+            } else {
+                MailError::Server(e.to_string())
+            }
+        })
 }
