@@ -4,6 +4,8 @@
 use heem_core::ports::PortError;
 use heem_protocol::ids::Timestamp;
 use heem_protocol::usage_limits::{UsageAmount, UsageLimit, UsageUnit};
+use jiff::civil::Weekday;
+use jiff::tz::TimeZone;
 use reqwest::{Client, RequestBuilder, StatusCode};
 use serde_json::Value;
 
@@ -56,6 +58,7 @@ pub(super) async fn openrouter(
     http: &Client,
     base_url: &str,
     key: &str,
+    now: Timestamp,
 ) -> Result<Vec<UsageLimit>, PortError> {
     let request = http.get(format!("{base_url}/api/v1/key")).bearer_auth(key);
     let answer = ask(request, "OpenRouter", "OpenRouter refused the key.").await?;
@@ -68,7 +71,8 @@ pub(super) async fn openrouter(
             "The key has no limit at OpenRouter, so there is nothing to show.",
         ));
     };
-    let limit_name = match about_key["limit_reset"].as_str() {
+    let cadence = about_key["limit_reset"].as_str();
+    let limit_name = match cadence {
         Some("daily") => "Limit of the key, per day",
         Some("weekly") => "Limit of the key, per week",
         Some("monthly") => "Limit of the key, per month",
@@ -82,8 +86,26 @@ pub(super) async fn openrouter(
             limit_amount,
             unit: UsageUnit::Dollars,
         },
-        starts_again_at: None,
+        starts_again_at: cadence.and_then(|cadence| openrouter_start(cadence, now)),
     }])
+}
+
+/// When the limit of a key starts again. OpenRouter tells only how often; its
+/// documentation says when: at midnight UTC, a week from Monday, a month from its first
+/// day. None for a cadence that is not known here.
+pub(super) fn openrouter_start(cadence: &str, now: Timestamp) -> Option<Timestamp> {
+    let today = jiff::Timestamp::from_millisecond(now.0)
+        .ok()?
+        .to_zoned(TimeZone::UTC)
+        .date();
+    let start = match cadence {
+        "daily" => today.tomorrow(),
+        "weekly" => today.nth_weekday(1, Weekday::Monday),
+        "monthly" => today.last_of_month().tomorrow(),
+        _ => return None,
+    };
+    let start = start.ok()?.to_zoned(TimeZone::UTC).ok()?;
+    Some(Timestamp(start.timestamp().as_millisecond()))
 }
 
 pub(super) async fn elevenlabs(

@@ -19,7 +19,7 @@ Status: agreed.
 |---|---|---|
 | Claude Code | Percent used of each window, and when it starts again | The request `get_usage` to the tool. Its makers call it experimental |
 | Codex | Percent used of each window, and when it starts again | `account/rateLimits/read` to its app-server |
-| OpenRouter | Used of the limit of the key, when the key has one | `GET /api/v1/key` |
+| OpenRouter | Used of the limit of the key, when the key has one, and how often it starts again: its documentation says when, at midnight UTC, on Monday or on the first of the month | `GET /api/v1/key` |
 | ElevenLabs | Characters used of the limit, and when it starts again | `GET /v1/user/subscription` |
 | Cartesia | Only the credits left, and only to an admin key | `GET /balance` |
 | Deepgram | Only the money left, to a key with the role Admin or Owner | `GET /v1/projects/{id}/balances` |
@@ -46,9 +46,12 @@ Status: agreed.
   sets an amount to warn below (decision 2558). Empty: only when nothing is
   left.
 - **Each warning comes once until the limit starts again,** also after a
-  restart. The table `usage_limit_notices` holds what was told. A limit
-  without a time to start again counts as new when it is well below the
-  warning, by 5 points.
+  restart. The table `usage_limit_notices` holds what was told, written in
+  the same save as the notifications: every admin is told and it is noted,
+  or neither, and the next ask tries again. A limit that is 5 points or
+  more below the warning counts as new too.
+- **An admin who raises the percentage may get a warning again** for a limit
+  that was told already, as it is then well below the new one.
 - **The admin key of Cartesia is optional** (decision 2559). It is in the
   vault as `cartesia_admin_key` and only reads the balance. Without it the
   page says that Cartesia does not tell.

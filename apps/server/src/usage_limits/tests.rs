@@ -8,6 +8,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use heem_core::fakes::FakeClock;
+use heem_core::ports::PortError;
 use heem_core::ports::permission::{Actor, Role};
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::usage_limits::{
@@ -19,7 +20,7 @@ use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
-use super::companies::Addresses;
+use super::companies::{Addresses, openrouter_start};
 use super::notices::{Notice, NoticeLevel, Step, step_for, words};
 use super::{CARTESIA_ADMIN_KEY, UsageLimitsService};
 use crate::connection::{Command, Registry};
@@ -31,6 +32,8 @@ use crate::vendor_tools::install::HttpReleaseSource;
 /// 28 December 2026, 12:00 UTC.
 const NOW: i64 = 1_798_459_200_000;
 const HOUR_MS: i64 = 60 * 60 * 1000;
+/// The title that makes the next post to the admins fail.
+const FAILS: &str = "fails";
 
 #[derive(Clone)]
 struct Fake {
@@ -131,6 +134,7 @@ fn service_over(
         dir.to_path_buf(),
     ));
     let told = told.clone();
+    let stored_in = database.clone();
     let mut service = UsageLimitsService::new(
         database.clone(),
         vault.clone(),
@@ -138,10 +142,20 @@ fn service_over(
         registry,
         clock.clone(),
         || "Europe/Amsterdam".to_owned(),
-        move |title, text| {
-            told.lock()
-                .unwrap()
-                .push((title.to_owned(), text.to_owned()))
+        move |title, text, mark_told| {
+            let mut told = told.lock().unwrap();
+            // A test fills it with this to make the next post fail.
+            if told.last().is_some_and(|(title, _)| title == FAILS) {
+                told.pop();
+                return Err(PortError::other("the notifications could not be saved"));
+            }
+            stored_in.with(|connection| {
+                let transaction = connection.transaction()?;
+                mark_told(&transaction)?;
+                transaction.commit()
+            })?;
+            told.push((title.to_owned(), text.to_owned()));
+            Ok(())
         },
     );
     service.addresses = Addresses {
@@ -314,6 +328,14 @@ async fn the_admins_are_told_once_also_after_a_restart() {
     assert_eq!(world.told(), []);
 
     *world.fake.characters_used.lock().unwrap() = 81_000;
+    // The first post fails: nothing is noted, so the next ask tells it.
+    world
+        .told
+        .lock()
+        .unwrap()
+        .push((FAILS.to_owned(), String::new()));
+    world.service.ask_all().await;
+    assert_eq!(world.told(), []);
     world.service.ask_all().await;
     world.service.ask_all().await;
     assert_eq!(
@@ -420,6 +442,19 @@ fn a_warning_comes_back_only_when_the_limit_started_again() {
     assert_eq!(step(&percent(99.0, end), Some(reached)), Step::Keep);
     // Without a percentage only a reached limit warns.
     assert_eq!(step_for(&percent(99.9, end), None, None, None), Step::Keep);
+}
+
+#[test]
+fn the_limit_of_an_openrouter_key_starts_again_at_midnight_utc() {
+    // Monday 28 December 2026, 12:00.
+    let start = |cadence| {
+        openrouter_start(cadence, Timestamp(NOW))
+            .map(|at| jiff::Timestamp::from_millisecond(at.0).unwrap().to_string())
+    };
+    assert_eq!(start("daily").unwrap(), "2026-12-29T00:00:00Z");
+    assert_eq!(start("weekly").unwrap(), "2027-01-04T00:00:00Z");
+    assert_eq!(start("monthly").unwrap(), "2027-01-01T00:00:00Z");
+    assert_eq!(start("yearly"), None);
 }
 
 #[test]

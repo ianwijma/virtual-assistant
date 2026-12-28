@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use heem_core::ports::PortError;
 use heem_protocol::ids::Timestamp;
 use heem_protocol::usage_limits::{UsageBalanceWarning, UsageService};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 
 use super::SERVICES;
 use super::notices::{Notice, NoticeLevel};
@@ -133,35 +133,38 @@ impl UsageLimitStore {
         })
     }
 
-    /// Note what the admins are told about a limit. None: nothing any more.
-    pub fn set_notice(
-        &self,
-        service: UsageService,
-        limit_key: &str,
-        notice: Option<Notice>,
-    ) -> Result<(), PortError> {
+    /// The limit started again: the next warning about it counts as new.
+    pub fn forget_notice(&self, service: UsageService, limit_key: &str) -> Result<(), PortError> {
         self.db.with(|connection| {
-            match notice {
-                Some(notice) => connection.execute(
-                    "INSERT OR REPLACE INTO usage_limit_notices \
-                     (service_name, limit_key, notice_level, starts_again_at) \
-                     VALUES (?1, ?2, ?3, ?4)",
-                    params![
-                        service_key(service),
-                        limit_key,
-                        match notice.level {
-                            NoticeLevel::Near => "near",
-                            NoticeLevel::Reached => "reached",
-                        },
-                        notice.starts_again_at.map(|at| at.0)
-                    ],
-                )?,
-                None => connection.execute(
-                    "DELETE FROM usage_limit_notices WHERE service_name = ?1 AND limit_key = ?2",
-                    params![service_key(service), limit_key],
-                )?,
-            };
+            connection.execute(
+                "DELETE FROM usage_limit_notices WHERE service_name = ?1 AND limit_key = ?2",
+                params![service_key(service), limit_key],
+            )?;
             Ok(())
         })
     }
+}
+
+/// Note what the admins are told about a limit, in the transaction that stores what they
+/// are told.
+pub(super) fn note_told(
+    transaction: &Transaction<'_>,
+    service: UsageService,
+    limit_key: &str,
+    notice: Notice,
+) -> rusqlite::Result<()> {
+    transaction.execute(
+        "INSERT OR REPLACE INTO usage_limit_notices \
+         (service_name, limit_key, notice_level, starts_again_at) VALUES (?1, ?2, ?3, ?4)",
+        params![
+            service_key(service),
+            limit_key,
+            match notice.level {
+                NoticeLevel::Near => "near",
+                NoticeLevel::Reached => "reached",
+            },
+            notice.starts_again_at.map(|at| at.0)
+        ],
+    )?;
+    Ok(())
 }

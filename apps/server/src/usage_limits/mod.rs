@@ -18,6 +18,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use futures::StreamExt;
+use futures::stream::FuturesUnordered;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::{PortError, PortErrorKind};
 use heem_protocol::MessageIds;
@@ -88,8 +90,11 @@ struct Known {
     is_asking: bool,
 }
 
-/// Tells every admin: the title and the text.
-type TellAdmins = Box<dyn Fn(&str, &str) + Send + Sync>;
+/// Notes that the admins were told, in the transaction that stores what they are told.
+pub type MarkTold = Box<dyn FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<()>>;
+
+/// Tells every admin, or none when it fails: the title, the text and the note of it.
+type TellAdmins = Box<dyn Fn(&str, &str, MarkTold) -> Result<(), PortError> + Send + Sync>;
 
 /// The usage limits of the outside services.
 pub struct UsageLimitsService {
@@ -117,7 +122,7 @@ impl UsageLimitsService {
         registry: Arc<Registry>,
         clock: Arc<dyn Clock>,
         household_zone: impl Fn() -> String + Send + Sync + 'static,
-        tell_admins: impl Fn(&str, &str) + Send + Sync + 'static,
+        tell_admins: impl Fn(&str, &str, MarkTold) -> Result<(), PortError> + Send + Sync + 'static,
     ) -> Self {
         Self {
             store: UsageLimitStore::new(database),
@@ -160,8 +165,12 @@ impl UsageLimitsService {
         }
         // Also when this is stopped halfway.
         let _asking = NotAskingWhenDropped(&self.known);
-        let asked = SERVICES.map(|service| async move { (service, self.ask(service).await) });
-        for (service, answer) in futures::future::join_all(asked).await {
+        let mut asked: FuturesUnordered<_> = SERVICES
+            .into_iter()
+            .map(|service| async move { (service, self.ask(service).await) })
+            .collect();
+        // Each as it comes in: a slow one holds no other back.
+        while let Some((service, answer)) = asked.next().await {
             let told_now = matches!(answer, Some(Ok(_)));
             self.keep(service, answer);
             if told_now && let Err(error) = self.tell_what_is_new(service) {
@@ -189,7 +198,8 @@ impl UsageLimitsService {
             UsageService::Codex => self.vendor_tools.plan_usage(VendorToolName::Codex).await,
             UsageService::OpenRouter => {
                 let key = key(OPENROUTER_VAULT_SECRET_NAME)?;
-                Some(companies::openrouter(http, &at.openrouter, &key).await)
+                let now = self.clock.now();
+                Some(companies::openrouter(http, &at.openrouter, &key, now).await)
             }
             UsageService::ElevenLabs => {
                 let key = key("elevenlabs_api_key")?;
@@ -260,11 +270,8 @@ impl UsageLimitsService {
             let noticed = self.store.notice(service, &limit.limit_key)?;
             match notices::step_for(limit, settings.warn_at_percent, warn_below, noticed) {
                 Step::Keep => {}
-                Step::Forget => self.store.set_notice(service, &limit.limit_key, None)?,
+                Step::Forget => self.store.forget_notice(service, &limit.limit_key)?,
                 Step::Tell(notice) => {
-                    // Noted first: a restart in between tells nobody twice.
-                    self.store
-                        .set_notice(service, &limit.limit_key, Some(notice))?;
                     let zone = TimeZone::get(&(self.household_zone)()).unwrap_or(TimeZone::UTC);
                     let (title, text) = notices::words(
                         title_of(service),
@@ -273,7 +280,12 @@ impl UsageLimitsService {
                         self.clock.now(),
                         &zone,
                     );
-                    (self.tell_admins)(&title, &text);
+                    // Told and noted together, or neither: the next ask tries again.
+                    let limit_key = limit.limit_key.clone();
+                    let mark_told: MarkTold = Box::new(move |transaction| {
+                        store::note_told(transaction, service, &limit_key, notice)
+                    });
+                    (self.tell_admins)(&title, &text, mark_told)?;
                 }
             }
         }

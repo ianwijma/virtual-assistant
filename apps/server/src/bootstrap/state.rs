@@ -503,20 +503,20 @@ impl AppState {
             connections.clone(),
             clock.clone(),
             move || usage_calendar.zone_name(),
-            move |title, text| match usage_people.list_people() {
-                Ok(people) => {
-                    for admin in people.into_iter().filter(|person| {
-                        person.role == heem_protocol::people::Role::Admin && !person.removed
-                    }) {
-                        usage_notifications.post_to_person_from(
-                            admin.id,
-                            USAGE_LIMITS_SOURCE,
-                            title,
-                            text,
-                        );
-                    }
-                }
-                Err(error) => tracing::error!("cannot tell the admins of a limit: {error}"),
+            move |title, text, mark_told| {
+                let admins = usage_people
+                    .list_people()?
+                    .into_iter()
+                    .filter(|person| person.role == heem_protocol::people::Role::Admin)
+                    .map(|admin| admin.id)
+                    .collect();
+                usage_notifications.post_to_people_from(
+                    admins,
+                    USAGE_LIMITS_SOURCE,
+                    title,
+                    text,
+                    mark_told,
+                )
             },
         ));
         let update = Arc::new(UpdateService::new(
