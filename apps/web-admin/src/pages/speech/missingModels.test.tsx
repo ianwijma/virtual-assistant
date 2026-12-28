@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { HeemIconProvider } from "@heem/assets/icons";
-import type { Bridge, Envelope, ModelState } from "@heem/bridge";
+import type { Bridge, Envelope, ModelState, ParakeetState } from "@heem/bridge";
 import { ReducedMotionProvider } from "@heem/ui";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -170,6 +170,45 @@ test("after a switch to Parakeet the page asks for the models again", async () =
   expect(listed()).toBe(1);
   await user.click(screen.getByRole("button", { name: /Save/ }));
   await waitFor(() => expect(listed()).toBe(2));
+});
+
+test("while Parakeet loads the page asks on, and says why it failed", async () => {
+  const states: ParakeetState[] = [
+    { type: "not_ready" },
+    { type: "not_ready" },
+    { type: "failed", reason: "Parakeet needs more memory." },
+  ];
+  const fake = createFakeSpeechApi();
+  await fake.saveSettings(await fake.settings(), {
+    ...(await fake.settings()),
+    speechToText: "parakeet",
+  });
+  const speechApi: SpeechApi = {
+    ...fake,
+    voiceList: async () => ({
+      ...(await fake.voiceList()),
+      parakeet: states.length > 1 ? states.shift() : states[0],
+    }),
+  };
+  const [model] = models({ type: "installed" });
+  const parakeet = { ...model, model_key: "parakeet-tdt-0.6b-v3-int8" };
+  const bridge = {
+    request: async () => ({ type: "models.states", id: 1, body: {} }),
+    on: (type: string, listener: (body: unknown) => void) => {
+      if (type === "models.states") listener({ models: [parakeet] });
+      return () => {};
+    },
+  } as unknown as Bridge;
+  render(
+    <ReducedMotionProvider reduced>
+      <HeemIconProvider>
+        <SpeechPage speechApi={speechApi} bridge={bridge} />
+      </HeemIconProvider>
+    </ReducedMotionProvider>,
+  );
+  expect(
+    await screen.findByText(/needs more memory/, {}, { timeout: 4000 }),
+  ).toBeTruthy();
 });
 
 test("a failed download says so on both rows, and Retry asks again", async () => {

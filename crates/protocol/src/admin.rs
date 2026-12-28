@@ -732,6 +732,25 @@ pub struct VoicesListed {
     pub cloud_providers: Vec<CloudVoiceProvider>,
     /// The companies that can write down speech.
     pub transcription_providers: Vec<CloudTranscriptionProvider>,
+    /// How Parakeet on this server is doing, while it is the saved choice for speech to text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub parakeet: Option<ParakeetState>,
+}
+
+/// Whether Parakeet, the larger speech to text model of the server, can be used.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ParakeetState {
+    /// It writes down the requests.
+    Ready,
+    /// It is not downloaded, or still loading.
+    NotReady,
+    /// It cannot be loaded.
+    Failed {
+        /// Why, written for the admin.
+        reason: String,
+    },
 }
 
 impl Message for VoicesListed {

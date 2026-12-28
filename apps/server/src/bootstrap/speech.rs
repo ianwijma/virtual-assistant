@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use heem_ai::cli::claude_code::free_memory_bytes;
 use heem_core::ports::speaker_match::SpeakerMatcher;
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, Stream};
@@ -18,7 +19,7 @@ use heem_core::settings::{
 use heem_protocol::admin::ListedVoice;
 use heem_voice::catalogue::catalogue_models;
 use heem_voice::speaker::LocalSpeakerMatcher;
-use heem_voice::stream::{LoudnessGate, RequestWriter, SpeechGate};
+use heem_voice::stream::{LoudnessGate, SpeechGate};
 use heem_voice::stt::{LocalSpeechToText, ParakeetWriter};
 use heem_voice::tts::{KOKORO_VOICE_NAMES, KokoroVoice, LocalTextToSpeech};
 use heem_voice::vad::SpeechDetector;
@@ -26,7 +27,7 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use super::{VoiceEngines, VoiceWiring};
-use crate::admin::{Admin, SpeechEngines, VoiceLoader};
+use crate::admin::{Admin, ParakeetEngine, SpeechEngines, VoiceLoader};
 use crate::db::Database;
 use crate::settings::SqliteSettingStore;
 use crate::vault::Vault;
@@ -262,26 +263,41 @@ fn parakeet_folder(models_dir: &Path) -> Option<PathBuf> {
     model.engine_files.iter().all(is_there).then_some(folder)
 }
 
-/// Parakeet, when it is wanted and downloaded. The one that is loaded already stays: it
-/// takes more than a gigabyte of memory. The error says why it cannot be loaded.
-fn load_parakeet(
-    wanted: &Wanted,
-    models_dir: &Path,
-    loaded: Option<Arc<dyn RequestWriter>>,
-) -> Result<Option<Arc<dyn RequestWriter>>, String> {
+/// The free memory that Parakeet is loaded with: it takes 1.2 GB, and the rest of the server
+/// goes on. Without this the system could end the whole server, at every start again.
+const PARAKEET_NEEDS_BYTES: u64 = 1_500_000_000;
+
+/// Why Parakeet is not loaded with this much free memory. `None` when there is enough, or
+/// when the system does not tell.
+fn too_little_memory(free_bytes: Option<u64>) -> Option<String> {
+    let free_bytes = free_bytes.filter(|free| *free < PARAKEET_NEEDS_BYTES)?;
+    Some(format!(
+        "Parakeet needs 1.5 GB of free memory, and this server has {:.1} GB.",
+        free_bytes as f64 / 1e9
+    ))
+}
+
+/// Parakeet, when it is wanted and downloaded. The one that is loaded already stays.
+fn load_parakeet(wanted: &Wanted, models_dir: &Path, loaded: ParakeetEngine) -> ParakeetEngine {
     if wanted.speech_to_text_provider.as_deref() != Some(PARAKEET_PROVIDER) {
-        return Ok(None);
+        return ParakeetEngine::NotReady;
     }
-    if loaded.is_some() {
-        return Ok(loaded);
+    if matches!(loaded, ParakeetEngine::Ready(_)) {
+        return loaded;
     }
     let Some(folder) = parakeet_folder(models_dir) else {
         tracing::warn!("Parakeet is not downloaded: the small model writes down the requests");
-        return Ok(None);
+        return ParakeetEngine::NotReady;
     };
+    if let Some(reason) = too_little_memory(free_memory_bytes()) {
+        return ParakeetEngine::Failed(reason);
+    }
     match ParakeetWriter::new(&folder) {
-        Ok(parakeet) => Ok(Some(Arc::new(parakeet))),
-        Err(error) => Err(error.message),
+        Ok(parakeet) => ParakeetEngine::Ready(Arc::new(parakeet)),
+        Err(error) => {
+            tracing::warn!("{}", error.message);
+            ParakeetEngine::Failed("Parakeet cannot be loaded from its files.".to_string())
+        }
     }
 }
 
@@ -390,11 +406,11 @@ fn build_speech_engines(
         current.speech_to_text.clone()
     };
 
-    let parakeet = load_parakeet(wanted, models_dir, current.parakeet).unwrap_or_else(|reason| {
+    let parakeet = load_parakeet(wanted, models_dir, current.parakeet);
+    if let ParakeetEngine::Failed(reason) = &parakeet {
         tracing::warn!("the small model writes down the requests: {reason}");
         complete = false;
-        None
-    });
+    }
 
     // The voice's id says where it runs; the provider only turns the side on.
     let (text_to_speech, voice_id, own_voice) = if wanted.text_to_speech_provider.is_none() {
@@ -538,9 +554,11 @@ fn spawn_reloads(
             );
             let holder = admin.clone();
             // The choice is read too: a new one counts before the engines are built again.
-            let parakeet = Arc::new(move || {
-                let parakeet = holder.speech_engines()?.parakeet;
-                parakeet.filter(|_| is_parakeet_chosen(holder.settings.values()))
+            let parakeet = Arc::new(move || match holder.speech_engines()?.parakeet {
+                ParakeetEngine::Ready(parakeet) if is_parakeet_chosen(holder.settings.values()) => {
+                    Some(parakeet)
+                }
+                _ => None,
             });
             voice.set_request_writer(Arc::new(ChosenWriter { parakeet, cloud }));
         }
@@ -700,6 +718,17 @@ mod tests {
         assert_eq!(amy.unwrap().language, "en");
         assert!(ids.windows(2).all(|pair| pair[0] <= pair[1]));
         assert!(installed_voices(&models.path().join("missing")).is_empty());
+    }
+
+    #[test]
+    fn parakeet_is_not_loaded_with_too_little_free_memory() {
+        assert_eq!(
+            too_little_memory(Some(812_000_000)).unwrap(),
+            "Parakeet needs 1.5 GB of free memory, and this server has 0.8 GB."
+        );
+        assert_eq!(too_little_memory(Some(PARAKEET_NEEDS_BYTES)), None);
+        // A system that does not tell.
+        assert_eq!(too_little_memory(None), None);
     }
 
     #[test]

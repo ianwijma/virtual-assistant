@@ -7,6 +7,7 @@ import type {
   ElevenLabsVoice,
   Favourite,
   ListedVoice,
+  ParakeetState,
   SettingValue,
   WakeWordTested,
 } from "@heem/bridge";
@@ -109,6 +110,8 @@ export type VoiceList = {
   voices: SpeechVoice[];
   companies: CloudCompany[];
   writers: TranscriptionCompany[];
+  /** Parakeet on the server, while it is the saved choice. */
+  parakeet?: ParakeetState;
 };
 
 export interface SpeechApi {
@@ -303,6 +306,7 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
         keySecretName: one.key_secret_name,
         hasKey: one.has_key,
       })),
+      parakeet: listed.parakeet,
     };
   };
   const readHousehold = async (): Promise<SpeechSettings> => {

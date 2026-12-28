@@ -89,6 +89,10 @@ pub(super) fn text_of(
     language: &str,
     turns: Vec<SpokenTurn>,
 ) -> BoxFuture<'static, Option<String>> {
+    // A writer on this machine reads the turns one after the other, so each may have to wait
+    // for all of them. A company has a shorter limit of its own.
+    let frame_count = turns.iter().map(|turn| turn.frames.len()).sum();
+    let wait = longest_wait(frame_count) + WRITER_NOTICES_FIRST;
     let texts: Vec<_> = turns
         .into_iter()
         .map(|turn| {
@@ -98,7 +102,6 @@ pub(super) fn text_of(
                 text,
                 heard_text,
             } = turn;
-            let wait = longest_wait(frames.len()) + WRITER_NOTICES_FIRST;
             let text = (!is_cut && !frames.is_empty()).then(|| {
                 text.unwrap_or_else(|| {
                     writer.write_down(language.to_owned(), RequestSound::Whole(frames))

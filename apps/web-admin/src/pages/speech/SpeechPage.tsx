@@ -1,4 +1,5 @@
 import type { Bridge, WakeWordTested } from "@heem/bridge";
+import { askInBackground } from "@heem/screens/waits";
 import {
   Button,
   FieldMessage,
@@ -175,7 +176,7 @@ export function SpeechPage(props: {
   const { voices, companies, writers } = voiceList;
   const { favourites, setFavourite, favouriteProblem } =
     useFavourites(speechApi);
-  const speechModels = useSpeechModels(props.bridge, voices, voiceList.reload);
+  const speechModels = useSpeechModels(props.bridge, voiceList);
 
   useEffect(() => {
     let current = true;
@@ -273,8 +274,10 @@ export function SpeechPage(props: {
         ),
       };
       setSaved({ settings: now, devices: saved.devices });
-      if (now.speechToText !== saved.settings.speechToText)
+      if (now.speechToText !== saved.settings.speechToText) {
         speechModels.reload();
+        askInBackground(voiceList.reload);
+      }
       // What another admin saved meanwhile shows too, unless it was edited since.
       setDraft((shown) => {
         if (!shown) return shown;
@@ -343,7 +346,9 @@ export function SpeechPage(props: {
               }
             />
           ) : null}
-          {settings.speechToText === PARAKEET ? <ParakeetNote /> : null}
+          {settings.speechToText === PARAKEET ? (
+            <ParakeetNote state={voiceList.parakeet} />
+          ) : null}
           <MicrophoneTest
             speechApi={speechApi}
             prompt={

@@ -17,8 +17,8 @@ use heem_core::settings::{SPEECH_VOICE, SettingOwner, TEXT_TO_SPEECH_PROVIDER};
 use heem_protocol::Envelope;
 use heem_protocol::admin::{
     AdminRefusedReason, ClosestWakePhrase, CloudTranscriptionProvider, ListVoices, ListedVoice,
-    TestTranscription, TestVoice, TestWakeWord, TranscriptionTested, TryWakePhrase, VoiceTested,
-    VoicesListed, WakePhraseTried, WakeWordTested,
+    ParakeetState, TestTranscription, TestVoice, TestWakeWord, TranscriptionTested, TryWakePhrase,
+    VoiceTested, VoicesListed, WakePhraseTried, WakeWordTested,
 };
 use heem_protocol::audio::{AudioFrame, FRAME_MS, FRAME_SAMPLES};
 use heem_protocol::favourites::Favourite;
@@ -37,6 +37,18 @@ use crate::voice::{
     names_in_the_house,
 };
 
+/// Parakeet on this server.
+#[derive(Clone, Default)]
+pub enum ParakeetEngine {
+    /// Not chosen, not downloaded, or still loading.
+    #[default]
+    NotReady,
+    /// In memory.
+    Ready(Arc<dyn RequestWriter>),
+    /// It cannot be loaded, for this reason, written for the admin.
+    Failed(String),
+}
+
 /// The engines the speech tests run through. A side without a provider has
 /// no engine.
 #[derive(Clone, Default)]
@@ -45,8 +57,8 @@ pub struct SpeechEngines {
     pub text_to_speech: Option<Arc<dyn TextToSpeech>>,
     /// Hears the test clip.
     pub speech_to_text: Option<Arc<dyn SpeechToText>>,
-    /// Parakeet, while it is chosen and loaded: it writes down the requests.
-    pub parakeet: Option<Arc<dyn RequestWriter>>,
+    /// Parakeet, which writes down the requests while it is chosen.
+    pub parakeet: ParakeetEngine,
     /// The voice the text to speech engine was loaded with.
     pub voice_id: Option<String>,
 }
@@ -136,6 +148,13 @@ impl Admin {
                                 has_key: company.key(&self.vault).is_some(),
                             })
                             .to_vec(),
+                        parakeet: is_parakeet_chosen(self.settings.values()).then(|| {
+                            match self.speech_engines().unwrap_or_default().parakeet {
+                                ParakeetEngine::Ready(_) => ParakeetState::Ready,
+                                ParakeetEngine::NotReady => ParakeetState::NotReady,
+                                ParakeetEngine::Failed(reason) => ParakeetState::Failed { reason },
+                            }
+                        }),
                     },
                 );
             }
@@ -247,7 +266,7 @@ impl Admin {
                     return Ok(true);
                 }
                 if is_parakeet_chosen(self.settings.values()) {
-                    let parakeet = engines.and_then(|engines| engines.parakeet);
+                    let parakeet = engines.unwrap_or_default().parakeet;
                     let written = self.hear_with_parakeet(parakeet, message);
                     match written.await {
                         Ok(transcript) => {
@@ -409,15 +428,19 @@ impl Admin {
     /// small model: the test says that Parakeet is not there.
     async fn hear_with_parakeet(
         &self,
-        parakeet: Option<Arc<dyn RequestWriter>>,
+        parakeet: ParakeetEngine,
         message: TestTranscription,
     ) -> Result<String, (AdminRefusedReason, String)> {
         check_test_sound(&message.frames)?;
         let failed = |detail: &str| (AdminRefusedReason::ServiceFailed, detail.to_string());
-        let Some(parakeet) = parakeet else {
-            return Err(failed(
-                "Parakeet is not ready on this server. Download it first, or wait until it is loaded.",
-            ));
+        let parakeet = match parakeet {
+            ParakeetEngine::Ready(parakeet) => parakeet,
+            ParakeetEngine::Failed(reason) => return Err(failed(&reason)),
+            ParakeetEngine::NotReady => {
+                return Err(failed(
+                    "Parakeet is not ready on this server. Download it first, or wait until it is loaded.",
+                ));
+            }
         };
         let writing = async {
             let _permit = self.speech_tests.acquire().await.ok();
@@ -582,7 +605,7 @@ mod tests {
     use serde_json::json;
 
     use super::super::testing::Harness;
-    use super::SpeechEngines;
+    use super::{ParakeetEngine, SpeechEngines};
     use crate::assistants::{AssistantWakePhrase, NewAssistant};
 
     #[tokio::test]
@@ -759,8 +782,22 @@ mod tests {
         let refused = harness.next().body["detail"].to_string();
         assert!(refused.contains("Parakeet is not ready"), "{refused}");
 
+        // One that cannot be loaded says why, here and in the list the page reads.
+        let reason = "Parakeet needs more memory.";
         harness.admin.set_speech_engines(SpeechEngines {
-            parakeet: Some(Arc::new(WritesHints(vec!["parakeet".into()]))),
+            parakeet: ParakeetEngine::Failed(reason.into()),
+            ..own_model.clone()
+        });
+        harness.send(&harness.as_admin, test()).await;
+        assert_eq!(harness.next().body["detail"], reason);
+        harness.send(&harness.as_admin, ListVoices {}).await;
+        assert_eq!(
+            harness.next().body["parakeet"],
+            json!({ "type": "failed", "reason": reason })
+        );
+
+        harness.admin.set_speech_engines(SpeechEngines {
+            parakeet: ParakeetEngine::Ready(Arc::new(WritesHints(vec!["parakeet".into()]))),
             ..own_model
         });
         harness.send(&harness.as_admin, test()).await;

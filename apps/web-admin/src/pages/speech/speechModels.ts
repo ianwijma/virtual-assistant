@@ -2,7 +2,7 @@
 // them (decision 1876): a missing voice in the voice selector, the others on
 // the speech to text row. One download takes every missing model.
 
-import type { Bridge, ModelState } from "@heem/bridge";
+import type { Bridge, ModelState, ParakeetState } from "@heem/bridge";
 import { askInBackground } from "@heem/screens/waits";
 import { useEffect, useState } from "react";
 import { formatSize, licenceLabel } from "../../models/ModelRows";
@@ -83,20 +83,44 @@ function offeredVoices(
   });
 }
 
+/** The `model_key` of Parakeet in the model catalogue. */
+const PARAKEET_MODEL = "parakeet-tdt-0.6b-v3-int8";
+
 /** How often, and how many times, the voice list is asked for a new voice. */
 const LIST_AGAIN_MS = 1000;
 const LIST_AGAIN_TIMES = 10;
 
 /**
- * The models of the server and their download. `reloadVoices` asks for the voice
- * list again, once a downloaded voice should be in it.
+ * The models of the server and their download. The voice list is asked for again
+ * once a downloaded voice should be in it, and while the server loads Parakeet.
  */
 export function useSpeechModels(
   bridge: Bridge | undefined,
-  voices: readonly SpeechVoice[],
-  reloadVoices: () => Promise<void>,
+  {
+    voices,
+    parakeet,
+    reload: reloadVoices,
+  }: {
+    voices: readonly SpeechVoice[];
+    parakeet?: ParakeetState;
+    reload: () => Promise<void>;
+  },
 ) {
   const { models, problem } = useModelStates(bridge);
+  const isParakeetInstalled =
+    models?.some(
+      (one) =>
+        one.model_key === PARAKEET_MODEL && one.stage.type === "installed",
+    ) ?? false;
+  // Each answer brings a new state, so this runs after each until it is loaded or failed.
+  useEffect(() => {
+    if (!isParakeetInstalled || parakeet?.type !== "not_ready") return;
+    const timer = setTimeout(
+      () => askInBackground(reloadVoices),
+      LIST_AGAIN_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [isParakeetInstalled, parakeet, reloadVoices]);
   const [requesting, setRequesting] = useState(false);
   const [requestProblem, setRequestProblem] = useState("");
 
