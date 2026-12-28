@@ -22,6 +22,12 @@ export type LauncherHost = {
   onFocusLost(listener: () => void): () => void;
   /** Give the window the size of the open view, centred. */
   setSize(size: { width: number; height: number }): void;
+  /** A person gave the window this size. */
+  keepSize(size: { width: number; height: number }): void;
+  /** The app is about to give the window this size, fitted to its screen. */
+  onSizing(
+    listener: (size: { width: number; height: number }) => void,
+  ): () => void;
 };
 
 /** The narrow size of the launcher list (LAUNCHER_NARROW_SIZE in launcher.rs). */
@@ -37,6 +43,8 @@ const OPEN_EVENT = "launcher-open";
 const COMMAND_EVENT = "launcher-command";
 /** The event the desktop sends to the launcher page when its window lost the focus. */
 const FOCUS_LOST_EVENT = "launcher-focus-lost";
+/** The event the desktop sends before it gives the launcher window a size. */
+const SIZING_EVENT = "launcher-sizing";
 
 /** Wait for the event module, listen, and give back the way to stop. */
 function listenTo<Payload>(
@@ -89,6 +97,17 @@ export function tauriLauncherHost(): LauncherHost {
         console.warn("launcher: could not resize", error),
       );
     },
+    keepSize({ width, height }) {
+      invokeCommand("launcher_keep_size", { width, height }).catch((error) =>
+        console.warn("launcher: could not keep the size", error),
+      );
+    },
+    onSizing(listener) {
+      return listenTo<{ width: number; height: number }>(
+        SIZING_EVENT,
+        listener,
+      );
+    },
   };
 }
 
@@ -105,6 +124,10 @@ export function memoryLauncherHost(): LauncherHost {
       return () => {};
     },
     setSize() {},
+    keepSize() {},
+    onSizing() {
+      return () => {};
+    },
   };
 }
 

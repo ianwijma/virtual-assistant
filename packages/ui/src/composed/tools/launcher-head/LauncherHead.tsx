@@ -170,7 +170,6 @@ export function LauncherHead({
                   size="small"
                   iconOnly
                   aria-label="Back"
-                  title="Back (Esc)"
                   icon={<CaretLeft />}
                   onClick={() => {
                     onBack();

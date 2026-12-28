@@ -176,7 +176,18 @@ test("a chat message whose application takes a reply can be replied to", async (
     )?.set?.call(field, "On my way");
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await key(field, "Enter");
+  // Back without sending, and another one read: the words wait with their own.
+  await key(field, "Escape");
+  await press("Build done");
+  expect(page.querySelector("[data-reply]")).toBeNull();
+  await key(line, "Escape");
+  await press("Sam");
+  const again = page.querySelector<HTMLTextAreaElement>(
+    "[data-reply] textarea",
+  );
+  if (!again) throw new Error("no reply field");
+  expect(again.value).toBe("On my way");
+  await key(again, "Enter");
   expect(sent).toContainEqual({
     type: "notifications.acted",
     body: {
@@ -451,8 +462,14 @@ test("Ctrl K in the clipboard opens the item's actions and no other panel", asyn
     (element) =>
       element.children.length === 0 && element.textContent === "Clipboard",
   );
-  await act(async () => again?.click());
-  await act(async () => back()?.click());
+  if (!again) throw new Error("no Clipboard to open again");
+  await act(async () => again.click());
+  // It opened: its item is there, and so is the button.
+  expect(page.textContent).toContain("Oat milk");
+  const button = back();
+  if (!button) throw new Error("no Back button");
+  await act(async () => button.click());
   expect(back()).toBeNull();
+  expect(page.textContent).not.toContain("Oat milk");
   await act(async () => root.unmount());
 });

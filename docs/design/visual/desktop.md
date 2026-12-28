@@ -66,7 +66,10 @@ Status: agreed.
   360 by 320. The list, the view with a preview and the settings each keep
   the size they were given until the app stops.
 - **A view of the launcher has a Back button,** at the left of the search
-  line. It does what Esc does, and Esc works wherever the keyboard is.
+  line. It goes one view back at once. Esc does that too, after it has
+  cleared the words in the search line, and works wherever the keyboard is.
+- **Words of a reply that were not sent stay with their notification** until
+  they are sent, the person clears them or somebody else signs in.
 - **The launcher remembers where it was.** Opened again within about a
   minute, it shows the view and the state it was closed in, such as the
   settings page that was open. After that it opens in its neutral state.

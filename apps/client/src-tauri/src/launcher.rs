@@ -3,12 +3,12 @@
 //! The launcher is a window of its own, made hidden at start; its global key
 //! (`command_keys`) shows it, and Esc or a lost focus hides it.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder,
-    WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, WebviewUrl,
+    WebviewWindowBuilder, WindowEvent,
 };
 
 use crate::storage::DeviceStore;
@@ -99,6 +99,48 @@ pub const LAUNCHER_NARROW_SIZE: (f64, f64) = (440.0, 500.0);
 /// and the foot still fit.
 const LAUNCHER_LEAST: (f64, f64) = (360.0, 320.0);
 
+/// The event the page hears before the app gives the launcher window a size, so
+/// it can tell that size from one a person gave.
+const LAUNCHER_SIZING_EVENT: &str = "launcher-sizing";
+
+/// The size the launcher is to have, in logical pixels: the one of its view, or
+/// the one a person gave it. On a small screen the window itself is smaller.
+struct WantedSize(Mutex<(f64, f64)>);
+
+/// The size that fits on a screen with this room.
+fn fitted(wanted: (f64, f64), room: (f64, f64)) -> (f64, f64) {
+    (wanted.0.min(room.0), wanted.1.min(room.1))
+}
+
+/// Give the window the wanted size, as far as it fits on this screen, in its
+/// middle. The position is worked out from that size, since the window reports
+/// its old one until the window manager has applied it.
+fn place(window: &tauri::WebviewWindow, monitor: &Monitor) {
+    let app = window.app_handle();
+    let wanted = *app
+        .state::<WantedSize>()
+        .0
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let scale = monitor.scale_factor();
+    let area = monitor.work_area();
+    let room = area.size.to_logical::<f64>(scale);
+    let (width, height) = fitted(wanted, (room.width, room.height));
+    give_size(window, width, height);
+    let x = area.position.x + (area.size.width as i32 - (width * scale) as i32) / 2;
+    let y = area.position.y + (area.size.height as i32 - (height * scale) as i32) / 2;
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+}
+
+/// Size the window, and tell its page before it.
+fn give_size(window: &tauri::WebviewWindow, width: f64, height: f64) {
+    let size = LogicalSize::new(width, height);
+    if let Err(error) = window.emit_to(LAUNCHER_WINDOW, LAUNCHER_SIZING_EVENT, size) {
+        eprintln!("heem: could not tell the page the launcher's size: {error}");
+    }
+    let _ = window.set_size(size);
+}
+
 /// What the launcher asks of the main window.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
@@ -114,6 +156,7 @@ pub const LAUNCHER_COMMAND_EVENT: &str = "launcher-command";
 /// misses no notification.
 pub fn create_launcher_window(app: &mut tauri::App) -> tauri::Result<()> {
     let (width, height) = LAUNCHER_NARROW_SIZE;
+    app.manage(WantedSize(Mutex::new((width, height))));
     let window =
         WebviewWindowBuilder::new(app, LAUNCHER_WINDOW, WebviewUrl::App(LAUNCHER_PAGE.into()))
             .title("Heem launcher")
@@ -266,12 +309,8 @@ pub(crate) fn bring_launcher_forward_with(app: &AppHandle, activation_token: Opt
     let centre = |window: &tauri::WebviewWindow| {
         if let Ok(pointer) = app.cursor_position()
             && let Ok(Some(monitor)) = app.monitor_from_point(pointer.x, pointer.y)
-            && let Ok(size) = window.outer_size()
         {
-            let area = monitor.work_area();
-            let x = area.position.x + (area.size.width as i32 - size.width as i32) / 2;
-            let y = area.position.y + (area.size.height as i32 - size.height as i32) / 2;
-            let _ = window.set_position(PhysicalPosition::new(x, y));
+            place(window, &monitor);
         }
     };
     centre(&window);
@@ -297,27 +336,39 @@ pub(crate) fn bring_launcher_forward_with(app: &AppHandle, activation_token: Opt
 }
 
 /// Give the launcher window the size of its open view (logical pixels), centred
-/// on the screen it is on. The position is worked out from the new size, since
-/// the window reports its old size until the window manager has applied it.
+/// on the screen it is on.
 #[tauri::command]
 pub fn launcher_set_size(app: AppHandle, width: f64, height: f64) {
     let Some(window) = app.get_webview_window(LAUNCHER_WINDOW) else {
         return;
     };
-    let size = LogicalSize::new(width, height);
-    let _ = window.set_size(size);
-    if let Ok(Some(monitor)) = window.current_monitor() {
-        let scale = monitor.scale_factor();
-        let area = monitor.work_area();
-        let x = area.position.x + (area.size.width as i32 - (width * scale) as i32) / 2;
-        let y = area.position.y + (area.size.height as i32 - (height * scale) as i32) / 2;
-        let _ = window.set_position(PhysicalPosition::new(x, y));
+    launcher_keep_size(app, width, height);
+    match window.current_monitor() {
+        Ok(Some(monitor)) => place(&window, &monitor),
+        _ => give_size(&window, width, height),
+    }
+}
+
+/// A person gave the launcher window this size: it opens with it again.
+#[tauri::command]
+pub fn launcher_keep_size(app: AppHandle, width: f64, height: f64) {
+    if let Some(wanted) = app.try_state::<WantedSize>() {
+        *wanted
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = (width, height);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_size_larger_than_the_screen_is_made_to_fit() {
+        assert_eq!(fitted((930.0, 460.0), (800.0, 570.0)), (800.0, 460.0));
+        assert_eq!(fitted((440.0, 500.0), (1280.0, 770.0)), (440.0, 500.0));
+    }
 
     #[test]
     fn a_main_window_made_again_for_open_settings_opens_the_settings() {

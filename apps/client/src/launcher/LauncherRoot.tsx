@@ -16,12 +16,10 @@ import {
 import { LauncherView } from "./LauncherView";
 import {
   type LauncherHost,
-  launcherListSize,
-  launcherSettingsSize,
-  launcherWideSize,
   memoryLauncherHost,
   tauriLauncherHost,
 } from "./launcherHost";
+import { type LauncherLayout, layoutSizes } from "./layoutSizes";
 import { type SettingsWiring, wireSettings } from "./settingsWiring";
 import {
   type LauncherUsage,
@@ -40,13 +38,6 @@ type Wiring = {
 
 /** The settings stay open for this long after the window is hidden. */
 const rememberMs = 60_000;
-
-/** The size each layout starts with. */
-const startSizes = {
-  list: launcherListSize,
-  wide: launcherWideSize,
-  settings: launcherSettingsSize,
-};
 
 // The launcher page has a bridge of its own: the desktop serves every page
 // that asked, and this page's ids start in a range of their own.
@@ -107,25 +98,26 @@ export function LauncherRoot() {
   // The clipboard view has a preview beside its list: the window is wide.
   const [wide, setWide] = useState(false);
   const layout = settingsOpen ? "settings" : wide ? "wide" : "list";
-  const layoutNow = useRef<keyof typeof startSizes>(layout);
+  const layoutNow = useRef<LauncherLayout>(layout);
   layoutNow.current = layout;
-  // A person can resize the window by hand: each layout keeps the size it was
-  // given until the app stops. In memory only.
-  const sizes = useRef({ ...startSizes });
+  const [sizes] = useState(layoutSizes);
   useEffect(() => {
-    if (sized.current || layout !== "list") host.setSize(sizes.current[layout]);
-    sized.current = true;
-  }, [layout, host]);
-  useEffect(() => {
+    // The desktop says each size before the window gets it.
+    const stop = host.onSizing(sizes.giving);
     const keep = () => {
-      sizes.current[layoutNow.current] = {
-        width: window.innerWidth,
-        height: window.innerHeight,
-      };
+      const size = { width: window.innerWidth, height: window.innerHeight };
+      if (sizes.resized(layoutNow.current, size)) host.keepSize(size);
     };
     window.addEventListener("resize", keep);
-    return () => window.removeEventListener("resize", keep);
-  }, []);
+    return () => {
+      stop();
+      window.removeEventListener("resize", keep);
+    };
+  }, [sizes, host]);
+  useEffect(() => {
+    if (sized.current || layout !== "list") host.setSize(sizes.of(layout));
+    sized.current = true;
+  }, [layout, sizes, host]);
 
   // Away from the window for a minute: the settings are closed too.
   useEffect(() => {

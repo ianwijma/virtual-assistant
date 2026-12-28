@@ -35,11 +35,13 @@ import {
 import {
   type KeyboardEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useRef,
   useState,
 } from "react";
 import { ClipboardLauncherView } from "../clipboard/ClipboardLauncherView";
+import { useSignInEnded } from "../notifications/useSignInEnded";
 import {
   acknowledgeAction,
   sendActed,
@@ -236,6 +238,26 @@ export function LauncherView({
   const [sheetTimerId, setSheetTimerId] = useState<string | undefined>();
   const [allOpen, setAllOpen] = useState(false);
   const [replyText, setReplyText] = useState("");
+  // The words of each reply that did not go out, by notification, for as long as
+  // the page lives: what a person typed is not lost by going back. They are not
+  // there for who signs in after them.
+  const unsentReplies = useRef(new Map<string, string>());
+  const forgetReplies = useCallback(() => {
+    unsentReplies.current.clear();
+    setReplyText("");
+  }, []);
+  useSignInEnded(bridge, forgetReplies);
+  const typeReply = (text: string) => {
+    setReplyText(text);
+    if (readingId === undefined) return;
+    if (text.trim() === "") unsentReplies.current.delete(readingId);
+    else unsentReplies.current.set(readingId, text);
+  };
+  /** This text went out: the words of that reply go, unless they were changed. */
+  const replyWentOut = (id: string, text: string) => {
+    if (unsentReplies.current.get(id)?.trim() === text)
+      unsentReplies.current.delete(id);
+  };
   // The open notification is of an email: its reply goes out by email. Kept
   // when the notification goes away while the person types.
   const [readingEmail, setReadingEmail] = useState(false);
@@ -316,10 +338,12 @@ export function LauncherView({
     if (answered && outcome === undefined) return;
     window.clearTimeout(sent.timeout);
     sentReply.current = undefined;
+    if (outcome === sent.text) replyWentOut(sent.notificationId, sent.text);
     // Another question may be open by now: its draft and view are not touched.
     if (readingId !== sent.notificationId) return;
     // The notification is gone, or another device replied first: the draft stays.
-    if (outcome !== sent.text) return;
+    // So do words that were changed after Send.
+    if (outcome !== sent.text || replyText.trim() !== sent.text) return;
     setReplyText("");
     // The read view stays, and says that the reply did not arrive.
     if (failed !== undefined) {
@@ -346,7 +370,7 @@ export function LauncherView({
   useEffect(() => {
     if (!emailSent || readingId === undefined) return;
     emailReplies(bridge).forget(readingId);
-    setReplyText("");
+    typeReply("");
     if (view !== "notification") return;
     showView("notifications");
     focusLine();
@@ -579,16 +603,25 @@ export function LauncherView({
       if (reading) showView("notifications");
     };
     const open = () => {
-      setReadingId(notification.notification_id);
+      const id = notification.notification_id;
+      setReadingId(id);
       setView("notification");
       setQuery("");
       setPanelOpen(false);
       setReadingEmail(opensEmail(notification, personId));
-      // Words of an email reply that did not go out are still there.
+      // Words of a reply that did not go out are still there.
       const replies = emailReplies(bridge);
-      const held = replies.get(notification.notification_id);
-      if (held?.state === "sent") replies.forget(notification.notification_id);
-      setReplyText(held && held.state !== "sent" ? held.text : "");
+      const held = replies.get(id);
+      if (notification.answer_text !== undefined)
+        replyWentOut(id, notification.answer_text);
+      if (held?.state === "sent") {
+        replyWentOut(id, held.text);
+        replies.forget(id);
+      }
+      setReplyText(
+        unsentReplies.current.get(id) ??
+          (held && held.state !== "sent" ? held.text : ""),
+      );
     };
     return [
       ...(reading
@@ -1065,7 +1098,7 @@ export function LauncherView({
                 mayHaveGoneOut={reading !== undefined && maybeReplied(reading)}
                 hasAnswer={reading?.answer_text !== undefined}
                 text={replyText}
-                onTextChange={setReplyText}
+                onTextChange={typeReply}
                 onFocusChange={setReplyFocused}
                 onLeave={() => {
                   showView("notifications");
@@ -1078,7 +1111,7 @@ export function LauncherView({
                 aria-label="Your reply"
                 placeholder="Reply, then Enter to send"
                 value={replyText}
-                onValueChange={setReplyText}
+                onValueChange={typeReply}
                 onFocus={() => setReplyFocused(true)}
                 onBlur={() => setReplyFocused(false)}
                 onKeyDown={(event) => {
