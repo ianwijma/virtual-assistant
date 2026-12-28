@@ -6,6 +6,7 @@ use heem_core::ports::ai::ChatRole;
 use heem_core::ports::permission::Actor;
 use heem_protocol::conversations::{ChosenConversation, ConversationEntered, ConversationPlace};
 use heem_protocol::ids::{ConversationId, DeviceId, PersonId};
+use heem_protocol::permission::PermissionDenied;
 use heem_protocol::voice::{Closed, Speaker, Typed, VoiceText};
 
 use super::store::NewEntry;
@@ -150,6 +151,30 @@ async fn a_person_gets_their_own_conversations_and_nobody_elses() {
     assert!(lines(&person(), &own).is_some());
     let reason = why_not(&own_device(), &own).unwrap();
     assert!(reason.contains("only be read"), "{reason}");
+}
+
+#[tokio::test]
+async fn words_for_an_assistant_that_went_away_meanwhile_are_denied() {
+    let setup = memory_setup();
+    let own = setup.type_a_message(person_origin()).await;
+    let assistants = &setup.conversations.assistants;
+    let another = NewAssistant::default_household("Another", "scripted", "test-model");
+    assistants.create(another).unwrap();
+    assistants.remove(&setup.assistant.id).unwrap();
+    // A new conversation is chosen long before its first words, and a queued turn is
+    // checked only when it runs.
+    for chosen in [ChosenConversation::New, kept(&own)] {
+        let why_not = setup
+            .conversations
+            .why_not_into(&own_device(), &setup.assistant.id, &chosen);
+        assert!(why_not.unwrap().is_some());
+        let (entered, sink) = type_from(&setup, person_origin(), Some(chosen)).await;
+        assert_eq!(entered, None);
+        let sent = sink.0.lock().unwrap();
+        assert!(sent.iter().any(|one| one.is::<PermissionDenied>()));
+        // No line: the words go back into the bar of the person.
+        assert!(!sent.iter().any(|one| one.is::<VoiceText>()));
+    }
 }
 
 #[tokio::test]

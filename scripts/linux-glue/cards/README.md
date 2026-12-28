@@ -28,8 +28,8 @@ Remove the images afterwards with
 
 | Case | Desktop | What it checks |
 |---|---|---|
-| `mutter` | GNOME 42's window manager on X11 | The card shows with the main window closed, takes no focus, a click stops the ring, and it shows over a full-screen window |
-| `mutter-early-close` | The same | The same, with the main window closed as soon as it is there |
+| `mutter` | GNOME 42's window manager on X11 | The card shows with every window closed, takes no focus, a click stops the ring, and it shows over a full-screen window |
+| `mutter-early-close` | The same | The same, with the launcher closed as soon as it is there |
 | `openbox` | A light window manager on X11 | The same, without the full-screen window: a known limit |
 | `sway`, `sway-early-close` | Wayland with the layer shell | The card shows, also over a full-screen window |
 | `weston` | Wayland without the layer shell, as GNOME | A ringing timer is a system notification |

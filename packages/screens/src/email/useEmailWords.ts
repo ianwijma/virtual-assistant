@@ -180,16 +180,14 @@ export function useEmailWords(
   };
 
   const summarise = useCallback(
-    (email: EmailReference) => {
+    /** `by`: another assistant than that of the bar. */
+    (email: EmailReference, by = assistantId) => {
       setNotice(undefined);
-      const summaryKey = `${assistantId} ${emailKey(email)}`;
+      const summaryKey = `${by} ${emailKey(email)}`;
       if (summarising.current.has(summaryKey)) return;
       summarising.current.add(summaryKey);
-      const id = bridge.send("email.summarise", {
-        assistant: assistantId,
-        email,
-      });
-      sent.current.set(id, { assistantId, summaryKey });
+      const id = bridge.send("email.summarise", { assistant: by, email });
+      sent.current.set(id, { assistantId: by, summaryKey });
     },
     [bridge, assistantId],
   );

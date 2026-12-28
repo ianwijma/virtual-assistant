@@ -164,6 +164,26 @@ test("a chat is read again when words go into it", async () => {
   expect(reads).toBe(2);
 });
 
+test("a read that fails late says nothing about a chat that was read since", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  let failFirst = (_: Error) => {};
+  let reads = 0;
+  const { bridge, say } = core(() => {
+    reads += 1;
+    return reads === 1
+      ? new Promise((_, reject) => {
+          failFirst = reject;
+        })
+      : Promise.resolve(lines);
+  });
+  const chats = openedChat(bridge);
+  chats.act(({ open }) => open(chat));
+  say("session.welcome", { device: "desk" });
+  await waitFor(() => expect(chats.now()?.keptLines).toHaveLength(1));
+  await act(async () => failFirst(new Error("away")));
+  expect(chats.now()?.problem).toBeUndefined();
+});
+
 test("without a person no new chat is started", () => {
   const { bridge } = core();
   const { result } = renderHook(() => useOpenedConversation(bridge, undefined));

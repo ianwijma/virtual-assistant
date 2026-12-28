@@ -31,6 +31,8 @@ pub const NO_SUCH_CONVERSATION: &str = "the conversation does not exist";
 /// Why a conversation of their own does not go on.
 const ONLY_TO_READ: &str =
     "the assistant of this conversation does not answer here any more: it can only be read";
+/// Why no new conversation starts.
+const ANSWERS_NOBODY_HERE: &str = "the assistant does not answer here any more";
 
 impl Conversations {
     /// A page of the conversations of this person, newest first, from after `after` on.
@@ -112,15 +114,20 @@ impl Conversations {
         assistant: &AssistantId,
         chosen: &ChosenConversation,
     ) -> Result<Option<&'static str>, PortError> {
-        let ChosenConversation::Kept { conversation_id } = chosen else {
-            return Ok(None);
+        let when_away = match chosen {
+            // It may be chosen long before its first words.
+            ChosenConversation::New => ANSWERS_NOBODY_HERE,
+            ChosenConversation::Kept { conversation_id } => {
+                let owner = self.store.speaker(&conversation_id.0)?;
+                let speaker = (assistant.clone(), actor.person.clone());
+                if actor.person.is_none() || owner != Some(speaker) {
+                    return Ok(Some(NO_SUCH_CONVERSATION));
+                }
+                ONLY_TO_READ
+            }
         };
-        let owner = self.store.speaker(&conversation_id.0)?;
-        if actor.person.is_none() || owner != Some((assistant.clone(), actor.person.clone())) {
-            return Ok(Some(NO_SUCH_CONVERSATION));
-        }
         let answers = self.answers_here(actor, assistant)?;
-        Ok((!answers).then_some(ONLY_TO_READ))
+        Ok((!answers).then_some(when_away))
     }
 
     /// The conversation that was chosen for this person's words: a new one, or a kept one

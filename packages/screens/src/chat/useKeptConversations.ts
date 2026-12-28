@@ -117,6 +117,10 @@ export function useConversationList(
     );
   }, [bridge, owner]);
   useEffect(() => {
+    // The titles of the person before go, also from memory.
+    setHeld((before) =>
+      before.owner === owner ? before : { owner: undefined, conversations: [] },
+    );
     reload();
     const stops = [
       bridge.on("session.welcome", reload),
@@ -127,8 +131,8 @@ export function useConversationList(
       newest.current += 1;
       for (const stop of stops) stop();
     };
-  }, [bridge, reload]);
-  // Nothing of the person before.
+  }, [bridge, owner, reload]);
+  // Nothing of the person before, not even for one drawing.
   const known = owner !== undefined && held.owner === owner;
   return { conversations: known ? held.conversations : [], known, reload };
 }
@@ -221,18 +225,22 @@ export function useOpenedConversation(
     },
     [],
   );
+  const newestRead = useRef(0);
   const read = useCallback(
     (of: Target) => {
       if (of.conversationId === undefined) return;
+      newestRead.current += 1;
+      const mine = newestRead.current;
+      // One that fails late says nothing about a chat that was read since.
+      const tell = (change: Partial<OpenedConversation>) => {
+        if (mine === newestRead.current) show(of, change);
+      };
       inTime(readLines(bridge, of.conversationId)).then(
         (found) =>
-          show(
-            of,
-            found === "gone" ? { problem: "gone" } : { keptLines: found },
-          ),
+          tell(found === "gone" ? { problem: "gone" } : { keptLines: found }),
         (error) => {
           console.warn("could not read a chat", error);
-          show(of, { problem: "not_read" });
+          tell({ problem: "not_read" });
         },
       );
     },

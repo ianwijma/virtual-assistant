@@ -282,10 +282,11 @@ fn forget_last_person(pages: &ServedPages, bridge: &Bridge) {
     bridge.drop_waiting(stays);
 }
 
-/// The main window is gone. When that happened before its page was ready,
-/// nothing began the core's subscription, and the other pages would hear
-/// nothing for the rest of the run: it begins now.
-pub fn main_window_gone<R: Runtime>(app: &AppHandle<R>) {
+/// There is no main window: it is gone, or this start makes none, such as one in
+/// the tray or with the launcher. When its page was never ready, nothing began
+/// the core's subscription, and the other pages would hear nothing for the rest
+/// of the run: it begins now.
+pub fn begin_without_a_main_window<R: Runtime>(app: &AppHandle<R>) {
     if let Some(pages) = app.try_state::<ServedPages>()
         && let Some(bridge) = app.try_state::<Bridge>()
     {
@@ -473,6 +474,32 @@ mod tests {
         pages.begin_unless_begun(&bridge);
         send();
         assert_eq!(heard.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_start_without_a_main_window_serves_the_launcher_when_it_is_ready() {
+        let bridge = Bridge::new(Arc::new(crate::PingCore));
+        let pages = ServedPages::default();
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let hearing = heard.clone();
+        let _ = pages.emit.set(Box::new(move |label, _| {
+            hearing.lock().unwrap().push(label.to_owned());
+        }));
+        let send = |text: &str| {
+            let envelope = heem_protocol::Envelope::from_json(text).unwrap();
+            bridge.ui().forward(&envelope).unwrap();
+        };
+        // It begins before any page is ready: the state of the session is kept.
+        pages.begin_unless_begun(&bridge);
+        send(r#"{"type":"session.connect_failed","id":1,"body":{}}"#);
+        assert_eq!(pages.served().latest_state.len(), 1);
+        pages.served().labels.insert("launcher".into());
+        pages.note_sender(
+            "launcher",
+            r#"{"type":"device_copy.lists_read","id":5,"body":{}}"#,
+        );
+        send(r#"{"type":"device_copy.lists","id":2,"re":5,"body":{}}"#);
+        assert_eq!(*heard.lock().unwrap(), ["launcher"]);
     }
 
     #[test]

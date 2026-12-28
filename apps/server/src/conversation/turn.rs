@@ -540,6 +540,28 @@ impl Conversations {
         out: &mut Output,
         saved_in: &mut Option<String>,
     ) -> Result<(), PortError> {
+        let device = &from.actor.device;
+        let shown = self.shown_conversation(device);
+        // Words that chose their conversation are told where they went before anything
+        // else can fail, or that they are not taken: the device waits for one of the two.
+        let chosen = match &words.conversation {
+            None => None,
+            Some(chosen) => match self.enter_chosen(&from.actor, assistant_id, chosen) {
+                Ok(conversation) => {
+                    // The lines of two conversations must not join.
+                    if shown.as_ref() != Some(&conversation) {
+                        out.closed();
+                    }
+                    out.entered(&conversation, assistant_id);
+                    Some(conversation)
+                }
+                Err(error) => {
+                    tracing::warn!("words did not go into the conversation they chose: {error}");
+                    out.denied(&error.to_string());
+                    return Ok(());
+                }
+            },
+        };
         let Some(assistant) = self.assistants.get(assistant_id)? else {
             open_lines(out, 1, words);
             return Err(PortError::not_found("the assistant does not exist"));
@@ -557,38 +579,33 @@ impl Conversations {
         }
 
         // The conversation to continue, and the line numbers that follow from it.
-        let device = &from.actor.device;
         let speaker = (assistant.id.clone(), from.actor.person.clone());
-        let shown = self.shown_conversation(device);
-        let conversation = match &words.conversation {
-            None => self.store.continue_at_device(
-                &assistant.id,
-                from.actor.person.as_ref(),
-                self.open_voice_conversation(device, &speaker).as_deref(),
-                shown.as_deref(),
-            )?,
-            Some(chosen) => self
-                .enter_chosen(&from.actor, &assistant.id, chosen)
-                .inspect_err(|_| open_lines(out, 1, words))?,
-        };
         // Only a spoken turn leaves its last answer to the caller.
         let is_spoken = out.skip_final_answer;
-        let is_other = shown.as_ref() != Some(&conversation);
-        // The device shows another one with this assistant, or chose this one: it is told
-        // where the words went. The lines of the two must not join.
-        let is_told = words.conversation.is_some()
-            || match &shown {
-                Some(shown) if is_other && speaker.1.is_some() => {
-                    self.store.speaker(shown)?.as_ref() == Some(&speaker)
+        let conversation = match chosen {
+            Some(conversation) => conversation,
+            None => {
+                let conversation = self.store.continue_at_device(
+                    &assistant.id,
+                    from.actor.person.as_ref(),
+                    self.open_voice_conversation(device, &speaker).as_deref(),
+                    shown.as_deref(),
+                )?;
+                // The device shows another one with this assistant: it is told where
+                // the words went. The lines of the two must not join.
+                let is_told = match &shown {
+                    Some(shown) if *shown != conversation && speaker.1.is_some() => {
+                        self.store.speaker(shown)?.as_ref() == Some(&speaker)
+                    }
+                    _ => false,
+                };
+                if is_told && !is_spoken {
+                    out.closed();
+                    out.entered(&conversation, &assistant.id);
                 }
-                _ => false,
-            };
-        if is_told && !is_spoken {
-            if is_other {
-                out.closed();
+                conversation
             }
-            out.entered(&conversation, &assistant.id);
-        }
+        };
         self.note_turn(device, speaker, &conversation, is_spoken);
         if let Some(hook) = self.reminder_hook.get() {
             hook.person_spoke(&conversation);

@@ -8,7 +8,9 @@ import {
   ListChecks,
   Microphone,
   MicrophoneSlash,
+  Monitor,
   Plus,
+  PushPin,
   Sparkle,
   Timer,
 } from "@heem/assets/icons";
@@ -35,6 +37,10 @@ export type LauncherContext = {
   /** Open the assistant's own window. */
   openAssistant: () => void;
   openSettings: () => void;
+  /** Open the admin panel in the browser, signed in. */
+  openAdminPanel: () => void;
+  /** Choose which four areas and lists are the chips. */
+  changeChips: () => void;
 };
 
 /** One named command of the launcher. */
@@ -180,6 +186,20 @@ export function launcherActions(
       keywords: ["preferences", "options", "configure"],
       keys: "Ctrl ,",
       run: (context) => context.openSettings(),
+    },
+    {
+      name: "open_admin_panel",
+      title: "Admin panel",
+      icon: Monitor,
+      keywords: ["household", "people", "devices", "profile", "browser"],
+      run: (context) => context.openAdminPanel(),
+    },
+    {
+      name: "change_chips",
+      title: "Change the four chips",
+      icon: PushPin,
+      keywords: ["pin", "pinned", "areas", "bar", "edit"],
+      run: (context) => context.changeChips(),
     },
     {
       name: "talk_to_assistant",

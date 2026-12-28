@@ -9,6 +9,7 @@ import {
   useSheetIsOpen,
 } from "@heem/ui";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShownAccent } from "./accent/useShownAccent";
@@ -27,7 +28,11 @@ import {
   tauriEnrolmentRecorder,
 } from "./enrolment/tauriEnrolment";
 import { useVoiceRecorded } from "./enrolment/useVoiceRecorded";
-import { onLauncherCommand } from "./launcher/launcherHost";
+import {
+  areasInLauncher,
+  onLauncherCommand,
+  openLauncherAfterSetUp,
+} from "./launcher/launcherHost";
 import { useWindowPlayback } from "./media/useWindowPlayback";
 import { createNotificationHub } from "./notificationHub";
 import {
@@ -56,6 +61,8 @@ import {
   watchTappedNotification,
 } from "./phone";
 import { DesktopScreens } from "./screens";
+import { sidePersonOf } from "./screens/sidePerson";
+import { usePeople } from "./screens/usePeople";
 import { useSession, watchSession } from "./screens/useSession";
 import {
   bridgeSettingsStore,
@@ -233,9 +240,26 @@ const settingsStore = bridgeSettingsStore(bridge, deviceOwner, personOwner);
 const areaAtStart =
   new URLSearchParams(location.search).get("area") ?? undefined;
 
+// The launcher has the areas: this window is the set-up and the settings.
+const onlySettings = areasInLauncher;
+/**
+ * Closes this window. A sign-out or a reset runs in its page: while it works the
+ * window stays, for some seconds, and while it waits for home or for a restart
+ * the window only goes out of sight. Closed for good, it would stay half done.
+ */
+const closeWindow = () => {
+  const { working, waiting, restartDue } = resetRunner.getSnapshot();
+  if (working) return;
+  invoke("main_window_close", {
+    isBusy: waiting !== undefined || restartDue !== undefined,
+  }).catch((error) => console.warn("the window could not be closed", error));
+};
+
 /** `?view=settings` or `?view=main` opens that screen at start. */
 function startScreen(): Screen {
   const view = new URLSearchParams(location.search).get("view");
+  // This window has no areas then.
+  if (view === "main" && onlySettings) return "setup";
   return view === "settings" || view === "main" ? view : "setup";
 }
 
@@ -247,7 +271,10 @@ export function App(props: { walk?: boolean }) {
   // into the settings (by the launcher, for a paired person) goes back to the
   // main home, not to the set-up.
   const before = useRef<Screen[]>(screen === "settings" ? ["main"] : []);
-  const goBack = () => setScreen(before.current.pop() ?? "setup");
+  const goBack = () => {
+    if (onlySettings) closeWindow();
+    else setScreen(before.current.pop() ?? "setup");
+  };
   const {
     cards,
     showCard,
@@ -264,8 +291,17 @@ export function App(props: { walk?: boolean }) {
   // The shared screens mount from the start (hidden): they listen for the
   // session's welcome, which comes before the set-up ends.
   const [reached, setReached] = useState<ReadonlySet<Screen>>(
-    () => new Set([screen, "main"]),
+    () => new Set(onlySettings ? [screen] : [screen, "main"]),
   );
+  // The set-up is over. Where the launcher has the areas it opens now, and this
+  // window goes away.
+  const openMain = () => {
+    if (!onlySettings) return setScreen("main");
+    bridge.send("session.page_location", { location: "main" });
+    openLauncherAfterSetUp();
+  };
+  const openMainNow = useRef(openMain);
+  openMainNow.current = openMain;
   if (!reached.has(screen)) {
     setReached(new Set([...reached, screen]));
   }
@@ -301,7 +337,7 @@ export function App(props: { walk?: boolean }) {
   const [areaRequest, setAreaRequest] = useState<{ key: string; at: number }>();
   useEffect(() => {
     if (inMock) return;
-    return onLauncherCommand((request) => {
+    return onLauncherCommand("main", (request) => {
       // Before the set-up ends there is nothing to open.
       if (screenNow.current === "setup") return;
       if (request.command === "open_settings") {
@@ -316,10 +352,31 @@ export function App(props: { walk?: boolean }) {
     });
   }, []);
 
+  // The window of the settings is closed: what is not saved, and a recording
+  // that runs, are asked about first.
+  const unsaved = useRef(false);
+  const [leaveRequest, setLeaveRequest] = useState(0);
+  const askToLeave = () => {
+    if (unsaved.current) setLeaveRequest((count) => count + 1);
+    else goBack();
+  };
+  const askToLeaveNow = useRef(askToLeave);
+  askToLeaveNow.current = askToLeave;
+  useEffect(() => {
+    if (!onlySettings) return;
+    const stop = getCurrentWindow().onCloseRequested((event) => {
+      // This page closes it, so that nothing is lost or left half done.
+      event.preventDefault();
+      if (screenNow.current !== "settings") closeWindow();
+      else leaveSettingsThenNow.current(() => askToLeaveNow.current());
+    });
+    return () => void stop.then((stopListening) => stopListening());
+  }, []);
+
   // Above every page, so that music goes on in Settings too.
   const { playback, onCard } = useWindowPlayback(
     notificationHub.bridge,
-    "main",
+    onlySettings ? "settings" : "main",
   );
   const musicPlayer = useMusicPlayer(playback);
   // The small playing row was touched: back to the player's card in Chat.
@@ -404,6 +461,9 @@ export function App(props: { walk?: boolean }) {
     assistants,
   } = useSession(notificationHub.bridge);
   const voiceRecorded = useVoiceRecorded(notificationHub.bridge);
+  // At the foot of the settings' side bar.
+  const people = usePeople(notificationHub.bridge, personId ?? "");
+  const me = people.find((entry) => entry.personId === personId);
   const householdDevices = useHouseholdDevices(
     notificationHub.bridge,
     personId,
@@ -526,8 +586,9 @@ export function App(props: { walk?: boolean }) {
       followSession(bridge, {
         inSetup: () => screenNow.current === "setup",
         toVoiceStep: () => setOnlyVoiceStep(true),
-        toMain: () =>
-          setScreen((current) => (current === "setup" ? "main" : current)),
+        toMain: () => {
+          if (screenNow.current === "setup") openMainNow.current();
+        },
         // The page holds what it showed of the last person in many places, so
         // it loads anew. The mock's welcome never names a device.
         startAgain: () => {
@@ -577,7 +638,7 @@ export function App(props: { walk?: boolean }) {
               });
             }}
             onFinished={() => {
-              if (!startsAgain.current) setScreen("main");
+              if (!startsAgain.current) openMain();
             }}
           />
         </div>
@@ -661,6 +722,20 @@ export function App(props: { walk?: boolean }) {
             initialGroupId={settingsGroupAtStart}
             active={screen === "settings" && !cardListOpen}
             onLeave={goBack}
+            ownWindow={
+              phone || kiosk
+                ? undefined
+                : {
+                    person: sidePersonOf(me),
+                    onBack: onlySettings
+                      ? undefined
+                      : () => leaveSettingsThen(askToLeave),
+                  }
+            }
+            leaveRequest={leaveRequest}
+            onUnsavedChanges={(next) => {
+              unsaved.current = next;
+            }}
             playingRow={
               musicPlayer || callLive ? (
                 <div className="flex flex-col gap-2">

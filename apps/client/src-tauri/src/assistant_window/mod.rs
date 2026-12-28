@@ -20,7 +20,7 @@ use tauri::{
     WebviewWindow, WebviewWindowBuilder, WindowEvent, WindowSizeConstraints,
 };
 
-use crate::launcher::{LauncherCommand, launcher_hand_over, launcher_hide};
+use crate::launcher::{LauncherCommand, has_the_areas, launcher_hand_over, launcher_hide};
 #[cfg(target_os = "linux")]
 use crate::linux::login_start;
 use crate::listening::ListeningControl;
@@ -439,11 +439,12 @@ fn known_locked(app: &AppHandle) -> bool {
         .is_some_and(|control| control.known_locked())
 }
 
-/// Whether the main window is open, for the page: it has a conversation of its
-/// own to show, and its music.
+/// Whether the main window is open with the areas, for the page: it has a
+/// conversation of its own to show then, and its music. With the areas in the
+/// launcher it is only the set-up and the settings.
 #[tauri::command]
 pub fn main_window_is_open(app: AppHandle) -> bool {
-    app.get_webview_window("main").is_some()
+    app.get_webview_window("main").is_some() && !has_the_areas(&app)
 }
 
 /// Create the window, hidden, so its page listens from the start. Without it

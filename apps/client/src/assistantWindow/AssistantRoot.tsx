@@ -36,7 +36,7 @@ import { createSeenCards } from "../chat/seenCards";
 import { useAdvancedHistory } from "../chat/useAdvancedHistory";
 import { useCardLargeSeconds } from "../chat/useCardLargeSeconds";
 import { windowPeer } from "../chat/windowPeer";
-import { wireSettings } from "../launcher/settingsWiring";
+import { wireDevice } from "../launcher/deviceWiring";
 import { useWindowPlayback } from "../media/useWindowPlayback";
 import { createNotificationHub } from "../notificationHub";
 import { useCopyCode } from "../notifications/CopyCodeButton";
@@ -76,7 +76,7 @@ function wire() {
   // The page lives as long as the app, and only its cards need notifications.
   const { bridge } = createNotificationHub(own, { newestOnly: true });
   watchSession(bridge);
-  const { deviceOwner, listeningApi } = wireSettings(bridge, inTauri);
+  const { deviceOwner, listeningApi } = wireDevice(bridge, inTauri);
   const windowApi =
     inTauri || !import.meta.env.DEV
       ? tauriAssistantWindowApi()

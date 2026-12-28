@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { openAssistantWindow } from "../assistantWindow/assistantWindow";
 import { windowPeer } from "../chat/windowPeer";
 import { useWindowPlayback } from "../media/useWindowPlayback";
+import { useTimersInSight } from "../notifications/cardWindow";
 import { openAdminPanel } from "../phone";
 import { type AreaRequest, DesktopScreens } from "../screens";
 
@@ -37,6 +38,9 @@ export function LauncherArea({
     },
     [playback],
   );
+  // No card of a ringing timer while the person has the timers in front of them.
+  const [openKey, setOpenKey] = useState(request.key);
+  useTimersInSight(shown && openKey === "timers");
   // An admin adds a GitHub token on the admin panel's page "Feedback".
   const addGithubToken = useCallback(async () => {
     const result = await openAdminPanel(
@@ -58,6 +62,7 @@ export function LauncherArea({
       onCard={onCard}
       onOpenPlayer={openPlayer}
       onOpenSettings={onOpenSettings}
+      onOpenKeyChange={setOpenKey}
       covered={!shown}
     />
   );

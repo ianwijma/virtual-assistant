@@ -18,6 +18,7 @@ import {
   maybeRepliedWords,
   opensEmail,
   pinnedAreasToKeys,
+  placeInSlot,
   screenAreas,
   sortIntoSections,
   useApprovalAnswer,
@@ -44,6 +45,7 @@ import {
   type PanelAction,
   sheetsHoldInput,
 } from "@heem/ui";
+import { invoke } from "@tauri-apps/api/core";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -57,6 +59,7 @@ import {
   ClipboardLauncherView,
 } from "../clipboard/ClipboardLauncherView";
 import { useSignInEnded } from "../notifications/useSignInEnded";
+import { openAdminPanel } from "../phone";
 import type { AreaRequest } from "../screens";
 import {
   acknowledgeAction,
@@ -64,7 +67,7 @@ import {
   snoozeAction,
 } from "../screens/notificationActions";
 import { readOwnDeviceSettings } from "../screens/ownDeviceSettings";
-import { readDeviceSetting } from "../screens/usePinnedAreas";
+import { readDeviceSetting, savePinnedAreas } from "../screens/usePinnedAreas";
 import {
   type AreaToOpen,
   type LauncherAction,
@@ -90,7 +93,11 @@ import { EmailReply } from "./EmailReply";
 import { emailReplies, useHeldReply } from "./emailReplies";
 import { GlassPanel, LauncherBackdrop } from "./glass";
 import { matchesCtrlHint } from "./keys";
-import { onPinnedAreasChanged, onPinnedAreasRequest } from "./launcherHost";
+import {
+  announcePinnedAreas,
+  onPinnedAreasChanged,
+  onPinnedAreasRequest,
+} from "./launcherHost";
 import type { LauncherLayout } from "./layoutSizes";
 import { orderActions } from "./order";
 import type { LauncherUsage } from "./usage";
@@ -121,6 +128,10 @@ export type LauncherViewProps = {
   microphone?: LauncherMicrophone;
   /** Draws the area that was asked for last. `shown`: it is on show now. */
   renderArea?: (request: AreaRequest, shown: boolean) => ReactNode;
+  /** Another part of the app opens this area now. A new `at` asks again. */
+  areaAsked?: { key: string; at: number };
+  /** Home does not know this computer any more: the first row sets it up. */
+  setUpNeeded?: boolean;
   onOpenAssistant: () => void;
   onOpenSettings: () => void;
   onClose: () => void;
@@ -255,6 +266,8 @@ export function LauncherView({
   personAccent,
   microphone,
   renderArea,
+  areaAsked,
+  setUpNeeded = false,
   onOpenAssistant,
   onOpenSettings,
   onClose,
@@ -286,6 +299,10 @@ export function LauncherView({
   const [panelOpen, setPanelOpen] = useState(false);
   const [readingId, setReadingId] = useState<string | undefined>();
   const [allOpen, setAllOpen] = useState(false);
+  // The place among the chips (1 to 4) that gets another area, while the four
+  // are changed in the sheet of all areas.
+  const [chosenSlot, setChosenSlot] = useState<number | undefined>();
+  const [adminError, setAdminError] = useState<string | undefined>();
   const [replyText, setReplyText] = useState("");
   // The words of each reply that did not go out, by notification, for as long as
   // the page lives: what a person typed is not lost by going back. They are not
@@ -575,6 +592,20 @@ export function LauncherView({
       live = false;
     };
   }, [bridge]);
+  // The four are changed here: shown at once, and saved one after the other on
+  // the version that is there then.
+  const pinnedSaves = useRef<Promise<void>>(Promise.resolve());
+  const changePinned = (keys: string[]) => {
+    pinnedKnown.current = true;
+    setPinnedKeys(keys);
+    // The bar of the main window follows, where that has the areas.
+    announcePinnedAreas(keys);
+    pinnedSaves.current = pinnedSaves.current
+      .then(() => savePinnedAreas(bridge, keys))
+      .catch((error) =>
+        console.warn("launcher: could not save the chips", error),
+      );
+  };
   // A main window made again asks for the four shown here.
   const pinnedNow = useRef(pinnedKeys);
   pinnedNow.current = pinnedKeys;
@@ -616,6 +647,14 @@ export function LauncherView({
       go();
     });
   };
+  // Another part of the app asked for an area, such as the card of a timer.
+  const openAsked = useRef(openAreaKey);
+  openAsked.current = openAreaKey;
+  useEffect(() => {
+    if (!areaAsked) return;
+    setAllOpen(false);
+    openAsked.current(areaAsked.key);
+  }, [areaAsked]);
   const openArea = (wanted: AreaToOpen) =>
     leaveArea(() => {
       setArea({
@@ -692,6 +731,16 @@ export function LauncherView({
     openArea,
     openAssistant: onOpenAssistant,
     openSettings: onOpenSettings,
+    openAdminPanel: () => {
+      setAdminError(undefined);
+      void openAdminPanel(bridge, (url) => invoke("open_page", { url })).then(
+        (result) => (result.ok ? onClose() : setAdminError(result.error)),
+      );
+    },
+    changeChips: () => {
+      setChosenSlot(1);
+      setAllOpen(true);
+    },
   };
 
   const runAction = (action: LauncherAction) => {
@@ -981,6 +1030,28 @@ export function LauncherView({
       .filter((action) => action.name.startsWith(applicationActionPrefix))
       .map((action) => action.name.slice(applicationActionPrefix.length));
     const groups: EntryGroup[] = [];
+    if (setUpNeeded) {
+      groups.push({
+        entries: [
+          {
+            row: {
+              id: "set-up",
+              icon: WarningCircle,
+              title: "Set up this computer again",
+              description: "Home does not know it any more",
+            },
+            actions: [
+              {
+                id: "open",
+                label: "Set up",
+                keyHint: enterHint,
+                run: onOpenSettings,
+              },
+            ],
+          },
+        ],
+      });
+    }
     if (query.trim() === "") {
       // On top while it is muted, so that Enter unmutes at once.
       if (microphone?.muted) {
@@ -1131,6 +1202,11 @@ export function LauncherView({
   // line. The line, a panel and a sheet take the key first and say so.
   const escapeNow = useRef(() => {});
   escapeNow.current = () => {
+    // Changing the four ends first; the sheet of all areas stays.
+    if (allOpen && chosenSlot !== undefined) {
+      setChosenSlot(undefined);
+      return;
+    }
     if (query !== "") setQuery("");
     else back();
     focusLine();
@@ -1426,6 +1502,11 @@ export function LauncherView({
             onClose={back}
             onBack={view === "home" ? undefined : back}
           />
+          {adminError && view === "home" ? (
+            <Banner kind="error" className="flex-none">
+              {adminError}
+            </Banner>
+          ) : null}
           {body}
           {area && renderArea ? (
             <div
@@ -1467,13 +1548,45 @@ export function LauncherView({
           // biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys of the sheet's tiles are caught where they bubble up
           <div onKeyDown={onSheetKeyDown} className="contents">
             <AllAreasSheet
-              areas={screenAreas}
+              // A list can be a chip too, so it is offered while they change.
+              areas={
+                chosenSlot === undefined
+                  ? screenAreas
+                  : [
+                      ...screenAreas,
+                      ...lists.map((list) => ({
+                        key: listSlotKey(list.list_id),
+                        label: list.list_name,
+                        icon: ListChecks,
+                      })),
+                    ]
+              }
               barKeys={pinnedKeys}
+              editing={chosenSlot !== undefined}
+              chosenSlot={chosenSlot}
+              chosenKey={
+                chosenSlot === undefined
+                  ? undefined
+                  : pinnedKeys[chosenSlot - 1]
+              }
+              slotTitle={(slot) => `Choose chip ${slot}`}
+              onEdit={() => setChosenSlot(1)}
+              onDone={() => setChosenSlot(undefined)}
               onClose={() => {
                 setAllOpen(false);
                 focusLine();
               }}
               onChoose={(chosen) => {
+                if (chosenSlot !== undefined) {
+                  // One of the four: that place is changed next.
+                  const at = pinnedKeys.indexOf(chosen.key);
+                  if (at >= 0) setChosenSlot(at + 1);
+                  else
+                    changePinned(
+                      placeInSlot(pinnedKeys, chosenSlot, chosen.key),
+                    );
+                  return;
+                }
                 setAllOpen(false);
                 openAreaKey(chosen.key);
               }}
