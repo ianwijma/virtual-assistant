@@ -102,6 +102,30 @@ it("shows a report that comes in, and keeps the open one with its edits", async 
   );
 });
 
+it("sends no picture that the admin could not see", async () => {
+  const fake = createFakeFeaturesInterface();
+  const user = userEvent.setup();
+  show({
+    ...fake,
+    readGithubToken: () => fake.saveGithubToken("ghp_right"),
+    readReportPicture: (reportKey, pictureKey) =>
+      pictureKey === "picture-1"
+        ? Promise.reject(new Error("gone"))
+        : fake.readReportPicture(reportKey, pictureKey),
+  });
+  await screen.findByRole("img", { name: "Picture 1" });
+  await screen.findByText(/Picture 2 cannot be shown/);
+  await screen.findByText("Your token works");
+  const send = screen.getByRole("button", { name: "Send to GitHub" });
+  expect(send).toHaveProperty("disabled", true);
+  await screen.findByText("You can send it once every picture shows.");
+
+  await user.click(screen.getByRole("button", { name: "Remove picture 2" }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await vi.waitFor(() => expect(send).toHaveProperty("disabled", false));
+  expect(screen.getByRole("img", { name: "Picture 1" })).toBeDefined();
+});
+
 it("without a token, offers the filled in issue and marks the report", async () => {
   const user = userEvent.setup();
   const fake = createFakeFeaturesInterface();
@@ -154,6 +178,7 @@ const PREVIEW = {
   filed_at: 0,
   words: "They stay on.",
   report_attachments: [],
+  report_pictures: [],
   report_status: "waiting_for_review",
   new_issue_link: "https://github.com/a/b/issues/new?title=Lights",
   is_send_uncertain: false,
@@ -179,7 +204,9 @@ it("says why the server refused a token", async () => {
       body: { reason: "token_lacks_right" },
     },
   });
-  await expect(features.saveGithubToken("x")).rejects.toThrow("public_repo");
+  await expect(features.saveGithubToken("x")).rejects.toThrow(
+    "pick that repository",
+  );
 });
 
 it("a send names what was shown, and a refused one gives the report as it is now", async () => {

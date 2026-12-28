@@ -80,6 +80,8 @@ export type FeedbackReport = {
   /** Facts attached to the report that the admin may remove, the app version, platform and device among them. */
   attachedFacts: { factKey: string; label: string; value: string }[];
   logLines: { lineKey: string; text: string }[];
+  /** The pictures the person added, that are still in the issue. In pixels. */
+  pictures: { pictureKey: string; width: number; height: number }[];
   /** The server's revision of the report as it was read for this page. */
   shownRevision?: number;
   /** The repository the issue goes to, as `owner/name`. */
@@ -92,6 +94,8 @@ export type FeedbackReport = {
   sendState: "waiting" | "sending" | "uncertain" | "sent";
   /** The issue of a report that is sent. Left out: filed by hand. */
   issueLink?: string;
+  /** Why the pictures are not in that issue. */
+  picturesProblem?: string;
 };
 
 /** The reports that wait now, for a page that shows some of them already. */
@@ -123,7 +127,7 @@ export type GithubToken = {
 
 /** The end of a send: it was sent, or the report as it is now and why not. */
 export type FeedbackSent =
-  | { sent: true; issueLink?: string }
+  | { sent: true; issueLink?: string; picturesProblem?: string }
   | { sent: false; report: FeedbackReport; problem: string };
 
 /** GitHub's page for a new issue, or the report as it is now and why not. */
@@ -421,6 +425,8 @@ export interface FeaturesInterface {
   /** Calls `onChange` when a report came in, was sent or was marked. Gives the way to stop. */
   watchFeedback(onChange: () => void): () => void;
   readWaitingReports(shownKeys: string[]): Promise<WaitingReports>;
+  /** The address of a picture, exactly as it goes into the issue. */
+  readReportPicture(reportKey: string, pictureKey: string): Promise<string>;
   /** Creates the issue at once, with the admin's own token. */
   sendFeedback(report: FeedbackReport): Promise<FeedbackSent>;
   /**
@@ -631,6 +637,12 @@ const SEED_WAITING = {
   sendState: "waiting",
 } as const;
 
+/** The pictures of the mock's first report, by key: a screen and a phone. */
+const MOCK_PICTURES: Record<string, string> = {
+  "picture-0": `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300"><rect width="480" height="300" fill="#20415a"/><rect x="40" y="40" width="400" height="60" rx="8" fill="#4a7c9b"/><rect x="40" y="130" width="250" height="120" rx="8" fill="#315d78"/></svg>`,
+  "picture-1": `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="400"><rect width="240" height="400" fill="#2c4a3b"/><circle cx="120" cy="150" r="70" fill="#5f9a7c"/><rect x="50" y="280" width="140" height="50" rx="25" fill="#87c0a3"/></svg>`,
+};
+
 const SEED_FEEDBACK: FeedbackReports = {
   reports: [
     {
@@ -654,6 +666,10 @@ const SEED_FEEDBACK: FeedbackReports = {
         { lineKey: "line-2", text: "12:01:09 listen: wake word score 0.28" },
         { lineKey: "line-3", text: "12:01:15 listen: no wake word" },
       ],
+      pictures: [
+        { pictureKey: "picture-0", width: 480, height: 300 },
+        { pictureKey: "picture-1", width: 240, height: 400 },
+      ],
     },
     {
       ...SEED_WAITING,
@@ -670,6 +686,7 @@ const SEED_FEEDBACK: FeedbackReports = {
         { factKey: "fact-4", label: "Screen", value: "10 inch" },
       ],
       logLines: [],
+      pictures: [],
     },
   ],
 };
@@ -948,6 +965,8 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     },
     loadFeedback: feedback.load,
     saveFeedback: feedback.save,
+    readReportPicture: async (_reportKey, pictureKey) =>
+      `data:image/svg+xml,${encodeURIComponent(MOCK_PICTURES[pictureKey] ?? "")}`,
     // Nobody else files a report in the mock.
     watchFeedback: () => () => {},
     async readWaitingReports(shownKeys) {

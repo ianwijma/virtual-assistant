@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use futures::executor::block_on;
 use heem_core::fakes::FakeClock;
 use heem_core::notifications::{FixedOffsetCalendar, MemoryDirectory};
@@ -16,6 +18,7 @@ use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{NotificationDelivered, NotificationOwner};
 use serde_json::json;
 
+use super::pictures::photo_with_hidden_facts;
 use super::{
     AppReport, CreateIssueError, DeviceDetails, FeedbackError, FeedbackService, GitHubIssues,
     IssueTracker, KeepReport, LogRemoval, ReportAttachments, ReportNotifier, ReportStatus,
@@ -131,11 +134,43 @@ struct RecordingTracker {
     fail: Mutex<bool>,
     /// The issue may be made, but the answer is lost.
     lose_answer: Mutex<bool>,
+    /// The token may not write files.
+    refuse_pictures: Mutex<bool>,
+    pictures: Mutex<Vec<Vec<u8>>>,
+    /// The text of the issue after each edit.
+    edited: Mutex<Vec<String>>,
 }
 
 #[async_trait::async_trait]
 impl IssueTracker for RecordingTracker {
-    async fn check_token(&self, token: &str) -> TokenCheck {
+    async fn store_pictures(
+        &self,
+        _repository: &str,
+        _token: &str,
+        issue_number: u64,
+        jpegs: &[Vec<u8>],
+    ) -> Result<Vec<String>, PortError> {
+        if *self.refuse_pictures.lock().unwrap() {
+            return Err(PortError::other("GitHub said 403"));
+        }
+        self.pictures.lock().unwrap().extend_from_slice(jpegs);
+        Ok((0..jpegs.len())
+            .map(|position| format!("https://github.com/{issue_number}/{position}"))
+            .collect())
+    }
+
+    async fn edit_issue(
+        &self,
+        _repository: &str,
+        _token: &str,
+        _issue_number: u64,
+        body: &str,
+    ) -> Result<(), PortError> {
+        self.edited.lock().unwrap().push(body.to_owned());
+        Ok(())
+    }
+
+    async fn check_token(&self, _repository: &str, token: &str) -> TokenCheck {
         let login = "ian".to_owned();
         match token {
             "expired" => TokenCheck::NotAccepted,
@@ -200,6 +235,7 @@ fn service(
         notifier,
         Vault::open(directory.path().join("vault.json")).unwrap(),
         tracker,
+        directory.path(),
     )
 }
 
@@ -326,6 +362,7 @@ fn report_from_app_keeps_facts_and_both_log_sets() {
         platform: "linux".to_owned(),
         device_type: "Desktop".to_owned(),
         app_log_lines: vec!["app line one".to_owned(), "app line two".to_owned()],
+        pictures: Vec::new(),
     };
     let guest = actor("tablet", None, None);
     assert!(matches!(
@@ -402,6 +439,7 @@ fn a_report_whose_notification_cannot_be_stored_is_not_kept() {
         platform: "linux".to_owned(),
         device_type: "Desktop".to_owned(),
         app_log_lines: Vec::new(),
+        pictures: Vec::new(),
     };
     let guest = actor("tablet", None, None);
 
@@ -536,7 +574,7 @@ fn send_creates_issue_equal_to_preview() {
     *tracker.fail.lock().unwrap() = false;
 
     let sent = block_on(feedback.send(&key, revision, &preview.repository, &admin())).unwrap();
-    assert_eq!(sent.number, 7);
+    assert_eq!((sent.issue.number, sent.pictures_problem), (7, None));
     assert_eq!(
         *tracker.created.lock().unwrap(),
         vec![(
@@ -638,6 +676,72 @@ fn a_spoken_report_has_the_facts_and_lines_of_its_device() {
     ] {
         assert!(body.contains(expected), "{expected}");
     }
+}
+
+#[tokio::test]
+async fn only_the_pictures_an_admin_left_in_go_into_the_issue() {
+    let tracker = Arc::new(RecordingTracker::default());
+    let vault_dir = tempfile::tempdir().unwrap();
+    let db = Database::open_in_memory().unwrap();
+    let sam = sam(&db);
+    let feedback = service(
+        db.clone(),
+        Arc::new(NoNotifier(db)),
+        tracker.clone(),
+        &vault_dir,
+    );
+    let file = |device_report_key: &str| {
+        let photo = STANDARD.encode(photo_with_hidden_facts());
+        let report = AppReport {
+            device_report_key: device_report_key.to_owned(),
+            kind: ReportKind::BugReport,
+            words: "It looks odd.".to_owned(),
+            app_version: String::new(),
+            platform: String::new(),
+            device_type: String::new(),
+            app_log_lines: Vec::new(),
+            pictures: super::clean_pictures(&[photo.clone(), photo]).ok().unwrap(),
+        };
+        feedback.file_from_app(&sam, report).unwrap().0
+    };
+    let files = || std::fs::read_dir(vault_dir.path().join("feedback-pictures")).unwrap();
+    let key = file("one");
+    // The same report again leaves no files behind.
+    assert_eq!(file("one"), key);
+    assert_eq!(files().count(), 2);
+    assert!(matches!(
+        feedback.picture(&key, 0, &sam),
+        Err(FeedbackError::NotAnAdmin)
+    ));
+    let kept = feedback.picture(&key, 1, &admin()).unwrap();
+
+    feedback.set_github_token(&admin(), "token").await.unwrap();
+    let send = async |key: &str| {
+        let preview = feedback.preview(key, &admin()).unwrap();
+        let sent = feedback
+            .send(key, preview.review_revision, &preview.repository, &admin())
+            .await;
+        sent.unwrap()
+    };
+    let shown = revision_of(&feedback, &key);
+    feedback
+        .set_picture_removed(&key, shown, 0, true, &admin())
+        .unwrap();
+    assert!(matches!(
+        feedback.set_picture_removed(&key, shown, 0, false, &admin()),
+        Err(FeedbackError::ReportChanged)
+    ));
+    assert_eq!(send(&key).await.pictures_problem, None);
+    assert_eq!(*tracker.pictures.lock().unwrap(), [kept]);
+    let text = tracker.edited.lock().unwrap().pop().unwrap();
+    assert!(text.ends_with("## Pictures\n\n![Picture 1](https://github.com/7/0)\n"));
+
+    // The issue stays when its pictures cannot be stored, and says so.
+    *tracker.refuse_pictures.lock().unwrap() = true;
+    let problem = send(&file("two")).await.pictures_problem;
+    assert!(problem.unwrap().contains("GitHub said 403"));
+    let text = tracker.edited.lock().unwrap().pop().unwrap();
+    assert!(text.ends_with("They could not be stored.\n"));
 }
 
 /// A place is given once, when the report comes in: removing one part never
@@ -920,7 +1024,8 @@ async fn live_send_creates_and_closes_a_github_issue() {
     let sent = feedback
         .send(&key, preview.review_revision, &preview.repository, &admin())
         .await
-        .unwrap();
+        .unwrap()
+        .issue;
     let issue = github
         .get_issue(&preview.repository, &token, sent.number)
         .await;

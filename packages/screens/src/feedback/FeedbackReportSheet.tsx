@@ -1,7 +1,14 @@
-import type { Bridge, Envelope, ReportPreviewed } from "@heem/bridge";
+import type {
+  Bridge,
+  Envelope,
+  ReportPictureRead,
+  ReportPreviewed,
+  ReportSent,
+} from "@heem/bridge";
 import {
   Button,
   FeedbackPreview,
+  type PictureFile,
   Sheet,
   SheetLayer,
   useCardHost,
@@ -10,8 +17,12 @@ import { useEffect, useRef, useState } from "react";
 
 /** How long an answer is waited for, in milliseconds. */
 const answerWaitMs = 20_000;
-/** GitHub may take longer to create an issue. */
-const sendWaitMs = 60_000;
+/** GitHub may take longer to create an issue, and to store its pictures. */
+const sendWaitMs = 90_000;
+
+/** A picture the server gave, as an address a page can show. */
+export const pictureAddress = (read: ReportPictureRead) =>
+  `data:image/jpeg;base64,${read.picture_base64}`;
 
 const unreachableWords = "Cannot reach home right now.";
 
@@ -125,6 +136,33 @@ export function FeedbackReportSheet({
     void load();
   }, []);
 
+  // The file of a place never changes, so each is read once.
+  const [pictureFiles, setPictureFiles] = useState<
+    ReadonlyMap<number, PictureFile>
+  >(new Map());
+  const picturesAsked = useRef(new Set<number>());
+  const pictures = report?.report_pictures;
+  useEffect(() => {
+    for (const { picture_position } of pictures ?? []) {
+      if (picturesAsked.current.has(picture_position)) continue;
+      picturesAsked.current.add(picture_position);
+      void ask(bridge, () =>
+        bridge.request("feedback.read_picture", {
+          report_key: reportKey,
+          picture_position,
+        }),
+      ).then((answer) => {
+        const read = answer !== "lost" && answer.type === "feedback.picture";
+        const file: PictureFile = read
+          ? { src: pictureAddress(answer.body as ReportPictureRead) }
+          : "failed";
+        setPictureFiles((before) =>
+          new Map(before).set(picture_position, file),
+        );
+      });
+    }
+  }, [bridge, reportKey, pictures]);
+
   const work = async (task: () => Promise<void>) => {
     if (working.current) return;
     working.current = true;
@@ -231,11 +269,11 @@ export function FeedbackReportSheet({
         return;
       }
       if (answer.type === "feedback.sent") {
-        setReport({
-          ...report,
-          report_status: "sent",
-          issue_url: (answer.body as { issue_url: string }).issue_url,
-        });
+        const { issue_url, pictures_problem } = answer.body as ReportSent;
+        setReport({ ...report, report_status: "sent", issue_url });
+        if (pictures_problem) {
+          setNotice(`The pictures are not in the issue: ${pictures_problem}`);
+        }
         return;
       }
       const gone = goneLine(answer);
@@ -298,6 +336,16 @@ export function FeedbackReportSheet({
           onRestore={(position) => edit(restore(position))}
           onRemoveLogs={() =>
             edit(() => bridge.request("feedback.remove_logs", shown()))
+          }
+          pictureFiles={pictureFiles}
+          onSetPictureRemoved={(picture_position, is_removed) =>
+            edit(() =>
+              bridge.request("feedback.set_picture_removed", {
+                ...shown(),
+                picture_position,
+                is_removed,
+              }),
+            )
           }
           onUndoLogs={undoLogs}
           onAddToken={addToken}

@@ -82,6 +82,11 @@ fn unbound_title(title: &str) -> String {
     plain
 }
 
+/// The text of the issue with its pictures, or with what to say of them.
+pub fn with_pictures(body: &str, pictures: &str) -> String {
+    format!("{body}\n## Pictures\n\n{pictures}\n")
+}
+
 /// The preview of a report. A section with nothing left in it is left out.
 pub fn build_preview(report: &StoredReport, repository: &str) -> IssuePreview {
     IssuePreview {
@@ -241,6 +246,7 @@ mod tests {
                 log(0, "shown".to_string(), false),
                 log(1, "secret".to_string(), true),
             ],
+            pictures: Vec::new(),
         };
         let filled_in = |report: &StoredReport| {
             let link = new_issue_link(report, "owner/repo");
@@ -325,6 +331,7 @@ mod tests {
                 log(3, "first", false),
                 log(4, "second", true),
             ],
+            pictures: Vec::new(),
         };
         let preview = build_preview(&report, "owner/repo");
         assert_eq!(preview.repository, "owner/repo");

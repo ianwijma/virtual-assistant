@@ -51,8 +51,8 @@ pub enum TokenCheck {
 /// Where an issue is created. A fake in tests.
 #[async_trait::async_trait]
 pub trait IssueTracker: Send + Sync {
-    /// Ask what a token is and may do.
-    async fn check_token(&self, token: &str) -> TokenCheck;
+    /// Ask what a token is and may do in this repository.
+    async fn check_token(&self, repository: &str, token: &str) -> TokenCheck;
 
     /// Create an issue under the account the token belongs to.
     async fn create_issue(
@@ -231,7 +231,7 @@ fn sha_of(value: &Value) -> Result<String, PortError> {
 
 #[async_trait::async_trait]
 impl IssueTracker for GitHubIssues {
-    async fn check_token(&self, token: &str) -> TokenCheck {
+    async fn check_token(&self, repository: &str, token: &str) -> TokenCheck {
         #[cfg(debug_assertions)]
         let token = self.token_in_place.unwrap_or(token);
         let request = Self::headers(self.client.get(format!("{}/user", self.base_url)), token)
@@ -254,6 +254,15 @@ impl IssueTracker for GitHubIssues {
         let Some(login) = value["login"].as_str().map(str::to_string) else {
             return TokenCheck::NotChecked;
         };
+        // GitHub says of a private repository that a token may not open that it
+        // does not exist.
+        let url = format!("{}/repos/{repository}", self.base_url);
+        let opening = Self::headers(self.client.get(url), token).timeout(TOKEN_ANSWER_WAIT);
+        match Self::answer(opening).await {
+            Ok((StatusCode::NOT_FOUND, _)) => return TokenCheck::LacksRight { login },
+            Ok((status, _)) if status.is_success() => {}
+            _ => return TokenCheck::NotChecked,
+        }
         match rights {
             None => TokenCheck::RightsUnknown { login },
             Some(rights)
@@ -320,9 +329,7 @@ impl IssueTracker for GitHubIssues {
         #[cfg(debug_assertions)]
         let token = self.token_in_place.unwrap_or(token);
         let git = format!("{}/repos/{repository}/git", self.base_url);
-        let get = |path: String| {
-            Self::headers(self.client.get(format!("{git}/{path}")), token)
-        };
+        let get = |path: String| Self::headers(self.client.get(format!("{git}/{path}")), token);
         let post = |path: &str, body: Value| {
             Self::headers(self.client.post(format!("{git}/{path}")), token).json(&body)
         };
@@ -339,8 +346,7 @@ impl IssueTracker for GitHubIssues {
         }
         let mut last_refusal = PortError::other("the branch was not moved");
         for _ in 0..BRANCH_TRIES {
-            let (status, branch) =
-                Self::answer(get(format!("ref/heads/{PICTURE_BRANCH}"))).await?;
+            let (status, branch) = Self::answer(get(format!("ref/heads/{PICTURE_BRANCH}"))).await?;
             let newest = match status {
                 // The first picture of the repository makes the branch.
                 StatusCode::NOT_FOUND => None,
@@ -408,7 +414,8 @@ mod tests {
         let github = GitHubIssues::new("http://127.0.0.1:1");
         let result = github.create_issue("a/b", "token", "title", "body").await;
         assert!(matches!(result, Err(CreateIssueError::NotCreated(_))));
-        assert_eq!(github.check_token("token").await, TokenCheck::NotChecked);
+        let check = github.check_token("a/b", "token").await;
+        assert_eq!(check, TokenCheck::NotChecked);
     }
 
     /// A stand-in for GitHub that knows a few tokens.
@@ -432,7 +439,9 @@ mod tests {
             }
             answer
         };
-        let app = axum::Router::new().route("/user", axum::routing::get(user));
+        let app = axum::Router::new()
+            .route("/user", axum::routing::get(user))
+            .route("/repos/a/b", axum::routing::get(|| async { "{}" }));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(listener, app).await });
@@ -441,7 +450,9 @@ mod tests {
 
     /// A stand-in for GitHub's files: every request in order, and a branch that
     /// somebody else moves once.
-    async fn fake_files(branch_is_there: bool) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    async fn fake_files(
+        branch_is_there: bool,
+    ) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
         use axum::extract::Request;
         use axum::response::IntoResponse;
 
@@ -513,7 +524,11 @@ mod tests {
             ("too-many-calls", TokenCheck::NotChecked),
             ("expired", TokenCheck::NotAccepted),
         ] {
-            assert_eq!(github.check_token(token).await, expected, "{token}");
+            let check = github.check_token("a/b", token).await;
+            assert_eq!(check, expected, "{token}");
         }
+        // A repository the token cannot open.
+        let check = github.check_token("a/private", "classic").await;
+        assert_eq!(check, TokenCheck::LacksRight { login: login() });
     }
 }

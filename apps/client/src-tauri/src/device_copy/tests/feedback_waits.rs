@@ -8,6 +8,7 @@ use super::*;
 use crate::app_log_lines;
 
 const MARKER: &str = "written before the restart";
+const ONE_PIXEL_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 /// A person tells the assistant about a bug: the server asks the app they talk
 /// to, and the report has the app's version, platform and log lines.
@@ -124,6 +125,7 @@ async fn a_report_written_while_cut_off_reaches_the_server_once() {
                 "kind": "bug_report",
                 "words": "It stops.",
                 "device_form": "desktop",
+                "pictures_base64": [ONE_PIXEL_PNG],
             }),
         )
         .await;
@@ -165,6 +167,12 @@ async fn a_report_written_while_cut_off_reaches_the_server_once() {
             &attachment.content,
             AttachmentContent::LogLine(line) if line.contains(MARKER)
         )));
+        // The picture waited with it.
+        assert_eq!(report.pictures.len(), 1);
+        assert_eq!(
+            (report.pictures[0].width, report.pictures[0].height),
+            (1, 1)
+        );
         server.shutdown().await;
     }
 }

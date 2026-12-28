@@ -2,7 +2,9 @@
 
 use std::collections::HashSet;
 use std::fmt;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
@@ -16,12 +18,13 @@ use rusqlite::Transaction;
 use sha2::{Digest, Sha256};
 
 use super::github::{CreateIssueError, IssueTracker, TokenCheck};
+use super::pictures::{CleanPicture, PictureFolder};
 use super::preview::{
-    DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview, new_issue_link, title_fits,
+    DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview, new_issue_link, title_fits, with_pictures,
 };
 use super::store::{
-    AttachmentContent, LogRemoval, NewReport, ReportEdit, ReportStatus, ReportSummary, SentIssue,
-    SqliteFeedbackStore, StoredReport,
+    AttachmentContent, LogRemoval, NewPicture, NewReport, ReportEdit, ReportStatus, ReportSummary,
+    SentIssue, SqliteFeedbackStore, StoredReport,
 };
 use super::without_secrets::without_secrets;
 use super::{DEFAULT_FEEDBACK_REPOSITORY, github_token_secret_name};
@@ -92,7 +95,23 @@ pub struct AppReport {
     pub device_type: String,
     /// The app's own recent log lines, oldest first.
     pub app_log_lines: Vec<String>,
+    /// The pictures the person added, made anew.
+    pub pictures: Vec<CleanPicture>,
 }
+
+/// What came of a send.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SentReport {
+    /// The issue.
+    pub issue: SentIssue,
+    /// Why the pictures of the report are not in it.
+    pub pictures_problem: Option<String>,
+}
+
+/// How long storing the pictures of an issue may take, and after that saying in
+/// the issue that it failed. An admin waits for it.
+const PICTURES_WAIT: Duration = Duration::from_secs(40);
+const PICTURES_FAILED_WAIT: Duration = Duration::from_secs(10);
 
 /// Stores a report in the transaction it is given, and says whether it was new.
 pub type KeepReport<'a> = dyn FnMut(&Transaction<'_>) -> rusqlite::Result<bool> + 'a;
@@ -244,6 +263,7 @@ pub struct FeedbackService {
     notifier: Arc<dyn ReportNotifier>,
     vault: Vault,
     tracker: Arc<dyn IssueTracker>,
+    picture_folder: PictureFolder,
     /// The reports being sent now. Kept in memory: after a restart a report
     /// still marked `sending` has an unknown outcome.
     sending: Mutex<HashSet<String>>,
@@ -253,7 +273,7 @@ pub struct FeedbackService {
 }
 
 impl FeedbackService {
-    /// A service over the database.
+    /// A service over the database, with the picture files in the data folder.
     pub fn new(
         db: Database,
         clock: Arc<dyn Clock>,
@@ -261,6 +281,7 @@ impl FeedbackService {
         notifier: Arc<dyn ReportNotifier>,
         vault: Vault,
         tracker: Arc<dyn IssueTracker>,
+        data_dir: &Path,
     ) -> Self {
         Self {
             store: SqliteFeedbackStore::new(db.clone()),
@@ -271,6 +292,7 @@ impl FeedbackService {
             notifier,
             vault,
             tracker,
+            picture_folder: PictureFolder::new(data_dir),
             sending: Mutex::new(HashSet::new()),
             changing_tokens: Mutex::new(()),
         }
@@ -309,6 +331,43 @@ impl FeedbackService {
             &person,
             self.clock.now().0,
         )?)
+    }
+
+    /// Leave a picture out of the issue, or put it back.
+    pub fn set_picture_removed(
+        &self,
+        report_key: &str,
+        review_revision: i64,
+        position: i64,
+        is_removed: bool,
+        admin: &Actor,
+    ) -> Result<(), FeedbackError> {
+        let person = admin_person(admin)?;
+        let removed = is_removed.then_some((person.as_str(), self.clock.now().0));
+        edited(
+            self.store
+                .set_picture_removed(report_key, review_revision, position, removed)?,
+        )
+    }
+
+    /// The JPEG file of one picture, exactly as it goes into the issue. Admins only.
+    pub fn picture(
+        &self,
+        report_key: &str,
+        position: i64,
+        admin: &Actor,
+    ) -> Result<Vec<u8>, FeedbackError> {
+        admin_person(admin)?;
+        let report = self
+            .store
+            .report(report_key)?
+            .ok_or(FeedbackError::NotFound)?;
+        let picture = report
+            .pictures
+            .iter()
+            .find(|picture| picture.position == position)
+            .ok_or(FeedbackError::NotFound)?;
+        Ok(self.picture_folder.read(&picture.file_name)?)
     }
 
     /// Change the title and the words of the issue. What the person wrote is kept
@@ -430,7 +489,7 @@ impl FeedbackService {
         review_revision: i64,
         previewed_repository: &str,
         admin: &Actor,
-    ) -> Result<SentIssue, FeedbackError> {
+    ) -> Result<SentReport, FeedbackError> {
         let person = admin_person(admin)?;
         let token = self
             .vault
@@ -475,11 +534,17 @@ impl FeedbackService {
         repository: &str,
         person: &str,
         token: &str,
-    ) -> Result<SentIssue, FeedbackError> {
+    ) -> Result<SentReport, FeedbackError> {
         let preview = build_preview(report, repository);
+        let has_pictures = report.pictures.iter().any(|picture| !picture.removed);
+        let body = if has_pictures {
+            with_pictures(&preview.body, "They are being added.")
+        } else {
+            preview.body.clone()
+        };
         let issue = self
             .tracker
-            .create_issue(&preview.repository, token, &preview.title, &preview.body)
+            .create_issue(&preview.repository, token, &preview.title, &body)
             .await
             .map_err(|error| match error {
                 CreateIssueError::NotCreated(error) => FeedbackError::Tracker(error),
@@ -495,7 +560,63 @@ impl FeedbackService {
             )
             .map_err(FeedbackError::SendUncertain)?;
         self.notifier.reports_changed();
-        Ok(issue)
+        let pictures_problem = if has_pictures {
+            self.add_pictures(report, &preview, token, issue.number)
+                .await
+                .err()
+                .map(|error| error.to_string())
+        } else {
+            None
+        };
+        Ok(SentReport {
+            issue,
+            pictures_problem,
+        })
+    }
+
+    /// Put the pictures that were not removed into the issue. The issue stays
+    /// when that fails, and says so.
+    async fn add_pictures(
+        &self,
+        report: &StoredReport,
+        preview: &IssuePreview,
+        token: &str,
+        issue_number: u64,
+    ) -> Result<(), PortError> {
+        let repository = &preview.repository;
+        let adding = async {
+            let jpegs = report
+                .pictures
+                .iter()
+                .filter(|picture| !picture.removed)
+                .map(|picture| self.picture_folder.read(&picture.file_name))
+                .collect::<Result<Vec<_>, _>>()?;
+            let addresses = self
+                .tracker
+                .store_pictures(repository, token, issue_number, &jpegs)
+                .await?;
+            let shown: Vec<String> = addresses
+                .iter()
+                .enumerate()
+                .map(|(position, address)| format!("![Picture {}]({address})", position + 1))
+                .collect();
+            let body = with_pictures(&preview.body, &shown.join("\n\n"));
+            self.tracker
+                .edit_issue(repository, token, issue_number, &body)
+                .await
+        };
+        let added = tokio::time::timeout(PICTURES_WAIT, adding)
+            .await
+            .unwrap_or_else(|_| Err(PortError::unavailable("GitHub took too long")));
+        if let Err(error) = &added {
+            tracing::warn!("the pictures of an issue were not added: {error}");
+            let body = with_pictures(&preview.body, "They could not be stored.");
+            let telling = self
+                .tracker
+                .edit_issue(repository, token, issue_number, &body);
+            let _ = tokio::time::timeout(PICTURES_FAILED_WAIT, telling).await;
+        }
+        added
     }
 
     /// Take a report off the ones that wait: the admin filed it on GitHub by
@@ -525,7 +646,10 @@ impl FeedbackService {
     pub async fn github_token_state(&self, admin: &Actor) -> Result<TokenState, FeedbackError> {
         let person = admin_person(admin)?;
         let check = match self.vault.get(&github_token_secret_name(&person)) {
-            Some(token) => Some(self.tracker.check_token(&token).await),
+            Some(token) => {
+                let repository = self.repository()?;
+                Some(self.tracker.check_token(&repository, &token).await)
+            }
             None => None,
         };
         self.token_state(check)
@@ -544,7 +668,8 @@ impl FeedbackService {
         if token.is_empty() || !token.chars().all(|character| character.is_ascii_graphic()) {
             return Err(FeedbackError::TokenNotAccepted);
         }
-        let check = self.tracker.check_token(token).await;
+        let repository = self.repository()?;
+        let check = self.tracker.check_token(&repository, token).await;
         match check {
             TokenCheck::NotAccepted => return Err(FeedbackError::TokenNotAccepted),
             TokenCheck::LacksRight { .. } => return Err(FeedbackError::TokenLacksRight),
@@ -644,7 +769,7 @@ fn admin_person(actor: &Actor) -> Result<String, FeedbackError> {
 impl FeedbackFiler for FeedbackService {
     async fn file(&self, actor: &Actor, report: FiledReport) -> Result<ReportKey, PortError> {
         let details = self.attachments.device_details(actor).await;
-        self.keep_and_announce(new_id(), actor, &report, details)
+        self.keep_and_announce(new_id(), actor, &report, details, &[])
     }
 }
 
@@ -673,12 +798,13 @@ impl FeedbackService {
             device_type: Some(report.device_type),
             app_log_lines: report.app_log_lines,
         };
+        let pictures = report.pictures;
         let report = FiledReport {
             kind: report.kind,
             title,
             words,
         };
-        self.keep_and_announce(report_key, actor, &report, details)
+        self.keep_and_announce(report_key, actor, &report, details, &pictures)
             .map_err(FeedbackError::Store)
     }
 
@@ -692,6 +818,7 @@ impl FeedbackService {
         actor: &Actor,
         report: &FiledReport,
         details: DeviceDetails,
+        pictures: &[CleanPicture],
     ) -> Result<ReportKey, PortError> {
         let FiledReport { kind, title, words } = report;
         let kind = *kind;
@@ -740,12 +867,51 @@ impl FeedbackService {
             ReportKind::BugReport => format!("Bug report from {name}"),
             ReportKind::Suggestion => format!("Suggestion from {name}"),
         };
+        // The files come first: a row never names one that is not there.
+        let mut written = WrittenPictures {
+            folder: &self.picture_folder,
+            pictures: Vec::new(),
+            kept: false,
+        };
+        for picture in pictures {
+            written.pictures.push(NewPicture {
+                file_name: self.picture_folder.write(&picture.jpeg)?,
+                width: picture.width,
+                height: picture.height,
+            });
+        }
+        let mut is_new = false;
         self.notifier
             .report_filed(&heading, title, &report_key, &mut |transaction| {
-                SqliteFeedbackStore::insert_report(transaction, &new_report, &attachments)
+                is_new = SqliteFeedbackStore::insert_report(
+                    transaction,
+                    &new_report,
+                    &attachments,
+                    &written.pictures,
+                )?;
+                Ok(is_new)
             })?;
+        written.kept = is_new;
         self.notifier.reports_changed();
         Ok(ReportKey(report_key))
+    }
+}
+
+/// The picture files of a report that is being stored. Dropped before the report
+/// is kept, or when it was there already, they are deleted again.
+struct WrittenPictures<'a> {
+    folder: &'a PictureFolder,
+    pictures: Vec<NewPicture>,
+    kept: bool,
+}
+
+impl Drop for WrittenPictures<'_> {
+    fn drop(&mut self) {
+        if !self.kept {
+            for picture in &self.pictures {
+                self.folder.delete(&picture.file_name);
+            }
+        }
     }
 }
 

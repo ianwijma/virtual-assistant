@@ -1,6 +1,7 @@
 export {
   FeedbackReportSheet,
   type FeedbackReportSheetProps,
+  pictureAddress,
 } from "./FeedbackReportSheet";
 export {
   FeedbackRows,

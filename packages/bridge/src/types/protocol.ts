@@ -2533,6 +2533,11 @@ words: string,
  */
 report_attachments: Array<ReportAttachment>, 
 /**
+ * Every picture, the removed ones too. `feedback.read_picture` gives the
+ * picture itself.
+ */
+report_pictures: Array<ReportPicture>, 
+/**
  * Where the report is in its life.
  */
 report_status: FeedbackStatus, 
@@ -2577,7 +2582,12 @@ export type ReportSent = {
 /**
  * The address of the issue.
  */
-issue_url: string, };
+issue_url: string, 
+/**
+ * Why the pictures are not in the issue. Absent when they are, and when the
+ * report has none.
+ */
+pictures_problem?: string, };
 
 export type SetGithubToken = { 
 /**
@@ -2608,6 +2618,58 @@ export type MarkReportReported = {
  * The key of the report.
  */
 report_key: string, };
+
+export type ReportPicture = { 
+/**
+ * The place of the picture in the report, from 0.
+ */
+picture_position: number, 
+/**
+ * Its width, in pixels.
+ */
+width: number, 
+/**
+ * Its height, in pixels.
+ */
+height: number, 
+/**
+ * Whether it is left out of the issue.
+ */
+is_removed: boolean, };
+
+export type ReadReportPicture = { 
+/**
+ * The key of the report.
+ */
+report_key: string, 
+/**
+ * The place of the picture in the report, from 0.
+ */
+picture_position: number, };
+
+export type ReportPictureRead = { 
+/**
+ * The JPEG file, as base64.
+ */
+picture_base64: string, };
+
+export type SetReportPictureRemoved = { 
+/**
+ * The key of the report.
+ */
+report_key: string, 
+/**
+ * The revision that was looked at. Refused when the report changed since.
+ */
+review_revision: number, 
+/**
+ * The place of the picture in the report, from 0.
+ */
+picture_position: number, 
+/**
+ * Whether it is left out of the issue from now on.
+ */
+is_removed: boolean, };
 
 export type EditReportText = { 
 /**
@@ -6232,7 +6294,12 @@ device_type: string,
 /**
  * The app's own recent log lines, oldest first.
  */
-app_log_lines: Array<string>, };
+app_log_lines: Array<string>, 
+/**
+ * The pictures the person added, as base64 of a JPEG or PNG file, at most
+ * [`REPORT_PICTURES_MAX`]. The server keeps only what is seen in them.
+ */
+pictures_base64?: Array<string>, };
 
 export type FeedbackFiled = { 
 /**
@@ -6301,7 +6368,11 @@ device_form: DeviceForm,
  * The report home refused that this one takes the place of, when the app
  * still keeps it.
  */
-replaces_device_report_key?: string, };
+replaces_device_report_key?: string, 
+/**
+ * The pictures the person added, as in `feedback.file`.
+ */
+pictures_base64?: Array<string>, };
 
 export type FeedbackOutcome = { "type": "sent" } | { "type": "waiting" } | { "type": "not_sent" } | { "type": "refused", 
 /**
@@ -6544,6 +6615,9 @@ export type Messages = {
   "feedback.remove_token": RemoveGithubToken,
   "feedback.token_state": GithubTokenState,
   "feedback.mark_reported": MarkReportReported,
+  "feedback.read_picture": ReadReportPicture,
+  "feedback.picture": ReportPictureRead,
+  "feedback.set_picture_removed": SetReportPictureRemoved,
   "feedback.edit_text": EditReportText,
   "feedback.remove_attachment": RemoveReportAttachment,
   "feedback.restore_attachment": RestoreReportAttachment,

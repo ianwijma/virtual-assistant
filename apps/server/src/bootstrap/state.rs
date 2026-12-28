@@ -283,6 +283,7 @@ impl AppState {
             notifications.clone(),
             vault.clone(),
             Arc::new(github),
+            &config.data_dir,
         ));
         // A clone shares the providers put in later with the conversations.
         let providers = AiProviders::new(vault.clone());

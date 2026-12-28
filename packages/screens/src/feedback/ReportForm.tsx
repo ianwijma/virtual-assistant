@@ -1,6 +1,7 @@
 import type { FeedbackKind } from "@heem/bridge";
 import { Banner, Button, Field } from "@heem/ui";
 import { useId } from "react";
+import { ReportPictures } from "./ReportPictures";
 
 /** Why the last Send did not work: home said no, or gave no answer. */
 export type ReportFailure = "refused" | "unreachable";
@@ -20,6 +21,9 @@ export type ReportFormProps = {
   /** The person's words. The caller keeps them while the settings are open. */
   words: string;
   onWordsChange: (words: string) => void;
+  /** The pictures the person added, each the base64 of a JPEG. */
+  pictures: readonly string[];
+  onPicturesChange: (pictures: string[]) => void;
   onSend: () => void;
   /** Send is busy, and the words cannot be changed. */
   sending?: boolean;
@@ -34,6 +38,8 @@ export function ReportForm({
   kind,
   words,
   onWordsChange,
+  pictures,
+  onPicturesChange,
   onSend,
   sending,
   failure,
@@ -55,6 +61,11 @@ export function ReportForm({
         onValueChange={onWordsChange}
         disabled={sending}
         aria-describedby={sentId}
+      />
+      <ReportPictures
+        pictures={pictures}
+        onChange={onPicturesChange}
+        disabled={sending}
       />
       {/* Not the field's `hint`, which is smaller than the approved line. */}
       <p id={sentId} className="type-label m-[0] text-text-2">

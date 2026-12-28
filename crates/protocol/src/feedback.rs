@@ -47,8 +47,10 @@ pub struct FileFeedback {
 /// The most pictures of one report.
 pub const REPORT_PICTURES_MAX: usize = 4;
 
-/// The most bytes of one picture file. A page makes its pictures smaller first.
-pub const REPORT_PICTURE_BYTES_MAX: usize = 1_500_000;
+/// The most bytes of one picture file. A page makes its pictures smaller first. A
+/// whole report has to go out within the time one message may take, also over a
+/// phone's connection away from home.
+pub const REPORT_PICTURE_BYTES_MAX: usize = 500_000;
 
 impl Message for FileFeedback {
     const TYPE: &'static str = "feedback.file";

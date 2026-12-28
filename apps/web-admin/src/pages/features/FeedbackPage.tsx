@@ -5,6 +5,8 @@ import {
   Link,
   List,
   ListColumn,
+  type PictureFile,
+  ReportPictureView,
   Row,
   SettingsGroup,
   SettingsLine,
@@ -34,9 +36,33 @@ const KIND_WORDS = { bug: "Bug report", idea: "Suggestion" } as const;
 const TITLE_CHARS_MAX = 200;
 const WORDS_CHARS_MAX = 4_000;
 
+/** The file of each picture of the report, read once: a picture never changes. */
+function usePictureFiles(
+  { reportKey, pictures }: FeedbackReport,
+  read: Sending["readPicture"],
+): ReadonlyMap<string, PictureFile> {
+  const [files, setFiles] = useState<ReadonlyMap<string, PictureFile>>(
+    new Map(),
+  );
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    for (const { pictureKey } of pictures) {
+      if (asked.current.has(pictureKey)) continue;
+      asked.current.add(pictureKey);
+      const show = (file: PictureFile) =>
+        setFiles((before) => new Map(before).set(pictureKey, file));
+      read(reportKey, pictureKey).then(
+        (src) => show({ src }),
+        () => show("failed"),
+      );
+    }
+  }, [reportKey, pictures, read]);
+  return files;
+}
+
 /**
  * The issue exactly as it will be filed. The admin may change its title and
- * words, and remove facts and log lines.
+ * words, and remove facts, pictures and log lines.
  */
 function IssuePreview(props: {
   report: FeedbackReport;
@@ -47,6 +73,12 @@ function IssuePreview(props: {
   // What is on its way or gone does not change any more.
   const editable =
     report.sendState === "waiting" && sending.sendingKey !== report.reportKey;
+  const pictureFiles = usePictureFiles(report, sending.readPicture);
+  // Nothing goes out that the admin could not see.
+  const allPicturesShown = report.pictures.every(({ pictureKey }) => {
+    const file = pictureFiles.get(pictureKey);
+    return file !== undefined && file !== "failed";
+  });
   // The device chip follows the device fact: it goes when the fact is removed.
   const deviceName = report.attachedFacts.find(
     (fact) => fact.label === "Device",
@@ -89,6 +121,52 @@ function IssuePreview(props: {
           </>
         )}
       </Surface>
+      {report.pictures.length > 0 ? (
+        <SettingsGroup
+          heading={`Pictures (${report.pictures.length})`}
+          sentence={
+            editable
+              ? "They go into the repository with the issue, and stay in its history. Remove one that should not go."
+              : undefined
+          }
+        >
+          <ul className="m-0 flex list-none flex-col gap-4 px-4 py-4">
+            {report.pictures.map(({ pictureKey, width, height }) => {
+              const name = `Picture ${Number(pictureKey.split("-")[1]) + 1}`;
+              return (
+                <li
+                  key={pictureKey}
+                  className="flex min-w-0 flex-col items-start gap-2"
+                >
+                  <ReportPictureView
+                    name={name}
+                    width={width}
+                    height={height}
+                    file={pictureFiles.get(pictureKey)}
+                  />
+                  {editable ? (
+                    <Button
+                      kind="quiet"
+                      size="small"
+                      aria-label={`Remove ${name.toLowerCase()}`}
+                      onClick={() =>
+                        onChange({
+                          ...report,
+                          pictures: report.pictures.filter(
+                            (one) => one.pictureKey !== pictureKey,
+                          ),
+                        })
+                      }
+                    >
+                      Remove
+                    </Button>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </SettingsGroup>
+      ) : null}
       <SettingsGroup
         heading="Attached automatically"
         sentence={
@@ -184,7 +262,11 @@ function IssuePreview(props: {
           </>
         )}
       </SettingsGroup>
-      <SendPart report={report} sending={sending} />
+      <SendPart
+        report={report}
+        sending={sending}
+        allPicturesShown={allPicturesShown}
+      />
     </div>
   );
 }
@@ -219,8 +301,12 @@ function goTo(tab: Window | null, link: string) {
  * How the report gets to GitHub: with the admin's token from here, or without
  * one through GitHub's own page with the report filled in.
  */
-function SendPart(props: { report: FeedbackReport; sending: Sending }) {
-  const { report, sending } = props;
+function SendPart(props: {
+  report: FeedbackReport;
+  sending: Sending;
+  allPicturesShown: boolean;
+}) {
+  const { report, sending, allPicturesShown } = props;
   const { canSend, tokenKnown, unsaved, sendingKey, onSend, onAddToken } =
     sending;
   const markReported = (
@@ -250,6 +336,13 @@ function SendPart(props: { report: FeedbackReport; sending: Sending }) {
             "Marked as reported."
           )}
         </p>
+        {report.picturesProblem ? (
+          <p className="type-label m-0 w-full text-text-2 [overflow-wrap:anywhere]">
+            The pictures are not in the issue: {report.picturesProblem}. Your
+            token needs the right to write files (Contents) in{" "}
+            {report.repository}.
+          </p>
+        ) : null}
       </div>
     );
   }
@@ -275,7 +368,11 @@ function SendPart(props: { report: FeedbackReport; sending: Sending }) {
   }
   const saveFirst = unsaved ? (
     <p className="type-label m-0 text-text-2">Save your changes first.</p>
-  ) : null;
+  ) : allPicturesShown ? null : (
+    <p className="type-label m-0 text-text-2">
+      You can send it once every picture shows.
+    </p>
+  );
   const whoReads = (
     <p className="type-label m-0 text-text-2 [overflow-wrap:anywhere]">
       Everyone who can open {report.repository} can read the issue.
@@ -286,7 +383,7 @@ function SendPart(props: { report: FeedbackReport; sending: Sending }) {
       <div className="flex flex-col items-start gap-2">
         <Button
           kind="primary"
-          disabled={!canSend || unsaved || sendingKey !== undefined}
+          disabled={!canSend || saveFirst !== null || sendingKey !== undefined}
           waiting={sendingKey === report.reportKey}
           onClick={() => onSend(report)}
         >
@@ -305,7 +402,11 @@ function SendPart(props: { report: FeedbackReport; sending: Sending }) {
         <>
           <p className="type-label m-0 text-text-2">
             Or send this one without a token. GitHub opens with the report
-            filled in. A long report is cut.
+            filled in. A long report is cut
+            {report.pictures.length > 0
+              ? ", and the pictures do not go along"
+              : ""}
+            .
           </p>
           {whoReads}
           <Button size="small" onClick={() => sending.onOpenGithub(report)}>
@@ -332,6 +433,7 @@ export type Sending = {
   sendingKey?: string;
   onSend: (report: FeedbackReport) => void;
   onAddToken: () => void;
+  readPicture: FeaturesInterface["readReportPicture"];
   /** Open GitHub's page for a new issue with the report filled in. */
   onOpenGithub: (report: FeedbackReport) => void;
   onMarkReported: (report: FeedbackReport) => void;
@@ -477,11 +579,14 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
   const [marking, setMarking] = useState<FeedbackReport>();
 
   // It stays on the page, and says beside its button what came of it.
-  const showSent = (reportKey: string, issueLink?: string) =>
+  const showSent = (
+    reportKey: string,
+    issue: Pick<FeedbackReport, "issueLink" | "picturesProblem"> = {},
+  ) =>
     state.applyToBoth((value) => ({
       reports: value.reports.map((one) =>
         one.reportKey === reportKey
-          ? { ...one, sendState: "sent", issueLink }
+          ? { ...one, sendState: "sent", ...issue }
           : one,
       ),
     }));
@@ -506,7 +611,8 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
     try {
       const sent = await features.sendFeedback(report);
       if (sent.sent) {
-        showSent(report.reportKey, sent.issueLink);
+        const { issueLink, picturesProblem } = sent;
+        showSent(report.reportKey, { issueLink, picturesProblem });
       } else {
         showAsItIs(sent.report, sent.problem);
       }
@@ -579,6 +685,7 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
               unsaved: state.changeCount > 0,
               sendingKey,
               onSend: (report) => void send(report),
+              readPicture: features.readReportPicture,
               onAddToken: () => setAdding(true),
               onOpenGithub: (report) => void openOnGithub(report),
               onMarkReported: setMarking,

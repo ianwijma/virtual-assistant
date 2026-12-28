@@ -738,6 +738,7 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "ended_source_requests",
         // A report that waits is dropped, like every waiting change.
         "waiting_feedback_report_log_lines",
+        "waiting_feedback_report_pictures",
         "waiting_feedback_reports",
         "log_read_positions",
         "outbox_changes",

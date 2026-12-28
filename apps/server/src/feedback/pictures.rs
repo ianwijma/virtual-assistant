@@ -148,7 +148,8 @@ pub(super) fn photo_with_hidden_facts() -> Vec<u8> {
     let pixels = RgbImage::from_pixel(8, 4, Rgb([200, 30, 30]));
     JpegEncoder::new(&mut jpeg).encode_image(&pixels).unwrap();
     // TIFF, little endian: the orientation 6 (a quarter turn), and a text.
-    let mut exif = b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0".to_vec();
+    let mut exif =
+        b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0".to_vec();
     exif.extend_from_slice(b"SECRET PLACE");
     let mut photo = jpeg[..2].to_vec();
     photo.extend_from_slice(&[0xff, 0xe1]);

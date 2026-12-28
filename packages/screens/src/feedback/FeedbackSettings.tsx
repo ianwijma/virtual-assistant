@@ -53,9 +53,10 @@ export function FeedbackSettings({
   const title = feedbackRows.find((row) => row.kind === page)?.title;
 
   const openPage = (next: FeedbackKind | undefined) => {
-    // A failure is of the page that is left; the words stay.
+    // A failure is of the page that is left; the words and pictures stay.
     if (page && !drafts[page].sending) {
-      change(page, { words: drafts[page].words });
+      const { words, pictures } = drafts[page];
+      change(page, { words, pictures });
     }
     clearSent();
     onPageChange(next);
@@ -92,8 +93,11 @@ export function FeedbackSettings({
       kind={page}
       {...drafts[page]}
       onWordsChange={(words) => change(page, { ...drafts[page], words })}
+      onPicturesChange={(pictures) =>
+        change(page, { ...drafts[page], pictures })
+      }
       onSend={() => {
-        void send(page, drafts[page].words).then((left) => {
+        void send(page, drafts[page]).then((left) => {
           // Only the page that was sent closes.
           if (left && pageNow.current === page) onPageChange(undefined);
         });
