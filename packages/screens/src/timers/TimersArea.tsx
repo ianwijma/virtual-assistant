@@ -1,7 +1,7 @@
 import { Timer } from "@heem/assets/icons";
-import type { Bridge } from "@heem/bridge";
+import type { Bridge, TimerKind } from "@heem/bridge";
 import { Icon, IconBox, PageHead, TopBar } from "@heem/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BundledLayoutScreen } from "../../layouts";
 import { NarrowPage } from "../layout/NarrowPage";
 import type { WidthClass } from "../layout/width";
@@ -18,6 +18,8 @@ export type TimersAreaProps = {
   /** The time now, in milliseconds. Without it the area reads the clock. */
   now?: number;
   widthClass: WidthClass;
+  /** Start a new one of this kind. Another `at` asks again. */
+  newRequest?: { kind: TimerKind; at: number };
 };
 
 /**
@@ -31,6 +33,7 @@ export function TimersArea({
   bridge,
   now: nowGiven,
   widthClass,
+  newRequest,
 }: TimersAreaProps) {
   const copy = useTimersCopy(bridge);
   const now = nowGiven ?? copy.now;
@@ -38,6 +41,11 @@ export function TimersArea({
   const [sheetId, setSheetId] = useState<string | undefined>();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [form, setForm] = useState<FormTarget | undefined>();
+  const newKind = newRequest?.kind;
+  const newAt = newRequest?.at;
+  useEffect(() => {
+    if (newKind && newAt !== undefined) setForm({ kind: newKind });
+  }, [newKind, newAt]);
   const wide = widthClass === "wide";
   const { waitingCount } = useQuiet();
 

@@ -23,7 +23,7 @@ const MAIN_WINDOW: &str = "main";
     rename_all_fields = "camelCase"
 )]
 pub enum WindowMessage {
-    /// About the conversation that both windows show. Its words are those of
+    /// About the conversation that the windows show. Its words are those of
     /// `packages/screens/src/chat/conversationPeer.ts`.
     Conversation { peer_message: serde_json::Value },
     /// This player starts to play in the window that says so.
@@ -49,10 +49,19 @@ struct SentMessage {
 fn receivers(from: &str, message: &WindowMessage) -> &'static [&'static str] {
     use WindowMessage::{AssistantPicked, AssistantShown, Conversation, PlayerStarts};
     match (message, from) {
-        (Conversation { .. } | PlayerStarts { .. }, MAIN_WINDOW) => &[ASSISTANT_WINDOW],
-        (Conversation { .. } | PlayerStarts { .. }, ASSISTANT_WINDOW) => &[MAIN_WINDOW],
-        (AssistantPicked { .. }, MAIN_WINDOW) => &[ASSISTANT_WINDOW],
-        (AssistantPicked { .. }, ASSISTANT_WINDOW) => &[MAIN_WINDOW],
+        // The assistant's window owns the conversation, the others are its mirrors.
+        (Conversation { .. }, MAIN_WINDOW | LAUNCHER_WINDOW) => &[ASSISTANT_WINDOW],
+        (Conversation { .. }, ASSISTANT_WINDOW) => &[MAIN_WINDOW, LAUNCHER_WINDOW],
+        // One window sounds at a time, and all show the assistant that was picked.
+        (PlayerStarts { .. } | AssistantPicked { .. }, MAIN_WINDOW) => {
+            &[ASSISTANT_WINDOW, LAUNCHER_WINDOW]
+        }
+        (PlayerStarts { .. } | AssistantPicked { .. }, ASSISTANT_WINDOW) => {
+            &[MAIN_WINDOW, LAUNCHER_WINDOW]
+        }
+        (PlayerStarts { .. } | AssistantPicked { .. }, LAUNCHER_WINDOW) => {
+            &[MAIN_WINDOW, ASSISTANT_WINDOW]
+        }
         (AssistantShown { .. }, MAIN_WINDOW | ASSISTANT_WINDOW) => &[LAUNCHER_WINDOW],
         _ => &[],
     }
@@ -87,9 +96,9 @@ mod tests {
         let read = |text: &str| serde_json::from_str::<WindowMessage>(text);
         let conversation =
             read(r#"{"kind":"conversation","peerMessage":{"kind":"released"}}"#).unwrap();
-        assert_eq!(receivers("assistant", &conversation), ["main"]);
+        assert_eq!(receivers("assistant", &conversation), ["main", "launcher"]);
         assert_eq!(receivers("main", &conversation), ["assistant"]);
-        assert!(receivers("launcher", &conversation).is_empty());
+        assert_eq!(receivers("launcher", &conversation), ["assistant"]);
         assert!(receivers("cards", &conversation).is_empty());
         let shown = read(r#"{"kind":"assistant_shown","assistantId":"a1"}"#).unwrap();
         assert_eq!(receivers("assistant", &shown), ["launcher"]);

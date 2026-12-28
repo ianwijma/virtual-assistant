@@ -37,6 +37,8 @@ export type ListsAreaProps = {
   openListId?: string;
   /** Whether the page reaches home. "Send to a device" is dimmed without it. */
   connected?: boolean;
+  /** Start a new list. Another number asks again. */
+  newRequest?: number;
 };
 
 /** What the text sheet is changing: a list's name or an item's words. */
@@ -65,6 +67,7 @@ export function ListsArea({
   onPin,
   openListId,
   connected = true,
+  newRequest,
 }: ListsAreaProps) {
   const [shareId, setShareId] = useState<string | undefined>();
   // For the share sheet, when it opens and when home is back while it is open.
@@ -87,6 +90,9 @@ export function ListsArea({
     if (openListId) setOpenId(openListId);
   }, [openListId]);
   const [newOpen, setNewOpen] = useState(false);
+  useEffect(() => {
+    if (newRequest !== undefined) setNewOpen(true);
+  }, [newRequest]);
   const [textTarget, setTextTarget] = useState<TextTarget | undefined>();
   const [textOpen, setTextOpen] = useState(false);
   const [sendId, setSendId] = useState<string | undefined>();

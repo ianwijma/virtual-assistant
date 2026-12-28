@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use std::sync::Arc;
 
+use heem_protocol::conversations::ConversationEntered;
 use heem_protocol::ids::DeviceId;
 use heem_protocol::signin::{Granted, RefusedReason};
 use heem_protocol::{Envelope, MessageId};
@@ -313,12 +314,25 @@ impl Registry {
 pub struct ConnectionSink {
     commands: UnboundedSender<Command>,
     registry: Arc<Registry>,
+    /// The device's message with the words that this sink's turn is about.
+    words: Option<MessageId>,
 }
 
 impl ConnectionSink {
     /// A sink for the connection that takes these commands.
     pub fn new(commands: UnboundedSender<Command>, registry: Arc<Registry>) -> Self {
-        Self { commands, registry }
+        Self {
+            commands,
+            registry,
+            words: None,
+        }
+    }
+
+    /// The turn is about the words in this message: where they went is told as the
+    /// answer to it, so the device knows which of its words it is about.
+    pub fn about_words(mut self, words: Option<MessageId>) -> Self {
+        self.words = words;
+        self
     }
 }
 
@@ -345,7 +359,10 @@ impl VoiceSink for ConnectionVoiceSink {
 }
 
 impl ReplySink for ConnectionSink {
-    fn send(&self, envelope: Envelope) {
+    fn send(&self, mut envelope: Envelope) {
+        if envelope.is::<ConversationEntered>() {
+            envelope.re = self.words;
+        }
         let _ = self.commands.send(Command::Send(envelope));
     }
 

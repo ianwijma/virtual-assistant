@@ -7,6 +7,8 @@ import type { ConversationCard } from "./conversationCards";
 export type ConversationLine = {
   /** Counts the conversations: line numbers start at 1 again in each. */
   conversation: number;
+  /** The conversation it is of, when the words that started it chose one. */
+  conversationId?: string;
   line: number;
   side: "assistant" | "me";
   text: string;
@@ -46,6 +48,7 @@ export function applyVoiceText(
   lines: ConversationLine[],
   message: VoiceText,
   conversation = 0,
+  conversationId?: string,
 ): ConversationLine[] {
   const side = message.from === "assistant" ? "assistant" : "me";
   const lastOfPerson = lines.map((entry) => entry.side).lastIndexOf("me");
@@ -72,6 +75,7 @@ export function applyVoiceText(
     ...lines,
     {
       conversation,
+      ...(conversationId === undefined ? {} : { conversationId }),
       line: message.line,
       side,
       text: message.append,
