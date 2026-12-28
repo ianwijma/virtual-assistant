@@ -15,6 +15,7 @@ const ONE_PIXEL_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUl
 #[tokio::test(flavor = "multi_thread")]
 async fn a_report_made_by_talking_has_the_lines_of_the_app() {
     let (server, _data, _sink, one) = one_device("desktop").await;
+    let _ring = app_log_lines::RING_OF_ONE_TEST.lock().await;
     app_log_lines::keep("a line of the app itself");
     let admin = server
         .state
@@ -116,6 +117,7 @@ async fn a_report_written_while_cut_off_reaches_the_server_once() {
         person,
         _dir: dir,
     } = one;
+    let _ring = app_log_lines::RING_OF_ONE_TEST.lock().await;
     app_log_lines::keep(MARKER);
     let filed: DeviceFeedbackOutcome = ui
         .ask(

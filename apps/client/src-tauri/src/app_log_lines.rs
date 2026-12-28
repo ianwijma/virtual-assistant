@@ -18,6 +18,11 @@ const LINE_CHARS_MAX: usize = 180;
 
 static LINES: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
 
+/// `cargo test` runs its tests side by side in one process, so they share the ring. A
+/// test that keeps a line and looks for it later, or for its absence, holds this.
+#[cfg(test)]
+pub static RING_OF_ONE_TEST: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// `eprintln!`, and the line is kept.
 macro_rules! eprintln {
     ($($argument:tt)*) => {{
