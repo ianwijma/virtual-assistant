@@ -701,6 +701,25 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      Reading: no, not while they are removed. A restore brings them back.
      (from the review of #914) [web admin]
 
+### The areas in the launcher, and a window for the settings
+
+All of these are in [visual desktop](design/visual/desktop.md).
+
+107. "Actions there should be multiple": which actions does each area get in
+    the launcher?
+    Reading: a list and "New" for Chat, Lists and Timers ("Chats", "New
+    chat", "Lists", "New list"), and one action per list and per recent
+    chat, such as "Wish list", found by its name in the search.
+    (from feedback 46)
+108. "Overview should show you the initial launcher page". What becomes of
+    what only the Overview page of the main window has: reports to review
+    and changes that were refused?
+    Reading: they move to "Notifications", which holds everything that
+    waits for the person. (from feedback 46)
+109. What does a chat that is opened again show of its cards?
+    Reading: its words, and only the cards of this run of the app. Cards are
+    not kept with a chat. (from feedback 46)
+
 ## 1. Now
 
 ### Feedback reports

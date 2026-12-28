@@ -218,6 +218,28 @@ Status: agreed.
   asks for a passcode.** Where the accounts on a shared computer come from
   is for the technical design.
 
+## The areas in the launcher
+
+The launcher holds every area, as Raycast holds its commands. There is no
+main window with areas on a person's computer.
+
+- **An area is a set of actions, not one page.** Each is found in the
+  search. "Chats" lists the conversations and "New chat" starts one;
+  "Lists" lists the lists and "New list" makes one. (reading) A list or a
+  recent chat is an action of its own too, such as "Wish list".
+- **Enter or a click on a row of such a list opens that one.** Esc and Back
+  go from it to its list, and from the list to the launcher's first page.
+- **What is open stands under the search line and the chips,** with Back at
+  the top left. The window gets wider for it.
+- **Overview is the launcher's first page:** what is running, and the actions
+  by use. **Notifications** is the list of all notifications. (reading) It
+  also holds the reports to review and the changes that were refused.
+- **Heem's icon opens the launcher** once the set-up is done.
+- **The settings have a window of their own,** laid out like the admin panel:
+  the app's side bar at the left with the groups of settings and their icons,
+  and the page of the chosen group beside it. This replaces the settings as a
+  view of the launcher.
+
 ## The assistant's window
 
 The assistant has a window of its own, apart from the areas and the
@@ -346,3 +368,9 @@ clipboard item are decided as drawn. They are written out in
 - How small can the launcher get, and how long does it keep the size a
   person gave it?
   Reading: 360 by 320, and until the app stops.
+- Which actions does each area get in the launcher?
+  Reading: a list and "New" for Chat, Lists and Timers, and one action per
+  list and per recent chat.
+- What becomes of the reports to review and the refused changes of the
+  Overview page?
+  Reading: they move to "Notifications".
