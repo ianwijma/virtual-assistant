@@ -17,8 +17,8 @@ use heem_core::settings::{SPEECH_VOICE, SettingOwner, TEXT_TO_SPEECH_PROVIDER};
 use heem_protocol::Envelope;
 use heem_protocol::admin::{
     AdminRefusedReason, ClosestWakePhrase, CloudTranscriptionProvider, ListVoices, ListedVoice,
-    TestTranscription, TestVoice, TestWakeWord, TranscriptionTested, TryWakePhrase, VoiceTested,
-    VoicesListed, WakePhraseTried, WakeWordTested,
+    ParakeetState, TestTranscription, TestVoice, TestWakeWord, TranscriptionTested, TryWakePhrase,
+    VoiceTested, VoicesListed, WakePhraseTried, WakeWordTested,
 };
 use heem_protocol::audio::{AudioFrame, FRAME_MS, FRAME_SAMPLES};
 use heem_protocol::favourites::Favourite;
@@ -32,7 +32,22 @@ use super::Admin;
 use super::permit::admin_only;
 use crate::assistants::AssistantWakePhrase;
 use crate::assistants::cloud_voice_settings::are_valid;
-use crate::voice::{CloudCompany, CloudWriter, WritingCompany, chosen_company, names_in_the_house};
+use crate::voice::{
+    CloudCompany, CloudWriter, WritingCompany, chosen_company, is_parakeet_chosen,
+    names_in_the_house,
+};
+
+/// Parakeet on this server.
+#[derive(Clone, Default)]
+pub enum ParakeetEngine {
+    /// Not chosen, not downloaded, or still loading.
+    #[default]
+    NotReady,
+    /// In memory.
+    Ready(Arc<dyn RequestWriter>),
+    /// It cannot be loaded, for this reason, written for the admin.
+    Failed(String),
+}
 
 /// The engines the speech tests run through. A side without a provider has
 /// no engine.
@@ -42,6 +57,8 @@ pub struct SpeechEngines {
     pub text_to_speech: Option<Arc<dyn TextToSpeech>>,
     /// Hears the test clip.
     pub speech_to_text: Option<Arc<dyn SpeechToText>>,
+    /// Parakeet, which writes down the requests while it is chosen.
+    pub parakeet: ParakeetEngine,
     /// The voice the text to speech engine was loaded with.
     pub voice_id: Option<String>,
 }
@@ -131,6 +148,13 @@ impl Admin {
                                 has_key: company.key(&self.vault).is_some(),
                             })
                             .to_vec(),
+                        parakeet: is_parakeet_chosen(self.settings.values()).then(|| {
+                            match self.speech_engines().unwrap_or_default().parakeet {
+                                ParakeetEngine::Ready(_) => ParakeetState::Ready,
+                                ParakeetEngine::NotReady => ParakeetState::NotReady,
+                                ParakeetEngine::Failed(reason) => ParakeetState::Failed { reason },
+                            }
+                        }),
                     },
                 );
             }
@@ -233,6 +257,17 @@ impl Admin {
                 // The model that writes down the requests is the one that is tested.
                 if let Some(company) = chosen_company(self.settings.values()) {
                     let written = self.hear_in_cloud(company, message.language, message.frames);
+                    match written.await {
+                        Ok(transcript) => {
+                            self.reply(actor, re, &TranscriptionTested { transcript });
+                        }
+                        Err((reason, detail)) => self.refuse(actor, re, reason, Some(detail)),
+                    }
+                    return Ok(true);
+                }
+                if is_parakeet_chosen(self.settings.values()) {
+                    let parakeet = engines.unwrap_or_default().parakeet;
+                    let written = self.hear_with_parakeet(parakeet, message);
                     match written.await {
                         Ok(transcript) => {
                             self.reply(actor, re, &TranscriptionTested { transcript });
@@ -389,6 +424,36 @@ impl Admin {
             .map_err(|error| (AdminRefusedReason::ServiceFailed, error.message))
     }
 
+    /// Have Parakeet write down what an admin said for a test. It never falls back to the
+    /// small model: the test says that Parakeet is not there.
+    async fn hear_with_parakeet(
+        &self,
+        parakeet: ParakeetEngine,
+        message: TestTranscription,
+    ) -> Result<String, (AdminRefusedReason, String)> {
+        check_test_sound(&message.frames)?;
+        let failed = |detail: &str| (AdminRefusedReason::ServiceFailed, detail.to_string());
+        let parakeet = match parakeet {
+            ParakeetEngine::Ready(parakeet) => parakeet,
+            ParakeetEngine::Failed(reason) => return Err(failed(&reason)),
+            ParakeetEngine::NotReady => {
+                return Err(failed(
+                    "Parakeet is not ready on this server. Download it first, or wait until it is loaded.",
+                ));
+            }
+        };
+        let writing = async {
+            let _permit = self.speech_tests.acquire().await.ok();
+            parakeet
+                .write_down(message.language, RequestSound::Whole(message.frames))
+                .await
+        };
+        match tokio::time::timeout(LONGEST_TEST, writing).await {
+            Ok(written) => written.map_err(|error| failed(&error.message)),
+            Err(_) => Err(failed("The speech to text took too long.")),
+        }
+    }
+
     /// The wake phrase of any assistant that a turn comes closest to, matched as the voice
     /// loop does: each turn by itself.
     fn closest_wake_phrase(
@@ -540,7 +605,7 @@ mod tests {
     use serde_json::json;
 
     use super::super::testing::Harness;
-    use super::SpeechEngines;
+    use super::{ParakeetEngine, SpeechEngines};
     use crate::assistants::{AssistantWakePhrase, NewAssistant};
 
     #[tokio::test]
@@ -613,7 +678,7 @@ mod tests {
         harness.admin.set_speech_engines(SpeechEngines {
             text_to_speech: Some(Arc::new(FakeTextToSpeech::new())),
             speech_to_text: Some(Arc::new(FakeSpeechToText::new("hello there", 1))),
-            voice_id: None,
+            ..SpeechEngines::default()
         });
         let voice = || TestVoice {
             voice_id: "amy".into(),
@@ -689,6 +754,54 @@ mod tests {
         harness.admin.vault.set("elevenlabs_api_key", "k").unwrap();
         harness.send(&harness.as_admin, test()).await;
         assert_eq!(harness.next().body["transcript"], "Jeff 3");
+    }
+
+    #[tokio::test]
+    async fn the_transcription_test_goes_to_parakeet_while_it_is_chosen() {
+        let harness = Harness::new();
+        let own_model = SpeechEngines {
+            speech_to_text: Some(Arc::new(FakeSpeechToText::new("the small model", 1))),
+            ..SpeechEngines::default()
+        };
+        harness.admin.set_speech_engines(own_model.clone());
+        harness
+            .admin
+            .settings
+            .values()
+            .put_value(
+                &SettingOwner::Household,
+                SPEECH_TO_TEXT_PROVIDER,
+                &json!("parakeet"),
+            )
+            .unwrap();
+        let test = || TestTranscription {
+            language: "en".into(),
+            frames: vec![AudioFrame::silence(); 3],
+        };
+        harness.send(&harness.as_admin, test()).await;
+        let refused = harness.next().body["detail"].to_string();
+        assert!(refused.contains("Parakeet is not ready"), "{refused}");
+
+        // One that cannot be loaded says why, here and in the list the page reads.
+        let reason = "Parakeet needs more memory.";
+        harness.admin.set_speech_engines(SpeechEngines {
+            parakeet: ParakeetEngine::Failed(reason.into()),
+            ..own_model.clone()
+        });
+        harness.send(&harness.as_admin, test()).await;
+        assert_eq!(harness.next().body["detail"], reason);
+        harness.send(&harness.as_admin, ListVoices {}).await;
+        assert_eq!(
+            harness.next().body["parakeet"],
+            json!({ "type": "failed", "reason": reason })
+        );
+
+        harness.admin.set_speech_engines(SpeechEngines {
+            parakeet: ParakeetEngine::Ready(Arc::new(WritesHints(vec!["parakeet".into()]))),
+            ..own_model
+        });
+        harness.send(&harness.as_admin, test()).await;
+        assert_eq!(harness.next().body["transcript"], "parakeet 3");
     }
 
     /// Hears a turn, a pause and another turn, or never comes to an end.
@@ -826,7 +939,7 @@ mod tests {
             harness.admin.set_speech_engines(SpeechEngines {
                 text_to_speech: Some(Arc::new(FakeTextToSpeech::new())),
                 speech_to_text: Some(Arc::new(FakeSpeechToText::new(heard, 1))),
-                voice_id: None,
+                ..SpeechEngines::default()
             });
             let tried = TryWakePhrase {
                 phrase: "Hey Cheese".into(),

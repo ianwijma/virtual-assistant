@@ -2443,6 +2443,12 @@ key_secret_name: string,
  */
 has_key: boolean, };
 
+export type ParakeetState = { "type": "ready" } | { "type": "not_ready" } | { "type": "failed", 
+/**
+ * Why, written for the admin.
+ */
+reason: string, };
+
 export type VoicesListed = { 
 /**
  * The voices. Empty while the server has none.
@@ -2455,7 +2461,11 @@ cloud_providers: Array<CloudVoiceProvider>,
 /**
  * The companies that can write down speech.
  */
-transcription_providers: Array<CloudTranscriptionProvider>, };
+transcription_providers: Array<CloudTranscriptionProvider>, 
+/**
+ * How Parakeet on this server is doing, while it is the saved choice for speech to text.
+ */
+parakeet?: ParakeetState, };
 
 export type Favourite = { "type": "voice", 
 /**

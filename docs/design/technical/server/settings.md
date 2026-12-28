@@ -191,9 +191,10 @@ The running server builds its speech engines from these settings:
 - **The provider is chosen per side:** `speech_to_text_provider` for
   speech to text and `text_to_speech_provider` for text to speech. They
   replace the single `speech_provider`. Speech to text takes `local`,
-  `elevenlabs` or `deepgram`. The local engine is built with each of them,
-  as it finds the wake word, and the choice is read again for each
-  request. With `local`, speech to text is Moonshine, and `speech_voice` is a Piper
+  `parakeet`, `elevenlabs` or `deepgram`. The local engine is built with
+  each of them, as it finds the wake word, and the choice is read again for
+  each request. Parakeet is loaded beside it while it is chosen and
+  downloaded. With `local`, speech to text is Moonshine, and `speech_voice` is a Piper
   voice file name or `kokoro:<speaker>`. `speech_voice` belongs to text
   to speech, and `speech_language` stays shared.
 - **The set-up message carries both providers.** `setup.speech` has

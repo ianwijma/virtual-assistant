@@ -670,6 +670,11 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      Reading: yes. Privacy comes before speed here, and an admin chooses
      the cloud.
      (from feedback 59) [speech to text]
+108. Parakeet is downloaded when an admin chooses it. What happens to its
+     files, 656 MB, when another model is chosen later?
+     Reading: they stay on the disk, so that going back needs no second
+     download. It only leaves the memory.
+     (from feedback 39) [speech to text]
 
 ### Feedback reports
 

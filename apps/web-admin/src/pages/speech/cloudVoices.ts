@@ -84,8 +84,11 @@ export function useVoiceList(speechApi: SpeechApi, off = false) {
       setProblem("");
     } catch (error) {
       setProblem(error instanceof Error ? error.message : String(error));
-      // A new list too, so a company that is loading is asked for again.
-      setList((now) => ({ ...now }));
+      // A new list too, so what is loading is asked for again.
+      setList((now) => ({
+        ...now,
+        parakeet: now.parakeet && { ...now.parakeet },
+      }));
     }
   }, [speechApi]);
 
