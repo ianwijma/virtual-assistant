@@ -80,8 +80,9 @@ pub(super) fn gather(
         else {
             continue;
         };
+        let at = email.at;
         match email.told(&notice) {
-            Some(what) => moments.push(Moment { at: email.at, what }),
+            Some(what) => moments.push(Moment { at, what }),
             None => {
                 let email_count = match &bare {
                     Some(Moment {
@@ -91,7 +92,7 @@ pub(super) fn gather(
                     _ => 1,
                 };
                 bare = Some(Moment {
-                    at: email.at,
+                    at,
                     what: What::BareEmails { email_count },
                 });
             }
