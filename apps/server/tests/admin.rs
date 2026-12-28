@@ -289,7 +289,7 @@ async fn an_admin_uses_providers_speech_vault_and_settings() {
         .set_speech_engines(heem_server::admin::SpeechEngines {
             text_to_speech: Some(Arc::new(FakeTextToSpeech::new())),
             speech_to_text: Some(Arc::new(FakeSpeechToText::new("hello there", 1))),
-            voice_id: None,
+            ..Default::default()
         });
     let written: SettingsWritten = w
         .admin

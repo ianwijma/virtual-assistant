@@ -97,6 +97,10 @@ pub const TEXT_TO_SPEECH_PROVIDER: &str = "text_to_speech_provider";
 /// to text, Piper or Kokoro for text to speech.
 pub const LOCAL_SPEECH_PROVIDER: &str = "local";
 
+/// The speech to text provider that has requests written down by Parakeet, a
+/// larger model on the server itself.
+pub const PARAKEET_PROVIDER: &str = "parakeet";
+
 /// The language of the interface, a BCP 47 tag. The household's is the start for
 /// every device; a device's own wins on it.
 pub const INTERFACE_LANGUAGE: &str = "interface_language";

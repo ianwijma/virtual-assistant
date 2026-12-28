@@ -69,9 +69,13 @@ export type DeviceSensitivity = {
   wakeSensitivity: number | null;
 };
 
+/** The choice for the larger model on the server, which has a download of its own. */
+export const PARAKEET = "parakeet";
+
 export const SPEECH_TO_TEXT: readonly SpeechChoice[] = [
   // The values the server takes: crates/core/src/settings/catalogue.rs.
   { value: "local", title: "Moonshine, on this server" },
+  { value: PARAKEET, title: "Parakeet, on this server" },
   { value: "elevenlabs", title: "ElevenLabs, in the cloud" },
   { value: "deepgram", title: "Deepgram, in the cloud" },
 ];

@@ -160,7 +160,14 @@ export function useSpeechModels(
     }
   };
 
+  /** Asks for the models again: another choice for speech to text needs others. */
+  const reload = () => {
+    if (!bridge) return;
+    void askInBackground(() => askModels(bridge, "models.list"));
+  };
+
   return {
+    reload,
     models: models ?? [],
     downloading,
     requesting,

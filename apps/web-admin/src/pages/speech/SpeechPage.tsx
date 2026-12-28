@@ -29,6 +29,7 @@ import { keptTyped } from "../../typed/keptTyped";
 import { useKeptWhileOpen } from "../../typed/useTyped";
 import {
   LANGUAGES,
+  PARAKEET,
   SPEECH_TO_TEXT,
   type SpeechApi,
   type SpeechChoice,
@@ -41,6 +42,7 @@ import { useFavourites } from "./favourites";
 import { MicrophoneTest } from "./MicrophoneTest";
 import { MissingListeningModels } from "./MissingListeningModels";
 import type { Microphone } from "./microphone";
+import { ParakeetNote } from "./ParakeetNote";
 import {
   changedDevices,
   draftWithKept,
@@ -271,6 +273,8 @@ export function SpeechPage(props: {
         ),
       };
       setSaved({ settings: now, devices: saved.devices });
+      if (now.speechToText !== saved.settings.speechToText)
+        speechModels.reload();
       // What another admin saved meanwhile shows too, unless it was edited since.
       setDraft((shown) => {
         if (!shown) return shown;
@@ -339,6 +343,7 @@ export function SpeechPage(props: {
               }
             />
           ) : null}
+          {settings.speechToText === PARAKEET ? <ParakeetNote /> : null}
           <MicrophoneTest
             speechApi={speechApi}
             prompt={

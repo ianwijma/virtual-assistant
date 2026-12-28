@@ -158,6 +158,20 @@ test("missing models offer the download on both rows, show progress and go when 
   expect(screen.queryByRole("button", DOWNLOAD_VOICE)).toBeNull();
 });
 
+test("after a switch to Parakeet the page asks for the models again", async () => {
+  const { sent } = server({ type: "installed" });
+  const user = userEvent.setup();
+  await user.click(
+    await screen.findByRole("combobox", { name: /^Speech to text/ }),
+  );
+  await user.click(await screen.findByRole("option", { name: /^Parakeet/ }));
+  expect(screen.getByText(/Nothing leaves this server/)).toBeTruthy();
+  const listed = () => sent.filter((type) => type === "models.list").length;
+  expect(listed()).toBe(1);
+  await user.click(screen.getByRole("button", { name: /Save/ }));
+  await waitFor(() => expect(listed()).toBe(2));
+});
+
 test("a failed download says so on both rows, and Retry asks again", async () => {
   const { sent } = server({ type: "failed", reason: "bad checksum" });
   const retries = await screen.findAllByRole("button", { name: "Retry" });

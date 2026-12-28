@@ -99,6 +99,21 @@ assistant, where this part works. It is to be confirmed in Rust.
 - **Word hints are sent along** to ElevenLabs: the names of the
   household's people and its assistants, so that they are written well.
 
+## Parakeet on the server
+
+- **Parakeet writes down what is said to an assistant,** as a cloud company
+  does, and nothing leaves the house. Moonshine hears everything all the
+  same, and its text counts when Parakeet is not ready or not in time.
+- **It is downloaded only when it is chosen.** After the choice is saved,
+  the Speech page offers the download: 488 MB, 656 MB on the disk. A server
+  with another choice does not need it. The files stay when another model is
+  chosen later.
+- **It is in memory only while it is chosen.** It takes about 1.2 GB.
+- **It reads a turn when it is finished,** as a whole, with at most four
+  processor threads. Measured on 29 December 2026 on the development
+  machine: 0.08 seconds for 2 seconds of sound, 0.2 for 6 and 1.0 for 30.
+  Loading takes 1.3 seconds. It was not measured on a small server.
+
 ## The tests on the Speech page
 
 - **Both listen to the admin.** Test turns into Stop, and the page listens
