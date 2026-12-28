@@ -224,6 +224,7 @@ impl Admin {
             | "feedback.read_token"
             | "feedback.remove_token"
             | "feedback.mark_reported"
+            | "feedback.edit_text"
             | "feedback.remove_attachment"
             | "feedback.restore_attachment"
             | "feedback.remove_logs"

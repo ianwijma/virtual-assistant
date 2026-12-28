@@ -86,7 +86,8 @@ state of the screen, and every visit loads from the server.
 - **New wallpaper pictures cannot be kept,** as they are files. The page
   asks to add them again. The other edits of a gallery come back.
 - **Of a feedback report only which facts and log lines were removed is
-  kept,** never its words.
+  kept,** never its words. An edit of its title or words that is not saved
+  is gone after a reload.
 - **Nothing else of the household's data and no setting of the system is
   stored in the browser.**
 
@@ -202,7 +203,9 @@ costs what was typed.
   named after the browser, so it can be removed.
 - **A sign-out in the panel** clears the stored sign-in and removes that
   browser's device. Its place is a plain "Sign out" button with an icon
-  at the foot of the side bar, bottom left (decision 1089).
+  at the foot of the side bar, bottom left (decision 1089). Above it is
+  "Report a bug or idea" (decision 2475). Only the list of destinations
+  scrolls, so both stay in sight.
 - **How the page tells its core.** The UI tells its core where the page is
   with `session.page_location { location }`, and clears the sign-in with
   `session.forget_sign_in`. Both stay between the page and its core and

@@ -75,7 +75,7 @@ export type FeedbackReport = {
   title: string;
   /** "2026-12-01". */
   sentOn: string;
-  /** The person's own words. Read-only for the admin. */
+  /** What the issue says: the person's own words, or an admin's edit of them. */
   words: string;
   /** Facts attached to the report that the admin may remove, the app version, platform and device among them. */
   attachedFacts: { factKey: string; label: string; value: string }[];
@@ -86,8 +86,22 @@ export type FeedbackReport = {
   repository: string;
   /** GitHub's page for a new issue with this report filled in, cut to fit. */
   newIssueLink: string;
-  /** `uncertain`: a send ended without saying whether the issue was made. */
-  sendState: "waiting" | "sending" | "uncertain";
+  /**
+   * `uncertain`: a send ended without saying whether the issue was made.
+   * `sent`: sent or marked as reported from this page, which shows it until
+   * the page is opened again.
+   */
+  sendState: "waiting" | "sending" | "uncertain" | "sent";
+  /** The issue of a report that is sent. Left out: filed by hand. */
+  issueLink?: string;
+};
+
+/** The reports that wait now, for a page that shows some of them already. */
+export type WaitingReports = {
+  /** All of them, the newest first. */
+  reportKeys: string[];
+  /** Those the page does not show yet. */
+  newReports: FeedbackReport[];
 };
 
 export type FeedbackReports = {
@@ -401,6 +415,9 @@ export interface FeaturesInterface {
   ): Promise<PersonRouting>;
   loadFeedback(): Promise<FeedbackReports>;
   saveFeedback(feedback: FeedbackReports): Promise<FeedbackReports>;
+  /** Calls `onChange` when a report came in, was sent or was marked. Gives the way to stop. */
+  watchFeedback(onChange: () => void): () => void;
+  readWaitingReports(shownKeys: string[]): Promise<WaitingReports>;
   /** Creates the issue at once, with the admin's own token. */
   sendFeedback(report: FeedbackReport): Promise<FeedbackSent>;
   /** The admin filed it on GitHub by hand: it leaves the list at once. */
@@ -923,6 +940,15 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     },
     loadFeedback: feedback.load,
     saveFeedback: feedback.save,
+    // Nobody else files a report in the mock.
+    watchFeedback: () => () => {},
+    async readWaitingReports(shownKeys) {
+      const { reports } = await feedback.load();
+      return {
+        reportKeys: reports.map((one) => one.reportKey),
+        newReports: reports.filter((one) => !shownKeys.includes(one.reportKey)),
+      };
+    },
     async sendFeedback(report) {
       await takeOffList(report.reportKey);
       return {

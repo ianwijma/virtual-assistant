@@ -5,11 +5,11 @@ use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_modules::feedback::ReportKind;
 use heem_protocol::admin::{
-    AdminRefusedReason, FeedbackStatus, GithubTokenCheck, GithubTokenState, ListReports,
-    ListedReport, MarkReportReported, PreviewReport, ReadGithubToken, RemoveGithubToken,
-    RemoveReportAttachment, RemoveReportLogs, ReportAttachment, ReportAttachmentKind, ReportEdited,
-    ReportLogUndo, ReportPreviewed, ReportSent, ReportsListed, RestoreReportAttachment,
-    RestoreReportLogs, SendReport, SetGithubToken,
+    AdminRefusedReason, EditReportText, FeedbackStatus, GithubTokenCheck, GithubTokenState,
+    ListReports, ListedReport, MarkReportReported, PreviewReport, ReadGithubToken,
+    RemoveGithubToken, RemoveReportAttachment, RemoveReportLogs, ReportAttachment,
+    ReportAttachmentKind, ReportEdited, ReportLogUndo, ReportPreviewed, ReportSent, ReportsListed,
+    RestoreReportAttachment, RestoreReportLogs, SendReport, SetGithubToken,
 };
 use heem_protocol::feedback::FeedbackKind;
 use heem_protocol::ids::Timestamp;
@@ -89,6 +89,7 @@ fn previewed(review: ReportReview) -> ReportPreviewed {
     ReportPreviewed {
         repository: preview.repository,
         title: preview.title,
+        written_title: report.title,
         body: preview.body,
         review_revision: preview.review_revision,
         report_kind: kind_of(report.kind),
@@ -193,6 +194,18 @@ impl Admin {
             "feedback.mark_reported" => {
                 if let Some(message) = self.decode::<MarkReportReported>(envelope) {
                     self.edited(actor, re, service.mark_reported(&message.report_key, actor));
+                }
+            }
+            "feedback.edit_text" => {
+                if let Some(message) = self.decode::<EditReportText>(envelope) {
+                    let done = service.edit_text(
+                        &message.report_key,
+                        message.review_revision,
+                        &message.title,
+                        &message.words,
+                        actor,
+                    );
+                    self.edited(actor, re, done);
                 }
             }
             "feedback.remove_attachment" => {
@@ -349,7 +362,8 @@ mod tests {
             .collect();
         assert_eq!(removed, ["Desktop"]);
         assert!(!preview.body.contains("Desktop"));
-        assert_eq!(preview.report_attachments.len(), 4);
+        // Three facts of the device, the server's version and one log line.
+        assert_eq!(preview.report_attachments.len(), 5);
     }
 
     #[tokio::test]

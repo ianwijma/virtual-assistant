@@ -6,6 +6,7 @@ export {
   FeedbackRows,
   type FeedbackRowsProps,
   feedbackRows,
+  sentWords,
 } from "./FeedbackRows";
 export {
   FeedbackSettings,

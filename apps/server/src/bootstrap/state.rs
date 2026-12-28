@@ -46,7 +46,7 @@ use crate::db::event_log::SqliteEventLog;
 use crate::email::{BackgroundModels, EmailService, email_tools};
 use crate::enrolment::speaker::{SpeakerReports, TurnSpeakers};
 use crate::enrolment::{DatabaseVoiceStore, DatabaseWrongMatchLog, WrongMatchReporter};
-use crate::feedback::{FeedbackService, GitHubIssues, ServerLogAttachments};
+use crate::feedback::{FeedbackService, GitHubIssues, LiveReportAttachments};
 use crate::figures::FigureCatalog;
 use crate::harness::instructions::DeviceElsewhere;
 use crate::identity::{Identity, Permissions, SystemClock};
@@ -275,7 +275,10 @@ impl AppState {
         let feedback = Arc::new(FeedbackService::new(
             database.clone(),
             clock.clone(),
-            Arc::new(ServerLogAttachments),
+            Arc::new(LiveReportAttachments::new(
+                connections.clone(),
+                identity.clone(),
+            )),
             notifications.clone(),
             vault.clone(),
             Arc::new(github),

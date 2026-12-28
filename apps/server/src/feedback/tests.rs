@@ -11,14 +11,15 @@ use heem_core::ports::permission::{Actor, Role};
 use heem_core::ports::tool::ToolContext;
 use heem_modules::feedback::{ReportKind, feedback_tools};
 use heem_protocol::Envelope;
+use heem_protocol::feedback::ReportsChanged;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{NotificationDelivered, NotificationOwner};
 use serde_json::json;
 
 use super::{
-    AppReport, CreateIssueError, DEVICE_TYPE_FACT_LABEL, FeedbackError, FeedbackService,
-    GitHubIssues, IssueTracker, KeepReport, LogRemoval, ReportAttachments, ReportNotifier,
-    ReportStatus, SentIssue, StoredAttachment, TokenCheck,
+    AppReport, CreateIssueError, DeviceDetails, FeedbackError, FeedbackService, GitHubIssues,
+    IssueTracker, KeepReport, LogRemoval, ReportAttachments, ReportNotifier, ReportStatus,
+    SentIssue, StoredAttachment, TokenCheck,
 };
 use crate::db::Database;
 use crate::identity::Identity;
@@ -87,16 +88,18 @@ impl Inboxes {
 /// Facts and logs that do not come from anywhere.
 struct FakeAttachments;
 
+#[async_trait::async_trait]
 impl ReportAttachments for FakeAttachments {
-    fn facts(&self, _actor: &Actor) -> Vec<(String, String)> {
-        vec![
-            ("App version".to_owned(), "1.0.0".to_owned()),
-            ("Platform".to_owned(), "linux".to_owned()),
-            (DEVICE_TYPE_FACT_LABEL.to_owned(), "Tablet".to_owned()),
-        ]
+    async fn device_details(&self, _actor: &Actor) -> DeviceDetails {
+        DeviceDetails {
+            app_version: Some("1.0.0".to_owned()),
+            platform: Some("linux".to_owned()),
+            device_type: Some("Tablet".to_owned()),
+            app_log_lines: vec!["spoken line".to_owned()],
+        }
     }
 
-    fn recent_logs(&self, _actor: &Actor) -> Vec<String> {
+    fn server_log_lines(&self) -> Vec<String> {
         vec!["line one".to_owned(), "line two".to_owned()]
     }
 }
@@ -118,6 +121,8 @@ impl ReportNotifier for NoNotifier {
             transaction.commit()
         })
     }
+
+    fn reports_changed(&self) {}
 }
 
 #[derive(Default)]
@@ -335,6 +340,10 @@ fn report_from_app_keeps_facts_and_both_log_sets() {
         let delivered = inboxes.delivered(admin_phone);
         assert_eq!(delivered.len(), 1, "{admin_phone}");
         assert_eq!(delivered[0].notification.body, "The lights stay on");
+        // An open list of reports is told to read again.
+        let sent = inboxes.inboxes.lock().unwrap();
+        let sent = &sent[&device(admin_phone)];
+        assert!(sent.iter().any(|envelope| envelope.is::<ReportsChanged>()));
     }
     let preview = feedback.preview(&key.0, &admin()).unwrap();
     assert_eq!(preview.title, "The lights stay on");
@@ -600,6 +609,80 @@ fn a_change_from_an_older_preview_changes_nothing() {
     ));
     let body = feedback.preview(&key, &admin()).unwrap().body;
     assert!(!body.contains("line one") && !body.contains("line two"));
+}
+
+#[test]
+fn a_spoken_report_has_the_facts_and_lines_of_its_device() {
+    let vault_dir = tempfile::tempdir().unwrap();
+    let db = Database::open_in_memory().unwrap();
+    let sam = sam(&db);
+    let feedback = Arc::new(service(
+        db.clone(),
+        Arc::new(NoNotifier(db)),
+        Arc::new(RecordingTracker::default()),
+        &vault_dir,
+    ));
+    let key = file_through_tool(&feedback, &sam, "Crash");
+    let body = feedback.preview(&key, &admin()).unwrap().body;
+    let server_version = format!("Server version: {}", crate::update::running_version());
+    for expected in [
+        "App version: 1.0.0",
+        "Platform: linux",
+        "Device: Tablet",
+        &server_version,
+        "[app] spoken line",
+        "[server] line one",
+    ] {
+        assert!(body.contains(expected), "{expected}");
+    }
+}
+
+#[test]
+fn an_admins_edit_goes_into_the_issue_and_the_persons_words_are_kept() {
+    let tracker = Arc::new(RecordingTracker::default());
+    let vault_dir = tempfile::tempdir().unwrap();
+    let db = Database::open_in_memory().unwrap();
+    let sam = sam(&db);
+    let feedback = Arc::new(service(
+        db.clone(),
+        Arc::new(NoNotifier(db.clone())),
+        tracker.clone(),
+        &vault_dir,
+    ));
+    let key = file_through_tool(&feedback, &sam, "Crash");
+    let shown = revision_of(&feedback, &key);
+    let edit = |revision, title: &str, words: &str, by: &Actor| {
+        feedback.edit_text(&key, revision, title, words, by)
+    };
+    assert!(matches!(
+        edit(shown, "Lamp", "It blinks.", &sam),
+        Err(FeedbackError::NotAnAdmin)
+    ));
+    assert!(matches!(
+        edit(shown, "  ", "It blinks.", &admin()),
+        Err(FeedbackError::NoWords)
+    ));
+    edit(shown, "Lamp", "It blinks.", &admin()).unwrap();
+    assert!(matches!(
+        edit(shown, "Late", "Too late.", &admin()),
+        Err(FeedbackError::ReportChanged)
+    ));
+    edit(shown + 1, "Lamp blinks", "All night.", &admin()).unwrap();
+
+    assert_eq!(feedback.reports(&admin()).unwrap()[0].title, "Lamp blinks");
+    let preview = feedback.preview(&key, &admin()).unwrap();
+    block_on(feedback.set_github_token(&admin(), "test-token")).unwrap();
+    block_on(feedback.send(&key, preview.review_revision, &preview.repository, &admin())).unwrap();
+    let created = tracker.created.lock().unwrap();
+    assert_eq!(created[0].2, "Lamp blinks");
+    assert!(created[0].3.contains("All night."));
+    assert!(!created[0].3.contains("It breaks."));
+    let written: String = db
+        .with(|connection| {
+            connection.query_row("SELECT words FROM feedback_reports", [], |row| row.get(0))
+        })
+        .unwrap();
+    assert_eq!(written, "It breaks.");
 }
 
 #[test]

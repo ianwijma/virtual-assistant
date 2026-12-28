@@ -248,6 +248,7 @@ describe("the server features interface", () => {
         body: {
           repository: "a/b",
           title: "Lights",
+          written_title: "Lights",
           review_revision: 0,
           words: "The lights stay on.",
           report_attachments: [
@@ -258,6 +259,7 @@ describe("the server features interface", () => {
         },
       },
       "feedback.remove_attachment": { type: "feedback.edited", body: {} },
+      "feedback.edit_text": { type: "feedback.edited", body: {} },
     });
     const features = createServerFeaturesInterface(bridge);
     const loaded = await features.loadFeedback();
@@ -272,14 +274,24 @@ describe("the server features interface", () => {
     });
     const draft = structuredClone(loaded);
     if (draft.reports[0]) {
+      draft.reports[0].title = "Lamps";
       draft.reports[0].attachedFacts = draft.reports[0].attachedFacts.filter(
         (fact) => fact.label !== "App version",
       );
     }
     await features.saveFeedback(draft);
+    expect(sent.find((one) => one.type === "feedback.edit_text")?.body).toEqual(
+      {
+        report_key: "r1",
+        review_revision: 0,
+        title: "Lamps",
+        words: "The lights stay on.",
+      },
+    );
+    // Each change moves the report one revision on.
     expect(
       sent.find((one) => one.type === "feedback.remove_attachment")?.body,
-    ).toEqual({ report_key: "r1", review_revision: 0, position: 0 });
+    ).toEqual({ report_key: "r1", review_revision: 1, position: 0 });
   });
 
   it("feedback: a save sends the revision the page showed", async () => {
@@ -287,6 +299,7 @@ describe("the server features interface", () => {
       type: "feedback.previewed",
       body: {
         review_revision,
+        written_title: "Title",
         words: "Words",
         report_attachments: [
           {

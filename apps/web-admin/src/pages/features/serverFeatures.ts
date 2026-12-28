@@ -33,6 +33,7 @@ import {
   type FeedbackSent,
   type GithubToken,
   isNewKey,
+  type WaitingReports,
   type WallpaperGalleries,
   type WallpaperGallery,
 } from "./features";
@@ -69,6 +70,10 @@ function createFeedback(bridge: Bridge) {
     `${report.reportKey}@${report.shownRevision}`;
 
   async function load(): Promise<FeedbackReports> {
+    return { reports: (await readWaiting([])).newReports };
+  }
+
+  async function readWaiting(shownKeys: string[]): Promise<WaitingReports> {
     const listed = (await ask(
       bridge,
       "feedback.list",
@@ -76,10 +81,12 @@ function createFeedback(bridge: Bridge) {
       "feedback.reports",
     )) as ReportsListed;
     const open = listed.reports.filter((one) => one.status !== "sent");
-    const reports = await Promise.all(
-      open.map(async (one) => reportOf(one, await previewOf(one.report_key))),
+    const newReports = await Promise.all(
+      open
+        .filter((one) => !shownKeys.includes(one.report_key))
+        .map(async (one) => reportOf(one, await previewOf(one.report_key))),
     );
-    return { reports };
+    return { reportKeys: open.map((one) => one.report_key), newReports };
   }
 
   async function previewOf(reportKey: string): Promise<ReportPreviewed> {
@@ -107,7 +114,7 @@ function createFeedback(bridge: Bridge) {
       reportKey: one.report_key,
       kind: one.kind === "bug_report" ? "bug" : "idea",
       senderName: one.filed_by_name,
-      title: preview.title,
+      title: preview.written_title,
       sentOn: dayOf(one.filed_at),
       words: preview.words,
       attachedFacts: kept
@@ -197,15 +204,17 @@ function createFeedback(bridge: Bridge) {
     // revision that left each report at.
     const acked = new Set<string>();
     const moved = new Map<string, number>();
+    if (feedback.reports.some((one) => !one.title.trim() || !one.words.trim()))
+      throw new Error("A report needs a title and words.");
     try {
-      await removeTrimmed(feedback, acked, moved);
+      await saveEdits(feedback, acked, moved);
     } catch (error) {
       if (error instanceof ChangedElsewhere) {
         const stored = await load();
         throw new PartialSaveError(error.message, stored, stored);
       }
       if (acked.size === 0) throw error;
-      // Part of the trim is stored: that is what Discard must show. The rest
+      // Part of the edits is stored: that is what Discard must show. The rest
       // stays in the draft.
       const message = error instanceof Error ? error.message : String(error);
       const stillThere = (reportKey: string, key: string) =>
@@ -214,8 +223,11 @@ function createFeedback(bridge: Bridge) {
         moved.get(report.reportKey) ?? report.shownRevision;
       const reports = feedback.reports.map((draft) => {
         const before = shown.get(shownKey(draft)) ?? draft;
+        const text = acked.has(`${before.reportKey}/text`) ? draft : before;
         const stored = {
           ...before,
+          title: text.title,
+          words: text.words,
           shownRevision: revisionNow(draft),
           attachedFacts: before.attachedFacts.filter((fact) =>
             stillThere(before.reportKey, fact.factKey),
@@ -242,7 +254,7 @@ function createFeedback(bridge: Bridge) {
     return load();
   }
 
-  async function removeTrimmed(
+  async function saveEdits(
     feedback: FeedbackReports,
     acked: Set<string>,
     moved: Map<string, number>,
@@ -266,13 +278,16 @@ function createFeedback(bridge: Bridge) {
       let revision = report.shownRevision ?? 0;
       // Each change the server makes moves the report one revision on.
       const change = async (
-        type: "feedback.remove_attachment" | "feedback.remove_logs",
-        position?: number,
+        type:
+          | "feedback.edit_text"
+          | "feedback.remove_attachment"
+          | "feedback.remove_logs",
+        what: { title: string; words: string } | { position?: number } = {},
       ) => {
         const answer = await bridge.request(type, {
           report_key: report.reportKey,
           review_revision: revision,
-          ...(position === undefined ? {} : { position }),
+          ...what,
         } as never);
         if (
           answer.type === "admin.refused" &&
@@ -290,8 +305,13 @@ function createFeedback(bridge: Bridge) {
         revision += 1;
         moved.set(report.reportKey, revision);
       };
+      if (draft.title !== report.title || draft.words !== report.words) {
+        const { title, words } = draft;
+        await change("feedback.edit_text", { title, words });
+        done("text");
+      }
       for (const position of factPositions) {
-        await change("feedback.remove_attachment", position);
+        await change("feedback.remove_attachment", { position });
         done(`fact-${position}`);
       }
       if (draft.logLines.length === 0 && linePositions.length > 0) {
@@ -299,7 +319,7 @@ function createFeedback(bridge: Bridge) {
         for (const position of linePositions) done(`line-${position}`);
       } else {
         for (const position of linePositions) {
-          await change("feedback.remove_attachment", position);
+          await change("feedback.remove_attachment", { position });
           done(`line-${position}`);
         }
       }
@@ -309,6 +329,9 @@ function createFeedback(bridge: Bridge) {
   return {
     loadFeedback: load,
     saveFeedback: save,
+    watchFeedback: (onChange: () => void) =>
+      bridge.on("feedback.reports_changed", onChange),
+    readWaitingReports: readWaiting,
     sendFeedback: send,
     markFeedbackReported: markReported,
   };
