@@ -210,7 +210,7 @@ impl DeviceSlot {
         (self.rules.mode == ConversationMode::Continuous || self.asked_to_listen_on)
             && self.rules.may_listen_on
             && !self.call
-            && (!self.held_key || self.rules.listens_on_after_key)
+            && (!self.held_key || self.rules.is_own_computer)
     }
 
     /// No conversation is open: the next one starts with nothing of the last.
@@ -1111,9 +1111,14 @@ impl Summoner {
     }
 
     /// "Stop" was said. It cuts an answer or a ring. Said while the device listens for more,
-    /// it ends the conversation.
+    /// it ends the conversation. On a person's own computer that would listen on, it does so
+    /// over an answer too: the microphone does not open again after "stop".
     pub fn on_stop_word(&mut self, device: &DeviceId) {
-        if matches!(
+        let slot = self.slot(device);
+        let ends_listening = slot.rules.is_own_computer && slot.listens_on();
+        if ends_listening && self.state(device) == SummoningState::Speaking {
+            self.close_conversation(device, SummoningReason::StopWord);
+        } else if matches!(
             self.state(device),
             SummoningState::Speaking | SummoningState::Ringing
         ) {

@@ -669,6 +669,46 @@ async fn a_call_that_starts_while_muted_is_muted_on_the_server() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_muted_conversation_sends_no_sound() {
+    let (desk, control) = desk_with_control().await;
+    let sent = || desk.link.binaries.load(Ordering::SeqCst);
+    control.on_lock_changed(false);
+    // It listens on after an answer, and nothing else keeps the microphone open.
+    control.on_server_state(DeviceState::FollowUp, false);
+    assert!(wait_for(Duration::from_secs(5), || sent() > 0).await);
+
+    control.set_conversation_muted(true);
+    assert!(microphone_is(&desk.room, false).await);
+    // The silence that ends what was said goes out first.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let before = sent();
+    desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
+    // Neither the next states nor a held key open it.
+    control.on_server_state(DeviceState::Speaking, true);
+    control.on_server_state(DeviceState::FollowUp, true);
+    control.push_to_talk(control.generation(), KEY, true);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(sent(), before, "no frame leaves while muted");
+    control.push_to_talk(control.generation(), KEY, false);
+
+    control.set_conversation_muted(false);
+    assert!(
+        wait_for(Duration::from_secs(5), || sent() > before).await,
+        "heard again"
+    );
+
+    // The mute ends with its conversation: the wake word is heard again.
+    control.set_always_listening(true).unwrap();
+    control.set_conversation_muted(true);
+    assert!(!control.state().microphone_on);
+    control.on_server_state(DeviceState::Idle, true);
+    assert!(!control.state().microphone_on, "still open, and muted");
+    control.on_server_state(DeviceState::Idle, false);
+    assert!(control.state().microphone_on);
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_late_unmute_never_undoes_a_newer_mute_of_the_call() {
     let (mut desk, control) = desk_with_control().await;
     follow_calls(&desk.link.relay, control.clone());

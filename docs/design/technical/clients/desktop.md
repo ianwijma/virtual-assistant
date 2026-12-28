@@ -573,6 +573,9 @@ only: the assistant can still speak.
   microphone, and of the call with its own Mute button. One sender keeps them
   in order, so an older unmute cannot undo a newer mute. The server holds the
   mute of the conversation, and the page shows what the server says.
+- **While only the conversation is muted, the microphone is closed too:** no
+  sound leaves the computer, also not for a held talk key. It opens again
+  when the mute, or the conversation it belongs to, ends.
 - **It is not kept.** The app starts unmuted (decision 2344).
 
 ### Other applications that record

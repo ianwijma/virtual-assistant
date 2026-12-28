@@ -620,7 +620,7 @@ All of these are in [desktop](design/technical/clients/desktop.md).
 
 ### Listening on after an answer, on a computer
 
-98. When the assistant on a computer stops listening, its window goes away.
+99. When the assistant on a computer stops listening, its window goes away.
     How long does it listen on after an answer, without the talk key or the
     wake word?
     Reading: until it was quiet for 30 seconds, the household's long

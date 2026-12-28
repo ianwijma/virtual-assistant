@@ -853,7 +853,7 @@ fn conversation_rules_of(
             .and_then(|seconds| seconds.as_u64())
             .map_or(default.silence_ms, |seconds| seconds.saturating_mul(1000)),
         may_listen_on: owner_voice_known.unwrap_or(true),
-        listens_on_after_key: is_own_computer,
+        is_own_computer,
     }
 }
 
@@ -4014,7 +4014,7 @@ mod tests {
         // Their own computer listens on until they turn it off there.
         let on_computer = || conversation_rules_of(settings, &kitchen(), Some(true), true);
         assert_eq!(on_computer().mode, ConversationMode::Continuous);
-        assert!(on_computer().listens_on_after_key);
+        assert!(on_computer().is_own_computer);
         // Its person turned it on: it holds only while their voice can be told.
         put(&device, CONVERSATION_MODE, "continuous".into());
         assert_eq!(mode_of(Some(true)), ConversationMode::Continuous);

@@ -13,13 +13,13 @@ pub fn on_server_text(control: &ListeningControl, text: &str) {
         return;
     }
     if let Ok(envelope) = Envelope::from_json(text)
-        && let Some(Ok(VoiceState { state, .. })) = envelope.decode::<VoiceState>()
+        && let Some(Ok(VoiceState { state, muted, .. })) = envelope.decode::<VoiceState>()
     {
-        control.on_server_state(state);
+        control.on_server_state(state, muted);
     }
 }
 
 /// The connection is gone, and the conversation with it.
 pub fn session_ended(control: &ListeningControl) {
-    control.on_server_state(DeviceState::Idle);
+    control.on_server_state(DeviceState::Idle, false);
 }

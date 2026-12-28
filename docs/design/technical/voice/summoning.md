@@ -225,7 +225,9 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   conversation. It needs the owner's recorded voice too: every voice is
   taken as theirs (decision 2441), and three turns in a row that do not
   sound like them end the conversation, so a television does not keep it
-  going. A tap of the talk key with nothing said ends the listening.
+  going. A tap of the talk key with nothing said ends the listening, and
+  "stop" over an answer ends the conversation there, so the microphone does
+  not open again.
 - **When the assistant on a computer stops listening, its window goes
   away** (decision 2442). This holds for the bar that came by itself. A
   window that the person opened stays. See

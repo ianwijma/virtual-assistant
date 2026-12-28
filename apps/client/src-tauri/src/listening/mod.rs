@@ -166,9 +166,10 @@ struct ListeningState {
     /// Whether this computer can be muted: a household computer cannot, since
     /// it has no tray icon and no keys to show and undo it.
     can_mute: bool,
-    /// The person muted the open conversation with its own button. The server
-    /// holds that mute and says when it is there; this is what it was last
-    /// asked, so that one place decides what it is told.
+    /// The person muted the open conversation with its own button: the
+    /// microphone is closed meanwhile. The server holds that mute too, and drops
+    /// it with the conversation; this is what it was last asked, or what it
+    /// said last while idle.
     conversation_muted: bool,
     mute_teller: Option<MuteTeller>,
     talk_while_muted: Option<TalkWhileMuted>,
@@ -506,6 +507,8 @@ impl ListeningControl {
         if on && std::mem::take(&mut state.conversation_muted) {
             state.tell_server_of_mute();
         }
+        // The mute of a call ends with it, on the server too.
+        state.conversation_muted = false;
         state.call_on = on;
         state.end_call_if_locked();
         self.apply(&mut state, PushToTalkChange::Released);
@@ -514,10 +517,16 @@ impl ListeningControl {
     /// The server said what this computer does now, or its session ended (idle).
     /// Once it listens on after an answer, the microphone stays open until it is
     /// idle, so the person can also talk over the next answer. A household
-    /// computer listens always.
-    pub fn on_server_state(&self, server_state: DeviceState) {
+    /// computer listens always. `muted_there` is the server's mute of the
+    /// conversation: once idle it decides, so that a mute which ended with its
+    /// conversation does not keep the wake word from being heard.
+    pub fn on_server_state(&self, server_state: DeviceState, muted_there: bool) {
         let mut state = self.state();
         state.in_conversation = server_state != DeviceState::Idle;
+        // The server has the mute of the microphone as the conversation's too.
+        if server_state == DeviceState::Idle && !state.muted {
+            state.conversation_muted = muted_there;
+        }
         match server_state {
             // A lock ended it here: what the server still waits for is not heard.
             DeviceState::FollowUp => state.listens_on = state.unlocked,
@@ -540,6 +549,7 @@ impl ListeningControl {
         state.held_keys.clear();
         state.call_on = false;
         state.listens_on = false;
+        state.conversation_muted = false;
         self.apply(&mut state, PushToTalkChange::Cancelled);
         // Under the lock, so that a new press comes behind it.
         self.switch.end_conversation()
@@ -603,6 +613,8 @@ impl ListeningControl {
             // "Muted" goes off before anything can be heard.
             state.mute_in_effect = false;
             state.tell_when_muted = false;
+            // The conversation is unmuted with it.
+            state.conversation_muted = false;
             state.notify();
             self.switch.open_mute_gate();
         }
@@ -610,19 +622,17 @@ impl ListeningControl {
         if muted {
             self.switch.muted(state.mute_number);
         }
-        if !muted {
-            // The conversation is unmuted with it.
-            state.conversation_muted = false;
-        }
         state.tell_server_of_mute();
     }
 
-    /// Mute or unmute the open conversation only, with its own button. The
-    /// microphone keeps its own mute. Every ask is sent, also the same one
-    /// again: the server drops this mute with the conversation.
+    /// Mute or unmute the open conversation only, with its own button. Nothing
+    /// is captured or sent meanwhile. The microphone keeps its own mute. Every
+    /// ask is sent, also the same one again: the server drops this mute with the
+    /// conversation.
     pub fn set_conversation_muted(&self, muted: bool) {
         let mut state = self.state();
         state.conversation_muted = muted;
+        self.apply(&mut state, PushToTalkChange::Released);
         state.tell_server_of_mute();
     }
 
@@ -864,12 +874,15 @@ impl ListeningControl {
         }
         let waits = state.waits_for_recorder();
         let by_itself = state.listens_by_itself() && !waits;
-        let wanted = talking || (open_allowed && (by_itself || state.call_on));
+        // A hold goes on while the conversation is muted, and hears nothing.
+        let wanted =
+            !state.conversation_muted && open_allowed && (talking || by_itself || state.call_on);
         if wanted != state.microphone_on {
             state.microphone_on = wanted;
             // What was said before the mute still counts (decision 1493), so it
             // is ended as before a pause.
-            let muted_in_listening = state.muted && (by_itself || state.call_on);
+            let muted_in_listening =
+                (state.muted || state.conversation_muted) && (by_itself || state.call_on);
             if !wanted && state.unlocked && (waits || muted_in_listening) {
                 self.switch.pause();
             } else {

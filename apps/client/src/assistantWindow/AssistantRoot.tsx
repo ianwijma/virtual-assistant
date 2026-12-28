@@ -368,7 +368,7 @@ function PersonsAssistant({
   const { deviceState } = conversation;
   const state = stateOfTalking(
     deviceState,
-    { muted: talk.muted, listens: talk.live || talk.heard },
+    { muted: talk.muted, listens: signIsOn },
     listeningNow,
   );
 
