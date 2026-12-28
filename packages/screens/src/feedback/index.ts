@@ -1,6 +1,8 @@
 export {
   FeedbackReportSheet,
   type FeedbackReportSheetProps,
+  PICTURES_WAIT_MS,
+  pictureAddress,
 } from "./FeedbackReportSheet";
 export {
   FeedbackRows,
@@ -17,4 +19,5 @@ export {
   ReportForm,
   type ReportFormProps,
 } from "./ReportForm";
+export { withAdded } from "./ReportPictures";
 export { useFeedbackReview } from "./useFeedbackReview";

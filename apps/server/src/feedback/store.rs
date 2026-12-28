@@ -1,5 +1,7 @@
 //! The reports and their attachments, kept in `feedback_reports` and `feedback_attachments`.
 
+use std::collections::HashSet;
+
 use heem_core::ports::PortError;
 use heem_modules::feedback::ReportKind;
 use rusqlite::{OptionalExtension, Row, Transaction, params};
@@ -92,6 +94,30 @@ pub struct StoredReport {
     pub review_revision: i64,
     /// The attachments, in order.
     pub attachments: Vec<StoredAttachment>,
+    /// The pictures, in order.
+    pub pictures: Vec<StoredPicture>,
+}
+
+/// One picture of a report. Its file is in the data folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredPicture {
+    /// The place in the report, from 0.
+    pub position: i64,
+    /// The name of the JPEG file.
+    pub file_name: String,
+    /// In pixels.
+    pub width: u32,
+    /// In pixels.
+    pub height: u32,
+    /// Whether an admin removed it. It is then left out of the issue.
+    pub removed: bool,
+}
+
+/// A picture to store, whose file is written already.
+pub struct NewPicture {
+    pub file_name: String,
+    pub width: u32,
+    pub height: u32,
 }
 
 /// A report in a list.
@@ -109,6 +135,19 @@ pub struct ReportSummary {
     pub filed_at: i64,
     /// Where it is in its life.
     pub status: ReportStatus,
+    /// It is sent, but its pictures could not be put into the issue.
+    pub is_missing_pictures: bool,
+}
+
+/// How it went to put the pictures of a sent report into its issue.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PictureUpload {
+    /// It runs now.
+    Running,
+    /// They are in the issue.
+    Added,
+    /// They are not, for this reason.
+    Failed(String),
 }
 
 /// What came of a change to a report.
@@ -172,6 +211,7 @@ impl SqliteFeedbackStore {
         transaction: &Transaction<'_>,
         report: &NewReport<'_>,
         attachments: &[AttachmentContent],
+        pictures: &[NewPicture],
     ) -> rusqlite::Result<bool> {
         let added = transaction.execute(
             "INSERT INTO feedback_reports \
@@ -205,6 +245,20 @@ impl SqliteFeedbackStore {
                 params![report.report_key, position as i64, kind, label, text],
             )?;
         }
+        for (position, picture) in pictures.iter().enumerate() {
+            transaction.execute(
+                "INSERT INTO feedback_report_pictures \
+                 (report_key, picture_position, picture_file_name, width_pixels, height_pixels) \
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    report.report_key,
+                    position as i64,
+                    picture.file_name,
+                    picture.width,
+                    picture.height
+                ],
+            )?;
+        }
         Ok(true)
     }
 
@@ -213,8 +267,10 @@ impl SqliteFeedbackStore {
         self.db.with(|connection| {
             let mut statement = connection.prepare(
                 "SELECT report_key, report_kind, coalesce(edit.edited_title, title), \
-                 filed_by_name, filed_at, report_status FROM feedback_reports \
+                 filed_by_name, filed_at, report_status, \
+                 coalesce(upload.upload_state = 'failed', 0) FROM feedback_reports \
                  LEFT JOIN feedback_report_text_edits AS edit USING (report_key) \
+                 LEFT JOIN feedback_picture_uploads AS upload USING (report_key) \
                  ORDER BY filed_at DESC, report_key",
             )?;
             statement
@@ -226,6 +282,7 @@ impl SqliteFeedbackStore {
                         filed_by_name: row.get(3)?,
                         filed_at: row.get(4)?,
                         status: ReportStatus::from_column(&row.get::<_, String>(5)?),
+                        is_missing_pictures: row.get(6)?,
                     })
                 })?
                 .collect()
@@ -257,6 +314,7 @@ impl SqliteFeedbackStore {
                             status: ReportStatus::from_column(&row.get::<_, String>(8)?),
                             review_revision: row.get(9)?,
                             attachments: Vec::new(),
+                            pictures: Vec::new(),
                         })
                     },
                 )
@@ -271,6 +329,22 @@ impl SqliteFeedbackStore {
             )?;
             report.attachments = statement
                 .query_map(params![report_key], attachment_from_row)?
+                .collect::<rusqlite::Result<_>>()?;
+            let mut statement = connection.prepare(
+                "SELECT picture_position, picture_file_name, width_pixels, height_pixels, \
+                 removed_at IS NOT NULL FROM feedback_report_pictures WHERE report_key = ?1 \
+                 ORDER BY picture_position",
+            )?;
+            report.pictures = statement
+                .query_map(params![report_key], |row| {
+                    Ok(StoredPicture {
+                        position: row.get(0)?,
+                        file_name: row.get(1)?,
+                        width: row.get(2)?,
+                        height: row.get(3)?,
+                        removed: row.get(4)?,
+                    })
+                })?
                 .collect::<rusqlite::Result<_>>()?;
             Ok(Some(report))
         })
@@ -335,6 +409,30 @@ impl SqliteFeedbackStore {
                 params![report_key, title, words, edited_by_person_key, edited_at],
             )?;
             Ok(true)
+        })
+    }
+
+    /// Leave a picture out of the issue, by this admin at this time, or with
+    /// `None` put it back.
+    pub fn set_picture_removed(
+        &self,
+        report_key: &str,
+        review_revision: i64,
+        position: i64,
+        removed: Option<(&str, i64)>,
+    ) -> Result<ReportEdit, PortError> {
+        self.edit(report_key, review_revision, |transaction| {
+            let changed = transaction.execute(
+                "UPDATE feedback_report_pictures SET removed_by_person_key = ?3, removed_at = ?4 \
+                 WHERE report_key = ?1 AND picture_position = ?2",
+                params![
+                    report_key,
+                    position,
+                    removed.map(|(person, _)| person),
+                    removed.map(|(_, at)| at)
+                ],
+            )?;
+            Ok(changed > 0)
         })
     }
 
@@ -501,7 +599,8 @@ impl SqliteFeedbackStore {
         })
     }
 
-    /// Record that a report was sent as an issue.
+    /// Record that a report was sent as an issue. With pictures, their upload is
+    /// recorded as running in the same transaction.
     pub fn mark_sent(
         &self,
         report_key: &str,
@@ -509,23 +608,126 @@ impl SqliteFeedbackStore {
         sent_at: i64,
         repository: &str,
         issue: &SentIssue,
+        has_pictures: bool,
     ) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            let transaction = connection.transaction()?;
+            transaction.execute(
+                "UPDATE feedback_reports SET report_status = 'sent', sent_by_person_key = ?2, \
+                 sent_at = ?3, issue_number = ?4, issue_url = ?5, issue_repository = ?6 \
+                 WHERE report_key = ?1",
+                params![
+                    report_key,
+                    sent_by_person_key,
+                    sent_at,
+                    issue.number as i64,
+                    issue.url,
+                    repository
+                ],
+            )?;
+            if has_pictures {
+                transaction.execute(
+                    "INSERT INTO feedback_picture_uploads (report_key, upload_state, changed_at) \
+                     VALUES (?1, 'running', ?2)",
+                    params![report_key, sent_at],
+                )?;
+            }
+            transaction.commit()
+        })
+    }
+
+    /// The repository and the issue a report was sent as.
+    pub fn sent_issue(&self, report_key: &str) -> Result<Option<(String, SentIssue)>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT issue_repository, issue_number, issue_url FROM feedback_reports \
+                     WHERE report_key = ?1 AND issue_number IS NOT NULL",
+                    params![report_key],
+                    |row| {
+                        let issue = SentIssue {
+                            number: row.get::<_, i64>(1)? as u64,
+                            url: row.get(2)?,
+                        };
+                        Ok((row.get(0)?, issue))
+                    },
+                )
+                .optional()
+        })
+    }
+
+    /// Record how it goes to put the pictures of a sent report into its issue.
+    pub fn set_picture_upload(
+        &self,
+        report_key: &str,
+        upload: &PictureUpload,
+        changed_at: i64,
+    ) -> Result<(), PortError> {
+        let (state, failure) = match upload {
+            PictureUpload::Running => ("running", None),
+            PictureUpload::Added => ("added", None),
+            PictureUpload::Failed(failure) => ("failed", Some(failure)),
+        };
         self.db.with(|connection| {
             connection
                 .execute(
-                    "UPDATE feedback_reports SET report_status = 'sent', sent_by_person_key = ?2, \
-                     sent_at = ?3, issue_number = ?4, issue_url = ?5, issue_repository = ?6 \
-                     WHERE report_key = ?1",
-                    params![
-                        report_key,
-                        sent_by_person_key,
-                        sent_at,
-                        issue.number as i64,
-                        issue.url,
-                        repository
-                    ],
+                    "UPDATE feedback_picture_uploads SET upload_state = ?2, failure_text = ?3, \
+                     changed_at = ?4 WHERE report_key = ?1",
+                    params![report_key, state, failure, changed_at],
                 )
                 .map(|_| ())
+        })
+    }
+
+    /// Why the pictures of a sent report are not in its issue. `None` when they are,
+    /// when they are on their way, and when an admin left it at that.
+    pub fn pictures_problem(&self, report_key: &str) -> Result<Option<String>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT coalesce(failure_text, '') FROM feedback_picture_uploads \
+                     WHERE report_key = ?1 AND upload_state = 'failed'",
+                    params![report_key],
+                    |row| row.get(0),
+                )
+                .optional()
+        })
+    }
+
+    /// Leave an issue without the pictures that could not be put into it. Says
+    /// whether there was one.
+    pub fn leave_pictures_out(&self, report_key: &str, changed_at: i64) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            connection
+                .execute(
+                    "UPDATE feedback_picture_uploads SET upload_state = 'left_out', \
+                     changed_at = ?2 WHERE report_key = ?1 AND upload_state = 'failed'",
+                    params![report_key, changed_at],
+                )
+                .map(|changed| changed > 0)
+        })
+    }
+
+    /// The uploads that ran when the server stopped have failed.
+    pub fn fail_stopped_uploads(&self, failure: &str, changed_at: i64) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection
+                .execute(
+                    "UPDATE feedback_picture_uploads SET upload_state = 'failed', \
+                     failure_text = ?1, changed_at = ?2 WHERE upload_state = 'running'",
+                    params![failure, changed_at],
+                )
+                .map(|_| ())
+        })
+    }
+
+    /// The name of every picture file that belongs to a report.
+    pub fn picture_file_names(&self) -> Result<HashSet<String>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .prepare("SELECT picture_file_name FROM feedback_report_pictures")?
+                .query_map([], |row| row.get(0))?
+                .collect()
         })
     }
 }

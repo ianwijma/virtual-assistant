@@ -1,16 +1,20 @@
 //! The feedback messages of the admin panel. Admins only; the rules live in
 //! the feedback service.
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_modules::feedback::ReportKind;
 use heem_protocol::admin::{
-    AdminRefusedReason, EditReportText, FeedbackStatus, FindReportOfNotification, GithubTokenCheck,
-    GithubTokenState, ListReports, ListedReport, MarkReportReported, PreviewReport,
-    ReadGithubToken, RemoveGithubToken, RemoveReportAttachment, RemoveReportLogs, ReportAttachment,
-    ReportAttachmentKind, ReportEdited, ReportLogUndo, ReportOfNotification, ReportPreviewed,
-    ReportSent, ReportsListed, RestoreReportAttachment, RestoreReportLogs, SendReport,
-    SetGithubToken,
+    AddReportPictures, AdminRefusedReason, EditReportText, FeedbackStatus,
+    FindReportOfNotification, GithubTokenCheck, GithubTokenState, LeaveReportPicturesOut,
+    ListReports, ListedReport, MarkReportReported, PreviewReport, ReadGithubToken,
+    ReadReportPicture, RemoveGithubToken, RemoveReportAttachment, RemoveReportLogs,
+    ReportAttachment, ReportAttachmentKind, ReportEdited, ReportLogUndo, ReportOfNotification,
+    ReportPicture, ReportPictureRead, ReportPreviewed, ReportSent, ReportsListed,
+    RestoreReportAttachment, RestoreReportLogs, SendReport, SetGithubToken,
+    SetReportPictureRemoved,
 };
 use heem_protocol::feedback::FeedbackKind;
 use heem_protocol::ids::Timestamp;
@@ -20,7 +24,7 @@ use super::Admin;
 use super::permit::admin_only;
 use crate::feedback::{
     AttachmentContent, DEVICE_TYPE_FACT_LABEL, FeedbackError, LogRemoval, ReportReview,
-    ReportStatus, StoredAttachment, TokenCheck, TokenState, one_line_title,
+    ReportStatus, SentReport, StoredAttachment, TokenCheck, TokenState, one_line_title,
 };
 
 fn kind_of(kind: ReportKind) -> FeedbackKind {
@@ -75,6 +79,7 @@ fn previewed(review: ReportReview) -> ReportPreviewed {
         preview,
         report,
         issue_url,
+        pictures_problem,
         has_github_token,
         new_issue_link,
         is_send_uncertain,
@@ -100,8 +105,19 @@ fn previewed(review: ReportReview) -> ReportPreviewed {
         device_type,
         words: report.words,
         report_attachments,
+        report_pictures: report
+            .pictures
+            .into_iter()
+            .map(|picture| ReportPicture {
+                picture_position: picture.position,
+                width: picture.width,
+                height: picture.height,
+                is_removed: picture.removed,
+            })
+            .collect(),
         report_status: status_of(report.status),
         issue_url,
+        pictures_problem,
         has_github_token,
         new_issue_link,
         is_send_uncertain,
@@ -138,6 +154,7 @@ impl Admin {
                                     filed_by_name: report.filed_by_name,
                                     filed_at: Timestamp(report.filed_at),
                                     status: status_of(report.status),
+                                    is_missing_pictures: report.is_missing_pictures,
                                 })
                                 .collect();
                             self.reply(actor, re, &ReportsListed { reports });
@@ -175,16 +192,13 @@ impl Admin {
                             actor,
                         )
                         .await;
-                    match sent {
-                        Ok(issue) => self.reply(
-                            actor,
-                            re,
-                            &ReportSent {
-                                issue_url: issue.url,
-                            },
-                        ),
-                        Err(error) => self.feedback_failed(actor, re, error),
-                    }
+                    self.sent(actor, re, sent);
+                }
+            }
+            "feedback.add_pictures" => {
+                if let Some(message) = self.decode::<AddReportPictures>(envelope) {
+                    let sent = service.add_pictures_again(&message.report_key, actor).await;
+                    self.sent(actor, re, sent);
                 }
             }
             "feedback.set_token" => {
@@ -207,6 +221,39 @@ impl Admin {
             "feedback.mark_reported" => {
                 if let Some(message) = self.decode::<MarkReportReported>(envelope) {
                     self.edited(actor, re, service.mark_reported(&message.report_key, actor));
+                }
+            }
+            "feedback.leave_pictures_out" => {
+                if let Some(message) = self.decode::<LeaveReportPicturesOut>(envelope) {
+                    let done = service.leave_pictures_out(&message.report_key, actor);
+                    self.edited(actor, re, done);
+                }
+            }
+            "feedback.read_picture" => {
+                if let Some(message) = self.decode::<ReadReportPicture>(envelope) {
+                    let ReadReportPicture {
+                        report_key,
+                        picture_position,
+                    } = message;
+                    match service.picture(&report_key, picture_position, actor) {
+                        Ok(jpeg) => {
+                            let picture_base64 = STANDARD.encode(jpeg);
+                            self.reply(actor, re, &ReportPictureRead { picture_base64 });
+                        }
+                        Err(error) => self.feedback_failed(actor, re, error),
+                    }
+                }
+            }
+            "feedback.set_picture_removed" => {
+                if let Some(message) = self.decode::<SetReportPictureRemoved>(envelope) {
+                    let done = service.set_picture_removed(
+                        &message.report_key,
+                        message.review_revision,
+                        message.picture_position,
+                        message.is_removed,
+                        actor,
+                    );
+                    self.edited(actor, re, done);
                 }
             }
             "feedback.edit_text" => {
@@ -272,6 +319,20 @@ impl Admin {
             _ => return Ok(false),
         }
         Ok(true)
+    }
+
+    fn sent(&self, actor: &Actor, re: MessageId, sent: Result<SentReport, FeedbackError>) {
+        match sent {
+            Ok(sent) => self.reply(
+                actor,
+                re,
+                &ReportSent {
+                    issue_url: sent.issue.url,
+                    pictures_problem: sent.pictures_problem,
+                },
+            ),
+            Err(error) => self.feedback_failed(actor, re, error),
+        }
     }
 
     fn token_answered(
@@ -345,6 +406,7 @@ mod tests {
                     platform: "linux".to_string(),
                     device_type: "Desktop".to_string(),
                     app_log_lines: vec!["timer 1 ringing".to_string()],
+                    pictures: Vec::new(),
                 },
             )
             .unwrap()

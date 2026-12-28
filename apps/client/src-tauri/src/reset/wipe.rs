@@ -411,6 +411,7 @@ mod tests {
                 assert_eq!(i64::try_from(of_home).unwrap(), sign_in_rows);
                 assert_eq!(rows(dir, "waiting_feedback_reports"), 0);
                 assert_eq!(rows(dir, "waiting_feedback_report_log_lines"), 0);
+                assert_eq!(rows(dir, "waiting_feedback_report_pictures"), 0);
             }
         }
     }

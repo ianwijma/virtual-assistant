@@ -7,6 +7,7 @@
 
 mod device_description;
 mod github;
+mod pictures;
 mod preview;
 mod server_log_lines;
 mod service;
@@ -25,6 +26,7 @@ pub use device_description::{DeviceDescriptions, LiveReportAttachments};
 pub use github::{CreateIssueError, GitHubIssue, GitHubIssues, IssueTracker, TokenCheck};
 // What an assistant's tool files a report with, also for the tests of the app.
 pub use heem_modules::feedback::{FeedbackFiler, FiledReport, ReportKind};
+pub use pictures::{CleanPicture, PictureProblem, clean_pictures};
 pub use preview::{
     DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview, new_issue_link, one_line_title,
 };
@@ -33,11 +35,11 @@ pub use server_log_lines::{
 };
 pub use service::{
     AppReport, DeviceDetails, FeedbackError, FeedbackService, KeepReport, ReportAttachments,
-    ReportNotifier, ReportReview, TokenState,
+    ReportNotifier, ReportReview, SentReport, TokenState,
 };
 pub use store::{
     AttachmentContent, LogRemoval, ReportStatus, ReportSummary, SentIssue, SqliteFeedbackStore,
-    StoredAttachment, StoredReport,
+    StoredAttachment, StoredPicture, StoredReport,
 };
 
 /// The repository reports go to when the setting is not set.

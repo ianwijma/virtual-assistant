@@ -80,6 +80,7 @@ async fn a_bug_report_from_a_device_reaches_every_admin_with_both_sets_of_log_li
         platform: "linux".to_string(),
         device_type: "Desktop".to_string(),
         app_log_lines: vec!["app line one".to_string(), "app line two".to_string()],
+        pictures_base64: Vec::new(),
     };
     let filed: FeedbackFiled = filing_device.ask(&report).await;
     assert!(!filed.report_key.is_empty());
