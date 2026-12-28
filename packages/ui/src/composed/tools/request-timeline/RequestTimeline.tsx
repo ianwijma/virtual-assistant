@@ -43,6 +43,8 @@ export type RequestRowProps = Omit<
   who: string;
   /** What was asked, one line. */
   asked: string;
+  /** What was answered, one line under it. */
+  reply?: string;
   /** How long it took, such as "1.42 s". Left out while it runs or when it failed. */
   total?: string;
   /** Failed, or still running. */
@@ -68,6 +70,7 @@ export function RequestRow({
   time,
   who,
   asked,
+  reply,
   total,
   state,
   composed,
@@ -118,7 +121,17 @@ export function RequestRow({
       }
       description={
         <span className="flex flex-col gap-[2px] pt-[2px]">
-          <span className="overflow-hidden text-ellipsis">{asked}</span>
+          <span
+            className={cx(
+              "overflow-hidden text-ellipsis",
+              reply && "text-text",
+            )}
+          >
+            {asked}
+          </span>
+          {reply ? (
+            <span className="overflow-hidden text-ellipsis">{reply}</span>
+          ) : null}
           <TimingStrip
             parts={parts}
             className={cx(
@@ -325,7 +338,8 @@ export function RequestPage({
         </div>
         {steps.map((step, place) => (
           <Step
-            key={step.name}
+            // A tool can be used more than once.
+            key={`${step.name} ${step.tool ?? ""} ${step.start}`}
             step={step}
             total={total}
             slow={place === slowest}

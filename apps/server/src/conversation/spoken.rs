@@ -15,6 +15,7 @@ use heem_voice::stream::AnswerOutcome;
 use tokio::sync::{mpsc, oneshot};
 
 use super::output::Output;
+use super::request_notes::{SettleAtEnd, TurnNotes};
 use super::turn::entry;
 use super::{Conversations, PersonsWords, ReplySink, TurnOrigin, UsedTools};
 use crate::identity::secrets::new_id;
@@ -103,19 +104,25 @@ impl Conversations {
         let (piece_sender, piece_receiver) = mpsc::unbounded_channel::<String>();
         let (outcome_sender, outcome_receiver) = oneshot::channel::<AnswerOutcome>();
         let (saved_sender, saved_receiver) = oneshot::channel::<()>();
-        let used_tools = Arc::new(UsedTools::default());
+        let request_id = new_id();
+        let notes = TurnNotes::new(self.clock.clone(), from.actor.person.clone());
+        self.waiting_notes.add(&request_id, notes.clone());
+        let mut out = Output::new(Arc::new(PiecesSink(piece_sender.clone())));
+        out.skip_final_answer = true;
+        out.request_id = Some(request_id.clone());
+        out.note_for_request_list(notes.clone());
+        let used_tools = out.used_tools.clone();
         let ending = SpokenEnding {
             outcome: outcome_sender,
             saved: saved_receiver,
             conversations: self.clone(),
             actor: from.actor.clone(),
             assistant: assistant.clone(),
-            used_tools: used_tools.clone(),
+            used_tools,
         };
         let conversations = self.clone();
-        let request_id = new_id();
-        let turn_request_id = request_id.clone();
         tokio::spawn(async move {
+            let running = SettleAtEnd(notes);
             let key = (assistant.clone(), from.actor.person.clone());
             let lock = conversations
                 .locks
@@ -139,10 +146,6 @@ impl Conversations {
                 shown_text: Some(request_text),
                 opened_email: None,
             };
-            let mut out = Output::new(Arc::new(PiecesSink(piece_sender.clone())));
-            out.skip_final_answer = true;
-            out.request_id = Some(turn_request_id);
-            out.used_tools = used_tools;
             let effects = out.effects.clone();
             let mut conversation = None;
             let outcome = {
@@ -178,6 +181,8 @@ impl Conversations {
                     }
                 }
             };
+            // Its timeline waits for this, and not for what was heard.
+            drop(running);
             // The words of earlier steps are saved with their tool calls already.
             let saved_with_calls = out.saved_with_calls.clone();
             let (failed, reminder) = match outcome {

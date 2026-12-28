@@ -3,9 +3,13 @@ use std::sync::Arc;
 use heem_core::fakes::FakeClock;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
-use heem_protocol::admin_logs::{AdminAccessKind, ListAdminAccess, LogFilter, LogPagePosition};
+use heem_protocol::admin_logs::{
+    AdminAccessKind, ListAdminAccess, ListRequestTimelines, LogFilter, LogPagePosition,
+    RequestTimelinesListed, RequestToolOutcome,
+};
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::{Envelope, Message, MessageId};
+use heem_voice::stream::{RequestTimeline, TimelineStep};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use super::AdminLogs;
@@ -19,6 +23,9 @@ use crate::summoning::{
     DecisionScore, HEARD_WORDS_KEPT_MS, SqliteSummoningLog, SummoningLog, SummoningLogEntry,
     SummoningReason, SummoningState,
 };
+use crate::voice::{
+    RequestDetails, RequestDetailsSource, RequestToolCall, VoiceTimelines, WordsPlace,
+};
 
 fn actor(person: &str, role: Role) -> Actor {
     Actor {
@@ -29,7 +36,10 @@ fn actor(person: &str, role: Role) -> Actor {
 }
 
 fn logs() -> (AdminLogs, AccessLog, UnboundedReceiver<Command>) {
-    let database = Database::open_in_memory().unwrap();
+    logs_on(Database::open_in_memory().unwrap())
+}
+
+fn logs_on(database: Database) -> (AdminLogs, AccessLog, UnboundedReceiver<Command>) {
     let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(Timestamp(1000)));
     let identity = Identity::new(database.clone(), clock.clone());
     let event_log = Arc::new(SqliteEventLog::new(
@@ -68,6 +78,107 @@ fn list_admin_access() -> Envelope {
         },
     )
     .unwrap()
+}
+
+/// What the turn of one spoken request on a household tablet left.
+struct LeftByTurn(RequestDetails);
+
+impl RequestDetailsSource for LeftByTurn {
+    fn take(&self, _: &str) -> Option<RequestDetails> {
+        Some(self.0.clone())
+    }
+}
+
+#[tokio::test]
+async fn the_words_of_another_person_are_noted_and_go_with_their_conversation() {
+    let database = Database::open_in_memory().unwrap();
+    let (logs, access_log, mut replies) = logs_on(database.clone());
+    database
+        .with(|connection| {
+            connection.execute_batch(
+                "INSERT INTO conversations VALUES ('c1', 'a1', 'bob', 1, 1);
+                 INSERT INTO conversation_entries
+                    (conversation_id, entry_number, role, entry_text, device_id, was_typed,
+                     created_at)
+                 VALUES ('c1', 1, 'user', 'Earlier', 'd2', 0, 1),
+                        ('c1', 2, 'assistant', 'Yes?', 'd2', 0, 1),
+                        ('c1', 3, 'user', 'Set a timer', 'd2', 0, 1),
+                        ('c1', 4, 'tool', '{\"secret\":1}', 'd2', 0, 1),
+                        ('c1', 5, 'assistant', 'It is set. [[smile]]', 'd2', 0, 1),
+                        ('c1', 6, 'user', 'Later', 'd2', 0, 1);",
+            )
+        })
+        .unwrap();
+    let details = RequestDetails {
+        person: Some(PersonId("bob".into())),
+        words: Some(WordsPlace {
+            conversation_id: "c1".into(),
+            entry_number: 3,
+        }),
+        tool_calls: vec![RequestToolCall {
+            tool_name: "timer_set".into(),
+            started_monotonic_ms: 150,
+            ended_monotonic_ms: 190,
+            outcome: "done",
+        }],
+    };
+    let mut timeline = RequestTimeline::new();
+    timeline.push(TimelineStep::SpeechStopped, 100);
+    timeline.push(TimelineStep::AssistantAsked, 110);
+    timeline.request_id = Some("r1".into());
+    // The tablet is nobody's: the person is the one whose voice was known.
+    VoiceTimelines::new(
+        database.clone(),
+        Arc::new(FakeClock::new(Timestamp(5))) as Arc<dyn Clock>,
+    )
+    .with_origin(DeviceId("d2".into()), None)
+    .with_details(Arc::new(LeftByTurn(details)))
+    .record(&timeline)
+    .unwrap();
+
+    let ask = Envelope::new(
+        MessageId(1),
+        &ListRequestTimelines {
+            filter: LogFilter {
+                person: Some(PersonId("bob".into())),
+                ..LogFilter::default()
+            },
+            request_timeline_id: None,
+            before: None,
+        },
+    )
+    .unwrap();
+    let admin = actor("ann", Role::Admin);
+    logs.handle(&admin, &ask).await.unwrap();
+    let listed: RequestTimelinesListed = next_reply(&mut replies).decode().unwrap().unwrap();
+    let [entry] = &listed.timelines[..] else {
+        panic!("one request: {listed:?}");
+    };
+    let words = entry.words.as_ref().unwrap();
+    assert_eq!(words.asked_text, "Set a timer");
+    assert_eq!(words.answer_text, "It is set.");
+    assert!(!entry.was_typed);
+    assert_eq!(entry.tool_calls[0].tool_name, "timer_set");
+    assert_eq!(entry.tool_calls[0].started_at_ms, 50);
+    assert_eq!(entry.tool_calls[0].outcome, RequestToolOutcome::Done);
+    let noted = || {
+        let (entries, _) = access_log.list(&LogFilter::default(), None, 10).unwrap();
+        entries
+            .into_iter()
+            .map(|one| one.accessed_person.0)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(noted(), ["bob"]);
+
+    // The conversation goes, and with it the words. The request itself stays.
+    database
+        .with(|connection| connection.execute("DELETE FROM conversation_entries", []))
+        .unwrap();
+    logs.handle(&admin, &ask).await.unwrap();
+    let listed: RequestTimelinesListed = next_reply(&mut replies).decode().unwrap().unwrap();
+    assert_eq!(listed.timelines[0].words, None);
+    // Nobody's words were read this time.
+    assert_eq!(noted(), ["bob"]);
 }
 
 #[tokio::test]

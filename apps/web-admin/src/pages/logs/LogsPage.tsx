@@ -1,4 +1,4 @@
-import { Sparkle } from "@heem/assets/icons";
+import { Sparkle, Warning } from "@heem/assets/icons";
 import type {
   AdminAccessEntry,
   LogFilter,
@@ -20,6 +20,7 @@ import {
   MenuItem,
   PageHead,
   RequestPage,
+  type RequestPageStep,
   RequestRow,
   Row,
 } from "@heem/ui";
@@ -43,7 +44,9 @@ import {
   TIME_RANGES,
   type TimeRange,
   timeLabel,
+  toolStepsOf,
   valueText,
+  whoAsked,
 } from "./rows";
 
 export type LogsView = "requests" | "summoning" | "access" | "audit";
@@ -289,6 +292,34 @@ export function LogsPage(
   };
   const loadOlderNow = useRef(loadOlder);
   loadOlderNow.current = loadOlder;
+
+  // A request opened by its address may be older than the rows that are loaded.
+  const listed =
+    loaded?.view === "requests"
+      ? loaded.rows.find(
+          (one) => String(one.request_timeline_id) === openRequest,
+        )
+      : undefined;
+  const [unlisted, setUnlisted] = useState<RequestTimelineEntry>();
+  const isUnlisted =
+    view === "requests" && loaded?.view === view && !listed && !!openRequest;
+  useEffect(() => {
+    setUnlisted(undefined);
+    const id = Number(openRequest);
+    if (!isUnlisted || !Number.isSafeInteger(id)) return;
+    let current = true;
+    api.getTimeline(id).then(
+      (found) => {
+        if (current) setUnlisted(found);
+      },
+      (error: unknown) => {
+        if (current) setProblem(messageOf(error));
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, isUnlisted, openRequest]);
 
   // Reaching the end of the list loads the older page. Watching again after
   // every page asks again when the end is still in sight.
@@ -559,8 +590,17 @@ export function LogsPage(
                   <RequestRow
                     key={one.request_timeline_id}
                     time={timeLabel(one.finished_at)}
-                    who={personName(one.person)}
-                    asked={deviceName(one.device)}
+                    who={[
+                      whoAsked(one, personName),
+                      ...(one.words ? [deviceName(one.device)] : []),
+                      ...(one.was_typed ? ["typed"] : []),
+                    ].join(" · ")}
+                    asked={
+                      one.words
+                        ? `“${one.words.asked_text}”`
+                        : deviceName(one.device)
+                    }
+                    reply={one.words?.answer_text || undefined}
                     total={secondsLabel(total)}
                     composed={one.screens.length > 0}
                     parts={steps.map((step, place) => ({
@@ -633,18 +673,32 @@ export function LogsPage(
     );
   }
 
-  const opened =
-    shown?.view === "requests"
-      ? shown.rows.find(
-          (one) => String(one.request_timeline_id) === openRequest,
-        )
-      : undefined;
+  const opened = shown?.view === "requests" ? (listed ?? unlisted) : undefined;
   if (opened) {
-    const total = opened.steps[opened.steps.length - 1]?.at_ms ?? 0;
+    const tools = toolStepsOf(opened.tool_calls);
+    const total = Math.max(
+      opened.steps[opened.steps.length - 1]?.at_ms ?? 0,
+      ...tools.map((one) => one.start + one.duration),
+    );
     const time = timeLabel(opened.finished_at);
-    const who = personName(opened.person);
+    const who = whoAsked(opened, personName);
     const steps = stepsOf(opened.steps);
     const screens = screensByStep(steps, opened.screens);
+    const stepsWithCards: RequestPageStep[] = steps.map((step, place) => {
+      const shownNow = screens[place] ?? [];
+      return shownNow.length === 0
+        ? step
+        : {
+            ...step,
+            noteIcon: <Sparkle aria-hidden />,
+            note: <span>{shownNow.map(screenLabel).join(" · ")}</span>,
+          };
+    });
+    const toolsWithNotes: RequestPageStep[] = tools.map((tool) => ({
+      ...tool,
+      noteFailed: tool.failed,
+      noteIcon: tool.note ? <Warning aria-hidden /> : undefined,
+    }));
     return (
       <>
         <BackLink
@@ -655,27 +709,34 @@ export function LogsPage(
         </BackLink>
         <RequestPage
           head={
-            <PageHead
-              path={["Requests", time]}
-              title={`${who}, ${time}`}
-              sentence={deviceName(opened.device)}
-            />
+            <>
+              <PageHead
+                path={["Requests", time]}
+                title={`${who}, ${time}`}
+                sentence={deviceName(opened.device)}
+              />
+              {opened.words ? (
+                <div className="flex flex-col gap-1 [overflow-wrap:anywhere]">
+                  <p className="type-body-strong m-0">
+                    “{opened.words.asked_text}”
+                  </p>
+                  <p className="type-body m-0 text-text-2">
+                    {opened.words.answer_text || "No answer."}
+                  </p>
+                </div>
+              ) : null}
+            </>
           }
           facts={[
             { label: "Total", value: secondsLabel(total), mono: true },
             { label: "Person", value: who },
             { label: "Device", value: deviceName(opened.device) },
+            ...(opened.was_typed ? [{ label: "Asked", value: "Typed" }] : []),
           ]}
-          steps={steps.map((step, place) => {
-            const shownNow = screens[place] ?? [];
-            return shownNow.length === 0
-              ? step
-              : {
-                  ...step,
-                  noteIcon: <Sparkle aria-hidden />,
-                  note: <span>{shownNow.map(screenLabel).join(" · ")}</span>,
-                };
-          })}
+          // By when they began: a tool stands under the step it ran in.
+          steps={[...stepsWithCards, ...toolsWithNotes].sort(
+            (one, other) => one.start - other.start,
+          )}
           total={Math.max(total, 1)}
         />
       </>

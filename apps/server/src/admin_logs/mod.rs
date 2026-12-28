@@ -2,8 +2,10 @@
 //! changes with their undo, and the admin access log. Only an admin may read
 //! them. `connection` hands every `logs.*` message to [`AdminLogs::handle`].
 
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
+use heem_core::character::TagStripper;
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
@@ -13,9 +15,10 @@ use heem_protocol::admin::{AdminRefused, AdminRefusedReason};
 use heem_protocol::admin_logs::{
     AdminAccessKind, AdminAccessListed, ListAdminAccess, ListRequestTimelines, ListSettingChanges,
     ListSummoningDecisions, LogFilter, LogPagePosition, RequestTimelineEntry,
-    RequestTimelineScreen, RequestTimelineStep, RequestTimelinesListed, SettingChangeLogEntry,
-    SettingChangeUndone, SettingChangesListed, SummoningDecisionEntry, SummoningDecisionScore,
-    SummoningDecisionsListed, UndoSettingChange,
+    RequestTimelineScreen, RequestTimelineStep, RequestTimelineToolCall, RequestTimelinesListed,
+    RequestToolOutcome, RequestWords, SettingChangeLogEntry, SettingChangeUndone,
+    SettingChangesListed, SummoningDecisionEntry, SummoningDecisionScore, SummoningDecisionsListed,
+    UndoSettingChange,
 };
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::permission::PermissionDenied;
@@ -79,8 +82,24 @@ impl AdminLogs {
                 else {
                     return Ok(true);
                 };
-                let (timelines, older_entries_exist) =
-                    self.timelines(&message.filter, message.before.as_ref())?;
+                let (timelines, older_entries_exist) = self.timelines(
+                    &message.filter,
+                    message.request_timeline_id,
+                    message.before.as_ref(),
+                )?;
+                // Before the reply: without the entries nobody's words go out. A
+                // guest is nobody, and has no entry.
+                let read_people: BTreeSet<&PersonId> = timelines
+                    .iter()
+                    .filter(|one| one.words.is_some())
+                    .filter_map(|one| one.person.as_ref())
+                    .collect();
+                self.access_log.note_all(
+                    actor,
+                    read_people,
+                    AdminAccessKind::Read,
+                    "logs.list_timelines",
+                )?;
                 self.reply(
                     actor,
                     re,
@@ -268,6 +287,7 @@ impl AdminLogs {
     fn timelines(
         &self,
         filter: &LogFilter,
+        only_id: Option<i64>,
         before: Option<&LogPagePosition>,
     ) -> Result<(Vec<RequestTimelineEntry>, bool), PortError> {
         let page_size = self.page_size;
@@ -282,19 +302,30 @@ impl AdminLogs {
                      AND (?4 IS NULL OR device_id = ?4) \
                      AND (?5 IS NULL OR finished_at < ?5 \
                           OR (finished_at = ?5 AND request_timeline_id < ?6)) \
+                     AND (?8 IS NULL OR request_timeline_id = ?8) \
                      ORDER BY finished_at DESC, request_timeline_id DESC \
                      LIMIT ?7",
                 )?;
-                let rows = select.query_map(page_params(filter, before, page_size), |row| {
-                    Ok(RequestTimelineEntry {
-                        request_timeline_id: row.get(0)?,
-                        finished_at: Timestamp(row.get(1)?),
-                        device: row.get::<_, Option<String>>(2)?.map(DeviceId),
-                        person: row.get::<_, Option<String>>(3)?.map(PersonId),
-                        steps: Vec::new(),
-                        screens: Vec::new(),
-                    })
-                })?;
+                let (since, until, person, device, before_at, before_id, limit) =
+                    page_params(filter, before, page_size);
+                let rows = select.query_map(
+                    params![
+                        since, until, person, device, before_at, before_id, limit, only_id
+                    ],
+                    |row| {
+                        Ok(RequestTimelineEntry {
+                            request_timeline_id: row.get(0)?,
+                            finished_at: Timestamp(row.get(1)?),
+                            device: row.get::<_, Option<String>>(2)?.map(DeviceId),
+                            person: row.get::<_, Option<String>>(3)?.map(PersonId),
+                            steps: Vec::new(),
+                            screens: Vec::new(),
+                            tool_calls: Vec::new(),
+                            was_typed: false,
+                            words: None,
+                        })
+                    },
+                )?;
                 rows.collect::<rusqlite::Result<_>>()?
             };
             let (mut entries, older_entries_exist) = split_page(entries, page_size);
@@ -306,7 +337,23 @@ impl AdminLogs {
                 "SELECT screen_number, rounds_needed, shown_at_ms FROM request_timeline_screens \
                  WHERE request_timeline_id = ?1 ORDER BY screen_number",
             )?;
+            let mut tool_calls = connection.prepare(
+                "SELECT tool_name, started_at_ms, ended_at_ms, call_outcome \
+                 FROM request_timeline_tool_calls \
+                 WHERE request_timeline_id = ?1 ORDER BY call_number",
+            )?;
             for entry in &mut entries {
+                entry.words = words_of(connection, entry.request_timeline_id)?;
+                entry.tool_calls = tool_calls
+                    .query_map(params![entry.request_timeline_id], |row| {
+                        Ok(RequestTimelineToolCall {
+                            tool_name: row.get(0)?,
+                            started_at_ms: row.get::<_, i64>(1)? as u64,
+                            ended_at_ms: row.get::<_, i64>(2)? as u64,
+                            outcome: tool_outcome(&row.get::<_, String>(3)?),
+                        })
+                    })?
+                    .collect::<rusqlite::Result<_>>()?;
                 entry.screens = screens
                     .query_map(params![entry.request_timeline_id], |row| {
                         Ok(RequestTimelineScreen {
@@ -324,6 +371,9 @@ impl AdminLogs {
                         })
                     })?
                     .collect::<rusqlite::Result<_>>()?;
+                // Every spoken request has the end of its speech.
+                let has = |kind: &str| entry.steps.iter().any(|step| step.step_kind == kind);
+                entry.was_typed = has("assistant_asked") && !has("speech_stopped");
             }
             Ok((entries, older_entries_exist))
         })
@@ -480,6 +530,79 @@ impl AdminLogs {
                 reason: reason.to_string(),
             },
         );
+    }
+}
+
+/// The most characters of what was asked, and of the answer, that the request list gets.
+const WORDS_CHARS_MAX: usize = 2_000;
+
+/// The words of a request, read from its conversation: what the person said, and what the
+/// assistant said until the person's next words. None when the conversation does not have
+/// them.
+fn words_of(
+    connection: &rusqlite::Connection,
+    request_timeline_id: i64,
+) -> rusqlite::Result<Option<RequestWords>> {
+    let found = connection
+        .query_row(
+            "SELECT entry.conversation_id, entry.entry_number, entry.entry_text, \
+                    (SELECT min(later.entry_number) FROM conversation_entries later \
+                     WHERE later.conversation_id = entry.conversation_id \
+                     AND later.entry_number > entry.entry_number AND later.role = 'user') \
+             FROM request_timeline_conversations place \
+             JOIN conversation_entries entry \
+                 ON entry.conversation_id = place.conversation_id \
+                 AND entry.entry_number = place.words_entry_number \
+             WHERE place.request_timeline_id = ?1",
+            params![request_timeline_id],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, Option<i64>>(3)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((conversation_id, entry_number, asked, next_words)) = found else {
+        return Ok(None);
+    };
+    let answers = connection
+        .prepare(
+            "SELECT entry_text FROM conversation_entries \
+             WHERE conversation_id = ?1 AND entry_number > ?2 \
+             AND (?3 IS NULL OR entry_number < ?3) \
+             AND role = 'assistant' AND entry_text <> '' ORDER BY entry_number",
+        )?
+        .query_map(params![conversation_id, entry_number, next_words], |row| {
+            row.get::<_, String>(0)
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let cut = |text: &str| text.trim().chars().take(WORDS_CHARS_MAX).collect();
+    Ok(Some(RequestWords {
+        asked_text: cut(&asked),
+        answer_text: cut(&without_tags(&answers.join(" "))),
+    }))
+}
+
+/// The answer as it was shown: a typed one is saved with its reply tags, such as `[[smile]]`.
+fn without_tags(answer: &str) -> String {
+    let mut stripper = TagStripper::new();
+    let mut shown = stripper.push(answer).text;
+    shown.push_str(&stripper.finish().text);
+    shown
+}
+
+/// A stored outcome of a tool. The table allows no other.
+fn tool_outcome(stored: &str) -> RequestToolOutcome {
+    match stored {
+        "done" => RequestToolOutcome::Done,
+        "refused" => RequestToolOutcome::Refused,
+        "timed_out" => RequestToolOutcome::TimedOut,
+        "approval_needed" => RequestToolOutcome::ApprovalNeeded,
+        "cut_off" => RequestToolOutcome::CutOff,
+        _ => RequestToolOutcome::Failed,
     }
 }
 

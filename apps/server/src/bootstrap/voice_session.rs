@@ -470,7 +470,8 @@ impl VoiceWiring {
             interruption: turn_taking.interruption,
             timelines: {
                 let timelines = VoiceTimelines::new(self.database.clone(), self.clock.clone())
-                    .with_origin(device, person);
+                    .with_origin(device, person)
+                    .with_details(self.conversations.clone());
                 match self.request_screens.get() {
                     Some(screens) => timelines.with_screens(screens.clone()),
                     None => timelines,

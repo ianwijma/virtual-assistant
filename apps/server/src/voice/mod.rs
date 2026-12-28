@@ -16,4 +16,7 @@ pub use cloud_speech::{
 pub use cloud_voices::{AskForVoices, CloudCompany, CloudVoices};
 pub use frames::{FrameError, MICROPHONE_FRAME_BYTES, decode_microphone, encode_speech};
 pub use session::{VoiceParts, VoiceSession, VoiceSink};
-pub use timelines::{RequestScreen, RequestScreens, VoiceTimelines};
+pub use timelines::{
+    RequestDetails, RequestDetailsSource, RequestScreen, RequestScreens, RequestToolCall,
+    VoiceTimelines, WordsPlace,
+};

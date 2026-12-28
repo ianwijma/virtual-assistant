@@ -25,6 +25,8 @@ export type LogsApi = {
     filter: LogFilter,
     before?: LogPagePosition,
   ): Promise<LogPage<RequestTimelineEntry>>;
+  /** One request, also when it is too old for the first page. */
+  getTimeline(id: number): Promise<RequestTimelineEntry | undefined>;
   listSummoning(
     filter: LogFilter,
     before?: LogPagePosition,
@@ -77,6 +79,15 @@ export function createServerLogsApi(bridge: Bridge): LogsApi {
         rows: body.timelines ?? [],
         olderEntriesExist: body.older_entries_exist ?? false,
       };
+    },
+    async getTimeline(id) {
+      const answer = await bridge.request("logs.list_timelines", {
+        filter: {},
+        request_timeline_id: id,
+      });
+      if (answer.type !== "logs.timelines") throw refusal(answer);
+      return (answer.body as { timelines?: RequestTimelineEntry[] })
+        .timelines?.[0];
     },
     async listSummoning(filter, before) {
       const answer = await bridge.request("logs.list_summoning", {
@@ -178,6 +189,50 @@ export function createFakeLogsApi(
         { step_kind: "reply_spoken", at_ms: 1300 },
       ],
       screens: [{ screen_number: 1, rounds_needed: 2, shown_at_ms: 820 }],
+      tool_calls: [
+        {
+          tool_name: "weather_forecast",
+          started_at_ms: 120,
+          ended_at_ms: 370,
+          outcome: "done",
+        },
+        {
+          tool_name: "web_search",
+          started_at_ms: 450,
+          ended_at_ms: 700,
+          outcome: "timed_out",
+        },
+      ],
+      was_typed: false,
+      words: {
+        asked_text: "What is the weather tomorrow?",
+        answer_text: "Twelve degrees, with rain after three.",
+      },
+    },
+    {
+      request_timeline_id: 3,
+      finished_at: now - 1.2 * HOUR,
+      device: "d2",
+      person: "p1",
+      steps: [
+        { step_kind: "assistant_asked", at_ms: 0 },
+        { step_kind: "assistant_first_text", at_ms: 520 },
+        { step_kind: "finished", at_ms: 900 },
+      ],
+      screens: [],
+      tool_calls: [
+        {
+          tool_name: "list_add_item",
+          started_at_ms: 180,
+          ended_at_ms: 210,
+          outcome: "done",
+        },
+      ],
+      was_typed: true,
+      words: {
+        asked_text: "Add milk to the shopping list",
+        answer_text: "Milk is on the list.",
+      },
     },
     {
       request_timeline_id: 2,
@@ -188,6 +243,8 @@ export function createFakeLogsApi(
         { step_kind: "reply_spoken", at_ms: 700 },
       ],
       screens: [],
+      tool_calls: [],
+      was_typed: false,
     },
   ];
   const decisions: SummoningDecisionEntry[] = [
@@ -307,6 +364,9 @@ export function createFakeLogsApi(
         people: (one) => [one.person],
         device: (one) => one.device,
       });
+    },
+    async getTimeline(id) {
+      return timelines.find((one) => one.request_timeline_id === id);
     },
     async listSummoning(filter, before) {
       return narrow(decisions, filter, before, {

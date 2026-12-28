@@ -71,6 +71,50 @@ pub struct RequestTimelineScreen {
     pub shown_at_ms: u64,
 }
 
+/// How the use of a tool ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum RequestToolOutcome {
+    /// It did its work.
+    Done,
+    /// It gave an error.
+    Failed,
+    /// A check said no.
+    Refused,
+    /// It took longer than it may.
+    TimedOut,
+    /// It waits for an approval, and did not run.
+    ApprovalNeeded,
+    /// The request ended while it ran.
+    CutOff,
+}
+
+/// A tool an assistant used in a request. It never says what the tool was given
+/// or gave back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct RequestTimelineToolCall {
+    /// The tool's name, such as `timer_set`.
+    pub tool_name: String,
+    /// When it started, in milliseconds from the start of the request.
+    #[ts(type = "number")]
+    pub started_at_ms: u64,
+    /// When it ended, on the same clock.
+    #[ts(type = "number")]
+    pub ended_at_ms: u64,
+    /// How it ended.
+    pub outcome: RequestToolOutcome,
+}
+
+/// What was said in a request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct RequestWords {
+    /// What the person said or typed.
+    pub asked_text: String,
+    /// What the assistant answered: of a spoken answer the part that was heard.
+    /// Empty when it did not.
+    pub answer_text: String,
+}
+
 /// One finished request, with the time each step took.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct RequestTimelineEntry {
@@ -91,6 +135,16 @@ pub struct RequestTimelineEntry {
     pub steps: Vec<RequestTimelineStep>,
     /// The cards an assistant showed, in order. Empty when it showed none.
     pub screens: Vec<RequestTimelineScreen>,
+    /// The tools an assistant used, in the order they started.
+    pub tool_calls: Vec<RequestTimelineToolCall>,
+    /// The person typed it.
+    pub was_typed: bool,
+    /// The words, as long as the conversation has them. Without them for a voice
+    /// that was refused, words about an email, and a request from before words
+    /// were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub words: Option<RequestWords>,
 }
 
 /// One decision of the summoner: which assistant answers, or why none does.
@@ -221,6 +275,10 @@ pub struct AdminAccessEntry {
 pub struct ListRequestTimelines {
     /// Which timelines to return.
     pub filter: LogFilter,
+    /// Only this one, for the page of a request that is not in the list yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub request_timeline_id: Option<i64>,
     /// Only timelines older than this position: the last entry of the
     /// previous page. Without it the newest page is returned.
     #[serde(default, skip_serializing_if = "Option::is_none")]

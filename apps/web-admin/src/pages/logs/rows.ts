@@ -4,6 +4,8 @@ import type {
   LogPagePosition,
   RequestTimelineEntry,
   RequestTimelineScreen,
+  RequestTimelineToolCall,
+  RequestToolOutcome,
   SettingChangeLogEntry,
   SummoningDecisionEntry,
   SummoningDecisionScore,
@@ -72,6 +74,46 @@ export function stepsOf(
       duration: next ? next.at_ms - step.at_ms : 0,
     };
   });
+}
+
+/** What the page of a request says of a tool that did not simply do its work. */
+const TOOL_NOTES: Record<RequestToolOutcome, string | undefined> = {
+  done: undefined,
+  failed: "It gave an error.",
+  refused: "It was not allowed.",
+  timed_out: "It took too long.",
+  approval_needed: "It waits for an approval.",
+  cut_off: "The request ended first.",
+};
+
+/** A tool an assistant used, as a bar of its own. */
+export type ToolStep = RequestStep & {
+  tool: string;
+  failed: boolean;
+  note?: string;
+};
+
+export function toolStepsOf(calls: RequestTimelineToolCall[]): ToolStep[] {
+  return calls.map((call) => ({
+    name: "Tool call",
+    tool: call.tool_name,
+    start: call.started_at_ms,
+    duration: call.ended_at_ms - call.started_at_ms,
+    failed: ["failed", "timed_out", "cut_off"].includes(call.outcome),
+    note: TOOL_NOTES[call.outcome],
+  }));
+}
+
+/**
+ * Who asked. Without a person it was a guest. A request from before the words
+ * were kept does not say who it was on a household device.
+ */
+export function whoAsked(
+  one: Pick<RequestTimelineEntry, "person" | "words" | "was_typed">,
+  nameOf: (person: string) => string,
+): string {
+  if (one.person) return nameOf(one.person);
+  return one.words || one.was_typed ? "Guest" : "Unknown";
 }
 
 /** "0.71 s". */

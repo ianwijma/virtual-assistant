@@ -248,8 +248,13 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
             ],
         ])),
     );
-    let conversations =
-        Conversations::new(database, clock, assistants, providers, Arc::new(gateway));
+    let conversations = Conversations::new(
+        database.clone(),
+        clock,
+        assistants,
+        providers,
+        Arc::new(gateway),
+    );
     // The person has the advanced mode on.
     conversations.set_tools_told_check(Box::new(|actor| actor.person.is_some()));
 
@@ -294,6 +299,31 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
         .unwrap();
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].text, "eggs");
+
+    // The request list has it: who, the tool, and where the words are.
+    let kept: (String, String, String, String) = database
+        .with(|connection| {
+            connection.query_row(
+                "SELECT person_id, tool_name, call_outcome, entry_text \
+                 FROM request_timelines \
+                 JOIN request_timeline_tool_calls USING (request_timeline_id) \
+                 JOIN request_timeline_conversations USING (request_timeline_id) \
+                 JOIN conversation_entries USING (conversation_id) \
+                 WHERE entry_number = words_entry_number",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+        })
+        .unwrap();
+    assert_eq!(
+        kept,
+        (
+            "person-1".to_string(),
+            "lists.add_item".to_string(),
+            "done".to_string(),
+            "Add eggs to the shopping list".to_string(),
+        )
+    );
 }
 
 /// Run one typed turn against a scripted provider, and return what the device saw.

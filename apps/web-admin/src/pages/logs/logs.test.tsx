@@ -11,7 +11,9 @@ import {
   screensByStep,
   sinceOf,
   stepsOf,
+  toolStepsOf,
   valueText,
+  whoAsked,
 } from "./rows";
 
 describe("log rows", () => {
@@ -27,6 +29,43 @@ describe("log rows", () => {
       { name: "Model answered", start: 400, duration: 900 },
       { name: "Reply spoken", start: 1300, duration: 0 },
     ]);
+  });
+
+  it("draws a tool as a step, and says what went wrong with it", () => {
+    const call = (outcome: "done" | "timed_out" | "approval_needed") => ({
+      tool_name: "web_search",
+      started_at_ms: 200,
+      ended_at_ms: 500,
+      outcome,
+    });
+    const [done, late, asks] = toolStepsOf([
+      call("done"),
+      call("timed_out"),
+      call("approval_needed"),
+    ]);
+    expect(done).toEqual({
+      name: "Tool call",
+      tool: "web_search",
+      start: 200,
+      duration: 300,
+      failed: false,
+      note: undefined,
+    });
+    expect([late?.failed, late?.note]).toEqual([true, "It took too long."]);
+    expect([asks?.failed, asks?.note]).toEqual([
+      false,
+      "It waits for an approval.",
+    ]);
+  });
+
+  it("calls somebody without a person a guest, unless nothing says so", () => {
+    const words = { asked_text: "Hi", answer_text: "" };
+    const nameOf = (person: string) => `name of ${person}`;
+    expect(whoAsked({ person: "p1", was_typed: false }, nameOf)).toBe(
+      "name of p1",
+    );
+    expect(whoAsked({ words, was_typed: false }, nameOf)).toBe("Guest");
+    expect(whoAsked({ was_typed: false }, nameOf)).toBe("Unknown");
   });
 
   it("puts each card with the step it was shown in", () => {

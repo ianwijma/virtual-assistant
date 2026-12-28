@@ -15,13 +15,15 @@ use heem_core::ports::{PortError, PortErrorKind};
 use heem_modules::{Caller, Gateway, ToolOutcome};
 use heem_protocol::ids::AssistantId;
 use heem_protocol::voice::DeviceState;
+use heem_voice::stream::{RequestTimeline, TimelineStep};
 use serde_json::json;
 use tokio::task::JoinHandle;
 
 use super::on_device::TypedTurnGuard;
 use super::output::{Output, RunningEffects};
+use super::request_notes::TurnNotes;
 use super::store::NewEntry;
-use super::used_tools::TimedOutTools;
+use super::used_tools::{TimedOutTools, UsedTools};
 use super::{
     Conversations, FAILED_SENTENCE, GUESTS_REFUSED_SENTENCE, NOT_SHARED_SENTENCE, PersonsWords,
     ReplySink, STEP_LIMIT, SavedAnswer, TOOK_TOO_LONG_SENTENCE, ToolInputWatcher, TurnOrigin,
@@ -105,6 +107,7 @@ fn start_call(
     call: &ToolCall,
     effects: &Arc<RunningEffects>,
     timed_out: &Arc<TimedOutTools>,
+    used_tools: &Arc<UsedTools>,
 ) -> CallState {
     if let Some(refusal) = timed_out.refusal(&call.name) {
         return CallState::Finished(refusal);
@@ -121,14 +124,20 @@ fn start_call(
     let caller = caller.clone();
     let call = call.clone();
     let timed_out = timed_out.clone();
+    let used_tools = used_tools.clone();
     CallState::Started(AbortOnDrop(tokio::spawn(async move {
         let Some(effect) = effect else {
-            let outcome = gateway.call(&caller, &call).await;
+            let outcome = used_tools
+                .time(&call.name, gateway.call(&caller, &call))
+                .await;
             timed_out.note(&call.name, &outcome);
             return outcome;
         };
-        let outcome = gateway
-            .call_noting_start(&caller, &call, || effect.started())
+        let outcome = used_tools
+            .time(
+                &call.name,
+                gateway.call_noting_start(&caller, &call, || effect.started()),
+            )
             .await;
         timed_out.note(&call.name, &outcome);
         effect.ended(&outcome);
@@ -172,6 +181,13 @@ impl Conversations {
     ) {
         let _typed = self.typed_turn(&from.actor.device);
         let mut out = Output::new(sink).with_assistant(assistant_id);
+        // Words the server made, such as for the summary of an email, are no request
+        // of a person.
+        let typed = words.shown_text.is_some().then(|| {
+            let notes = TurnNotes::new(self.clock.clone(), from.actor.person.clone());
+            out.note_for_request_list(notes.clone());
+            (notes, self.clock.monotonic_ms())
+        });
         let tag_section = self.offer_tags(from, assistant_id, &mut out);
         // Set once the typed entry is saved, so a failed turn can be saved whole.
         let mut conversation = None;
@@ -187,6 +203,26 @@ impl Conversations {
         .catch_unwind()
         .await;
         self.end_turn(from, out, conversation, outcome, "a typed turn");
+        if let Some((notes, asked_ms)) = typed {
+            self.keep_typed_request(from, &notes, asked_ms);
+        }
+    }
+
+    /// Keep a typed request for the request list. It has fewer steps than a spoken one: no
+    /// speech, and no voice.
+    fn keep_typed_request(&self, from: &TurnOrigin, notes: &TurnNotes, asked_ms: u64) {
+        let mut timeline = RequestTimeline::new();
+        timeline.push(TimelineStep::AssistantAsked, asked_ms);
+        if let Some(first_text_ms) = notes.first_text_ms() {
+            timeline.push(TimelineStep::AssistantFirstText, first_text_ms);
+        }
+        timeline.push(TimelineStep::Finished, self.clock.monotonic_ms());
+        let kept = self
+            .timelines
+            .record_typed(&from.actor.device, &timeline, &notes.details());
+        if let Err(error) = kept {
+            tracing::warn!(%error, "a typed request was not kept for the request list");
+        }
     }
 
     /// The assistant's figure decides the tags on offer. The tags are cut out of
@@ -540,12 +576,18 @@ impl Conversations {
                 ..entry(from, ChatRole::Tool, result)
             });
         }
-        self.store.append_marked(
+        let numbers = self.store.append_marked(
             &conversation,
             entries,
             self.entry_marks.get().map(|marks| marks.as_ref()),
             &outside,
         )?;
+        // Words about an email are saved with more than the person said.
+        if words.shown_text.as_ref() == Some(&words.told_text)
+            && let Some(number) = numbers.first()
+        {
+            out.words_saved(&conversation, *number);
+        }
         *saved_in = Some(conversation.clone());
 
         let system = self.system_prompt(&assistant, from, tag_section);
@@ -813,13 +855,19 @@ impl Conversations {
                     // unmarked, a call that could cause a harm waits for the reads
                     // of its batch: one of them may mark the turn.
                     AiEvent::ToolCall(call) if !last => {
-                        let state = if !caller.turn_read_outside
-                            && self.gateway.mark_matters(&call.name)
-                        {
-                            CallState::Held
-                        } else {
-                            start_call(&self.gateway, &caller, &call, &out.effects, &out.timed_out)
-                        };
+                        let state =
+                            if !caller.turn_read_outside && self.gateway.mark_matters(&call.name) {
+                                CallState::Held
+                            } else {
+                                start_call(
+                                    &self.gateway,
+                                    &caller,
+                                    &call,
+                                    &out.effects,
+                                    &out.timed_out,
+                                    &out.used_tools,
+                                )
+                            };
                         running.push(RunningCall { call, state });
                     }
                     AiEvent::ToolCall(_) => {}
@@ -908,6 +956,7 @@ impl Conversations {
                             &running_call.call,
                             &out.effects,
                             &out.timed_out,
+                            &out.used_tools,
                         );
                     }
                 }

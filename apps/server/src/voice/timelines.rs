@@ -1,5 +1,6 @@
-//! The timings of the requests the server answered, over all connections,
-//! kept in the `request_timelines` and `request_timeline_steps` tables.
+//! The timings of the requests the server answered, over all connections, kept in
+//! `request_timelines` and the tables that belong to it: the steps, the cards, the
+//! tools, and where the words are.
 
 use std::sync::Arc;
 
@@ -31,6 +32,49 @@ pub struct VoiceTimelines {
     clock: Arc<dyn Clock>,
     origin: Option<TimelineOrigin>,
     screens: Option<Arc<dyn RequestScreens>>,
+    details: Option<Arc<dyn RequestDetailsSource>>,
+}
+
+/// What the turn that answered a request left.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RequestDetails {
+    /// Who the turn was for: on a household device the person whose voice was
+    /// recognised. None is a guest.
+    pub person: Option<PersonId>,
+    /// Where the person's words are. None when they were not saved.
+    pub words: Option<WordsPlace>,
+    /// The tools the assistant used, in the order they started.
+    pub tool_calls: Vec<RequestToolCall>,
+}
+
+/// The entry of a conversation that holds a request's words. The words
+/// themselves are kept nowhere else.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WordsPlace {
+    /// The conversation.
+    pub conversation_id: String,
+    /// The entry in it.
+    pub entry_number: i64,
+}
+
+/// One use of a tool. Never what it was given or gave back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RequestToolCall {
+    /// The tool's name.
+    pub tool_name: String,
+    /// When it started, on the clock that times the request.
+    pub started_monotonic_ms: u64,
+    /// When it ended, on the same clock.
+    pub ended_monotonic_ms: u64,
+    /// How it ended, as `request_timeline_tool_calls` names it.
+    pub outcome: &'static str,
+}
+
+/// Who knows what the turns of the requests left.
+pub trait RequestDetailsSource: Send + Sync {
+    /// What the turn of one request left, taken once. It may wait a moment for
+    /// the turn to end.
+    fn take(&self, request_id: &str) -> Option<RequestDetails>;
 }
 
 /// A card an assistant showed in a voice request.
@@ -67,7 +111,15 @@ impl VoiceTimelines {
             clock,
             origin: None,
             screens: None,
+            details: None,
         }
+    }
+
+    /// The same store, keeping with each timeline what its turn left: the person,
+    /// where the words are, and the tools.
+    pub fn with_details(mut self, details: Arc<dyn RequestDetailsSource>) -> Self {
+        self.details = Some(details);
+        self
     }
 
     /// The same store, keeping a row for each card shown in a request, in the
@@ -96,14 +148,6 @@ impl VoiceTimelines {
 
     /// Store a timeline with its steps. Returns its id.
     pub fn record(&self, timeline: &RequestTimeline) -> Result<i64, PortError> {
-        let finished_at = self.clock.now().0;
-        let device_id = self.origin.as_ref().map(|origin| origin.device.0.as_str());
-        let person_id = self
-            .origin
-            .as_ref()
-            .and_then(|origin| origin.person.as_ref())
-            .map(|person| person.0.as_str());
-        let first_ms = timeline.first_monotonic_ms();
         // By the request's id and not by time: a request can end before what
         // it showed, when speech fails to start.
         let shown = match (&self.screens, &self.origin, &timeline.request_id) {
@@ -112,6 +156,41 @@ impl VoiceTimelines {
             }
             _ => Vec::new(),
         };
+        let left = match (&self.details, &timeline.request_id) {
+            (Some(details), Some(request_id)) => details.take(request_id),
+            _ => None,
+        };
+        // Without a turn, as for a refused voice, it is the connection's own person.
+        let details = left.unwrap_or_else(|| RequestDetails {
+            person: self.origin.as_ref().and_then(|it| it.person.clone()),
+            ..RequestDetails::default()
+        });
+        let device = self.origin.as_ref().map(|origin| &origin.device);
+        self.save(device, timeline, &shown, &details)
+    }
+
+    /// Store the timeline of a typed request, which has no speech and no voice loop.
+    pub fn record_typed(
+        &self,
+        device: &DeviceId,
+        timeline: &RequestTimeline,
+        details: &RequestDetails,
+    ) -> Result<i64, PortError> {
+        self.save(Some(device), timeline, &[], details)
+    }
+
+    fn save(
+        &self,
+        device: Option<&DeviceId>,
+        timeline: &RequestTimeline,
+        shown: &[RequestScreen],
+        details: &RequestDetails,
+    ) -> Result<i64, PortError> {
+        let finished_at = self.clock.now().0;
+        let device_id = device.map(|device| device.0.as_str());
+        let person_id = details.person.as_ref().map(|person| person.0.as_str());
+        let first_ms = timeline.first_monotonic_ms().unwrap_or_default();
+        let since_first = |monotonic_ms: u64| monotonic_ms.saturating_sub(first_ms) as i64;
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
             transaction.execute(
@@ -135,7 +214,31 @@ impl VoiceTimelines {
                     ])?;
                 }
             }
-            for (number, card) in (1i64..).zip(&shown) {
+            if let Some(words) = &details.words {
+                transaction.execute(
+                    "INSERT INTO request_timeline_conversations \
+                     (request_timeline_id, conversation_id, words_entry_number) \
+                     VALUES (?1, ?2, ?3)",
+                    params![id, words.conversation_id, words.entry_number],
+                )?;
+            }
+            for (number, call) in (1i64..).zip(&details.tool_calls) {
+                transaction.execute(
+                    "INSERT INTO request_timeline_tool_calls \
+                     (request_timeline_id, call_number, tool_name, started_at_ms, \
+                      ended_at_ms, call_outcome) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        id,
+                        number,
+                        call.tool_name,
+                        since_first(call.started_monotonic_ms),
+                        since_first(call.ended_monotonic_ms),
+                        call.outcome,
+                    ],
+                )?;
+            }
+            for (number, card) in (1i64..).zip(shown) {
                 transaction.execute(
                     "INSERT INTO request_timeline_screens \
                      (request_timeline_id, screen_number, rounds_needed, shown_at_ms) \
@@ -144,9 +247,7 @@ impl VoiceTimelines {
                         id,
                         number,
                         card.rounds_needed,
-                        card.shown_monotonic_ms
-                            .saturating_sub(first_ms.unwrap_or_default())
-                            as i64
+                        since_first(card.shown_monotonic_ms),
                     ],
                 )?;
             }
