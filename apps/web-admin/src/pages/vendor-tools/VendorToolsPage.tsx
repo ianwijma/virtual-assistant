@@ -96,27 +96,30 @@ function ToolCard(props: {
     const startedOn = connection;
     setWorkingOn(startedOn);
     setProblem("");
-    action().then(
+    // Whether the server took it.
+    return action().then(
       (changed) => {
-        if (latestConnection.current !== startedOn) return;
+        if (latestConnection.current !== startedOn) return false;
         before?.();
         onState(changed);
         setWorkingOn(null);
+        return true;
       },
       (error: unknown) => {
-        if (latestConnection.current !== startedOn) return;
+        if (latestConnection.current !== startedOn) return false;
         setProblem(messageOf(error));
         setWorkingOn(null);
         onRefused();
+        return false;
       },
     );
   };
 
-  const sendCode = () => {
+  const sendCode = async () => {
     const code = pastedCode.trim();
-    if (attemptId === null || code === "") return;
+    if (attemptId === null || code === "") return false;
     setPastedCode("");
-    run(() => api.sendCode(toolName, attemptId, code));
+    return run(() => api.sendCode(toolName, attemptId, code));
   };
   useUnsavedForm(
     pastedCode.trim() === ""

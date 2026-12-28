@@ -5,7 +5,10 @@ import { takeOpenedLink } from "./openedLink";
 
 test("the link is read once, and its page takes the place of the token", () => {
   history.replaceState(null, "", "/#admin_link=abc&page=feedback%2Fr-1");
-  expect(takeOpenedLink()).toEqual({ adminLink: "abc" });
+  expect(takeOpenedLink()).toEqual({
+    adminLink: "abc",
+    askedPath: "/feedback/r-1",
+  });
   expect(window.location.href).not.toContain("abc");
   expect(window.location.pathname).toBe("/feedback/r-1");
   expect(window.location.hash).toBe("");
@@ -14,7 +17,10 @@ test("the link is read once, and its page takes the place of the token", () => {
 
 test("a link without a page leaves the rest of the address", () => {
   history.replaceState(null, "", "/devices?a=1#admin_link=abc");
-  expect(takeOpenedLink()).toEqual({ adminLink: "abc" });
+  expect(takeOpenedLink()).toEqual({
+    adminLink: "abc",
+    askedPath: "/devices",
+  });
   expect(window.location.pathname + window.location.search).toBe(
     "/devices?a=1",
   );

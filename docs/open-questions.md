@@ -618,6 +618,14 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     Reading: no. The reply is taken back at once and does not go out later.
     (from the review of #895) [notifications and routing]
 
+### The size of the launcher
+
+98. A person can now give the launcher another size. How small can it get,
+    and how long does it keep that size?
+    Reading: not smaller than 360 by 320. The list, the view with a preview
+    and the settings each keep their size until the app stops.
+    (from feedback 48) [visual desktop](design/visual/desktop.md)
+
 ### Listening on after an answer, on a computer
 
 99. When the assistant on a computer stops listening, its window goes away.
@@ -655,6 +663,13 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     the recording starts. In the test of the wake word it never does.
     (from the review of #902) [speech to text]
 
+### Feedback reports
+
+103. Does a report also name the version of the server?
+     Reading: yes, as a fact beside the version of the app. An admin can
+     remove it like every other fact.
+     (from feedback 45) [feedback]
+
 ### A touch on a notification, on a phone
 
 105. A touch on the notification of a report opens the admin panel. What
@@ -663,6 +678,15 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      (from feedback 52) [mobile]
 
 ## 1. Now
+
+### Feedback reports
+
+1. The feedback repository is private now, so only its owner and people
+   they let in can create issues there. A token with `public_repo` cannot.
+   The owner thinks of a relay server that creates the issues, so that a
+   household needs no GitHub token. Does it come, where does it run, and
+   how does it keep out spam?
+   (from the review of #903) [feedback]
 
 ## 2. Next
 

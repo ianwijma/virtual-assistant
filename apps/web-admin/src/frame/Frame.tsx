@@ -1,4 +1,5 @@
 import {
+  Bug,
   Cpu,
   Desktop,
   Ear,
@@ -126,12 +127,18 @@ import {
   VendorToolsPage,
 } from "../pages/vendor-tools";
 import {
+  createFileReport,
+  type FileReport,
+  ReportSheet,
+} from "../report/ReportSheet";
+import {
   keepPageLocation,
   type Opened,
   type Person,
   peopleOf,
   signOut,
 } from "../setup/firstRun";
+import { OtherPersonLink } from "../setup/OtherPersonLink";
 import { forgetTyped, keptFormAfter, keptTyped } from "../typed/keptTyped";
 import {
   createMemberAiProvidersApi,
@@ -191,6 +198,8 @@ export const DESTINATIONS = [
   })),
   { name: "About", icon: Info, summary: "Licences of everything in Heem." },
 ];
+
+const REPORT_WORDS = "Report a bug or idea";
 
 const LOGS_VIEWS: Record<string, LogsView | undefined> = {
   Summoning: "summoning",
@@ -355,6 +364,11 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           ? "device"
           : undefined,
   );
+  const [reporting, setReporting] = useState(false);
+  // The dev mock keeps no report.
+  const [fileReport] = useState<FileReport>(() =>
+    onServer ? createFileReport(bridge) : async () => undefined,
+  );
   const [signingOut, setSigningOut] = useState(false);
   const [signOutProblem, setSignOutProblem] = useState("");
   const phone = useMedia(PHONE_QUERY);
@@ -444,21 +458,22 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   // Only a signed-in browser of the real server has a device to remove.
   const signOutControl =
     onServer && opened.device !== undefined
-      ? () => {
-          setSigningOut(true);
-          setSignOutProblem("");
-          signOut(bridge, opened.device as string).then(
-            () => {
-              forgetTyped("");
-              // Whoever signs in next starts at their own landing page.
-              loadOnPurpose(() => window.location.replace("/"));
-            },
-            (error: Error) => {
-              setSigningOut(false);
-              setSignOutProblem(error.message);
-            },
-          );
-        }
+      ? () =>
+          leave(() => {
+            setSigningOut(true);
+            setSignOutProblem("");
+            signOut(bridge, opened.device as string).then(
+              () => {
+                forgetTyped("");
+                // Whoever signs in next starts at their own landing page.
+                loadOnPurpose(() => window.location.replace("/"));
+              },
+              (error: Error) => {
+                setSigningOut(false);
+                setSignOutProblem(error.message);
+              },
+            );
+          })
       : undefined;
   const signOutBanner = signOutProblem ? (
     <Banner kind="error">{signOutProblem}</Banner>
@@ -486,6 +501,8 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const formWaiting = useRef<{ go: () => void; wasSaving: boolean } | null>(
     null,
   );
+  // The same for a form that is empty before its answer comes.
+  const answerWaiting = useRef<object | null>(null);
   useEffect(() => {
     const waiting = formWaiting.current;
     if (!waiting) return;
@@ -526,6 +543,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       // A newer way out replaces one that still waits for its save.
       featureWaiting.current = null;
       formWaiting.current = null;
+      answerWaiting.current = null;
       if (hasUnsaved) setAsking({ go, changes });
       else if (unsavedForm) setAsking({ go, form: unsavedForm });
       else go();
@@ -615,6 +633,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     goTo: (asked) => {
       // One with nothing typed in it did not ask.
       setSheet(undefined);
+      setReporting(false);
       if (asked?.page === MENU_PAGE) {
         setLevel("destinations");
         return;
@@ -666,8 +685,17 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       onSave={() => {
         setAsking(null);
         if (asking.form) {
-          formWaiting.current = { go: asking.go, wasSaving: false };
-          asking.form.save();
+          const waiting = { go: asking.go, wasSaving: false };
+          formWaiting.current = waiting;
+          const answer = asking.form.save();
+          if (!answer) return;
+          // This form says itself how it went. Refused: the page stays, with
+          // the reason on it.
+          formWaiting.current = null;
+          answerWaiting.current = waiting;
+          void answer.then((went) => {
+            if (went && answerWaiting.current === waiting) waiting.go();
+          });
         } else if (featurePage) {
           // Only the save's result goes on. When it failed, or an edit
           // is left, the page stays.
@@ -738,12 +766,19 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               }
             />
           ))}
+          <RoundButton
+            size="small"
+            aria-label={REPORT_WORDS}
+            title={REPORT_WORDS}
+            className="mt-auto"
+            icon={<Icon icon={Bug} />}
+            onClick={() => setReporting(true)}
+          />
           {signOutControl ? (
             <RoundButton
               size="small"
               aria-label="Sign out"
               title="Sign out"
-              className="mt-auto"
               disabled={signingOut}
               icon={<Icon icon={SignOutIcon} />}
               onClick={signOutControl}
@@ -751,9 +786,17 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           ) : null}
         </Glass>
       ) : showDestinations ? (
-        <Glass className="flex flex-col gap-3 overflow-y-auto p-3">
-          <Search aria-label="Search settings" placeholder="Search" />
-          <List kind="inset" className="p-0">
+        // Only the list scrolls: the buttons at the foot stay in sight.
+        <Glass className="flex min-h-[0] flex-col gap-3 p-3">
+          <Search
+            aria-label="Search settings"
+            placeholder="Search"
+            className="flex-none"
+          />
+          <List
+            kind="inset"
+            className="min-h-[0] flex-1 overflow-y-auto p-0 [&>*]:shrink-0"
+          >
             {destinations.map((one) => (
               <Row
                 key={one.name}
@@ -775,11 +818,18 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             ))}
           </List>
           {signOutBanner}
+          <Button
+            icon={<Bug />}
+            className="flex-none self-start"
+            onClick={() => setReporting(true)}
+          >
+            {REPORT_WORDS}
+          </Button>
           {signOutControl ? (
             <Button
               kind="quiet"
               icon={<SignOutIcon />}
-              className="mt-auto self-start"
+              className="flex-none self-start"
               disabled={signingOut}
               onClick={signOutControl}
             >
@@ -1076,6 +1126,13 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       ) : null}
       {lineOverFrame ? (
         <AdminWaitLine bridge={bridge} className="mt-[var(--safe-top)]" />
+      ) : null}
+      <OtherPersonLink bridge={bridge} device={opened.device} leave={leave} />
+      {reporting ? (
+        <ReportSheet
+          fileReport={fileReport}
+          onClose={() => setReporting(false)}
+        />
       ) : null}
       {sheet === "person" ? (
         <InviteSheet

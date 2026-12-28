@@ -47,7 +47,13 @@ export function PageSaveBar({
   const slot = useContext(SaveSlot);
   useUnsavedForm(
     bar.changeCount > 0
-      ? { isSaving: bar.saving ?? false, save: () => bar.onSave?.() }
+      ? {
+          isSaving: bar.saving ?? false,
+          save: () => {
+            bar.onSave?.();
+            return undefined;
+          },
+        }
       : undefined,
   );
   const shown = (

@@ -83,13 +83,27 @@ const PANEL_PAGES: [&str; 27] = [
     "wallpapers",
 ];
 
+/// The pages that have an address for what is open on them.
+const PANEL_PAGES_WITH_ITEMS: [&str; 8] = [
+    "assistants",
+    "devices",
+    "email",
+    "feedback",
+    "notifications",
+    "people",
+    "requests",
+    "wallpapers",
+];
+
 /// The addresses of the panel's pages and of what is open on one: each gives the
 /// panel, which finds its own way. Any other address is not found.
 fn panel_addresses(index: &Path) -> Router {
-    PANEL_PAGES.iter().fold(Router::new(), |router, page| {
-        router
-            .route_service(&format!("/{page}"), ServeFile::new(index))
-            .route_service(&format!("/{page}/{{item}}"), ServeFile::new(index))
+    let pages = PANEL_PAGES.iter().map(|page| format!("/{page}"));
+    let items = PANEL_PAGES_WITH_ITEMS
+        .iter()
+        .map(|page| format!("/{page}/{{item}}"));
+    pages.chain(items).fold(Router::new(), |router, address| {
+        router.route_service(&address, ServeFile::new(index))
     })
 }
 

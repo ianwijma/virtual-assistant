@@ -47,11 +47,12 @@ pub fn recent() -> Vec<String> {
     lines.iter().cloned().collect()
 }
 
-/// Keep the message and place of every panic, then do what was done before.
-/// Asked again, it does nothing.
+/// Note that the app started, and keep the message and place of every panic
+/// before doing what was done before. Asked again, it does nothing.
 pub fn keep_panics() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
+        eprintln!("heem: version {} started", heem_bridge::APP_VERSION);
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |panic| {
             keep(&panic.to_string());

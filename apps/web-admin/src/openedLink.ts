@@ -4,6 +4,11 @@ import { pathOf, placeAt } from "./address";
 export type OpenedLink = {
   /** The token that signs this browser in, once. */
   adminLink?: string;
+  /**
+   * The address it asked for. The one in the browser may change since: a
+   * member at an admin's page is led to their own.
+   */
+  askedPath?: string;
 };
 
 /**
@@ -22,7 +27,10 @@ export function takeOpenedLink(): OpenedLink | undefined {
     "",
     place ? pathOf(place) : `${pathname}${search}`,
   );
-  return { adminLink: asked.get("admin_link") || undefined };
+  return {
+    adminLink: asked.get("admin_link") || undefined,
+    askedPath: window.location.pathname,
+  };
 }
 
 /**
@@ -45,6 +53,6 @@ export function onOpenedLink(listener: () => void): () => void {
 window.addEventListener("hashchange", () => {
   const next = takeOpenedLink();
   if (!next) return;
-  openedLink.adminLink = next.adminLink;
+  Object.assign(openedLink, next);
   for (const listener of [...listeners]) listener();
 });

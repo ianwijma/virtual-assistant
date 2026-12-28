@@ -13,6 +13,7 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use super::device_control::DeviceCommandWaiters;
 use crate::conversation::ReplySink;
+use crate::feedback::DeviceDescriptions;
 use crate::notifications::SpokenNotice;
 use crate::voice::VoiceSink;
 
@@ -76,6 +77,8 @@ pub struct Registry {
     entries: Mutex<HashMap<ConnectionId, Entry>>,
     /// The device commands that wait for the device's outcome.
     pub device_commands: DeviceCommandWaiters,
+    /// The devices that are asked what goes with a report.
+    pub report_devices: DeviceDescriptions,
 }
 
 impl Registry {

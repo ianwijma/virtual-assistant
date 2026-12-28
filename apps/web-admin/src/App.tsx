@@ -8,7 +8,6 @@ import { loadOnPurpose } from "./frame/unsavedForm";
 import { onOpenedLink, openedLink } from "./openedLink";
 import { createAssistantInterface } from "./setup/assistants";
 import { type Opened, signOut, trackGrant } from "./setup/firstRun";
-import { OtherPersonLink } from "./setup/OtherPersonLink";
 import { SetupScreen } from "./setup/SetupScreen";
 import { SignInScreen } from "./setup/SignInScreen";
 import { type Route, startRoute } from "./startRoute";
@@ -209,13 +208,10 @@ function Screens(props: {
       return <NoPerson bridge={bridge} device={device} />;
     case "panel":
       return (
-        <>
-          <Frame
-            bridge={bridge}
-            opened={{ householdName, device, person, role, place: route.place }}
-          />
-          <OtherPersonLink bridge={bridge} device={device} />
-        </>
+        <Frame
+          bridge={bridge}
+          opened={{ householdName, device, person, role, place: route.place }}
+        />
       );
     case "signin":
       return (

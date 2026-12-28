@@ -77,6 +77,7 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
         ("/devices/some-device", 200),
         ("/ai-tools", 200),
         ("/assets/gone.js", 404),
+        ("/vault/gone.js", 404),
         ("/people/some-person/photo/more", 404),
         ("/no-such-page", 404),
     ] {

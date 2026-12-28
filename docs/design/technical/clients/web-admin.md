@@ -86,7 +86,8 @@ state of the screen, and every visit loads from the server.
 - **New wallpaper pictures cannot be kept,** as they are files. The page
   asks to add them again. The other edits of a gallery come back.
 - **Of a feedback report only which facts and log lines were removed is
-  kept,** never its words.
+  kept,** never its words. An edit of its title or words that is not saved
+  is gone after a reload.
 - **Nothing else of the household's data and no setting of the system is
   stored in the browser.**
 
@@ -202,7 +203,9 @@ costs what was typed.
   named after the browser, so it can be removed.
 - **A sign-out in the panel** clears the stored sign-in and removes that
   browser's device. Its place is a plain "Sign out" button with an icon
-  at the foot of the side bar, bottom left (decision 1089).
+  at the foot of the side bar, bottom left (decision 1089). Above it is
+  "Report a bug or idea" (decision 2475). Only the list of destinations
+  scrolls, so both stay in sight.
 - **How the page tells its core.** The UI tells its core where the page is
   with `session.page_location { location }`, and clears the sign-in with
   `session.forget_sign_in`. Both stay between the page and its core and
@@ -220,9 +223,12 @@ costs what was typed.
   tab. An open sheet asks for itself, with the word of its own button. The
   address stays until the person has chosen. A reload and a closed tab get
   the browser's own question, as a password, a key or a secret would be lost.
+- **Sign out and Switch ask too.** When a form is sent as the way out, the
+  page is left only once the server took it. When it was refused, the page
+  stays and says why.
 - **The server answers only the panel's own addresses with the panel.** It
-  knows them by their first part. A file that is missing and any other
-  address are not found.
+  knows them by their first part, and which pages have something that can be
+  open on them. A file that is missing and any other address are not found.
 - **An address may be opened before signing in.** The panel goes on to it
   after the sign-in. A page the person does not have, such as a member at
   `/vault`, leads to their own first page. A sign-out goes back to the
@@ -631,7 +637,7 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   that is signed in as someone else, the panel says who that is and who the
   link is for, with Stay and Switch. It asks the server with
   `admin_link.read`, which does not use the link up. Switch signs this
-  browser out and opens the link again.
+  browser out and opens the link again, at the page it asked for.
 - **The provider list holds the supported providers,** OpenRouter,
   Ollama, Claude Code and Codex. A provider's state is `not_set_up`,
   `ready` or `failing`; what each means per kind of provider, and how a

@@ -15,7 +15,11 @@ export type UnsavedForm = {
   /** The word on its own button, when that is not Save. */
   saveLabel?: string;
   isSaving: boolean;
-  save: () => void;
+  /**
+   * Saves. A form that is empty as soon as it sends gives an answer: whether
+   * the server took it. Any other is done when it is unsaved no more.
+   */
+  save: () => Promise<boolean> | undefined;
 };
 
 type TellFrame = (id: string, form: UnsavedForm | undefined) => void;
@@ -27,7 +31,7 @@ export const UnsavedForms = createContext<TellFrame | undefined>(undefined);
 export function useUnsavedForm(form: UnsavedForm | undefined) {
   const tell = useContext(UnsavedForms);
   const id = useId();
-  const save = useRef<() => void>(undefined);
+  const save = useRef<UnsavedForm["save"]>(undefined);
   save.current = form?.save;
   const isUnsaved = form !== undefined;
   const { name, saveLabel, isSaving = false } = form ?? {};
