@@ -45,7 +45,8 @@ function IssuePreview(props: {
 }) {
   const { report, sending, onChange } = props;
   // What is on its way or gone does not change any more.
-  const editable = report.sendState === "waiting";
+  const editable =
+    report.sendState === "waiting" && sending.sendingKey !== report.reportKey;
   // The device chip follows the device fact: it goes when the fact is removed.
   const deviceName = report.attachedFacts.find(
     (fact) => fact.label === "Device",
@@ -102,6 +103,7 @@ function IssuePreview(props: {
               key={fact.factKey}
               title={fact.label}
               description={fact.value}
+              wrapDescription
               end={
                 editable ? (
                   <Button
@@ -144,6 +146,7 @@ function IssuePreview(props: {
                 <Row
                   key={line.lineKey}
                   title={line.text}
+                  wrapTitle
                   end={
                     editable ? (
                       <Button
@@ -194,6 +197,22 @@ function GithubLink(props: { href: string; children: ReactNode }) {
       {props.children}
     </Link>
   );
+}
+
+/** Take an empty tab to a page of GitHub, which does not learn where from. */
+function goTo(tab: Window | null, link: string) {
+  if (!link.startsWith("https://github.com/"))
+    throw new Error("The address of the issue is not on GitHub.");
+  if (!tab)
+    throw new Error(
+      "The browser did not open a new page. Allow it here, and press again.",
+    );
+  tab.opener = null;
+  const step = tab.document.createElement("a");
+  step.href = link;
+  step.rel = "noreferrer";
+  tab.document.body.append(step);
+  step.click();
 }
 
 /**
@@ -257,9 +276,9 @@ function SendPart(props: { report: FeedbackReport; sending: Sending }) {
   const saveFirst = unsaved ? (
     <p className="type-label m-0 text-text-2">Save your changes first.</p>
   ) : null;
-  const isPublic = (
+  const whoReads = (
     <p className="type-label m-0 text-text-2 [overflow-wrap:anywhere]">
-      {report.repository} is public: everyone can read the issue.
+      Everyone who can open {report.repository} can read the issue.
     </p>
   );
   if (canSend || !tokenKnown) {
@@ -273,7 +292,7 @@ function SendPart(props: { report: FeedbackReport; sending: Sending }) {
         >
           Send to GitHub
         </Button>
-        {saveFirst ?? isPublic}
+        {saveFirst ?? whoReads}
       </div>
     );
   }
@@ -288,8 +307,10 @@ function SendPart(props: { report: FeedbackReport; sending: Sending }) {
             Or send this one without a token. GitHub opens with the report
             filled in. A long report is cut.
           </p>
-          {isPublic}
-          <GithubLink href={report.newIssueLink}>Open on GitHub</GithubLink>
+          {whoReads}
+          <Button size="small" onClick={() => sending.onOpenGithub(report)}>
+            Open on GitHub
+          </Button>
           <p className="type-label m-0 pt-2 text-text-2">
             Did you create the issue there?
           </p>
@@ -311,6 +332,8 @@ export type Sending = {
   sendingKey?: string;
   onSend: (report: FeedbackReport) => void;
   onAddToken: () => void;
+  /** Open GitHub's page for a new issue with the report filled in. */
+  onOpenGithub: (report: FeedbackReport) => void;
   onMarkReported: (report: FeedbackReport) => void;
 };
 
@@ -485,18 +508,39 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
       if (sent.sent) {
         showSent(report.reportKey, sent.issueLink);
       } else {
-        state.applyToBoth((value) => ({
-          reports: value.reports.map((one) =>
-            one.reportKey === report.reportKey ? sent.report : one,
-          ),
-        }));
-        state.showProblem(new Error(sent.problem));
+        showAsItIs(sent.report, sent.problem);
       }
     } catch (error) {
       state.showProblem(error);
     } finally {
       busyKey.current = undefined;
       setSendingKey(undefined);
+    }
+  };
+
+  const showAsItIs = (now: FeedbackReport, problem: string) => {
+    state.applyToBoth((value) => ({
+      reports: value.reports.map((one) =>
+        one.reportKey === now.reportKey ? now : one,
+      ),
+    }));
+    state.showProblem(new Error(problem));
+  };
+
+  const openOnGithub = async (report: FeedbackReport) => {
+    // Opened in the press itself: a browser stops a page that opens later.
+    const tab = window.open("about:blank", "_blank");
+    state.clearProblem();
+    try {
+      const issue = await features.readFilledInIssue(report);
+      if ("link" in issue) goTo(tab, issue.link);
+      else {
+        tab?.close();
+        showAsItIs(issue.report, issue.problem);
+      }
+    } catch (error) {
+      tab?.close();
+      state.showProblem(error);
     }
   };
 
@@ -517,7 +561,7 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
               onConfirm={() => markReported(marking)}
               onClose={() => setMarking(undefined)}
             >
-              The report leaves this list. Heem sends nothing to GitHub.
+              The report counts as sent then. Heem sends nothing to GitHub.
             </AskSheet>
           )}
           <GithubTokenGroup
@@ -536,6 +580,7 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
               sendingKey,
               onSend: (report) => void send(report),
               onAddToken: () => setAdding(true),
+              onOpenGithub: (report) => void openOnGithub(report),
               onMarkReported: setMarking,
             }}
           />

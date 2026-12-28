@@ -16,7 +16,9 @@ use rusqlite::Transaction;
 use sha2::{Digest, Sha256};
 
 use super::github::{CreateIssueError, IssueTracker, TokenCheck};
-use super::preview::{DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview, new_issue_link};
+use super::preview::{
+    DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview, new_issue_link, title_fits,
+};
 use super::store::{
     AttachmentContent, LogRemoval, NewReport, ReportEdit, ReportStatus, ReportSummary, SentIssue,
     SqliteFeedbackStore, StoredReport,
@@ -65,7 +67,7 @@ const WORDS_CHARS_MAX: usize = 4_000;
 const EDITED_TITLE_CHARS_MAX: usize = 200;
 
 /// The most characters kept of one log line sent by an app.
-const LOG_LINE_CHARS_MAX: usize = 180;
+pub(super) const LOG_LINE_CHARS_MAX: usize = 180;
 
 /// The most characters kept of the app version, the platform and the device type.
 const FACT_CHARS_MAX: usize = 100;
@@ -138,6 +140,8 @@ pub enum FeedbackError {
     AlreadySent,
     /// The report has no words, or an edit leaves it without a title or words.
     NoWords,
+    /// The title of an edit is longer than GitHub takes.
+    TitleTooLong,
     /// The app's key for the report is empty or too long.
     BadDeviceReportKey,
     /// The report changed after the preview was looked at.
@@ -163,6 +167,7 @@ impl fmt::Display for FeedbackError {
             Self::NotAnAdmin => write!(f, "only an admin may do this"),
             Self::AlreadySent => write!(f, "the report is already sent"),
             Self::NoWords => write!(f, "the report has no title or no words"),
+            Self::TitleTooLong => write!(f, "the title is too long for GitHub"),
             Self::BadDeviceReportKey => write!(f, "the report's key is empty or too long"),
             Self::ReportChanged => write!(f, "the report changed; look at the preview again"),
             Self::NoGitHubToken => write!(f, "the admin has no GitHub token"),
@@ -320,6 +325,9 @@ impl FeedbackService {
         let words = cut_chars(words.trim(), WORDS_CHARS_MAX);
         if title.is_empty() || words.is_empty() {
             return Err(FeedbackError::NoWords);
+        }
+        if !title_fits(&title) {
+            return Err(FeedbackError::TitleTooLong);
         }
         edited(self.store.edit_text(
             report_key,
@@ -764,7 +772,7 @@ fn title_from_words(words: &str) -> String {
 }
 
 /// The first `max` characters of `text`; never splits a character.
-fn cut_chars(text: &str, max: usize) -> String {
+pub(super) fn cut_chars(text: &str, max: usize) -> String {
     match text.char_indices().nth(max) {
         Some((cut, _)) => text[..cut].to_string(),
         None => text.to_string(),

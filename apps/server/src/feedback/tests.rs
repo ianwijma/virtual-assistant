@@ -434,15 +434,18 @@ fn file_through_tool(feedback: &Arc<FeedbackService>, filer: &Actor, title: &str
     result["report_key"].as_str().unwrap().to_owned()
 }
 
-/// The positions of the first fact and the first log line.
+/// The positions of the first fact and the server's first log line.
 fn first_positions(feedback: &FeedbackService, key: &str) -> (i64, i64) {
     let report = feedback.report(key, &admin()).unwrap().unwrap();
     let position_of = |wanted_fact: bool| {
         report
             .attachments
             .iter()
-            .find(|attachment: &&StoredAttachment| {
-                matches!(attachment.content, super::AttachmentContent::Fact { .. }) == wanted_fact
+            .find(|attachment: &&StoredAttachment| match &attachment.content {
+                super::AttachmentContent::Fact { .. } => wanted_fact,
+                super::AttachmentContent::LogLine(line) => {
+                    !wanted_fact && line.starts_with("[server]")
+                }
             })
             .unwrap()
             .position
@@ -661,6 +664,11 @@ fn an_admins_edit_goes_into_the_issue_and_the_persons_words_are_kept() {
     assert!(matches!(
         edit(shown, "  ", "It blinks.", &admin()),
         Err(FeedbackError::NoWords)
+    ));
+    // Every `@` gets an invisible break, so this title is too long for GitHub.
+    assert!(matches!(
+        edit(shown, &"@".repeat(200), "It blinks.", &admin()),
+        Err(FeedbackError::TitleTooLong)
     ));
     edit(shown, "Lamp", "It blinks.", &admin()).unwrap();
     assert!(matches!(

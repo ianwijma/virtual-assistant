@@ -84,8 +84,6 @@ export type FeedbackReport = {
   shownRevision?: number;
   /** The repository the issue goes to, as `owner/name`. */
   repository: string;
-  /** GitHub's page for a new issue with this report filled in, cut to fit. */
-  newIssueLink: string;
   /**
    * `uncertain`: a send ended without saying whether the issue was made.
    * `sent`: sent or marked as reported from this page, which shows it until
@@ -127,6 +125,11 @@ export type GithubToken = {
 export type FeedbackSent =
   | { sent: true; issueLink?: string }
   | { sent: false; report: FeedbackReport; problem: string };
+
+/** GitHub's page for a new issue, or the report as it is now and why not. */
+export type FilledInIssue =
+  | { link: string }
+  | { report: FeedbackReport; problem: string };
 
 // Wallpapers.
 
@@ -420,6 +423,12 @@ export interface FeaturesInterface {
   readWaitingReports(shownKeys: string[]): Promise<WaitingReports>;
   /** Creates the issue at once, with the admin's own token. */
   sendFeedback(report: FeedbackReport): Promise<FeedbackSent>;
+  /**
+   * The address of GitHub's page for a new issue with this report filled in, cut
+   * to fit. It holds the report's words, so it is read for one press and never
+   * kept, and there is none when the report is not what the page shows.
+   */
+  readFilledInIssue(report: FeedbackReport): Promise<FilledInIssue>;
   /** The admin filed it on GitHub by hand: it leaves the list at once. */
   markFeedbackReported(reportKey: string): Promise<void>;
   /** The state of the admin's own token. The server asks GitHub. */
@@ -619,7 +628,6 @@ const FEEDBACK_REPOSITORY = "ianwijma/virtual-assistant-feedback";
 /** Where a report of the mock goes, and that nobody sent it yet. */
 const SEED_WAITING = {
   repository: FEEDBACK_REPOSITORY,
-  newIssueLink: `https://github.com/${FEEDBACK_REPOSITORY}/issues/new`,
   sendState: "waiting",
 } as const;
 
@@ -956,6 +964,9 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
         issueLink: `https://github.com/${report.repository}/issues/1`,
       };
     },
+    readFilledInIssue: async (report) => ({
+      link: `https://github.com/${report.repository}/issues/new`,
+    }),
     markFeedbackReported: takeOffList,
     readGithubToken: githubToken.load,
     // The mock takes every token, and keeps none.

@@ -627,6 +627,15 @@ All of these are in [desktop](design/technical/clients/desktop.md).
 
 ## 1. Now
 
+### Feedback reports
+
+1. The feedback repository is private now, so only its owner and people
+   they let in can create issues there. A token with `public_repo` cannot.
+   The owner thinks of a relay server that creates the issues, so that a
+   household needs no GitHub token. Does it come, where does it run, and
+   how does it keep out spam?
+   (from the review of #903) [feedback]
+
 ## 2. Next
 
 ### Summoning

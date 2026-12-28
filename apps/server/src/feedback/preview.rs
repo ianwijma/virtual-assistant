@@ -34,8 +34,37 @@ fn fenced(content: &str) -> String {
 
 /// The title with nothing GitHub acts on. A title cannot be fenced, so an
 /// invisible break splits what would be a mention or a reference (`@name`,
-/// `#12`, `GH-12`), which also leaves a closing word nothing to close.
+/// `#12`, `GH-12`), which also leaves a closing word nothing to close. Cut to
+/// what GitHub takes.
 fn plain_title(title: &str) -> String {
+    let plain = unbound_title(title);
+    if length_for_github(&plain) <= TITLE_LENGTH_MAX {
+        return plain;
+    }
+    let mut cut = String::new();
+    for character in plain.chars() {
+        if length_for_github(&cut) + character.len_utf16() >= TITLE_LENGTH_MAX {
+            break;
+        }
+        cut.push(character);
+    }
+    cut + "…"
+}
+
+/// The longest title of an issue.
+const TITLE_LENGTH_MAX: usize = 256;
+
+/// The length with the most that a character can count for.
+fn length_for_github(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+/// Whether the title goes into the issue whole, its invisible breaks counted.
+pub fn title_fits(title: &str) -> bool {
+    length_for_github(&unbound_title(title)) <= TITLE_LENGTH_MAX
+}
+
+fn unbound_title(title: &str) -> String {
     let mut plain = String::with_capacity(title.len());
     for character in title.chars() {
         match character {
@@ -336,5 +365,10 @@ mod tests {
             hostile.title,
             "Fixes #\u{200B}12 for @\u{200B}sam, GH\u{200B}-3 \u{02CB}now\u{02CB}"
         );
+        // The breaks count for GitHub's limit.
+        assert!(title_fits(&"@".repeat(128)) && !title_fits(&"@".repeat(129)));
+        report.title = "#".repeat(300);
+        let long = build_preview(&report, "owner/repo").title;
+        assert_eq!(length_for_github(&long), TITLE_LENGTH_MAX);
     }
 }
