@@ -13,11 +13,9 @@ const KEY_PART_CHARS: usize = 16;
 
 static PATTERNS: LazyLock<[(Regex, &str); 5]> = LazyLock::new(|| {
     [
-        // The end of an address, from the `?` or the `#`.
-        (
-            r#"(?i)\b([a-z][a-z\d+.-]*://[^\s?#"'<>]*)[?#][^\s"'<>)]*"#,
-            "$1",
-        ),
+        // The end of an address, from the `?` or the `#`. A slash before it makes
+        // it an address, whole (`https://...`) or relative (`/api/x?...`).
+        (r#"(/[^\s?#"'<>]*)[?#][^\s"'<>)]*"#, "$1"),
         // The name and password in an address.
         (r"(//)[^\s/@]+@", "$1"),
         (r"(?i)\b(bearer|basic)\s+[\w.~+/=-]+", "$1 [removed]"),
@@ -69,6 +67,8 @@ mod tests {
                 "GET https://heem.local/people?code=123#top failed",
                 "GET https://heem.local/people failed",
             ),
+            ("cannot read /api/x?code=12&to=sam", "cannot read /api/x"),
+            ("cannot read 'api/x#sam'", "cannot read 'api/x'"),
             (
                 "at wss://sam:pw@heem.local/connection",
                 "at wss://heem.local/connection",

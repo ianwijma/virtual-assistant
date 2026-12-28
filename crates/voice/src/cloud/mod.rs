@@ -5,8 +5,8 @@
 //! - [`CartesiaTextToSpeech`]: Cartesia's websocket with word timestamps.
 //! - [`elevenlabs_voices`] and [`cartesia_voices`]: the voices a key gives.
 //!
-//! All three speak and listen in 16 kHz mono 16-bit sound, so nothing is
-//! resampled. They need a tokio runtime. A failure before the sound starts is an
+//! They speak at 24 kHz and listen at 16 kHz, in mono 16-bit sound, so nothing
+//! is resampled. They need a tokio runtime. A failure before the sound starts is an
 //! `Err`; a failure on the way ends the output stream. No error message holds
 //! the API key.
 

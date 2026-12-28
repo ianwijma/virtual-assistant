@@ -3,10 +3,10 @@ use futures::executor::block_on;
 use futures::stream;
 use heem_core::ports::boxed;
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
+use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE, SPEECH_SAMPLE_RATE};
 
 use super::EchoCanceller;
-use crate::audio::{f32_to_i16, resample, to_frames};
+use crate::audio::{f32_to_i16, i16_to_f32, resample, to_frames, to_speech_frames};
 use crate::stt::LocalSpeechToText;
 use crate::test_support::models_dir;
 use crate::tts::KokoroVoice;
@@ -47,11 +47,17 @@ fn decibels(louder: f64, quieter: f64) -> f64 {
     10.0 * (louder / quieter.max(1.0)).log10()
 }
 
+/// Sound at the microphone's rate, as the frames of speech the speaker plays.
+fn as_played(sound: &[i16]) -> Vec<AudioFrame> {
+    let speech = resample(&i16_to_f32(sound), SAMPLE_RATE, SPEECH_SAMPLE_RATE);
+    to_speech_frames(&f32_to_i16(&speech))
+}
+
 /// Run the played and heard sound through a canceller, frame by frame.
 fn cancel(played: &[i16], heard: &[i16]) -> Vec<i16> {
     let mut canceller = EchoCanceller::new().unwrap();
     let mut cleaned = Vec::with_capacity(heard.len());
-    for (played_frame, heard_frame) in to_frames(played).iter().zip(to_frames(heard).iter()) {
+    for (played_frame, heard_frame) in as_played(played).iter().zip(to_frames(heard).iter()) {
         canceller.push_played(played_frame);
         cleaned.extend(canceller.clean(heard_frame).samples);
     }
@@ -109,11 +115,9 @@ fn the_devices_own_sound_is_removed_and_a_nearby_voice_stays() {
 fn a_missing_played_frame_is_fed_as_silence() {
     // Played sound is pushed only for the first half. Leaving the rest out
     // must give exactly what pushing silent frames gives.
-    let played = to_frames(&speech_like_noise(4));
+    let played = as_played(&speech_like_noise(4));
     let heard = to_frames(&echo_of(&speech_like_noise(4), RATE * 40 / 1000, 0.5));
-    let silent = AudioFrame {
-        samples: vec![0; FRAME_SAMPLES],
-    };
+    let silent = AudioFrame::speech_silence();
     let mut left_out = EchoCanceller::new().unwrap();
     let mut pushed = EchoCanceller::new().unwrap();
     for (index, heard_frame) in heard.iter().enumerate() {
@@ -136,7 +140,7 @@ fn played_frames_pushed_in_pairs_add_no_silence() {
     // Playback that pushes two frames, then cleans two microphone frames.
     // No silence may be added: it would put the played side 20 ms further
     // ahead of the microphone with every pair.
-    let played = to_frames(&speech_like_noise(1));
+    let played = as_played(&speech_like_noise(1));
     let heard = to_frames(&echo_of(&speech_like_noise(1), RATE * 40 / 1000, 0.5));
     let mut canceller = EchoCanceller::new().unwrap();
     for (played_pair, heard_pair) in played.chunks(2).zip(heard.chunks(2)) {
@@ -155,12 +159,9 @@ fn played_frames_pushed_in_pairs_add_no_silence() {
 fn a_long_stall_of_the_microphone_does_not_count_unbounded_played_frames() {
     // The microphone stalls while playback goes on. Sonora keeps only about
     // 0.67 s of played sound, so the count of waiting frames stops there.
-    let silent = AudioFrame {
-        samples: vec![0; FRAME_SAMPLES],
-    };
     let mut canceller = EchoCanceller::new().unwrap();
     for _ in 0..150 {
-        canceller.push_played(&silent);
+        canceller.push_played(&AudioFrame::speech_silence());
     }
     assert_eq!(
         canceller.played_frames_waiting(),
@@ -170,7 +171,7 @@ fn a_long_stall_of_the_microphone_does_not_count_unbounded_played_frames() {
     // are fed again after at most that many frames.
     let fed_before = canceller.played_frames_fed();
     for _ in 0..=super::RENDER_BUFFER_FRAMES {
-        canceller.clean(&silent);
+        canceller.clean(&AudioFrame::silence());
     }
     assert_eq!(canceller.played_frames_fed(), fed_before + 1);
 }
@@ -186,7 +187,7 @@ unsafe extern "C" {
     fn set_onnx_runtime_random_seed(seed: i64);
 }
 
-/// Speak a text with a Kokoro voice, at the audio rate.
+/// Speak a text with a Kokoro voice, at the microphone's rate.
 ///
 /// Kokoro adds random noise to the voice. ONNX Runtime seeds that noise from
 /// the clock when the voice is loaded, so each run would speak a little

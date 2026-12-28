@@ -2,10 +2,10 @@
 //! the end, and the cut clause up to the last word that was played.
 
 use heem_core::ports::text_to_speech::ClauseTimings;
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::audio::{AudioFrame, SPEECH_FRAME_SAMPLES, SPEECH_SAMPLE_RATE};
 
-/// Samples in one millisecond of 16 kHz sound.
-const SAMPLES_PER_MS: usize = 16;
+/// Samples in one millisecond of speech.
+const SAMPLES_PER_MS: usize = SPEECH_SAMPLE_RATE as usize / 1000;
 
 /// A frame whose samples are all quieter than this is silence.
 const SILENCE_LEVEL: u16 = 100;
@@ -82,8 +82,8 @@ fn place_words(text: &str, clause: &SpokenClause, frames: &[AudioFrame]) -> Vec<
 /// Without word times: a word starts where its place in the text, as a share
 /// of the text, falls in the clause's audio without its silent ends.
 fn estimate_words(text: &str, clause: &SpokenClause, frames: &[AudioFrame]) -> Vec<PlacedWord> {
-    let first_frame = clause.start / FRAME_SAMPLES;
-    let end_frame = (clause.end / FRAME_SAMPLES).min(frames.len());
+    let first_frame = clause.start / SPEECH_FRAME_SAMPLES;
+    let end_frame = (clause.end / SPEECH_FRAME_SAMPLES).min(frames.len());
     let clause_frames = &frames[first_frame.min(end_frame)..end_frame];
     let is_sound = |frame: &AudioFrame| {
         frame
@@ -98,8 +98,8 @@ fn estimate_words(text: &str, clause: &SpokenClause, frames: &[AudioFrame]) -> V
         (Some(first), Some(last)) => (first, last + 1),
         _ => (0, clause_frames.len()),
     };
-    let sound_start_sample = clause.start + sound_start * FRAME_SAMPLES;
-    let sound_samples = (sound_end - sound_start) * FRAME_SAMPLES;
+    let sound_start_sample = clause.start + sound_start * SPEECH_FRAME_SAMPLES;
+    let sound_samples = (sound_end - sound_start) * SPEECH_FRAME_SAMPLES;
     text.split_whitespace()
         .map(|word| {
             let text_start = word.as_ptr() as usize - text.as_ptr() as usize;

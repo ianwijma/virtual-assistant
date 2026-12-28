@@ -8,7 +8,7 @@ use heem_core::ports::sound::PlaybackPosition;
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech};
 use heem_core::ports::{Stream, boxed};
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::audio::{AudioFrame, SPEECH_FRAME_SAMPLES};
 use heem_protocol::push_to_talk::PushToTalkChange;
 
 use super::assistant::{AnnouncementEnd, AnswerOutcome, AnswerStart, VoiceAssistant};
@@ -194,7 +194,7 @@ impl Answer {
 
     /// All of the answer is made, sent and played.
     fn is_played_out(&self, all_generated: bool) -> bool {
-        let total_samples = (self.frames.len() * FRAME_SAMPLES) as u64;
+        let total_samples = (self.frames.len() * SPEECH_FRAME_SAMPLES) as u64;
         all_generated && self.sent == self.frames.len() && self.samples_played >= total_samples
     }
 
@@ -210,7 +210,7 @@ impl Answer {
             &self.clause_texts,
             &self.spoken,
             &self.frames,
-            (self.frames.len() * FRAME_SAMPLES) as u64,
+            (self.frames.len() * SPEECH_FRAME_SAMPLES) as u64,
         )
     }
 
@@ -1422,7 +1422,7 @@ impl Runner {
         answer.samples_played = answer.samples_played.max(position.samples_played);
         // The device was told to do something else, such as to listen for a call that
         // began: an announcement gives way.
-        let sent_samples = (answer.sent * FRAME_SAMPLES) as u64;
+        let sent_samples = (answer.sent * SPEECH_FRAME_SAMPLES) as u64;
         if answer.announcement && answer.samples_played < sent_samples {
             return self.drop_announcement().await;
         }
@@ -1471,7 +1471,7 @@ impl Runner {
     /// Speak on from the played place, now that it is final.
     async fn carry_out_resume(&mut self) -> Flow {
         if let Some(answer) = &mut self.answer {
-            let played_frames = (answer.samples_played as usize) / FRAME_SAMPLES;
+            let played_frames = (answer.samples_played as usize) / SPEECH_FRAME_SAMPLES;
             answer.sent = played_frames.min(answer.frames.len());
         }
         self.emit(LoopOutput::State(LoopState::Speaking)).await?;
@@ -1834,7 +1834,7 @@ impl Runner {
         };
         let has_audio = !chunk.frames.is_empty();
         let start = answer.spoken.last().map_or(0, |clause| clause.end);
-        let is_first_sound = has_audio && answer.frames.len() * FRAME_SAMPLES == start;
+        let is_first_sound = has_audio && answer.frames.len() * SPEECH_FRAME_SAMPLES == start;
         let started = if !is_first_sound {
             None
         } else if answer.announcement {
@@ -1845,7 +1845,7 @@ impl Runner {
         };
         answer.frames.extend(chunk.frames);
         if chunk.last {
-            let end = answer.frames.len() * FRAME_SAMPLES;
+            let end = answer.frames.len() * SPEECH_FRAME_SAMPLES;
             answer.spoken.push(SpokenClause {
                 start,
                 end,

@@ -64,9 +64,14 @@ pub fn title_fits(title: &str) -> bool {
     length_for_github(&unbound_title(title)) <= TITLE_LENGTH_MAX
 }
 
+/// The title on one line, as it goes into the issue.
+pub fn one_line_title(title: &str) -> String {
+    title.replace(char::is_control, " ")
+}
+
 fn unbound_title(title: &str) -> String {
     let mut plain = String::with_capacity(title.len());
-    for character in title.chars() {
+    for character in one_line_title(title).chars() {
         match character {
             '@' | '#' => {
                 plain.push(character);
@@ -75,7 +80,6 @@ fn unbound_title(title: &str) -> String {
             // A backtick would make code of what follows.
             '`' => plain.push('\u{02CB}'),
             '-' if plain.to_ascii_lowercase().ends_with("gh") => plain.push_str("\u{200B}-"),
-            other if other.is_control() => plain.push(' '),
             other => plain.push(other),
         }
     }
@@ -372,6 +376,10 @@ mod tests {
             hostile.title,
             "Fixes #\u{200B}12 for @\u{200B}sam, GH\u{200B}-3 \u{02CB}now\u{02CB}"
         );
+        // What an admin edits is what goes out, also of a title of two lines.
+        report.title = "A\nB".to_string();
+        assert_eq!(build_preview(&report, "owner/repo").title, "A B");
+        assert_eq!(one_line_title(&report.title), "A B");
         // The breaks count for GitHub's limit.
         assert!(title_fits(&"@".repeat(128)) && !title_fits(&"@".repeat(129)));
         report.title = "#".repeat(300);
