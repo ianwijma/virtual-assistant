@@ -61,10 +61,14 @@ impl Message for ReadAboutYou {
     const TYPE: &'static str = "about_you.read";
 }
 
-/// Device to server: save the fields. One that is left out, or blank, is cleared.
+/// Device to server: save the fields. One that is left out, or blank, is cleared. When
+/// `seen_details` is not what is saved now, nothing is saved and the answer is
+/// `about_you.changed_meanwhile`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct SavePersonDetails {
-    /// The fields.
+    /// The fields as the person saw them saved when they changed them.
+    pub seen_details: PersonDetails,
+    /// The fields as they are to be.
     pub details: PersonDetails,
 }
 
@@ -107,8 +111,20 @@ impl Message for RemoveFact {
     const TYPE: &'static str = "about_you.remove_fact";
 }
 
+/// Server to device: the fields were not saved, because an assistant or another page
+/// changed them since the person saw them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct AboutYouChangedMeanwhile {
+    /// What is known now.
+    pub known: AboutYou,
+}
+
+impl Message for AboutYouChangedMeanwhile {
+    const TYPE: &'static str = "about_you.changed_meanwhile";
+}
+
 /// Server to device: all that is known about the person who asked. Answers every
-/// `about_you` message.
+/// `about_you` message that was done.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct AboutYou {
     /// What has a field of its own.

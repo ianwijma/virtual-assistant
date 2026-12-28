@@ -4,7 +4,9 @@
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_protocol::Envelope;
-use heem_protocol::about_you::{AddFact, ChangeFact, ReadAboutYou, RemoveFact, SavePersonDetails};
+use heem_protocol::about_you::{
+    AboutYouChangedMeanwhile, AddFact, ChangeFact, ReadAboutYou, RemoveFact, SavePersonDetails,
+};
 use heem_protocol::admin::AdminRefusedReason;
 
 use super::Admin;
@@ -28,7 +30,7 @@ impl Admin {
                 .map(|_| Ok(KeepOutcome::Kept)),
             "about_you.save_details" => self
                 .decode::<SavePersonDetails>(envelope)
-                .map(|message| about.save_details(person, &message.details)),
+                .map(|message| about.save_details(person, &message.seen_details, message.details)),
             "about_you.add_fact" => self
                 .decode::<AddFact>(envelope)
                 .map(|message| about.add_fact(person, &message.fact_text, None)),
@@ -43,6 +45,10 @@ impl Admin {
         match outcome.transpose()? {
             None => {}
             Some(KeepOutcome::Kept) => self.reply(actor, re, &about.read(person)?),
+            Some(KeepOutcome::ChangedMeanwhile) => {
+                let known = about.read(person)?;
+                self.reply(actor, re, &AboutYouChangedMeanwhile { known });
+            }
             Some(KeepOutcome::Refused(reason)) => {
                 self.refuse(actor, re, AdminRefusedReason::InvalidValue, Some(reason));
             }

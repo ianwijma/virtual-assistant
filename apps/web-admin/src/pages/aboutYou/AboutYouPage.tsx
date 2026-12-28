@@ -40,6 +40,29 @@ const detailsOf = (draft: Draft): PersonDetails => ({
 
 const DRAFT_KEYS = ["called_name", "birthday", "food_to_avoid"] as const;
 
+/** What was typed, with what the page showed as saved then. */
+type Kept = { seen: PersonDetails; typed: Partial<Draft> };
+
+const MEANWHILE =
+  "Something was added here meanwhile, so this was not saved yet. Look at it, and save again.";
+
+/**
+ * What stays typed once the saved fields are others. A field that changed shows
+ * what it is now, so typing over an older text never erases an allergy.
+ */
+function stillTyped(
+  { seen, typed }: Kept,
+  now: PersonDetails,
+): { typed: Partial<Draft>; dropped: boolean } {
+  const [before, after] = [draftOf(seen), draftOf(now)];
+  const isTyped = DRAFT_KEYS.filter((key) => typed[key] !== undefined);
+  const stays = isTyped.filter((key) => before[key] === after[key]);
+  return {
+    typed: Object.fromEntries(stays.map((key) => [key, typed[key]])),
+    dropped: stays.length < isTyped.length,
+  };
+}
+
 /** Where a sentence came from, for the line under it. */
 export function sourceOf(fact: RememberedFact): string {
   if (!fact.kept_by_assistant) return "You wrote this";
@@ -58,9 +81,9 @@ export function AboutYouPage(props: { api: AboutYouApi }) {
   const { api } = props;
   const [known, setKnown] = useState<AboutYou>();
   // Only what was typed: the rest shows what is saved.
-  const [typed, setTyped] = useState<Partial<Draft>>(
-    () => keptTyped<Partial<Draft>>(ABOUT_YOU_FORM) ?? {},
-  );
+  const [typed, setTyped] = useState<Partial<Draft>>({});
+  // What was typed before the browser loaded the page again.
+  const [kept] = useState(() => keptTyped<Kept>(ABOUT_YOU_FORM));
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState("");
   const [openFact, setOpenFact] = useState<OpenFact>();
@@ -76,13 +99,20 @@ export function AboutYouPage(props: { api: AboutYouApi }) {
   useEffect(() => {
     let current = true;
     api.read().then(
-      (found) => current && setKnown(found),
+      (found) => {
+        if (!current) return;
+        setKnown(found);
+        if (!kept) return;
+        const still = stillTyped(kept, found.details);
+        setTyped(still.typed);
+        if (still.dropped) setProblem(MEANWHILE);
+      },
       (error: Error) => current && setProblem(error.message),
     );
     return () => {
       current = false;
     };
-  }, [api]);
+  }, [api, kept]);
 
   const saved = draftOf(known?.details ?? {});
   const changedKeys = DRAFT_KEYS.filter(
@@ -91,7 +121,11 @@ export function AboutYouPage(props: { api: AboutYouApi }) {
   useKeptWhileOpen(
     ABOUT_YOU_FORM,
     // Until the page is loaded, what was kept stays kept.
-    known && changedKeys.length === 0 ? undefined : typed,
+    !known
+      ? kept
+      : changedKeys.length === 0
+        ? undefined
+        : { seen: known.details, typed },
   );
 
   if (!known) {
@@ -106,14 +140,26 @@ export function AboutYouPage(props: { api: AboutYouApi }) {
     onValueChange: (value: string) =>
       setTyped((before) => ({ ...before, [key]: value })),
   });
+  /** Shows what is known now, which may hold more than this page changed. */
+  const takeNew = (now: AboutYou) => {
+    const still = stillTyped({ seen: known.details, typed }, now.details);
+    setKnown(now);
+    setTyped(still.typed);
+    if (still.dropped) setProblem(MEANWHILE);
+  };
   const save = () => {
     const sent = typed;
     setSaving(true);
     setProblem("");
-    api.saveDetails(detailsOf(draft)).then(
-      (now) => {
+    api.saveDetails(known.details, detailsOf(draft)).then(
+      ({ isSaved, known: now }) => {
         if (!mounted.current) return;
         setSaving(false);
+        if (!isSaved) {
+          takeNew(now);
+          setProblem(MEANWHILE);
+          return;
+        }
         setKnown(now);
         // What was typed while it was sent stays.
         setTyped((before) => (before === sent ? {} : before));
@@ -131,7 +177,7 @@ export function AboutYouPage(props: { api: AboutYouApi }) {
     <>
       <PageHead
         title={ABOUT_YOU}
-        sentence="Every assistant gets this when it is certain that you are talking. It goes along to the company of the model. Only you see it here. An admin sees how many things there are."
+        sentence="Every assistant gets this when it is certain that you are talking. It goes along to the company of the model. Only you see this page. An admin sees how many things there are, and can read what you and an assistant say in the list of requests."
       />
       <SettingsGroup heading="The basics">
         <SettingsLine>
@@ -207,7 +253,7 @@ export function AboutYouPage(props: { api: AboutYouApi }) {
           open={openFact}
           onClose={() => setOpenFact(undefined)}
           onDone={(now) => {
-            setKnown(now);
+            takeNew(now);
             setOpenFact(undefined);
           }}
         />

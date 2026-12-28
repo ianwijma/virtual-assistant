@@ -1860,7 +1860,11 @@ export type ReadAboutYou = Record<string, never>;
 
 export type SavePersonDetails = { 
 /**
- * The fields.
+ * The fields as the person saw them saved when they changed them.
+ */
+seen_details: PersonDetails, 
+/**
+ * The fields as they are to be.
  */
 details: PersonDetails, };
 
@@ -1885,6 +1889,12 @@ export type RemoveFact = {
  * The id of the fact.
  */
 fact_id: string, };
+
+export type AboutYouChangedMeanwhile = { 
+/**
+ * What is known now.
+ */
+known: AboutYou, };
 
 export type AboutYou = { 
 /**
@@ -6985,6 +6995,7 @@ export type Messages = {
   "about_you.add_fact": AddFact,
   "about_you.change_fact": ChangeFact,
   "about_you.remove_fact": RemoveFact,
+  "about_you.changed_meanwhile": AboutYouChangedMeanwhile,
   "about_you.known": AboutYou,
   "admin.refused": AdminRefused,
   "assistants.list": ListAssistants,

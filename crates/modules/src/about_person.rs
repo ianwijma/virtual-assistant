@@ -7,7 +7,7 @@ use heem_core::ports::permission::Risk;
 use heem_core::ports::tool::{MarkedTurnRule, Tool, ToolContext, ToolSpec};
 use heem_core::ports::{PortError, SendOutsideWasm, SyncOutsideWasm};
 use heem_protocol::calendar_date::CalendarDate;
-use heem_protocol::ids::{AssistantId, PersonId};
+use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use serde_json::{Value, json};
 
 /// Something to keep about a person.
@@ -27,11 +27,13 @@ pub enum ThingToKeep {
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 pub trait AboutPersonKeeper: SendOutsideWasm + SyncOutsideWasm {
-    /// Keep something about this person. `assistant` is the one they told it to.
+    /// Keep something about this person. `assistant` is the one they told it to, on
+    /// `device`. An error says that it was not kept, for the model to tell.
     async fn keep(
         &self,
         person: &PersonId,
         assistant: &AssistantId,
+        device: &DeviceId,
         thing: ThingToKeep,
     ) -> Result<(), PortError>;
 }
@@ -112,7 +114,9 @@ impl Tool for RememberAboutPerson {
                 ));
             }
         };
-        self.keeper.keep(person, &ctx.assistant, thing).await?;
+        self.keeper
+            .keep(person, &ctx.assistant, &ctx.actor.device, thing)
+            .await?;
         Ok(json!({ "remembered": true }))
     }
 
@@ -150,7 +154,6 @@ mod tests {
     use heem_core::fakes::FakePermissionCheck;
     use heem_core::ports::ai::ToolCall;
     use heem_core::ports::permission::{Actor, Role};
-    use heem_protocol::ids::DeviceId;
 
     use super::*;
     use crate::{AssistantModules, Caller, Gateway, ToolOutcome};
@@ -164,6 +167,7 @@ mod tests {
             &self,
             person: &PersonId,
             _assistant: &AssistantId,
+            _device: &DeviceId,
             thing: ThingToKeep,
         ) -> Result<(), PortError> {
             self.0.lock().unwrap().push((person.0.clone(), thing));

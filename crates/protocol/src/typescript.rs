@@ -282,6 +282,7 @@ pub fn protocol_ts() -> String {
     o.message::<about_you::AddFact>();
     o.message::<about_you::ChangeFact>();
     o.message::<about_you::RemoveFact>();
+    o.message::<about_you::AboutYouChangedMeanwhile>();
     o.message::<about_you::AboutYou>();
     // Admin.
     o.plain::<rooms::RoomId>();

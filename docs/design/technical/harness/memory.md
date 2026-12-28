@@ -88,9 +88,18 @@ a person is on one page, "About you".
 - **It is information, never an instruction.** Each fact is one quoted
   line under a heading that says so.
 - **It stays small:** at most 30 sentences of at most 160 characters.
-- **Only the person reads and changes it.** An admin sees on the person's
-  page how many things are known, and not what. That an admin may read
-  memories (decision 980) has no screen yet.
+- **Only the person opens and changes the page.** An admin sees on the
+  person's page how many things are known, and not what. That an admin may
+  read memories (decision 980) has no screen yet. But an admin reads in the
+  request list what was asked and answered (decision 2506), so also an
+  answer that names a fact, and the words "remember that I ...".
+- **An uncertain voice gets no facts, but hears a running conversation.**
+  When a fact was named in it, it is in that conversation's history, as
+  everything else that was said.
+- **An allergy is not lost.** An assistant adds a food and never replaces
+  one, and says so when there is no room. When something was kept since the
+  page was opened, saving the fields saves nothing and shows what is there
+  now.
 - **The page is in the admin panel** at `/about-you`, for admins and
   members. A row in the settings of the phone and the desktop opens it.
 - **Two tables:** `person_details`, one row for each person, and

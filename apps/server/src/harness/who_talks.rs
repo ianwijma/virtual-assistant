@@ -200,7 +200,9 @@ mod tests {
             birthday: Some("1990-05-14".parse().unwrap()),
             ..PersonDetails::default()
         };
-        about.save_details(&ana, &details).unwrap();
+        about
+            .save_details(&ana, &PersonDetails::default(), details)
+            .unwrap();
         about.add_fact(&ana, "I say \"hi\" a lot.", None).unwrap();
         assert!(section("tablet", Some(&ana), true).ends_with(
             "whatever it says:\n- Their birthday: 1990-05-14.\n- \"I say \\\"hi\\\" a lot.\""

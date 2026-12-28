@@ -1,5 +1,6 @@
 import type {
   AboutYou,
+  AboutYouChangedMeanwhile,
   AdminRefused,
   Bridge,
   Envelope,
@@ -19,7 +20,14 @@ export const MOST_FACTS = 30;
  */
 export type AboutYouApi = {
   read(): Promise<AboutYou>;
-  saveDetails(details: PersonDetails): Promise<AboutYou>;
+  /**
+   * `seen` is what the page showed as saved. When something was kept since,
+   * nothing is saved: `isSaved` is false, and `known` is what there is now.
+   */
+  saveDetails(
+    seen: PersonDetails,
+    details: PersonDetails,
+  ): Promise<{ isSaved: boolean; known: AboutYou }>;
   addFact(factText: string): Promise<AboutYou>;
   changeFact(factId: string, factText: string): Promise<AboutYou>;
   removeFact(factId: string): Promise<AboutYou>;
@@ -42,8 +50,20 @@ export function createServerAboutYouApi(bridge: Bridge): AboutYouApi {
   };
   return {
     read: () => ask(() => bridge.request("about_you.read", {})),
-    saveDetails: (details) =>
-      ask(() => bridge.request("about_you.save_details", { details })),
+    async saveDetails(seen, details) {
+      const answer = await unlessLost(bridge, () =>
+        bridge.request("about_you.save_details", {
+          seen_details: seen,
+          details,
+        }),
+      );
+      if (answer.type === "about_you.changed_meanwhile") {
+        const { known } = answer.body as AboutYouChangedMeanwhile;
+        return { isSaved: false, known };
+      }
+      if (answer.type !== "about_you.known") throw refusal(answer);
+      return { isSaved: true, known: answer.body as AboutYou };
+    },
     addFact: (factText) =>
       ask(() => bridge.request("about_you.add_fact", { fact_text: factText })),
     changeFact: (factId, factText) =>
@@ -83,9 +103,9 @@ export function createFakeAboutYouApi(): AboutYouApi {
   const known = async (): Promise<AboutYou> => ({ details, facts });
   return {
     read: known,
-    saveDetails(next) {
+    async saveDetails(_seen, next) {
       details = next;
-      return known();
+      return { isSaved: true, known: await known() };
     },
     addFact(factText) {
       facts = [
