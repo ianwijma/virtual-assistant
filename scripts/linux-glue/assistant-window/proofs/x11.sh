@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# X11 with the window manager in $WM. The launcher opens the assistant's window
-# with the main window closed; its buttons change the size; closing hides it, and
-# it opens again in the size used last. Home is out of reach the whole time.
+# X11 with the window manager in $WM. The app opens the launcher, and that opens the
+# assistant's window; its buttons change the size; closing hides it, and it opens
+# again in the size used last. Then the launcher's own size, the window of the
+# settings, and the app's icon. Home is out of reach the whole time.
 set -u
 [ "${1:-}" = --inner ] || exec dbus-run-session -- bash "$0" --inner
 . /proofs/common.sh
@@ -47,15 +48,18 @@ open_from_launcher() {
 }
 
 start
-until_true 60 "visible Heem"
+until_true 60 "visible 'Heem launcher'"
 sleep 4
-check "the assistant's window does not show at the start" "! assistant"
-wmctrl -c Heem
+check "the app opens the launcher, and no other window" \
+  "visible 'Heem launcher' && ! visible Heem && ! visible 'Heem settings' && ! assistant"
+import -window root /out/start.png
+xdotool key Escape
+until_true 10 "! visible 'Heem launcher'"
 sleep 1
 
 open_from_launcher
 until_true 20 assistant
-check "the launcher opens it, with the main window closed" "assistant && ! visible Heem"
+check "the launcher opens the assistant" "assistant && ! visible Heem"
 assistant || { tail -30 ~/app.log; finish x11; }
 sleep 2
 check "it opens in the small size" "sized '300 380'"
@@ -125,13 +129,46 @@ check "dragging its edge makes the launcher wider, and it stays open" \
   "launcher && [ \$(measures | cut -d' ' -f1) -gt 560 ]"
 import -window root /out/launcher-wider.png
 wider=$(measures)
+
+settings() { visible 'Heem settings'; }
+# press_in_settings X Y: a click at this place of the window.
+press_in_settings() {
+  local at
+  at=$(xwininfo -id "$(window 'Heem settings')" | awk '/Absolute upper-left [XY]/{printf "%s ", $NF}')
+  # shellcheck disable=SC2086
+  set -- "$1" "$2" $at
+  xdotool mousemove $(($1 + $3)) $(($2 + $4)) click 1
+}
 xdotool key ctrl+comma
-until_true 10 "[ \"\$(measures)\" = '930 460' ]"
-check "its settings open at 930 by 460" "[ \"\$(measures)\" = '930 460' ]"
-xdotool key Escape
-until_true 10 "[ \"\$(measures)\" = '$wider' ]"
-check "back in the list it has the width the person gave it" \
+until_true 20 settings
+check "the settings open in a window of their own, and the launcher goes" "settings && ! launcher"
+sleep 3
+import -window root /out/settings.png
+wmctrl -c 'Heem settings'
+until_true 10 "! settings"
+check "closing them with nothing changed asks nothing" "! settings && kill -0 $pid"
+xdotool key ctrl+space
+until_true 20 launcher
+sleep 1
+check "opened again the launcher has the width the person gave it" \
   "launcher && [ \"\$(measures)\" = '$wider' ]"
+xdotool key ctrl+comma
+until_true 20 settings
+sleep 3
+# "Dark", in the first row with three choices.
+press_in_settings 800 240
+sleep 1
+wmctrl -c 'Heem settings'
+sleep 2
+import -window root /out/settings-asks.png
+check "closing them with a change asks first" settings
+xdotool key Escape
+sleep 1
+check "and Esc keeps the window" settings
+$app >/dev/null 2>&1
+until_true 20 launcher
+check "the app's icon opens the launcher, also over the settings" "launcher && ! visible Heem"
+sleep 1
 # A click on the other window, so near the edge that it could be a drag.
 sleep 1
 right=$(xwininfo -id "$(window 'Heem launcher')" | awk '/Absolute upper-left X/{x=$NF} /Width/{print x + $NF}')

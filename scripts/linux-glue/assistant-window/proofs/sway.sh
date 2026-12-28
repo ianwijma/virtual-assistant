@@ -39,13 +39,15 @@ open_from_launcher() {
 }
 
 start
-until_true 60 "visible Heem"
-sleep 4
-swaymsg '[title="^Heem$"] kill' >/dev/null
+# The launcher shows, and may close by itself at once: see above.
+until_true 60 "grep -q . ~/app.log && [ -n \"\$(of 'Heem launcher' .id)\" ]"
+sleep 6
+check "the app opens no main window" "! visible Heem"
+wtype -s 300 -k Escape -s 300
 sleep 1
 open_from_launcher
 until_true 20 assistant
-check "the launcher opens it, with the main window closed" "assistant && ! visible Heem"
+check "the launcher opens the assistant" "assistant && ! visible Heem"
 assistant || { tail -30 ~/app.log; grim /out/none.png; finish sway; }
 sleep 2
 check "it has the app's id" "[ \"\$(of 'Heem assistant' .app_id)\" = app.heem.client ]"
