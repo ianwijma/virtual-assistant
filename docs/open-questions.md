@@ -618,6 +618,14 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     Reading: no. The reply is taken back at once and does not go out later.
     (from the review of #895) [notifications and routing]
 
+### The size of the launcher
+
+98. A person can now give the launcher another size. How small can it get,
+    and how long does it keep that size?
+    Reading: not smaller than 360 by 320. The list, the view with a preview
+    and the settings each keep their size until the app stops.
+    (from feedback 48) [visual desktop](design/visual/desktop.md)
+
 ### Listening on after an answer, on a computer
 
 99. When the assistant on a computer stops listening, its window goes away.

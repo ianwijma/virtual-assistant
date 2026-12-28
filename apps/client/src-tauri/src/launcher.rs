@@ -3,12 +3,12 @@
 //! The launcher is a window of its own, made hidden at start; its global key
 //! (`command_keys`) shows it, and Esc or a lost focus hides it.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder,
-    WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, WebviewUrl,
+    WebviewWindowBuilder, WindowEvent,
 };
 
 use crate::storage::DeviceStore;
@@ -95,8 +95,51 @@ const LAUNCHER_PAGE: &str = "index.html?window=launcher";
 // The wide size is not drawn on any approved page yet, so it has no constant.
 pub const LAUNCHER_NARROW_SIZE: (f64, f64) = (440.0, 500.0);
 
-/// The height the launcher window is built with, shorter than any view of it.
-const LAUNCHER_BUILD_HEIGHT: f64 = 200.0;
+/// The smallest a person can make the launcher window: the chips, a few rows
+/// and the foot still fit.
+const LAUNCHER_LEAST: (f64, f64) = (360.0, 320.0);
+
+/// The event the page hears before the app gives the launcher window a size, so
+/// it can tell that size from one a person gave.
+const LAUNCHER_SIZING_EVENT: &str = "launcher-sizing";
+
+/// The size the launcher is to have, in logical pixels: the one of its view, or
+/// the one a person gave it. On a small screen the window itself is smaller.
+struct WantedSize(Mutex<(f64, f64)>);
+
+/// The size that fits on a screen with this room.
+fn fitted(wanted: (f64, f64), room: (f64, f64)) -> (f64, f64) {
+    (wanted.0.min(room.0), wanted.1.min(room.1))
+}
+
+/// Give the window the wanted size, as far as it fits on this screen, in its
+/// middle. The position is worked out from that size, since the window reports
+/// its old one until the window manager has applied it.
+fn place(window: &tauri::WebviewWindow, monitor: &Monitor) {
+    let app = window.app_handle();
+    let wanted = *app
+        .state::<WantedSize>()
+        .0
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let scale = monitor.scale_factor();
+    let area = monitor.work_area();
+    let room = area.size.to_logical::<f64>(scale);
+    let (width, height) = fitted(wanted, (room.width, room.height));
+    give_size(window, width, height);
+    let x = area.position.x + (area.size.width as i32 - (width * scale) as i32) / 2;
+    let y = area.position.y + (area.size.height as i32 - (height * scale) as i32) / 2;
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+}
+
+/// Size the window, and tell its page before it.
+fn give_size(window: &tauri::WebviewWindow, width: f64, height: f64) {
+    let size = LogicalSize::new(width, height);
+    if let Err(error) = window.emit_to(LAUNCHER_WINDOW, LAUNCHER_SIZING_EVENT, size) {
+        eprintln!("heem: could not tell the page the launcher's size: {error}");
+    }
+    let _ = window.set_size(size);
+}
 
 /// What the launcher asks of the main window.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -113,34 +156,103 @@ pub const LAUNCHER_COMMAND_EVENT: &str = "launcher-command";
 /// misses no notification.
 pub fn create_launcher_window(app: &mut tauri::App) -> tauri::Result<()> {
     let (width, height) = LAUNCHER_NARROW_SIZE;
+    app.manage(WantedSize(Mutex::new((width, height))));
     let window =
         WebviewWindowBuilder::new(app, LAUNCHER_WINDOW, WebviewUrl::App(LAUNCHER_PAGE.into()))
             .title("Heem launcher")
-            .inner_size(width, LAUNCHER_BUILD_HEIGHT)
+            .inner_size(LAUNCHER_LEAST.0, LAUNCHER_LEAST.1)
+            .min_inner_size(LAUNCHER_LEAST.0, LAUNCHER_LEAST.1)
             .visible(false)
             .decorations(false)
             .transparent(true)
             .always_on_top(true)
             .skip_taskbar(true)
-            .resizable(false)
             .build()?;
-    // The page cannot get shorter than the window was built, so it is built
-    // short and grown here.
+    // The page cannot get smaller than the window was built, so it is built
+    // small and grown here.
     window.set_size(LogicalSize::new(width, height))?;
     // Losing the focus closes the launcher: the page decides (the settings with
     // unsaved changes ask first) and calls `launcher_hide`.
     let lost = window.clone();
     window.on_window_event(move |event| {
-        if let WindowEvent::Focused(false) = event
-            && let Err(error) =
-                lost.app_handle()
-                    .emit_to(LAUNCHER_WINDOW, LAUNCHER_FOCUS_LOST_EVENT, ())
-        {
-            eprintln!("heem: could not tell the page the launcher lost the focus: {error}");
-            let _ = lost.hide();
+        if let WindowEvent::Focused(false) = event {
+            #[cfg(target_os = "linux")]
+            if edge_is_dragged(&lost) {
+                look_again_after_drag(&lost);
+                return;
+            }
+            tell_focus_lost(&lost);
         }
     });
     Ok(())
+}
+
+fn tell_focus_lost(window: &tauri::WebviewWindow) {
+    if let Err(error) = window.emit_to(LAUNCHER_WINDOW, LAUNCHER_FOCUS_LOST_EVENT, ()) {
+        eprintln!("heem: could not tell the page the launcher lost the focus: {error}");
+        let _ = window.hide();
+    }
+}
+
+/// The focus went while an edge seemed to be dragged. It may also have been a
+/// click on another window, just beside this one: once the button is up, or
+/// after half a minute, a launcher without the focus closes after all.
+#[cfg(target_os = "linux")]
+fn look_again_after_drag(window: &tauri::WebviewWindow) {
+    use std::time::Duration;
+
+    use gtk::glib::{ControlFlow, timeout_add_local, timeout_add_local_once};
+
+    const LOOK_EVERY: Duration = Duration::from_millis(50);
+    /// The window manager gives the focus back a moment after the drag.
+    const FOCUS_RETURNS_IN: Duration = Duration::from_millis(200);
+
+    let window = window.clone();
+    let mut looks_left = 600;
+    timeout_add_local(LOOK_EVERY, move || {
+        looks_left -= 1;
+        if looks_left > 0 && held_pointer(&window).is_some() {
+            return ControlFlow::Continue;
+        }
+        let window = window.clone();
+        timeout_add_local_once(FOCUS_RETURNS_IN, move || {
+            if window.is_visible().unwrap_or(false) && !window.is_focused().unwrap_or(false) {
+                tell_focus_lost(&window);
+            }
+        });
+        ControlFlow::Break
+    });
+}
+
+/// Whether a person may drag an edge of the window now: the button is down near
+/// it. Some window managers (Openbox) take the keyboard for a drag, which looks
+/// like a lost focus.
+#[cfg(target_os = "linux")]
+fn edge_is_dragged(window: &tauri::WebviewWindow) -> bool {
+    /// How near to its edge the window takes a press as a drag, with room for
+    /// what the pointer moved since.
+    const NEAR: i32 = 12;
+
+    let Some((surface, x, y)) = held_pointer(window) else {
+        return false;
+    };
+    let near = |place: i32, length: i32| place.abs() <= NEAR || (place - length).abs() <= NEAR;
+    let along = |place: i32, length: i32| (-NEAR..=length + NEAR).contains(&place);
+    let (width, height) = (surface.width(), surface.height());
+    along(x, width) && along(y, height) && (near(x, width) || near(y, height))
+}
+
+/// Where the pointer is in the window, wherever that is, while its button is
+/// down.
+#[cfg(target_os = "linux")]
+fn held_pointer(window: &tauri::WebviewWindow) -> Option<(gtk::gdk::Window, i32, i32)> {
+    use gtk::prelude::*;
+
+    let surface = window.gtk_window().ok()?.window()?;
+    let pointer = surface.display().default_seat()?.pointer()?;
+    let (_, x, y, held) = surface.device_position(&pointer);
+    held.contains(gtk::gdk::ModifierType::BUTTON1_MASK)
+        .then_some((surface, x, y))
 }
 
 /// Hide the launcher: Esc at the top level of its page.
@@ -228,12 +340,8 @@ pub(crate) fn bring_launcher_forward_with(app: &AppHandle, activation_token: Opt
     let centre = |window: &tauri::WebviewWindow| {
         if let Ok(pointer) = app.cursor_position()
             && let Ok(Some(monitor)) = app.monitor_from_point(pointer.x, pointer.y)
-            && let Ok(size) = window.outer_size()
         {
-            let area = monitor.work_area();
-            let x = area.position.x + (area.size.width as i32 - size.width as i32) / 2;
-            let y = area.position.y + (area.size.height as i32 - size.height as i32) / 2;
-            let _ = window.set_position(PhysicalPosition::new(x, y));
+            place(window, &monitor);
         }
     };
     centre(&window);
@@ -259,30 +367,39 @@ pub(crate) fn bring_launcher_forward_with(app: &AppHandle, activation_token: Opt
 }
 
 /// Give the launcher window the size of its open view (logical pixels), centred
-/// on the screen it is on. The window cannot be resized by hand, so it is made
-/// resizable for the change only; the position is worked out from the new size,
-/// since the window reports its old size until the window manager has applied it.
+/// on the screen it is on.
 #[tauri::command]
 pub fn launcher_set_size(app: AppHandle, width: f64, height: f64) {
     let Some(window) = app.get_webview_window(LAUNCHER_WINDOW) else {
         return;
     };
-    let size = LogicalSize::new(width, height);
-    let _ = window.set_resizable(true);
-    let _ = window.set_size(size);
-    let _ = window.set_resizable(false);
-    if let Ok(Some(monitor)) = window.current_monitor() {
-        let scale = monitor.scale_factor();
-        let area = monitor.work_area();
-        let x = area.position.x + (area.size.width as i32 - (width * scale) as i32) / 2;
-        let y = area.position.y + (area.size.height as i32 - (height * scale) as i32) / 2;
-        let _ = window.set_position(PhysicalPosition::new(x, y));
+    launcher_keep_size(app, width, height);
+    match window.current_monitor() {
+        Ok(Some(monitor)) => place(&window, &monitor),
+        _ => give_size(&window, width, height),
+    }
+}
+
+/// A person gave the launcher window this size: it opens with it again.
+#[tauri::command]
+pub fn launcher_keep_size(app: AppHandle, width: f64, height: f64) {
+    if let Some(wanted) = app.try_state::<WantedSize>() {
+        *wanted
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = (width, height);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_size_larger_than_the_screen_is_made_to_fit() {
+        assert_eq!(fitted((930.0, 460.0), (800.0, 570.0)), (800.0, 460.0));
+        assert_eq!(fitted((440.0, 500.0), (1280.0, 770.0)), (440.0, 500.0));
+    }
 
     #[test]
     fn a_main_window_made_again_for_open_settings_opens_the_settings() {

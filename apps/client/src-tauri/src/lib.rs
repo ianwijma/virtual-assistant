@@ -1250,6 +1250,7 @@ pub fn run() {
         launcher::launcher_hide,
         launcher::launcher_hand_over,
         launcher::launcher_set_size,
+        launcher::launcher_keep_size,
         media_relay::media_relay_address,
         media_relay::media_relay_youtube_address,
         stated_capabilities::device_capabilities,
