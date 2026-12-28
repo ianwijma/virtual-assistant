@@ -77,37 +77,55 @@ pub(super) struct SpokenTurn {
     /// Frames are missing: it was longer than what is kept.
     pub(super) is_cut: bool,
     pub(super) text: Option<WrittenRequest>,
+    /// What the loop's own recogniser heard.
+    pub(super) heard_text: String,
 }
 
-/// The text of a request that was said in these turns. `None` when one of them cannot be
-/// written down, or not in time.
-pub(super) async fn text_of(
+/// Have a request that was said in these turns written down. The own text of a turn counts
+/// when that turn cannot be written down, or not in time. `None` when that is so for all of
+/// them.
+pub(super) fn text_of(
     writer: &dyn RequestWriter,
     language: &str,
     turns: Vec<SpokenTurn>,
-) -> Option<String> {
-    if turns.is_empty()
-        || turns
-            .iter()
-            .any(|turn| turn.is_cut || turn.frames.is_empty())
-    {
-        return None;
-    }
-    // The turns are written down beside each other, so the longest one decides.
-    let longest = turns.iter().map(|turn| turn.frames.len()).max();
-    let wait = longest_wait(longest.unwrap_or_default()) + WRITER_NOTICES_FIRST;
-    let texts = turns.into_iter().map(|turn| {
-        turn.text.unwrap_or_else(|| {
-            writer.write_down(language.to_owned(), RequestSound::Whole(turn.frames))
+) -> BoxFuture<'static, Option<String>> {
+    let texts: Vec<_> = turns
+        .into_iter()
+        .map(|turn| {
+            let SpokenTurn {
+                frames,
+                is_cut,
+                text,
+                heard_text,
+            } = turn;
+            let wait = longest_wait(frames.len()) + WRITER_NOTICES_FIRST;
+            let text = (!is_cut && !frames.is_empty()).then(|| {
+                text.unwrap_or_else(|| {
+                    writer.write_down(language.to_owned(), RequestSound::Whole(frames))
+                })
+            });
+            async move { (written_in(text, wait).await, heard_text) }
         })
-    });
-    let texts = futures::future::try_join_all(texts);
-    let written = select_biased! {
-        texts = texts.fuse() => texts,
-        () = futures_timer::Delay::new(wait).fuse() => {
-            Err(PortError::unavailable("no text in time"))
+        .collect();
+    async move {
+        let texts = futures::future::join_all(texts).await;
+        if texts.iter().all(|(written, _)| written.is_none()) {
+            return None;
         }
+        let texts = texts
+            .into_iter()
+            .map(|(written, heard_text)| written.unwrap_or(heard_text));
+        Some(texts.collect::<Vec<_>>().join(" "))
+    }
+    .boxed()
+}
+
+/// The text, when it comes within this time and has words.
+async fn written_in(text: Option<WrittenRequest>, wait: Duration) -> Option<String> {
+    let text = select_biased! {
+        text = text?.fuse() => text.ok()?,
+        () = futures_timer::Delay::new(wait).fuse() => return None,
     };
-    let text = written.ok()?.join(" ").trim().to_owned();
-    (!text.is_empty()).then_some(text)
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_owned())
 }

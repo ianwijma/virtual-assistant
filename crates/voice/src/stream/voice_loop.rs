@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use futures::channel::mpsc;
+use futures::future::BoxFuture;
 use futures::{FutureExt, SinkExt, StreamExt, select_biased};
 use heem_core::ports::clock::Clock;
 use heem_core::ports::sound::PlaybackPosition;
@@ -238,6 +239,7 @@ enum Event {
     Chunk(Option<SpeechChunk>),
     Piece(Option<String>),
     Stt(Option<SttEvent>),
+    Written(Option<String>),
     StopListener(Option<SttEvent>),
     Report(Option<LoopInput>),
     ReleaseWaitOver,
@@ -333,6 +335,7 @@ impl KeptTurn {
             frames: self.frames.clone(),
             is_cut: self.frames.len() >= MAX_UTTERANCE_FRAMES,
             text: None,
+            heard_text: self.text.clone(),
         }
     }
 
@@ -368,6 +371,25 @@ async fn next_before_press(slot: &mut Option<BeforePress>) -> Option<SttEvent> {
             event = before.events.next().fuse() => event,
             () = (&mut before.wait).fuse() => None,
         },
+        None => std::future::pending().await,
+    }
+}
+
+/// A request that another recogniser writes down. The assistant is asked once its text is
+/// there, and the loop goes on hearing until then.
+struct Writing {
+    /// The better text. `None` when there is none.
+    text: BoxFuture<'static, Option<String>>,
+    /// The request as the loop's own recogniser heard it.
+    own_request: String,
+    /// It was called with the wake phrase, which the better text has in front too.
+    has_wake_phrase: bool,
+}
+
+/// The better text of a request, once it is there. Never ready without a request.
+async fn next_written(slot: &mut Option<Writing>) -> Option<String> {
+    match slot {
+        Some(writing) => (&mut writing.text).await,
         None => std::future::pending().await,
     }
 }
@@ -435,6 +457,8 @@ struct Runner {
     cut_pending: Option<Answer>,
     /// The interrupting request's text, ended before the cut was finished.
     held_request: Option<String>,
+    /// The request whose text is still being written down. The loop thinks meanwhile.
+    writing: Option<Writing>,
     timeline: RequestTimeline,
     /// When the interrupting request's speech started, heard while the voice
     /// was paused: it belongs to the next request's timeline.
@@ -518,15 +542,17 @@ impl UtteranceCapture {
 
     /// Hand over the frames and start again.
     fn take(&mut self) -> Vec<AudioFrame> {
-        self.take_turn().frames
+        self.take_turn("").frames
     }
 
-    /// Hand over the turn, with its text when that is on its way, and start again.
-    fn take_turn(&mut self) -> SpokenTurn {
+    /// Hand over the turn of this text, with a better text when that is on its way, and
+    /// start again.
+    fn take_turn(&mut self, heard_text: &str) -> SpokenTurn {
         let turn = SpokenTurn {
             is_cut: self.speech_frames > MAX_UTTERANCE_FRAMES,
             frames: std::mem::take(&mut self.frames),
             text: self.writing.take().map(LiveWriting::end),
+            heard_text: heard_text.to_owned(),
         };
         self.clear();
         turn
@@ -638,6 +664,7 @@ impl Runner {
             held_resume: false,
             cut_pending: None,
             held_request: None,
+            writing: None,
             timeline: RequestTimeline::new(),
             paused_speech_started_ms: None,
             held: None,
@@ -674,6 +701,7 @@ impl Runner {
                 piece = next_of(&mut self.pieces).fuse() => Event::Piece(piece),
                 before = next_before_press(&mut self.before_press).fuse() => Event::BeforePress(before),
                 stt = next_of(&mut self.stt_events).fuse() => Event::Stt(stt),
+                text = next_written(&mut self.writing).fuse() => Event::Written(text),
                 stop = next_of(&mut self.stop_events).fuse() => Event::StopListener(stop),
                 report = next_report(&mut reports).fuse() => Event::Report(report),
                 () = release_wait_over(&mut self.held).fuse() => Event::ReleaseWaitOver,
@@ -688,6 +716,7 @@ impl Runner {
                 Event::Chunk(chunk) => self.on_chunk(chunk).await?,
                 Event::Piece(piece) => self.on_piece(piece).await?,
                 Event::Stt(stt) => self.on_stt(stt).await?,
+                Event::Written(text) => self.on_written(text).await?,
                 Event::StopListener(event) => self.on_stop_listener(event).await?,
                 Event::ReleaseWaitOver => self.conclude_hold().await?,
                 Event::HandOverWaitOver => self.give_up_hand_over().await?,
@@ -831,6 +860,14 @@ impl Runner {
     /// may: the request is dropped. What a tool already did stays done.
     async fn stop_thinking(&mut self, said: &[AudioFrame]) -> Flow {
         self.drop_words_before_stop(said).await;
+        if let Some(writing) = self.writing.take() {
+            // No better text is waited for. The request starts, and is stopped, so that the
+            // assistant knows of it and of its end.
+            self.ask(writing.own_request).await?;
+            if self.phase != LoopState::Thinking {
+                return Ok(());
+            }
+        }
         if self.held_request.is_some() {
             // The request starts, and is stopped, once the answer before it is cut.
             self.next_words.stop = true;
@@ -1638,8 +1675,8 @@ impl Runner {
                 self.utterance.clear();
             }
             SttEvent::EndOfTurn { text } if self.phase == LoopState::Listening && words => {
-                let turn = self.utterance.take_turn();
                 let text = text.trim();
+                let turn = self.utterance.take_turn(text);
                 if is_stop_word(text) {
                     self.drop_words_before_stop(&turn.frames).await;
                 }
@@ -1671,38 +1708,22 @@ impl Runner {
         }
     }
 
-    /// The text of a request from the other recogniser, or else `request_text`, which came
-    /// from the loop's own. `heard_text` is all that the own one heard.
-    async fn written_request(
-        &mut self,
-        request_text: String,
-        heard_text: &str,
-        turns: Vec<SpokenTurn>,
-    ) -> Result<String, OutputsGone> {
-        let summon_check = self.config.summon_check.clone();
-        let Some(writer) = self.config.request_writer.clone() else {
-            return Ok(request_text);
+    /// The other recogniser is done with the request, or gave up: the assistant is asked.
+    async fn on_written(&mut self, text: Option<String>) -> Flow {
+        let Some(writing) = self.writing.take() else {
+            return Ok(());
         };
-        if !summon_check.is_answered() {
-            return Ok(request_text);
-        }
-        // The person sees at once that they were heard.
-        self.set_phase(LoopState::Thinking).await?;
-        let language = &self.config.stt_settings.language;
-        let Some(written) = text_of(writer.as_ref(), language, turns).await else {
-            return Ok(request_text);
+        let request = match text {
+            Some(text) if writing.has_wake_phrase => self.config.summon_check.request_in(&text),
+            Some(text) => text,
+            None => String::new(),
         };
-        // Without a wake phrase in front the whole text is the request.
-        let request = if request_text == heard_text {
-            written
-        } else {
-            summon_check.request_in(&written)
-        };
-        Ok(if request.trim().is_empty() {
-            request_text
+        self.ask(if request.trim().is_empty() {
+            writing.own_request
         } else {
             request
         })
+        .await
     }
 
     /// What a person said in these turns is a request, or overheard.
@@ -1715,9 +1736,18 @@ impl Runner {
         match verdict {
             SummonVerdict::ForAssistant { request_text } => {
                 self.mark(TimelineStep::SpeechStopped);
-                let request_text = self
-                    .written_request(request_text, heard_text, turns)
-                    .await?;
+                if self.config.summon_check.is_answered()
+                    && let Some(writer) = &self.config.request_writer
+                {
+                    let language = &self.config.stt_settings.language;
+                    self.writing = Some(Writing {
+                        text: text_of(writer.as_ref(), language, turns),
+                        has_wake_phrase: request_text != heard_text,
+                        own_request: request_text,
+                    });
+                    // The person sees at once that they were heard.
+                    return self.think().await;
+                }
                 self.start_answer(request_text).await
             }
             SummonVerdict::NotForAssistant => {
@@ -1816,11 +1846,28 @@ impl Runner {
     }
 
     async fn start_answer(&mut self, request_text: String) -> Flow {
+        self.show_request(&request_text).await?;
+        self.think().await?;
+        self.begin_when_free(request_text).await
+    }
+
+    /// Ask the assistant a request that was written down while the loop thought.
+    async fn ask(&mut self, request_text: String) -> Flow {
+        self.show_request(&request_text).await?;
+        self.begin_when_free(request_text).await
+    }
+
+    /// The person sees what they said.
+    async fn show_request(&mut self, request_text: &str) -> Flow {
         self.emit(LoopOutput::Heard {
-            text: request_text.clone(),
+            text: request_text.to_owned(),
             done: true,
         })
-        .await?;
+        .await
+    }
+
+    /// A request was heard: what is said from here on is the next one.
+    async fn think(&mut self) -> Flow {
         self.set_phase(LoopState::Thinking).await?;
         // The recogniser stays open: it may hear the person already, who goes on talking.
         // One whose sound has ended is replaced at the next frame.
@@ -1829,7 +1876,11 @@ impl Runner {
             self.stt_events = None;
         }
         self.utterance.clear();
-        // A cut answer is finished first: the next answer waits for it.
+        Ok(())
+    }
+
+    /// A cut answer is finished first: the next answer waits for it.
+    async fn begin_when_free(&mut self, request_text: String) -> Flow {
         if self.cut_pending.is_some() {
             self.held_request = Some(request_text);
             return Ok(());
@@ -2238,7 +2289,7 @@ impl Runner {
                 }
             }
             SttEvent::EndOfTurn { text } if words => {
-                let turn = self.utterance.take_turn();
+                let turn = self.utterance.take_turn(text.trim());
                 if let Some(hold) = &mut self.held {
                     hold.texts.push(text.trim().to_owned());
                     let room = MAX_UTTERANCE_FRAMES.saturating_sub(hold.utterance.len());
@@ -2271,7 +2322,8 @@ impl Runner {
             self.drop_oldest_kept_turn();
         }
         self.next_words = NextWords::default();
-        if self.held_request.take().is_some() {
+        let was_writing = self.writing.take().is_some();
+        if self.held_request.take().is_some() || was_writing && self.cut_pending.is_some() {
             // The answer cut earlier still waits for its stop report, which ends it.
             return self.end_request(false).await;
         }
@@ -2389,8 +2441,9 @@ impl Runner {
     }
 
     async fn on_closed(&mut self) -> Flow {
-        // A held request never starts.
+        // A held request never starts, nor one that is still being written down.
         self.held_request = None;
+        self.writing = None;
         self.flush_cut_pending().await;
         let Some(answer) = &self.answer else {
             return Ok(());
