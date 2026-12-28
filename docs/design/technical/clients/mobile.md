@@ -330,14 +330,21 @@ These are about iOS, from [the research](../../../reference/ios.md):
   Suggested answer: on GitHub's macOS runners, free for a public
   repository. A Mac is rented for a day only when a bug cannot be found
   otherwise.
-- Who gets the first iOS version?
-  Suggested answer: the household, through TestFlight. The App Store comes
-  later.
+- When does the project pay for Apple's developer account?
+  Feedback (owner, 2026-12-28): the first version is only for the owner's
+  own iPhone, with a free account. But a free account gets no push, which
+  the encrypted relay and an alarm by push need.
+  Suggested answer: start free, and pay when the work on notifications
+  starts.
 - Which is the lowest version of iOS?
   Suggested answer: iOS 26, on an iPhone 11 or later. Alarms that ring
   through silent mode need it.
 - When does an iPhone hear the wake word?
-  Suggested answer: only while the app is open.
+  Feedback (owner, 2026-12-28): "You should be able to register an
+  alternative assistant". Apple allows that only in Japan, on the side
+  button and without a wake word.
+  Suggested answer: only while the app is open. Elsewhere a person opens
+  Heem, listening at once, with the Action button or a phrase to Siri.
 - What does the push relay carry (now an empty wake-up, decision 762)?
   Suggested answer: the notification, encrypted with a key that only the
   server and the iPhone have. It then also shows away from home without
