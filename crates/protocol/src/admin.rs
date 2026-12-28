@@ -724,32 +724,72 @@ impl Message for VoiceTested {
     const TYPE: &'static str = "speech.voice_tested";
 }
 
-/// Device to server: transcribe a short clip the server holds.
+/// Device to server: write down what the admin just said, with the household's speech to
+/// text. The sound is not kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct TestTranscription {
-    /// The speech-to-text provider. The household's choice when absent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub provider_name: Option<String>,
-    /// The language of the clip, for example `en`.
+    /// The language of the sound, for example `en`.
     pub language: String,
+    /// What was said, in microphone frames, in order.
+    pub frames: Vec<AudioFrame>,
 }
 
 impl Message for TestTranscription {
     const TYPE: &'static str = "speech.test_transcription";
 }
 
-/// Server to device: the result of the transcription test.
+/// Server to device: what was heard. Answers `speech.test_transcription`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct TranscriptionTested {
-    /// The provider transcribed the clip.
-    pub works: bool,
-    /// What the provider heard. Empty when it did not work.
+    /// The words. Empty when no speech was heard.
     pub transcript: String,
 }
 
 impl Message for TranscriptionTested {
     const TYPE: &'static str = "speech.transcription_tested";
+}
+
+/// Device to server: would what the admin just said wake an assistant? The sound is not
+/// kept.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct TestWakeWord {
+    /// The language of the sound, for example `en`.
+    pub language: String,
+    /// What was said, in microphone frames, in order.
+    pub frames: Vec<AudioFrame>,
+    /// The lowest score that wakes, from 0 to 1, as on the page: it may not be saved yet.
+    pub needed_score: f32,
+}
+
+impl Message for TestWakeWord {
+    const TYPE: &'static str = "speech.test_wake_word";
+}
+
+/// Server to device: how close it was. Answers `speech.test_wake_word`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct WakeWordTested {
+    /// The words that were heard. Empty when no speech was heard.
+    pub transcript: String,
+    /// The wake phrase of an assistant that came closest. Absent when nothing was heard, or
+    /// no assistant has a wake phrase.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub closest: Option<ClosestWakePhrase>,
+}
+
+impl Message for WakeWordTested {
+    const TYPE: &'static str = "speech.wake_word_tested";
+}
+
+/// How close what was said came to a wake phrase.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ClosestWakePhrase {
+    /// The phrase, as the household typed it.
+    pub phrase: String,
+    /// How alike it was, from 0 to 1.
+    pub score: f32,
+    /// It would have woken the assistant.
+    pub wakes: bool,
 }
 
 /// Device to server: say a wake phrase with the household's voice and see how the server's

@@ -215,7 +215,9 @@ with four fields:
 ### Playback position and stopping speech
 
 - **A binary audio message carries only the samples,** little-endian
-  16-bit, one 20 ms frame per message, with no header. A device sends
+  16-bit, one 20 ms frame per message, with no header: 640 bytes at
+  16 kHz from a microphone, and 960 bytes at 24 kHz of speech. Places in
+  an answer count its samples of speech. A device sends
   one microphone stream. The server tells the clauses of its speech apart
   by counting samples against the playback position, so speech needs no
   clause number.

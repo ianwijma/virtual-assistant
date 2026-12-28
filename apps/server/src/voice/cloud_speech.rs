@@ -379,7 +379,7 @@ mod tests {
         SpeechChunk {
             clause,
             frames: vec![AudioFrame {
-                samples: vec![9000; heem_protocol::audio::FRAME_SAMPLES],
+                samples: vec![9000; heem_protocol::audio::SPEECH_FRAME_SAMPLES],
             }],
             last,
             restarts: false,

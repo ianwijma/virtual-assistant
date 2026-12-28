@@ -51,11 +51,10 @@ change while it is built.
   so a figure can ship inside the GPLv3 project and in hardware that is
   sold. The figure's VRM meta says the same: commercial use, passing on
   and changes allowed, with credit and the same licence.
-- **A character tag does not change the voice in the first release.** The
-  default local voices cannot laugh, and of the cloud voices only
-  Cartesia's streaming connection takes a laughter tag. Later a figure's
-  tag may name a voice tag that is sent along where the assistant's
-  voice supports it.
+- **The voice laughs with the figure where it can.** `[[laugh]]` makes both
+  laugh when the assistant speaks with a voice of ElevenLabs that has
+  expressions. The local voices cannot laugh, so there only the figure
+  does. See [reply tags](reply-tags.md#expressions-of-the-voice).
 - **In the first release a tag's time comes from the voice's own
   timings,** for every voice, as in the section on timing below. The
   estimate from the text is the fallback.

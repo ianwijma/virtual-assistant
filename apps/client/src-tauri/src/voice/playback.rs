@@ -32,7 +32,7 @@
 //! answer's first frame. A second acknowledgement (`Held` and `Listening`) is
 //! never sent.
 
-use heem_protocol::audio::FRAME_SAMPLES;
+use heem_protocol::audio::SPEECH_FRAME_SAMPLES;
 use heem_protocol::voice::DeviceState;
 
 /// Ticks between two progress reports while playing: 100 ms.
@@ -151,7 +151,7 @@ impl PlaybackMachine {
         self.ticks_since_report = 0;
         self.reported = 0;
         if held {
-            let frame = FRAME_SAMPLES as u64;
+            let frame = SPEECH_FRAME_SAMPLES as u64;
             self.carried = total / frame * frame;
             self.phase = Phase::Held;
         } else {
@@ -210,7 +210,7 @@ impl PlaybackMachine {
 mod tests {
     use super::*;
 
-    const FRAME: usize = FRAME_SAMPLES;
+    const FRAME: usize = SPEECH_FRAME_SAMPLES;
 
     fn ack(held: bool) -> Vec<Command> {
         vec![Command::StopSpeakerAndAck { held }]
