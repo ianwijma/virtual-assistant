@@ -47,14 +47,32 @@ open_from_launcher() {
   xdotool key Return
 }
 
+launcher() { visible 'Heem launcher'; }
+measures() { xwininfo -id "$(window 'Heem launcher')" | awk '/Width|Height/{printf "%s%s", sep, $NF; sep=" "}'; }
+# A list in the device's own copy: home is out of reach.
+sqlite3 "$db" "INSERT INTO lists (list_id, list_name, list_kind, list_version)
+  VALUES ('g', 'Groceries', 'checklist', 1);" || exit 2
+
 start
-until_true 60 "visible 'Heem launcher'"
+until_true 60 launcher
 sleep 4
 check "the app opens the launcher, and no other window" \
-  "visible 'Heem launcher' && ! visible Heem && ! visible 'Heem settings' && ! assistant"
+  "launcher && ! visible Heem && ! visible 'Heem settings' && ! assistant"
 import -window root /out/start.png
+# The launcher hears the core without a main window: it finds the list, and the
+# window widens for it. Without an answer the last row, "Ask", opens the assistant.
+xdotool type groceries
+sleep 1
+xdotool key Return
+until_true 10 "[ \"\$(measures)\" = '760 560' ]"
+check "a list of the device's copy opens in it" \
+  "launcher && [ \"\$(measures)\" = '760 560' ] && ! assistant"
+sleep 1
+import -window root /out/list.png
 xdotool key Escape
-until_true 10 "! visible 'Heem launcher'"
+sleep 1
+xdotool key Escape
+until_true 10 "! launcher"
 sleep 1
 
 open_from_launcher
@@ -105,8 +123,6 @@ check "closing it with the desktop hides it too" "! assistant && kill -0 $pid"
 
 # The launcher: a person drags its right edge. It loses no focus over that, so
 # it stays open.
-measures() { xwininfo -id "$(window 'Heem launcher')" | awk '/Width|Height/{printf "%s%s", sep, $NF; sep=" "}'; }
-launcher() { visible 'Heem launcher'; }
 # Another window, behind all of the launcher.
 xterm -title beside -geometry 210x60+0+0 >/dev/null 2>&1 &
 until_true 10 "visible beside"

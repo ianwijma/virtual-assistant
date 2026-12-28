@@ -441,11 +441,14 @@ export function SettingsView({
     waiting?.then();
   }, []);
 
-  const hasUnsavedChanges =
+  const hasChangedSettings =
     settings.hasUnsavedChanges ||
     listening.changeCount > 0 ||
     commandKeys.changeCount > 0 ||
     assistantWindow.changeCount > 0;
+  // A report that is typed and not sent: Save cannot send it, so it leads there.
+  const [unsentReport, setUnsentReport] = useState<FeedbackKind>();
+  const hasUnsavedChanges = hasChangedSettings || unsentReport !== undefined;
   const saving =
     settings.saving ||
     listening.saving ||
@@ -516,6 +519,7 @@ export function SettingsView({
   if (listening.changeCount > 0) changedLabels.push("Listening");
   if (commandKeys.changeCount > 0) changedLabels.push("Shortcuts");
   if (assistantWindow.changeCount > 0) changedLabels.push("Assistant window");
+  if (unsentReport) changedLabels.push("Your report");
 
   // A key can go from push-to-talk to a command or back in one Save: the page
   // that gives it up is saved first.
@@ -1286,6 +1290,7 @@ export function SettingsView({
                 onPageChange={openReportPage}
                 shown={accentShown ? [] : feedbackShown}
                 active={active && !asking}
+                onUnsentChange={setUnsentReport}
               />
             ) : null}
             {dangerous ? (
@@ -1314,10 +1319,13 @@ export function SettingsView({
       <LeaveSheetLayer
         open={asking}
         changes={changedLabels}
+        saveLabel={hasChangedSettings ? undefined : "Go to the report"}
         onSave={async () => {
           setAsking(false);
           // After a failed save, stay in Settings.
-          if (await saveAll()) setLeaveAfterSave(true);
+          const isSaved = !hasChangedSettings || (await saveAll());
+          if (unsentReport) openReportPage(unsentReport);
+          else if (isSaved) setLeaveAfterSave(true);
         }}
         onDiscard={() => {
           setAsking(false);

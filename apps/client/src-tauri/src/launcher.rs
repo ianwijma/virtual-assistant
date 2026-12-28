@@ -183,12 +183,16 @@ fn may_have_the_areas(manager: &impl Manager<tauri::Wry>) -> bool {
 /// opening the app opens the launcher.
 pub fn stands_for_the_app(manager: &impl Manager<tauri::Wry>) -> bool {
     has_the_areas(manager)
+        && a_person_is_signed_in(manager)
         && manager
             .try_state::<Arc<DeviceStore>>()
-            .is_some_and(|store| {
-                store.signed_in_person().ok().flatten().is_some()
-                    && !crate::voice_step_is_left(&store)
-            })
+            .is_some_and(|store| !crate::voice_step_is_left(&store))
+}
+
+fn a_person_is_signed_in(manager: &impl Manager<tauri::Wry>) -> bool {
+    manager
+        .try_state::<Arc<DeviceStore>>()
+        .is_some_and(|store| store.signed_in_person().ok().flatten().is_some())
 }
 
 /// Create the launcher window, hidden, so its page listens from the start and
@@ -217,8 +221,8 @@ pub fn create_launcher_window(app: &mut tauri::App) -> tauri::Result<()> {
     // The page cannot get smaller than the window was built, so it is built
     // small and grown here.
     window.set_size(LogicalSize::new(width, height))?;
-    // Losing the focus closes the launcher: the page decides (the settings with
-    // unsaved changes ask first) and calls `launcher_hide`.
+    // Losing the focus closes the launcher: the page hears it and calls
+    // `launcher_hide`.
     let lost = window.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::Focused(false) = event {
@@ -314,7 +318,10 @@ pub fn launcher_hide(app: AppHandle) {
 /// it the command.
 #[tauri::command]
 pub fn launcher_hand_over(app: AppHandle, command: LauncherCommand) -> Result<(), String> {
-    if matches!(command, LauncherCommand::OpenArea { .. }) && stands_for_the_app(&app) {
+    let has_areas = has_the_areas(&app);
+    let opens_area = matches!(command, LauncherCommand::OpenArea { .. });
+    // Also with the voice step of the set-up left: a timer rings all the same.
+    if opens_area && has_areas && a_person_is_signed_in(&app) {
         show_launcher(&app, None);
         return app
             .emit_to(LAUNCHER_WINDOW, LAUNCHER_COMMAND_EVENT, command)
@@ -325,11 +332,12 @@ pub fn launcher_hand_over(app: AppHandle, command: LauncherCommand) -> Result<()
         // Closed with X: make it again. Its page is not listening yet, so the
         // command goes in its address.
         // Before the set-up is done (no kept sign-in) it opens the plain page,
-        // so the pairing is not skipped.
+        // so the pairing is not skipped. So it does for an area that this window
+        // does not have.
         let signed_in = app
             .try_state::<Arc<DeviceStore>>()
             .is_some_and(|store| store.kept_now().ok().flatten().is_some());
-        let page = if signed_in {
+        let page = if signed_in && !(opens_area && has_areas) {
             main_page_for(&command)
         } else {
             crate::page()
@@ -346,10 +354,7 @@ pub fn launcher_hand_over(app: AppHandle, command: LauncherCommand) -> Result<()
 /// computer that became a household one: that starts again without a launcher.
 #[tauri::command]
 pub fn launcher_after_set_up(app: AppHandle) {
-    let is_a_persons = app
-        .try_state::<Arc<DeviceStore>>()
-        .is_some_and(|store| store.signed_in_person().ok().flatten().is_some());
-    if !is_a_persons || !has_the_areas(&app) {
+    if !a_person_is_signed_in(&app) || !has_the_areas(&app) {
         return;
     }
     show_launcher(&app, None);
@@ -358,6 +363,22 @@ pub fn launcher_after_set_up(app: AppHandle) {
     {
         eprintln!("heem: could not close the window of the set-up: {error}");
     }
+}
+
+/// The page of the main window closes its own window, once it asked about what is
+/// not saved. `is_busy`: it still has something to finish, such as a sign-out, so
+/// the window only goes out of sight.
+#[tauri::command]
+pub fn main_window_close(window: tauri::WebviewWindow, is_busy: bool) -> Result<(), String> {
+    if window.label() != MAIN_WINDOW {
+        return Err("Only the main window closes itself.".to_owned());
+    }
+    let closed = if is_busy {
+        window.hide()
+    } else {
+        window.destroy()
+    };
+    closed.map_err(|error| error.to_string())
 }
 
 /// The person started the app again, such as with its icon: the launcher, or

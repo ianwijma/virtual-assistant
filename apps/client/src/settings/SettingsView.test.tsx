@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { Bridge } from "@heem/bridge";
 import { ReducedMotionProvider } from "@heem/ui";
 import {
   act,
@@ -49,11 +50,13 @@ afterEach(cleanup);
 async function open(
   onLeave = vi.fn(),
   ownWindow?: SettingsViewProps["ownWindow"],
+  feedback?: SettingsViewProps["feedback"],
 ) {
   render(
     <ReducedMotionProvider reduced>
       <SettingsView
         ownWindow={ownWindow}
+        feedback={feedback}
         store={fakeSettingsStore()}
         listeningApi={fakeListeningApi()}
         onLeave={onLeave}
@@ -113,6 +116,31 @@ test("a window of its own has the person at the foot, and keeps the focus when n
   expect(document.activeElement).toBe(back());
   setWide(true);
   expect(document.activeElement).toBe(look());
+});
+
+test("a report that is not sent is asked about before the settings close", async () => {
+  wide = true;
+  const onLeave = vi.fn();
+  const quiet = {
+    send: () => 0,
+    on: () => () => {},
+    request: () => new Promise(() => {}),
+  } as unknown as Bridge;
+  await open(onLeave, {}, { bridge: quiet, deviceForm: "desktop" });
+  fireEvent.click(screen.getByRole("button", { name: "Feedback" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Report a bug/ }));
+  const words = () => screen.getByRole("textbox") as HTMLTextAreaElement;
+  fireEvent.change(words(), { target: { value: "It stops." } });
+  // Another group shows, with the words still there.
+  fireEvent.click(look());
+  pressEsc();
+  expect(onLeave).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Go to the report" }));
+  expect(words().value).toBe("It stops.");
+  fireEvent.change(words(), { target: { value: "" } });
+  fireEvent.click(look());
+  pressEsc();
+  expect(onLeave).toHaveBeenCalledOnce();
 });
 
 test.each([

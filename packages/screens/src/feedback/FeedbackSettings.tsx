@@ -18,6 +18,8 @@ export type FeedbackSettingsProps = {
   open?: boolean;
   /** False while the settings take no keys. */
   active?: boolean;
+  /** Told which report has words or pictures that are not sent, none at first. */
+  onUnsentChange?: (unsent: FeedbackKind | undefined) => void;
 };
 
 /**
@@ -33,6 +35,7 @@ export function FeedbackSettings({
   shown,
   open = true,
   active = true,
+  onUnsentChange,
 }: FeedbackSettingsProps) {
   const {
     drafts,
@@ -45,6 +48,16 @@ export function FeedbackSettings({
     reset,
     leavePage,
   } = useFileFeedback(bridge, deviceForm);
+  // One that is on its way is in the hands of the core.
+  const unsent = feedbackRows
+    .map((row) => row.kind)
+    .find((kind) => {
+      const { words, pictures, preparing, sending } = drafts[kind];
+      const holdsInput =
+        words.trim() !== "" || pictures.length > 0 || preparing === true;
+      return holdsInput && !sending;
+    });
+  useEffect(() => onUnsentChange?.(unsent), [unsent, onUnsentChange]);
   // Also when the settings close the page themselves, or go away.
   useEffect(() => {
     if (!page) return;

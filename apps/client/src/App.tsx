@@ -242,14 +242,24 @@ const areaAtStart =
 
 // The launcher has the areas: this window is the set-up and the settings.
 const onlySettings = areasInLauncher;
-const closeWindow = () =>
-  void getCurrentWindow()
-    .destroy()
-    .catch((error) => console.warn("the window could not be closed", error));
+/**
+ * Closes this window. A sign-out or a reset runs in its page: while it works the
+ * window stays, for some seconds, and while it waits for home or for a restart
+ * the window only goes out of sight. Closed for good, it would stay half done.
+ */
+const closeWindow = () => {
+  const { working, waiting, restartDue } = resetRunner.getSnapshot();
+  if (working) return;
+  invoke("main_window_close", {
+    isBusy: waiting !== undefined || restartDue !== undefined,
+  }).catch((error) => console.warn("the window could not be closed", error));
+};
 
 /** `?view=settings` or `?view=main` opens that screen at start. */
 function startScreen(): Screen {
   const view = new URLSearchParams(location.search).get("view");
+  // This window has no areas then.
+  if (view === "main" && onlySettings) return "setup";
   return view === "settings" || view === "main" ? view : "setup";
 }
 
@@ -355,9 +365,10 @@ export function App(props: { walk?: boolean }) {
   useEffect(() => {
     if (!onlySettings) return;
     const stop = getCurrentWindow().onCloseRequested((event) => {
-      if (screenNow.current !== "settings") return;
+      // This page closes it, so that nothing is lost or left half done.
       event.preventDefault();
-      leaveSettingsThenNow.current(() => askToLeaveNow.current());
+      if (screenNow.current !== "settings") closeWindow();
+      else leaveSettingsThenNow.current(() => askToLeaveNow.current());
     });
     return () => void stop.then((stopListening) => stopListening());
   }, []);

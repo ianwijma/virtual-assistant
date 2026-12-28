@@ -19,7 +19,7 @@ scripts/linux-glue/assistant-window/run-window-proofs.sh Heem.AppImage [OUT]
 
 | Case | Desktop | What it checks |
 |---|---|---|
-| `mutter` | GNOME 42's window manager on X11 | The app opens the launcher and no other window. That opens the assistant; the three sizes, their place and which stays on top; closing hides it; it opens again in the size used last. A person drags the launcher's edge: it gets wider, stays open and keeps that size. The settings open in a window of their own, and closing it asks first when something changed. The icon opens the launcher |
+| `mutter` | GNOME 42's window manager on X11 | The app opens the launcher and no other window, and a list of the device's own copy opens in it. The launcher opens the assistant; the three sizes, their place and which stays on top; closing hides it; it opens again in the size used last. A person drags the launcher's edge: it gets wider, stays open and keeps that size. The settings open in a window of their own, and closing it asks first when something changed. The icon opens the launcher |
 | `openbox` | A light window manager on X11 | The same |
 | `sway` | Wayland | It opens, changes its size and closes, and has the app's id |
 | `signs` | A light window manager on X11, with a sound server that starts late and a stand-in that says whether the computer is locked | The start at login is set once a person is signed in, opens no window and finds the speaker when the sound server comes; a talk key shows the bar without taking the keyboard, and it goes again; the tray says why nothing is heard; the microphone and the speaker are found again after the sound server was gone; a second start opens the launcher |

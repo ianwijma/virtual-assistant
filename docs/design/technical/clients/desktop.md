@@ -87,7 +87,7 @@ only two things: the set-up, and after it the settings.
 
 | When | What opens |
 |---|---|
-| The app starts, or its icon is clicked | The launcher. Before the set-up is done, and with the voice step left: `main` |
+| The app starts, or its icon is clicked | The launcher. Before the set-up is done, also with only its voice step left: `main` |
 | The set-up ends | The launcher, and `main` goes away (`launcher_after_set_up`) |
 | A card, or another part of the app, asks for an area | The launcher, on that area (`launcher_hand_over`) |
 | Settings, in the launcher, the tray or a command of the server | `main`, on the settings |
@@ -98,8 +98,13 @@ only two things: the set-up, and after it the settings.
   decides it once, before `main` is made, and tells both pages.
 - **The settings window sounds no music and draws no cards.** The assistant's
   window plays the music of a card that arrives.
-- **Closing the settings** with changes that are not saved, or while a voice
-  is recorded, asks first.
+- **Closing the settings** with changes that are not saved, with a report that
+  is not sent, or while a voice is recorded, asks first. A sign-out or a reset
+  runs in this page: the window stays while it works, and goes only out of
+  sight while it waits for home or for a restart.
+- **The messages from the core** begin with the page of `main`. A start without
+  that window begins them itself, or the launcher, the cards and the assistant
+  would hear nothing.
 
 ### Chips
 
@@ -558,10 +563,8 @@ Notifications is a view of the launcher, opened like any other, and its
 rows are used with the keyboard like any list. It shows the delivered
 notifications also after a restart. The device keeps them without an
 age limit: a notification goes when the server removes it, and all go
-when the synced state is emptied. No message reads them from the
-device's synced copy yet, so a small pull request of its own adds that
-message and is merged first. The Launcher's pull request waits for it.
-The main window's Overview is not part of this. It has three sections:
+when the synced state is emptied. The page with every button, such as
+Review and Move to, opens from it. It has three sections:
 what needs attention, what is being worked on, and what is settled. The
 actions of a row are such as reply, acknowledge, delete and snooze, with
 snooze until tomorrow morning on Ctrl L and until a time to choose on

@@ -1078,7 +1078,7 @@ pub fn run() {
     // First of the plugins: a second start hands its command line to this
     // process and quits. `--toggle-microphone` opens or closes the microphone,
     // `--toggle-mute` mutes or unmutes it, `--open-launcher` opens the launcher.
-    // Without a flag the main window comes forward.
+    // Without a flag the app comes forward: the launcher, or the main window.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
         if argv
@@ -1271,6 +1271,7 @@ pub fn run() {
         launcher::launcher_hide,
         launcher::launcher_hand_over,
         launcher::launcher_after_set_up,
+        launcher::main_window_close,
         launcher::launcher_set_size,
         launcher::launcher_keep_size,
         media_relay::media_relay_address,

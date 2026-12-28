@@ -159,17 +159,18 @@ export function openLauncherAfterSetUp() {
   );
 }
 
-/** The event the main window sends to the launcher when the four chips change. */
+/** The event that every window hears when the four pinned areas change. */
 const PINNED_AREAS_EVENT = "pinned-areas-changed";
 
 /**
- * The main window tells the launcher its four pinned areas changed. Only in
- * the desktop app; in a browser there is no launcher window to tell.
+ * This window tells the others that the four pinned areas changed: the launcher
+ * shows them as chips, and the main window on its bar where that has the areas.
+ * Only in the desktop app; in a browser there is no other window to tell.
  */
 export function announcePinnedAreas(keys: readonly string[]) {
   if (!("__TAURI_INTERNALS__" in window)) return;
   import("@tauri-apps/api/event")
-    .then(({ emitTo }) => emitTo("launcher", PINNED_AREAS_EVENT, keys))
+    .then(({ emit }) => emit(PINNED_AREAS_EVENT, keys))
     .catch((error) => console.warn("launcher: could not send chips", error));
 }
 
@@ -230,7 +231,7 @@ export function onPinnedAreasRequest(
   });
 }
 
-/** The launcher hears the main window's four pinned areas. */
+/** Hear the four pinned areas when a window changed them, also this one. */
 export function onPinnedAreasChanged(
   listener: (keys: string[]) => void,
 ): () => void {

@@ -11,7 +11,6 @@ import type { Bridge, HouseholdTimer, Notification } from "@heem/bridge";
 import {
   chatsNotReadWords,
   defaultBarKeys,
-  keysToPinnedAreas,
   kindIcons,
   listIdOfSlotKey,
   listSlotKey,
@@ -68,10 +67,7 @@ import {
   snoozeAction,
 } from "../screens/notificationActions";
 import { readOwnDeviceSettings } from "../screens/ownDeviceSettings";
-import {
-  readDeviceSetting,
-  saveDeviceSetting,
-} from "../screens/usePinnedAreas";
+import { readDeviceSetting, savePinnedAreas } from "../screens/usePinnedAreas";
 import {
   type AreaToOpen,
   type LauncherAction,
@@ -97,7 +93,11 @@ import { EmailReply } from "./EmailReply";
 import { emailReplies, useHeldReply } from "./emailReplies";
 import { GlassPanel, LauncherBackdrop } from "./glass";
 import { matchesCtrlHint } from "./keys";
-import { onPinnedAreasChanged, onPinnedAreasRequest } from "./launcherHost";
+import {
+  announcePinnedAreas,
+  onPinnedAreasChanged,
+  onPinnedAreasRequest,
+} from "./launcherHost";
 import type { LauncherLayout } from "./layoutSizes";
 import { orderActions } from "./order";
 import type { LauncherUsage } from "./usage";
@@ -598,17 +598,10 @@ export function LauncherView({
   const changePinned = (keys: string[]) => {
     pinnedKnown.current = true;
     setPinnedKeys(keys);
+    // The bar of the main window follows, where that has the areas.
+    announcePinnedAreas(keys);
     pinnedSaves.current = pinnedSaves.current
-      .then(async () => {
-        const own = await readOwnDeviceSettings(bridge);
-        const { saved } = readDeviceSetting(own, "pinned_areas");
-        await saveDeviceSetting(
-          bridge,
-          saved,
-          "pinned_areas",
-          keysToPinnedAreas(keys),
-        );
-      })
+      .then(() => savePinnedAreas(bridge, keys))
       .catch((error) =>
         console.warn("launcher: could not save the chips", error),
       );

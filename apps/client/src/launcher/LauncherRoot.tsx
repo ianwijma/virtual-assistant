@@ -10,6 +10,7 @@ import {
   useMicrophoneMute,
   workingKeys,
 } from "../settings";
+import { type DeviceWiring, wireDevice } from "./deviceWiring";
 import { LauncherArea } from "./LauncherArea";
 import { LauncherView } from "./LauncherView";
 import {
@@ -19,7 +20,6 @@ import {
   tauriLauncherHost,
 } from "./launcherHost";
 import { type LauncherLayout, layoutSizes } from "./layoutSizes";
-import { type SettingsWiring, wireSettings } from "./settingsWiring";
 import {
   type LauncherUsage,
   memoryLauncherUsage,
@@ -32,7 +32,7 @@ type Wiring = {
   hub: ReturnType<typeof createNotificationHub>;
   usage: LauncherUsage;
   host: LauncherHost;
-  settings: SettingsWiring;
+  device: DeviceWiring;
 };
 
 // The launcher page has a bridge of its own: the desktop serves every page
@@ -43,7 +43,7 @@ function wire(): Wiring {
     hub,
     usage: inTauri ? tauriLauncherUsage() : memoryLauncherUsage(),
     host: inTauri ? tauriLauncherHost() : memoryLauncherHost(),
-    settings: wireSettings(hub.bridge, inTauri),
+    device: wireDevice(hub.bridge, inTauri),
   };
 }
 
@@ -52,12 +52,12 @@ function wire(): Wiring {
  * the glass fill it, with rounded corners on a transparent window.
  */
 export function LauncherRoot() {
-  const [{ hub, usage, host, settings }] = useState(wire);
+  const [{ hub, usage, host, device }] = useState(wire);
   const session = useSession(hub.bridge);
   const shownAssistant = useShownAssistant(hub.bridge);
-  const microphone = useMicrophoneMute(settings.listeningApi);
-  const commandKeys = useCommandKeysStatus(settings.commandKeysApi);
-  useShownAccent(hub.bridge, settings.deviceOwner, false);
+  const microphone = useMicrophoneMute(device.listeningApi);
+  const commandKeys = useCommandKeysStatus(device.commandKeysApi);
+  useShownAccent(hub.bridge, device.deviceOwner, false);
   const people = usePeople(hub.bridge, session.personId ?? "");
   const me = people.find((entry) => entry.personId === session.personId);
   // In a browser the launcher is always on show.
