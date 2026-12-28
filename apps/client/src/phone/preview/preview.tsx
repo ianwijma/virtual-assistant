@@ -1,6 +1,6 @@
 // Development only: screens that need a server, with fixed words, for pictures.
 // Open /src/phone/preview/preview.html?view=call on the client's dev server.
-// The views: call, stage, sheet, menu, settings, card and card-done. With
+// The views: figure, call, stage, sheet, menu, settings, card and card-done. With
 // `&server=0.0.1-rc.5` the server runs another version than the app.
 import { HeemIconProvider } from "@heem/assets/icons";
 import type { Bridge } from "@heem/bridge";
@@ -13,14 +13,62 @@ import {
   SheetLayer,
 } from "@heem/ui";
 import { createRoot } from "react-dom/client";
+import butterfly from "../../../../../figures/butterfly/package/butterfly.zip?url";
 import "../../safe-area.css";
 import "../../styles.css";
+import { AssistantFigure } from "../../screens/AssistantFigure";
 import {
   fakeListeningApi,
   fakePhoneSettingsApi,
   fakeSettingsStore,
   SettingsView,
 } from "../../settings";
+
+/**
+ * The real figure through one conversation: idle, listening from second 3 to 8,
+ * and then ended with End, after which the server sends nothing more.
+ */
+function figureThroughAConversation() {
+  const listeners = new Map<string, Set<(body: unknown) => void>>();
+  const push = (type: string, body: unknown) => {
+    for (const listener of listeners.get(type) ?? []) listener(body);
+  };
+  const bridge = {
+    send: () => 0,
+    request: async () => {
+      const file = await fetch(butterfly);
+      let bytes = "";
+      for (const byte of new Uint8Array(await file.arrayBuffer()))
+        bytes += String.fromCharCode(byte);
+      return {
+        body: {
+          figure: {
+            figure_id: "butterfly",
+            figure_version: "1",
+            package_hash: "preview",
+            choices: {},
+          },
+          package_base64: btoa(bytes),
+        },
+      };
+    },
+    on: (type: string, listener: (body: unknown) => void) => {
+      const known = listeners.get(type) ?? new Set();
+      listeners.set(type, known.add(listener));
+      return () => known.delete(listener);
+    },
+  } as unknown as Bridge;
+  const drawn = window.setInterval(() => {
+    if (!document.querySelector("[data-figure-drawn]")) return;
+    window.clearInterval(drawn);
+    document.title = "drawn";
+    setTimeout(() => push("voice.state", { state: "listening" }), 3000);
+    setTimeout(() => push("voice.closed", {}), 8000);
+  }, 20);
+  return (
+    <AssistantFigure bridge={bridge} assistantId="juno" wholeHeight="320px" />
+  );
+}
 
 const params = new URLSearchParams(location.search);
 const view = params.get("view") ?? "call";
@@ -119,6 +167,8 @@ const layout = (content: React.ReactNode, openKey = "overview") => (
 
 function shown() {
   switch (view) {
+    case "figure":
+      return figureThroughAConversation();
     case "call":
       return layout(<CallScreen {...call} />, "assistant");
     case "stage":
