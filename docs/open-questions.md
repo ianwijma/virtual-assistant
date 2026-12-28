@@ -687,6 +687,12 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      Reading: it opens Heem. Before, it did nothing.
      (from feedback 52) [mobile]
 
+### The request list
+
+106. Does the request list show the words of a person who was removed?
+     Reading: no, not while they are removed. A restore brings them back.
+     (from the review of #914) [web admin]
+
 ## 1. Now
 
 ### Feedback reports

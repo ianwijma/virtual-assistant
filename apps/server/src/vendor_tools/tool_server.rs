@@ -485,7 +485,13 @@ async fn handle_post(
             };
             let outcome = match conversation.timed_out.refusal(&call.name) {
                 Some(refusal) => refusal,
-                None => shared.gateway.call(&caller, &call).await,
+                None => {
+                    let running = shared.gateway.call(&caller, &call);
+                    match &conversation.used_tools {
+                        Some(used_tools) => used_tools.time(&call.name, running).await,
+                        None => running.await,
+                    }
+                }
             };
             conversation.timed_out.note(&call.name, &outcome);
             if matches!(outcome, ToolOutcome::Done(_))

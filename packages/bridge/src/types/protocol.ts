@@ -5713,6 +5713,37 @@ rounds_needed: number,
  */
 shown_at_ms: number, };
 
+export type RequestToolOutcome = "done" | "failed" | "refused" | "timed_out" | "approval_needed" | "cut_off";
+
+export type RequestTimelineToolCall = { 
+/**
+ * The tool's name, such as `timer_set`.
+ */
+tool_name: string, 
+/**
+ * When it started, in milliseconds from the start of the request.
+ */
+started_at_ms: number, 
+/**
+ * When it ended, on the same clock.
+ */
+ended_at_ms: number, 
+/**
+ * How it ended.
+ */
+outcome: RequestToolOutcome, };
+
+export type RequestWords = { 
+/**
+ * What the person said or typed.
+ */
+asked_text: string, 
+/**
+ * What the assistant answered: of a spoken answer the part that was heard.
+ * Empty when it did not.
+ */
+answer_text: string, };
+
 export type RequestTimelineEntry = { 
 /**
  * The id of the timeline.
@@ -5737,7 +5768,21 @@ steps: Array<RequestTimelineStep>,
 /**
  * The cards an assistant showed, in order. Empty when it showed none.
  */
-screens: Array<RequestTimelineScreen>, };
+screens: Array<RequestTimelineScreen>, 
+/**
+ * The tools an assistant used, in the order they started.
+ */
+tool_calls: Array<RequestTimelineToolCall>, 
+/**
+ * The person typed it.
+ */
+was_typed: boolean, 
+/**
+ * The words, as long as the conversation has them. Without them for a voice
+ * that was refused, words about an email, and a request from before words
+ * were kept.
+ */
+words?: RequestWords, };
 
 export type SummoningDecisionScore = { 
 /**
@@ -5887,6 +5932,10 @@ export type ListRequestTimelines = {
  * Which timelines to return.
  */
 filter: LogFilter, 
+/**
+ * Only this one, for the page of a request that is not in the list yet.
+ */
+request_timeline_id?: number, 
 /**
  * Only timelines older than this position: the last entry of the
  * previous page. Without it the newest page is returned.

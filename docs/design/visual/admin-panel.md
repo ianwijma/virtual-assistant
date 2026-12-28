@@ -40,8 +40,11 @@ Status: agreed.
   after a later change. Undo sets the field back to the value it had
   before that change. A change that cannot be undone has no button, and
   says why.
-- **Only admins can open the request timeline,** which shows the first
-  words a person said.
+- **Only admins can open the request timeline,** which shows what people
+  said. A row has the person and the device, then what was asked between
+  quotes, and the answer under it in the quiet text colour. A typed request
+  has the word "typed" after the device. The page of a request has both in
+  full above its bars, and each tool as a bar with its name in mono.
 - **The page of an assistant shows the character beside its settings,**
   as in "Preview and form" on
   [the admin form board](examples/admin-form-board.html).

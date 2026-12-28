@@ -634,6 +634,9 @@ pub fn protocol_ts() -> String {
     o.plain::<admin_logs::LogPagePosition>();
     o.plain::<admin_logs::RequestTimelineStep>();
     o.plain::<admin_logs::RequestTimelineScreen>();
+    o.plain::<admin_logs::RequestToolOutcome>();
+    o.plain::<admin_logs::RequestTimelineToolCall>();
+    o.plain::<admin_logs::RequestWords>();
     o.plain::<admin_logs::RequestTimelineEntry>();
     o.plain::<admin_logs::SummoningDecisionScore>();
     o.plain::<admin_logs::SummoningDecisionEntry>();

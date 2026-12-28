@@ -14,15 +14,17 @@ use heem_core::character::without_tag_brackets;
 use heem_core::ports::ai::{AiEvent, AiRequest, ChatMessage, ChatRole, StopReason, ToolCall};
 use heem_core::ports::{PortError, PortErrorKind};
 use heem_modules::{Caller, Gateway, ToolOutcome};
-use heem_protocol::ids::AssistantId;
+use heem_protocol::ids::{AssistantId, DeviceId};
 use heem_protocol::voice::DeviceState;
+use heem_voice::stream::{RequestTimeline, TimelineStep};
 use serde_json::json;
 use tokio::task::JoinHandle;
 
 use super::on_device::TypedTurnGuard;
 use super::output::{Output, RunningEffects};
+use super::request_notes::TurnNotes;
 use super::store::NewEntry;
-use super::used_tools::TimedOutTools;
+use super::used_tools::{TimedOutTools, UsedTools};
 use super::{
     Conversations, FAILED_SENTENCE, GUESTS_REFUSED_SENTENCE, NOT_SHARED_SENTENCE, PersonsWords,
     ReplySink, STEP_LIMIT, SavedAnswer, TOOK_TOO_LONG_SENTENCE, ToolInputWatcher, TurnOrigin,
@@ -106,6 +108,7 @@ fn start_call(
     call: &ToolCall,
     effects: &Arc<RunningEffects>,
     timed_out: &Arc<TimedOutTools>,
+    used_tools: &Arc<UsedTools>,
 ) -> CallState {
     if let Some(refusal) = timed_out.refusal(&call.name) {
         return CallState::Finished(refusal);
@@ -122,19 +125,58 @@ fn start_call(
     let caller = caller.clone();
     let call = call.clone();
     let timed_out = timed_out.clone();
+    let used_tools = used_tools.clone();
     CallState::Started(AbortOnDrop(tokio::spawn(async move {
         let Some(effect) = effect else {
-            let outcome = gateway.call(&caller, &call).await;
+            let outcome = used_tools
+                .time(&call.name, gateway.call(&caller, &call))
+                .await;
             timed_out.note(&call.name, &outcome);
             return outcome;
         };
-        let outcome = gateway
-            .call_noting_start(&caller, &call, || effect.started())
+        let outcome = used_tools
+            .time(
+                &call.name,
+                gateway.call_noting_start(&caller, &call, || effect.started()),
+            )
             .await;
         timed_out.note(&call.name, &outcome);
         effect.ended(&outcome);
         outcome
     })))
+}
+
+/// A typed request that runs. Dropping it keeps it for the request list, once, however the
+/// turn ends: also when the connection is lost and the turn is dropped in the middle, as
+/// its words are saved then and a tool may have run.
+struct TypedRequest<'a> {
+    conversations: &'a Conversations,
+    device: &'a DeviceId,
+    notes: Arc<TurnNotes>,
+    asked_ms: u64,
+    /// `Interrupted` until the turn has ended by itself.
+    last_step: TimelineStep,
+}
+
+impl Drop for TypedRequest<'_> {
+    /// It has fewer steps than a spoken one: no speech, and no voice.
+    fn drop(&mut self) {
+        let mut timeline = RequestTimeline::new();
+        timeline.push(TimelineStep::AssistantAsked, self.asked_ms);
+        if let Some(first_text_ms) = self.notes.first_text_ms() {
+            timeline.push(TimelineStep::AssistantFirstText, first_text_ms);
+        }
+        let now = self.conversations.clock.monotonic_ms();
+        timeline.push(self.last_step, now);
+        let kept = self.conversations.timelines.record_typed(
+            self.device,
+            &timeline,
+            &self.notes.details(),
+        );
+        if let Err(error) = kept {
+            tracing::warn!(%error, "a typed request was not kept for the request list");
+        }
+    }
 }
 
 /// What the model is told of a call with an effect that had not started when the person
@@ -173,6 +215,19 @@ impl Conversations {
     ) {
         let _typed = self.typed_turn(&from.actor.device);
         let mut out = Output::new(sink).with_assistant(assistant_id);
+        // Words the server made, such as for the summary of an email, are no request
+        // of a person.
+        let mut typed = words.shown_text.is_some().then(|| {
+            let notes = TurnNotes::new(self.clock.clone(), from.actor.person.clone());
+            out.note_for_request_list(notes.clone());
+            TypedRequest {
+                conversations: self,
+                device: &from.actor.device,
+                notes,
+                asked_ms: self.clock.monotonic_ms(),
+                last_step: TimelineStep::Interrupted,
+            }
+        });
         let tag_section = self.offer_tags(from, assistant_id, &mut out);
         // Set once the typed entry is saved, so a failed turn can be saved whole.
         let mut conversation = None;
@@ -188,6 +243,9 @@ impl Conversations {
         .catch_unwind()
         .await;
         self.end_turn(from, out, conversation, outcome, "a typed turn");
+        if let Some(typed) = &mut typed {
+            typed.last_step = TimelineStep::Finished;
+        }
     }
 
     /// The assistant's figure decides the tags on offer. The tags are cut out of
@@ -543,12 +601,18 @@ impl Conversations {
                 ..entry(from, ChatRole::Tool, result)
             });
         }
-        self.store.append_marked(
+        let numbers = self.store.append_marked(
             &conversation,
             entries,
             self.entry_marks.get().map(|marks| marks.as_ref()),
             &outside,
         )?;
+        // Words about an email are saved with more than the person said.
+        if words.shown_text.as_ref() == Some(&words.told_text)
+            && let Some(number) = numbers.first()
+        {
+            out.words_saved(&conversation, *number);
+        }
         *saved_in = Some(conversation.clone());
 
         let system = self.system_prompt(&assistant, from, tag_section);
@@ -816,13 +880,19 @@ impl Conversations {
                     // unmarked, a call that could cause a harm waits for the reads
                     // of its batch: one of them may mark the turn.
                     AiEvent::ToolCall(call) if !last => {
-                        let state = if !caller.turn_read_outside
-                            && self.gateway.mark_matters(&call.name)
-                        {
-                            CallState::Held
-                        } else {
-                            start_call(&self.gateway, &caller, &call, &out.effects, &out.timed_out)
-                        };
+                        let state =
+                            if !caller.turn_read_outside && self.gateway.mark_matters(&call.name) {
+                                CallState::Held
+                            } else {
+                                start_call(
+                                    &self.gateway,
+                                    &caller,
+                                    &call,
+                                    &out.effects,
+                                    &out.timed_out,
+                                    &out.used_tools,
+                                )
+                            };
                         running.push(RunningCall { call, state });
                     }
                     AiEvent::ToolCall(_) => {}
@@ -911,6 +981,7 @@ impl Conversations {
                             &running_call.call,
                             &out.effects,
                             &out.timed_out,
+                            &out.used_tools,
                         );
                     }
                 }
