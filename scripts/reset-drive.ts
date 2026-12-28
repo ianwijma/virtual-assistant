@@ -1,7 +1,7 @@
 /// <reference types="node" />
 // The proof of "Reset and sign out" on the real desktop app (debug build, real
 // core, real heem-server), with no person. Run by
-// scripts/desktop-screens-proof.sh with DRIVE=1 SCENARIO=reset.
+// scripts/desktop-screens-proof.sh with SCENARIO=reset.
 //
 // A restart ends the WebDriver session: the new process is not the driver's
 // child. So its picture is taken from the virtual display, its process id is
@@ -10,7 +10,7 @@
 // the data folder's lock. The machine needs ss, ffmpeg and dbus-run-session.
 //
 //   DRIVER_URL, APP_BINARY, EVIDENCE, MAIL_DIR, EMAIL, HTTPS_PORT, ADMIN_FILE,
-//   REPO, DB, DATA, LOG, SERVER_PID_FILE   as for lists-timers-drive.ts
+//   REPO, DB, DATA, LOG, SERVER_PID_FILE   as that script sets them
 //   APP_HOME   the XDG_DATA_HOME tauri-driver gives the app
 //
 // The result lines are written to EVIDENCE/drive-clauses.txt.

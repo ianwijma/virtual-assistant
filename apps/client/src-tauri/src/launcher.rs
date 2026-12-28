@@ -3,6 +3,7 @@
 //! The launcher is a window of its own, made hidden at start; its global key
 //! (`command_keys`) shows it, and Esc or a lost focus hides it.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -223,9 +224,16 @@ pub fn create_launcher_window(app: &mut tauri::App) -> tauri::Result<()> {
     window.set_size(LogicalSize::new(width, height))?;
     // Losing the focus closes the launcher: the page hears it and calls
     // `launcher_hide`.
+    app.manage(LostFocus(AtomicBool::new(false)));
     let lost = window.clone();
     window.on_window_event(move |event| {
-        if let WindowEvent::Focused(false) = event {
+        if let WindowEvent::Focused(focused) = event {
+            lost.state::<LostFocus>()
+                .0
+                .store(!focused, Ordering::Relaxed);
+            if *focused {
+                return;
+            }
             #[cfg(target_os = "linux")]
             if edge_is_dragged(&lost) {
                 look_again_after_drag(&lost);
@@ -253,6 +261,19 @@ fn take_keyboard_when_mapped(window: &tauri::WebviewWindow) -> tauri::Result<()>
         gtk::glib::Propagation::Proceed
     });
     Ok(())
+}
+
+/// Whether the launcher had the focus and lost it.
+pub struct LostFocus(AtomicBool);
+
+/// The launcher's page hears from now on when the window loses the focus. At
+/// the start of the app the window is there before its page: a click elsewhere
+/// in that moment closes it now.
+#[tauri::command]
+pub fn launcher_page_listens(app: AppHandle, lost: tauri::State<'_, LostFocus>) {
+    if lost.0.load(Ordering::Relaxed) {
+        launcher_hide(app);
+    }
 }
 
 fn tell_focus_lost(window: &tauri::WebviewWindow) {
@@ -397,6 +418,29 @@ pub fn main_window_close(window: tauri::WebviewWindow, is_busy: bool) -> Result<
         window.destroy()
     };
     closed.map_err(|error| error.to_string())
+}
+
+/// What the main window still had to finish when it went out of sight did not
+/// work: it comes back, so the person sees that.
+#[tauri::command]
+pub fn main_window_show_again(window: tauri::WebviewWindow) {
+    if window.label() == MAIN_WINDOW {
+        bring_main_window_forward(window.app_handle());
+    }
+}
+
+/// The page of the main window went to the settings, or away from them: the
+/// window is named after what it shows.
+#[tauri::command]
+pub fn main_window_shows(window: tauri::WebviewWindow, settings: bool) {
+    if window.label() == MAIN_WINDOW {
+        let _ = window.set_title(main_window_title(settings));
+    }
+}
+
+/// The title of the main window, with the settings in it or anything else.
+pub(crate) fn main_window_title(settings: bool) -> &'static str {
+    if settings { "Heem settings" } else { "Heem" }
 }
 
 /// The person started the app again, such as with its icon: the launcher, or

@@ -9,6 +9,8 @@
 # PART=all (the default) everything on one server. A point that did not run is
 # NOT RUN, never PASS. A FAIL gives exit status 1.
 #
+# The desktop's points stop after the set-up now: see issue #930.
+#
 # Stand-ins, in the test only: scripts/stub-openrouter.ts for the language
 # model, scripts/proof-mail-sink.ts for the sign-in mail. The mailbox is a real
 # throwaway mail server (scripts/throwaway-mail-server.sh), trusted through

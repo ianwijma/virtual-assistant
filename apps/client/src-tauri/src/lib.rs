@@ -181,11 +181,7 @@ fn main_window<'a, M: Manager<tauri::Wry>>(
     let window = WebviewWindowBuilder::new(manager, "main", WebviewUrl::App(page.into()));
     #[cfg(desktop)]
     let window = window
-        .title(if page.contains("view=settings") {
-            "Heem settings"
-        } else {
-            "Heem"
-        })
+        .title(launcher::main_window_title(page.contains("view=settings")))
         .inner_size(960.0, 640.0)
         .decorations(true);
     #[cfg(desktop)]
@@ -1273,7 +1269,10 @@ pub fn run() {
         launcher::launcher_hide,
         launcher::launcher_hand_over,
         launcher::launcher_after_set_up,
+        launcher::launcher_page_listens,
         launcher::main_window_close,
+        launcher::main_window_show_again,
+        launcher::main_window_shows,
         launcher::launcher_set_size,
         launcher::launcher_keep_size,
         media_relay::media_relay_address,

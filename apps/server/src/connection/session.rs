@@ -1793,12 +1793,23 @@ impl Session {
                 while let Some(turn) = waiting.recv().await {
                     // Who acts is decided now, not when the turn was typed.
                     let allowed = matches!(state.identity.device_by_id(&turn.device), Ok(Some(_)));
-                    let Ok(actor) = state.identity.actor(&turn.device, turn.person.as_ref()) else {
+                    let actor = state.identity.actor(&turn.device, turn.person.as_ref());
+                    let (true, Ok(actor)) = (allowed, actor) else {
+                        tracing::warn!("a turn is not run: its device or person cannot be read");
+                        // The words go back to the person, who can send them again.
+                        if let TurnStart::Typed { re, .. } = turn.start
+                            && let Ok(envelope) = Envelope::reply(
+                                MessageId(0),
+                                re,
+                                &PermissionDenied {
+                                    reason: "This device or its person cannot be read now.".into(),
+                                },
+                            )
+                        {
+                            turn.sink.send(envelope);
+                        }
                         continue;
                     };
-                    if !allowed {
-                        continue;
-                    }
                     let origin = TurnOrigin {
                         actor,
                         capabilities: turn.capabilities,

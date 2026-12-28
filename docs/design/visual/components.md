@@ -865,9 +865,10 @@ Drawn on [the approval view page](components/composed/approval-view.html).
 
 ### Launcher foot
 
-- **The foot shows these hints.** In the settings: Enter Open and Esc Back,
-  and while a search is typed Esc Clear. In talking: Enter Send and Esc Back,
-  to the search. A new line in the field (Shift with Enter) gets no hint.
+- **The foot shows these hints.** On the first page: Enter Open, Ctrl K
+  Actions and Esc Close. In Lists and Chats: Enter Open, Ctrl N for a new
+  one and Esc Back. In an open area: Esc Back. The settings and talking to
+  the assistant have windows of their own.
 - **While home cannot be reached the count of waiting changes is in the
   foot,** right after the person's name, as a warning chip with a crossed
   cloud and "3 waiting". The count cannot be pressed and has no hint of its

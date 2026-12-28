@@ -391,8 +391,9 @@ pub fn card_surroundings(surroundings: tauri::State<'_, Surroundings>) -> CardSu
     *surroundings.lock()
 }
 
-/// The main window says whether the person has its Timers area in front of
-/// them: it is open there, and the window has the focus.
+/// The window with the areas (the launcher, or the main window where that has
+/// them) says whether the person has its Timers area in front of them: it is open
+/// there, and the window has the focus.
 #[tauri::command]
 pub fn timers_in_sight(app: AppHandle, in_sight: bool) {
     change(&app, |now| now.timers_in_sight = in_sight);

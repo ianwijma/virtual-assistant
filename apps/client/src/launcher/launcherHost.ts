@@ -52,18 +52,23 @@ const FOCUS_LOST_EVENT = "launcher-focus-lost";
 /** The event the desktop sends before it gives the launcher window a size. */
 const SIZING_EVENT = "launcher-sizing";
 
-/** Wait for the event module, listen, and give back the way to stop. */
+/**
+ * Wait for the event module, listen, and give back the way to stop.
+ * `onListening`: from now on nothing is missed.
+ */
 function listenTo<Payload>(
   event: string,
   listener: (payload: Payload) => void,
+  onListening?: () => void,
 ): () => void {
   let stopped = false;
   let stop: (() => void) | undefined;
   import("@tauri-apps/api/event")
     .then(({ listen }) => listen<Payload>(event, (e) => listener(e.payload)))
     .then((unlisten) => {
-      if (stopped) unlisten();
-      else stop = unlisten;
+      if (stopped) return unlisten();
+      stop = unlisten;
+      onListening?.();
     })
     .catch((error) => console.warn("launcher: could not listen", error));
   return () => {
@@ -94,7 +99,12 @@ export function tauriLauncherHost(): LauncherHost {
       return listenTo<null>(OPEN_EVENT, listener);
     },
     onFocusLost(listener) {
-      return listenTo<null>(FOCUS_LOST_EVENT, listener);
+      // The window can be there before this page, and lose the focus unheard.
+      return listenTo<null>(FOCUS_LOST_EVENT, listener, () => {
+        invokeCommand("launcher_page_listens").catch((error) =>
+          console.warn("launcher: could not say that it listens", error),
+        );
+      });
     },
     setSize({ width, height }) {
       // The desktop resizes and centres it: a window manager may ignore a
