@@ -198,6 +198,14 @@ function PersonsAssistant({
   const copyCode = useCopyCode(bridge, session.signedIn);
   const caption = useCallCaptions(bridge);
 
+  // Another application records: the computer hears nothing, though the server
+  // still waits for more.
+  const isDeaf =
+    conversation.deviceState === "follow_up" &&
+    (listeningNow.pausedBy !== null || !listeningNow.recordersKnown);
+  /** The assistant hears the person, or works on what it heard. */
+  const signIsOn = talk.live || (talk.heard && !isDeaf);
+
   // Undefined: the window is closed.
   const [size, setSize] = useState<WindowSize | undefined>(startSize);
   /** The bar shows by itself: it goes when the conversation is over. */
@@ -275,9 +283,10 @@ function PersonsAssistant({
     // What was asked for and did not start is not wanted any more.
     startAskedAt.current = undefined;
     const after = afterClosing(size ?? "small", talking, kept.closing);
-    closedMeanwhile.current = talking && !after.shows;
+    closedMeanwhile.current = signIsOn && !after.shows;
     if (after.ends) void endAndHide();
-    else if (after.shows) show(after.shows, false);
+    // Nothing would take a bar away that comes when nobody listens any more.
+    else if (after.shows && signIsOn) show(after.shows, false);
     else hide();
   };
   // What a person does to the window waits while a sheet asks about words that
@@ -292,8 +301,8 @@ function PersonsAssistant({
     leaveSheets(() => ways.current.show(next, true));
   };
   // While the window is closed the bar is the sign that the assistant hears
-  // the person. It goes once the assistant is done, and not in the short pause
-  // before a follow-up.
+  // the person. It goes once the assistant stops listening, and not in the
+  // short pause before a follow-up.
   const sign = useRef({ show: () => {}, hide: () => {} });
   sign.current = {
     show: () => {
@@ -305,13 +314,13 @@ function PersonsAssistant({
     },
   };
   useEffect(() => {
-    if (talking) {
+    if (signIsOn) {
       sign.current.show();
       return;
     }
     const timer = window.setTimeout(() => sign.current.hide(), signStaysMs);
     return () => window.clearTimeout(timer);
-  }, [talking, conversationsOver]);
+  }, [signIsOn, conversationsOver]);
   // Closing the window counts until that conversation is over. The next one may
   // begin at once.
   const callNow = useRef({ live: talk.live, id: talk.buttonCall });
@@ -359,7 +368,7 @@ function PersonsAssistant({
   const { deviceState } = conversation;
   const state = stateOfTalking(
     deviceState,
-    { muted: talk.muted, listens: talk.live || talk.heard },
+    { muted: talk.muted, listens: signIsOn },
     listeningNow,
   );
 

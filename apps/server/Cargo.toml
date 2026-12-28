@@ -34,6 +34,7 @@ md-5 = { workspace = true }
 mdns-sd = { workspace = true }
 minisign-verify = { workspace = true }
 rcgen = { workspace = true }
+regex = { workspace = true }
 reqwest = { workspace = true }
 rusqlite = { workspace = true }
 rusqlite_migration = { workspace = true }

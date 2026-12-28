@@ -25,6 +25,7 @@ describe("FeedbackView", () => {
           unsaved: true,
           onSend: noChange,
           onAddToken: noChange,
+          onOpenGithub: noChange,
           onMarkReported: noChange,
         }}
       />,

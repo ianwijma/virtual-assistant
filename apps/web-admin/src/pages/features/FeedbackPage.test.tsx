@@ -104,16 +104,44 @@ it("shows a report that comes in, and keeps the open one with its edits", async 
 
 it("without a token, offers the filled in issue and marks the report", async () => {
   const user = userEvent.setup();
-  show(createFakeFeaturesInterface());
-  const link = await screen.findByRole("link", { name: "Open on GitHub" });
-  expect(link.getAttribute("href")).toContain("/issues/new");
+  const fake = createFakeFeaturesInterface();
+  const [report] = (await fake.loadFeedback()).reports;
+  if (!report) throw new Error("no report");
+  // Another admin changed the report since this page read it.
+  const readFilledInIssue = vi
+    .fn(fake.readFilledInIssue)
+    .mockResolvedValueOnce({
+      report: { ...report, words: "Changed words" },
+      problem: "The report changed.",
+    });
+  const tab = {
+    document: document.implementation.createHTMLDocument(),
+    close: vi.fn(),
+  };
+  const open = vi.spyOn(window, "open").mockReturnValue(tab as never);
+  show({ ...fake, readFilledInIssue });
+  const button = await screen.findByRole("button", { name: "Open on GitHub" });
+  await user.click(button);
+  await screen.findByText("The report changed.");
+  expect(tab.close).toHaveBeenCalled();
+  expect(tab.document.querySelector("a")).toBeNull();
+  expect(screen.getByLabelText("Words")).toHaveProperty(
+    "value",
+    "Changed words",
+  );
+  // Shown as it is now, the next press opens it.
+  await user.click(button);
+  await vi.waitFor(() =>
+    expect(tab.document.querySelector("a")?.href).toContain("/issues/new"),
+  );
+  open.mockRestore();
 
   await user.click(screen.getByRole("button", { name: "Mark as reported" }));
   // Asked first, in a sheet with a button of the same name.
   const sheet = within(await screen.findByRole("dialog"));
   await user.click(sheet.getByRole("button", { name: "Mark as reported" }));
   await screen.findByText("Marked as reported.");
-  expect(screen.queryByRole("link", { name: "Open on GitHub" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Open on GitHub" })).toBeNull();
 });
 
 const PREVIEW = {
@@ -178,4 +206,11 @@ it("a send names what was shown, and a refused one gives the report as it is now
     sent: false,
     report: { reportKey: "r1", sendState: "waiting" },
   });
+
+  // The link holds the words, so it is only given for the report as shown.
+  expect(await features.readFilledInIssue(report)).toEqual({
+    link: PREVIEW.new_issue_link,
+  });
+  const older = { ...report, shownRevision: 3 };
+  expect(await features.readFilledInIssue(older)).not.toHaveProperty("link");
 });

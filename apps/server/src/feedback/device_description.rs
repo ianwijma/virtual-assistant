@@ -13,7 +13,9 @@ use heem_protocol::{Envelope, MessageId};
 use tokio::sync::oneshot;
 
 use super::server_log_lines::recent_server_log_lines;
-use super::service::{DeviceDetails, ReportAttachments};
+use super::service::{
+    APP_LOG_LINES_KEPT, DeviceDetails, LOG_LINE_CHARS_MAX, ReportAttachments, cut_chars,
+};
 use crate::connection::{ConnectionId, Registry};
 use crate::identity::Identity;
 use crate::identity::secrets::new_id;
@@ -80,13 +82,19 @@ impl DeviceDescriptions {
     }
 
     /// An answer came in on `connection`, which is the device `from`. One from
-    /// any other device or connection than was asked is ignored.
+    /// any other device or connection than was asked is ignored. Of a longer
+    /// answer than an app gives, only what a report can hold goes on.
     pub fn resolve(
         &self,
         from: &DeviceId,
         connection: ConnectionId,
-        described: ReportDeviceDescribed,
+        mut described: ReportDeviceDescribed,
     ) {
+        let lines = &mut described.app_log_lines;
+        lines.drain(..lines.len().saturating_sub(APP_LOG_LINES_KEPT));
+        for line in lines {
+            *line = cut_chars(line, LOG_LINE_CHARS_MAX);
+        }
         let mut waiting = self.waiting.lock().unwrap();
         if waiting
             .get(&described.description_key)
@@ -175,7 +183,7 @@ mod tests {
                 description_key: question.description_key.clone(),
                 app_version: app_version.to_string(),
                 platform: "linux".to_string(),
-                app_log_lines: Vec::new(),
+                app_log_lines: vec!["x".repeat(LOG_LINE_CHARS_MAX + 1); APP_LOG_LINES_KEPT + 1],
             };
             let descriptions = &registry.report_devices;
             let other = DeviceId("tablet".into());
@@ -184,7 +192,10 @@ mod tests {
             descriptions.resolve(&device, connection, described("1.2.3"));
         };
         let (described, ()) = tokio::join!(registry.report_devices.ask(&registry, &device), answer);
-        assert_eq!(described.unwrap().app_version, "1.2.3");
+        let described = described.unwrap();
+        assert_eq!(described.app_version, "1.2.3");
+        assert_eq!(described.app_log_lines.len(), APP_LOG_LINES_KEPT);
+        assert_eq!(described.app_log_lines[0].len(), LOG_LINE_CHARS_MAX);
         assert!(registry.report_devices.waiting.lock().unwrap().is_empty());
 
         let away = DeviceId("phone".into());

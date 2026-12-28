@@ -72,7 +72,7 @@ struct DeviceSlot {
     /// Why the device listens without the wake word, while it is in a follow-up.
     follow_up_reason: Option<FollowUpReason>,
     /// The turn was held with the push-to-talk key. The microphone closes with the key, so
-    /// the device does not listen on after the answer.
+    /// the device does not listen on after the answer, unless its rules say so.
     held_key: bool,
     /// The turn began in a follow-up or over an answer, with no wake word, key or call:
     /// anyone in the room can have spoken. It stays so, whatever the settings say later.
@@ -204,12 +204,13 @@ impl DeviceSlot {
     }
 
     /// The device listens on after this turn without the wake word, so anyone in the room
-    /// can speak next. Not in a call, and not after a held key.
+    /// can speak next. Not in a call, and after a held key only on a device that opens its
+    /// microphone again.
     fn listens_on(&self) -> bool {
         (self.rules.mode == ConversationMode::Continuous || self.asked_to_listen_on)
             && self.rules.may_listen_on
             && !self.call
-            && !self.held_key
+            && (!self.held_key || self.rules.is_own_computer)
     }
 
     /// No conversation is open: the next one starts with nothing of the last.
@@ -698,6 +699,24 @@ impl Summoner {
         }
     }
 
+    /// Whoever speaks is taken as the owner of the device. `sounds_like_owner` is false when
+    /// their voice was matched and is not the owner's: the turn is theirs all the same, but
+    /// it counts as one of a voice nobody recognises. A television must not keep a
+    /// conversation going that listens on.
+    pub fn on_owner_speaks(
+        &mut self,
+        device: &DeviceId,
+        owner: PersonId,
+        policy: &GuestPolicy,
+        sounds_like_owner: bool,
+    ) {
+        let unknown_before = self.slot(device).unknown_turns;
+        self.on_speaker(device, SpeakerMatch::Person(owner), policy);
+        if !sounds_like_owner {
+            self.slot(device).unknown_turns = unknown_before.saturating_add(1);
+        }
+    }
+
     /// A card of the open conversation was pressed, or its answer is still worked on: the
     /// silence starts again.
     pub fn on_card_in_use(&mut self, device: &DeviceId) {
@@ -1092,9 +1111,14 @@ impl Summoner {
     }
 
     /// "Stop" was said. It cuts an answer or a ring. Said while the device listens for more,
-    /// it ends the conversation.
+    /// it ends the conversation. On a person's own computer that would listen on, it does so
+    /// over an answer too: the microphone does not open again after "stop".
     pub fn on_stop_word(&mut self, device: &DeviceId) {
-        if matches!(
+        let slot = self.slot(device);
+        let ends_listening = slot.rules.is_own_computer && slot.listens_on();
+        if ends_listening && self.state(device) == SummoningState::Speaking {
+            self.close_conversation(device, SummoningReason::StopWord);
+        } else if matches!(
             self.state(device),
             SummoningState::Speaking | SummoningState::Ringing
         ) {

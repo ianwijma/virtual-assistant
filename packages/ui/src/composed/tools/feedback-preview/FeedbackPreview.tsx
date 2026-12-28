@@ -247,7 +247,7 @@ export function FeedbackPreview({
                 <span className="font-semibold text-text [overflow-wrap:anywhere]">
                   {repository}
                 </span>
-                , public. Filed under your GitHub account.
+                . Filed under your GitHub account.
               </Line>
               {!has_github_token ? (
                 <Line icon={<Lock aria-hidden />}>

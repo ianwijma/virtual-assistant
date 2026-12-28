@@ -292,6 +292,7 @@ impl Admin {
             FeedbackError::TokenNotAccepted => (AdminRefusedReason::TokenNotAccepted, None),
             FeedbackError::TokenLacksRight => (AdminRefusedReason::TokenLacksRight, None),
             FeedbackError::NoWords
+            | FeedbackError::TitleTooLong
             | FeedbackError::BadDeviceReportKey
             | FeedbackError::Tracker(_)
             | FeedbackError::SendUncertain(_)

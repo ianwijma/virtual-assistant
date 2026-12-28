@@ -434,15 +434,18 @@ fn file_through_tool(feedback: &Arc<FeedbackService>, filer: &Actor, title: &str
     result["report_key"].as_str().unwrap().to_owned()
 }
 
-/// The positions of the first fact and the first log line.
+/// The positions of the first fact and the server's first log line.
 fn first_positions(feedback: &FeedbackService, key: &str) -> (i64, i64) {
     let report = feedback.report(key, &admin()).unwrap().unwrap();
     let position_of = |wanted_fact: bool| {
         report
             .attachments
             .iter()
-            .find(|attachment: &&StoredAttachment| {
-                matches!(attachment.content, super::AttachmentContent::Fact { .. }) == wanted_fact
+            .find(|attachment: &&StoredAttachment| match &attachment.content {
+                super::AttachmentContent::Fact { .. } => wanted_fact,
+                super::AttachmentContent::LogLine(line) => {
+                    !wanted_fact && line.starts_with("[server]")
+                }
             })
             .unwrap()
             .position
@@ -637,6 +640,48 @@ fn a_spoken_report_has_the_facts_and_lines_of_its_device() {
     }
 }
 
+/// A place is given once, when the report comes in: removing one part never
+/// moves another, whatever was removed before.
+#[test]
+fn a_removal_takes_out_the_part_at_its_place_and_no_other() {
+    let tracker = Arc::new(RecordingTracker::default());
+    let vault_dir = tempfile::tempdir().unwrap();
+    let db = Database::open_in_memory().unwrap();
+    let sam = sam(&db);
+    let feedback = Arc::new(service(
+        db.clone(),
+        Arc::new(NoNotifier(db)),
+        tracker.clone(),
+        &vault_dir,
+    ));
+    let key = file_through_tool(&feedback, &sam, "Crash");
+    let text_of = |attachment: &StoredAttachment| match &attachment.content {
+        super::AttachmentContent::Fact { label, value } => format!("- {label}: {value}\n"),
+        super::AttachmentContent::LogLine(line) => format!("{line}\n"),
+    };
+    let parts = feedback
+        .report(&key, &admin())
+        .unwrap()
+        .unwrap()
+        .attachments;
+    let (removed, kept): (Vec<_>, Vec<_>) = parts.iter().partition(|part| part.position % 2 == 0);
+    for part in &removed {
+        let revision = revision_of(&feedback, &key);
+        feedback
+            .remove_attachment(&key, revision, part.position, &admin())
+            .unwrap();
+    }
+    let preview = feedback.preview(&key, &admin()).unwrap();
+    block_on(feedback.set_github_token(&admin(), "test-token")).unwrap();
+    let (revision, repository) = (preview.review_revision, &preview.repository);
+    block_on(feedback.send(&key, revision, repository, &admin())).unwrap();
+    let created = tracker.created.lock().unwrap();
+    let sent = &created[0].3;
+    assert_eq!(*sent, preview.body);
+    assert!(removed.iter().all(|part| !sent.contains(&text_of(part))));
+    assert!(kept.iter().all(|part| sent.contains(&text_of(part))));
+}
+
 #[test]
 fn an_admins_edit_goes_into_the_issue_and_the_persons_words_are_kept() {
     let tracker = Arc::new(RecordingTracker::default());
@@ -661,6 +706,11 @@ fn an_admins_edit_goes_into_the_issue_and_the_persons_words_are_kept() {
     assert!(matches!(
         edit(shown, "  ", "It blinks.", &admin()),
         Err(FeedbackError::NoWords)
+    ));
+    // Every `@` gets an invisible break, so this title is too long for GitHub.
+    assert!(matches!(
+        edit(shown, &"@".repeat(200), "It blinks.", &admin()),
+        Err(FeedbackError::TitleTooLong)
     ));
     edit(shown, "Lamp", "It blinks.", &admin()).unwrap();
     assert!(matches!(

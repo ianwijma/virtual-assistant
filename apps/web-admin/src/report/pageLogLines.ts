@@ -1,32 +1,28 @@
 // The panel's own last errors and warnings, for a report made here. Kept in
-// memory only, and gone when the page is loaded again.
+// memory only, and gone when the page is loaded again. Only messages are kept:
+// an object could hold anything of the household. The server takes out what
+// looks like a key, as it does for every log line of a report.
 
-/** As many lines, and as much of one, as the server keeps of an app. */
+/** As many lines as the server keeps of an app. */
 const LINES_KEPT = 200;
-const LINE_CHARS_MAX = 180;
+/** More than the server keeps, so that it sees a key whole. */
+const LINE_CHARS_MAX = 1_000;
 
 const lines: string[] = [];
-let describing = false;
 
-/** A value as text. Never throws. */
-function describe(value: unknown): string {
+/** What a value says of itself: a text, or the message of an error. */
+function messageOf(value: unknown): string {
   try {
-    return typeof value === "object" &&
-      value !== null &&
-      !(value instanceof Error)
-      ? (JSON.stringify(value) ?? String(value))
-      : String(value);
+    if (value instanceof Error) return `${value.name}: ${value.message}`;
+    if (typeof value === "object" && value !== null) return "[object]";
+    return typeof value === "function" ? "[function]" : String(value);
   } catch {
     return "[unprintable]";
   }
 }
 
 function keep(values: unknown[]) {
-  // Describing a value can run its `toJSON`, which may log again.
-  if (describing) return;
-  describing = true;
-  const text = `[page] ${values.map(describe).join(" ")}`;
-  describing = false;
+  const text = `[page] ${values.map(messageOf).join(" ")}`;
   for (const line of text.split(/\r?\n/).slice(-LINES_KEPT)) {
     const cut = Array.from(line.slice(0, 2 * LINE_CHARS_MAX));
     lines.push(cut.slice(0, LINE_CHARS_MAX).join(""));

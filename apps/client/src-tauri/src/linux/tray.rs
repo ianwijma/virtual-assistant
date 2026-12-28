@@ -189,7 +189,12 @@ fn listening_label(status: &ListeningStatus, home: Home) -> String {
     } else if status.talk_key_on || status.call_on {
         "Listening".to_owned()
     } else if !status.always_listening_on {
-        "Listening is off".to_owned()
+        // It may listen on after an answer.
+        if status.microphone_open {
+            "Listening".to_owned()
+        } else {
+            "Listening is off".to_owned()
+        }
     } else if let Some(name) = &status.paused_by {
         let name = if name.is_empty() { "another app" } else { name };
         format!("Listening is paused by {name}")
@@ -504,6 +509,7 @@ mod tests {
             key_choice: crate::listening::KeyChoice::InApp,
             talk_key_on: false,
             call_on: false,
+            microphone_open: false,
             microphone_missing: false,
             speaker_missing: false,
         };
@@ -557,6 +563,12 @@ mod tests {
             ..on
         };
         assert_eq!(label(&off), "Listening is off");
+        // It listens on after an answer.
+        let listens_on = ListeningStatus {
+            microphone_open: true,
+            ..off
+        };
+        assert_eq!(label(&listens_on), "Listening");
     }
 
     #[test]

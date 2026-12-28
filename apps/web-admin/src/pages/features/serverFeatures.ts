@@ -31,6 +31,7 @@ import {
   type FeedbackReport,
   type FeedbackReports,
   type FeedbackSent,
+  type FilledInIssue,
   type GithubToken,
   isNewKey,
   type WaitingReports,
@@ -131,15 +132,43 @@ function createFeedback(bridge: Bridge) {
           text: line.attachment_text,
         })),
       repository: preview.repository,
-      newIssueLink: preview.new_issue_link,
       sendState: preview.is_send_uncertain
         ? "uncertain"
-        : preview.report_status === "sending"
-          ? "sending"
-          : "waiting",
+        : preview.report_status === "waiting_for_review"
+          ? "waiting"
+          : preview.report_status,
+      issueLink: preview.issue_url,
     };
     shown.set(shownKey(report), report);
     return report;
+  }
+
+  /** A report the page shows, as a newer read of it says. */
+  const reportNow = (reportKey: string, now: ReportPreviewed) =>
+    reportOf(
+      {
+        report_key: reportKey,
+        kind: now.report_kind,
+        filed_by_name: now.filed_by_name,
+        filed_at: now.filed_at,
+      },
+      now,
+    );
+
+  async function readFilledInIssue(
+    report: FeedbackReport,
+  ): Promise<FilledInIssue> {
+    const now = await previewOf(report.reportKey);
+    const isAsShown =
+      now.report_status === "waiting_for_review" &&
+      Number(now.review_revision) === report.shownRevision &&
+      now.repository === report.repository;
+    if (isAsShown) return { link: now.new_issue_link };
+    return {
+      report: reportNow(report.reportKey, now),
+      problem:
+        "The report changed, so GitHub was not opened. This is how it is now.",
+    };
   }
 
   async function send(report: FeedbackReport): Promise<FeedbackSent> {
@@ -160,15 +189,7 @@ function createFeedback(bridge: Bridge) {
     }
     return {
       sent: false,
-      report: reportOf(
-        {
-          report_key: report.reportKey,
-          kind: now.report_kind,
-          filed_by_name: now.filed_by_name,
-          filed_at: now.filed_at,
-        },
-        now,
-      ),
+      report: reportNow(report.reportKey, now),
       problem: now.is_send_uncertain
         ? "GitHub gave no answer."
         : reason === "report_changed"
@@ -211,7 +232,18 @@ function createFeedback(bridge: Bridge) {
     } catch (error) {
       if (error instanceof ChangedElsewhere) {
         const stored = await load();
-        throw new PartialSaveError(error.message, stored, stored);
+        // Only the report that somebody else changed is shown anew. The edits
+        // of the others stay, on the revision this save left them at.
+        const reports = stored.reports.map((now) => {
+          const mine = feedback.reports.find(
+            (one) => one.reportKey === now.reportKey,
+          );
+          const revision = moved.get(now.reportKey) ?? mine?.shownRevision;
+          return mine && revision === now.shownRevision
+            ? { ...mine, shownRevision: revision }
+            : now;
+        });
+        throw new PartialSaveError(error.message, stored, { reports });
       }
       if (acked.size === 0) throw error;
       // Part of the edits is stored: that is what Discard must show. The rest
@@ -333,6 +365,7 @@ function createFeedback(bridge: Bridge) {
       bridge.on("feedback.reports_changed", onChange),
     readWaitingReports: readWaiting,
     sendFeedback: send,
+    readFilledInIssue,
     markFeedbackReported: markReported,
   };
 }

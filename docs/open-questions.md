@@ -618,6 +618,18 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     Reading: no. The reply is taken back at once and does not go out later.
     (from the review of #895) [notifications and routing]
 
+### Listening on after an answer, on a computer
+
+99. When the assistant on a computer stops listening, its window goes away.
+    How long does it listen on after an answer, without the talk key or the
+    wake word?
+    Reading: until it was quiet for 30 seconds, the household's long
+    silence, also after the talk key. The window goes with it. Its owner
+    can turn it off on the device's page, and it needs their recorded
+    voice, so that a television can be told from them. This changes
+    decision 2235 for a computer.
+    (from feedback 42 and 43) [summoning]
+
 ### Feedback reports
 
 103. Does a report also name the version of the server?
@@ -626,6 +638,15 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      (from feedback 45) [feedback]
 
 ## 1. Now
+
+### Feedback reports
+
+1. The feedback repository is private now, so only its owner and people
+   they let in can create issues there. A token with `public_repo` cannot.
+   The owner thinks of a relay server that creates the issues, so that a
+   household needs no GitHub token. Does it come, where does it run, and
+   how does it keep out spam?
+   (from the review of #903) [feedback]
 
 ## 2. Next
 
