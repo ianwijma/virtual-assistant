@@ -39,7 +39,7 @@ export function pageLogLines(): string[] {
 /** Start keeping them. Called once, before the panel draws. */
 export function keepPageLogLines(): void {
   window.addEventListener("error", (event) => {
-    keep([event.message, `at ${event.filename}:${event.lineno}`]);
+    keep([event.message]);
   });
   window.addEventListener("unhandledrejection", (event) => {
     keep(["Unhandled rejection:", event.reason]);

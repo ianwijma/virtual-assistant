@@ -25,7 +25,9 @@ pub use device_description::{DeviceDescriptions, LiveReportAttachments};
 pub use github::{CreateIssueError, GitHubIssue, GitHubIssues, IssueTracker, TokenCheck};
 // What an assistant's tool files a report with, also for the tests of the app.
 pub use heem_modules::feedback::{FeedbackFiler, FiledReport, ReportKind};
-pub use preview::{DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview, new_issue_link};
+pub use preview::{
+    DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview, new_issue_link, one_line_title,
+};
 pub use server_log_lines::{
     SERVER_LOG_LINES_KEPT, ServerLogLineLayer, recent_server_log_lines, server_log_layer,
 };

@@ -19,7 +19,7 @@ use super::Admin;
 use super::permit::admin_only;
 use crate::feedback::{
     AttachmentContent, DEVICE_TYPE_FACT_LABEL, FeedbackError, LogRemoval, ReportReview,
-    ReportStatus, StoredAttachment, TokenCheck, TokenState,
+    ReportStatus, StoredAttachment, TokenCheck, TokenState, one_line_title,
 };
 
 fn kind_of(kind: ReportKind) -> FeedbackKind {
@@ -89,7 +89,8 @@ fn previewed(review: ReportReview) -> ReportPreviewed {
     ReportPreviewed {
         repository: preview.repository,
         title: preview.title,
-        written_title: report.title,
+        // A field of one line would drop the line breaks without a word.
+        written_title: one_line_title(&report.title),
         body: preview.body,
         review_revision: preview.review_revision,
         report_kind: kind_of(report.kind),
