@@ -107,8 +107,10 @@ export function TokenSteps({ repository }: { repository: string }) {
       </p>
       <ol className="m-[0] flex list-decimal flex-col gap-2 pl-4">
         <li>
-          Sign in to GitHub as <b className="text-text">{owner}</b>. The
-          repository is private, so a token of someone else cannot open it.
+          Sign in to GitHub as <b className="text-text">{owner}</b>. A private
+          repository opens only for its owner and the people they invited. Are
+          you invited? GitHub then takes only a classic token with the right{" "}
+          <b className="text-text">repo</b>, which opens all your repositories.
         </li>
         <li>
           Open <OutsideLink href={newTokenLink(owner)}>New token</OutsideLink>.

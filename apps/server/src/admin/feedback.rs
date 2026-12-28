@@ -7,12 +7,13 @@ use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_modules::feedback::ReportKind;
 use heem_protocol::admin::{
-    AdminRefusedReason, EditReportText, FeedbackStatus, GithubTokenCheck, GithubTokenState,
-    ListReports, ListedReport, MarkReportReported, PreviewReport, ReadGithubToken,
-    ReadReportPicture, RemoveGithubToken, RemoveReportAttachment, RemoveReportLogs,
-    ReportAttachment, ReportAttachmentKind, ReportEdited, ReportLogUndo, ReportPicture,
-    ReportPictureRead, ReportPreviewed, ReportSent, ReportsListed, RestoreReportAttachment,
-    RestoreReportLogs, SendReport, SetGithubToken, SetReportPictureRemoved,
+    AddReportPictures, AdminRefusedReason, EditReportText, FeedbackStatus, GithubTokenCheck,
+    GithubTokenState, ListReports, ListedReport, MarkReportReported, PreviewReport,
+    ReadGithubToken, ReadReportPicture, RemoveGithubToken, RemoveReportAttachment,
+    RemoveReportLogs, ReportAttachment, ReportAttachmentKind, ReportEdited, ReportLogUndo,
+    ReportPicture, ReportPictureRead, ReportPreviewed, ReportSent, ReportsListed,
+    RestoreReportAttachment, RestoreReportLogs, SendReport, SetGithubToken,
+    SetReportPictureRemoved,
 };
 use heem_protocol::feedback::FeedbackKind;
 use heem_protocol::ids::Timestamp;
@@ -22,7 +23,7 @@ use super::Admin;
 use super::permit::admin_only;
 use crate::feedback::{
     AttachmentContent, DEVICE_TYPE_FACT_LABEL, FeedbackError, LogRemoval, ReportReview,
-    ReportStatus, StoredAttachment, TokenCheck, TokenState, one_line_title,
+    ReportStatus, SentReport, StoredAttachment, TokenCheck, TokenState, one_line_title,
 };
 
 fn kind_of(kind: ReportKind) -> FeedbackKind {
@@ -77,6 +78,7 @@ fn previewed(review: ReportReview) -> ReportPreviewed {
         preview,
         report,
         issue_url,
+        pictures_problem,
         has_github_token,
         new_issue_link,
         is_send_uncertain,
@@ -114,6 +116,7 @@ fn previewed(review: ReportReview) -> ReportPreviewed {
             .collect(),
         report_status: status_of(report.status),
         issue_url,
+        pictures_problem,
         has_github_token,
         new_issue_link,
         is_send_uncertain,
@@ -150,6 +153,7 @@ impl Admin {
                                     filed_by_name: report.filed_by_name,
                                     filed_at: Timestamp(report.filed_at),
                                     status: status_of(report.status),
+                                    is_missing_pictures: report.is_missing_pictures,
                                 })
                                 .collect();
                             self.reply(actor, re, &ReportsListed { reports });
@@ -176,17 +180,13 @@ impl Admin {
                             actor,
                         )
                         .await;
-                    match sent {
-                        Ok(sent) => self.reply(
-                            actor,
-                            re,
-                            &ReportSent {
-                                issue_url: sent.issue.url,
-                                pictures_problem: sent.pictures_problem,
-                            },
-                        ),
-                        Err(error) => self.feedback_failed(actor, re, error),
-                    }
+                    self.sent(actor, re, sent);
+                }
+            }
+            "feedback.add_pictures" => {
+                if let Some(message) = self.decode::<AddReportPictures>(envelope) {
+                    let sent = service.add_pictures_again(&message.report_key, actor).await;
+                    self.sent(actor, re, sent);
                 }
             }
             "feedback.set_token" => {
@@ -301,6 +301,20 @@ impl Admin {
             _ => return Ok(false),
         }
         Ok(true)
+    }
+
+    fn sent(&self, actor: &Actor, re: MessageId, sent: Result<SentReport, FeedbackError>) {
+        match sent {
+            Ok(sent) => self.reply(
+                actor,
+                re,
+                &ReportSent {
+                    issue_url: sent.issue.url,
+                    pictures_problem: sent.pictures_problem,
+                },
+            ),
+            Err(error) => self.feedback_failed(actor, re, error),
+        }
     }
 
     fn token_answered(

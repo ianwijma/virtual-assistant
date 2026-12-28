@@ -673,8 +673,11 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      in the project Soap Tank. How exactly?
      Reading: as there. The issue is made first. Then its pictures go to
      the branch `attachments`, in a folder with the number of the issue,
-     and the issue shows them. When that fails the issue stays, and says
-     that they could not be stored.
+     and the issue shows them. They go only while GitHub says that the
+     repository is private: its owner and everyone they invited can see
+     them then. When it fails the issue stays and says so, and an admin
+     can try again. The token needs the right to write issues and the
+     right to write contents.
      (from feedback 38) [feedback]
 
 ## 1. Now

@@ -185,8 +185,25 @@ pub struct Timing {
     /// The dial, the TLS handshake and the WebSocket handshake together.
     pub dial_within: Duration,
     /// One write to the socket (a frame, a ping or the close) may take this long.
-    /// A write that takes longer ends the connection.
+    /// A write that takes longer ends the connection. A large message gets more, by
+    /// its size.
     pub write_within: Duration,
+    /// How many bytes a second the slowest line that is still used takes. A large
+    /// message may take as long as that needs, on top of the other limits.
+    pub slowest_line: u32,
+}
+
+/// A message of at most this many bytes gets no extra time.
+const SMALL_MESSAGE: usize = 64 * 1024;
+
+impl Timing {
+    /// The extra time for a message of this many bytes.
+    fn extra_for(&self, bytes: usize) -> Duration {
+        if bytes <= SMALL_MESSAGE {
+            return Duration::ZERO;
+        }
+        Duration::from_secs_f64(bytes as f64 / f64::from(self.slowest_line.max(1)))
+    }
 }
 
 impl Default for Timing {
@@ -196,6 +213,7 @@ impl Default for Timing {
             lost_after: Duration::from_secs(30),
             dial_within: Duration::from_secs(10),
             write_within: Duration::from_secs(10),
+            slowest_line: 16 * 1024,
         }
     }
 }
@@ -206,6 +224,9 @@ struct KeepAlive {
     heard: Instant,
     /// The first ping attempt that the peer has not answered since.
     unanswered_ping: Option<Instant>,
+    /// Until when the large messages that were sent may still be on their way. What
+    /// is sent after them, a ping too, waits behind them.
+    uploading_until: Option<Instant>,
 }
 
 impl KeepAlive {
@@ -213,7 +234,18 @@ impl KeepAlive {
         Self {
             heard: now,
             unanswered_ping: None,
+            uploading_until: None,
         }
+    }
+
+    /// A message that gets this much extra time is sent now. Gives until when it may
+    /// be on its way, behind the ones before it.
+    fn send(&mut self, now: Instant, extra: Duration) -> Instant {
+        let free = self.uploading_until.map_or(now, |until| until.max(now));
+        if !extra.is_zero() {
+            self.uploading_until = Some(free + extra);
+        }
+        free + extra
     }
 
     /// Any frame from the peer, a pong too.
@@ -234,9 +266,13 @@ impl KeepAlive {
     }
 
     /// When the connection is lost if nothing is heard before: `lost_after` after the
-    /// first unanswered ping attempt. `None` when no ping waits for an answer.
+    /// first unanswered ping attempt, or after the large messages before it. `None`
+    /// when no ping waits for an answer.
     fn lost_at(&self, lost_after: Duration) -> Option<Instant> {
-        self.unanswered().map(|ping| ping + lost_after)
+        self.unanswered().map(|ping| {
+            let written = self.uploading_until.map_or(ping, |until| until.max(ping));
+            written + lost_after
+        })
     }
 }
 
@@ -257,7 +293,7 @@ enum Write {
 async fn write_loop(
     mut sink: SplitSink<Socket, WireMessage>,
     mut jobs: mpsc::UnboundedReceiver<Write>,
-    write_within: Duration,
+    timing: Timing,
     failed: Arc<Notify>,
     reader_ended: Arc<Notify>,
 ) {
@@ -274,7 +310,8 @@ async fn write_loop(
                 if done.as_ref().is_some_and(oneshot::Sender::is_closed) {
                     continue;
                 }
-                let result = match tokio::time::timeout(write_within, sink.send(message)).await {
+                let within = timing.write_within + timing.extra_for(message.len());
+                let result = match tokio::time::timeout(within, sink.send(message)).await {
                     Ok(Ok(())) => Ok(()),
                     Ok(Err(error)) => Err(PortError::unavailable(error.to_string())),
                     Err(_) => Err(PortError::unavailable("a write took too long")),
@@ -289,7 +326,7 @@ async fn write_loop(
                 }
             }
             Write::Close { done } => {
-                let _ = tokio::time::timeout(write_within, sink.close()).await;
+                let _ = tokio::time::timeout(timing.write_within, sink.close()).await;
                 let _ = done.send(());
                 break;
             }
@@ -641,7 +678,7 @@ impl PinnedNetwork {
         tokio::spawn(write_loop(
             write,
             queue,
-            self.timing.write_within,
+            self.timing,
             Arc::clone(&stop),
             Arc::clone(&reader_ended),
         ));
@@ -720,7 +757,7 @@ impl PinnedNetwork {
         Ok(PinnedConnection {
             jobs,
             stop,
-            write_within: timing.write_within,
+            timing,
             incoming: Mutex::new(Some(incoming)),
             server,
             pulse,
@@ -733,21 +770,23 @@ struct PinnedConnection {
     pulse: Pulse,
     jobs: mpsc::UnboundedSender<Write>,
     stop: Arc<Notify>,
-    write_within: Duration,
+    timing: Timing,
     incoming: Mutex<Option<mpsc::UnboundedReceiver<Frame>>>,
 }
 
 #[async_trait::async_trait]
 impl Connection for PinnedConnection {
     /// Queues the frame for the writer and waits for it to be written. Never waits
-    /// longer than the write deadline: a send that waits that long (the writer is
-    /// stuck or far behind) ends the connection. Once the writer has ended, a send
-    /// fails at once.
+    /// longer than the write deadline, counted from when the large messages before it
+    /// must have gone: a send that waits that long (the writer is stuck or far behind)
+    /// ends the connection. Once the writer has ended, a send fails at once.
     async fn send(&self, frame: Frame) -> Result<(), PortError> {
         let message = match frame {
             Frame::Text(text) => WireMessage::text(text),
             Frame::Binary(bytes) => WireMessage::binary(bytes),
         };
+        let extra = self.timing.extra_for(message.len());
+        let gone_by = lock(&self.pulse.keep_alive).send(Instant::now(), extra);
         let (done, written) = oneshot::channel();
         let closed = || PortError::unavailable("the connection is closed");
         self.jobs
@@ -756,7 +795,7 @@ impl Connection for PinnedConnection {
                 done: Some(done),
             })
             .map_err(|_| closed())?;
-        match tokio::time::timeout(self.write_within, written).await {
+        match tokio::time::timeout_at(gone_by + self.timing.write_within, written).await {
             Ok(Ok(result)) => result,
             Ok(Err(_)) => Err(closed()),
             Err(_) => {
@@ -782,7 +821,7 @@ impl Connection for PinnedConnection {
         let queued = self.jobs.send(Write::Close { done }).is_ok();
         self.stop.notify_one();
         if queued {
-            let _ = tokio::time::timeout(self.write_within, closed).await;
+            let _ = tokio::time::timeout(self.timing.write_within, closed).await;
         }
     }
 }
@@ -1082,6 +1121,7 @@ mod tests {
             lost_after: Duration::from_millis(300),
             dial_within: Duration::from_secs(5),
             write_within: Duration::from_secs(5),
+            ..Timing::default()
         };
 
         // Pings are answered by a server that reads: still open well past `lost_after`.
@@ -1143,6 +1183,8 @@ mod tests {
             lost_after: Duration::from_secs(600),
             dial_within: Duration::from_secs(5),
             write_within,
+            // No extra time for the large messages below.
+            slowest_line: u32::MAX,
         };
         // The peer accepts the connection and then never reads: its buffers fill.
         let (port, expected) = server(true).await;
@@ -1195,6 +1237,7 @@ mod tests {
             lost_after: Duration::from_millis(200),
             dial_within: Duration::from_secs(5),
             write_within: Duration::from_secs(5),
+            ..Timing::default()
         };
         let (port, expected) = echo_server().await;
         let network = PinnedNetwork::new(Some(expected)).with_timing(timing);
@@ -1228,6 +1271,34 @@ mod tests {
         alive.attempt_ping(later);
         alive.attempt_ping(later + Duration::from_secs(15));
         assert_eq!(alive.lost_at(limit), Some(later + limit));
+    }
+
+    #[test]
+    fn a_large_message_gets_time_by_its_size_and_so_does_what_waits_behind_it() {
+        let timing = Timing::default();
+        let limit = timing.lost_after;
+        let start = Instant::now();
+        let mut alive = KeepAlive::new(start);
+        // Speech and other small messages keep the short limit.
+        assert!(timing.extra_for(SMALL_MESSAGE).is_zero());
+        assert_eq!(alive.send(start, Duration::ZERO), start);
+
+        // A report with four pictures over a line of 16 KB a second.
+        let extra = timing.extra_for(2_700_000);
+        assert!(extra > Duration::from_secs(160) && extra < Duration::from_secs(170));
+        assert_eq!(alive.send(start, extra), start + extra);
+        // The pong comes only after the report, and so does the next message.
+        alive.attempt_ping(start + timing.ping_every);
+        assert_eq!(alive.lost_at(limit), Some(start + extra + limit));
+        let next = start + Duration::from_secs(20);
+        assert_eq!(alive.send(next, Duration::ZERO), start + extra);
+        // Afterwards the short limit holds again.
+        let after = start + extra + Duration::from_secs(60);
+        alive.hear(after);
+        alive.attempt_ping(after + timing.ping_every);
+        let lost = after + timing.ping_every + limit;
+        assert_eq!(alive.lost_at(limit), Some(lost));
+        assert_eq!(alive.send(after, Duration::ZERO), after);
     }
 
     #[tokio::test]

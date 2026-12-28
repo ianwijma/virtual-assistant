@@ -18,6 +18,7 @@ import type {
   FeaturesInterface,
   FeedbackReport,
   FeedbackReports,
+  SentIssue,
   WaitingReports,
 } from "./features";
 import { keptFeedbackEdits } from "./feedbackEdits";
@@ -75,10 +76,10 @@ function IssuePreview(props: {
     report.sendState === "waiting" && sending.sendingKey !== report.reportKey;
   const pictureFiles = usePictureFiles(report, sending.readPicture);
   // Nothing goes out that the admin could not see.
-  const allPicturesShown = report.pictures.every(({ pictureKey }) => {
-    const file = pictureFiles.get(pictureKey);
-    return file !== undefined && file !== "failed";
-  });
+  const [drawn, setDrawn] = useState<ReadonlySet<string>>(new Set());
+  const allPicturesShown = report.pictures.every(({ pictureKey }) =>
+    drawn.has(pictureKey),
+  );
   // The device chip follows the device fact: it goes when the fact is removed.
   const deviceName = report.attachedFacts.find(
     (fact) => fact.label === "Device",
@@ -126,7 +127,7 @@ function IssuePreview(props: {
           heading={`Pictures (${report.pictures.length})`}
           sentence={
             editable
-              ? "They go into the repository with the issue, and stay in its history. Remove one that should not go."
+              ? "They go into the repository with the issue, only while it is private, and stay in its history. Remove one that should not go."
               : undefined
           }
         >
@@ -143,6 +144,9 @@ function IssuePreview(props: {
                     width={width}
                     height={height}
                     file={pictureFiles.get(pictureKey)}
+                    onDrawn={() =>
+                      setDrawn((before) => new Set(before).add(pictureKey))
+                    }
                   />
                   {editable ? (
                     <Button
@@ -337,11 +341,28 @@ function SendPart(props: {
           )}
         </p>
         {report.picturesProblem ? (
-          <p className="type-label m-0 w-full text-text-2 [overflow-wrap:anywhere]">
-            The pictures are not in the issue: {report.picturesProblem}. Your
-            token needs the right to write files (Contents) in{" "}
-            {report.repository}.
-          </p>
+          <>
+            <p className="type-label m-0 w-full text-text-2 [overflow-wrap:anywhere]">
+              The pictures are not in the issue: {report.picturesProblem}.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="small"
+                disabled={!canSend || sendingKey !== undefined}
+                waiting={sendingKey === report.reportKey}
+                onClick={() => sending.onAddPictures(report)}
+              >
+                Try the pictures again
+              </Button>
+              <Button
+                size="small"
+                disabled={sendingKey !== undefined}
+                onClick={() => sending.onLeavePicturesOut(report)}
+              >
+                Leave them out
+              </Button>
+            </div>
+          </>
         ) : null}
       </div>
     );
@@ -437,11 +458,16 @@ export type Sending = {
   /** Open GitHub's page for a new issue with the report filled in. */
   onOpenGithub: (report: FeedbackReport) => void;
   onMarkReported: (report: FeedbackReport) => void;
+  /** Try again to put the pictures of a sent report into its issue. */
+  onAddPictures: (report: FeedbackReport) => void;
+  /** Leave the issue without them. */
+  onLeavePicturesOut: (report: FeedbackReport) => void;
 };
 
 /** The second line of a report in the list. */
 function listWords(report: FeedbackReport): string {
   if (report.sendState === "sent") {
+    if (report.picturesProblem) return "Sent without its pictures";
     return report.issueLink ? "Sent to GitHub" : "Marked as reported";
   }
   return `${KIND_WORDS[report.kind]} from ${report.senderName} · ${report.sentOn}`;
@@ -579,10 +605,7 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
   const [marking, setMarking] = useState<FeedbackReport>();
 
   // It stays on the page, and says beside its button what came of it.
-  const showSent = (
-    reportKey: string,
-    issue: Pick<FeedbackReport, "issueLink" | "picturesProblem"> = {},
-  ) =>
+  const showSent = (reportKey: string, issue: SentIssue = {}) =>
     state.applyToBoth((value) => ({
       reports: value.reports.map((one) =>
         one.reportKey === reportKey
@@ -603,19 +626,13 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
     }
   };
 
-  const send = async (report: FeedbackReport) => {
-    if (sendingKey !== undefined) return;
-    setSendingKey(report.reportKey);
-    busyKey.current = report.reportKey;
+  /** One thing at a time that the server does with a report. */
+  const work = async ({ reportKey }: FeedbackReport, task: Promise<void>) => {
+    setSendingKey(reportKey);
+    busyKey.current = reportKey;
     state.clearProblem();
     try {
-      const sent = await features.sendFeedback(report);
-      if (sent.sent) {
-        const { issueLink, picturesProblem } = sent;
-        showSent(report.reportKey, { issueLink, picturesProblem });
-      } else {
-        showAsItIs(sent.report, sent.problem);
-      }
+      await task;
     } catch (error) {
       state.showProblem(error);
     } finally {
@@ -623,6 +640,34 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
       setSendingKey(undefined);
     }
   };
+
+  const send = async (report: FeedbackReport) => {
+    const sent = await features.sendFeedback(report);
+    if (sent.sent) {
+      const { issueLink, picturesProblem } = sent;
+      showSent(report.reportKey, { issueLink, picturesProblem });
+    } else {
+      showAsItIs(sent.report, sent.problem);
+    }
+  };
+
+  const addPictures = async ({ reportKey }: FeedbackReport) => {
+    const { issueLink, picturesProblem } =
+      await features.addFeedbackPictures(reportKey);
+    showSent(reportKey, { issueLink, picturesProblem });
+  };
+
+  const leavePicturesOut = async (report: FeedbackReport) => {
+    await features.markFeedbackReported(report.reportKey);
+    showSent(report.reportKey, { picturesProblem: undefined });
+  };
+
+  /** Does nothing while something else runs. */
+  const start =
+    (task: (report: FeedbackReport) => Promise<void>) =>
+    (report: FeedbackReport) => {
+      if (sendingKey === undefined) void work(report, task(report));
+    };
 
   const showAsItIs = (now: FeedbackReport, problem: string) => {
     state.applyToBoth((value) => ({
@@ -684,7 +729,9 @@ export function FeedbackPage(props: PageProps<FeaturesInterface>) {
               tokenKnown: tokenState.token !== undefined,
               unsaved: state.changeCount > 0,
               sendingKey,
-              onSend: (report) => void send(report),
+              onSend: start(send),
+              onAddPictures: start(addPictures),
+              onLeavePicturesOut: start(leavePicturesOut),
               readPicture: features.readReportPicture,
               onAddToken: () => setAdding(true),
               onOpenGithub: (report) => void openOnGithub(report),

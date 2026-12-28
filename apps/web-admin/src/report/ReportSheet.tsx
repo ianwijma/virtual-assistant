@@ -1,5 +1,10 @@
 import type { Bridge, FeedbackKind } from "@heem/bridge";
-import { type ReportFailure, ReportForm, sentWords } from "@heem/screens";
+import {
+  type ReportFailure,
+  ReportForm,
+  sentWords,
+  withAdded,
+} from "@heem/screens";
 import { Button, changedNames, Segmented, Sheet, SheetLayer } from "@heem/ui";
 import { useRef, useState } from "react";
 import { unlessLost } from "../models/modelStates";
@@ -65,10 +70,18 @@ export function ReportSheet(props: {
   const [kind, setKind] = useState<FeedbackKind>("bug_report");
   const [words, setWords] = useState("");
   const [pictures, setPictures] = useState(noPictures);
+  const [preparing, setPreparing] = useState(false);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<ReportFailure>();
   const [sent, setSent] = useState(false);
   const tried = useRef<WrittenReport & { key: string }>(undefined);
+
+  const addPictures = async (adding: Promise<readonly string[]>) => {
+    setPreparing(true);
+    const added = await adding;
+    setPictures((before) => withAdded(before, added));
+    setPreparing(false);
+  };
 
   const send = async () => {
     const before = tried.current;
@@ -124,7 +137,13 @@ export function ReportSheet(props: {
                 words={words}
                 onWordsChange={setWords}
                 pictures={pictures}
-                onPicturesChange={setPictures}
+                onAddPictures={(added) => void addPictures(added)}
+                onRemovePicture={(index) =>
+                  setPictures((before) =>
+                    before.filter((_, other) => other !== index),
+                  )
+                }
+                preparing={preparing}
                 onSend={() => void send()}
                 sending={sending}
                 failure={failure}

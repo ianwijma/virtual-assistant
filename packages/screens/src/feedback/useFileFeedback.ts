@@ -6,6 +6,7 @@ import type {
 } from "@heem/bridge";
 import { useCallback, useRef, useState } from "react";
 import type { ReportFailure } from "./ReportForm";
+import { withAdded } from "./ReportPictures";
 
 /** Longer than the core waits for home. */
 const ANSWER_WAIT_MS = 20_000;
@@ -14,6 +15,8 @@ export type ReportDraft = {
   words: string;
   /** Each the base64 of a JPEG. */
   pictures: readonly string[];
+  /** Pictures that were picked are not ready yet. */
+  preparing?: boolean;
   sending?: boolean;
   failure?: ReportFailure;
 };
@@ -94,17 +97,53 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
   // keeps that report, so a Send of changed words takes its place.
   const refused = useRef<Partial<Record<FeedbackKind, string>>>({});
 
-  const change = useCallback((kind: FeedbackKind, draft: ReportDraft) => {
-    // Emptied: what is written next is another report.
-    if (!draft.words.trim()) delete refused.current[kind];
-    setDrafts((before) => ({ ...before, [kind]: draft }));
+  // Only what changes, over what the draft holds at that moment.
+  const change = useCallback(
+    (kind: FeedbackKind, changed: Partial<ReportDraft>) => {
+      // Emptied: what is written next is another report.
+      if (changed.words?.trim() === "") delete refused.current[kind];
+      setDrafts((before) => ({
+        ...before,
+        [kind]: { ...before[kind], ...changed },
+      }));
+    },
+    [],
+  );
+
+  /** Add pictures once they are ready. What is typed meanwhile stays. */
+  const addPictures = useCallback(
+    async (kind: FeedbackKind, adding: Promise<readonly string[]>) => {
+      const started = round.current;
+      change(kind, { preparing: true });
+      const added = await adding;
+      if (started !== round.current) return;
+      setDrafts((before) => ({
+        ...before,
+        [kind]: {
+          ...before[kind],
+          pictures: withAdded(before[kind].pictures, added),
+          preparing: false,
+        },
+      }));
+    },
+    [change],
+  );
+
+  const removePicture = useCallback((kind: FeedbackKind, index: number) => {
+    setDrafts((before) => ({
+      ...before,
+      [kind]: {
+        ...before[kind],
+        pictures: before[kind].pictures.filter((_, other) => other !== index),
+      },
+    }));
   }, []);
 
   /** True when the report left and the page that sent it still shows. */
   const send = useCallback(
     async (kind: FeedbackKind, draft: ReportDraft): Promise<boolean> => {
-      const { words, pictures } = draft;
-      if (busy.current.has(kind) || !words.trim()) return false;
+      const { words, pictures, preparing } = draft;
+      if (busy.current.has(kind) || preparing || !words.trim()) return false;
       let kept = keys.current[kind];
       if (!kept || !isSame(kept.draft, draft)) {
         kept = { draft, key: crypto.randomUUID() };
@@ -114,7 +153,7 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
       const started = round.current;
       const sentFrom = visit.current;
       setSent(undefined);
-      change(kind, { words, pictures, sending: true });
+      change(kind, { words, pictures, sending: true, failure: undefined });
       const refusedKey = refused.current[kind];
       const outcome = await ask(
         bridge,
@@ -140,7 +179,8 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
         return true;
       }
       if (outcome.type !== "refused") {
-        change(kind, { words, pictures, failure: "unreachable" });
+        const failure = "unreachable";
+        change(kind, { words, pictures, sending: false, failure });
         return false;
       }
       // A page that was left shows nothing. The core keeps its report, so the
@@ -157,7 +197,7 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
         return false;
       }
       refused.current[kind] = kept.key;
-      change(kind, { words, pictures, failure: "refused" });
+      change(kind, { words, pictures, sending: false, failure: "refused" });
       return false;
     },
     [bridge, deviceForm, change],
@@ -184,5 +224,15 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
     setSent(undefined);
   }, []);
 
-  return { drafts, sent, change, send, clearSent, reset, leavePage };
+  return {
+    drafts,
+    sent,
+    change,
+    addPictures,
+    removePicture,
+    send,
+    clearSent,
+    reset,
+    leavePage,
+  };
 }

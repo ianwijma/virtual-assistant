@@ -1,8 +1,10 @@
 //! The pictures of a report. Each is decoded and written anew, so that nothing
 //! but what is seen in it is kept: a photo can carry its place, device and time.
 
+use std::collections::HashSet;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -17,8 +19,13 @@ use crate::identity::secrets::new_id;
 /// The most pixels of one side of a picture that comes in.
 const SIDE_IN_MAX: u32 = 10_000;
 
-/// The most memory one picture may take while it is read.
-const DECODE_BYTES_MAX: u64 = 200 * 1024 * 1024;
+/// The most bytes one picture may unpack to. A small file can hold a very large
+/// picture, so this is looked at before it is unpacked. The page makes a picture
+/// at most 1,600 pixels a side, which is 10 MB.
+const DECODE_BYTES_MAX: u64 = 32 * 1024 * 1024;
+
+/// Held while a picture is unpacked: one at a time, of all reports together.
+static UNPACKING: Mutex<()> = Mutex::new(());
 
 /// The most pixels of one side of a picture that is kept.
 const SIDE_KEPT_MAX: u32 = 2_000;
@@ -71,14 +78,21 @@ fn clean(file: &[u8]) -> Option<CleanPicture> {
     limits.max_alloc = Some(DECODE_BYTES_MAX);
     reader.limits(limits);
     let mut decoder = reader.into_decoder().ok()?;
-    // How the camera was held is one of the facts that go, so it is done first.
+    if decoder.total_bytes() > DECODE_BYTES_MAX {
+        return None;
+    }
+    // How the camera was held is one of the facts that go, so it is done here.
     let orientation = decoder.orientation().ok()?;
-    let mut picture = DynamicImage::from_decoder(decoder).ok()?;
-    picture.apply_orientation(orientation);
+    let one_at_a_time = UNPACKING.lock().unwrap_or_else(|held| held.into_inner());
+    let picture = DynamicImage::from_decoder(decoder).ok()?;
+    // Before it is made smaller, which mixes a pixel with the ones beside it.
+    let mut picture = DynamicImage::ImageRgb8(on_white(picture));
     if picture.width().max(picture.height()) > SIDE_KEPT_MAX {
         picture = picture.thumbnail(SIDE_KEPT_MAX, SIDE_KEPT_MAX);
     }
-    let seen = on_white(&picture);
+    drop(one_at_a_time);
+    picture.apply_orientation(orientation);
+    let seen = picture.into_rgb8();
     let mut jpeg = Vec::new();
     JpegEncoder::new_with_quality(&mut jpeg, JPEG_QUALITY)
         .encode_image(&seen)
@@ -92,11 +106,11 @@ fn clean(file: &[u8]) -> Option<CleanPicture> {
 
 /// A JPEG has no see-through parts: they become white, and what was hidden
 /// under them is gone.
-fn on_white(picture: &DynamicImage) -> RgbImage {
+fn on_white(picture: DynamicImage) -> RgbImage {
     if !picture.color().has_alpha() {
-        return picture.to_rgb8();
+        return picture.into_rgb8();
     }
-    let with_alpha = picture.to_rgba8();
+    let with_alpha = picture.into_rgba8();
     RgbImage::from_fn(with_alpha.width(), with_alpha.height(), |x, y| {
         let [red, green, blue, alpha] = with_alpha.get_pixel(x, y).0;
         let over = |part: u8| {
@@ -137,6 +151,24 @@ impl PictureFolder {
     pub fn delete(&self, name: &str) {
         if let Err(error) = std::fs::remove_file(self.folder.join(name)) {
             tracing::warn!("a picture of a report was not deleted: {error}");
+        }
+    }
+
+    /// Delete every file that is not one of these: a server that stopped while
+    /// it stored a report leaves files that no report names.
+    pub fn delete_all_but(&self, kept: &HashSet<String>) {
+        // There is no folder before the first picture.
+        let Ok(files) = std::fs::read_dir(&self.folder) else {
+            return;
+        };
+        for file in files.flatten() {
+            let is_file = file.file_type().is_ok_and(|kind| kind.is_file());
+            if let Some(name) = file.file_name().to_str()
+                && is_file
+                && !kept.contains(name)
+            {
+                self.delete(name);
+            }
         }
     }
 }
@@ -199,5 +231,40 @@ mod tests {
             .unwrap();
         let cleaned = clean_pictures(&[STANDARD.encode(wide)]).ok().unwrap();
         assert_eq!(cleaned[0].width, SIDE_KEPT_MAX);
+        // A small file that unpacks to far more is refused before it does.
+        let mut huge = Vec::new();
+        image::GrayImage::new(9_000, 9_000)
+            .write_to(&mut Cursor::new(&mut huge), ImageFormat::Png)
+            .unwrap();
+        assert!(huge.len() < REPORT_PICTURE_BYTES_MAX);
+        assert_eq!(
+            problem(vec![STANDARD.encode(huge)]),
+            Some(PictureProblem::NotAPicture)
+        );
+    }
+
+    #[test]
+    fn what_is_hidden_under_see_through_parts_never_shows() {
+        // Red that cannot be seen, beside white that can, in a picture that is
+        // made smaller.
+        let drawn = image::RgbaImage::from_fn(4_000, 8, |x, _| {
+            image::Rgba(if x % 2 == 0 {
+                [255, 0, 0, 0]
+            } else {
+                [255, 255, 255, 255]
+            })
+        });
+        let mut png = Vec::new();
+        drawn
+            .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+            .unwrap();
+        let cleaned = clean_pictures(&[STANDARD.encode(png)]).ok().unwrap();
+        let seen = image::load_from_memory(&cleaned[0].jpeg)
+            .unwrap()
+            .into_rgb8();
+        assert!(
+            seen.pixels()
+                .all(|pixel| pixel.0.iter().all(|&part| part > 250))
+        );
     }
 }

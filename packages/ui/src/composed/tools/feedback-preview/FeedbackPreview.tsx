@@ -51,6 +51,10 @@ export type FeedbackPreviewProps = {
   /** Open the repository's issues, to look for a send that is uncertain. */
   onOpenRepository?: () => void;
   issue_url?: string;
+  /** Why the pictures of a sent report are not in its issue. */
+  pictures_problem?: string;
+  /** Try again to put them there. */
+  onAddPictures?: () => void;
   /** A change is on its way to the server: nothing else can be pressed. */
   busy?: boolean;
   /** The issue is being created. */
@@ -125,6 +129,8 @@ export function FeedbackPreview({
   is_send_uncertain,
   onOpenRepository,
   issue_url,
+  pictures_problem,
+  onAddPictures,
   busy,
   sending,
   notice,
@@ -150,10 +156,10 @@ export function FeedbackPreview({
   const keptLogs = logs.filter((line) => !line.is_removed);
   const removedLines = logs.length - keptLogs.length;
   // Nothing goes out that the admin could not see.
-  const allPicturesShown = report_pictures.every((picture) => {
-    const file = pictureFiles?.get(picture.picture_position);
-    return picture.is_removed || (file !== undefined && file !== "failed");
-  });
+  const [drawn, setDrawn] = useState<ReadonlySet<number>>(new Set());
+  const allPicturesShown = report_pictures.every(
+    (picture) => picture.is_removed || drawn.has(picture.picture_position),
+  );
   const bug = report_kind === "bug_report";
 
   if (logsOpen && keptLogs.length > 0) {
@@ -241,8 +247,24 @@ export function FeedbackPreview({
                 ) : null}
               </Line>
               <div role="status" className="type-label text-text empty:hidden">
+                {pictures_problem ? (
+                  <p className="m-0 [overflow-wrap:anywhere]">
+                    The pictures are not in the issue: {pictures_problem}.
+                  </p>
+                ) : null}
                 {notice}
               </div>
+              {pictures_problem && onAddPictures ? (
+                <Button
+                  size="large"
+                  block
+                  waiting={sending}
+                  disabled={!has_github_token || busy}
+                  onClick={onAddPictures}
+                >
+                  Try the pictures again
+                </Button>
+              ) : null}
               {onOpenIssue ? (
                 <Button size="large" block onClick={onOpenIssue}>
                   Open issue
@@ -376,8 +398,8 @@ export function FeedbackPreview({
           <>
             <hr className="m-0 w-full border-0 border-line border-t border-solid" />
             <span className="type-label text-text-2">
-              Pictures. They go into the repository with the issue, and stay in
-              its history.
+              Pictures. They go into the repository with the issue, only while
+              it is private, and stay in its history.
             </span>
             {report_pictures.map(
               ({ picture_position: position, ...picture }) =>
@@ -399,6 +421,9 @@ export function FeedbackPreview({
                         width={picture.width}
                         height={picture.height}
                         file={pictureFiles?.get(position)}
+                        onDrawn={() =>
+                          setDrawn((before) => new Set(before).add(position))
+                        }
                       />
                     </div>
                     {editable ? (

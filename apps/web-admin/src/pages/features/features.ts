@@ -89,7 +89,7 @@ export type FeedbackReport = {
   /**
    * `uncertain`: a send ended without saying whether the issue was made.
    * `sent`: sent or marked as reported from this page, which shows it until
-   * the page is opened again.
+   * the page is opened again. One whose pictures are not in the issue stays.
    */
   sendState: "waiting" | "sending" | "uncertain" | "sent";
   /** The issue of a report that is sent. Left out: filed by hand. */
@@ -125,9 +125,12 @@ export type GithubToken = {
   repository: string;
 };
 
+/** The issue of a sent report, and why its pictures are not in it. */
+export type SentIssue = { issueLink?: string; picturesProblem?: string };
+
 /** The end of a send: it was sent, or the report as it is now and why not. */
 export type FeedbackSent =
-  | { sent: true; issueLink?: string; picturesProblem?: string }
+  | ({ sent: true } & SentIssue)
   | { sent: false; report: FeedbackReport; problem: string };
 
 /** GitHub's page for a new issue, or the report as it is now and why not. */
@@ -429,6 +432,8 @@ export interface FeaturesInterface {
   readReportPicture(reportKey: string, pictureKey: string): Promise<string>;
   /** Creates the issue at once, with the admin's own token. */
   sendFeedback(report: FeedbackReport): Promise<FeedbackSent>;
+  /** Try again to put the pictures of a sent report into its issue. */
+  addFeedbackPictures(reportKey: string): Promise<SentIssue>;
   /**
    * The address of GitHub's page for a new issue with this report filled in, cut
    * to fit. It holds the report's words, so it is read for one press and never
@@ -983,6 +988,9 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
         issueLink: `https://github.com/${report.repository}/issues/1`,
       };
     },
+    addFeedbackPictures: async () => ({
+      issueLink: `https://github.com/${FEEDBACK_REPOSITORY}/issues/1`,
+    }),
     readFilledInIssue: async (report) => ({
       link: `https://github.com/${report.repository}/issues/new`,
     }),

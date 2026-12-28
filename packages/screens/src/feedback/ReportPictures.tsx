@@ -6,10 +6,24 @@ import { smallPicture } from "./smallPicture";
 /** As many as the server takes with one report. */
 const PICTURES_MAX = 4;
 
+/** The pictures of a report with these added, as many as it takes. */
+export const withAdded = (
+  pictures: readonly string[],
+  added: readonly string[],
+): readonly string[] => [...pictures, ...added].slice(0, PICTURES_MAX);
+
 export type ReportPicturesProps = {
   /** Each the base64 of a JPEG. */
   pictures: readonly string[];
-  onChange: (pictures: string[]) => void;
+  /**
+   * New ones were picked, and are ready when the promise is. The caller adds
+   * them then to the ones it has at that moment (`withAdded`), as this may be
+   * gone by then. It never fails.
+   */
+  onAdd: (added: Promise<readonly string[]>) => void;
+  onRemove: (index: number) => void;
+  /** New ones are not ready yet. */
+  preparing?: boolean;
   disabled?: boolean;
   /** Makes a file small enough. A test gives its own. */
   shrink?: (file: File) => Promise<string | undefined>;
@@ -18,28 +32,31 @@ export type ReportPicturesProps = {
 /** The pictures of a report that is written, and the button to add one. */
 export function ReportPictures({
   pictures,
-  onChange,
+  onAdd,
+  onRemove,
+  preparing,
   disabled,
   shrink = smallPicture,
 }: ReportPicturesProps) {
   const picker = useRef<HTMLInputElement>(null);
-  const [reading, setReading] = useState(false);
   const [problem, setProblem] = useState("");
   const full = pictures.length >= PICTURES_MAX;
+  // One can be removed while others are prepared.
+  const countNow = useRef(0);
+  countNow.current = pictures.length;
 
   const add = async (files: File[]) => {
-    setReading(true);
     setProblem("");
-    const read = await Promise.all(files.map(shrink));
-    const added = read.filter((one) => one !== undefined);
-    const next = [...pictures, ...added];
-    setReading(false);
+    const adding = Promise.all(files.map(shrink)).then((read) =>
+      read.filter((one) => one !== undefined),
+    );
+    onAdd(adding);
+    const added = await adding;
     if (added.length < files.length) {
       setProblem("A picture could not be read, so it was not added.");
-    } else if (next.length > PICTURES_MAX) {
+    } else if (countNow.current + added.length > PICTURES_MAX) {
       setProblem(`A report takes ${PICTURES_MAX} pictures.`);
     }
-    onChange(next.slice(0, PICTURES_MAX));
   };
 
   return (
@@ -67,9 +84,7 @@ export function ReportPictures({
                   aria-label={`Remove picture ${index + 1}`}
                   disabled={disabled}
                   icon={<X />}
-                  onClick={() =>
-                    onChange(pictures.filter((_, other) => other !== index))
-                  }
+                  onClick={() => onRemove(index)}
                 />
               </span>
             </li>
@@ -80,7 +95,7 @@ export function ReportPictures({
         size="small"
         icon={<Plus />}
         disabled={disabled || full}
-        waiting={reading}
+        waiting={preparing}
         onClick={() => picker.current?.click()}
       >
         Add a picture

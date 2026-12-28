@@ -20,11 +20,12 @@ use sha2::{Digest, Sha256};
 use super::github::{CreateIssueError, IssueTracker, TokenCheck};
 use super::pictures::{CleanPicture, PictureFolder};
 use super::preview::{
-    DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview, new_issue_link, title_fits, with_pictures,
+    DEVICE_TYPE_FACT_LABEL, IssuePreview, PICTURES_COMING, PICTURES_FAILED, build_preview,
+    in_place_of_the_line, new_issue_link, title_fits, with_pictures,
 };
 use super::store::{
-    AttachmentContent, LogRemoval, NewPicture, NewReport, ReportEdit, ReportStatus, ReportSummary,
-    SentIssue, SqliteFeedbackStore, StoredReport,
+    AttachmentContent, LogRemoval, NewPicture, NewReport, PictureUpload, ReportEdit, ReportStatus,
+    ReportSummary, SentIssue, SqliteFeedbackStore, StoredReport,
 };
 use super::without_secrets::without_secrets;
 use super::{DEFAULT_FEEDBACK_REPOSITORY, github_token_secret_name};
@@ -221,6 +222,8 @@ pub struct ReportReview {
     pub report: StoredReport,
     /// The address of the issue, once it is sent.
     pub issue_url: Option<String>,
+    /// Why the pictures of the report are not in that issue.
+    pub pictures_problem: Option<String>,
     /// Whether this admin has stored a GitHub token.
     pub has_github_token: bool,
     /// GitHub's page for a new issue with the report filled in.
@@ -283,7 +286,7 @@ impl FeedbackService {
         tracker: Arc<dyn IssueTracker>,
         data_dir: &Path,
     ) -> Self {
-        Self {
+        let service = Self {
             store: SqliteFeedbackStore::new(db.clone()),
             settings: SqliteSettingStore::new(db.clone()),
             identity: Identity::new(db, clock.clone()),
@@ -295,6 +298,22 @@ impl FeedbackService {
             picture_folder: PictureFolder::new(data_dir),
             sending: Mutex::new(HashSet::new()),
             changing_tokens: Mutex::new(()),
+        };
+        service.finish_what_a_stop_left();
+        service
+    }
+
+    /// A server that stops half way leaves picture files without a report, and
+    /// pictures that were on their way into an issue. Nothing runs yet here.
+    fn finish_what_a_stop_left(&self) {
+        // Without the names nothing is deleted.
+        match self.store.picture_file_names() {
+            Ok(kept) => self.picture_folder.delete_all_but(&kept),
+            Err(error) => tracing::warn!("the pictures of reports were not read: {error}"),
+        }
+        let failure = "the server stopped while it added them";
+        if let Err(error) = self.store.fail_stopped_uploads(failure, self.clock.now().0) {
+            tracing::warn!("stopped uploads of pictures were not noted: {error}");
         }
     }
 
@@ -473,6 +492,7 @@ impl FeedbackService {
             preview: build_preview(&report, &repository),
             new_issue_link: new_issue_link(&report, &repository),
             issue_url: self.store.issue_url(report_key)?,
+            pictures_problem: self.store.pictures_problem(report_key)?,
             has_github_token: self.vault.get(&github_token_secret_name(&person)).is_some(),
             is_send_uncertain,
             log_undo: self.store.last_log_removal(report_key)?,
@@ -538,7 +558,7 @@ impl FeedbackService {
         let preview = build_preview(report, repository);
         let has_pictures = report.pictures.iter().any(|picture| !picture.removed);
         let body = if has_pictures {
-            with_pictures(&preview.body, "They are being added.")
+            with_pictures(&preview.body, PICTURES_COMING)
         } else {
             preview.body.clone()
         };
@@ -557,14 +577,13 @@ impl FeedbackService {
                 self.clock.now().0,
                 &preview.repository,
                 &issue,
+                has_pictures,
             )
             .map_err(FeedbackError::SendUncertain)?;
         self.notifier.reports_changed();
         let pictures_problem = if has_pictures {
-            self.add_pictures(report, &preview, token, issue.number)
+            self.add_pictures(report, repository, token, issue.number)
                 .await
-                .err()
-                .map(|error| error.to_string())
         } else {
             None
         };
@@ -574,17 +593,62 @@ impl FeedbackService {
         })
     }
 
-    /// Put the pictures that were not removed into the issue. The issue stays
-    /// when that fails, and says so.
+    /// Try again to put the pictures of a sent report into its issue. Refused when
+    /// they are in it, or when that runs now.
+    pub async fn add_pictures_again(
+        &self,
+        report_key: &str,
+        admin: &Actor,
+    ) -> Result<SentReport, FeedbackError> {
+        let person = admin_person(admin)?;
+        let token = self
+            .vault
+            .get(&github_token_secret_name(&person))
+            .ok_or(FeedbackError::NoGitHubToken)?;
+        // Noted before the state is read, so only one of two tries goes on.
+        if !self.sending.lock().unwrap().insert(report_key.to_owned()) {
+            return Err(FeedbackError::AlreadySent);
+        }
+        let _in_flight = InFlight {
+            sending: &self.sending,
+            report_key,
+        };
+        let report = self
+            .store
+            .report(report_key)?
+            .ok_or(FeedbackError::NotFound)?;
+        let sent = self.store.sent_issue(report_key)?;
+        let has_failed = self.store.pictures_problem(report_key)?.is_some();
+        let Some((repository, issue)) = sent.filter(|_| has_failed) else {
+            return Err(FeedbackError::AlreadySent);
+        };
+        self.store
+            .set_picture_upload(report_key, &PictureUpload::Running, self.clock.now().0)?;
+        let pictures_problem = self
+            .add_pictures(&report, &repository, &token, issue.number)
+            .await;
+        Ok(SentReport {
+            issue,
+            pictures_problem,
+        })
+    }
+
+    /// Put the pictures that were not removed into the issue, and keep how that
+    /// went. Gives why they are not in it. The issue stays then, and says so.
     async fn add_pictures(
         &self,
         report: &StoredReport,
-        preview: &IssuePreview,
+        repository: &str,
         token: &str,
         issue_number: u64,
-    ) -> Result<(), PortError> {
-        let repository = &preview.repository;
+    ) -> Option<String> {
         let adding = async {
+            // Asked every time, just before they go: it can have become public.
+            if !self.tracker.is_private(repository, token).await? {
+                return Err(PortError::refused(format!(
+                    "{repository} is not private, and pictures go only to a private repository"
+                )));
+            }
             let jpegs = report
                 .pictures
                 .iter()
@@ -600,28 +664,64 @@ impl FeedbackService {
                 .enumerate()
                 .map(|(position, address)| format!("![Picture {}]({address})", position + 1))
                 .collect();
-            let body = with_pictures(&preview.body, &shown.join("\n\n"));
+            // Somebody may have changed the issue since it was made.
+            let text = self
+                .tracker
+                .issue_text(repository, token, issue_number)
+                .await?;
+            // An earlier try whose end was not heard may have put them there.
+            if shown.iter().all(|picture| text.contains(picture)) {
+                return Ok(());
+            }
+            let shown = shown.join("\n\n");
+            let text =
+                in_place_of_the_line(&text, &shown).unwrap_or_else(|| with_pictures(&text, &shown));
             self.tracker
-                .edit_issue(repository, token, issue_number, &body)
+                .edit_issue(repository, token, issue_number, &text)
                 .await
         };
         let added = tokio::time::timeout(PICTURES_WAIT, adding)
             .await
             .unwrap_or_else(|_| Err(PortError::unavailable("GitHub took too long")));
-        if let Err(error) = &added {
-            tracing::warn!("the pictures of an issue were not added: {error}");
-            let body = with_pictures(&preview.body, "They could not be stored.");
-            let telling = self
-                .tracker
-                .edit_issue(repository, token, issue_number, &body);
+        let problem = added.err().map(|error| error.message);
+        if let Some(problem) = &problem {
+            tracing::warn!("the pictures of an issue were not added: {problem}");
+            let telling = async {
+                let text = self
+                    .tracker
+                    .issue_text(repository, token, issue_number)
+                    .await?;
+                match in_place_of_the_line(&text, PICTURES_FAILED) {
+                    Some(told) if told != text => {
+                        self.tracker
+                            .edit_issue(repository, token, issue_number, &told)
+                            .await
+                    }
+                    _ => Ok(()),
+                }
+            };
             let _ = tokio::time::timeout(PICTURES_FAILED_WAIT, telling).await;
         }
-        added
+        let upload = match &problem {
+            Some(problem) => PictureUpload::Failed(problem.clone()),
+            None => PictureUpload::Added,
+        };
+        // When this is not kept it reads as stopped after a restart, and a new try
+        // finds the pictures in the issue.
+        if let Err(error) =
+            self.store
+                .set_picture_upload(&report.report_key, &upload, self.clock.now().0)
+        {
+            tracing::warn!("how the pictures of an issue went was not kept: {error}");
+        }
+        self.notifier.reports_changed();
+        problem
     }
 
     /// Take a report off the ones that wait: the admin filed it on GitHub by
     /// hand. Also for a report whose send ended without an answer, but not
-    /// while a send runs.
+    /// while a send runs. A sent report whose pictures could not be put into the
+    /// issue is taken off too, and the issue stays without them.
     pub fn mark_reported(&self, report_key: &str, admin: &Actor) -> Result<(), FeedbackError> {
         let person = admin_person(admin)?;
         // Held over the change, so no send starts meanwhile.
@@ -629,9 +729,9 @@ impl FeedbackService {
         if sending.contains(report_key) {
             return Err(FeedbackError::AlreadySent);
         }
-        if self
-            .store
-            .mark_reported(report_key, &person, self.clock.now().0)?
+        let now = self.clock.now().0;
+        if self.store.mark_reported(report_key, &person, now)?
+            || self.store.leave_pictures_out(report_key, now)?
         {
             self.notifier.reports_changed();
             return Ok(());

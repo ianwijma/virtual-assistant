@@ -343,6 +343,8 @@ pub struct ListedReport {
     pub filed_at: Timestamp,
     /// Where it is in its life.
     pub status: FeedbackStatus,
+    /// It is sent, but its pictures could not be put into the issue.
+    pub is_missing_pictures: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -1065,6 +1067,11 @@ pub struct ReportPreviewed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub issue_url: Option<String>,
+    /// Why the pictures of a sent report are not in its issue. Absent when they
+    /// are, and when there are none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pictures_problem: Option<String>,
     /// Whether the sender has stored a GitHub token. Without one they cannot send.
     pub has_github_token: bool,
     /// GitHub's page for a new issue with this report filled in, for an admin
@@ -1219,8 +1226,22 @@ impl Message for ReportSent {
     const TYPE: &'static str = "feedback.sent";
 }
 
+/// Device to server: try again to put the pictures of a sent report into its
+/// issue, after that failed. Answered with `feedback.sent`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct AddReportPictures {
+    /// The key of the report.
+    pub report_key: String,
+}
+
+impl Message for AddReportPictures {
+    const TYPE: &'static str = "feedback.add_pictures";
+}
+
 /// Device to server: a report was filed on GitHub by hand, so it leaves the
-/// reports that wait. Nothing is sent. Answered with `feedback.edited`.
+/// reports that wait. A sent report whose pictures are not in its issue leaves
+/// them too: the issue stays without. Nothing is sent. Answered with
+/// `feedback.edited`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct MarkReportReported {
     /// The key of the report.

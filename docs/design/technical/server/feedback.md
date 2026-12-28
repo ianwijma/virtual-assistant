@@ -68,8 +68,10 @@ release.
   when the admin comes back to it.
 - **The admin panel explains how** to make a token, in that sheet. It is a
   token for only the feedback repository, with two rights: to write
-  issues, and to write contents for the pictures. The repository is
-  private, so only its owner can make one.
+  issues, and to write contents for the pictures. GitHub gives such a
+  token only to the owner of the repository. Someone the owner invited
+  needs a classic token with the right `repo`, which opens all their
+  repositories. The sheet says so.
 - **A token is checked before it is stored.** The server asks GitHub
   whose it is, what it may do, and whether it opens the feedback
   repository. A token GitHub does not take, one that may not create
@@ -131,20 +133,37 @@ release.
   admin can send them to GitHub. A report made by talking has none.
 - **The server makes every picture anew,** from what is seen in it. The
   place, the device and the time that a photo can carry are gone before it
-  is stored. It takes JPEG and PNG, 4 pictures of 500,000 bytes each, and
-  keeps a JPEG of at most 2,000 pixels a side. A report with a picture it
-  cannot read is refused.
+  is stored. What see-through parts hide becomes white. It takes JPEG and
+  PNG, 4 pictures of 500,000 bytes each, that unpack to at most 32 MB, and
+  keeps a JPEG of at most 2,000 pixels a side. It unpacks one picture at a
+  time. A report with a picture it cannot read is refused.
+- **A report with pictures gets time to go out by its size:** the app counts
+  on a line of at least 16 KB a second, so a slow line does not break the
+  connection and start the report over.
 - **The admin sees every picture whole** and can remove each one, on the
   Feedback page and in the preview on the desktop. The report cannot be
-  sent while a picture does not show. The page says that the pictures go
-  into the repository and stay in its history.
+  sent until every picture is drawn. The page says that the pictures go
+  into the repository, only while it is private, and stay in its history.
 - **The pictures go to the branch `attachments`** of the feedback
   repository, in a folder with the number of the issue (decisions 2472 and
   2478). The issue is made first, then the pictures are stored as one
-  commit, and then the issue shows them. When that fails the issue stays,
-  it says that they could not be stored, and the admin sees why. A removed
-  picture never leaves the server. The link for an admin without a token
-  takes no pictures along.
+  commit, and then the issue shows them. A removed picture never leaves the
+  server. The link for an admin without a token takes no pictures along.
+- **Pictures go only to a private repository.** The server asks GitHub each
+  time, just before they go. The owner of the repository and everyone they
+  invited to it can see them. When GitHub does not say that it is private,
+  the issue is made without them and the page says why.
+- **When the pictures cannot be added the issue stays,** and says that the
+  Heem server still has them. The report stays on the Feedback page with the
+  reason, "Try the pictures again" for the same issue, and "Leave them out".
+  A server that stopped while it added them counts as failed when it starts
+  again. A new try changes only the line about the pictures in the issue.
+- **The table `feedback_picture_uploads`** says how that went, one row for
+  each report sent with pictures, with exactly the columns `report_key`,
+  `upload_state` (`running`, `added`, `failed` or `left_out`),
+  `failure_text` and `changed_at`.
+- **Picture files without a report are deleted** when the server starts. A
+  server that stops while it stores a report can leave them.
 - **The table `feedback_report_pictures`** holds one row for each picture,
   with exactly the columns `report_key`, `picture_position`,
   `picture_file_name`, `width_pixels`, `height_pixels`,

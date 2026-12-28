@@ -23,7 +23,11 @@ export type ReportFormProps = {
   onWordsChange: (words: string) => void;
   /** The pictures the person added, each the base64 of a JPEG. */
   pictures: readonly string[];
-  onPicturesChange: (pictures: string[]) => void;
+  /** See `ReportPictures`. */
+  onAddPictures: (added: Promise<readonly string[]>) => void;
+  onRemovePicture: (index: number) => void;
+  /** Pictures that were picked are not ready yet: Send waits for them. */
+  preparing?: boolean;
   onSend: () => void;
   /** Send is busy, and the words cannot be changed. */
   sending?: boolean;
@@ -39,7 +43,9 @@ export function ReportForm({
   words,
   onWordsChange,
   pictures,
-  onPicturesChange,
+  onAddPictures,
+  onRemovePicture,
+  preparing,
   onSend,
   sending,
   failure,
@@ -64,7 +70,9 @@ export function ReportForm({
       />
       <ReportPictures
         pictures={pictures}
-        onChange={onPicturesChange}
+        onAdd={onAddPictures}
+        onRemove={onRemovePicture}
+        preparing={preparing}
         disabled={sending}
       />
       {/* Not the field's `hint`, which is smaller than the approved line. */}
@@ -77,7 +85,7 @@ export function ReportForm({
       <Button
         kind="primary"
         className="md:self-end"
-        disabled={words.trim() === ""}
+        disabled={words.trim() === "" || preparing}
         waiting={sending}
         onClick={onSend}
       >

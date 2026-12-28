@@ -136,6 +136,8 @@ struct RecordingTracker {
     lose_answer: Mutex<bool>,
     /// The token may not write files.
     refuse_pictures: Mutex<bool>,
+    /// Everyone can open the repository.
+    is_public: Mutex<bool>,
     pictures: Mutex<Vec<Vec<u8>>>,
     /// The text of the issue after each edit.
     edited: Mutex<Vec<String>>,
@@ -143,6 +145,20 @@ struct RecordingTracker {
 
 #[async_trait::async_trait]
 impl IssueTracker for RecordingTracker {
+    async fn is_private(&self, _repository: &str, _token: &str) -> Result<bool, PortError> {
+        Ok(!*self.is_public.lock().unwrap())
+    }
+
+    async fn issue_text(
+        &self,
+        _repository: &str,
+        _token: &str,
+        _issue_number: u64,
+    ) -> Result<String, PortError> {
+        let edited = self.edited.lock().unwrap().last().cloned();
+        Ok(edited.unwrap_or_else(|| self.created.lock().unwrap().last().unwrap().3.clone()))
+    }
+
     async fn store_pictures(
         &self,
         _repository: &str,
@@ -684,12 +700,15 @@ async fn only_the_pictures_an_admin_left_in_go_into_the_issue() {
     let vault_dir = tempfile::tempdir().unwrap();
     let db = Database::open_in_memory().unwrap();
     let sam = sam(&db);
-    let feedback = service(
-        db.clone(),
-        Arc::new(NoNotifier(db)),
-        tracker.clone(),
-        &vault_dir,
-    );
+    let start = || {
+        service(
+            db.clone(),
+            Arc::new(NoNotifier(db.clone())),
+            tracker.clone(),
+            &vault_dir,
+        )
+    };
+    let feedback = start();
     let file = |device_report_key: &str| {
         let photo = STANDARD.encode(photo_with_hidden_facts());
         let report = AppReport {
@@ -737,11 +756,72 @@ async fn only_the_pictures_an_admin_left_in_go_into_the_issue() {
     assert!(text.ends_with("## Pictures\n\n![Picture 1](https://github.com/7/0)\n"));
 
     // The issue stays when its pictures cannot be stored, and says so.
-    *tracker.refuse_pictures.lock().unwrap() = true;
-    let problem = send(&file("two")).await.pictures_problem;
-    assert!(problem.unwrap().contains("GitHub said 403"));
-    let text = tracker.edited.lock().unwrap().pop().unwrap();
-    assert!(text.ends_with("They could not be stored.\n"));
+    let set = |flag: &Mutex<bool>, on: bool| *flag.lock().unwrap() = on;
+    let issue_text = || block_on(tracker.issue_text("", "", 7)).unwrap();
+    let is_missing = |feedback: &FeedbackService, key: &str| {
+        let reports = feedback.reports(&admin()).unwrap();
+        let report = reports.iter().find(|one| one.report_key == key).unwrap();
+        report.is_missing_pictures
+    };
+    set(&tracker.refuse_pictures, true);
+    let two = file("two");
+    let problem = send(&two).await.pictures_problem;
+    assert_eq!(problem.as_deref(), Some("GitHub said 403"));
+    assert!(issue_text().ends_with("The Heem server still has them.\n"));
+    assert!(is_missing(&feedback, &two) && !is_missing(&feedback, &key));
+    let review = feedback.review(&two, &admin()).unwrap();
+    assert_eq!(review.pictures_problem, problem);
+
+    // Another try, but not into a repository that everyone can open.
+    set(&tracker.refuse_pictures, false);
+    set(&tracker.is_public, true);
+    let stored = tracker.pictures.lock().unwrap().len();
+    let again = feedback.add_pictures_again(&two, &admin()).await.unwrap();
+    assert!(again.pictures_problem.unwrap().contains("is not private"));
+    assert_eq!(tracker.pictures.lock().unwrap().len(), stored);
+
+    // The next try puts them where the line was, and leaves the rest alone.
+    set(&tracker.is_public, false);
+    let changed = issue_text().replace("It looks odd.", "It looks odd. Seen by me too.");
+    tracker.edited.lock().unwrap().push(changed);
+    let again = feedback.add_pictures_again(&two, &admin()).await.unwrap();
+    assert_eq!((again.issue.number, again.pictures_problem), (7, None));
+    let text = issue_text();
+    assert!(text.contains("Seen by me too."));
+    assert!(text.contains("![Picture 2]") && !text.contains("still has them"));
+    assert!(!is_missing(&feedback, &two));
+    assert!(matches!(
+        feedback.add_pictures_again(&two, &admin()).await,
+        Err(FeedbackError::AlreadySent)
+    ));
+
+    // A stop while they are added counts as failed, and an admin can leave it so.
+    let running = super::store::PictureUpload::Running;
+    super::SqliteFeedbackStore::new(db.clone())
+        .set_picture_upload(&two, &running, 0)
+        .unwrap();
+    let lost = vault_dir.path().join("feedback-pictures/lost.jpg");
+    std::fs::write(&lost, "of no report").unwrap();
+    let count = files().count();
+    let restarted = start();
+    assert!(!lost.exists());
+    assert_eq!(files().count(), count - 1);
+    assert!(is_missing(&restarted, &two));
+    // The pictures are in the issue already: it is not changed again.
+    let edits = tracker.edited.lock().unwrap().len();
+    let again = restarted.add_pictures_again(&two, &admin()).await.unwrap();
+    assert_eq!(again.pictures_problem, None);
+    assert_eq!(tracker.edited.lock().unwrap().len(), edits);
+
+    set(&tracker.refuse_pictures, true);
+    let three = file("three");
+    assert!(send(&three).await.pictures_problem.is_some());
+    feedback.mark_reported(&three, &admin()).unwrap();
+    assert!(!is_missing(&feedback, &three));
+    assert!(matches!(
+        feedback.mark_reported(&three, &admin()),
+        Err(FeedbackError::AlreadySent)
+    ));
 }
 
 /// A place is given once, when the report comes in: removing one part never

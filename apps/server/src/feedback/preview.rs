@@ -86,9 +86,28 @@ fn unbound_title(title: &str) -> String {
     plain
 }
 
+/// What an issue says of its pictures until they are in it. It has to stay true
+/// when the server stops before they are.
+pub const PICTURES_COMING: &str =
+    "They are added after the issue. If they are not here yet, the Heem server still has them.";
+
+/// What an issue says when its pictures could not be added.
+pub const PICTURES_FAILED: &str = "They could not be added. The Heem server still has them.";
+
 /// The text of the issue with its pictures, or with what to say of them.
 pub fn with_pictures(body: &str, pictures: &str) -> String {
     format!("{body}\n## Pictures\n\n{pictures}\n")
+}
+
+/// The text of an issue as it is on GitHub now, with `pictures` in the place of
+/// the line that says they are not there. `None` when there is no such line.
+pub fn in_place_of_the_line(text: &str, pictures: &str) -> Option<String> {
+    // The last one: the words of the person come before it.
+    [PICTURES_COMING, PICTURES_FAILED]
+        .iter()
+        .filter_map(|line| Some((text.rfind(line)?, line.len())))
+        .max()
+        .map(|(at, length)| format!("{}{pictures}{}", &text[..at], &text[at + length..]))
 }
 
 /// The preview of a report. A section with nothing left in it is left out.

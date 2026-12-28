@@ -2047,7 +2047,11 @@ filed_at: Timestamp,
 /**
  * Where it is in its life.
  */
-status: FeedbackStatus, };
+status: FeedbackStatus, 
+/**
+ * It is sent, but its pictures could not be put into the issue.
+ */
+is_missing_pictures: boolean, };
 
 export type ReportAttachmentKind = "fact" | "log_line";
 
@@ -2582,6 +2586,11 @@ report_status: FeedbackStatus,
  */
 issue_url?: string, 
 /**
+ * Why the pictures of a sent report are not in its issue. Absent when they
+ * are, and when there are none.
+ */
+pictures_problem?: string, 
+/**
  * Whether the sender has stored a GitHub token. Without one they cannot send.
  */
 has_github_token: boolean, 
@@ -2624,6 +2633,12 @@ issue_url: string,
  * report has none.
  */
 pictures_problem?: string, };
+
+export type AddReportPictures = { 
+/**
+ * The key of the report.
+ */
+report_key: string, };
 
 export type SetGithubToken = { 
 /**
@@ -6648,6 +6663,7 @@ export type Messages = {
   "feedback.previewed": ReportPreviewed,
   "feedback.send": SendReport,
   "feedback.sent": ReportSent,
+  "feedback.add_pictures": AddReportPictures,
   "feedback.set_token": SetGithubToken,
   "feedback.read_token": ReadGithubToken,
   "feedback.remove_token": RemoveGithubToken,

@@ -18,4 +18,5 @@ export {
   ReportForm,
   type ReportFormProps,
 } from "./ReportForm";
+export { withAdded } from "./ReportPictures";
 export { useFeedbackReview } from "./useFeedbackReview";

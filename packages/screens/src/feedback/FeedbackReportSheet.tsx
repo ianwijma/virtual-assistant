@@ -270,10 +270,12 @@ export function FeedbackReportSheet({
       }
       if (answer.type === "feedback.sent") {
         const { issue_url, pictures_problem } = answer.body as ReportSent;
-        setReport({ ...report, report_status: "sent", issue_url });
-        if (pictures_problem) {
-          setNotice(`The pictures are not in the issue: ${pictures_problem}`);
-        }
+        setReport({
+          ...report,
+          report_status: "sent",
+          issue_url,
+          pictures_problem,
+        });
         return;
       }
       const gone = goneLine(answer);
@@ -301,6 +303,27 @@ export function FeedbackReportSheet({
               : "The issue was not created.",
           );
         }
+      }
+    });
+
+  const addPictures = () =>
+    void work(async () => {
+      if (!report) return;
+      setSending(true);
+      const answer = await ask(
+        bridge,
+        () =>
+          bridge.request("feedback.add_pictures", { report_key: reportKey }),
+        sendWaitMs,
+      );
+      if (answer !== "lost" && answer.type === "feedback.sent") {
+        const { pictures_problem } = answer.body as ReportSent;
+        setReport({ ...report, pictures_problem });
+        return;
+      }
+      // What the server holds now says whether they are there.
+      if ((await load()) && answer === "lost") {
+        setNotice("No answer from home. This is how the report is now.");
       }
     });
 
@@ -350,6 +373,7 @@ export function FeedbackReportSheet({
           onUndoLogs={undoLogs}
           onAddToken={addToken}
           onCreate={create}
+          onAddPictures={addPictures}
           onOpenIssue={openIssue}
           onOpenRepository={openRepository}
           onClose={onClose}

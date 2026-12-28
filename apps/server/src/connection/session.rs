@@ -789,6 +789,7 @@ impl Session {
                 "feedback.read_token"
                     | "feedback.set_token"
                     | "feedback.send"
+                    | "feedback.add_pictures"
                     | "speech.test_transcription"
                     | "speech.test_wake_word"
             ) {

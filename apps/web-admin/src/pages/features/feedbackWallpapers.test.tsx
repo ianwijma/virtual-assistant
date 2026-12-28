@@ -28,6 +28,8 @@ describe("FeedbackView", () => {
           onAddToken: noChange,
           onOpenGithub: noChange,
           onMarkReported: noChange,
+          onAddPictures: noChange,
+          onLeavePicturesOut: noChange,
         }}
       />,
     );

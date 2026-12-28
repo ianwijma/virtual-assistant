@@ -63,6 +63,18 @@ pub trait IssueTracker: Send + Sync {
         body: &str,
     ) -> Result<SentIssue, CreateIssueError>;
 
+    /// Whether only the owner of the repository and the people they invited can
+    /// open it. False also when GitHub does not say so.
+    async fn is_private(&self, repository: &str, token: &str) -> Result<bool, PortError>;
+
+    /// The text of an issue as it is now.
+    async fn issue_text(
+        &self,
+        repository: &str,
+        token: &str,
+        issue_number: u64,
+    ) -> Result<String, PortError>;
+
     /// Put the JPEG files of an issue into its repository, and give the address
     /// of each, in order. All of them are there, or none.
     async fn store_pictures(
@@ -316,6 +328,27 @@ impl IssueTracker for GitHubIssues {
         Ok(SentIssue { number, url })
     }
 
+    async fn is_private(&self, repository: &str, token: &str) -> Result<bool, PortError> {
+        #[cfg(debug_assertions)]
+        let token = self.token_in_place.unwrap_or(token);
+        let url = format!("{}/repos/{repository}", self.base_url);
+        let value = Self::send(Self::headers(self.client.get(url), token)).await?;
+        // An internal repository says that it is private too, and is open to a
+        // whole company.
+        let is_internal = value["visibility"].as_str() == Some("internal");
+        Ok(value["private"].as_bool() == Some(true) && !is_internal)
+    }
+
+    async fn issue_text(
+        &self,
+        repository: &str,
+        token: &str,
+        issue_number: u64,
+    ) -> Result<String, PortError> {
+        let issue = self.get_issue(repository, token, issue_number).await?;
+        Ok(issue.body)
+    }
+
     // GitHub has no way to add a file to an issue. The files become one commit
     // on a branch of their own: each file, a tree over the newest commit of the
     // branch, a commit, and then the branch moves to it, never by force.
@@ -338,7 +371,18 @@ impl IssueTracker for GitHubIssues {
         for (position, jpeg) in jpegs.iter().enumerate() {
             let path = format!("attachments/{issue_number}/picture-{}.jpg", position + 1);
             let body = json!({ "content": STANDARD.encode(jpeg), "encoding": "base64" });
-            let sha = sha_of(&Self::send(post("blobs", body)).await?)?;
+            let (status, blob) = Self::answer(post("blobs", body)).await?;
+            // How GitHub refuses a token without this right. The issue was made with
+            // the same token, so the repository is there.
+            if matches!(status, StatusCode::FORBIDDEN | StatusCode::NOT_FOUND) {
+                return Err(PortError::refused(format!(
+                    "your token has no right to write files (Contents) in {repository}"
+                )));
+            }
+            if !status.is_success() {
+                return Err(refusal(status, &blob));
+            }
+            let sha = sha_of(&blob)?;
             addresses.push(format!(
                 "https://github.com/{repository}/blob/{PICTURE_BRANCH}/{path}?raw=true"
             ));
@@ -508,6 +552,33 @@ mod tests {
         let stored = github.store_pictures("a/b", "token", 7, &jpegs[..1]).await;
         assert!(stored.is_ok());
         assert_eq!(asked.lock().unwrap().last().unwrap(), "POST refs");
+    }
+
+    #[tokio::test]
+    async fn a_repository_is_private_only_when_github_says_so() {
+        let of = |body: &'static str| axum::routing::get(move || async move { body });
+        let app = axum::Router::new()
+            .route("/repos/a/private", of(r#"{ "private": true }"#))
+            .route("/repos/a/public", of(r#"{ "private": false }"#))
+            .route("/repos/a/silent", of("{}"))
+            .route(
+                "/repos/a/company",
+                of(r#"{ "private": true, "visibility": "internal" }"#),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let github = GitHubIssues::new(&format!("http://{address}"));
+        for (repository, expected) in [
+            ("a/private", true),
+            ("a/public", false),
+            ("a/silent", false),
+            ("a/company", false),
+        ] {
+            let is_private = github.is_private(repository, "token").await.unwrap();
+            assert_eq!(is_private, expected, "{repository}");
+        }
+        assert!(github.is_private("a/gone", "token").await.is_err());
     }
 
     #[tokio::test]

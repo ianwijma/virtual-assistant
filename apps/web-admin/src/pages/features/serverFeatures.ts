@@ -36,6 +36,7 @@ import {
   type FilledInIssue,
   type GithubToken,
   isNewKey,
+  type SentIssue,
   type WaitingReports,
   type WallpaperGalleries,
   type WallpaperGallery,
@@ -68,6 +69,13 @@ class ChangedElsewhere extends Error {}
 /** How long the server may take to create an issue and store its pictures. */
 const SEND_WAIT_MS = 90_000;
 
+const issueOf = (
+  sent: Pick<ReportPreviewed, "issue_url" | "pictures_problem">,
+): SentIssue => ({
+  issueLink: sent.issue_url,
+  picturesProblem: sent.pictures_problem,
+});
+
 function createFeedback(bridge: Bridge, connection: Bridge) {
   // Every report as it was read, by key and revision: a save works out its
   // changes against what the page showed, never against a newer read.
@@ -86,7 +94,9 @@ function createFeedback(bridge: Bridge, connection: Bridge) {
       {},
       "feedback.reports",
     )) as ReportsListed;
-    const open = listed.reports.filter((one) => one.status !== "sent");
+    const open = listed.reports.filter(
+      (one) => one.status !== "sent" || one.is_missing_pictures,
+    );
     const newReports = await Promise.all(
       open
         .filter((one) => !shownKeys.includes(one.report_key))
@@ -150,6 +160,7 @@ function createFeedback(bridge: Bridge, connection: Bridge) {
           ? "waiting"
           : preview.report_status,
       issueLink: preview.issue_url,
+      picturesProblem: preview.pictures_problem,
     };
     shown.set(shownKey(report), report);
     return report;
@@ -197,18 +208,13 @@ function createFeedback(bridge: Bridge, connection: Bridge) {
       SEND_WAIT_MS,
     );
     if (answer.type === "feedback.sent") {
-      const { issue_url, pictures_problem } = answer.body as ReportSent;
-      return {
-        sent: true,
-        issueLink: issue_url,
-        picturesProblem: pictures_problem,
-      };
+      return { sent: true, ...issueOf(answer.body as ReportSent) };
     }
     const { reason, detail } = (answer.body ?? {}) as Partial<AdminRefused>;
     // What the server holds now says whether it can be sent again.
     const now = await previewOf(report.reportKey);
     if (now.report_status === "sent") {
-      return { sent: true, issueLink: now.issue_url };
+      return { sent: true, ...issueOf(now) };
     }
     return {
       sent: false,
@@ -223,6 +229,25 @@ function createFeedback(bridge: Bridge, connection: Bridge) {
               ? `${detail.charAt(0).toUpperCase()}${detail.slice(1)}.`
               : (refusalLine(answer) ?? "The report was not sent."),
     };
+  }
+
+  async function addPictures(reportKey: string): Promise<SentIssue> {
+    const answer = await unlessLost(
+      connection,
+      () =>
+        connection.request("feedback.add_pictures", { report_key: reportKey }),
+      SEND_WAIT_MS,
+    );
+    if (answer.type === "feedback.sent") {
+      return issueOf(answer.body as ReportSent);
+    }
+    const { reason } = (answer.body ?? {}) as Partial<AdminRefused>;
+    if (reason === "no_git_hub_token") {
+      throw new Error("You have no GitHub token any more. Add one first.");
+    }
+    // Another admin was first: what the server holds says how it is.
+    if (reason === "already_sent") return issueOf(await previewOf(reportKey));
+    throw new Error(refusalLine(answer) ?? "The pictures were not added.");
   }
 
   async function markReported(reportKey: string): Promise<void> {
@@ -415,6 +440,7 @@ function createFeedback(bridge: Bridge, connection: Bridge) {
         )) as ReportPictureRead,
       ),
     sendFeedback: send,
+    addFeedbackPictures: addPictures,
     readFilledInIssue,
     markFeedbackReported: markReported,
   };
