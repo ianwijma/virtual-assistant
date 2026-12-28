@@ -15,16 +15,19 @@ use heem_core::ports::{PortError, boxed};
 use heem_core::settings::{SPEECH_VOICE, SettingOwner, TEXT_TO_SPEECH_PROVIDER};
 use heem_protocol::Envelope;
 use heem_protocol::admin::{
-    AdminRefusedReason, ListVoices, ListedVoice, TestTranscription, TestVoice, TranscriptionTested,
-    TryWakePhrase, VoiceTested, VoicesListed, WakePhraseTried,
+    AdminRefusedReason, ClosestWakePhrase, ListVoices, ListedVoice, TestTranscription, TestVoice,
+    TestWakeWord, TranscriptionTested, TryWakePhrase, VoiceTested, VoicesListed, WakePhraseTried,
+    WakeWordTested,
 };
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::favourites::Favourite;
 use heem_protocol::ids::AssistantId;
+use heem_voice::audio::speech_as_heard;
 use heem_voice::wake::{DEFAULT_WAKE_SENSITIVITY, best_match};
 
 use super::Admin;
 use super::permit::admin_only;
+use crate::assistants::AssistantWakePhrase;
 use crate::voice::CloudCompany;
 
 /// The engines the speech tests run through. A side without a provider has
@@ -203,45 +206,50 @@ impl Admin {
                 let Some(message) = self.decode::<TestTranscription>(envelope) else {
                     return Ok(true);
                 };
-                let (Some(text_to_speech), Some(speech_to_text)) = engines
-                    .map(|engines| (engines.text_to_speech, engines.speech_to_text))
-                    .unwrap_or((None, None))
+                let Some(speech_to_text) = engines.and_then(|engines| engines.speech_to_text)
                 else {
                     refuse_no_engines();
                     return Ok(true);
                 };
-                // No speech clip is bundled with the server, so the clip is
-                // made with the household's voice. The server holds one
-                // recogniser, so `provider_name` does not pick another.
-                let voice = Voice {
-                    id: self.household_voice()?,
-                    language: message.language.clone(),
+                match transcribe(speech_to_text, message.language, message.frames).await {
+                    Ok(transcript) => self.reply(actor, re, &TranscriptionTested { transcript }),
+                    Err(error) => self.refuse(
+                        actor,
+                        re,
+                        AdminRefusedReason::ServiceFailed,
+                        Some(error.message),
+                    ),
+                }
+            }
+            "speech.test_wake_word" => {
+                let Some(message) = self.decode::<TestWakeWord>(envelope) else {
+                    return Ok(true);
                 };
-                let sentence = default_sentence(&message.language).to_string();
-                let reply = match speak(text_to_speech.as_ref(), voice, sentence).await {
-                    Ok(frames) => {
-                        match transcribe(speech_to_text, message.language, frames).await {
-                            Ok(transcript) => TranscriptionTested {
-                                works: !transcript.trim().is_empty(),
-                                transcript,
-                            },
-                            Err(_) => TranscriptionTested {
-                                works: false,
-                                transcript: String::new(),
-                            },
-                        }
-                    }
-                    Err(error) => {
-                        self.refuse(
+                let Some(speech_to_text) = engines.and_then(|engines| engines.speech_to_text)
+                else {
+                    refuse_no_engines();
+                    return Ok(true);
+                };
+                match transcribe(speech_to_text, message.language, message.frames).await {
+                    Ok(transcript) => {
+                        let closest =
+                            self.closest_wake_phrase(&transcript, message.needed_score)?;
+                        self.reply(
                             actor,
                             re,
-                            AdminRefusedReason::ServiceFailed,
-                            Some(error.message),
+                            &WakeWordTested {
+                                transcript,
+                                closest,
+                            },
                         );
-                        return Ok(true);
                     }
-                };
-                self.reply(actor, re, &reply);
+                    Err(error) => self.refuse(
+                        actor,
+                        re,
+                        AdminRefusedReason::ServiceFailed,
+                        Some(error.message),
+                    ),
+                }
             }
             "speech.try_wake_phrase" => {
                 let Some(message) = self.decode::<TryWakePhrase>(envelope) else {
@@ -264,8 +272,12 @@ impl Admin {
                     let heard = match speak(text_to_speech.as_ref(), voice.clone(), sentence).await
                     {
                         Ok(frames) => {
-                            transcribe(speech_to_text.clone(), message.language.clone(), frames)
-                                .await
+                            transcribe(
+                                speech_to_text.clone(),
+                                message.language.clone(),
+                                speech_as_heard(&frames),
+                            )
+                            .await
                         }
                         Err(error) => Err(error),
                     };
@@ -297,6 +309,38 @@ impl Admin {
             _ => return Ok(false),
         }
         Ok(true)
+    }
+
+    /// The wake phrase of any assistant that the words come closest to, matched as the voice
+    /// loop does.
+    fn closest_wake_phrase(
+        &self,
+        transcript: &str,
+        needed_score: f32,
+    ) -> Result<Option<ClosestWakePhrase>, PortError> {
+        // One entry for each phrase, so the phrase as typed can be told from its spellings.
+        let phrases: Vec<AssistantWakePhrase> = self
+            .assistants
+            .list()?
+            .into_iter()
+            .flat_map(|assistant| assistant.wake_phrases)
+            .collect();
+        let wanted: Vec<WakePhrase> = phrases
+            .iter()
+            .enumerate()
+            .map(|(number, phrase)| WakePhrase {
+                assistant: AssistantId(number.to_string()),
+                spellings: phrase.spellings(),
+            })
+            .collect();
+        Ok(best_match(transcript, &wanted).and_then(|found| {
+            let number: usize = found.assistant.0.parse().ok()?;
+            Some(ClosestWakePhrase {
+                phrase: phrases[number].phrase.clone(),
+                score: found.score,
+                wakes: found.score > 0.0 && found.score >= needed_score,
+            })
+        }))
     }
 
     /// The household's voice. Empty when none is chosen: the engine speaks with its own.
@@ -386,12 +430,14 @@ mod tests {
 
     use heem_core::fakes::{FakeSpeechToText, FakeTextToSpeech};
     use heem_protocol::admin::{
-        ListVoices, ListedVoice, TestTranscription, TestVoice, TryWakePhrase,
+        ListVoices, ListedVoice, TestTranscription, TestVoice, TestWakeWord, TryWakePhrase,
     };
+    use heem_protocol::audio::AudioFrame;
     use serde_json::json;
 
     use super::super::testing::Harness;
     use super::SpeechEngines;
+    use crate::assistants::{AssistantWakePhrase, NewAssistant};
 
     #[tokio::test]
     async fn the_voices_the_server_has_are_listed() {
@@ -471,14 +517,49 @@ mod tests {
             .send(
                 &harness.as_admin,
                 TestTranscription {
-                    provider_name: None,
                     language: "en".into(),
+                    frames: vec![AudioFrame::silence(); 3],
                 },
             )
             .await;
-        let heard = harness.next();
-        assert_eq!(heard.body["works"], true);
-        assert_eq!(heard.body["transcript"], "hello there");
+        assert_eq!(harness.next().body["transcript"], "hello there");
+    }
+
+    #[tokio::test]
+    async fn the_wake_word_test_names_the_closest_phrase_and_whether_it_wakes() {
+        let harness = Harness::new();
+        for name in ["Jeff", "Cheese"] {
+            let mut assistant = NewAssistant::default_household(name, "openrouter", "model");
+            assistant.wake_phrases = vec![AssistantWakePhrase {
+                phrase: format!("Hey {name}"),
+                other_spellings: vec![format!("Hello {name}")],
+            }];
+            harness.admin.assistants.create(assistant).unwrap();
+        }
+        for (heard, needed_score, wakes) in [
+            ("Hello, Cheese!", 0.8, true),
+            ("Hey, chef.", 0.99, false),
+            ("Hey, chef.", 0.3, true),
+        ] {
+            harness.admin.set_speech_engines(SpeechEngines {
+                speech_to_text: Some(Arc::new(FakeSpeechToText::new(heard, 1))),
+                ..SpeechEngines::default()
+            });
+            let said = TestWakeWord {
+                language: "en".into(),
+                frames: vec![AudioFrame::silence(); 3],
+                needed_score,
+            };
+            harness.send(&harness.as_admin, said).await;
+            let answer = harness.next();
+            assert_eq!(answer.kind, "speech.wake_word_tested", "{heard}");
+            assert_eq!(answer.body["transcript"], heard);
+            assert_eq!(answer.body["closest"]["wakes"], wakes, "{heard}");
+            if heard.starts_with("Hello") {
+                // The phrase as typed, also when another spelling matched.
+                assert_eq!(answer.body["closest"]["phrase"], "Hey Cheese");
+            }
+        }
     }
 
     #[tokio::test]

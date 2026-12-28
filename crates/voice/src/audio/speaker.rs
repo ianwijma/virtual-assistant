@@ -12,7 +12,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use heem_core::ports::PortError;
-use heem_protocol::audio::SAMPLE_RATE;
+use heem_protocol::audio::SPEECH_SAMPLE_RATE;
+
+use super::resample::{KERNEL_HALF, SincKernel};
 
 /// Told whether there is no speaker, at each change.
 pub type SpeakerWatcher = Arc<dyn Fn(bool) + Send + Sync>;
@@ -23,7 +25,7 @@ pub struct Handed {
     pub starts_at: Instant,
     /// How long the device takes to play them.
     pub length: Duration,
-    /// How many 16 kHz samples of the queue they used up.
+    /// How many samples of the queue they used up.
     pub samples: u64,
 }
 
@@ -75,7 +77,7 @@ struct Missing {
 /// What the speaker's thread, the device's callback and the callers share.
 #[derive(Default)]
 pub struct SpeakerShared {
-    /// 16 kHz samples waiting to be played.
+    /// Samples waiting to be played, at the rate of speech (24 kHz).
     pub queue: Mutex<VecDeque<i16>>,
     /// The samples handed to the device since the last stop, with the time
     /// each is heard.
@@ -137,10 +139,63 @@ impl SpeakerShared {
     /// `passed` went by without a speaker: as much of the queue is over.
     fn pass_in_silence(&self, passed: Duration) {
         let mut queue = lock(&self.queue);
-        let samples = (passed.as_secs_f64() * f64::from(SAMPLE_RATE)) as usize;
+        let samples = (passed.as_secs_f64() * f64::from(SPEECH_SAMPLE_RATE)) as usize;
         let samples = samples.min(queue.len());
         queue.drain(..samples);
         lock(&self.timeline).heard_before += samples as u64;
+    }
+}
+
+/// Gives the device the queued speech, at the rate of the device.
+pub struct DeviceFeed {
+    kernel: SincKernel,
+    /// How many queued samples one sample of the device uses up.
+    step: f64,
+    /// Where the device is between the first queued sample and the next.
+    fraction: f64,
+    /// The samples just taken from the queue, the newest first.
+    taken: [f32; KERNEL_HALF - 1],
+}
+
+impl DeviceFeed {
+    /// For a device at this rate.
+    pub fn new(device_rate: f64) -> Self {
+        let speech_rate = f64::from(SPEECH_SAMPLE_RATE);
+        Self {
+            kernel: SincKernel::new(speech_rate, device_rate),
+            step: speech_rate / device_rate,
+            fraction: 0.0,
+            taken: [0.0; KERNEL_HALF - 1],
+        }
+    }
+
+    /// The next sample for the device, and how many of the queue it used up. `None` when
+    /// nothing is queued.
+    pub fn next(&mut self, queue: &mut VecDeque<i16>) -> Option<(f32, u64)> {
+        if queue.is_empty() {
+            self.fraction = 0.0;
+            self.taken = [0.0; KERNEL_HALF - 1];
+            return None;
+        }
+        let sound = self
+            .kernel
+            .sound_at(self.fraction, |offset| match usize::try_from(offset) {
+                Ok(ahead) => queue
+                    .get(ahead)
+                    .map_or(0.0, |sample| f32::from(*sample) / 32768.0),
+                Err(_) => self.taken[offset.unsigned_abs() - 1],
+            });
+        self.fraction += self.step;
+        let mut used_up = 0;
+        while self.fraction >= 1.0
+            && let Some(sample) = queue.pop_front()
+        {
+            self.taken.rotate_right(1);
+            self.taken[0] = f32::from(sample) / 32768.0;
+            self.fraction -= 1.0;
+            used_up += 1;
+        }
+        Some((sound, used_up))
     }
 }
 
@@ -250,6 +305,43 @@ mod tests {
         longest: Duration::from_millis(40),
         steady: Duration::from_millis(50),
     };
+
+    #[test]
+    fn the_device_gets_the_speech_at_its_own_rate_and_all_of_it_counts() {
+        for device_rate in [16_000_u32, 44_100, 48_000] {
+            let tone = |n: usize, rate: u32| {
+                (std::f64::consts::TAU * 3_000.0 * n as f64 / f64::from(rate)).sin()
+            };
+            let speech: Vec<i16> = (0..2400)
+                .map(|n| (tone(n, SPEECH_SAMPLE_RATE) * 16_384.0) as i16)
+                .collect();
+            let mut queue = VecDeque::new();
+            let mut feed = DeviceFeed::new(f64::from(device_rate));
+            let (mut out, mut used_up) = (Vec::new(), 0);
+            // It comes in frames, like speech from the server.
+            for frame in speech.chunks(480) {
+                queue.extend(frame);
+                while queue.len() > KERNEL_HALF {
+                    let (sound, used) = feed.next(&mut queue).unwrap();
+                    out.push(sound);
+                    used_up += used;
+                }
+            }
+            while let Some((sound, used)) = feed.next(&mut queue) {
+                out.push(sound);
+                used_up += used;
+            }
+            assert_eq!(used_up, 2400);
+            assert!(out.len().abs_diff(device_rate as usize / 10) <= 1);
+            for (n, sound) in out.iter().enumerate().skip(100).take(1300) {
+                let expected = tone(n, device_rate) * 0.5;
+                assert!(
+                    (f64::from(*sound) - expected).abs() < 0.01,
+                    "sample {n} at {device_rate}: {sound}, not {expected}"
+                );
+            }
+        }
+    }
 
     fn wait_until(reached: impl Fn() -> bool) {
         for _ in 0..1000 {

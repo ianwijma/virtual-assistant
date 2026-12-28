@@ -135,6 +135,19 @@ in normal speech and is easy to cut out of text that is still arriving.
   no audio after it still fires" above, and
   [character control](character-control.md).
 
+## Expressions of the voice
+
+- **Some voices can laugh, whisper or sound excited.** The model is
+  offered a fixed list of such tags, and only while the voice of the
+  answer can do them: ElevenLabs with v4 Turbo or v4.
+- **The list is all that ElevenLabs names for a voice.** Its sound effects,
+  accents and singing are not in it.
+- **A voice that cannot do them leaves them out** and says the words as
+  usual. So does the server's own voice when it takes over from a cloud
+  voice that fails.
+- **The figure and the voice go together:** with a voice that can laugh,
+  `[[laugh]]` makes both laugh.
+
 ## The offer and the prompt in the server
 
 - The server's voice start-up builds an assistant's tag offer from the
@@ -166,4 +179,5 @@ in normal speech and is easy to cut out of text that is still arriving.
 
 ## Open questions
 
-None at the moment.
+None at the moment. A reading is under "To confirm" in
+[the open questions](../../../open-questions.md#cloud-voices-and-live-transcription).

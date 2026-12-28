@@ -53,6 +53,32 @@ assistant, where this part works. It is to be confirmed in Rust.
   it runs on the device; the desktop and a browser stream their audio to
   the server. See [wake-word.md](wake-word.md).
 
+## Cloud transcription
+
+- **An admin can choose ElevenLabs, Deepgram, Moonshine or Parakeet.**
+  ElevenLabs writes down with Scribe v3 Live, while the person speaks.
+- **Only what is said to an assistant leaves the house.** A desktop sends
+  the server all it hears, to find the wake word. The server finds it with
+  its own model, and only then does sound go to the company: the request
+  with the wake word in it, and what follows in that conversation. In a
+  call, and while a push-to-talk key is held, it goes there from the start.
+  This holds for every cloud company.
+- **The Speech page says so** under the choice, as with a cloud voice.
+- **When the company cannot write it down, the server's own model does,**
+  from the same sound, so nothing has to be said again.
+- **Word hints are sent along** to ElevenLabs: the names of the
+  household's people and its assistants, so that they are written well.
+
+## The tests on the Speech page
+
+- **Both listen to the admin.** Test turns into Stop, and the page listens
+  through the browser's microphone until Stop is pressed, for 8 seconds at
+  most. The sound goes to the server and is not kept.
+- **Speech to text** shows what was heard.
+- **The wake word** test says whether it woke, the wake word that came
+  closest and how alike it was, with the sensitivity on the page, saved or
+  not. It looks at the wake words of every assistant.
+
 ## Starting point from the earlier voice assistant
 
 **One interface for every provider.** A provider takes a stream of audio

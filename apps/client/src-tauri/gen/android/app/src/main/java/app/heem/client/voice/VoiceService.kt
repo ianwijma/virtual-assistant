@@ -766,15 +766,15 @@ class VoiceService : Service() {
       .setAudioFormat(
         AudioFormat.Builder()
           .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-          .setSampleRate(SAMPLE_RATE)
+          .setSampleRate(SPEECH_SAMPLE_RATE)
           .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
           .build()
       )
-      .setBufferSizeInBytes(FRAME_BYTES * 16)
+      .setBufferSizeInBytes(SPEECH_FRAME_BYTES * 16)
       .setTransferMode(AudioTrack.MODE_STREAM)
       .build()
     // Start on one frame: a short answer must not wait for a full buffer.
-    built.setStartThresholdInFrames(FRAME_SAMPLES)
+    built.setStartThresholdInFrames(SPEECH_FRAME_SAMPLES)
     return built
   }
 
@@ -899,7 +899,7 @@ class VoiceService : Service() {
     private fun startSpeaking() {
       if (speaking) return
       if (previousState == STATE_LISTENING && answerLive) {
-        answerBase = answerBase / FRAME_SAMPLES * FRAME_SAMPLES
+        answerBase = answerBase / SPEECH_FRAME_SAMPLES * SPEECH_FRAME_SAMPLES
       } else {
         answerBase = 0
       }
@@ -1069,7 +1069,7 @@ class VoiceService : Service() {
         reportPlayed(answerBase + written, 0, false)
       } else {
         val played = minOf(head, written)
-        val delayMillis = (written - played) * 1000 / SAMPLE_RATE
+        val delayMillis = (written - played) * 1000 / SPEECH_SAMPLE_RATE
         reportPlayed(answerBase + played, delayMillis, false)
       }
       lastReport = now
@@ -1086,9 +1086,12 @@ class VoiceService : Service() {
     private const val STATE_LISTENING = "listening"
     private const val STATE_SPEAKING = "speaking"
     private const val ONGOING_ID = 1
+    // The microphone, and the assistant's speech: crates/protocol/src/audio.rs.
     private const val SAMPLE_RATE = 16_000
     private const val FRAME_BYTES = 640
-    private const val FRAME_SAMPLES = 320
+    private const val SPEECH_SAMPLE_RATE = 24_000
+    private const val SPEECH_FRAME_BYTES = 960
+    private const val SPEECH_FRAME_SAMPLES = 480
     private const val SILENCE_MILLIS = 3_000L
 
     // The standard emulator checks; only there is the all-zero watchdog on.

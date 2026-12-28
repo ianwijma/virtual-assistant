@@ -618,6 +618,25 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     Reading: no. The reply is taken back at once and does not go out later.
     (from the review of #895) [notifications and routing]
 
+### Cloud voices and live transcription
+
+98. "All of it for each assistant": which ElevenLabs settings has an
+    assistant without a voice of its own, which speaks with the
+    household's voice?
+    Reading: its own too. The settings belong to the assistant, not to the
+    voice. They show on its page while the voice it speaks with is one of
+    ElevenLabs, and start at v4 Turbo with the company's own values.
+    (from feedback 57) [text to speech]
+99. "A fixed list, but explore what the models support, so we can send the
+    full list." What is on it?
+    Reading: every sound and mood that ElevenLabs names for a voice.
+    Sounds: laugh, giggle, chuckle, snort, wheeze, sigh, breathe in,
+    breathe out and clear the throat. Ways of saying: whisper, sarcastic,
+    curious, excited, crying, mischievous, happy, sad, angry, annoyed,
+    appalled, thoughtful and surprised. Not on it: sound effects such as a
+    gunshot, accents and singing.
+    (from feedback 56) [reply tags]
+
 ## 1. Now
 
 ## 2. Next

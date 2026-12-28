@@ -18,7 +18,7 @@ use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_core::settings::SettingOwner;
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SPEECH_FRAME_SAMPLES};
 use heem_protocol::character::TagEvent;
 use heem_protocol::enrolment::{Done, EnrolmentRecording, EnrolmentRefused, RecordingKind, Submit};
 use heem_protocol::ids::{Credential, DeviceId};
@@ -98,7 +98,7 @@ impl TextToSpeech for MarkedSpeech {
                 .frames
                 .iter()
                 .map(|_| AudioFrame {
-                    samples: vec![marker; FRAME_SAMPLES],
+                    samples: vec![marker; SPEECH_FRAME_SAMPLES],
                 })
                 .collect();
             chunk
@@ -390,7 +390,7 @@ async fn an_announcement_is_spoken_over_the_voice_path() {
     setup
         .client
         .send(&Played {
-            samples_played: 3 * FRAME_SAMPLES as u64,
+            samples_played: 3 * SPEECH_FRAME_SAMPLES as u64,
             output_delay_ms: 0,
             playback_stopped: true,
         })

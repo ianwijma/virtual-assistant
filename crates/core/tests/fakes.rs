@@ -195,17 +195,19 @@ fn sound_in_replays_and_sound_out_position_follows_clock() {
 
         let clock = clock();
         let out = FakeSoundOut::new(clock.clone());
-        out.play(vec![AudioFrame::silence(); 2]).await.unwrap();
+        out.play(vec![AudioFrame::speech_silence(); 2])
+            .await
+            .unwrap();
         clock.advance(20);
-        assert_eq!(out.position().samples_played, 320);
+        assert_eq!(out.position().samples_played, 480);
         clock.advance(1_000);
-        assert_eq!(out.position().samples_played, 640);
+        assert_eq!(out.position().samples_played, 960);
         // Frames queued after the queue ran empty are not yet played.
-        out.play(vec![AudioFrame::silence()]).await.unwrap();
-        assert_eq!(out.position().samples_played, 640);
+        out.play(vec![AudioFrame::speech_silence()]).await.unwrap();
+        assert_eq!(out.position().samples_played, 960);
         clock.advance(10);
-        assert_eq!(out.position().samples_played, 640 + 160);
-        assert_eq!(out.stop().await.samples_played, 640 + 160);
+        assert_eq!(out.position().samples_played, 960 + 240);
+        assert_eq!(out.stop().await.samples_played, 960 + 240);
         assert_eq!(out.position().samples_played, 0);
         assert!(out.frames().is_empty());
     });

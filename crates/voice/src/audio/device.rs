@@ -17,7 +17,7 @@ use heem_core::ports::{PortError, PortErrorKind, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
 
 pub use super::speaker::SpeakerWatcher;
-use super::speaker::{Handed, Pace, SpeakerShared, Timeline, keep_open};
+use super::speaker::{DeviceFeed, Handed, Pace, SpeakerShared, Timeline, keep_open};
 use super::workers::Workers;
 use super::{LinearResampler, f32_to_i16};
 
@@ -426,11 +426,9 @@ where
     T: SizedSample + FromSample<f32>,
 {
     let channels = usize::from(supported.channels());
-    // How many 16 kHz samples one device sample uses up.
     let device_rate = f64::from(supported.sample_rate());
-    let step = f64::from(SAMPLE_RATE) / device_rate;
+    let mut feed = DeviceFeed::new(device_rate);
     let shared = Arc::clone(shared);
-    let mut fraction = 0.0f64;
     let stream = device
         .build_output_stream::<T, _, _>(
             supported.config(),
@@ -445,28 +443,13 @@ where
                 // Frames that really took samples, not the silence after a dry queue.
                 let mut played_frames = 0usize;
                 for group in out.chunks_mut(channels) {
-                    if !queue.is_empty() {
+                    let next = feed.next(&mut queue);
+                    if let Some((_, used_up)) = next {
                         played_frames += 1;
+                        consumed += used_up;
                     }
-                    let current = queue
-                        .front()
-                        .copied()
-                        .map_or(0.0, |s| f32::from(s) / 32768.0);
-                    let next = queue
-                        .get(1)
-                        .copied()
-                        .map_or(current, |s| f32::from(s) / 32768.0);
-                    let value = T::from_sample(current + (next - current) * fraction as f32);
-                    group.fill(value);
-                    if queue.is_empty() {
-                        fraction = 0.0;
-                        continue;
-                    }
-                    fraction += step;
-                    while fraction >= 1.0 && queue.pop_front().is_some() {
-                        fraction -= 1.0;
-                        consumed += 1;
-                    }
+                    let sound = next.map_or(0.0, |(sound, _)| sound.clamp(-1.0, 1.0));
+                    group.fill(T::from_sample(sound));
                 }
                 if consumed > 0 {
                     let now = Instant::now();

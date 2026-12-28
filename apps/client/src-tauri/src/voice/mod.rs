@@ -31,7 +31,7 @@ use heem_bridge::relay::{RelayCore, SessionEvent, SessionId};
 use heem_core::ports::sound::{SoundIn, SoundOut};
 use heem_core::ports::{PortError, Stream};
 use heem_protocol::Envelope;
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::audio::{AudioFrame, SPEECH_FRAME_SAMPLES};
 use heem_protocol::push_to_talk::{PushToTalk, PushToTalkChange};
 use heem_protocol::voice::{DeviceState, Played, SpeechLoudness, VoiceState};
 use heem_voice::echo::EchoCanceller;
@@ -65,8 +65,8 @@ use own_sounds::{OwnSpeaker, mixed};
 use playback::{Command, PlaybackMachine};
 use recovery::{MicrophoneWatcher, Recovery};
 
-/// Bytes in one frame on the wire.
-const FRAME_BYTES: usize = FRAME_SAMPLES * 2;
+/// Bytes in one frame of speech on the wire.
+const SPEECH_FRAME_BYTES: usize = SPEECH_FRAME_SAMPLES * 2;
 
 /// The voice's own clock: how often it checks how much was heard.
 const TICK: Duration = Duration::from_millis(20);
@@ -358,9 +358,9 @@ pub fn desktop_voice(
     )
 }
 
-/// The frame a binary message holds. None when it is not one whole frame.
+/// The frame of speech a binary message holds. None when it is not one whole frame.
 fn decode_frame(bytes: &[u8]) -> Option<AudioFrame> {
-    if bytes.len() != FRAME_BYTES {
+    if bytes.len() != SPEECH_FRAME_BYTES {
         return None;
     }
     let samples = bytes
@@ -877,9 +877,7 @@ async fn voice_loop(
                 // join it to what is said after the pause, hours later perhaps.
                 let recording = enrolment.as_ref().is_some_and(|run| run.muted());
                 if matches!(event, Incoming::Pause) && !recording {
-                    let silence = AudioFrame {
-                        samples: vec![0; FRAME_SAMPLES],
-                    };
+                    let silence = AudioFrame::silence();
                     for _ in 0..PAUSE_SILENCE_FRAMES {
                         speech.outbox.push_mic(encode_frame(&silence));
                     }

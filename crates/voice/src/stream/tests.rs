@@ -14,7 +14,7 @@ use heem_core::ports::sound::PlaybackPosition;
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, Stream, boxed};
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SPEECH_FRAME_SAMPLES};
 use heem_protocol::ids::Timestamp;
 use heem_protocol::push_to_talk::PushToTalkChange;
 
@@ -442,7 +442,7 @@ fn repeat(count: usize, input: fn() -> LoopInput) -> Vec<LoopInput> {
 #[test]
 fn a_request_is_answered_and_spoken() {
     let mut inputs = repeat(3, loud);
-    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(played(4 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
 
@@ -464,7 +464,10 @@ fn a_request_is_answered_and_spoken() {
         .collect();
     assert_eq!(
         clauses,
-        [("One two.", 0), ("Three four.", 2 * FRAME_SAMPLES as u64)]
+        [
+            ("One two.", 0),
+            ("Three four.", 2 * SPEECH_FRAME_SAMPLES as u64)
+        ]
     );
     assert_eq!(
         run.outcomes,
@@ -511,7 +514,7 @@ fn overheard_speech_shows_nothing_and_the_next_request_is_answered() {
     }]);
     // Stream 0 hears "hello" (overheard); stream 1 hears the request.
     let mut inputs = repeat(5, loud);
-    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(played(4 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let run = run_checked(
         Arc::new(stt),
@@ -566,8 +569,8 @@ fn overheard_speech_shows_nothing_and_the_next_request_is_answered() {
 fn a_final_report_at_the_natural_end_completes_the_answer() {
     let mut inputs = repeat(3, loud);
     // A periodic report short of the four frames, then the device's last one.
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
-    inputs.push(stopped(4 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
+    inputs.push(stopped(4 * SPEECH_FRAME_SAMPLES as u64));
     let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
 
     assert_eq!(
@@ -582,7 +585,7 @@ fn a_final_report_at_the_natural_end_completes_the_answer() {
 #[test]
 fn a_short_stop_report_waits_for_the_rest() {
     let mut inputs = repeat(3, loud);
-    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(2 * SPEECH_FRAME_SAMPLES as u64));
     let short = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs.clone());
 
     // The short report ends nothing and changes no state: the only outcome
@@ -597,7 +600,7 @@ fn a_short_stop_report_waits_for_the_rest() {
     let without_report = run(Arc::new(FakeSpeechToText::new("hello", 3)), repeat(3, loud));
     assert!(short.outputs == without_report.outputs);
 
-    inputs.push(stopped(4 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(4 * SPEECH_FRAME_SAMPLES as u64));
     let full = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
 
     assert_eq!(
@@ -612,8 +615,8 @@ fn a_short_stop_report_waits_for_the_rest() {
 #[test]
 fn a_late_stop_report_with_no_answer_playing_is_ignored() {
     let mut inputs = repeat(3, loud);
-    inputs.push(played(4 * FRAME_SAMPLES as u64));
-    inputs.push(stopped(4 * FRAME_SAMPLES as u64));
+    inputs.push(played(4 * SPEECH_FRAME_SAMPLES as u64));
+    inputs.push(stopped(4 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
 
@@ -625,7 +628,7 @@ fn a_late_stop_report_with_no_answer_playing_is_ignored() {
 fn words_over_the_answer_cut_it_at_the_clause_that_was_heard() {
     let mut inputs = repeat(3, loud);
     // Clause 0 ("One two.") is played, clause 1 is not.
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     inputs.extend(repeat(30, loud));
     inputs.push(LoopInput::Closed);
     let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
@@ -645,7 +648,7 @@ fn words_over_the_answer_cut_it_at_the_last_word_played() {
     // The fake voice speaks a word per frame. Clause 1 ("Three four.")
     // starts at frame 2, and "four." at frame 3: with 3 frames played the
     // person heard "Three" and has not reached "four.".
-    inputs.push(played(3 * FRAME_SAMPLES as u64));
+    inputs.push(played(3 * SPEECH_FRAME_SAMPLES as u64));
     inputs.extend(repeat(30, loud));
     inputs.push(LoopInput::Closed);
     let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
@@ -670,14 +673,14 @@ impl TextToSpeech for VoiceWithoutTimings {
         clauses: Stream<'static, Clause>,
     ) -> Result<Stream<'static, SpeechChunk>, PortError> {
         Ok(boxed(clauses.map(|clause| {
-            let mut frames = vec![AudioFrame::silence()];
+            let mut frames = vec![AudioFrame::speech_silence()];
             frames.extend(vec![
                 AudioFrame {
-                    samples: vec![1000; FRAME_SAMPLES]
+                    samples: vec![1000; SPEECH_FRAME_SAMPLES]
                 };
                 10
             ]);
-            frames.push(AudioFrame::silence());
+            frames.push(AudioFrame::speech_silence());
             SpeechChunk {
                 clause: clause.id,
                 frames,
@@ -692,7 +695,7 @@ impl TextToSpeech for VoiceWithoutTimings {
 #[test]
 fn without_word_times_the_cut_is_estimated_from_the_text() {
     // "aa bb": "bb" starts at 3/5 of the text. The sound is 10 frames after
-    // 1 silent frame, so "bb" starts at 320 + 0.6 * 3200 = 2240 samples.
+    // 1 silent frame, so "bb" starts at 480 + 0.6 * 4800 = 3360 samples.
     let heard = |samples_played: u64| {
         let mut inputs = repeat(3, loud);
         inputs.push(played(samples_played));
@@ -713,22 +716,22 @@ fn without_word_times_the_cut_is_estimated_from_the_text() {
             heard_text: heard_text.into(),
         })
     };
-    assert_eq!(heard(2300), interrupted("aa"));
-    assert_eq!(heard(2200), interrupted(""));
+    assert_eq!(heard(3400), interrupted("aa"));
+    assert_eq!(heard(3300), interrupted(""));
 }
 
 #[test]
 fn a_pause_without_words_goes_on_from_where_it_was_played() {
     let (stt, _received) = RecordingStt::new(Vec::new());
     let mut inputs = repeat(3, loud);
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     // 600 ms of speech, then 1200 ms of silence.
     inputs.extend(repeat(30, loud));
     inputs.extend(repeat(60, quiet));
     // The device's stop report: the answer goes on from there.
-    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(2 * SPEECH_FRAME_SAMPLES as u64));
     // The device plays the whole answer, so it completes by playback.
-    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(played(4 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let run = run(Arc::new(stt), inputs);
 
@@ -751,17 +754,19 @@ fn a_paused_answer_goes_on_when_the_microphone_closes() {
     let (stt, _received) = RecordingStt::new(Vec::new());
     let (mut input_tx, input_rx) = mpsc::channel(64);
     let mut inputs = repeat(3, loud);
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     inputs.extend(repeat(30, loud));
     // Too little silence to end the pause, and then no frame any more.
     inputs.extend(repeat(2, quiet));
-    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(2 * SPEECH_FRAME_SAMPLES as u64));
     for input in inputs {
         input_tx.try_send(input).unwrap();
     }
     let later = std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(1500));
-        input_tx.try_send(played(4 * FRAME_SAMPLES as u64)).unwrap();
+        input_tx
+            .try_send(played(4 * SPEECH_FRAME_SAMPLES as u64))
+            .unwrap();
         input_tx.try_send(LoopInput::Closed).unwrap();
     });
     let run = run_on(
@@ -790,7 +795,7 @@ fn a_paused_answer_goes_on_when_the_microphone_closes() {
 fn closing_before_the_answer_is_played_keeps_only_what_was_heard() {
     let mut inputs = repeat(3, loud);
     // Everything is sent, but only clause 0 is played when the line closes.
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
 
@@ -807,7 +812,7 @@ fn closing_before_the_answer_is_played_keeps_only_what_was_heard() {
 fn the_speech_that_triggers_a_pause_reaches_the_new_recogniser() {
     let (stt, received) = RecordingStt::new(Vec::new());
     let mut inputs = repeat(3, loud);
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     // 25 frames of speech make 500 ms and pause the voice; each frame has its
     // own level. The person goes silent right after the pause.
     let speech: Vec<AudioFrame> = (0..25)
@@ -858,9 +863,9 @@ fn the_summon_check_gets_what_was_said_over_an_answer_from_its_first_frame() {
         })
         .collect();
     let mut inputs = repeat(3, loud);
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     inputs.extend(speech.iter().cloned().map(LoopInput::Microphone));
-    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(2 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let seen = Arc::new(UtterancesSeen(Mutex::new(Vec::new())));
     run_checked(
@@ -899,9 +904,9 @@ fn run_with_stop_listener_hearing(
     let (mut stt, _received) = RecordingStt::new(vec![SttEvent::EndOfTurn { text: heard.into() }]);
     stt.later_after = 20;
     let mut inputs = repeat(3, loud);
-    inputs.push(played(played_frames * FRAME_SAMPLES as u64));
+    inputs.push(played(played_frames * SPEECH_FRAME_SAMPLES as u64));
     inputs.extend(repeat(20, loud));
-    inputs.push(stopped(played_frames * FRAME_SAMPLES as u64));
+    inputs.push(stopped(played_frames * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let summon_check = Arc::new(CountingStopWords(Mutex::new(0)));
     let run = run_checked(
@@ -919,7 +924,7 @@ fn run_with_stop_listener_hearing(
 fn an_announcement_is_spoken_when_the_loop_is_free_and_is_no_request() {
     let inputs = vec![
         LoopInput::Announce,
-        played(4 * FRAME_SAMPLES as u64),
+        played(4 * SPEECH_FRAME_SAMPLES as u64),
         LoopInput::Closed,
     ];
     let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
@@ -951,7 +956,7 @@ fn an_announcement_is_spoken_when_the_loop_is_free_and_is_no_request() {
 
 #[test]
 fn a_late_stop_report_does_not_end_the_next_announcement() {
-    let all = 4 * FRAME_SAMPLES as u64;
+    let all = 4 * SPEECH_FRAME_SAMPLES as u64;
     let inputs = vec![
         LoopInput::Announce,
         played(all),
@@ -979,7 +984,7 @@ fn a_late_stop_report_does_not_end_the_next_announcement() {
 fn an_announcement_never_cuts_an_answer() {
     let mut inputs = repeat(3, loud);
     inputs.push(LoopInput::Announce);
-    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(played(4 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
 
@@ -993,7 +998,7 @@ fn an_announcement_never_cuts_an_answer() {
 
 #[test]
 fn only_stop_or_the_device_itself_cuts_an_announcement() {
-    let two_frames = 2 * FRAME_SAMPLES as u64;
+    let two_frames = 2 * SPEECH_FRAME_SAMPLES as u64;
     let hearing = |text: &str| {
         let (mut stt, _) = RecordingStt::new(vec![SttEvent::EndOfTurn { text: text.into() }]);
         stt.later_after = 20;
@@ -1035,9 +1040,9 @@ fn withdraw(request_id: &str) -> LoopInput {
 #[test]
 fn a_withdrawn_answer_is_cut_and_only_what_was_heard_counts() {
     let mut inputs = repeat(3, loud);
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(withdraw("request-1"));
-    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(2 * SPEECH_FRAME_SAMPLES as u64));
     // A second one finds no answer.
     inputs.push(withdraw("request-1"));
     inputs.push(LoopInput::Closed);
@@ -1087,7 +1092,7 @@ fn no_sound_goes_out_when_the_withdrawal_is_still_on_its_way() {
 
 #[test]
 fn a_withdrawn_announcement_ends_also_when_the_device_never_says_that_it_stopped() {
-    let two_frames = 2 * FRAME_SAMPLES as u64;
+    let two_frames = 2 * SPEECH_FRAME_SAMPLES as u64;
     let (mut input_tx, input_rx) = mpsc::channel(8);
     for input in [
         LoopInput::Announce,
@@ -1128,7 +1133,7 @@ fn a_withdrawn_announcement_ends_also_when_the_device_never_says_that_it_stopped
 fn withdrawing_another_request_leaves_the_answer() {
     let mut inputs = repeat(3, loud);
     inputs.push(withdraw("request-0"));
-    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(played(4 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
 
@@ -1204,11 +1209,11 @@ fn a_cut_waits_for_the_devices_stop_report() {
     }]);
     let mut inputs = repeat(3, loud);
     // A periodic report of two words never triggers the cut.
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     inputs.extend(repeat(30, loud));
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     // The stop report: "Three" was heard as well.
-    inputs.push(stopped(3 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(3 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let run = run(Arc::new(stt), inputs);
 
@@ -1233,9 +1238,9 @@ fn a_new_answer_does_not_take_the_reports_of_the_cut_answer() {
         },
     ]);
     let mut inputs = repeat(3, loud);
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     inputs.extend(repeat(30, loud));
-    inputs.push(stopped(3 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(3 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let run = run(Arc::new(stt), inputs);
 
@@ -1268,7 +1273,7 @@ fn a_second_answer_never_starts_before_the_first_is_cut() {
             text: "wait".into(),
         },
     ]);
-    let frames = |count: u64| count * FRAME_SAMPLES as u64;
+    let frames = |count: u64| count * SPEECH_FRAME_SAMPLES as u64;
     let mut inputs = repeat(3, loud);
     // Interrupt answer A; the person's turn ends before A's stop report.
     inputs.push(played(frames(2)));
@@ -1315,7 +1320,7 @@ fn every_stop_is_paired_with_one_stop_report_before_anything_else_happens() {
         },
     ]);
     stt.quiet_streams = 3;
-    let frames = |count: u64| count * FRAME_SAMPLES as u64;
+    let frames = |count: u64| count * SPEECH_FRAME_SAMPLES as u64;
     let mut inputs = repeat(3, loud);
     inputs.push(played(frames(2)));
     // Pause A, then enough silence for a resume: the stop report is late.
@@ -1360,7 +1365,7 @@ impl TextToSpeech for VoiceEndingEarly {
     ) -> Result<Stream<'static, SpeechChunk>, PortError> {
         Ok(boxed(clauses.map(|clause| SpeechChunk {
             clause: clause.id,
-            frames: vec![AudioFrame::silence(); 2],
+            frames: vec![AudioFrame::speech_silence(); 2],
             last: clause.id == 0,
             restarts: false,
             timings: None,
@@ -1371,7 +1376,7 @@ impl TextToSpeech for VoiceEndingEarly {
 #[test]
 fn a_clause_without_its_final_chunk_is_not_credited() {
     let mut inputs = repeat(3, loud);
-    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(played(4 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let run = run_with(
         Arc::new(FakeSpeechToText::new("hello", 3)),
@@ -1400,7 +1405,7 @@ impl TextToSpeech for VoiceFailingOnSecondClause {
         Ok(boxed(clauses.map(|clause| SpeechChunk {
             clause: clause.id,
             frames: if clause.id == 0 {
-                vec![AudioFrame::silence(); 2]
+                vec![AudioFrame::speech_silence(); 2]
             } else {
                 Vec::new()
             },
@@ -1423,7 +1428,7 @@ fn a_clause_with_no_audio_is_never_heard() {
     };
     // The first clause is played: the answer is complete, without the silent one.
     let mut completed = repeat(3, loud);
-    completed.push(played(2 * FRAME_SAMPLES as u64));
+    completed.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     completed.push(LoopInput::Closed);
     assert_eq!(
         run_with_inputs(completed).outcomes,
@@ -1435,7 +1440,7 @@ fn a_clause_with_no_audio_is_never_heard() {
     // A cut after the first clause never keeps the silent one.
     let mut cut = repeat(3, loud);
     cut.extend(repeat(30, loud));
-    cut.push(stopped(2 * FRAME_SAMPLES as u64));
+    cut.push(stopped(2 * SPEECH_FRAME_SAMPLES as u64));
     cut.push(LoopInput::Closed);
     assert_eq!(
         run_with_inputs(cut).outcomes.first(),
@@ -1457,9 +1462,9 @@ fn the_speech_start_of_an_interrupting_request_goes_to_its_own_timeline() {
         },
     ]);
     let mut inputs = repeat(3, loud);
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     inputs.extend(repeat(30, loud));
-    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(2 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let run = run(Arc::new(stt), inputs);
 
@@ -1510,9 +1515,9 @@ fn each_answer_is_spoken_with_its_own_voice() {
         text: "wait".into(),
     }]);
     let mut inputs = repeat(3, loud);
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     inputs.extend(repeat(30, loud));
-    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(2 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let voices = Arc::new(Mutex::new(Vec::new()));
     let tts = Arc::new(NotesVoices {
@@ -1531,7 +1536,7 @@ fn each_answer_is_spoken_with_its_own_voice() {
 #[test]
 fn the_answer_stream_is_dropped_before_the_assistant_hears_how_it_ended() {
     let mut cut = repeat(3, loud);
-    cut.push(played(2 * FRAME_SAMPLES as u64));
+    cut.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     cut.extend(repeat(30, loud));
     cut.push(LoopInput::Closed);
     let cut = run(Arc::new(FakeSpeechToText::new("hello", 3)), cut);
@@ -1539,7 +1544,7 @@ fn the_answer_stream_is_dropped_before_the_assistant_hears_how_it_ended() {
     assert!(cut.stream_dropped_at_finish.iter().all(|dropped| *dropped));
 
     let mut completed = repeat(3, loud);
-    completed.push(played(4 * FRAME_SAMPLES as u64));
+    completed.push(played(4 * SPEECH_FRAME_SAMPLES as u64));
     completed.push(LoopInput::Closed);
     let completed = run(Arc::new(FakeSpeechToText::new("hello", 3)), completed);
     assert_eq!(completed.stream_dropped_at_finish, [true]);
@@ -1849,12 +1854,12 @@ fn a_press_cuts_nothing_and_the_first_words_cut_the_answer() {
         at_end: vec![end_of_turn("what about tomorrow")],
     };
     let mut inputs = repeat(3, loud);
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(pressed());
     inputs.extend(repeat(2, loud));
     inputs.extend([
         released(),
-        stopped(3 * FRAME_SAMPLES as u64),
+        stopped(3 * SPEECH_FRAME_SAMPLES as u64),
         LoopInput::Closed,
     ]);
     // Streams: the first request, the answer's stop listener, the hold.
@@ -1904,7 +1909,7 @@ fn a_tap_or_the_replys_own_words_leave_the_answer_playing() {
         inputs.extend(repeat(2, loud));
         inputs.extend([
             released(),
-            played(4 * FRAME_SAMPLES as u64),
+            played(4 * SPEECH_FRAME_SAMPLES as u64),
             LoopInput::Closed,
         ]);
         let (run, log) = run_with_key(
@@ -1943,7 +1948,7 @@ fn a_cancelled_hold_drops_what_was_said_and_the_next_turn_works() {
     inputs.extend(repeat(1, loud));
     inputs.push(cancelled());
     inputs.extend(repeat(3, loud));
-    inputs.extend([played(4 * FRAME_SAMPLES as u64), LoopInput::Closed]);
+    inputs.extend([played(4 * SPEECH_FRAME_SAMPLES as u64), LoopInput::Closed]);
     let (run, log) = run_with_key(
         vec![HeardScript::default(), hold, hello_after_three_frames()],
         inputs,
@@ -1967,14 +1972,14 @@ fn hold_while_thinking(hold: HeardScript) -> (Run, Vec<String>) {
         at_end: Vec::new(),
     };
     let mut inputs = repeat(3, loud);
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     // 500 ms of speech pause the voice; the recogniser that hears it confirms the cut.
     inputs.extend(repeat(25, loud));
     inputs.push(pressed());
     inputs.extend(repeat(2, loud));
     inputs.extend([
         released(),
-        stopped(3 * FRAME_SAMPLES as u64),
+        stopped(3 * SPEECH_FRAME_SAMPLES as u64),
         LoopInput::Closed,
     ]);
     run_with_key(
@@ -2077,8 +2082,8 @@ fn run_while_thinking(
 #[test]
 fn words_said_while_thinking_are_answered_after_the_first_answer() {
     let mut inputs = repeat(12, loud);
-    inputs.push(played(4 * FRAME_SAMPLES as u64));
-    inputs.push(stopped(4 * FRAME_SAMPLES as u64));
+    inputs.push(played(4 * SPEECH_FRAME_SAMPLES as u64));
+    inputs.push(stopped(4 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let (run, log) = run_while_thinking(
         Arc::new(SlowVoice(FakeTextToSpeech::new())),
@@ -2170,8 +2175,8 @@ fn speech_that_began_before_a_call_does_not_come_from_it() {
     };
     let mut inputs = vec![from(None); 6];
     inputs.extend(vec![from(Some(1)); 7]);
-    inputs.push(played(4 * FRAME_SAMPLES as u64));
-    inputs.push(stopped(4 * FRAME_SAMPLES as u64));
+    inputs.push(played(4 * SPEECH_FRAME_SAMPLES as u64));
+    inputs.push(stopped(4 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let check = Arc::new(KeyCheck::default());
     let run = run_checked(
@@ -2197,14 +2202,14 @@ fn a_sentence_over_a_paused_answer_is_not_lost_at_a_quick_press() {
         at_end: vec![end_of_turn("and tomorrow")],
     };
     let mut inputs = repeat(3, loud);
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     // 500 ms of speech pause the answer, and the key is tapped in the middle of it.
     inputs.extend(repeat(27, loud));
     inputs.push(pressed());
     inputs.push(released());
-    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
-    inputs.push(played(4 * FRAME_SAMPLES as u64));
-    inputs.push(stopped(4 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(2 * SPEECH_FRAME_SAMPLES as u64));
+    inputs.push(played(4 * SPEECH_FRAME_SAMPLES as u64));
+    inputs.push(stopped(4 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let (run, log) = run_with_key(
         vec![
@@ -2264,8 +2269,8 @@ fn an_answer_does_not_wait_for_a_microphone_that_went_quiet() {
 fn words_heard_just_before_the_answer_sounds_are_kept() {
     // The whole turn is ready at the same moment as the first sound of the answer.
     let mut inputs = repeat(10, loud);
-    inputs.push(played(4 * FRAME_SAMPLES as u64));
-    inputs.push(stopped(4 * FRAME_SAMPLES as u64));
+    inputs.push(played(4 * SPEECH_FRAME_SAMPLES as u64));
+    inputs.push(stopped(4 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let (run, _) = run_while_thinking(
         Arc::new(SlowVoice(FakeTextToSpeech::new())),
@@ -2312,10 +2317,10 @@ fn a_misheard_word_in_an_interim_text_does_not_cut_the_answer() {
         at_end: Vec::new(),
     };
     let mut inputs = repeat(3, loud);
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     inputs.extend(repeat(27, loud));
-    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
-    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(2 * SPEECH_FRAME_SAMPLES as u64));
+    inputs.push(played(4 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let (run, _) = run_with_key(
         vec![hello_after_three_frames(), HeardScript::default(), echo],
@@ -2350,10 +2355,10 @@ fn the_answers_own_sound_does_not_cut_it() {
         at_end: Vec::new(),
     };
     let mut inputs = repeat(3, loud);
-    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * SPEECH_FRAME_SAMPLES as u64));
     inputs.extend(repeat(26, loud));
-    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
-    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(2 * SPEECH_FRAME_SAMPLES as u64));
+    inputs.push(played(4 * SPEECH_FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let (run, _) = run_with_key(
         vec![hello_after_three_frames(), HeardScript::default(), echo],
@@ -2409,7 +2414,7 @@ fn words_of_the_reply_said_well_after_it_ended_are_the_persons() {
     };
     let mut inputs = repeat(3, loud);
     inputs.push(pressed());
-    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(played(4 * SPEECH_FRAME_SAMPLES as u64));
     inputs.extend(repeat(42, loud));
     inputs.extend([released(), LoopInput::Closed]);
     let (run, _) = run_with_key(
@@ -2430,7 +2435,7 @@ fn a_reply_that_ends_during_a_hold_leaves_the_hold_listening() {
     let mut inputs = repeat(3, loud);
     inputs.push(pressed());
     inputs.extend(repeat(1, loud));
-    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(played(4 * SPEECH_FRAME_SAMPLES as u64));
     inputs.extend(repeat(2, loud));
     inputs.extend([released(), LoopInput::Closed]);
     let (run, log) = run_with_key(

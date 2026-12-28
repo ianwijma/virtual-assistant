@@ -9,7 +9,9 @@
 //! no speech models, so it also builds for the phone.
 
 use heem_core::ports::PortError;
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
+use heem_protocol::audio::{
+    AudioFrame, FRAME_SAMPLES, SAMPLE_RATE, SPEECH_FRAME_SAMPLES, SPEECH_SAMPLE_RATE,
+};
 use sonora::config::EchoCanceller as EchoCancellerSettings;
 use sonora::config::EchoCanceller3Config;
 use sonora::{AudioProcessing, Config, StreamConfig};
@@ -53,8 +55,11 @@ const HIGH_BAND_TRANSPARENT: f32 = 0.1;
 /// See [`HIGH_BAND_TRANSPARENT`].
 const HIGH_BAND_SUPPRESS: f32 = 0.3;
 
-/// Samples in the 10 ms chunk that sonora works on.
+/// Samples in the 10 ms chunk of the microphone that sonora works on.
 const CHUNK_SAMPLES: usize = FRAME_SAMPLES / 2;
+
+/// Samples in the 10 ms chunk of the speaker. Sonora brings it to the microphone's rate.
+const PLAYED_CHUNK_SAMPLES: usize = SPEECH_FRAME_SAMPLES / 2;
 
 /// Played frames that sonora keeps for the echo search: 167 blocks of 4 ms,
 /// 668 ms, which is 33 frames of 20 ms. The number comes from sonora-aec3
@@ -75,7 +80,7 @@ pub struct EchoCanceller {
 }
 
 impl EchoCanceller {
-    /// A canceller for mono sound at the audio rate.
+    /// A canceller for mono sound: the microphone's and the speech's, each at its own rate.
     pub fn new() -> Result<Self, PortError> {
         // Only the echo canceller is on. Noise suppression and gain control
         // stay off: they change the sound the speech model hears, and sonora
@@ -95,12 +100,11 @@ impl EchoCanceller {
             echo_canceller: Some(EchoCancellerSettings::default()),
             ..Config::default()
         };
-        let stream = StreamConfig::new(SAMPLE_RATE, 1);
         let processing = AudioProcessing::builder()
             .config(config)
             .echo_canceller3_config(settings)
-            .capture_config(stream)
-            .render_config(stream)
+            .capture_config(StreamConfig::new(SAMPLE_RATE, 1))
+            .render_config(StreamConfig::new(SPEECH_SAMPLE_RATE, 1))
             .build();
         Ok(Self {
             processing,
@@ -109,8 +113,8 @@ impl EchoCanceller {
         })
     }
 
-    /// Tell the canceller what the speaker plays now: the 20 ms frame that
-    /// goes to the speaker.
+    /// Tell the canceller what the speaker plays now: the 20 ms frame of
+    /// speech that goes to the speaker.
     ///
     /// The feed must be continuous at the capture cadence: one frame for
     /// every microphone frame, silence included. Call this for every frame
@@ -123,7 +127,7 @@ impl EchoCanceller {
     ///
     /// [`clean`]: EchoCanceller::clean
     pub fn push_played(&mut self, frame: &AudioFrame) {
-        if frame.samples.len() != FRAME_SAMPLES {
+        if frame.samples.len() != SPEECH_FRAME_SAMPLES {
             return;
         }
         self.played_ahead = (self.played_ahead + 1).min(RENDER_BUFFER_FRAMES);
@@ -132,8 +136,8 @@ impl EchoCanceller {
 
     fn feed_played(&mut self, samples: &[i16]) {
         self.played_fed += 1;
-        let mut unused = [0_i16; CHUNK_SAMPLES];
-        let (chunks, _) = samples.as_chunks::<CHUNK_SAMPLES>();
+        let mut unused = [0_i16; PLAYED_CHUNK_SAMPLES];
+        let (chunks, _) = samples.as_chunks::<PLAYED_CHUNK_SAMPLES>();
         for chunk in chunks {
             // The played sound is not changed, and the only errors are for a
             // wrong format, which the length check above rules out.
@@ -151,7 +155,7 @@ impl EchoCanceller {
             return frame.clone();
         }
         if self.played_ahead == 0 {
-            self.feed_played(&[0_i16; FRAME_SAMPLES]);
+            self.feed_played(&[0_i16; SPEECH_FRAME_SAMPLES]);
         } else {
             self.played_ahead -= 1;
         }

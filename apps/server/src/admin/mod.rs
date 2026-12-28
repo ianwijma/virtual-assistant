@@ -209,6 +209,7 @@ impl Admin {
             "speech.list_voices"
             | "speech.test_voice"
             | "speech.test_transcription"
+            | "speech.test_wake_word"
             | "speech.try_wake_phrase" => self.handle_speech(actor, envelope).await,
             "favourites.list" | "favourites.add" | "favourites.remove" => {
                 self.handle_favourites(actor, envelope)

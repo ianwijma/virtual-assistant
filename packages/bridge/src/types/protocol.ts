@@ -1611,7 +1611,8 @@ export type Pong = Record<string, never>;
 
 export type AudioFrame = { 
 /**
- * The samples. A full frame has `FRAME_SAMPLES` of them.
+ * The samples. A full frame has `FRAME_SAMPLES` of them, or `SPEECH_FRAME_SAMPLES`
+ * when it is speech.
  */
 samples: Array<number>, };
 
@@ -2342,23 +2343,58 @@ frames: Array<AudioFrame>, };
 
 export type TestTranscription = { 
 /**
- * The speech-to-text provider. The household's choice when absent.
+ * The language of the sound, for example `en`.
  */
-provider_name?: string, 
+language: string, 
 /**
- * The language of the clip, for example `en`.
+ * What was said, in microphone frames, in order.
  */
-language: string, };
+frames: Array<AudioFrame>, };
 
 export type TranscriptionTested = { 
 /**
- * The provider transcribed the clip.
- */
-works: boolean, 
-/**
- * What the provider heard. Empty when it did not work.
+ * The words. Empty when no speech was heard.
  */
 transcript: string, };
+
+export type TestWakeWord = { 
+/**
+ * The language of the sound, for example `en`.
+ */
+language: string, 
+/**
+ * What was said, in microphone frames, in order.
+ */
+frames: Array<AudioFrame>, 
+/**
+ * The lowest score that wakes, from 0 to 1, as on the page: it may not be saved yet.
+ */
+needed_score: number, };
+
+export type ClosestWakePhrase = { 
+/**
+ * The phrase, as the household typed it.
+ */
+phrase: string, 
+/**
+ * How alike it was, from 0 to 1.
+ */
+score: number, 
+/**
+ * It would have woken the assistant.
+ */
+wakes: boolean, };
+
+export type WakeWordTested = { 
+/**
+ * The words that were heard. Empty when no speech was heard.
+ */
+transcript: string, 
+/**
+ * The wake phrase of an assistant that came closest. Absent when nothing was heard, or
+ * no assistant has a wake phrase.
+ */
+closest?: ClosestWakePhrase, };
 
 export type TryWakePhrase = { 
 /**
@@ -6467,6 +6503,8 @@ export type Messages = {
   "speech.voice_tested": VoiceTested,
   "speech.test_transcription": TestTranscription,
   "speech.transcription_tested": TranscriptionTested,
+  "speech.test_wake_word": TestWakeWord,
+  "speech.wake_word_tested": WakeWordTested,
   "speech.try_wake_phrase": TryWakePhrase,
   "speech.wake_phrase_tried": WakePhraseTried,
   "setup.speech": SetupSpeech,

@@ -16,7 +16,7 @@ use heem_core::ports::text_to_speech::{
 };
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Envelope;
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SPEECH_FRAME_SAMPLES};
 use heem_protocol::ids::Timestamp;
 use heem_protocol::push_to_talk::PushToTalkChange;
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
@@ -199,7 +199,7 @@ impl TextToSpeech for MarkedVoice {
 
 fn marked_frame(clause: u32, word_index: usize) -> AudioFrame {
     AudioFrame {
-        samples: vec![1000 + 100 * clause as i16 + word_index as i16; FRAME_SAMPLES],
+        samples: vec![1000 + 100 * clause as i16 + word_index as i16; SPEECH_FRAME_SAMPLES],
     }
 }
 
@@ -383,12 +383,12 @@ fn listening_after_speaking(seen: &[Sent]) -> bool {
 }
 
 #[test]
-fn a_frame_is_640_bytes_and_survives_the_round_trip() {
+fn a_microphone_frame_is_640_bytes_and_survives_the_round_trip() {
     let frame = AudioFrame {
         samples: (0..FRAME_SAMPLES as i16).map(|n| n * 90 - 12_000).collect(),
     };
     let bytes = encode_speech(&frame);
-    assert_eq!(bytes.len(), FRAME_BYTES);
+    assert_eq!(bytes.len(), MICROPHONE_FRAME_BYTES);
     assert_eq!(decode_microphone(&bytes), Ok(frame));
     assert_eq!(
         decode_microphone(&bytes[..639]),
@@ -403,7 +403,7 @@ async fn a_spoken_request_is_answered_in_text_and_sound() {
     device.say(5);
     // The fake voice gives one frame per word: four words.
     device.wait_until(|seen| binaries(seen) == 4).await;
-    device.play(4 * FRAME_SAMPLES as u64);
+    device.play(4 * SPEECH_FRAME_SAMPLES as u64);
     device.wait_until(listening_after_speaking).await;
 
     assert_eq!(
@@ -425,7 +425,7 @@ async fn a_spoken_request_is_answered_in_text_and_sound() {
     let answer_text: String = answer.iter().map(|piece| piece.append.as_str()).collect();
     assert_eq!(answer_text, "One two. Three four.");
     assert!(device.seen.iter().all(|sent| match sent {
-        Sent::Binary(bytes) => bytes.len() == FRAME_BYTES,
+        Sent::Binary(bytes) => bytes.len() == SPEECH_FRAME_SAMPLES * 2,
         Sent::Message(_) => true,
     }));
 
@@ -498,7 +498,7 @@ async fn the_request_sound_and_the_answer_sound_arrive_whole_and_in_order() {
     let mut device = device_with(Arc::new(stt), Arc::new(MarkedVoice), timelines());
     let request = device.say(3);
     device.wait_until(|seen| binaries(seen) == 4).await;
-    device.play(4 * FRAME_SAMPLES as u64);
+    device.play(4 * SPEECH_FRAME_SAMPLES as u64);
     device.wait_until(listening_after_speaking).await;
 
     // The recogniser got the request frames just as they were sent.
@@ -561,7 +561,7 @@ async fn timelines_outlive_their_connection() {
     );
     first.say(3);
     first.wait_until(|seen| binaries(seen) == 4).await;
-    first.play(4 * FRAME_SAMPLES as u64);
+    first.play(4 * SPEECH_FRAME_SAMPLES as u64);
     first.wait_for_timelines(1).await;
     first.session.close();
     drop(first);
@@ -574,7 +574,7 @@ async fn timelines_outlive_their_connection() {
     );
     second.say(3);
     second.wait_until(|seen| binaries(seen) == 4).await;
-    second.play(4 * FRAME_SAMPLES as u64);
+    second.play(4 * SPEECH_FRAME_SAMPLES as u64);
     second.wait_for_timelines(2).await;
     assert_eq!(timelines.latest(10).unwrap().len(), 2);
 }
@@ -612,10 +612,10 @@ async fn words_over_the_answer_stop_it_and_keep_what_was_heard() {
     device.say(3);
     device.wait_until(|seen| binaries(seen) == 4).await;
     // Clause 0 ("One two.") is played, clause 1 is not.
-    device.play(2 * FRAME_SAMPLES as u64);
+    device.play(2 * SPEECH_FRAME_SAMPLES as u64);
     device.say(30);
     device.wait_until(listening_after_speaking).await;
-    device.report_stopped(2 * FRAME_SAMPLES as u64);
+    device.report_stopped(2 * SPEECH_FRAME_SAMPLES as u64);
 
     assert_eq!(
         device.outcome().await,
@@ -630,7 +630,7 @@ async fn a_stop_report_is_not_lost_when_sound_fills_the_queue() {
     let mut device = device();
     device.say(3);
     device.wait_until(|seen| binaries(seen) == 4).await;
-    device.play(2 * FRAME_SAMPLES as u64);
+    device.play(2 * SPEECH_FRAME_SAMPLES as u64);
     device.say(30);
     // The follow-up request is heard once the answer is cut, which now waits
     // for the stop report.
@@ -650,7 +650,7 @@ async fn a_stop_report_is_not_lost_when_sound_fills_the_queue() {
     // The loop cannot run during this burst: far more frames than the queue
     // holds (500), so most are dropped. The report must still arrive.
     device.say(1000);
-    device.report_stopped(3 * FRAME_SAMPLES as u64);
+    device.report_stopped(3 * SPEECH_FRAME_SAMPLES as u64);
 
     assert_eq!(
         device.outcome().await,
@@ -667,10 +667,10 @@ async fn words_over_the_answer_cut_it_at_the_last_word_played() {
     device.wait_until(|seen| binaries(seen) == 4).await;
     // The fake voice speaks a word per frame: three frames played means
     // "One two." and "Three" were heard, and "four." was not.
-    device.play(3 * FRAME_SAMPLES as u64);
+    device.play(3 * SPEECH_FRAME_SAMPLES as u64);
     device.say(30);
     device.wait_until(listening_after_speaking).await;
-    device.report_stopped(3 * FRAME_SAMPLES as u64);
+    device.report_stopped(3 * SPEECH_FRAME_SAMPLES as u64);
 
     assert_eq!(
         device.outcome().await,
