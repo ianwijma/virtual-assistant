@@ -64,7 +64,8 @@ project works and is the starting point here. The detail is in
   runs on Android and iOS. The local voices (Piper, Kokoro) are run
   directly with `ort`, with espeak-ng making the phonemes, so that their
   timings can be read. See [text to speech](text-to-speech.md#local-voices).
-- **Audio format:** 16 kHz, one channel, 16-bit, in 20 ms frames, sent as
+- **Audio format:** 16 kHz from the microphone and 24 kHz for the
+  assistant's speech, one channel, 16-bit, in 20 ms frames, sent as
   binary messages on the device's connection. A binary message carries
   only the samples, little-endian 16-bit, one 20 ms frame, with no
   header. A device sends one microphone stream, and the server tells

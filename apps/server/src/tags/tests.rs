@@ -12,7 +12,8 @@ use heem_core::ports::text_to_speech::{
 };
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Envelope;
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
+use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES as MICROPHONE_SAMPLES};
+use heem_protocol::audio::{SPEECH_FRAME_SAMPLES as FRAME_SAMPLES, SPEECH_SAMPLE_RATE};
 use heem_protocol::character::{TagEvent, TagMoment};
 use heem_protocol::ids::Timestamp;
 use heem_protocol::voice::VoiceText;
@@ -190,7 +191,7 @@ async fn run(
     let (parts, sink) = attach(parts, Arc::new(CollectingSink(sent_tx)), offer, context);
     let session = VoiceSession::start(parts, sink);
     for _ in 0..5 {
-        let samples = (0..FRAME_SAMPLES)
+        let samples = (0..MICROPHONE_SAMPLES)
             .map(|n| (8000.0 * (std::f32::consts::TAU * 400.0 * n as f32 / 16_000.0).sin()) as i16)
             .collect();
         session.on_binary(&encode_speech(&AudioFrame { samples }));
@@ -277,7 +278,7 @@ fn play_on_fake_device(seen: &[Sent]) -> Vec<Fired> {
                 let Some(Ok(event)) = envelope.decode::<TagEvent>() else {
                     continue;
                 };
-                let Some(due) = fire_at_sample(&event.moment, SAMPLE_RATE) else {
+                let Some(due) = fire_at_sample(&event.moment, SPEECH_SAMPLE_RATE) else {
                     after_answer.push((event.tag, played));
                     continue;
                 };
@@ -352,7 +353,7 @@ async fn a_tag_is_stripped_from_speech_and_reaches_the_device_at_its_moment() {
 
     // (c) The device fires it where "funny" starts: clause 0, then "That is".
     assert_eq!(
-        fire_at_sample(&moment, SAMPLE_RATE),
+        fire_at_sample(&moment, SPEECH_SAMPLE_RATE),
         Some(2 * FRAME_SAMPLES as u64 + 2 * FRAME_SAMPLES as u64)
     );
 
@@ -380,7 +381,7 @@ async fn without_word_times_the_moment_is_estimated_from_the_audio() {
         .map(|sample| f32::from(*sample) / 32768.0)
         .collect();
     let expected = tag_time_ms(
-        &estimate_timings("That is funny,", &normalised, SAMPLE_RATE),
+        &estimate_timings("That is funny,", &normalised, SPEECH_SAMPLE_RATE),
         "That is ".len(),
     );
     assert!(expected > 0);
@@ -717,7 +718,7 @@ async fn without_word_times_a_tag_in_a_long_word_fires_partway_through_it() {
     .await;
     let events = tag_events(&seen);
     assert_eq!(events.len(), 1);
-    let clause_ms = 3.0 * FRAME_SAMPLES as f64 * 1000.0 / f64::from(SAMPLE_RATE);
+    let clause_ms = 3.0 * FRAME_SAMPLES as f64 * 1000.0 / f64::from(SPEECH_SAMPLE_RATE);
     let expected = (clause_ms * 20.0 / 35.0) as u32;
     let TagMoment::InClause { at_ms, .. } = events[0].moment else {
         panic!("in a clause");
@@ -799,7 +800,7 @@ async fn estimated_or_unaligned_word_times_fall_back_to_the_tags_own_place() {
         text_end,
         start_ms,
     };
-    let clause_ms = 3.0 * FRAME_SAMPLES as f64 * 1000.0 / f64::from(SAMPLE_RATE);
+    let clause_ms = 3.0 * FRAME_SAMPLES as f64 * 1000.0 / f64::from(SPEECH_SAMPLE_RATE);
     // "Good" is 4 of the 12 characters of "Good morning".
     let expected = (clause_ms * (4.0 / 12.0)) as u32;
     let unaligned = ClauseTimings {

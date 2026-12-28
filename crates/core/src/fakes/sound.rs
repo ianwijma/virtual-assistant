@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use heem_protocol::audio::AudioFrame;
+use heem_protocol::audio::{AudioFrame, SPEECH_SAMPLE_RATE};
 
 use crate::ports::clock::Clock;
 use crate::ports::sound::{PlaybackPosition, SoundIn, SoundOut};
@@ -40,7 +40,10 @@ impl Queue {
     }
 }
 
-/// A [`SoundOut`] that records frames. Playback moves with the clock, 16 samples per millisecond.
+/// The samples of speech in a millisecond.
+const SAMPLES_PER_MS: u64 = SPEECH_SAMPLE_RATE as u64 / 1000;
+
+/// A [`SoundOut`] that records frames. Playback moves with the clock, at the rate of speech.
 pub struct FakeSoundOut {
     clock: Arc<dyn Clock>,
     queue: Mutex<Queue>,
@@ -104,8 +107,10 @@ impl SoundOut for FakeSoundOut {
 impl FakeSoundOut {
     fn played(&self, queue: &Queue) -> u64 {
         match queue.started_at {
-            Some(start) => (queue.completed + self.clock.monotonic_ms().saturating_sub(start) * 16)
-                .min(queue.queued()),
+            Some(start) => {
+                let passed_ms = self.clock.monotonic_ms().saturating_sub(start);
+                (queue.completed + passed_ms * SAMPLES_PER_MS).min(queue.queued())
+            }
             None => 0,
         }
     }

@@ -3,7 +3,7 @@
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, Stream, boxed};
-use heem_protocol::audio::AudioFrame;
+use heem_protocol::audio::{AudioFrame, SPEECH_SAMPLE_RATE};
 use serde::Deserialize;
 
 use super::frames::{ClauseAudio, middle_chunk, silent_chunk};
@@ -66,7 +66,7 @@ impl ElevenLabsTextToSpeech {
         }
         self.client
             .post(format!(
-                "{BASE_URL}/v1/text-to-speech/{}/stream/with-timestamps?output_format=pcm_16000",
+                "{BASE_URL}/v1/text-to-speech/{}/stream/with-timestamps?output_format=pcm_{SPEECH_SAMPLE_RATE}",
                 voice.id
             ))
             .header("xi-api-key", &self.api_key)
@@ -262,7 +262,7 @@ mod tests {
     use base64::engine::general_purpose::STANDARD;
     use futures::StreamExt;
     use heem_core::ports::text_to_speech::TimingSource;
-    use heem_protocol::audio::FRAME_SAMPLES;
+    use heem_protocol::audio::SPEECH_FRAME_SAMPLES;
 
     use super::*;
 
@@ -290,10 +290,10 @@ mod tests {
             id: 2,
             text: "Hi you".to_string(),
         };
-        let bytes: Vec<u8> = (0..FRAME_SAMPLES as i16 * 2 + 50)
+        let bytes: Vec<u8> = (0..SPEECH_FRAME_SAMPLES as i16 * 2 + 50)
             .flat_map(i16::to_le_bytes)
             .collect();
-        let (first_half, second_half) = bytes.split_at(FRAME_SAMPLES * 2 + 1);
+        let (first_half, second_half) = bytes.split_at(SPEECH_FRAME_SAMPLES * 2 + 1);
         let first = serde_json::json!({
             "audio_base64": STANDARD.encode(first_half),
             "alignment": {

@@ -1,9 +1,9 @@
 /**
  * The rate of the speech the device plays, in samples a second. The same as
- * `SAMPLE_RATE` in crates/protocol/src/audio.rs, which is not exported to the
- * generated TypeScript.
+ * `SPEECH_SAMPLE_RATE` in crates/protocol/src/audio.rs, which is not exported
+ * to the generated TypeScript.
  */
-export const VOICE_SAMPLE_RATE_HZ = 16000;
+export const VOICE_SAMPLE_RATE_HZ = 24000;
 
 /**
  * Reports come every 100 ms while the speech plays and stop when all the

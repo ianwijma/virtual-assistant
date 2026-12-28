@@ -14,6 +14,6 @@ pub use cloud_speech::{
     CloudSpeech, CloudVoiceTest, MakeCloudEngine, OwnVoice, real_cloud_engines,
 };
 pub use cloud_voices::{AskForVoices, CloudCompany, CloudVoices};
-pub use frames::{FRAME_BYTES, FrameError, decode_microphone, encode_speech};
+pub use frames::{FrameError, MICROPHONE_FRAME_BYTES, decode_microphone, encode_speech};
 pub use session::{VoiceParts, VoiceSession, VoiceSink};
 pub use timelines::{RequestScreen, RequestScreens, VoiceTimelines};

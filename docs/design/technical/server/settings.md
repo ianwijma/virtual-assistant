@@ -228,9 +228,9 @@ engines only for now:
   run by hand. CI skips it like the other model tests.
 
 The voice test speaks a fixed sentence and returns the audio. The
-transcription test stores no clip. It speaks a fixed sentence with the
-household's voice and transcribes that audio.
-Wake sensitivity has no server test, as it needs the device's microphone.
+transcription test and the wake word test take what the admin says into
+the browser's microphone, 8 seconds at most, and keep none of it. See
+[speech to text](../voice/speech-to-text.md#the-tests-on-the-speech-page).
 
 Household-level retention is a household setting too. The kinds that
 exist so far:

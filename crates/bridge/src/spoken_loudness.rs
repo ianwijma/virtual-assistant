@@ -4,11 +4,11 @@
 
 use std::collections::VecDeque;
 
-use heem_protocol::audio::FRAME_SAMPLES;
+use heem_protocol::audio::SPEECH_FRAME_SAMPLES;
 use heem_protocol::voice::SpeechLoudness;
 
 /// Samples in one value: 20 ms.
-const BLOCK_SAMPLES: u64 = FRAME_SAMPLES as u64;
+const BLOCK_SAMPLES: u64 = SPEECH_FRAME_SAMPLES as u64;
 
 /// The values in one message: 400 ms. A report comes every 100 ms and the page
 /// runs on for at most 150 ms after one, so this leaves room for a late one.
@@ -95,41 +95,41 @@ mod tests {
     fn a_pause_in_the_speech_is_quiet_where_it_is_heard() {
         let mut spoken = SpokenLoudness::default();
         // 40 ms loud, 40 ms of pause, 40 ms loud, in uneven pieces.
-        let samples = [[LOUD; 640], [0; 640], [LOUD; 640]].concat();
+        let samples = [[LOUD; 960], [0; 960], [LOUD; 960]].concat();
         for piece in samples.chunks(250) {
             spoken.written(piece.iter().copied());
         }
-        assert_eq!(spoken.written_samples(), 1920);
+        assert_eq!(spoken.written_samples(), 2880);
         let start = spoken.ahead(0, 0);
         assert_eq!(start.from_sample, 0);
         assert_eq!(start.loudness, [0.5, 0.5, 0.0, 0.0, 0.5, 0.5]);
         // At 70 ms: from the block before the one that is heard.
-        let later = spoken.ahead(1120, 1120);
-        assert_eq!(later.from_sample, 640);
+        let later = spoken.ahead(1680, 1680);
+        assert_eq!(later.from_sample, 960);
         assert_eq!(later.loudness, [0.0, 0.0, 0.5, 0.5]);
     }
 
     #[test]
     fn an_answer_that_goes_on_counts_from_where_it_was_paused() {
         let mut spoken = SpokenLoudness::default();
-        spoken.written([LOUD; 640]);
-        spoken.reset();
-        // The speaker counts from zero, the answer from 3200.
         spoken.written([LOUD; 960]);
-        assert_eq!(spoken.ahead(640, 3840).from_sample, 3520);
+        spoken.reset();
+        // The speaker counts from zero, the answer from 4800.
+        spoken.written([LOUD; 1440]);
+        assert_eq!(spoken.ahead(960, 5760).from_sample, 5280);
     }
 
     #[test]
     fn one_message_holds_400_ms_and_what_was_heard_is_forgotten() {
         let mut spoken = SpokenLoudness::default();
-        spoken.written(std::iter::repeat_n(LOUD, 16_000));
+        spoken.written(std::iter::repeat_n(LOUD, 24_000));
         assert_eq!(spoken.ahead(0, 0).loudness.len(), 20);
-        spoken.ahead(16_000, 16_000);
+        spoken.ahead(24_000, 24_000);
         assert_eq!(spoken.blocks.len(), 1);
         // More speech after everything was heard lands at its own place.
-        spoken.written([0; 320]);
-        let more = spoken.ahead(16_000, 16_000);
-        assert_eq!(more.from_sample, 15_680);
+        spoken.written([0; 480]);
+        let more = spoken.ahead(24_000, 24_000);
+        assert_eq!(more.from_sample, 23_520);
         assert_eq!(more.loudness, [0.5, 0.0]);
     }
 }

@@ -13,7 +13,7 @@ use heem_core::ports::text_to_speech::{
     Clause, ClauseTimings, SpeechChunk, TextToSpeech, TimingSource, Voice,
 };
 use heem_core::ports::{PortError, Stream, boxed};
-use heem_protocol::audio::SAMPLE_RATE;
+use heem_protocol::audio::SPEECH_SAMPLE_RATE;
 use heem_protocol::character::TagMoment;
 
 use super::ledger::AnswerTags;
@@ -205,7 +205,7 @@ impl Watching {
 }
 
 fn length_ms(samples: &[i16]) -> u32 {
-    (samples.len() as u64 * 1000 / u64::from(SAMPLE_RATE)) as u32
+    (samples.len() as u64 * 1000 / u64::from(SPEECH_SAMPLE_RATE)) as u32
 }
 
 /// Audio quieter than this (of full scale) counts as silence, as in the voice's own estimate.
@@ -226,8 +226,8 @@ pub(super) fn estimate_tag_ms(text: &str, place: usize, samples: &[i16]) -> u32 
         place -= 1;
     }
     let share = text[..place].chars().count() as f64 / text.chars().count().max(1) as f64;
-    let from_ms = first as f64 * 1000.0 / f64::from(SAMPLE_RATE);
-    let to_ms = last as f64 * 1000.0 / f64::from(SAMPLE_RATE);
+    let from_ms = first as f64 * 1000.0 / f64::from(SPEECH_SAMPLE_RATE);
+    let to_ms = last as f64 * 1000.0 / f64::from(SPEECH_SAMPLE_RATE);
     (from_ms + (to_ms - from_ms) * share) as u32
 }
 

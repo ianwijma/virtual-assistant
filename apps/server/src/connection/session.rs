@@ -782,11 +782,14 @@ impl Session {
                     return Ok(());
                 }
             }
-            // GitHub is asked beside the other requests of this connection: it
-            // may take seconds to answer.
+            // GitHub is asked, and what an admin said is written down, beside the
+            // other requests of this connection: it may take seconds.
             if matches!(
                 envelope.kind.as_str(),
-                "feedback.read_token" | "feedback.set_token"
+                "feedback.read_token"
+                    | "feedback.set_token"
+                    | "speech.test_transcription"
+                    | "speech.test_wake_word"
             ) {
                 let admin = self.state.admin.clone();
                 tokio::spawn(async move {

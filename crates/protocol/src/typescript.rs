@@ -321,6 +321,9 @@ pub fn protocol_ts() -> String {
     o.message::<admin::VoiceTested>();
     o.message::<admin::TestTranscription>();
     o.message::<admin::TranscriptionTested>();
+    o.message::<admin::TestWakeWord>();
+    o.plain::<admin::ClosestWakePhrase>();
+    o.message::<admin::WakeWordTested>();
     o.message::<admin::TryWakePhrase>();
     o.message::<admin::WakePhraseTried>();
     o.message::<admin::SetupSpeech>();

@@ -7,7 +7,7 @@ import { interruptionTexts } from "../../turnTaking/turnTaking";
 import { createFakeSpeechApi } from "./api";
 import { SpeechPage } from "./SpeechPage";
 
-// Dev only: ?state=saved (default), changed, tested or elevenlabs (the
+// Dev only: ?state=saved (default), changed, listening, tested or elevenlabs (the
 // ElevenLabs voice chosen, which shows the referral link). ?elevenlabs= and
 // ?cartesia= give the state of a company, such as key_refused.
 const query = new URLSearchParams(location.search);
@@ -75,10 +75,14 @@ if (root) {
                   ? {
                       heardText: "What is the weather today?",
                       voicePlayed: true,
-                      wakeWoke: true,
+                      wake: {
+                        transcript: "Hey, Jeff.",
+                        closest: { phrase: "Hey Jeff", score: 1, wakes: true },
+                      },
                     }
                   : undefined
               }
+              listening={state === "listening"}
             />
           </Backdrop>
         </HeemIconProvider>

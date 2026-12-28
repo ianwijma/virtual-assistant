@@ -10,7 +10,7 @@ use heem_core::ports::text_to_speech::{
     Clause, ClauseTimings, SpeechChunk, TextToSpeech, TimingSource, Voice,
 };
 use heem_core::ports::{Stream, boxed};
-use heem_protocol::audio::SAMPLE_RATE;
+use heem_protocol::audio::SPEECH_SAMPLE_RATE;
 use ort::environment::Environment;
 use ort::session::Session;
 use ort::value::{Tensor, TensorElementType};
@@ -20,7 +20,7 @@ use super::espeak::{phonemize, phonemize_words};
 use super::kokoro::KokoroVoice;
 use super::timings::{align_words, estimate_timings, no_timings};
 use super::voice_file::expose_inner_output;
-use crate::audio::{f32_to_i16, resample, to_frames};
+use crate::audio::{f32_to_i16, resample, to_speech_frames};
 use crate::cancel::watch;
 
 /// The inner value of a Piper voice that holds how long each phoneme lasts.
@@ -390,8 +390,11 @@ impl TextToSpeech for LocalTextToSpeech {
                         .speak(&clause.text)
                         .map(|spoken| {
                             let samples =
-                                resample(&spoken.samples, spoken.sample_rate, SAMPLE_RATE);
-                            (to_frames(&f32_to_i16(&samples)), Some(spoken.timings))
+                                resample(&spoken.samples, spoken.sample_rate, SPEECH_SAMPLE_RATE);
+                            (
+                                to_speech_frames(&f32_to_i16(&samples)),
+                                Some(spoken.timings),
+                            )
                         })
                         .unwrap_or_default();
                     // The clause is one chunk, so it is the last one and
@@ -420,7 +423,7 @@ mod tests {
     use futures::stream;
 
     use super::*;
-    use crate::audio::join_frames;
+    use crate::audio::{join_frames, speech_as_heard};
     use crate::stt::LocalSpeechToText;
     use crate::test_support::models_dir;
     use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
@@ -505,7 +508,8 @@ mod tests {
     fn spoken_text_is_read_back() {
         let models = models_dir();
         let frames = {
-            let mut frames = speak_sentence("The quick brown fox jumps over the lazy dog.");
+            let speech = speak_sentence("The quick brown fox jumps over the lazy dog.");
+            let mut frames = speech_as_heard(&speech);
             frames.extend(std::iter::repeat_n(AudioFrame::silence(), 50));
             frames
         };
