@@ -676,6 +676,10 @@ impl Conversations {
     fn system_prompt(&self, assistant: &Assistant, from: &TurnOrigin, tag_section: &str) -> String {
         let household_way = self.household_way_of_talking.get().and_then(|read| read());
         let mut system = instructions(assistant, household_way.as_deref(), &from.capabilities);
+        if let Some(find) = self.who_talks.get() {
+            system.push_str("\n\n");
+            system.push_str(&find(from).section());
+        }
         if !tag_section.is_empty() {
             system.push_str("\n\n");
             system.push_str(tag_section);

@@ -454,6 +454,70 @@ async fn always_listening_waits_while_another_application_records() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_microphone_is_open_while_the_server_listens_on() {
+    let (desk, control) = desk_with_control().await;
+    let open = || control.state().microphone_on;
+    let says = |state| {
+        let message = VoiceState {
+            state,
+            muted: false,
+            notification_arrived: false,
+        };
+        let text = heem_protocol::Envelope::new(heem_protocol::MessageId(1), &message)
+            .unwrap()
+            .to_json()
+            .unwrap();
+        super::conversation::on_server_text(&control, &text);
+    };
+    control.wait_for_recorders();
+    control.on_lock_changed(false);
+
+    // Only a key started it, and it is let go.
+    control.push_to_talk(control.generation(), KEY, true);
+    says(DeviceState::Listening);
+    control.push_to_talk(control.generation(), KEY, false);
+    says(DeviceState::Thinking);
+    assert!(!open());
+    // Who records is read before the answer is over.
+    assert!(control.asks_for_recorders());
+    control.on_other_recorder(OtherRecorder::Nobody);
+    says(DeviceState::Speaking);
+    assert!(!open());
+
+    // From the first time it listens on, until it is quiet.
+    for state in [
+        DeviceState::FollowUp,
+        DeviceState::Listening,
+        DeviceState::Thinking,
+        DeviceState::Speaking,
+        DeviceState::FollowUp,
+    ] {
+        says(state);
+        assert!(open(), "{state:?}");
+    }
+    says(DeviceState::Idle);
+    assert!(!open() && !control.asks_for_recorders());
+
+    // Another application records, the computer locks, or the connection ends.
+    says(DeviceState::FollowUp);
+    assert!(!open(), "not before it is known that nobody records");
+    control.on_other_recorder(OtherRecorder::Nobody);
+    assert!(open());
+    control.on_other_recorder(OtherRecorder::Application("Zoom".to_owned()));
+    assert!(!open());
+    assert_eq!(control.status().paused_by.as_deref(), Some("Zoom"));
+    control.on_other_recorder(OtherRecorder::Nobody);
+    control.on_lock_changed(true);
+    control.on_lock_changed(false);
+    assert!(!open());
+    says(DeviceState::FollowUp);
+    assert!(open());
+    super::conversation::session_ended(&control);
+    assert!(!open());
+    desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_pause_right_after_the_request_still_gets_its_whole_answer() {
     let (desk, control) = desk_with_control().await;
     control.wait_for_recorders();
@@ -602,6 +666,83 @@ async fn a_call_that_starts_while_muted_is_muted_on_the_server() {
     muted_on_the_server(&mut desk, false).await;
     assert!(microphone_is(&desk.room, true).await, "the call is heard");
     desk.server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_muted_conversation_sends_no_sound() {
+    let (desk, control) = desk_with_control().await;
+    let sent = || desk.link.binaries.load(Ordering::SeqCst);
+    control.on_lock_changed(false);
+    // It listens on after an answer, and nothing else keeps the microphone open.
+    control.on_server_state(DeviceState::FollowUp, false);
+    assert!(wait_for(Duration::from_secs(5), || sent() > 0).await);
+
+    control.set_conversation_muted(true);
+    assert!(microphone_is(&desk.room, false).await);
+    // The silence that ends what was said goes out first.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let before = sent();
+    desk.room.person_says(77, 25, REQUEST_AMPLITUDE);
+    // Neither the next states nor a held key open it.
+    control.on_server_state(DeviceState::Speaking, true);
+    control.on_server_state(DeviceState::FollowUp, true);
+    control.push_to_talk(control.generation(), KEY, true);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(sent(), before, "no frame leaves while muted");
+    control.push_to_talk(control.generation(), KEY, false);
+
+    // Not before the server says so, which is what the page shows.
+    control.set_conversation_muted(false);
+    control.on_server_state(DeviceState::FollowUp, true);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(sent(), before, "the page still says muted");
+    control.on_server_state(DeviceState::FollowUp, false);
+    assert!(
+        wait_for(Duration::from_secs(5), || sent() > before).await,
+        "heard again"
+    );
+
+    // The mute ends with its conversation: the wake word is heard again.
+    control.set_always_listening(true).unwrap();
+    control.set_conversation_muted(true);
+    assert!(!control.state().microphone_on);
+    control.on_server_state(DeviceState::Idle, true);
+    assert!(!control.state().microphone_on, "still open, and muted");
+    control.on_server_state(DeviceState::Idle, false);
+    assert!(control.state().microphone_on);
+    desk.server.shutdown().await;
+}
+
+#[test]
+fn the_server_hears_of_the_conversations_mute_once_it_is_in_effect() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = Arc::new(DeviceStore::open(directory.path().join("device.sqlite")).unwrap());
+    // The voice never runs: the test says when the mute is in effect.
+    let room = Arc::new(Room::default());
+    let (_inbox, switch, _voice) = desktop_voice(room.clone(), room, EchoCancelling::Off);
+    let control = ListeningControl::start(store, switch.clone()).unwrap();
+    let told = Arc::new(std::sync::Mutex::new(Vec::new()));
+    control.set_mute_teller(Arc::new({
+        let told = told.clone();
+        move |muted| told.lock().unwrap().push(muted)
+    }));
+    let told = || told.lock().unwrap().clone();
+    control.on_lock_changed(false);
+    control.on_server_state(DeviceState::FollowUp, false);
+
+    control.set_conversation_muted(true);
+    assert!(told().is_empty(), "sound may still go out");
+    switch.say_mute_in_effect(1);
+    assert_eq!(told(), [true]);
+    assert!(control.starts_calls_muted());
+
+    // The conversation ends, and its mute with it: the next call starts unmuted.
+    control.on_server_state(DeviceState::Idle, false);
+    assert!(!control.starts_calls_muted());
+    // The mute of the microphone itself holds for the next call too.
+    control.set_muted(true);
+    control.on_server_state(DeviceState::Idle, true);
+    assert!(control.starts_calls_muted());
 }
 
 #[tokio::test(flavor = "multi_thread")]
