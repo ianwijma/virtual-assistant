@@ -2,12 +2,42 @@
 //! reaches home once.
 
 use heem_protocol::feedback::{DeviceFeedbackOutcome, FeedbackOutcome};
-use heem_server::feedback::AttachmentContent;
+use heem_server::feedback::{AttachmentContent, FeedbackFiler, FiledReport, ReportKind};
 
 use super::*;
 use crate::app_log_lines;
 
 const MARKER: &str = "written before the restart";
+
+/// A person tells the assistant about a bug: the server asks the app they talk
+/// to, and the report has the app's version, platform and log lines.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_report_made_by_talking_has_the_lines_of_the_app() {
+    let (server, _data, _sink, one) = one_device("desktop").await;
+    app_log_lines::keep("a line of the app itself");
+    let admin = server
+        .state
+        .identity
+        .actor(&one.id, Some(&one.person))
+        .unwrap();
+    let spoken = FiledReport {
+        kind: ReportKind::BugReport,
+        title: "Lamp".to_owned(),
+        words: "The lamp blinks.".to_owned(),
+    };
+    let feedback = &server.state.feedback;
+    let key = feedback.file(&admin, spoken).await.unwrap();
+    let body = feedback.preview(&key.0, &admin).unwrap().body;
+    for expected in [
+        format!("App version: {}", heem_bridge::APP_VERSION),
+        format!("Platform: {}", std::env::consts::OS),
+        "Device: Desktop".to_owned(),
+        "[app] a line of the app itself".to_owned(),
+    ] {
+        assert!(body.contains(&expected), "{expected} is not in:\n{body}");
+    }
+    server.shutdown().await;
+}
 
 /// Home refuses a report, files it by itself on the next connection, and gets
 /// the same words once more: it holds one report.

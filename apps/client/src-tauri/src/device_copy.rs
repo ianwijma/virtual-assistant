@@ -407,11 +407,15 @@ impl DeviceCopy {
                 self.feedback_connection_ended(*session);
                 let was_signed_in = lock(&self.last_up_to_date).ended(*session);
                 if was_signed_in {
+                    eprintln!("heem: the connection to home ended");
                     self.keep_up_to_date_time();
                 }
                 self.sync_state_notice.fire(());
             }
-            SessionEvent::SignedIn(session) => lock(&self.last_up_to_date).signed_in(*session),
+            SessionEvent::SignedIn(session) => {
+                eprintln!("heem: connected to home");
+                lock(&self.last_up_to_date).signed_in(*session);
+            }
         }
     }
 
@@ -512,6 +516,7 @@ impl DeviceCopy {
             && let Ok(envelope) = Envelope::from_json(text)
         {
             self.feedback_answered(&envelope);
+            self.describe_for_report(&envelope);
         }
         let wanted = ["session.welcome", "signin.granted"]
             .iter()

@@ -1,7 +1,10 @@
 import type { FeedbackReports } from "./features";
 import type { KeptEdits } from "./useDraft";
 
-/** What was removed from one report, by key. Never the words of a report. */
+/**
+ * What was removed from one report, by key. Never the words of a report, so an
+ * edit of the title or the words that is not saved is gone after a reload.
+ */
 type RemovedParts = {
   reportKey: string;
   shownRevision?: number;

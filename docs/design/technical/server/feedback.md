@@ -9,7 +9,8 @@ the tools to use it.
 
 ## Why it exists
 
-Reports become issues in a public GitHub repository of their own,
+Reports become issues in a private GitHub repository of their own
+(decision 2476),
 [ianwijma/virtual-assistant-feedback](https://github.com/ianwijma/virtual-assistant-feedback),
 apart from the code. This collects
 feedback quickly, and agents can be pointed at the issues to fix bugs and
@@ -31,7 +32,7 @@ release.
   desktops, as the preview opens there.
 - **An admin reviews it** from the report's own notification on the
   desktop, which opens a preview of the GitHub issue exactly as it will
-  be created. The repository is public, and logs can contain email
+  be created. The report leaves the house, and logs can contain email
   subjects or clipboard text. The preview is drawn in
   [components](../../visual/components.md#feedback-preview). The
   [admin panel](../clients/web-admin.md) can use the same card later, in
@@ -42,8 +43,16 @@ release.
   report is.
 - **The admin can remove attached facts, single log lines or all logs**
   before the issue is created, in case they hold sensitive information.
-  The issue is created from what is left. The person's own words cannot be
-  changed in the preview. The person who files a report sees no preview.
+  The issue is created from what is left. The person who files a report
+  sees no preview.
+- **The admin can change the title and the words on the Feedback page,** in
+  two fields that are always open (decision 2474). The issue gets the
+  edit. What the person wrote is kept beside it, on the server only. The
+  preview on the desktop shows the edit, and does not change it.
+- **The table `feedback_report_text_edits`** holds one row for each report
+  that was edited, with exactly the columns `report_key`, `edited_title`,
+  `edited_words`, `edited_by_person_key` and `edited_at`. A later edit
+  takes the place of the earlier one.
 - **The admin creates the issue,** and it is filed under their own GitHub
   account. Each admin enters their own GitHub token for this. An
   admin without a token can read reports but cannot send them on. No app
@@ -80,11 +89,22 @@ release.
   report too long for a link of 4,500 characters is cut: the oldest log
   lines first, then the end of the person's words, and the issue says so.
   GitHub loses a longer link when the admin still has to sign in.
+- **That link is made at the press,** from the report as the server holds
+  it then, as it carries the report's words. When the report is not what
+  the page shows, GitHub is not opened and the page shows how it is now.
 - **An admin can mark a report as reported,** as the server cannot see
   that an issue was created by hand (decision 2218). The panel asks first.
-  The report then leaves the list and counts as sent, without the address
-  of an issue. This also clears a report whose send ended without an
-  answer from GitHub.
+  The report then counts as sent, without the address of an issue. This
+  also clears a report whose send ended without an answer from GitHub.
+- **After a send the report stays on the Feedback page.** Its button says
+  "Sent to GitHub", and beside it stands "Issue created. Open issue"
+  (decision 2473). One marked by hand says "Marked as reported." there.
+  It cannot be changed any more, and is gone when the page is opened
+  again.
+- **The Feedback page follows the server.** A report that comes in shows at
+  once, and one that another admin sent goes. The report that is open
+  stays open, with what was typed in it. The server tells the devices of
+  the admins only that the list changed, not what is in it.
 - **The issue names who filed it,** in a chip, "From Sam", in the issue and
   in its preview. Until the server stores a person's name (decision 519),
   the chip says "From a member" or "From a guest", so no part of an email
@@ -92,16 +112,31 @@ release.
 - **Attached automatically:** app version, platform, device type and recent
   logs. The app that files the report sends its version, platform, device
   type and its own recent log lines with the report, and the server adds
-  its own recent log lines.
+  its own version and its own recent log lines.
+- **A report made by talking to an assistant has the same.** The server asks
+  the app on the device the person talks to for its version, platform and
+  log lines, and waits 3 seconds at most. Without an answer the report is
+  kept without them.
+- **An app always has a few lines to send:** it notes its version when it
+  starts, and each time it connects to home or loses the connection.
+- **The admin panel files reports too** (decision 2475). "Report a bug or
+  idea" at the foot of the side bar, above "Sign out", is there on every
+  page, for a member too. It opens a sheet with the choice between a bug
+  and a suggestion, and the same form as the apps. It sends the errors and
+  warnings of the page and the name of the browser as its log lines: only
+  the messages, never an object.
 - **The title of a report filed from an app** is the first line of the
   person's words, cut to 80 characters. The person types no separate
   title (decision 1960).
 - **The app sends at most its last 200 log lines.** The server adds its
   own last 100, kept in memory and forgotten on restart. Each line is
   marked `[app]` or `[server]` (decision 1961).
-- **The server's log lines are not scrubbed or filtered.** The admin
-  reviews them in the preview and removes what should not go out
-  (decision 1962).
+- **The server takes keys out of every log line,** of an app, of the admin
+  panel and its own, before it keeps the line (decision 2477). A password,
+  a token or a key becomes "[removed]", and an address loses what comes
+  after the `?`. This is by what such things look like, so it can miss
+  one. The admin still reviews every line in the preview and removes what
+  should not go out.
 - **The server cuts what an app sends,** so a full report fits in one
   GitHub issue (limit 65,536 characters): the person's words to 4,000
   characters, each log line to 180 characters, and the version, platform
@@ -161,8 +196,6 @@ release.
   `waiting_feedback_report_log_lines` with exactly the columns
   `device_report_key`, `line_position` and `log_line`, and are deleted
   with it (decision 2146).
-- **The app's log lines are not scrubbed or filtered,** as the server's
-  are not (decision 2144).
 - **Trimming the preview is saved with the save bar.** An admin removes
   facts or log lines from the preview, and the trim is kept with the save
   bar before the report is sent.
@@ -192,4 +225,10 @@ Its repository name is hard-coded. Here it is a setting with a default.
 
 ## Open questions
 
-None at the moment.
+- The feedback repository is private now, so only its owner and people they
+  let in can create issues there. A token with `public_repo` cannot. The
+  owner thinks of a relay server that creates the issues, so that a
+  household needs no GitHub token. Does it come, where does it run, and
+  how does it keep out spam?
+
+One reading is listed under "To confirm": the server's version in a report.

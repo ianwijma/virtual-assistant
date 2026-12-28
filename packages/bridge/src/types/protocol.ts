@@ -1611,7 +1611,8 @@ export type Pong = Record<string, never>;
 
 export type AudioFrame = { 
 /**
- * The samples. A full frame has `FRAME_SAMPLES` of them.
+ * The samples. A full frame has `FRAME_SAMPLES` of them, or `SPEECH_FRAME_SAMPLES`
+ * when it is speech.
  */
 samples: Array<number>, };
 
@@ -2342,23 +2343,58 @@ frames: Array<AudioFrame>, };
 
 export type TestTranscription = { 
 /**
- * The speech-to-text provider. The household's choice when absent.
+ * The language of the sound, for example `en`.
  */
-provider_name?: string, 
+language: string, 
 /**
- * The language of the clip, for example `en`.
+ * What was said, in microphone frames, in order.
  */
-language: string, };
+frames: Array<AudioFrame>, };
 
 export type TranscriptionTested = { 
 /**
- * The provider transcribed the clip.
- */
-works: boolean, 
-/**
- * What the provider heard. Empty when it did not work.
+ * The words. Empty when no speech was heard.
  */
 transcript: string, };
+
+export type TestWakeWord = { 
+/**
+ * The language of the sound, for example `en`.
+ */
+language: string, 
+/**
+ * What was said, in microphone frames, in order.
+ */
+frames: Array<AudioFrame>, 
+/**
+ * The lowest score that wakes, from 0 to 1, as on the page: it may not be saved yet.
+ */
+needed_score: number, };
+
+export type ClosestWakePhrase = { 
+/**
+ * The phrase, as the household typed it.
+ */
+phrase: string, 
+/**
+ * How alike it was, from 0 to 1.
+ */
+score: number, 
+/**
+ * It would have woken the assistant.
+ */
+wakes: boolean, };
+
+export type WakeWordTested = { 
+/**
+ * The words that were heard. Empty when no speech was heard.
+ */
+transcript: string, 
+/**
+ * The wake phrase of an assistant that came closest. Absent when nothing was heard, or
+ * no assistant has a wake phrase.
+ */
+closest?: ClosestWakePhrase, };
 
 export type TryWakePhrase = { 
 /**
@@ -2495,6 +2531,11 @@ repository: string,
  */
 title: string, 
 /**
+ * The title as it was written, to edit it. `title` has invisible breaks
+ * where GitHub would make a mention or a reference of it.
+ */
+written_title: string, 
+/**
  * The issue text, in Markdown.
  */
 body: string, 
@@ -2519,7 +2560,8 @@ filed_at: Timestamp,
  */
 device_type?: string, 
 /**
- * The person's own words, as they stand in the issue.
+ * The words as they stand in the issue: the person's own, or an admin's
+ * edit of them.
  */
 words: string, 
 /**
@@ -2602,6 +2644,24 @@ export type MarkReportReported = {
  * The key of the report.
  */
 report_key: string, };
+
+export type EditReportText = { 
+/**
+ * The key of the report.
+ */
+report_key: string, 
+/**
+ * The revision that was looked at. Refused when the report changed since.
+ */
+review_revision: number, 
+/**
+ * The title from now on. Not empty.
+ */
+title: string, 
+/**
+ * The words from now on. Not empty.
+ */
+words: string, };
 
 export type RemoveReportAttachment = { 
 /**
@@ -6189,11 +6249,12 @@ device_report_key: string,
  */
 kind: FeedbackKind, 
 /**
- * What the person wrote. Never changed later.
+ * What the person wrote. Kept as it is: an admin's edit is kept beside it.
  */
 words: string, 
 /**
- * The version of the app.
+ * The version of the app. The admin panel leaves it empty: it comes with
+ * the server, which fills in its own version.
  */
 app_version: string, 
 /**
@@ -6228,6 +6289,32 @@ device_report_key: string,
  * Why it is not kept.
  */
 reason: string, };
+
+export type DescribeReportDevice = { 
+/**
+ * Names this question, so the answer can say which one it answers.
+ */
+description_key: string, };
+
+export type ReportDeviceDescribed = { 
+/**
+ * The key of the question.
+ */
+description_key: string, 
+/**
+ * The version of the app.
+ */
+app_version: string, 
+/**
+ * For example `linux`, `android`.
+ */
+platform: string, 
+/**
+ * The app's own recent log lines, oldest first.
+ */
+app_log_lines: Array<string>, };
+
+export type ReportsChanged = Record<string, never>;
 
 export type DeviceFeedbackFile = { 
 /**
@@ -6467,6 +6554,8 @@ export type Messages = {
   "speech.voice_tested": VoiceTested,
   "speech.test_transcription": TestTranscription,
   "speech.transcription_tested": TranscriptionTested,
+  "speech.test_wake_word": TestWakeWord,
+  "speech.wake_word_tested": WakeWordTested,
   "speech.try_wake_phrase": TryWakePhrase,
   "speech.wake_phrase_tried": WakePhraseTried,
   "setup.speech": SetupSpeech,
@@ -6493,6 +6582,7 @@ export type Messages = {
   "feedback.remove_token": RemoveGithubToken,
   "feedback.token_state": GithubTokenState,
   "feedback.mark_reported": MarkReportReported,
+  "feedback.edit_text": EditReportText,
   "feedback.remove_attachment": RemoveReportAttachment,
   "feedback.restore_attachment": RestoreReportAttachment,
   "feedback.remove_logs": RemoveReportLogs,
@@ -6717,6 +6807,9 @@ export type Messages = {
   "feedback.file": FileFeedback,
   "feedback.filed": FeedbackFiled,
   "feedback.refused": FeedbackRefused,
+  "feedback.describe_device": DescribeReportDevice,
+  "feedback.device_described": ReportDeviceDescribed,
+  "feedback.reports_changed": ReportsChanged,
   "device_copy.feedback_file": DeviceFeedbackFile,
   "device_copy.feedback_outcome": DeviceFeedbackOutcome,
   "a2ui.card": ComposedCard,

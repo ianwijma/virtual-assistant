@@ -618,6 +618,14 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     Reading: no. The reply is taken back at once and does not go out later.
     (from the review of #895) [notifications and routing]
 
+### The size of the launcher
+
+98. A person can now give the launcher another size. How small can it get,
+    and how long does it keep that size?
+    Reading: not smaller than 360 by 320. The list, the view with a preview
+    and the settings each keep their size until the app stops.
+    (from feedback 48) [visual desktop](design/visual/desktop.md)
+
 ### Listening on after an answer, on a computer
 
 99. When the assistant on a computer stops listening, its window goes away.
@@ -630,7 +638,48 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     decision 2235 for a computer.
     (from feedback 42 and 43) [summoning]
 
+### Cloud voices and live transcription
+
+100. "All of it for each assistant": which ElevenLabs settings has an
+    assistant without a voice of its own, which speaks with the
+    household's voice?
+    Reading: its own too. The settings belong to the assistant, not to the
+    voice. They show on its page while the voice it speaks with is one of
+    ElevenLabs, and start at v4 Turbo with the company's own values.
+    (from feedback 57) [text to speech]
+101. "A fixed list, but explore what the models support, so we can send the
+    full list." What is on it?
+    Reading: every sound and mood that ElevenLabs names for a voice.
+    Sounds: laugh, giggle, chuckle, snort, wheeze, sigh, breathe in,
+    breathe out and clear the throat. Ways of saying: whisper, sarcastic,
+    curious, excited, crying, mischievous, happy, sad, angry, annoyed,
+    appalled, thoughtful and surprised. Not on it: sound effects such as a
+    gunshot, accents and singing.
+    (from feedback 56) [reply tags]
+102. Only what is said to an assistant goes to a cloud company. Does what an
+    admin says in a test on the Speech page go there too?
+    Reading: in the test of speech to text it does when a cloud model is
+    chosen, as a test must test the chosen model. The page says so before
+    the recording starts. In the test of the wake word it never does.
+    (from the review of #902) [speech to text]
+
+### Feedback reports
+
+103. Does a report also name the version of the server?
+     Reading: yes, as a fact beside the version of the app. An admin can
+     remove it like every other fact.
+     (from feedback 45) [feedback]
+
 ## 1. Now
+
+### Feedback reports
+
+1. The feedback repository is private now, so only its owner and people
+   they let in can create issues there. A token with `public_repo` cannot.
+   The owner thinks of a relay server that creates the issues, so that a
+   household needs no GitHub token. Does it come, where does it run, and
+   how does it keep out spam?
+   (from the review of #903) [feedback]
 
 ## 2. Next
 

@@ -24,8 +24,8 @@ use heem_bridge::relay::SessionId;
 use heem_core::ports::PortError;
 use heem_protocol::device_copy::DeviceWaitingChange;
 use heem_protocol::feedback::{
-    DeviceFeedbackFile, DeviceFeedbackOutcome, FeedbackFiled, FeedbackKind, FeedbackOutcome,
-    FeedbackRefused, FileFeedback,
+    DescribeReportDevice, DeviceFeedbackFile, DeviceFeedbackOutcome, FeedbackFiled, FeedbackKind,
+    FeedbackOutcome, FeedbackRefused, FileFeedback, ReportDeviceDescribed,
 };
 use heem_protocol::ids::ChangeId;
 use heem_protocol::signin::DeviceForm;
@@ -388,6 +388,28 @@ impl DeviceCopy {
         feedback.answer(&key, re, &outcome);
         drop(feedback);
         self.sync_state_notice.fire(());
+    }
+
+    /// The server asks what goes with a report a person made by talking to an
+    /// assistant on this device. The answer goes back on the same connection.
+    pub(super) fn describe_for_report(&self, envelope: &Envelope) {
+        let Some(Ok(asked)) = envelope.decode::<DescribeReportDevice>() else {
+            return;
+        };
+        let Some(sender) = lock(&self.session).clone() else {
+            return;
+        };
+        let described = ReportDeviceDescribed {
+            description_key: asked.description_key,
+            app_version: APP_VERSION.to_owned(),
+            platform: std::env::consts::OS.to_owned(),
+            app_log_lines: app_log_lines::recent(),
+        };
+        tauri::async_runtime::spawn(async move {
+            if !sender.send_signed_in(&described, |_| {}).await {
+                eprintln!("heem: could not add this device's log lines to a report");
+            }
+        });
     }
 
     /// A connection that signed in: its sender starts.

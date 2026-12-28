@@ -321,6 +321,9 @@ pub fn protocol_ts() -> String {
     o.message::<admin::VoiceTested>();
     o.message::<admin::TestTranscription>();
     o.message::<admin::TranscriptionTested>();
+    o.message::<admin::TestWakeWord>();
+    o.plain::<admin::ClosestWakePhrase>();
+    o.message::<admin::WakeWordTested>();
     o.message::<admin::TryWakePhrase>();
     o.message::<admin::WakePhraseTried>();
     o.message::<admin::SetupSpeech>();
@@ -347,6 +350,7 @@ pub fn protocol_ts() -> String {
     o.message::<admin::RemoveGithubToken>();
     o.message::<admin::GithubTokenState>();
     o.message::<admin::MarkReportReported>();
+    o.message::<admin::EditReportText>();
     o.message::<admin::RemoveReportAttachment>();
     o.message::<admin::RestoreReportAttachment>();
     o.message::<admin::RemoveReportLogs>();
@@ -693,6 +697,9 @@ pub fn protocol_ts() -> String {
     o.message::<feedback::FileFeedback>();
     o.message::<feedback::FeedbackFiled>();
     o.message::<feedback::FeedbackRefused>();
+    o.message::<feedback::DescribeReportDevice>();
+    o.message::<feedback::ReportDeviceDescribed>();
+    o.message::<feedback::ReportsChanged>();
     o.message::<feedback::DeviceFeedbackFile>();
     o.plain::<feedback::FeedbackOutcome>();
     o.message::<feedback::DeviceFeedbackOutcome>();

@@ -5,11 +5,11 @@ use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_modules::feedback::ReportKind;
 use heem_protocol::admin::{
-    AdminRefusedReason, FeedbackStatus, GithubTokenCheck, GithubTokenState, ListReports,
-    ListedReport, MarkReportReported, PreviewReport, ReadGithubToken, RemoveGithubToken,
-    RemoveReportAttachment, RemoveReportLogs, ReportAttachment, ReportAttachmentKind, ReportEdited,
-    ReportLogUndo, ReportPreviewed, ReportSent, ReportsListed, RestoreReportAttachment,
-    RestoreReportLogs, SendReport, SetGithubToken,
+    AdminRefusedReason, EditReportText, FeedbackStatus, GithubTokenCheck, GithubTokenState,
+    ListReports, ListedReport, MarkReportReported, PreviewReport, ReadGithubToken,
+    RemoveGithubToken, RemoveReportAttachment, RemoveReportLogs, ReportAttachment,
+    ReportAttachmentKind, ReportEdited, ReportLogUndo, ReportPreviewed, ReportSent, ReportsListed,
+    RestoreReportAttachment, RestoreReportLogs, SendReport, SetGithubToken,
 };
 use heem_protocol::feedback::FeedbackKind;
 use heem_protocol::ids::Timestamp;
@@ -19,7 +19,7 @@ use super::Admin;
 use super::permit::admin_only;
 use crate::feedback::{
     AttachmentContent, DEVICE_TYPE_FACT_LABEL, FeedbackError, LogRemoval, ReportReview,
-    ReportStatus, StoredAttachment, TokenCheck, TokenState,
+    ReportStatus, StoredAttachment, TokenCheck, TokenState, one_line_title,
 };
 
 fn kind_of(kind: ReportKind) -> FeedbackKind {
@@ -89,6 +89,8 @@ fn previewed(review: ReportReview) -> ReportPreviewed {
     ReportPreviewed {
         repository: preview.repository,
         title: preview.title,
+        // A field of one line would drop the line breaks without a word.
+        written_title: one_line_title(&report.title),
         body: preview.body,
         review_revision: preview.review_revision,
         report_kind: kind_of(report.kind),
@@ -195,6 +197,18 @@ impl Admin {
                     self.edited(actor, re, service.mark_reported(&message.report_key, actor));
                 }
             }
+            "feedback.edit_text" => {
+                if let Some(message) = self.decode::<EditReportText>(envelope) {
+                    let done = service.edit_text(
+                        &message.report_key,
+                        message.review_revision,
+                        &message.title,
+                        &message.words,
+                        actor,
+                    );
+                    self.edited(actor, re, done);
+                }
+            }
             "feedback.remove_attachment" => {
                 if let Some(message) = self.decode::<RemoveReportAttachment>(envelope) {
                     let done = service.remove_attachment(
@@ -279,6 +293,7 @@ impl Admin {
             FeedbackError::TokenNotAccepted => (AdminRefusedReason::TokenNotAccepted, None),
             FeedbackError::TokenLacksRight => (AdminRefusedReason::TokenLacksRight, None),
             FeedbackError::NoWords
+            | FeedbackError::TitleTooLong
             | FeedbackError::BadDeviceReportKey
             | FeedbackError::Tracker(_)
             | FeedbackError::SendUncertain(_)
@@ -349,7 +364,8 @@ mod tests {
             .collect();
         assert_eq!(removed, ["Desktop"]);
         assert!(!preview.body.contains("Desktop"));
-        assert_eq!(preview.report_attachments.len(), 4);
+        // Three facts of the device, the server's version and one log line.
+        assert_eq!(preview.report_attachments.len(), 5);
     }
 
     #[tokio::test]

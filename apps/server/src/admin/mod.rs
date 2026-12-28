@@ -34,6 +34,7 @@ use heem_core::ports::permission::Actor;
 use heem_protocol::admin::{AdminRefused, AdminRefusedReason, ListedVoice};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
+use tokio::sync::Semaphore;
 
 use crate::access_log::AccessLog;
 use crate::assistants::AssistantStore;
@@ -115,6 +116,8 @@ pub struct Admin {
     summoner: OnceLock<Arc<Mutex<Summoner>>>,
     /// Loads a voice that is not saved yet, for a voice test.
     voice_loader: Mutex<Option<VoiceLoader>>,
+    /// Held by the test that listens to an admin: one at a time.
+    speech_tests: Arc<Semaphore>,
     ids: Mutex<MessageIds>,
 }
 
@@ -156,6 +159,7 @@ impl Admin {
             notifications: OnceLock::new(),
             summoner: OnceLock::new(),
             voice_loader: Mutex::new(None),
+            speech_tests: Arc::new(Semaphore::new(1)),
             vault,
             feedback,
             sign_in_codes,
@@ -209,6 +213,7 @@ impl Admin {
             "speech.list_voices"
             | "speech.test_voice"
             | "speech.test_transcription"
+            | "speech.test_wake_word"
             | "speech.try_wake_phrase" => self.handle_speech(actor, envelope).await,
             "favourites.list" | "favourites.add" | "favourites.remove" => {
                 self.handle_favourites(actor, envelope)
@@ -224,6 +229,7 @@ impl Admin {
             | "feedback.read_token"
             | "feedback.remove_token"
             | "feedback.mark_reported"
+            | "feedback.edit_text"
             | "feedback.remove_attachment"
             | "feedback.restore_attachment"
             | "feedback.remove_logs"

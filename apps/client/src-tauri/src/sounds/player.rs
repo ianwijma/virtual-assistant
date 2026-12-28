@@ -5,6 +5,7 @@ use std::io::Cursor;
 use std::sync::{Arc, Mutex, mpsc};
 
 use heem_protocol::Envelope;
+use heem_protocol::audio::SPEECH_SAMPLE_RATE;
 use heem_protocol::notifications::Arrival;
 use heem_protocol::voice::{DeviceState, VoiceState};
 use heem_voice::audio::{f32_to_i16, i16_to_f32, resample};
@@ -12,9 +13,6 @@ use heem_voice::audio::{f32_to_i16, i16_to_f32, resample};
 use super::listening_edge::ListeningEdge;
 use super::settings::AlertSettings;
 use crate::voice::OwnSoundKind;
-
-/// The rate the voice plays at.
-const SPEAKER_RATE: u32 = 16_000;
 
 static NOTIFICATION_WAV: &[u8] =
     include_bytes!("../../../../../packages/assets/sounds/notification.wav");
@@ -186,7 +184,7 @@ fn decode(bytes: &'static [u8]) -> Result<Vec<i16>, hound::Error> {
             (sum / frame.len() as i32) as i16
         })
         .collect();
-    let resampled = resample(&i16_to_f32(&mono), spec.sample_rate, SPEAKER_RATE);
+    let resampled = resample(&i16_to_f32(&mono), spec.sample_rate, SPEECH_SAMPLE_RATE);
     Ok(f32_to_i16(&resampled))
 }
 
