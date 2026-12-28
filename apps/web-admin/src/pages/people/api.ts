@@ -7,7 +7,14 @@ import type {
   Role,
 } from "@heem/bridge";
 import { accentFromWire, accentToWire, type StoredAccent } from "@heem/screens";
-import { nameOf, setPersonName } from "../member/memberCalls";
+import { DIGEST_DEFAULTS, type DigestChoice } from "../../digest/DigestFields";
+import {
+  nameOf,
+  readOwnSettings,
+  setPersonName,
+  writeOwnSettings,
+} from "../member/memberCalls";
+import { ownSettingsOf } from "../member/ownSettings";
 
 /** A person of the household, as the people list and the person page show them. */
 export type PersonEntry = {
@@ -62,6 +69,9 @@ export type PeopleApi = {
   writeAccent(person: string, accent: StoredAccent | undefined): Promise<void>;
   /** The names of the assistants this person owns. */
   listOwnedAssistants(person: string): Promise<string[]>;
+  /** How often the person gets the digest email. */
+  readDigest(person: string): Promise<DigestChoice>;
+  writeDigest(person: string, change: Partial<DigestChoice>): Promise<void>;
 };
 
 /**
@@ -226,6 +236,25 @@ export function createPeopleApi(
       const { denied } = answer.body as { denied: string[] };
       if (denied.length > 0) {
         throw new Error("The server did not save the accent.");
+      }
+    },
+    async readDigest(person) {
+      const { digest_frequency, digest_daily_minute } = ownSettingsOf(
+        await readOwnSettings(bridge, person, Object.keys(DIGEST_DEFAULTS)),
+      );
+      return { digest_frequency, digest_daily_minute };
+    },
+    async writeDigest(person, change) {
+      const denied = await writeOwnSettings(
+        bridge,
+        person,
+        Object.entries(change).map(([setting_key, value]) => ({
+          setting_key,
+          value,
+        })),
+      );
+      if (denied.length > 0) {
+        throw new Error("The server did not save the digest email.");
       }
     },
     async listOwnedAssistants(person) {

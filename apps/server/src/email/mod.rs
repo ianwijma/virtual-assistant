@@ -41,6 +41,7 @@ use crate::db::Database;
 use crate::notifications::NotificationService;
 use crate::vault::Vault;
 pub use background_model::BackgroundModels;
+pub(crate) use login_code::may_show;
 pub use read::EmailMarks;
 pub use reply::email_tools;
 pub use store::EmailStore;

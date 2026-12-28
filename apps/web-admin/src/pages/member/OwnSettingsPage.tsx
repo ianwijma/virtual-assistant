@@ -9,6 +9,7 @@ import {
   Toggle,
 } from "@heem/ui";
 import { useEffect, useState } from "react";
+import { DIGEST_SENTENCE, DigestFields } from "../../digest/DigestFields";
 import { PageSaveBar } from "../../frame/PageSaveBar";
 import { keptTyped, unsavedFields } from "../../typed/keptTyped";
 import { useKeptWhileOpen } from "../../typed/useTyped";
@@ -30,6 +31,8 @@ const TITLES: Record<keyof OwnSettings, string> = {
   approval_reminder_on_silence: "Remind me after silence",
   notification_main_action: "Main action",
   chat_history_advanced_mode: "Advanced history",
+  digest_frequency: "Digest email",
+  digest_daily_minute: "The time of the digest email",
 };
 const titleOf = (key: string) => TITLES[key as keyof OwnSettings] ?? key;
 
@@ -145,6 +148,13 @@ export function OwnSettingsPage(props: { bridge: Bridge; person: string }) {
             }
           />
         </SettingsLine>
+      </SettingsGroup>
+      <SettingsGroup heading="Digest email" sentence={DIGEST_SENTENCE}>
+        <DigestFields
+          choice={draft}
+          isChanged={isChanged}
+          onChange={(change) => setDraft({ ...draft, ...change })}
+        />
       </SettingsGroup>
       <SettingsGroup heading="Chat">
         {toggle(

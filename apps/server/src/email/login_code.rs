@@ -170,7 +170,7 @@ fn code_words(text: &str, most_runs: usize) -> Vec<(String, bool)> {
 /// place. It may not when it could hold a login code: a code-like word, in
 /// groups or not, while the email has a code or its check did not finish;
 /// for an email without a code, such a word after code wording.
-pub(super) fn may_show(text: &str, check: &CodeCheck) -> bool {
+pub(crate) fn may_show(text: &str, check: &CodeCheck) -> bool {
     // The groups joined, and each group on its own.
     let code_like = code_words(text, usize::MAX)
         .iter()

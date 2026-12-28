@@ -19,6 +19,11 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  DIGEST_SENTENCE,
+  type DigestChoice,
+  DigestFields,
+} from "../../digest/DigestFields";
 import { keptTyped } from "../../typed/keptTyped";
 import type { IssuedCode, PeopleApi, PersonDetail } from "./api";
 import { ACCENT_FORMS, PersonAccentPage } from "./PersonAccentPage";
@@ -71,6 +76,7 @@ export function PersonPage(props: PersonPageProps) {
   // The accent could not be read: it is not shown as inherited and not edited.
   const [accentFailed, setAccentFailed] = useState(false);
   const [assistants, setAssistants] = useState<string[]>([]);
+  const [digest, setDigest] = useState<DigestChoice>();
   const [editingAccent, setEditingAccent] = useState(false);
   const [problem, setProblem] = useState("");
   const [open, setOpen] = useState<Open | undefined>();
@@ -99,6 +105,7 @@ export function PersonPage(props: PersonPageProps) {
     setAccentRead(false);
     setAccentFailed(false);
     setAssistants([]);
+    setDigest(undefined);
     // After a reload an accent that is not saved is open again.
     setEditingAccent(keptTyped(ACCENT_FORMS + person) !== undefined);
     setProblem("");
@@ -121,6 +128,11 @@ export function PersonPage(props: PersonPageProps) {
     );
     api.listOwnedAssistants(person).then(
       (names) => mounted.current && setAssistants(names),
+      () => undefined,
+    );
+    // The same for the digest: it is not offered while it cannot be read.
+    api.readDigest(person).then(
+      (found) => mounted.current && setDigest(found),
       () => undefined,
     );
   }, [api, person, load]);
@@ -335,6 +347,20 @@ export function PersonPage(props: PersonPageProps) {
           />
         )}
       </SettingsGroup>
+      {digest && !removed ? (
+        <SettingsGroup heading="Digest email" sentence={DIGEST_SENTENCE}>
+          <DigestFields
+            choice={digest}
+            disabled={working}
+            onChange={(change) =>
+              run(
+                () => api.writeDigest(person, change),
+                () => setDigest({ ...digest, ...change }),
+              )
+            }
+          />
+        </SettingsGroup>
+      ) : null}
       {/* Provisional: removing is a sheet with Cancel and Remove, not a typed word (Q1). */}
       {removed ? null : (
         <SettingsGroup heading="Remove">
