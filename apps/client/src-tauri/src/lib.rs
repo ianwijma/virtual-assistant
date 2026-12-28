@@ -261,6 +261,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     #[cfg(desktop)]
     let taps = feed_sounds(taps, sounds_slot.clone());
     #[cfg(desktop)]
+    let taps = feed_listening(taps, app.handle().clone());
+    #[cfg(desktop)]
     let kind_at_start: Arc<OnceLock<(Arc<DeviceStore>, bool)>> = Arc::default();
     #[cfg(desktop)]
     let taps = feed_desktop_kind(taps, app.handle().clone(), kind_at_start.clone());
@@ -725,6 +727,32 @@ fn feed_sounds(mut taps: VoiceTaps, slot: Arc<OnceLock<Arc<sounds::Sounds>>>) ->
                 && let Some(sounds) = slot.get()
             {
                 sounds.session_ended();
+            }
+            session(event);
+        }));
+    }
+    taps
+}
+
+/// The voice's taps, which also tell the listening (once it exists) what the
+/// server does, so that the microphone is open while the server listens on.
+#[cfg(desktop)]
+fn feed_listening(mut taps: VoiceTaps, app: tauri::AppHandle) -> VoiceTaps {
+    if let Some(text) = taps.text.take() {
+        let app = app.clone();
+        taps.text = Some(Box::new(move |message, stored| {
+            text(message, stored);
+            if let Some(control) = app.try_state::<listening::ListeningControl>() {
+                listening::conversation::on_server_text(&control, message);
+            }
+        }));
+    }
+    if let Some(session) = taps.session.take() {
+        taps.session = Some(Box::new(move |event| {
+            if matches!(event, SessionEvent::Ended(_))
+                && let Some(control) = app.try_state::<listening::ListeningControl>()
+            {
+                listening::conversation::session_ended(&control);
             }
             session(event);
         }));

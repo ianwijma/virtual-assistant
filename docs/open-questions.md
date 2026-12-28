@@ -620,33 +620,45 @@ All of these are in [desktop](design/technical/clients/desktop.md).
 
 ### The web app
 
-98. How does a page know that it only shows things, as on a TV (decision
-    2445)?
-    Reading: an admin sets "Only show" for that device in the admin panel.
-    (from decision 2445) [web app]
-99. What is the link in the admin panel called? The owner: "Open Web App or
-    something like that".
-    Reading: "Open web app".
-    (from decision 2448) [web app]
-100. What does the household form of the web app show besides talking
+100. How does a page know that it only shows things, as on a TV (decision
+     2445)?
+     Reading: an admin sets "Only show" for that device in the admin panel.
+     (from decision 2445) [web app]
+101. What is the link in the admin panel called? The owner: "Open Web App or
+     something like that".
+     Reading: "Open web app".
+     (from decision 2448) [web app]
+102. What does the household form of the web app show besides talking
      (decision 2442)?
      Reading: the same as the household tablet: the idle screen, talking,
      and the household's lists and timers.
      (from decision 2442) [web app]
-101. When and how is the household's address chosen (decision 2449)?
+103. When and how is the household's address chosen (decision 2449)?
      Reading: in the first set-up of the server. It suggests the number
      address it has now, with the advice to keep that fixed in the router,
      or an admin enters a domain name they own that leads to the server.
      The web app always opens at the chosen address, also when somebody
      opens `/app` at another one.
      (from the review of #906) [web app] [networking]
-102. A timer is due on a web app that cannot make a sound, because the
+104. A timer is due on a web app that cannot make a sound, because the
      browser paused the page or blocked its sound. What happens?
      Reading: after 10 seconds it rings on the phone of the person who set
      it, or on the other household devices when nobody was recognised.
      Without any of these nothing rings, and the page shows the timer as
      ended.
      (from the review of #906) [web app] [timers]
+
+### Listening on after an answer, on a computer
+
+99. When the assistant on a computer stops listening, its window goes away.
+    How long does it listen on after an answer, without the talk key or the
+    wake word?
+    Reading: until it was quiet for 30 seconds, the household's long
+    silence, also after the talk key. The window goes with it. Its owner
+    can turn it off on the device's page, and it needs their recorded
+    voice, so that a television can be told from them. This changes
+    decision 2235 for a computer.
+    (from feedback 42 and 43) [summoning]
 
 ## 1. Now
 

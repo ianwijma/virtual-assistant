@@ -60,11 +60,14 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   replayed. It chooses whose calendar to read, but it is never the only
   check on a sensitive action. See
   [identity and sharing](../server/identity-and-sharing.md).
-- On a personal device it is not needed with the push-to-talk key, in a
-  call started with a button and for typing: there the owner is known. It
-  is needed for the wake word, which works for the owner's voice only (on
-  a phone or a tablet once that voice is recorded), and for speech
-  without the wake word in a conversation that listens on. See
+- On a person's own computer it decides nothing: every voice is taken as
+  the owner's (decision 2441). It only counts the voices nobody recognises
+  in a conversation that listens on, so that a television ends it.
+- On a personal phone or tablet it is not needed with the push-to-talk
+  key, in a call started with a button and for typing: there the owner is
+  known. It is needed for the wake word, which works for the owner's voice
+  only once that voice is recorded, and for speech without the wake word in
+  a conversation that listens on. See
   [summoning](summoning.md#ways-to-start-talking-on-a-desktop).
 
 ## The model
@@ -196,6 +199,9 @@ Members missed in noise:
   measured; the sets used have no person who recorded both.
 
 ### The match on a person's own computer
+
+A computer takes every voice as its owner's now (decision 2441). The
+numbers hold for a phone or a tablet, which matches in the same way.
 
 Measured on 27 December 2026 at the default strictness of 0.6, with 96
 generated voices: each is the owner once and a stranger to the 95 others.

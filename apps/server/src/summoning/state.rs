@@ -80,6 +80,9 @@ pub struct ConversationRules {
     /// The device can listen on, by the settings or because a person asks for it. Not on
     /// a device of one person whose voice cannot be told from others.
     pub may_listen_on: bool,
+    /// It is a person's own computer. It also listens on after a turn with the push-to-talk
+    /// key, as it opens its microphone again, and "stop" over an answer ends the listening.
+    pub is_own_computer: bool,
 }
 
 impl Default for ConversationRules {
@@ -89,6 +92,7 @@ impl Default for ConversationRules {
             mode: ConversationMode::AssistantDecides,
             silence_ms: 30_000,
             may_listen_on: true,
+            is_own_computer: false,
         }
     }
 }
