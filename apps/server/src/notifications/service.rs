@@ -1191,6 +1191,20 @@ impl NotificationService {
         }
     }
 
+    /// Send a message that is not a notification to every connected device of
+    /// every admin. A device that is away does not get it later.
+    pub fn send_to_admins<M: Message>(&self, message: &M) {
+        for admin in self.directory.admins() {
+            for device in self.directory.devices_of(&admin) {
+                let id = self.message_ids.lock().unwrap().next();
+                match wrap(id, message) {
+                    Ok(envelope) => self.devices.send(&device, envelope),
+                    Err(error) => tracing::error!("cannot build a message for admins: {error}"),
+                }
+            }
+        }
+    }
+
     /// Answer a refused message with `permission.denied`.
     fn deny(&self, device: &DeviceId, re: MessageId, reason: &str) {
         let id = self.message_ids.lock().unwrap().next();

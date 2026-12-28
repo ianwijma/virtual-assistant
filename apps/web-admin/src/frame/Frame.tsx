@@ -1,4 +1,5 @@
 import {
+  Bug,
   Cpu,
   Desktop,
   Ear,
@@ -124,6 +125,11 @@ import {
   VendorToolsPage,
 } from "../pages/vendor-tools";
 import {
+  createFileReport,
+  type FileReport,
+  ReportSheet,
+} from "../report/ReportSheet";
+import {
   keepPageLocation,
   type Opened,
   type Person,
@@ -180,6 +186,8 @@ const DESTINATIONS = [
   })),
   { name: "About", icon: Info, summary: "Licences of everything in Heem." },
 ];
+
+const REPORT_WORDS = "Report a bug or idea";
 
 const LOGS_VIEWS: Record<string, LogsView | undefined> = {
   Summoning: "summoning",
@@ -305,6 +313,11 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
         : keptTyped(HOUSEHOLD_INVITE_FORM)
           ? "device"
           : undefined,
+  );
+  const [reporting, setReporting] = useState(false);
+  // The dev mock keeps no report.
+  const [fileReport] = useState<FileReport>(() =>
+    onServer ? createFileReport(bridge) : async () => undefined,
   );
   const [signingOut, setSigningOut] = useState(false);
   const [signOutProblem, setSignOutProblem] = useState("");
@@ -671,12 +684,19 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               }
             />
           ))}
+          <RoundButton
+            size="small"
+            aria-label={REPORT_WORDS}
+            title={REPORT_WORDS}
+            className="mt-auto"
+            icon={<Icon icon={Bug} />}
+            onClick={() => setReporting(true)}
+          />
           {signOutControl ? (
             <RoundButton
               size="small"
               aria-label="Sign out"
               title="Sign out"
-              className="mt-auto"
               disabled={signingOut}
               icon={<Icon icon={SignOutIcon} />}
               onClick={signOutControl}
@@ -684,9 +704,17 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           ) : null}
         </Glass>
       ) : showDestinations ? (
-        <Glass className="flex flex-col gap-3 overflow-y-auto p-3">
-          <Search aria-label="Search settings" placeholder="Search" />
-          <List kind="inset" className="p-0">
+        // Only the list scrolls: the buttons at the foot stay in sight.
+        <Glass className="flex min-h-[0] flex-col gap-3 p-3">
+          <Search
+            aria-label="Search settings"
+            placeholder="Search"
+            className="flex-none"
+          />
+          <List
+            kind="inset"
+            className="min-h-[0] flex-1 overflow-y-auto p-0 [&>*]:shrink-0"
+          >
             {destinations.map((one) => (
               <Row
                 key={one.name}
@@ -708,11 +736,18 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             ))}
           </List>
           {signOutBanner}
+          <Button
+            icon={<Bug />}
+            className="flex-none self-start"
+            onClick={() => setReporting(true)}
+          >
+            {REPORT_WORDS}
+          </Button>
           {signOutControl ? (
             <Button
               kind="quiet"
               icon={<SignOutIcon />}
-              className="mt-auto self-start"
+              className="flex-none self-start"
               disabled={signingOut}
               onClick={signOutControl}
             >
@@ -993,6 +1028,12 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
       ) : null}
       {lineOverFrame ? (
         <AdminWaitLine bridge={bridge} className="mt-[var(--safe-top)]" />
+      ) : null}
+      {reporting ? (
+        <ReportSheet
+          fileReport={fileReport}
+          onClose={() => setReporting(false)}
+        />
       ) : null}
       {sheet === "person" ? (
         <InviteSheet

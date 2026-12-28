@@ -37,7 +37,9 @@ use heem_protocol::enrolment::{
     Delete as WireDelete, Done as WireDone, EnrolmentRefused as WireRefused,
     RecordingKind as WireRecordingKind, Submit as WireSubmit,
 };
-use heem_protocol::feedback::{FeedbackFiled, FeedbackKind, FeedbackRefused, FileFeedback};
+use heem_protocol::feedback::{
+    FeedbackFiled, FeedbackKind, FeedbackRefused, FileFeedback, ReportDeviceDescribed,
+};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{AssistantId, CardId, DeviceId, ListId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
@@ -1094,6 +1096,17 @@ impl Session {
                     );
                 }
             }
+            ReportDeviceDescribed::TYPE => {
+                if let (Some(Ok(described)), Some(principal)) =
+                    (envelope.decode::<ReportDeviceDescribed>(), &self.principal)
+                {
+                    self.state.connections.report_devices.resolve(
+                        &principal.device,
+                        self.connection,
+                        described,
+                    );
+                }
+            }
             CardValuesResult::TYPE => {
                 if let (Some(Ok(result)), Some(principal)) =
                     (envelope.decode::<CardValuesResult>(), &self.principal)
@@ -1339,7 +1352,12 @@ impl Session {
                 FeedbackKind::Suggestion => ReportKind::Suggestion,
             },
             words: feedback.words,
-            app_version: feedback.app_version,
+            // The panel's files come with this server.
+            app_version: if self.capabilities.admin_panel {
+                crate::update::running_version()
+            } else {
+                feedback.app_version
+            },
             platform: feedback.platform,
             device_type: feedback.device_type,
             app_log_lines: feedback.app_log_lines,

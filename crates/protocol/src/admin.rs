@@ -1034,6 +1034,9 @@ pub struct ReportPreviewed {
     pub repository: String,
     /// The issue title.
     pub title: String,
+    /// The title as it was written, to edit it. `title` has invisible breaks
+    /// where GitHub would make a mention or a reference of it.
+    pub written_title: String,
     /// The issue text, in Markdown.
     pub body: String,
     /// The revision of the report the preview was built from. Sending needs it.
@@ -1048,7 +1051,8 @@ pub struct ReportPreviewed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub device_type: Option<String>,
-    /// The person's own words, as they stand in the issue.
+    /// The words as they stand in the issue: the person's own, or an admin's
+    /// edit of them.
     pub words: String,
     /// Every fact and log line, the removed ones too.
     pub report_attachments: Vec<ReportAttachment>,
@@ -1232,6 +1236,26 @@ impl std::fmt::Debug for SetGithubToken {
 
 impl Message for SetGithubToken {
     const TYPE: &'static str = "feedback.set_token";
+}
+
+/// Device to server: change the title and the words of a report that waits for
+/// review. What the person wrote is kept beside it. Answered with
+/// `feedback.edited`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct EditReportText {
+    /// The key of the report.
+    pub report_key: String,
+    /// The revision that was looked at. Refused when the report changed since.
+    #[ts(type = "number")]
+    pub review_revision: i64,
+    /// The title from now on. Not empty.
+    pub title: String,
+    /// The words from now on. Not empty.
+    pub words: String,
+}
+
+impl Message for EditReportText {
+    const TYPE: &'static str = "feedback.edit_text";
 }
 
 /// Device to server: leave one attachment out of the issue.

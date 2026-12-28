@@ -663,7 +663,23 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     the recording starts. In the test of the wake word it never does.
     (from the review of #902) [speech to text]
 
+### Feedback reports
+
+103. Does a report also name the version of the server?
+     Reading: yes, as a fact beside the version of the app. An admin can
+     remove it like every other fact.
+     (from feedback 45) [feedback]
+
 ## 1. Now
+
+### Feedback reports
+
+1. The feedback repository is private now, so only its owner and people
+   they let in can create issues there. A token with `public_repo` cannot.
+   The owner thinks of a relay server that creates the issues, so that a
+   household needs no GitHub token. Does it come, where does it run, and
+   how does it keep out spam?
+   (from the review of #903) [feedback]
 
 ## 2. Next
 

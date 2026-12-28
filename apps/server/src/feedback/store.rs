@@ -74,9 +74,9 @@ pub struct StoredReport {
     pub report_key: String,
     /// What kind of report it is.
     pub kind: ReportKind,
-    /// The title.
+    /// The title, as an admin edited it when one did.
     pub title: String,
-    /// The person's own words.
+    /// The person's own words, or an admin's edit of them.
     pub words: String,
     /// The person, none for a guest.
     pub filed_by_person_key: Option<String>,
@@ -154,7 +154,7 @@ pub struct NewReport<'a> {
     pub filed_at: i64,
 }
 
-/// The two tables.
+/// The reports, their attachments and the edits of their text.
 pub struct SqliteFeedbackStore {
     db: Database,
 }
@@ -212,8 +212,10 @@ impl SqliteFeedbackStore {
     pub fn summaries(&self) -> Result<Vec<ReportSummary>, PortError> {
         self.db.with(|connection| {
             let mut statement = connection.prepare(
-                "SELECT report_key, report_kind, title, filed_by_name, filed_at, report_status \
-                 FROM feedback_reports ORDER BY filed_at DESC, report_key",
+                "SELECT report_key, report_kind, coalesce(edit.edited_title, title), \
+                 filed_by_name, filed_at, report_status FROM feedback_reports \
+                 LEFT JOIN feedback_report_text_edits AS edit USING (report_key) \
+                 ORDER BY filed_at DESC, report_key",
             )?;
             statement
                 .query_map([], |row| {
@@ -235,9 +237,12 @@ impl SqliteFeedbackStore {
         self.db.with(|connection| {
             let found = connection
                 .query_row(
-                    "SELECT report_key, report_kind, title, words, filed_by_person_key, \
+                    "SELECT report_key, report_kind, coalesce(edit.edited_title, title), \
+                     coalesce(edit.edited_words, words), filed_by_person_key, \
                      filed_by_name, filed_from_device_key, filed_at, report_status, \
-                     review_revision FROM feedback_reports WHERE report_key = ?1",
+                     review_revision FROM feedback_reports \
+                     LEFT JOIN feedback_report_text_edits AS edit USING (report_key) \
+                     WHERE report_key = ?1",
                     params![report_key],
                     |row| {
                         Ok(StoredReport {
@@ -305,6 +310,31 @@ impl SqliteFeedbackStore {
                     },
                 )
                 .optional()
+        })
+    }
+
+    /// Keep an admin's edit of the title and the words, in place of an earlier one.
+    pub fn edit_text(
+        &self,
+        report_key: &str,
+        review_revision: i64,
+        title: &str,
+        words: &str,
+        edited_by_person_key: &str,
+        edited_at: i64,
+    ) -> Result<ReportEdit, PortError> {
+        self.edit(report_key, review_revision, |transaction| {
+            transaction.execute(
+                "INSERT INTO feedback_report_text_edits \
+                 (report_key, edited_title, edited_words, edited_by_person_key, edited_at) \
+                 VALUES (?1, ?2, ?3, ?4, ?5) \
+                 ON CONFLICT (report_key) DO UPDATE SET \
+                 edited_title = excluded.edited_title, edited_words = excluded.edited_words, \
+                 edited_by_person_key = excluded.edited_by_person_key, \
+                 edited_at = excluded.edited_at",
+                params![report_key, title, words, edited_by_person_key, edited_at],
+            )?;
+            Ok(true)
         })
     }
 
