@@ -1,12 +1,11 @@
 import type { Bridge } from "@heem/bridge";
-import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { openAssistantWindow } from "../assistantWindow/assistantWindow";
 import { windowPeer } from "../chat/windowPeer";
 import { useWindowPlayback } from "../media/useWindowPlayback";
 import { useTimersInSight } from "../notifications/cardWindow";
-import { openAdminPanel } from "../phone";
 import { type AreaRequest, DesktopScreens } from "../screens";
+import { openPanelPageHere } from "./openPanelPage";
 
 // The assistant's own window owns the conversation: a chat here is its mirror.
 const assistantWindow = {
@@ -41,19 +40,20 @@ export function LauncherArea({
   // No card of a ringing timer while the person has the timers in front of them.
   const [openKey, setOpenKey] = useState(request.key);
   useTimersInSight(shown && openKey === "timers");
+  const openPanelPage = useCallback(
+    (page: string) => openPanelPageHere(bridge, page),
+    [bridge],
+  );
   // An admin adds a GitHub token on the admin panel's page "Feedback".
-  const addGithubToken = useCallback(async () => {
-    const result = await openAdminPanel(
-      bridge,
-      (url) => invoke("open_page", { url }),
-      "feedback",
-    );
-    return result.ok ? undefined : result.error;
-  }, [bridge]);
+  const addGithubToken = useCallback(
+    () => openPanelPage("feedback"),
+    [openPanelPage],
+  );
   return (
     <DesktopScreens
       frameless
       onAddGithubToken={addGithubToken}
+      onOpenPanelPage={openPanelPage}
       bridge={bridge}
       startArea={request.key}
       areaRequest={own ?? request}

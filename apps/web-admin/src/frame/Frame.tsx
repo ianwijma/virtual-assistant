@@ -85,6 +85,7 @@ import {
   SHOWN_PAGES,
 } from "../pages/features";
 import type { DraftActions } from "../pages/features/FeaturePage";
+import { HelpPage } from "../pages/help";
 import {
   createFakeHouseholdAccentApi,
   createServerHouseholdAccentApi,
@@ -102,6 +103,7 @@ import {
 import {
   ABOUT_YOU_DESTINATION,
   destinationsFor,
+  HELP_DESTINATION,
   landingFor,
   OWN_SETTINGS,
   PROFILE,
@@ -205,6 +207,7 @@ export const DESTINATIONS = [
     icon: page.icon,
     summary: page.summary,
   })),
+  HELP_DESTINATION,
   { name: "About", icon: Info, summary: "Licences of everything in Heem." },
 ];
 
@@ -606,6 +609,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   const noList =
     memberPage(destination) ||
     destination === ABOUT_YOU ||
+    destination === HELP_DESTINATION.name ||
     destination === "AI providers" ||
     destination === "Speech" ||
     destination === "Appearance" ||
@@ -995,6 +999,15 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               ) : null
             ) : destination === ABOUT_YOU ? (
               <AboutYouPage key={discardCount} api={aboutYouApi} />
+            ) : destination === HELP_DESTINATION.name ? (
+              <HelpPage
+                role={member ? "member" : "admin"}
+                onOpenPage={(name) => {
+                  openDestination(name);
+                  setLevel(memberPage(name) ? "page" : "list");
+                  setDeep(false);
+                }}
+              />
             ) : destination === "Vault" ? (
               <VaultPage api={vaultApi} />
             ) : destination === "AI tools" ? (

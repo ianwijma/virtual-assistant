@@ -707,6 +707,7 @@ export function App(props: { walk?: boolean }) {
               onOpenKeyChange={setOpenKey}
               links={personId !== undefined ? [adminLink] : undefined}
               onAddGithubToken={addGithubToken}
+              onOpenPanelPage={openPanelPage}
               onOpenReport={
                 phone
                   ? (reportKey) => openPanel(`feedback/${reportKey}`)
