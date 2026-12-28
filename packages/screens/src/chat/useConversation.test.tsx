@@ -176,6 +176,21 @@ test("the button to a page stands under the answer once it is complete", async (
     "Thanks",
     "Sure.",
   ]);
+  // A turn that ended without its answer leaves nothing for the next words.
+  for (const [ending, body] of [
+    ["voice.state", { state: "idle" }],
+    ["voice.closed", {}],
+  ] as const) {
+    say(5, "typed", "And a room?");
+    bring("help.page_offered", {
+      assistant: "juno",
+      page_name: "Devices",
+      page_address: "devices",
+    });
+    bring(ending, body);
+    say(6, "assistant", "Your timer is done.");
+    expect(shown().at(-1)).toBe("Your timer is done.");
+  }
   fireEvent.click(screen.getByRole("button", { name: "Open AI providers" }));
   expect(onOpenPanelPage).toHaveBeenCalledWith("ai-providers");
   expect(await screen.findByText("It could not be opened.")).toBeTruthy();

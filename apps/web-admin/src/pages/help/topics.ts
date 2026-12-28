@@ -13,11 +13,15 @@ export type ListedTopic = {
   member_answer?: string;
   /** The page of that other answer. */
   member_page_name?: string;
-  /** The words of the screens that the answers name. A test looks for them. */
-  named_labels: string[];
+  /**
+   * The words of the screens that the answers name, by the place of the screen
+   * in the code. A test looks for each of them there.
+   */
+  named_labels: Record<string, string[]>;
 };
 
-export const LISTED_TOPICS: ListedTopic[] = listed;
+// Each topic names other places, so its own type does not fit a record.
+export const LISTED_TOPICS = listed as unknown as ListedTopic[];
 
 /** A question about Heem, with the answer for the person who reads it. */
 export type HelpTopic = {

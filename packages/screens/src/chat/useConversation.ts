@@ -595,11 +595,15 @@ export function useConversation(
         setMuted(message.muted ?? false);
         // An answer that was cut off is never marked complete. With several at
         // work an idle does not say whose turn ended.
-        if (message.state === "idle" && atWork.current.size === 1)
+        if (message.state === "idle" && atWork.current.size <= 1) {
           atWork.current.clear();
+          // Its answer did not come: the next one is about something else.
+          offered.current.clear();
+        }
       }),
       bridge.on("voice.closed", () => {
         atWork.current.clear();
+        offered.current.clear();
         conversation.current += 1;
         conversationId.current = undefined;
         setDeviceState("idle");
