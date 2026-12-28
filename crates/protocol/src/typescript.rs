@@ -349,11 +349,17 @@ pub fn protocol_ts() -> String {
     o.message::<admin::ReportPreviewed>();
     o.message::<admin::SendReport>();
     o.message::<admin::ReportSent>();
+    o.message::<admin::AddReportPictures>();
+    o.message::<admin::LeaveReportPicturesOut>();
     o.message::<admin::SetGithubToken>();
     o.message::<admin::ReadGithubToken>();
     o.message::<admin::RemoveGithubToken>();
     o.message::<admin::GithubTokenState>();
     o.message::<admin::MarkReportReported>();
+    o.plain::<admin::ReportPicture>();
+    o.message::<admin::ReadReportPicture>();
+    o.message::<admin::ReportPictureRead>();
+    o.message::<admin::SetReportPictureRemoved>();
     o.message::<admin::EditReportText>();
     o.message::<admin::RemoveReportAttachment>();
     o.message::<admin::RestoreReportAttachment>();

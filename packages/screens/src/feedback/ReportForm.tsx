@@ -1,6 +1,7 @@
 import type { FeedbackKind } from "@heem/bridge";
 import { Banner, Button, Field } from "@heem/ui";
 import { useId } from "react";
+import { ReportPictures } from "./ReportPictures";
 
 /** Why the last Send did not work: home said no, or gave no answer. */
 export type ReportFailure = "refused" | "unreachable";
@@ -20,6 +21,13 @@ export type ReportFormProps = {
   /** The person's words. The caller keeps them while the settings are open. */
   words: string;
   onWordsChange: (words: string) => void;
+  /** The pictures the person added, each the base64 of a JPEG. */
+  pictures: readonly string[];
+  /** See `ReportPictures`. */
+  onAddPictures: (added: Promise<readonly string[]>) => void;
+  onRemovePicture: (index: number) => void;
+  /** Pictures that were picked are not ready yet: Send waits for them. */
+  preparing?: boolean;
   onSend: () => void;
   /** Send is busy, and the words cannot be changed. */
   sending?: boolean;
@@ -34,6 +42,10 @@ export function ReportForm({
   kind,
   words,
   onWordsChange,
+  pictures,
+  onAddPictures,
+  onRemovePicture,
+  preparing,
   onSend,
   sending,
   failure,
@@ -56,6 +68,13 @@ export function ReportForm({
         disabled={sending}
         aria-describedby={sentId}
       />
+      <ReportPictures
+        pictures={pictures}
+        onAdd={onAddPictures}
+        onRemove={onRemovePicture}
+        preparing={preparing}
+        disabled={sending}
+      />
       {/* Not the field's `hint`, which is smaller than the approved line. */}
       <p id={sentId} className="type-label m-[0] text-text-2">
         Sends the app version, platform, device type and recent logs. An admin
@@ -66,7 +85,7 @@ export function ReportForm({
       <Button
         kind="primary"
         className="md:self-end"
-        disabled={words.trim() === ""}
+        disabled={words.trim() === "" || preparing}
         waiting={sending}
         onClick={onSend}
       >
