@@ -41,6 +41,8 @@ declare global {
       describeStores(): Promise<StoresSummary>;
       /** Take a block out of the middle of the stored database. */
       damage(): Promise<void>;
+      /** Keep files next to the database until the browser takes no more. */
+      fillStorage(): Promise<void>;
       /** Clear the copy with a worker of its own. */
       clear(): Promise<void>;
     };
@@ -168,6 +170,43 @@ async function damage(): Promise<void> {
   }
 }
 
+/** Random, since Firefox makes what it stores smaller where it can. */
+function randomFile(size: number): Uint8Array {
+  const content = new Uint8Array(size);
+  // The browser gives this many at a time.
+  for (let start = 0; start < size; start += 65_536) {
+    crypto.getRandomValues(content.subarray(start, start + 65_536));
+  }
+  return content;
+}
+
+async function fillStorage(): Promise<void> {
+  const database = await answerOf(indexedDB.open(DATABASE_NAME));
+  /** Whether there was room for it. */
+  const keepFile = (name: string, size: number) =>
+    new Promise<boolean>((resolve, reject) => {
+      const transaction = database.transaction("kept_files", "readwrite");
+      transaction.oncomplete = () => resolve(true);
+      transaction.onabort = () => {
+        const { error } = transaction;
+        if (error?.name === "QuotaExceededError") resolve(false);
+        else reject(error);
+      };
+      transaction
+        .objectStore("kept_files")
+        .put(randomFile(size), ["figures", name]);
+    });
+  try {
+    for (let size = 1024 * 1024; size >= 1024; size /= 4) {
+      for (let count = 0; await keepFile(`${size}-${count}`, size); count++) {
+        if (count === 100) throw new Error("the storage does not fill up");
+      }
+    }
+  } finally {
+    database.close();
+  }
+}
+
 function clear(): Promise<void> {
   const clearing = new Worker(new URL("./worker.ts", import.meta.url), {
     type: "module",
@@ -177,6 +216,7 @@ function clear(): Promise<void> {
 
 window.savedCopy = {
   damage,
+  fillStorage,
   clear,
   send: (type, body) => {
     bridge.send(type as keyof Messages, body as never);

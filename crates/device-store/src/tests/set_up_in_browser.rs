@@ -227,6 +227,103 @@ fn what_a_device_holds_stays_only_for_whom_it_is_of() {
     }
 }
 
+/// Undo the mark of a removal, as the browser does when it refuses the save.
+fn undo_mark(path: &Path) {
+    let connection = Connection::open(path).unwrap();
+    let undo = "UPDATE signed_in_person SET home_removed_device = 0";
+    connection.execute(undo, []).unwrap();
+}
+
+/// How many rows name a file that home can send again, and one that it cannot.
+fn named_files_of(store: &DeviceStore) -> (usize, usize) {
+    let named = super::super::place::named_files(&store.lock().unwrap()).unwrap();
+    let contents = |(folder, _): &&(String, String)| folder == "clipboard_contents";
+    let not_fetched = named.iter().filter(contents).count();
+    (named.len() - not_fetched, not_fetched)
+}
+
+/// Sam's store with a photo, a copied file and a change, all kept. Then the
+/// browser is full, and takes so many saves once room was made.
+fn sams_full_store(path: &Path, saves_in_new_room: usize) -> DeviceStore {
+    let mut store = DeviceStore::open(path).unwrap();
+    block_on(async {
+        store.keep_person_with_sign_in(Some(&PersonId("sam".to_owned())));
+        SignInStore::keep(&store, sign_in("c")).await.unwrap();
+        store.add(change("c1")).await.unwrap();
+        let photo = store.keep_person_photo(None, "sam", "image/png", &[1]);
+        assert!(photo.await.unwrap());
+    });
+    store
+        .lock()
+        .unwrap()
+        .execute_batch(
+            "PRAGMA foreign_keys = OFF; \
+             INSERT INTO device_clipboard_item_contents \
+             (clipboard_item_id, media_type, size_bytes, content_sha256, local_file_name) \
+             VALUES ('copy', 'image/png', 1, 'ab', 'copy.bin'); \
+             PRAGMA foreign_keys = ON;",
+        )
+        .unwrap();
+    store.place = Arc::new(RefusingPlace {
+        saves_in_new_room: AtomicUsize::new(saves_in_new_room),
+        ..RefusingPlace::default()
+    });
+    store
+}
+
+#[test]
+fn a_removal_without_room_takes_the_place_of_what_home_can_send_again() {
+    let (_dir, path) = store_file();
+    let store = sams_full_store(&path, 1);
+    assert_eq!(named_files_of(&store), (1, 1));
+    assert!(store.mark_home_removed_device().unwrap());
+    undo_mark(&path);
+    assert!(block_on(store.store_home_removal()).unwrap());
+
+    // The next start knows it without home, and nothing that waits is lost.
+    drop(store);
+    let store = open(&path);
+    assert!(store.home_removed_device().unwrap());
+    assert_eq!(named_files_of(&store), (0, 1));
+    assert_eq!(block_on(store.waiting()).unwrap().len(), 1);
+}
+
+#[test]
+fn a_removal_that_is_refused_goes_along_with_a_later_write() {
+    let (_dir, path) = store_file();
+    let store = sams_full_store(&path, 0);
+    store.mark_home_removed_device().unwrap();
+    undo_mark(&path);
+    let refused = block_on(store.store_home_removal()).unwrap_err();
+    assert_eq!(refused.reason, DeviceCopySaveFailure::Full);
+    undo_mark(&path);
+    // Hidden in this run all the same.
+    assert!(store.home_removed_device().unwrap());
+    assert_eq!(store.kept_now().unwrap(), None);
+    assert_eq!(store.signed_in_person().unwrap(), None);
+    assert_eq!(block_on(LastPageStore::kept(&store)).unwrap(), None);
+    assert!(!open(&path).home_removed_device().unwrap());
+
+    let _refused = block_on(store.keep_waiting_registration(&registration("t1")));
+    assert!(open(&path).home_removed_device().unwrap());
+
+    // Sam pairs it again: no later write marks it.
+    store.keep_person_with_sign_in(Some(&PersonId("sam".to_owned())));
+    let _refused = block_on(SignInStore::keep(&store, sign_in("new")));
+    let _refused = block_on(store.add(change("c2")));
+    assert!(!store.home_removed_device().unwrap());
+    assert!(!open(&path).home_removed_device().unwrap());
+}
+
+#[test]
+fn a_row_whose_file_is_gone_goes_unless_home_cannot_send_it() {
+    let (_dir, path) = store_file();
+    let store = sams_full_store(&path, 0);
+    super::super::place::drop_rows_without_file(&store.lock().unwrap(), &Default::default())
+        .unwrap();
+    assert_eq!(named_files_of(&store), (0, 1));
+}
+
 /// Fill the page this table begins at with nonsense.
 fn damage(path: &Path, table: &str) {
     let connection = Connection::open(path).unwrap();

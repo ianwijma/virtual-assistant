@@ -3,7 +3,12 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page } from "@playwright/test";
+import {
+  type BrowserContext,
+  type BrowserType,
+  expect,
+  type Page,
+} from "@playwright/test";
 import {
   ask,
   expectStored,
@@ -220,15 +225,13 @@ for (const lastWrite of [undefined, "as_it_paused"]) {
   );
 }
 
-test("a save the browser refuses is told, and the change is gone", async ({
-  browserName,
-  browserType,
-}) => {
+/** Work in a browser with 10 MB of room for the site. */
+async function inLittleRoom(
+  browserType: BrowserType,
+  work: (context: BrowserContext) => Promise<void>,
+) {
   const room = 10 * MEGABYTE;
-  // Random, since Firefox makes what it stores smaller where it can.
-  const tooLarge = randomBytes(15 * MEGABYTE).toString("base64");
-  const partOfIt = tooLarge.slice(MEGABYTE, MEGABYTE + 40);
-  if (browserName === "firefox") {
+  if (browserType.name() === "firefox") {
     // Firefox reads the room of all sites when it starts, in kilobytes.
     // Playwright's own option for its settings comes too late for that.
     const setting = "dom.quotaManager.temporaryStorage.fixedLimit";
@@ -241,14 +244,50 @@ test("a save the browser refuses is told, and the change is gone", async ({
   await inBrowser(browserType, async (context) => {
     // Set before the page opens: the browser remembers for a while how much
     // room it found. The database itself fits easily.
-    if (browserName === "chromium") {
+    if (browserType.name() === "chromium") {
       const browser = await context.newCDPSession(await context.newPage());
       await browser.send("Storage.overrideQuotaForOrigin", {
         origin: PAGE_ORIGIN,
         quotaSize: room,
       });
     }
+    await work(context);
+  });
+}
 
+test("a copy is cleared also when the storage is full", async ({
+  browserType,
+}) => {
+  await inLittleRoom(browserType, async (context) => {
+    const tab = await openTab(context);
+    await goTo(tab, "before_the_clear");
+    await expectStored(tab, "before_the_clear");
+    const roomBefore = await storageEstimate(tab);
+    try {
+      await tab.evaluate(() => window.savedCopy.fillStorage());
+      await tab.evaluate(() => window.savedCopy.clear());
+      expect(await hasStored(tab, "before_the_clear")).toBe(false);
+      await expectNewCopy(await openTab(context));
+    } catch (error) {
+      console.log("The storage of the site:", {
+        roomBefore,
+        roomAfter: await storageEstimate(tab),
+        stores: await tab
+          .evaluate(() => window.savedCopy.describeStores())
+          .catch(String),
+      });
+      throw error;
+    }
+  });
+});
+
+test("a save the browser refuses is told, and the change is gone", async ({
+  browserType,
+}) => {
+  // Random, since Firefox makes what it stores smaller where it can.
+  const tooLarge = randomBytes(15 * MEGABYTE).toString("base64");
+  const partOfIt = tooLarge.slice(MEGABYTE, MEGABYTE + 40);
+  await inLittleRoom(browserType, async (context) => {
     const tab = await openTab(context);
     await goTo(tab, "before_the_refusal");
     await expectStored(tab, "before_the_refusal");

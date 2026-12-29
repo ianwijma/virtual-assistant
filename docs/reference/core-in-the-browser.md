@@ -43,15 +43,25 @@ The page is in `packages/bridge/src/saved-copy-worker.ts`, the core in
   announces the device again with them; the core does not. They go in the
   write that keeps the sign-in.
 - **Another person pairs a browser that holds somebody's copy.** The core
-  ends, clears the whole copy and stores only the new sign-in. Then the page
+  ends, clears the whole copy, also without room, and stores only the new
+  sign-in. Then the page
   hears `startAgain` and loads anew. When the browser refuses, it hears
   `startAgainFailed`. Whatever goes wrong in between, the new sign-in never
   stands next to the first person's data: at worst the browser is not set up.
 - **Clearing does not open the copy.** `clearSavedCopy` runs in a worker of
   its own, for a reset, a sign-out and a damaged copy. It takes the place from
   any other tab, also a paused one, and works without room. Only when the
-  browser's own stores are broken does it delete the whole IndexedDB database,
-  which fails as `place_taken` while another tab has it open.
+  browser's own stores are broken does it delete the whole IndexedDB database.
+  Every tab that runs lets go of it for that. A paused tab does not: then it
+  fails as `place_taken` after 10 seconds, and so does opening the copy until
+  that tab wakes or is closed.
+- **When home removed the browser and there is no room to note it,** the core
+  first deletes what home can send again: figures, photos of people and
+  wallpaper pictures. Nothing that waits to be sent is touched. If the note is
+  still refused, the copy stays hidden while the page is open, the page hears
+  `device_copy.save_failed`, and the note goes along with every later write.
+  What is left: a page that is closed before any write fits, and is opened
+  again without home, shows the copy until home is reached.
 - **A damaged copy has its own reason,** `damaged`: blocks are missing, or
   SQLite calls the file corrupt or no database, when the copy is opened. A
   damaged part that only a later read meets fails that read.

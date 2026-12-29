@@ -1,6 +1,8 @@
 //! The announcement of a household device that waits for an admin, in
 //! `waiting_household_registration`.
 
+use std::sync::atomic::Ordering;
+
 use heem_core::ports::PortError;
 use heem_protocol::device_copy::WaitingRegistration;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -30,12 +32,13 @@ impl DeviceStore {
                 &format!(
                     "INSERT OR REPLACE INTO waiting_household_registration \
                      (id, waiting_token, device_name, room_name) SELECT 1, ?1, ?2, ?3 \
-                     WHERE NOT EXISTS (SELECT 1 FROM kept_sign_in) OR {HOME_REMOVED_DEVICE}"
+                     WHERE ?4 OR NOT EXISTS (SELECT 1 FROM kept_sign_in) OR {HOME_REMOVED_DEVICE}"
                 ),
                 params![
                     registration.waiting_token,
                     registration.device_name,
-                    registration.room_name
+                    registration.room_name,
+                    self.home_removed_now.load(Ordering::SeqCst)
                 ],
             )
             .map_err(port_error)?;

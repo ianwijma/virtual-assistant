@@ -35,7 +35,6 @@
 //!   late by the host, once the page's way in exists.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -283,10 +282,6 @@ pub struct DeviceCopy {
     wallpaper_wanted: Arc<Mutex<WallpaperWanted>>,
     /// An item another device sent here: the item, and the device it came from.
     clipboard_notice: Arc<Notice<(ClipboardItemId, DeviceId)>>,
-    /// Home said in this run that it does not know this device any more, and
-    /// nobody has paired it since. The store keeps that too, unless it has no
-    /// room: what the device holds is hidden then as well.
-    home_removed_now: AtomicBool,
     /// Home said that it does not know this device any more.
     home_removed_notice: Arc<Notice<()>>,
     /// The same, before the store keeps it.
@@ -352,7 +347,6 @@ impl DeviceCopy {
             wallpaper_notice: Arc::new(Notice::default()),
             wallpaper_wanted: Arc::default(),
             clipboard_notice: Arc::new(Notice::default()),
-            home_removed_now: AtomicBool::new(false),
             home_removed_notice: Arc::new(Notice::default()),
             removal_ahead_notice: Arc::new(Notice::default()),
             signed_in_notice: Arc::new(Notice::default()),
@@ -424,7 +418,12 @@ impl DeviceCopy {
     /// be. On a disk it runs before this returns.
     fn once_saved(&self, then: impl FnOnce(Result<(), PortError>) + SendOutsideWasm + 'static) {
         let store = self.store.clone();
-        let mut task: Task = Box::pin(async move { then(store.saved().await) });
+        self.run(Box::pin(async move { then(store.saved().await) }));
+    }
+
+    /// Run this task: before this returns when it has nothing to wait for, as
+    /// on a disk, and else on its own.
+    fn run(&self, mut task: Task) {
         if (&mut task).now_or_never().is_none() {
             self.host.start_task(task);
         }
@@ -725,7 +724,6 @@ impl DeviceCopy {
 
     /// Home told whose device this is.
     fn signed_in_as(&self, person: Option<PersonId>) {
-        self.home_removed_now.store(false, Ordering::SeqCst);
         *lock(&self.own_person) = person;
         *lock(&self.household) = None;
     }
@@ -833,12 +831,6 @@ impl DeviceCopy {
         self.store.kept_now().ok().flatten().is_some()
     }
 
-    /// Whether home removed this device and nobody has paired it since, also
-    /// when the store could not note that.
-    fn home_removed_device(&self) -> Result<bool, PortError> {
-        Ok(self.home_removed_now.load(Ordering::SeqCst) || self.store.home_removed_device()?)
-    }
-
     /// Keep the own person of a welcome in the store, so it is known offline
     /// after a restart. Without a kept sign-in the person waits, and the store
     /// writes both together. On a device that home had removed this ends the
@@ -866,17 +858,17 @@ impl DeviceCopy {
         if is_news {
             self.removal_ahead_notice.fire(());
         }
-        let marked = self.store.mark_home_removed_device();
-        if !matches!(marked, Ok(false)) {
-            self.home_removed_now.store(true, Ordering::SeqCst);
-        }
-        match marked {
+        match self.store.mark_home_removed_device() {
             Ok(true) => {
+                let store = self.store.clone();
                 let notice = self.home_removed_notice.clone();
-                self.once_saved(move |saved| match saved {
-                    Ok(()) => notice.fire(()),
-                    Err(error) => removal_not_noted(&error),
-                });
+                self.run(Box::pin(async move {
+                    match store.store_home_removal().await {
+                        Ok(true) => notice.fire(()),
+                        Ok(false) => {}
+                        Err(error) => removal_not_noted(&error.into()),
+                    }
+                }));
             }
             Ok(false) => {}
             Err(error) => removal_not_noted(&error),
@@ -1805,14 +1797,14 @@ impl DeviceCopyHost for DeviceCopy {
         if let Some(reply) = waiting_registration::answer(&self.store, message).await {
             return reply;
         }
-        match self.home_removed_device() {
+        match self.store.home_removed_device() {
             Ok(false) => {}
             Ok(true) => return home_removed::answer(message),
             Err(error) => return read_failed(&error),
         }
         let reply = self.answer_from_store(message).await;
         // Home may have removed the device while this was read.
-        match self.home_removed_device() {
+        match self.store.home_removed_device() {
             Ok(false) => reply,
             Ok(true) => home_removed::answer(message),
             Err(error) => read_failed(&error),
@@ -1837,7 +1829,6 @@ impl DeviceCopyHost for DeviceCopy {
 
     async fn sign_in_forgotten(&self) {
         self.stop_feedback_sender();
-        self.home_removed_now.store(false, Ordering::SeqCst);
         *lock(&self.own_person) = None;
         *lock(&self.household) = None;
         lock(&self.last_up_to_date).forget();
@@ -2134,7 +2125,7 @@ fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
 #[cfg(test)]
 mod tests {
     use std::sync::LazyLock;
-    use std::sync::atomic::AtomicUsize;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use heem_bridge::relay::SessionId;
     use heem_protocol::Message;
