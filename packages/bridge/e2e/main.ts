@@ -1,6 +1,7 @@
 // The test page: the web app's bridge and nothing else. A test sends any bridge
 // message through it, and reads every message that came back.
 import {
+  clearSavedCopy,
   createSavedCopyBridge,
   type SavedCopyOpenFailure,
 } from "../src/saved-copy-worker";
@@ -38,6 +39,10 @@ declare global {
       hasStored(text: string): Promise<boolean>;
       /** What the browser's stores hold, to explain a failure. */
       describeStores(): Promise<StoresSummary>;
+      /** Take a block out of the middle of the stored database. */
+      damage(): Promise<void>;
+      /** Clear the copy with a worker of its own. */
+      clear(): Promise<void>;
     };
   }
 }
@@ -149,7 +154,30 @@ async function describeStores(): Promise<StoresSummary> {
   }
 }
 
+async function damage(): Promise<void> {
+  const database = await answerOf(indexedDB.open(DATABASE_NAME));
+  try {
+    const transaction = database.transaction("database_blocks", "readwrite");
+    await answerOf(transaction.objectStore("database_blocks").delete(1));
+    await new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally {
+    database.close();
+  }
+}
+
+function clear(): Promise<void> {
+  const clearing = new Worker(new URL("./worker.ts", import.meta.url), {
+    type: "module",
+  });
+  return clearSavedCopy(clearing, DATABASE_NAME);
+}
+
 window.savedCopy = {
+  damage,
+  clear,
   send: (type, body) => {
     bridge.send(type as keyof Messages, body as never);
   },

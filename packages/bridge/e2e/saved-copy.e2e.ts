@@ -5,10 +5,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import {
+  ask,
   expectStored,
   hasStored,
   inBrowser,
   openTab,
+  pauseTab,
   profilePath,
   received,
   send,
@@ -69,6 +71,98 @@ test("the copy is still there after the browser was closed", async ({
   });
 });
 
+/** A tab that opens after a clear finds an empty copy, and can keep one. */
+async function expectNewCopy(page: Page) {
+  const identity = "device_copy.identity";
+  expect(await ask(page, "device_copy.identity_read", {}, identity)).toEqual(
+    {},
+  );
+  expect(await received(page, "session.page_location")).toEqual([]);
+  await goTo(page, "after_the_clear");
+  await expectStored(page, "after_the_clear");
+}
+
+test("a household device still waits for an admin after a restart", async ({
+  browserType,
+}) => {
+  const registration = {
+    waiting_token: "a-secret-token",
+    device_name: "Kitchen",
+    room_name: "Kitchen",
+  };
+  const answer = "device_copy.waiting_registration";
+  const read = (page: Page) =>
+    ask(page, "device_copy.waiting_registration_read", {}, answer);
+  await inBrowser(browserType, async (context) => {
+    const tab = await openTab(context);
+    expect(await read(tab)).toEqual({});
+    const save = "device_copy.waiting_registration_save";
+    const saved = await ask(tab, save, registration, answer);
+    expect(saved).toEqual({ registration });
+    // The answer came once it was stored.
+    expect(await hasStored(tab, registration.waiting_token)).toBe(true);
+  });
+  await inBrowser(browserType, async (context) => {
+    const tab = await openTab(context);
+    expect(await read(tab)).toEqual({ registration });
+    const forget = "device_copy.waiting_registration_forget";
+    expect(await ask(tab, forget, {}, answer)).toEqual({});
+    expect(await read(await openTab(context))).toEqual({});
+  });
+});
+
+test("a cleared copy is gone, also for a tab that was paused", async ({
+  browserType,
+}) => {
+  await inBrowser(browserType, async (context) => {
+    const older = await openTab(context);
+    await goTo(older, "of_the_older_tab");
+    await expectStored(older, "of_the_older_tab");
+    // The tab that clears opened first, so the paused one has the copy.
+    const clearing = await openTab(context);
+    const paused = await openTab(context);
+    await expectKeptLocation(paused, "of_the_older_tab");
+    await pauseTab(paused);
+
+    await clearing.evaluate(() => window.savedCopy.clear());
+    expect(await hasStored(clearing, "of_the_older_tab")).toBe(false);
+
+    await paused.evaluate(() => window.savedCopy.wakeWorker());
+    await goTo(paused, "too_late");
+    await expectSaveFailed(paused, "place_taken");
+    expect(await hasStored(clearing, "too_late")).toBe(false);
+    await expectNewCopy(await openTab(context));
+  });
+});
+
+test("a damaged copy is told as damaged, and can be cleared", async ({
+  browserType,
+}) => {
+  await inBrowser(browserType, async (context) => {
+    const tab = await openTab(context);
+    await goTo(tab, "before_the_damage");
+    await expectStored(tab, "before_the_damage");
+  });
+  await inBrowser(
+    browserType,
+    async (context) => {
+      const tab = await openTab(context);
+      // Its own core has read the copy by then, and writes nothing.
+      await expectKeptLocation(tab, "before_the_damage");
+      await tab.evaluate(() => window.savedCopy.damage());
+
+      const damaged = await openTab(context);
+      await expect
+        .poll(() => damaged.evaluate(() => window.savedCopy.openFailures))
+        .toMatchObject([{ reason: "damaged" }]);
+      await damaged.evaluate(() => window.savedCopy.clear());
+      await expectNewCopy(await openTab(context));
+    },
+    "profile",
+    /damaged|bridge: transport failed/,
+  );
+});
+
 /** Pause the tab's worker: while it does nothing, or right after it handed the
  * write of `lastWrite` to the browser. Gives the time from which it stands
  * still. */
@@ -110,6 +204,14 @@ for (const lastWrite of [undefined, "as_it_paused"]) {
         await goTo(older, "too_late");
         await expectSaveFailed(older, "place_taken");
         await expectStoodStill(older, pausedFrom, pausedTo);
+        // It never connects again: the server would end the connection of the
+        // newer tab for it.
+        await expect
+          .poll(async () => {
+            await send(older, "session.retry", {});
+            return (await received(older, "session.connect_failed")).at(-1);
+          })
+          .toMatchObject({ reason: "this program may not connect any more" });
 
         expect(await hasStored(newer, "too_late")).toBe(false);
         await expectKeptLocation(await openTab(context), "of_the_newer_tab");

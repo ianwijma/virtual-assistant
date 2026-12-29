@@ -30,6 +30,67 @@ async function expectConnected(tab: Page) {
     .not.toHaveLength(0);
 }
 
+/**
+ * Send these messages to the server on a connection of their own, each after the
+ * answer to the one before. Gives the types of the answers. The core of the web
+ * app sends nothing but the sign-in until it is signed in, so the first set-up
+ * goes this way, as it does from the admin panel.
+ */
+function askServer(tab: Page, messages: { type: string; body: unknown }[]) {
+  return tab.evaluate(async (messages) => {
+    const socket = new WebSocket(`wss://${location.host}/connection`);
+    const answers: string[] = [];
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const sendNext = () => {
+          const message = messages[answers.length];
+          if (!message) return resolve();
+          socket.send(JSON.stringify({ ...message, id: answers.length + 1 }));
+        };
+        socket.onopen = sendNext;
+        socket.onmessage = ({ data }) => {
+          if (typeof data !== "string") return;
+          const { type, re } = JSON.parse(data);
+          if (re !== answers.length + 1) return;
+          answers.push(type);
+          sendNext();
+        };
+        socket.onclose = () =>
+          reject(new Error(`the server hung up after: ${answers.join(", ")}`));
+      });
+    } finally {
+      socket.close();
+    }
+    return answers;
+  }, messages);
+}
+
+/** Tell the server where it can send its mails. */
+async function setUpMail(tab: Page, server: TestServer) {
+  const answers = await askServer(tab, [
+    {
+      type: "session.hello",
+      body: {
+        version: { major: 1, minor: 0 },
+        app_version: "test",
+        capabilities: { screen: true, text_input: true },
+      },
+    },
+    {
+      type: "setup.mail_account",
+      body: {
+        host: "127.0.0.1",
+        port: server.mail.port,
+        security: "none",
+        username: "",
+        password: "",
+        from_address: "heem@example.org",
+      },
+    },
+  ]);
+  expect(answers).toEqual(["session.welcome", "setup.saved"]);
+}
+
 /** Sign this browser in as a web app of the person, with a mailed code. */
 async function signIn(tab: Page, server: TestServer) {
   const mailsBefore = server.mail.countTo(EMAIL);
@@ -125,19 +186,7 @@ test("a change to a list waits in the browser until home is back", async ({
       const listId =
         await test.step("with home, it is stored and accepted", async () => {
           await expectConnected(tab);
-          await ask(
-            tab,
-            "setup.mail_account",
-            {
-              host: "127.0.0.1",
-              port: server.mail.port,
-              security: "none",
-              username: "",
-              password: "",
-              from_address: "heem@example.org",
-            },
-            "setup.saved",
-          );
+          await setUpMail(tab, server);
           await signIn(tab, server);
           const made = await ask(
             tab,
