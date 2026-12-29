@@ -10,6 +10,7 @@ import {
   currentLux,
   watchTappedNotification,
 } from "./androidShell";
+import { tauriAppUpdateApi } from "./appUpdate";
 import { onBackButton } from "./backButton";
 import { deviceCapabilities } from "./capabilities";
 import { tauriCards } from "./cards";
@@ -73,6 +74,7 @@ function tauriPlatform(): AppPlatform {
           computerComfort: tauriComputerComfort,
           commandKeys: tauriCommandKeysApi(),
           cardText: tauriCardTextApi(),
+          appUpdate: tauriAppUpdateApi(),
           assistantWindowSettings: assistantApart
             ? tauriAssistantWindowApi()
             : undefined,

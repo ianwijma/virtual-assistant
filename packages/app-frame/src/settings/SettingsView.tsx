@@ -12,6 +12,8 @@ import {
   Backdrop,
   BackLink,
   Banner,
+  BannerSlot,
+  Button,
   type DeviceKind,
   type HeemVersions,
   Icon,
@@ -56,6 +58,7 @@ import { useAssistantWindowDraft } from "../assistantWindow/useAssistantWindowSe
 import { AboutYouRow, aboutYouWords } from "./AboutYouRow";
 import { AccentRow } from "./AccentRow";
 import { AssistantWindowPage } from "./AssistantWindowPage";
+import type { AppUpdateApi } from "./appUpdate";
 import {
   CardTextSettings,
   cardTextSearchTexts,
@@ -91,6 +94,8 @@ import {
   settingsGroups,
   withAssistants,
 } from "./store";
+import { UpdateRows, updateSearchTexts } from "./UpdateRows";
+import { useAppUpdate } from "./useAppUpdate";
 import { useCommandKeys } from "./useCommandKeys";
 import type { KnownHouseholdDevices } from "./useHouseholdDevices";
 import { useListening } from "./useListening";
@@ -127,6 +132,11 @@ export type SettingsViewProps = {
    * there is no group "Notifications" (the phone, a household computer).
    */
   cardTextApi?: CardTextApi;
+  /**
+   * The desktop client's own update. Without it, or where the app does not
+   * update itself, there is no group "Updates" and no bar.
+   */
+  appUpdateApi?: AppUpdateApi;
   /**
    * The accent of this device: its kind, the household's accent, and what the
    * device shows while it follows that. Without it no Accent row.
@@ -292,6 +302,7 @@ export function SettingsView({
   hideDesktopOnly = false,
   microphoneApi,
   cardTextApi,
+  appUpdateApi,
   accent,
   yourVoice,
   voiceRecorded,
@@ -309,6 +320,7 @@ export function SettingsView({
   );
   const commandKeys = useCommandKeys(commandKeysApi);
   const phoneListening = usePhoneListening(phoneSettingsApi);
+  const appUpdate = useAppUpdate(appUpdateApi);
   const assistantWindow = useAssistantWindowDraft(assistantWindowApi, active);
   const [search, setSearch] = useState("");
   const [asking, setAsking] = useState(false);
@@ -663,6 +675,10 @@ export function SettingsView({
     !!onOpenAboutYou &&
     (!search.trim() ||
       Object.values(aboutYouWords).some((text) => matches(text, search)));
+  const updatesFound =
+    !!appUpdate &&
+    (!search.trim() ||
+      updateSearchTexts(appUpdate).some((text) => matches(text, search)));
   // Voice holds the listening page and About the licences; a search does not
   // look through either.
   const visibleGroups = settingsGroups.filter((group) =>
@@ -682,11 +698,14 @@ export function SettingsView({
                   ? cardTextFound
                   : group.group_id === "about_you"
                     ? aboutYouFound
-                    : found.some(
-                        (definition) => definition.group_id === group.group_id,
-                      ) ||
-                      (group.group_id === "sound" &&
-                        (microphoneFound || doNotDisturbFound)),
+                    : group.group_id === "updates"
+                      ? updatesFound
+                      : found.some(
+                          (definition) =>
+                            definition.group_id === group.group_id,
+                        ) ||
+                        (group.group_id === "sound" &&
+                          (microphoneFound || doNotDisturbFound)),
   );
   // While searching, every group that has a hit is shown; otherwise the chosen one.
   const shownGroups = search.trim()
@@ -843,6 +862,31 @@ export function SettingsView({
       className="relative flex h-dvh min-h-[0] w-full flex-col"
       style={ownWindow && narrow ? { background: "var(--bg)" } : undefined}
     >
+      {/* Over the whole window: the menu and the page both move down. */}
+      {appUpdateApi && appUpdate ? (
+        <BannerSlot open={!!appUpdate.offered} className="relative flex-none">
+          <Banner
+            kind="news"
+            action={
+              <Button
+                kind="primary"
+                size="small"
+                onClick={() => {
+                  appUpdateApi
+                    .openUpdateScreen()
+                    .catch((error) =>
+                      console.warn("settings: no update screen", error),
+                    );
+                }}
+              >
+                Upgrade
+              </Button>
+            }
+          >
+            Heem {appUpdate.offered?.version} is ready
+          </Banner>
+        </BannerSlot>
+      ) : null}
       <div
         className={`relative box-border flex min-h-[0] w-full flex-1 flex-col md:flex-row ${
           inPanels
@@ -1295,6 +1339,11 @@ export function SettingsView({
                       ) : null}
                       {group.group_id === "notifications" && cardTextApi ? (
                         <CardTextSettings api={cardTextApi} />
+                      ) : null}
+                      {group.group_id === "updates" &&
+                      appUpdateApi &&
+                      appUpdate ? (
+                        <UpdateRows api={appUpdateApi} status={appUpdate} />
                       ) : null}
                       {group.group_id === "sound" &&
                       phoneSettingsApi &&

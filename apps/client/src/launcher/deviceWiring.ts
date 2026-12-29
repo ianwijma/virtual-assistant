@@ -1,10 +1,14 @@
 import {
+  type AppUpdateApi,
+  appUpdateFromUrl,
   type CommandKeysApi,
+  fakeAppUpdateApi,
   fakeCommandKeysApi,
   fakeListeningApi,
   type ListeningApi,
 } from "@heem/app-frame/settings";
 import type { Bridge } from "@heem/bridge";
+import { tauriAppUpdateApi } from "../tauriPlatform/appUpdate";
 import { tauriCommandKeysApi } from "../tauriPlatform/commandKeys";
 import { tauriListeningApi } from "../tauriPlatform/listening";
 
@@ -13,6 +17,7 @@ export type DeviceWiring = {
   deviceOwner: Promise<{ type: "device"; device: string }>;
   listeningApi: ListeningApi;
   commandKeysApi: CommandKeysApi;
+  appUpdateApi: AppUpdateApi;
 };
 
 /**
@@ -61,5 +66,9 @@ export function wireDevice(bridge: Bridge, inTauri: boolean): DeviceWiring {
       inTauri || !import.meta.env.DEV
         ? tauriCommandKeysApi()
         : fakeCommandKeysApi(),
+    appUpdateApi:
+      inTauri || !import.meta.env.DEV
+        ? tauriAppUpdateApi()
+        : fakeAppUpdateApi(appUpdateFromUrl(location.search)),
   };
 }

@@ -102,6 +102,11 @@ Status: agreed.
   Esc, and Android's back, go from the page to the list first. What was
   changed stays, and the list has the Save bar too. A window made narrow
   keeps the page that is open.
+- **A new version of Heem shows as a bar in the accent colour:** under the
+  chips on the launcher's first page, and over the whole window in the
+  settings. Both push the content down. The update screen is a view of the
+  launcher in one column. See
+  [updates](../technical/clients/desktop-updates.md#where-it-shows).
 - **The side bar of groups has the `SideBar` component's width:** 240 px
   roomy and 216 px compact (`--side-w`, decision 1989). The page takes the
   rest of the window.

@@ -20,6 +20,7 @@ const kindWords: [ButtonKind, string, string][] = [
   ["primary", "Save", "Primary"],
   ["default", "Snooze", "Default"],
   ["quiet", "Cancel", "Quiet"],
+  ["warning", "Upgrade anyway", "Warning"],
   ["danger", "Remove", "Danger"],
 ];
 

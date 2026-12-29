@@ -10,6 +10,7 @@ import type {
 import type { ClosedCards, EnrolmentRecorder } from "@heem/screens";
 import type { AssistantWindowApi } from "../assistantWindow/assistantWindowSettings";
 import type { CardSurroundings } from "../notifications/cardSurroundings";
+import type { AppUpdateApi } from "../settings/appUpdate";
 import type { CardTextApi } from "../settings/cardText";
 import type { CommandKeysApi } from "../settings/commandKeys";
 import type { ListeningApi } from "../settings/listening";
@@ -91,6 +92,8 @@ export interface AppPlatform {
   commandKeys?: CommandKeysApi;
   /** What the cards of a computer show while the screen is shared. */
   cardText?: CardTextApi;
+  /** The update of the desktop client itself. */
+  appUpdate?: AppUpdateApi;
   /** What a phone or tablet keeps itself. */
   phoneSettings?: PhoneSettingsApi;
   /** What a person chooses about the assistant's own window. */
