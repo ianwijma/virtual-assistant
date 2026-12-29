@@ -10,10 +10,19 @@ use {
 };
 
 #[cfg(all(feature = "saved-copy", not(target_arch = "wasm32")))]
-use heem_device_store as _;
+use {futures_timer as _, heem_device_copy as _, heem_device_store as _};
 
 #[cfg(target_arch = "wasm32")]
 pub use browser::WasmBridge;
+
+#[cfg(all(feature = "saved-copy", target_arch = "wasm32"))]
+mod browser_host;
+
+#[cfg(all(feature = "saved-copy", target_arch = "wasm32"))]
+mod home_fetch;
+
+#[cfg(all(feature = "saved-copy", target_arch = "wasm32"))]
+mod log_lines;
 
 #[cfg(target_arch = "wasm32")]
 mod network;
@@ -60,27 +69,33 @@ mod browser {
         }
     }
 
-    /// Where the server of this page takes connections.
-    pub(crate) fn connection_address() -> String {
+    /// The server of this page, as host and port.
+    pub(crate) fn page_host() -> String {
         // The page or the worker the code runs in: both have a `location`.
-        let host = js_sys::Reflect::get(&js_sys::global(), &"location".into())
+        js_sys::Reflect::get(&js_sys::global(), &"location".into())
             .and_then(|location| js_sys::Reflect::get(&location, &"host".into()))
             .ok()
             .and_then(|host| host.as_string())
-            .unwrap_or_default();
-        format!("wss://{host}/connection")
+            .unwrap_or_default()
+    }
+
+    /// Where the server of this page takes connections.
+    pub(crate) fn connection_address() -> String {
+        format!("wss://{}/connection", page_host())
     }
 
     #[wasm_bindgen]
     impl WasmBridge {
         /// `on_message` is called with the JSON text of every message for the UI.
         /// `tab_text` is the text the page kept for the tab (or none), and
-        /// `save_tab` is called with the new text after every change.
+        /// `save_tab` is called with the new text after every change. The page is
+        /// the admin panel or the web app.
         #[wasm_bindgen(constructor)]
         pub fn new(
             on_message: js_sys::Function,
             tab_text: Option<String>,
             save_tab: js_sys::Function,
+            is_admin_panel: bool,
         ) -> WasmBridge {
             // The browser has no threads, so `Send` and `Sync` do not matter.
             #[allow(clippy::arc_with_non_send_sync)]
@@ -88,11 +103,10 @@ mod browser {
             #[allow(clippy::arc_with_non_send_sync)]
             let relay = Arc::new(
                 RelayCore::new(Arc::new(BrowserNetwork), connection_address())
-                    // The admin panel is the only page that runs this core.
                     .with_capabilities(Capabilities {
                         screen: true,
                         text_input: true,
-                        admin_panel: true,
+                        admin_panel: is_admin_panel,
                         ..Capabilities::default()
                     })
                     .with_stores(tab.clone(), tab)

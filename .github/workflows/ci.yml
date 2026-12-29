@@ -80,7 +80,7 @@ jobs:
       - name: Unused dependencies
         run: just unused
 
-  # The admin panel on a real server, in a browser.
+  # The admin panel and the web app on a real server, in a browser.
   e2e:
     name: End to end
     runs-on: ubuntu-24.04
@@ -133,9 +133,11 @@ jobs:
       - name: End-to-end test
         run: just e2e
 
-      # `just e2e` built the panel.
-      - name: The built admin panel holds no fakes
-        run: bash scripts/check-release-fakes.sh --admin
+      # `just e2e` built both.
+      - name: The built admin panel and web app hold no fakes
+        run: |
+          bash scripts/check-release-fakes.sh --admin
+          bash scripts/check-release-fakes.sh --web-app
 
       # Also when the panel's test failed: the two do not depend on each other.
       - name: The saved copy in a browser

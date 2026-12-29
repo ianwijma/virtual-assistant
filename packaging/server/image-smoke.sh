@@ -66,6 +66,10 @@ wait_for -k "$https"
 docker cp "$name:/opt/heem/admin/index.html" "$tmp/index.html"
 cmp "$tmp/body" "$tmp/index.html" ||
   { echo "HTTPS does not serve admin/index.html" >&2; exit 1; }
+wait_for -k "${https}app/"
+docker cp "$name:/opt/heem/web-app/index.html" "$tmp/index.html"
+cmp "$tmp/body" "$tmp/index.html" ||
+  { echo "HTTPS does not serve web-app/index.html at /app/" >&2; exit 1; }
 uid="$(docker exec "$name" sh -c 'awk "/^Uid:/ {print \$2}" "/proc/$(pidof heem-server)/status"')"
 [ "$uid" = 10001 ] || { echo "the server runs as user ${uid}" >&2; exit 1; }
 # The sleep outlives its shell, so the first process inherits it and must reap it.
@@ -91,4 +95,4 @@ docker run -d --name "$name" --network host -v "$name:/var/lib/heem" "$image" \
   --https-port 8443 --http-port 8080 >/dev/null
 wait_for --cacert "$tmp/ca.crt" "https://${address}:8443/"
 stop
-echo "the image serves the admin panel as heem and keeps its data"
+echo "the image serves the admin panel and the web app as heem and keeps its data"

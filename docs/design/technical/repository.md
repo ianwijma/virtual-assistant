@@ -21,8 +21,9 @@ crates/        # Rust (Cargo workspace); folder `core` holds `heem-core`
   bridge/      # the one message interface the UI talks to
   bridge-wasm/ # the same interface built for the browser (WebAssembly)
   browser-database/ # keeps a SQLite database in the browser's IndexedDB
-               # the eight above also build for the browser
   device-store/ # the saved copy on a device: its tables, in SQLite
+  device-copy/ # the logic around the saved copy: answers the page, folds what syncs
+               # the ten above also build for the browser
   voice/  tailnet/   # native only; the core does not depend on them
 packages/      # TypeScript (Bun workspace, React)
   ui/          # the component library, with its Storybook

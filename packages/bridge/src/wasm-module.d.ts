@@ -9,6 +9,7 @@ declare module "#heem-bridge-wasm" {
       onMessage: (text: string) => void,
       tabText: string | null,
       saveTab: (text: string) => void,
+      isAdminPanel: boolean,
     );
     send(text: string): Promise<void>;
   }

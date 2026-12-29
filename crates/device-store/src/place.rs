@@ -6,6 +6,8 @@
 pub(crate) mod in_browser;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod on_disk;
+#[cfg(all(not(target_arch = "wasm32"), any(test, feature = "test-support")))]
+pub(crate) mod refusing;
 
 use heem_core::ports::{PortError, SendOutsideWasm, SyncOutsideWasm};
 use heem_protocol::device_copy::DeviceCopySaveFailure;

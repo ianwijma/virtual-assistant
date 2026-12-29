@@ -231,11 +231,12 @@ jobs:
         # since the run started, so only the commit that was checked is released.
         run: git push --atomic origin "HEAD:refs/heads/${BRANCH}" "refs/tags/${TAG}"
 
-  # The admin panel is the same on every architecture: built once, on x86_64
-  # (binaryen 120 has no aarch64 build). `server` packs it as `admin/`.
+  # The admin panel and the web app are the same on every architecture: built
+  # once, on x86_64 (binaryen 120 has no aarch64 build), with one core for the
+  # browser. `server` packs them as `admin/` and `web-app/`.
   # Versions mirror scripts/install-tools.sh. Change them together.
   admin-panel:
-    name: Admin panel
+    name: Admin panel and web app
     needs: [plan, version, licences]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -281,17 +282,24 @@ jobs:
           name: licences
           path: licences
 
-      - name: Build the admin panel
+      - name: Build the admin panel and the web app
         run: |
           mkdir -p apps/web-admin/public
           cp licences/licences.json apps/web-admin/public/licences.json
           just wasm-bundle
           bun run --filter @heem/web-admin build
+          bun run --filter @heem/web-voice build
 
       - uses: actions/upload-artifact@v7
         with:
           name: admin-panel
           path: apps/web-admin/dist
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-app
+          path: apps/web-voice/dist
           if-no-files-found: error
 
   # The list of everything third party that ships with Heem, made once by

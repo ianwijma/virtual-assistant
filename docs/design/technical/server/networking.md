@@ -48,7 +48,9 @@ a proper domain name. It is chosen at the beginning (decision 2551).
 - **At home the [web app](../clients/web-voice.md) always opens at it**
   (decision 2590). The link in the admin panel leads to `/app` at the household's
   address, and `/app` at another address of the server sends the browser on
-  to it, with the HTTPS port the server uses.
+  to it, with the HTTPS port the server uses. That starts once the address
+  is fixed. A server that was set up without one sends nobody on (decision
+  2616).
 - **The set-up warns when the address does not lead to this server**
   (decision 2595), and lets the admin go on anyway: a name may be made
   later, or be known only to the router. This holds for a number address
@@ -136,8 +138,12 @@ tab's temporary storage, and says that the server cannot be reached. See [data a
   connection at the path `/connection`.
 - **Plain HTTP on port 80** serves one page only: the certificate of the
   server's own certificate authority as a download, with the steps to
-  trust it, and a link to the HTTPS address. This is where a browser
-  gets the certificate authority.
+  trust it, and the buttons "Open web app" and "Open admin panel" to the
+  HTTPS address (decision 2614). This is where a browser gets the
+  certificate authority. It looks like the other pages of Heem, light and
+  dark, with the logo and with pictures of the steps (decision 2615). `/app`
+  shows the same page, for who types the address without `https` (decision
+  2617).
 - **Both ports can be changed** when the server is started.
 - **The server listens on every address of the machine,** IPv4 and
   IPv6, a Tailscale address included.

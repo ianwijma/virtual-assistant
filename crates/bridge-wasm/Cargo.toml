@@ -12,13 +12,15 @@ crate-type = ["cdylib", "rlib"]
 [features]
 # A core that keeps the saved copy in the browser, for the web app. It brings
 # SQLite, so the admin panel's bundle is built without it.
-saved-copy = ["dep:heem-device-store"]
+saved-copy = ["dep:futures-timer", "dep:heem-device-copy", "dep:heem-device-store"]
 
 [dependencies]
 async-trait.workspace = true
 futures.workspace = true
+futures-timer = { workspace = true, optional = true }
 heem-bridge.workspace = true
 heem-core.workspace = true
+heem-device-copy = { workspace = true, optional = true }
 heem-device-store = { workspace = true, optional = true }
 heem-protocol.workspace = true
 js-sys.workspace = true

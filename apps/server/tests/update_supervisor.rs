@@ -4,7 +4,8 @@
 //! admins are told.
 //!
 //! The candidates are shell scripts that start the real program under another
-//! version (`HEEM_TEST_VERSION`), signed like a release.
+//! version (`HEEM_TEST_VERSION`), signed like a release. Each release has a web
+//! app page that names its version, to see which page is served.
 
 mod common;
 
@@ -57,12 +58,37 @@ struct Setup {
 
 impl Setup {
     async fn new() -> Self {
+        // On the disk of the build, so the program is linked and not copied.
+        let folder = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+        // The first version is installed in a folder of its own, as a package is.
+        let installed = folder.path().join("installed");
+        std::fs::create_dir_all(installed.join("web-app")).unwrap();
+        std::fs::write(installed.join("web-app/index.html"), FIRST_VERSION).unwrap();
+        let program = installed.join("heem-server");
+        if std::fs::hard_link(env!("CARGO_BIN_EXE_heem-server"), &program).is_err() {
+            std::fs::copy(env!("CARGO_BIN_EXE_heem-server"), &program).unwrap();
+        }
         Self {
-            folder: tempfile::tempdir().unwrap(),
+            folder,
             feed: UpdateFeed::start().await,
             https_port: free_port(),
             http_port: free_port(),
         }
+    }
+
+    /// The web app page the running server serves.
+    async fn page(&self) -> String {
+        let response = common::https_request_to_port(
+            self.https_port,
+            &self.ca_pem(),
+            "GET",
+            "/app/",
+            &[],
+            &[],
+        )
+        .await;
+        assert_eq!(response.status, 200, "{}", self.log());
+        response.body
     }
 
     fn data_dir(&self) -> PathBuf {
@@ -73,7 +99,7 @@ impl Setup {
     /// on or not.
     fn start(&self, supervised: bool, update_checking: bool) -> Running {
         let log = std::fs::File::create(self.folder.path().join("server.log")).unwrap();
-        let mut command = Command::new(env!("CARGO_BIN_EXE_heem-server"));
+        let mut command = Command::new(self.folder.path().join("installed/heem-server"));
         if supervised {
             command.arg("supervise");
         }
@@ -260,17 +286,27 @@ fn candidate_archive(version: &str, fails_to_migrate: bool) -> Vec<u8> {
     } else {
         ""
     };
+    // The real program gets a second name in the version's own folder, so it
+    // serves the web app that lies there.
     let script = format!(
-        "#!/bin/sh\nexport HEEM_TEST_VERSION={version}\n{fail}exec {} \"$@\"\n",
-        env!("CARGO_BIN_EXE_heem-server")
+        "#!/bin/sh\nexport HEEM_TEST_VERSION={version}\n{fail}\
+         program=\"$(dirname \"$0\")/heem-server-program\"\n\
+         [ -e \"$program\" ] || ln {real} \"$program\" || cp {real} \"$program\"\n\
+         exec \"$program\" \"$@\"\n",
+        real = env!("CARGO_BIN_EXE_heem-server")
     );
     let mut builder = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
-    let mut header = tar::Header::new_gnu();
-    header.set_size(script.len() as u64);
-    header.set_mode(0o755);
-    builder
-        .append_data(&mut header, "heem-server", script.as_bytes())
-        .unwrap();
+    for (name, content) in [
+        ("heem-server", script.as_str()),
+        ("web-app/index.html", version),
+    ] {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(content.len() as u64);
+        header.set_mode(0o755);
+        builder
+            .append_data(&mut header, name, content.as_bytes())
+            .unwrap();
+    }
     let mut encoder = builder.into_inner().unwrap();
     encoder.flush().unwrap();
     encoder.finish().unwrap()
@@ -291,11 +327,13 @@ async fn accept_moves_to_next_candidate() {
     let supervisor = setup.start(true, true);
     setup.wait_until_listening().await;
     let mut first = admin.connect_when_running(&setup, FIRST_VERSION).await;
+    assert_eq!(setup.page().await, FIRST_VERSION);
     let notice = first.notice_titled("Heem 9.0.0-rc.1 is ready").await;
     setup
         .feed
         .add_release("9.0.0-rc.2", &candidate_archive("9.0.0-rc.2", false));
     let mut second = accept_and_wait(&setup, &admin, first, notice, "9.0.0-rc.1").await;
+    assert_eq!(setup.page().await, "9.0.0-rc.1");
 
     // The server that runs rc.1 announces rc.2 by itself; move on to it.
     let notice = second.notice_titled("Heem 9.0.0-rc.2 is ready").await;
@@ -343,11 +381,25 @@ async fn failed_migration_rolls_back_and_tells_admins() {
     let admin = setup.make_admin().await;
     setup
         .feed
-        .add_release("9.0.0-rc.1", &candidate_archive("9.0.0-rc.1", false));
+        .add_release("8.0.0-rc.1", &candidate_archive("8.0.0-rc.1", true));
 
     let supervisor = setup.start(true, true);
     setup.wait_until_listening().await;
     let mut first = admin.connect_when_running(&setup, FIRST_VERSION).await;
+    let notice = first.notice_titled("Heem 8.0.0-rc.1 is ready").await;
+    setup
+        .feed
+        .add_release("9.0.0-rc.1", &candidate_archive("9.0.0-rc.1", false));
+    // The very first update fails: the installed version runs again, with the
+    // page it came with.
+    let mut first = accept_and_wait(&setup, &admin, first, notice, FIRST_VERSION).await;
+    first
+        .notice_titled(&format!(
+            "Heem 8.0.0-rc.1 could not start and was rolled back to {FIRST_VERSION}"
+        ))
+        .await;
+    assert_eq!(setup.page().await, FIRST_VERSION);
+
     let notice = first.notice_titled("Heem 9.0.0-rc.1 is ready").await;
     setup
         .feed
@@ -367,6 +419,7 @@ async fn failed_migration_rolls_back_and_tells_admins() {
     after
         .notice_titled("Heem 9.0.0-rc.2 could not start and was rolled back to 9.0.0-rc.1")
         .await;
+    assert_eq!(setup.page().await, "9.0.0-rc.1");
     let people: PeopleListed = after.client.ask(&ListPeople {}).await;
     for email in [MEMBER_EMAIL, MARKER_EMAIL] {
         assert!(people.people.iter().any(|person| person.email == email));

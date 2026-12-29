@@ -1755,6 +1755,26 @@ Done when: The installed app works as before, and its frame and set-up no longer
 
 Design: [clients](design/technical/clients/README.md), [the bridge](design/technical/clients/bridge.md), [web app](design/technical/clients/web-voice.md).
 
+### Web app 5: a page at /app
+
+A building thread. Slice 5 of [the web app plan](https://artifact.wijma.cloud/page/uqvy0o27), which keeps the state of these slices in place of the Heem Build Plan.
+
+- `apps/web-voice` becomes a real page that starts the Rust core in the browser.
+- The server serves it at `/app`. Other addresses are sent on to the household's address, except the Tailscale address.
+- It keeps its own sign-in and storage, apart from the admin panel.
+- The certificate page and the admin panel ("Open web app") lead to it. Opened at the Tailscale address, those links stay there.
+- The server package holds it, and an update or a step back brings the right version.
+- Three pull requests: the server first, then the page with its links and the package, then the new look of the certificate page.
+- Not in it: signing in on the page, which is slice 6, and the service worker.
+
+Owns: `apps/web-voice`, `apps/server/src/bootstrap/web_app.rs` and the certificate page, `packaging/server`, and the jobs in `.github/workflows` that build and check the server package.
+
+Needs: Web app 1.
+
+Done when: On an installed server, the link in the admin panel opens an empty page at `/app` that is connected to the server. After an update and a step back, the page is the one that belongs to the running server.
+
+Design: [web app](design/technical/clients/web-voice.md#where-it-opens), [networking](design/technical/server/networking.md#the-households-address).
+
 ### Clipboard
 
 A building thread.
@@ -2269,7 +2289,7 @@ A building thread. Slice 4 of the web app (decision 2544). The database is merge
 - A save that fails is told, not hidden.
 - Not in it: a screen that uses it (Set up in the browser), and opening without home.
 
-Owns: `crates/device-store`, the storage of `crates/bridge-wasm`, `apps/client/src-tauri/src/device_copy.rs` and the `device_*` files next to it.
+Owns: `crates/device-store`, `crates/device-copy`, the storage of `crates/bridge-wasm`, `apps/client/src-tauri/src/device_copy_host.rs` and `device_clipboard.rs` next to it.
 
 Needs: Device store wired in the client, the web app in the design (#906).
 

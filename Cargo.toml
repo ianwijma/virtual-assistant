@@ -38,6 +38,7 @@ heem-ai = { path = "crates/ai" }
 heem-bridge = { path = "crates/bridge" }
 heem-browser-database = { path = "crates/browser-database" }
 heem-core = { path = "crates/core" }
+heem-device-copy = { path = "crates/device-copy" }
 heem-device-store = { path = "crates/device-store" }
 heem-echo = { path = "crates/echo" }
 heem-figure = { path = "crates/figure" }
@@ -106,7 +107,7 @@ wasm-bindgen-futures = "0.4.80"
 wayland-client = { version = "0.31.15", features = ["dlopen", "system"] }
 wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
 wayland-protocols-plasma = { version = "0.3.12", features = ["client"] }
-web-sys = { version = "0.3.107", features = ["BinaryType", "DomException", "Event", "IdbDatabase", "IdbFactory", "IdbIndex", "IdbIndexParameters", "IdbKeyRange", "IdbObjectStore", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "MessageEvent", "WebSocket"] }
+web-sys = { version = "0.3.107", features = ["AbortController", "AbortSignal", "BinaryType", "DomException", "Event", "Headers", "IdbDatabase", "IdbFactory", "IdbIndex", "IdbIndexParameters", "IdbKeyRange", "IdbObjectStore", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "MessageEvent", "ReadableStream", "ReadableStreamDefaultReader", "Request", "RequestCache", "RequestCredentials", "RequestInit", "RequestRedirect", "Response", "WebSocket", "WorkerGlobalScope", "console"] }
 # X11 in pure Rust (MIT OR Apache-2.0): no libxcb needed.
 x11rb = { version = "0.13.2", default-features = false }
 # Stored (uncompressed) zips only: the figure package is a stored zip.

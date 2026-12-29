@@ -37,7 +37,7 @@ function ask<T extends keyof Messages>(page: Page, type: T, body: Messages[T]) {
           }
         });
         const tabStorage = sessionStorage.getItem("heem.tab");
-        core.postMessage({ init: { tabStorage } });
+        core.postMessage({ init: { tabStorage, page: "admin_panel" } });
       }),
     { type, id: 5000, body },
   );

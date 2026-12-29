@@ -12,7 +12,9 @@ server and the system do can be configured here. It is the place that
 fulfils "a screen for every setting".
 
 It has a link that opens the [web app](web-voice.md) at `/app` on the same
-server (decision 2550). It is called "Open web app" (decision 2588).
+server (decision 2550). It is called "Open web app" (decision 2588) and is in
+the menu (decision 2612): a button at its foot, as decision 2612 is read. It
+opens a new tab that gets nothing of what the panel stored.
 
 ## What it holds
 
@@ -724,6 +726,10 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
+- "Somewhere in the menu panel. Doesn't need to be first in the list":
+  where in the menu is "Open web app"?
+  Reading: a button at the foot of the menu, above "Report a bug or idea".
+  (To confirm.)
 - Does the request list show the words of a person who was removed?
   Reading: no, not while they are removed. A restore brings them back.
   (To confirm.)

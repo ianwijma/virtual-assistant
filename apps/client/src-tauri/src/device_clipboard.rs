@@ -1,32 +1,19 @@
-//! The device's copy of the clipboard history: the saved `clipboard.*` events of
-//! the person's log are folded into the `device_clipboard_*` tables, read back for
-//! the launcher, and put on the system clipboard on a paste. The fold, the read and
-//! the paste are the core's (`heem_core::clipboard::device`); this file is the
-//! SQLite store and the system clipboard they run on.
-//!
-//! The fold takes only the events after each log's applied position, in one
-//! transaction with the new position, so it is safe to run again at any time.
+//! The system's side of the clipboard history: an item is put on the system
+//! clipboard on a paste, opened in its application, or saved to the Downloads
+//! folder. The history itself is the saved copy's (`crates/device-copy`).
 
 use heem_bridge::relay::DeviceCopyReply;
 use heem_core::clipboard::device::{self, SystemClipboard};
 use heem_core::ports::PortError;
-use heem_core::ports::storage::ReadPositionStore;
-use heem_core::sync::SyncClient;
+use heem_protocol::Envelope;
 use heem_protocol::clipboard::{
-    CLIPBOARD_DELETED, CLIPBOARD_EVENT_PREFIX, CLIPBOARD_PINNED, CLIPBOARD_SENT, ClipboardDeleted,
-    ClipboardDeviceActionDone, ClipboardDeviceDelete, ClipboardDeviceHistoryRead,
-    ClipboardDeviceOpen, ClipboardDevicePaste, ClipboardDevicePasted, ClipboardDevicePin,
-    ClipboardDevicePreview, ClipboardDevicePreviewRead, ClipboardDeviceSave, ClipboardDeviceSaved,
-    ClipboardDeviceSecretWritten, ClipboardDeviceSend, ClipboardDeviceWriteSecret, ClipboardItemId,
-    ClipboardPinned, ClipboardSent,
+    ClipboardDeviceActionDone, ClipboardDeviceOpen, ClipboardDevicePaste, ClipboardDevicePasted,
+    ClipboardDeviceSave, ClipboardDeviceSaved, ClipboardDeviceSecretWritten,
+    ClipboardDeviceWriteSecret, ClipboardItemId,
 };
-use heem_protocol::ids::{ChangeId, LogId, Seq, Timestamp};
-use heem_protocol::sync::Change;
-use heem_protocol::{Envelope, sync::LogEvent};
 
 use crate::figures::ConnectionSource;
 use crate::storage::DeviceStore;
-use crate::storage::clipboard::ClipboardEffect;
 pub use crate::storage::clipboard::stored_item;
 
 /// The operating system's clipboard, written through arboard.
@@ -265,42 +252,6 @@ fn create_free_file(
     unreachable!("the numbers do not run out")
 }
 
-fn now() -> Timestamp {
-    let elapsed = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
-    Timestamp(i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX))
-}
-
-/// Queue a change in the person's log for an item and apply what it does here.
-/// False when the item stays on this device and nothing was queued.
-fn queue_action<T: serde::Serialize>(
-    store: &DeviceStore,
-    clipboard_item_id: &ClipboardItemId,
-    kind: &str,
-    payload: &T,
-    effect: &ClipboardEffect,
-) -> Result<bool, PortError> {
-    // Read before the sign-in, so a sign-out in between makes the write do nothing.
-    let generation = store.reset_generation();
-    let person = store
-        .signed_in_person()?
-        .ok_or_else(|| PortError::other("not signed in"))?;
-    let change = Change {
-        change: ChangeId(format!("clipboard-{}", uuid::Uuid::new_v4())),
-        log: LogId::Person(person),
-        record_key: Some(heem_core::clipboard::clipboard_record_key(
-            clipboard_item_id,
-        )),
-        based_on: None,
-        creates_record: false,
-        kind: kind.to_owned(),
-        data: serde_json::to_value(payload)
-            .map_err(|error| PortError::other(format!("clipboard event: {error}")))?,
-    };
-    store.capture_clipboard_action(generation, effect, &change, &clipboard_item_id.0)
-}
-
 fn done(clipboard_item_id: &ClipboardItemId, action_name: &str) -> Option<DeviceCopyReply> {
     DeviceCopyReply::of(&ClipboardDeviceActionDone {
         clipboard_item_id: clipboard_item_id.clone(),
@@ -316,7 +267,7 @@ fn link_of(plain_text: &str) -> Option<&str> {
     .then_some(text)
 }
 
-/// The launcher's actions on an item: pin, delete, send, open, save and the preview.
+/// The launcher's actions on an item that need the system: open and save.
 /// `None`: not one of them.
 async fn act<O: Opener>(
     store: &DeviceStore,
@@ -325,65 +276,6 @@ async fn act<O: Opener>(
     downloads: Option<&std::path::Path>,
     message: &Envelope,
 ) -> Option<Result<Option<DeviceCopyReply>, PortError>> {
-    if let Some(Ok(request)) = message.decode::<ClipboardDevicePin>() {
-        let effect = if request.pinned {
-            ClipboardEffect::Pin {
-                pinned_at_ms: now().0,
-            }
-        } else {
-            ClipboardEffect::Unpin
-        };
-        let payload = ClipboardPinned {
-            clipboard_item_id: request.clipboard_item_id.clone(),
-            pinned: request.pinned,
-        };
-        return Some(
-            queue_action(
-                store,
-                &request.clipboard_item_id,
-                CLIPBOARD_PINNED,
-                &payload,
-                &effect,
-            )
-            .map(|_| done(&request.clipboard_item_id, "pin")),
-        );
-    }
-    if let Some(Ok(request)) = message.decode::<ClipboardDeviceDelete>() {
-        let payload = ClipboardDeleted {
-            clipboard_item_id: request.clipboard_item_id.clone(),
-        };
-        return Some(
-            queue_action(
-                store,
-                &request.clipboard_item_id,
-                CLIPBOARD_DELETED,
-                &payload,
-                &ClipboardEffect::Delete,
-            )
-            .map(|_| done(&request.clipboard_item_id, "delete")),
-        );
-    }
-    if let Some(Ok(request)) = message.decode::<ClipboardDeviceSend>() {
-        let payload = ClipboardSent {
-            clipboard_item_id: request.clipboard_item_id.clone(),
-            to_device_id: request.to_device_id.clone(),
-            // The server fills in the sending device.
-            sending_device_id: None,
-            sent_at: now(),
-        };
-        let sent = queue_action(
-            store,
-            &request.clipboard_item_id,
-            CLIPBOARD_SENT,
-            &payload,
-            &ClipboardEffect::Nothing,
-        );
-        return Some(match sent {
-            Ok(true) => Ok(done(&request.clipboard_item_id, "send")),
-            Ok(false) => Err(PortError::other("this item stays on this device")),
-            Err(error) => Err(error),
-        });
-    }
     if let Some(Ok(request)) = message.decode::<ClipboardDeviceOpen>() {
         return Some(
             open_item(store, connection, opener, &request.clipboard_item_id)
@@ -399,18 +291,6 @@ async fn act<O: Opener>(
                     DeviceCopyReply::of(&ClipboardDeviceSaved {
                         clipboard_item_id: request.clipboard_item_id.clone(),
                         saved_path,
-                    })
-                }),
-        );
-    }
-    if let Some(Ok(request)) = message.decode::<ClipboardDevicePreviewRead>() {
-        return Some(
-            preview_item(store, connection, &request.clipboard_item_id)
-                .await
-                .map(|image_data_url| {
-                    DeviceCopyReply::of(&ClipboardDevicePreview {
-                        clipboard_item_id: request.clipboard_item_id.clone(),
-                        image_data_url,
                     })
                 }),
         );
@@ -482,85 +362,15 @@ async fn save_item(
     Ok(target.to_string_lossy().into_owned())
 }
 
-/// The biggest image the preview sends to the page.
-const MAX_PREVIEW_BYTES: usize = 8_000_000;
-
-/// An image item as a data URL. `None` for anything else, or for a very big image.
-async fn preview_item(
-    store: &DeviceStore,
-    connection: &ConnectionSource,
-    clipboard_item_id: &ClipboardItemId,
-) -> Result<Option<String>, PortError> {
-    use base64::Engine as _;
-    let row = row_of(store, clipboard_item_id)?;
-    let Some(content) = &row.item.content else {
-        return Ok(None);
-    };
-    if row.item.content_kind != "image" || !content.media_type.starts_with("image/") {
-        return Ok(None);
-    }
-    let Picked::Image(content_bytes) = picked_content(store, connection, &row).await? else {
-        return Ok(None);
-    };
-    if content_bytes.len() > MAX_PREVIEW_BYTES {
-        return Ok(None);
-    }
-    Ok(Some(format!(
-        "data:{};base64,{}",
-        content.media_type,
-        base64::engine::general_purpose::STANDARD.encode(content_bytes)
-    )))
-}
-
-/// Take the saved clipboard events of the person's log that come after the
-/// applied position into the tables. Each log's batch is written in one
-/// transaction with its new position, only when no reset happened since the
-/// start. True when a clipboard event was folded.
-pub async fn fold_saved(store: &DeviceStore, sync: &SyncClient) -> Result<bool, PortError> {
-    let generation = store.reset_generation();
-    let own_device = store.signed_in_generation()?.map(|kept| kept.device);
-    let mut folded = false;
-    for position in ReadPositionStore::all(store).await? {
-        // The person's log holds the copies; the household's holds the history limit.
-        if !matches!(position.log, LogId::Person(_) | LogId::Household) {
-            continue;
-        }
-        let applied = store
-            .clipboard_applied_seq(&position.log)?
-            .unwrap_or(Seq(0));
-        let events = sync.events(&position.log, applied).await?;
-        let Some(last) = events.iter().map(|event| event.seq).max() else {
-            continue;
-        };
-        let clipboard_events: Vec<LogEvent> = events
-            .into_iter()
-            .filter(|event| event.kind.starts_with(CLIPBOARD_EVENT_PREFIX))
-            .collect();
-        let written = store.apply_clipboard_events(
-            generation,
-            &position.log,
-            &clipboard_events,
-            own_device.as_ref(),
-            last,
-        )?;
-        if !written {
-            return Ok(false);
-        }
-        folded |= !clipboard_events.is_empty();
-    }
-    Ok(folded)
-}
-
-/// Answer the page's clipboard messages. `None`: not a clipboard message.
+/// Answer the page's clipboard messages that need the system. `None`: not one of
+/// them.
 pub async fn answer(
     store: &DeviceStore,
-    sync: &SyncClient,
     connection: &ConnectionSource,
     message: &Envelope,
 ) -> Option<Result<Option<DeviceCopyReply>, PortError>> {
     answer_with(
         store,
-        sync,
         connection,
         &ArboardClipboard,
         &SystemOpener,
@@ -599,20 +409,12 @@ async fn paste_item<C: SystemClipboard + Sync>(
 /// `answer` with the system clipboard it writes to.
 pub(crate) async fn answer_with<C: SystemClipboard + Sync, O: Opener>(
     store: &DeviceStore,
-    sync: &SyncClient,
     connection: &ConnectionSource,
     system_clipboard: &C,
     opener: &O,
     downloads: Option<&std::path::Path>,
     message: &Envelope,
 ) -> Option<Result<Option<DeviceCopyReply>, PortError>> {
-    if let Some(Ok(request)) = message.decode::<ClipboardDeviceHistoryRead>() {
-        // Events saved by an earlier run are folded in before the read.
-        let history = fold_saved(store, sync)
-            .await
-            .and_then(|_| device::read(store, &request));
-        return Some(history.map(|history| DeviceCopyReply::of(&history)));
-    }
     if let Some(Ok(request)) = message.decode::<ClipboardDevicePaste>() {
         let pasted = paste_item(store, connection, system_clipboard, &request).await;
         return Some(pasted.map(|pasted| DeviceCopyReply::of(&pasted)));
@@ -645,12 +447,32 @@ mod tests {
         assert!(watch(start("sleep", "1"), short).is_ok());
     }
 
-    use heem_protocol::clipboard::{
-        CLIPBOARD_COPIED, CLIPBOARD_DELETED, CLIPBOARD_PINNED, ClipboardCopied,
-        ClipboardDeviceHistoryRead,
-    };
-    use heem_protocol::ids::DeviceId;
+    use heem_core::sync::SyncClient;
+    use heem_protocol::clipboard::{CLIPBOARD_COPIED, ClipboardCopied, ClipboardDeviceHistoryRead};
+    use heem_protocol::ids::{DeviceId, LogId, Seq, Timestamp};
+    use heem_protocol::sync::LogEvent;
     use serde_json::json;
+
+    /// The answer to a clipboard message: of this file, else of the saved copy.
+    async fn answer_with<C: SystemClipboard + Sync, O: Opener>(
+        store: &std::sync::Arc<DeviceStore>,
+        connection: &ConnectionSource,
+        clipboard: &C,
+        opener: &O,
+        downloads: Option<&std::path::Path>,
+        message: &Envelope,
+    ) -> Option<Result<Option<DeviceCopyReply>, PortError>> {
+        use heem_bridge::relay::DeviceCopyHost;
+
+        let answered =
+            super::answer_with(store, connection, clipboard, opener, downloads, message).await;
+        if answered.is_some() {
+            return answered;
+        }
+        let host = crate::device_copy_host::AppHost::new(connection.clone());
+        let copy = crate::device_copy::DeviceCopy::new(store.clone(), std::sync::Arc::new(host));
+        Some(Ok(copy.answer(message).await))
+    }
 
     fn event(seq: u64, kind: &str, data: serde_json::Value) -> LogEvent {
         LogEvent {
@@ -741,7 +563,6 @@ mod tests {
         };
         let answered = futures::executor::block_on(answer_with(
             &store,
-            &sync,
             &offline(),
             &fake,
             &NoOpener,
@@ -764,7 +585,6 @@ mod tests {
         };
         let pasted = futures::executor::block_on(answer_with(
             &store,
-            &sync,
             &offline(),
             &fake,
             &NoOpener,
@@ -914,7 +734,6 @@ mod tests {
             .unwrap();
 
         // The desktop's relay saves the events; the launcher reads them.
-        let sync = SyncClient::new(desk_store.sync_stores());
         let fake = FakeSystemClipboard(std::sync::Mutex::new(None));
         let read = ClipboardDeviceHistoryRead {
             query: None,
@@ -926,7 +745,6 @@ mod tests {
         for _ in 0..100 {
             let answered = answer_with(
                 &desk_store,
-                &sync,
                 &offline(),
                 &fake,
                 &NoOpener,
@@ -955,7 +773,6 @@ mod tests {
         };
         let pasted = answer_with(
             &desk_store,
-            &sync,
             &offline(),
             &fake,
             &NoOpener,
@@ -1030,7 +847,6 @@ mod tests {
             .unwrap();
 
         // The desktop folds the copy into its history.
-        let sync = SyncClient::new(desk_store.sync_stores());
         let fake = FakeSystemClipboard(std::sync::Mutex::new(None));
         let read = ClipboardDeviceHistoryRead {
             query: None,
@@ -1040,7 +856,6 @@ mod tests {
         for _ in 0..100 {
             let answered = answer_with(
                 &desk_store,
-                &sync,
                 &offline(),
                 &fake,
                 &NoOpener,
@@ -1067,7 +882,6 @@ mod tests {
         };
         let answered = answer_with(
             &desk_store,
-            &sync,
             &offline(),
             &fake,
             &NoOpener,
@@ -1187,7 +1001,6 @@ mod tests {
 
         // The desktop reads its history: the image is there, its bytes are not.
         let desk_connection = connection_of(&desk_store, &address, &key);
-        let sync = SyncClient::new(desk_store.sync_stores());
         let system_clipboard = heem_core::clipboard::memory::MemorySystemClipboard::default();
         let read = ClipboardDeviceHistoryRead {
             query: None,
@@ -1199,7 +1012,6 @@ mod tests {
         for _ in 0..100 {
             let answered = answer_with(
                 &desk_store,
-                &sync,
                 &desk_connection,
                 &system_clipboard,
                 &NoOpener,
@@ -1227,7 +1039,6 @@ mod tests {
         };
         answer_with(
             &desk_store,
-            &sync,
             &desk_connection,
             &system_clipboard,
             &NoOpener,
@@ -1241,53 +1052,5 @@ mod tests {
         assert_eq!(system_clipboard.written_image(), Some(png_bytes));
         let kept = device::read(&*desk_store, &read).unwrap();
         assert!(kept.clipboard_items[0].content_on_device);
-    }
-
-    #[test]
-    fn folded_clipboard_events_are_found_pinned_and_deleted_ones_are_gone() {
-        let directory = tempfile::tempdir().unwrap();
-        let store = DeviceStore::open(directory.path().join("device.db")).unwrap();
-        let events = [
-            event(
-                1,
-                CLIPBOARD_COPIED,
-                copied("a", "the quarterly invoice number 4471", 10),
-            ),
-            event(2, CLIPBOARD_COPIED, copied("b", "hello there", 20)),
-            event(
-                3,
-                CLIPBOARD_PINNED,
-                json!({"clipboard_item_id": "a", "pinned": true}),
-            ),
-            event(4, CLIPBOARD_DELETED, json!({"clipboard_item_id": "b"})),
-            event(5, CLIPBOARD_COPIED, copied("c", "second note", 30)),
-        ];
-        for event in &events {
-            device::fold_event(&store, None, event).unwrap();
-        }
-        let found = device::read(
-            &store,
-            &ClipboardDeviceHistoryRead {
-                query: Some("invoice".to_owned()),
-                limit: 10,
-            },
-        )
-        .unwrap();
-        assert_eq!(found.clipboard_items.len(), 1);
-        assert!(found.clipboard_items[0].pinned);
-        let all = device::read(
-            &store,
-            &ClipboardDeviceHistoryRead {
-                query: None,
-                limit: 10,
-            },
-        )
-        .unwrap();
-        let ids: Vec<_> = all
-            .clipboard_items
-            .iter()
-            .map(|item| item.clipboard_item_id.0.as_str())
-            .collect();
-        assert_eq!(ids, ["c", "a"]);
     }
 }
