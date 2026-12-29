@@ -195,6 +195,9 @@ pub struct DeviceStore {
     /// Another person pairs this device: the store answers nothing until the
     /// next start has cleared it. See [`DeviceStore::close`].
     closed: Arc<AtomicBool>,
+    /// Home said in this run that it does not know this device, and nobody has
+    /// paired it since. See [`DeviceStore::mark_home_removed_device`].
+    home_removed_now: Arc<AtomicBool>,
     /// See [`DeviceStore::keep_person_with_sign_in`]. Taken after the
     /// connection.
     waiting_person: Arc<Mutex<Option<Option<PersonId>>>>,
@@ -298,7 +301,7 @@ impl DeviceStore {
         migrate(&mut connection)?;
         read_what_a_start_needs(&connection)?;
         database.save().await?;
-        place::in_browser::remove_unnamed_files(&database, &connection).await?;
+        place::in_browser::match_files_and_rows(&database, &connection).await?;
         let closed: Arc<AtomicBool> = Arc::default();
         let place = place::in_browser::BrowserPlace::new(database, closed.clone());
         // The browser has no threads, so `Send` and `Sync` do not matter.
@@ -309,6 +312,7 @@ impl DeviceStore {
             place,
             reset_generation: Arc::new(AtomicU64::new(0)),
             closed,
+            home_removed_now: Arc::default(),
             waiting_person: Arc::default(),
             waiting_device: Arc::default(),
             timer_folds: Arc::default(),
@@ -353,6 +357,7 @@ impl DeviceStore {
             place: Arc::new(place::on_disk::FolderOnDisk(folder)),
             reset_generation: Arc::new(AtomicU64::new(0)),
             closed: Arc::default(),
+            home_removed_now: Arc::default(),
             waiting_person: Arc::default(),
             waiting_device: Arc::default(),
             timer_folds: Arc::default(),
@@ -372,7 +377,11 @@ impl DeviceStore {
     /// The connection, also of a closed store.
     fn lock_also_closed(&self) -> Result<StoreConnection<'_>, PortError> {
         let connection = self.connection.lock().map_err(poisoned)?;
-        Ok(StoreConnection::new(connection, &*self.place))
+        Ok(StoreConnection::new(
+            connection,
+            &*self.place,
+            &self.home_removed_now,
+        ))
     }
 
     /// The connection. An error once the store is closed. What is changed
@@ -413,14 +422,16 @@ impl DeviceStore {
         person: Option<&PersonId>,
         signed_in_at_ms: i64,
     ) -> Result<(), PortError> {
+        self.home_removed_now.store(false, Ordering::SeqCst);
         let mut connection = self.lock_also_closed()?;
         write_for_next_start(&mut connection, sign_in, device, person, signed_in_at_ms)
     }
 
     /// On a closed store in a browser: clear everything it holds, and keep only
     /// the new sign-in for the next start. Done means that both are really
-    /// stored. When the clear fails everything is still there and the new
-    /// sign-in is not. When it stops after that, the browser is not set up.
+    /// stored. When the clear fails, everything is still there and the new
+    /// sign-in is not, or, in a full browser, nothing is there any more. When it
+    /// stops after that, the browser is not set up.
     #[cfg(any(test, target_arch = "wasm32"))]
     pub async fn clear_for_next_start(
         &self,
@@ -430,6 +441,7 @@ impl DeviceStore {
         signed_in_at_ms: i64,
     ) -> Result<(), StoreError> {
         self.place.clear().await?;
+        self.home_removed_now.store(false, Ordering::SeqCst);
         {
             // One lock, so that the tables and the sign-in go out in one save.
             let mut connection = self.lock_also_closed()?;
@@ -963,6 +975,7 @@ impl SignInStore for DeviceStore {
             *self.waiting_device() = None;
         }
         self.saved().await?;
+        self.home_removed_now.store(false, Ordering::SeqCst);
         self.tell_outbox_changed();
         self.remove_personal_files().await
     }
@@ -1053,11 +1066,10 @@ impl LastPageStore for DeviceStore {
     /// None once home has removed the device: the page then starts with the
     /// set-up. It is still there for the same person.
     async fn kept(&self) -> Result<Option<String>, PortError> {
-        let connection = self.lock()?;
-        if signed_in_device::home_removed_device_in(&connection)? {
+        if self.home_removed_device()? {
             return Ok(None);
         }
-        connection
+        self.lock()?
             .query_row(
                 "SELECT page_location FROM last_page WHERE id = 1",
                 [],

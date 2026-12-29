@@ -24,6 +24,19 @@ pub(crate) const WALLPAPERS_FOLDER: &str = "wallpapers";
 /// The folder of the bytes of image and file copies.
 pub(crate) const CLIPBOARD_CONTENTS_FOLDER: &str = "clipboard_contents";
 
+/// The folders whose files home sends again, each with the table and the column
+/// that name them. The contents of copies are not among them: some of those
+/// still have to be sent.
+pub(crate) const FETCHED_FILES: [(&str, &str, &str); 3] = [
+    (FIGURES_FOLDER, "figure_packages", "file_name"),
+    (PERSON_PHOTOS_FOLDER, "person_photos", "file_name"),
+    (
+        WALLPAPERS_FOLDER,
+        "device_wallpaper_pictures",
+        "picture_file_name",
+    ),
+];
+
 /// Told why a save failed.
 pub trait SaveFailureObserver:
     Fn(DeviceCopySaveFailure) + SendOutsideWasm + SyncOutsideWasm + 'static
@@ -110,9 +123,16 @@ pub(crate) trait StorePlace: SendOutsideWasm + SyncOutsideWasm {
     /// it is undone.
     async fn saved(&self) -> Result<(), StoreError>;
 
-    /// Empty the database and remove every file next to it, all or nothing. The
-    /// connection then sees an empty database. Only a browser has this: the
-    /// installed app makes a new file at its next start.
+    /// Remove the files of [`FETCHED_FILES`], also when there is no room left.
+    /// Their rows are for the caller. Only a browser runs full like that.
+    async fn make_room(&self) -> Result<(), StoreError> {
+        Err(PortError::other("no room is made here").into())
+    }
+
+    /// Empty the database and remove every file next to it, also when there is
+    /// no room left. The connection then sees an empty database. When it fails
+    /// the store is of no use any more. Only a browser has this: the installed
+    /// app makes a new file at its next start.
     #[cfg(any(test, target_arch = "wasm32"))]
     async fn clear(&self) -> Result<(), StoreError> {
         Err(PortError::other("this store is not cleared while it is open").into())
@@ -170,25 +190,36 @@ pub(crate) fn named_files(
     connection: &rusqlite::Connection,
 ) -> rusqlite::Result<std::collections::HashSet<(String, String)>> {
     let mut named = std::collections::HashSet::new();
-    for (folder, sql) in [
-        (FIGURES_FOLDER, "SELECT file_name FROM figure_packages"),
-        (PERSON_PHOTOS_FOLDER, "SELECT file_name FROM person_photos"),
-        (
-            WALLPAPERS_FOLDER,
-            "SELECT picture_file_name FROM device_wallpaper_pictures",
-        ),
-        (
-            CLIPBOARD_CONTENTS_FOLDER,
-            "SELECT local_file_name FROM device_clipboard_item_contents \
-             WHERE local_file_name IS NOT NULL",
-        ),
-    ] {
-        let mut statement = connection.prepare(sql)?;
+    let contents = (
+        CLIPBOARD_CONTENTS_FOLDER,
+        "device_clipboard_item_contents",
+        "local_file_name",
+    );
+    for (folder, table, column) in FETCHED_FILES.into_iter().chain([contents]) {
+        let sql = format!("SELECT {column} FROM {table} WHERE {column} IS NOT NULL");
+        let mut statement = connection.prepare(&sql)?;
         for name in statement.query_map([], |row| row.get(0))? {
             named.insert((folder.to_owned(), name?));
         }
     }
     Ok(named)
+}
+
+/// Drop the rows of [`FETCHED_FILES`] whose file is not among `kept`, so that
+/// the file is fetched again.
+#[cfg(any(test, target_arch = "wasm32"))]
+pub(crate) fn drop_rows_without_file(
+    connection: &rusqlite::Connection,
+    kept: &std::collections::HashSet<(String, String)>,
+) -> rusqlite::Result<()> {
+    for (folder, file_name) in named_files(connection)?.difference(kept) {
+        let named_in = FETCHED_FILES.iter().find(|(of, ..)| of == folder);
+        if let Some((_, table, column)) = named_in {
+            let sql = format!("DELETE FROM {table} WHERE {column} = ?1");
+            connection.execute(&sql, [file_name])?;
+        }
+    }
+    Ok(())
 }
 
 /// Whether an id is a plain token, so that it can never name a path outside its

@@ -13,6 +13,8 @@ use super::{SaveFailureObserver, StoreError, StorePlace, WrittenFile};
 pub(crate) struct RefusingPlace {
     pub(crate) changes_told: AtomicUsize,
     pub(crate) saves_taken: AtomicUsize,
+    /// How many more it takes once room was made.
+    pub(crate) saves_in_new_room: AtomicUsize,
     /// The database a clear empties. None: it refuses a clear too.
     #[cfg(test)]
     pub(crate) clears_file: Option<std::path::PathBuf>,
@@ -37,6 +39,12 @@ impl StorePlace for RefusingPlace {
             .try_update(Ordering::SeqCst, Ordering::SeqCst, takes_it)
             .map(drop)
             .map_err(|_| full())
+    }
+
+    async fn make_room(&self) -> Result<(), StoreError> {
+        let new_room = self.saves_in_new_room.swap(0, Ordering::SeqCst);
+        self.saves_taken.fetch_add(new_room, Ordering::SeqCst);
+        Ok(())
     }
 
     #[cfg(test)]
