@@ -85,13 +85,17 @@ impl BrowserDatabase {
     ///
     /// Where the browser cannot clear the stores, such as when one is missing,
     /// the whole IndexedDB database is deleted. That fails with
-    /// [`DatabaseError::PlaceTaken`] while a paused tab has it open.
+    /// [`DatabaseError::NoAnswer`] while a paused tab has it open.
     pub async fn clear_stored(name: &str) -> Result<(), DatabaseError> {
         let name = name.to_owned();
         in_own_task(async move {
             match clear_stores(&name).await {
-                // Taken: an open that took too long. A delete would wait too.
-                Err(error @ (DatabaseError::NoStorage | DatabaseError::PlaceTaken)) => Err(error),
+                // A delete would get no answer either.
+                Err(
+                    error @ (DatabaseError::NoStorage
+                    | DatabaseError::PlaceTaken
+                    | DatabaseError::NoAnswer),
+                ) => Err(error),
                 Err(_) => delete_database(&name).await,
                 Ok(()) => Ok(()),
             }

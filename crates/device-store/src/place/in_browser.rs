@@ -34,7 +34,9 @@ fn reason_of(error: &DatabaseError) -> DeviceCopySaveFailure {
         DatabaseError::Full => DeviceCopySaveFailure::Full,
         DatabaseError::PlaceTaken => DeviceCopySaveFailure::PlaceTaken,
         DatabaseError::Damaged(_) => DeviceCopySaveFailure::Damaged,
-        DatabaseError::Other(_) => DeviceCopySaveFailure::Other,
+        // Not a lost place: the page then offers to try again, and does not start
+        // another core by itself.
+        DatabaseError::NoAnswer | DatabaseError::Other(_) => DeviceCopySaveFailure::Other,
     }
 }
 

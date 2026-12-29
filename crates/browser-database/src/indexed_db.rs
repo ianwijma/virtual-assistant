@@ -177,7 +177,7 @@ fn factory() -> Result<IdbFactory, DatabaseError> {
 /// it to the end: the browser calls back into it.
 ///
 /// Every tab that runs closes the database for it. A paused tab does not: after
-/// [`ANSWER_WAIT`] this gives up with [`DatabaseError::PlaceTaken`]. The browser
+/// [`ANSWER_WAIT`] this gives up with [`DatabaseError::NoAnswer`]. The browser
 /// may still delete the database once that tab wakes or is closed.
 pub async fn delete_database(name: &str) -> Result<(), DatabaseError> {
     let request = factory()?.delete_database(name).map_err(from_js_at_open)?;
@@ -199,12 +199,12 @@ pub async fn delete_database(name: &str) -> Result<(), DatabaseError> {
     // The browser may still call back, and these go now.
     request.set_onsuccess(None);
     request.set_onerror(None);
-    deleted.unwrap_or(Err(DatabaseError::PlaceTaken))
+    deleted.unwrap_or(Err(DatabaseError::NoAnswer))
 }
 
 /// Open IndexedDB, and make its stores the first time. Run it to the end: the
 /// browser calls back into it. It waits [`ANSWER_WAIT`] at most, and then fails
-/// with [`DatabaseError::PlaceTaken`].
+/// with [`DatabaseError::NoAnswer`].
 pub async fn open_database(name: &str) -> Result<IdbDatabase, DatabaseError> {
     let request = factory()?
         .open_with_u32(name, LAYOUT_VERSION)
@@ -256,7 +256,7 @@ pub async fn open_database(name: &str) -> Result<IdbDatabase, DatabaseError> {
         for callback in [on_upgrade, on_success, on_error] {
             callback.forget();
         }
-        return Err(DatabaseError::PlaceTaken);
+        return Err(DatabaseError::NoAnswer);
     };
     opened?;
     Ok(request.result().map_err(from_js)?.unchecked_into())

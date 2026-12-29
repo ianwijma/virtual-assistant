@@ -53,15 +53,20 @@ The page is in `packages/bridge/src/saved-copy-worker.ts`, the core in
   any other tab, also a paused one, and works without room. Only when the
   browser's own stores are broken does it delete the whole IndexedDB database.
   Every tab that runs lets go of it for that. A paused tab does not: then it
-  fails as `place_taken` after 10 seconds, and so does opening the copy until
-  that tab wakes or is closed.
+  fails as `other` after 10 seconds, and so does opening the copy until that
+  tab wakes or is closed. `place_taken` is only for a place that is lost, since
+  the page then starts another core by itself.
 - **When home removed the browser and there is no room to note it,** the core
   first deletes what home can send again: figures, photos of people and
-  wallpaper pictures. Nothing that waits to be sent is touched. If the note is
-  still refused, the copy stays hidden while the page is open, the page hears
+  wallpaper pictures. Nothing that waits to be sent is touched. It tries once
+  more after 3 seconds, as a browser may free the room a little later. If the
+  note is still refused, the copy stays hidden while the page is open, the page hears
   `device_copy.save_failed`, and the note goes along with every later write.
   What is left: a page that is closed before any write fits, and is opened
-  again without home, shows the copy until home is reached.
+  again without home, shows the copy until home is reached. So the page loads
+  anew only once the note is stored: `device_copy.waiting_registration_forget`
+  is answered then. Until that it shows nothing of the last person, and offers
+  "Try again" when it cannot be stored.
 - **A damaged copy has its own reason,** `damaged`: blocks are missing, or
   SQLite calls the file corrupt or no database, when the copy is opened. A
   damaged part that only a later read meets fails that read.

@@ -13,6 +13,7 @@ test-support = []
 [dependencies]
 async-trait.workspace = true
 chrono.workspace = true
+futures-timer.workspace = true
 heem-core.workspace = true
 heem-protocol.workspace = true
 include_dir.workspace = true

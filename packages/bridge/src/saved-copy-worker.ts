@@ -26,7 +26,7 @@ export interface SavedCopyOpenFailure {
 /** Why the saved copy could not be cleared. */
 export class SavedCopyClearFailure extends Error {
   constructor(
-    /** `place_taken`: another tab holds a copy that can only be deleted as a
+    /** `other` too when a paused tab holds a copy that can only be deleted as a
      * whole. It works once that tab is closed. */
     readonly reason: DeviceCopySaveFailure,
     message: string,

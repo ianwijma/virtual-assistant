@@ -11,6 +11,9 @@ pub enum DatabaseError {
     Full,
     /// A newer opener has the database. This one is of no use any more.
     PlaceTaken,
+    /// The browser gave no answer to an open or a delete: a paused tab may stand
+    /// in the way. The place is not lost, so another try may work.
+    NoAnswer,
     /// What the browser stored is no database any more, in words.
     Damaged(String),
     /// Anything else, in words.
@@ -23,6 +26,7 @@ impl fmt::Display for DatabaseError {
             Self::NoStorage => f.write_str("this browser does not let the site store anything"),
             Self::Full => f.write_str("the browser has no room left to store this"),
             Self::PlaceTaken => f.write_str("the database was opened somewhere else"),
+            Self::NoAnswer => f.write_str("the browser gave no answer about its storage in time"),
             Self::Damaged(text) | Self::Other(text) => f.write_str(text),
         }
     }
