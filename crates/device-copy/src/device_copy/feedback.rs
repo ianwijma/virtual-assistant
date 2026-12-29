@@ -188,14 +188,8 @@ async fn send_rows<F, Fut>(
             // Looked at after the read: rows read after a reset are not this
             // session's to send.
             if store.reset_generation() != reset_generation {
-                eprintln!("DIAGNOSE sender {session:?}: other generation at the read");
                 return;
             }
-            eprintln!(
-                "DIAGNOSE sender {session:?}: read {:?}",
-                next.as_ref()
-                    .map(|next| next.as_ref().map(|message| message.app_log_lines.len()))
-            );
             next
         };
         match next {
@@ -213,7 +207,6 @@ async fn send_rows<F, Fut>(
                     }
                     continue;
                 }
-                eprintln!("DIAGNOSE sender {session:?}: it is saved");
                 let sent_as = Arc::new(OnceLock::new());
                 let mut sending = std::pin::pin!(send(message, sent_as.clone()));
                 let mut enqueued = false;
@@ -258,11 +251,6 @@ async fn send_rows<F, Fut>(
                     polled.map(|went| if went { RowSend::Next } else { RowSend::Failed })
                 })
                 .await;
-                eprintln!(
-                    "DIAGNOSE sender {session:?}: sent as {:?}, went {}",
-                    sent_as.get(),
-                    matches!(sent, RowSend::Next)
-                );
                 match sent {
                     RowSend::Next => {}
                     RowSend::Unread(error) => {
@@ -403,7 +391,6 @@ impl DeviceCopy {
     /// stays, marked as sent, so it goes again on the next session only, unless
     /// the person sends it again first.
     pub(super) fn feedback_answered(&self, envelope: &Envelope) {
-        eprintln!("DIAGNOSE answer {} {:?}", envelope.kind, envelope.re);
         let (key, refused) = if let Some(Ok(filed)) = envelope.decode::<FeedbackFiled>() {
             (filed.device_report_key, None)
         } else if let Some(Ok(refused)) = envelope.decode::<FeedbackRefused>() {
@@ -489,7 +476,6 @@ impl DeviceCopy {
         Fut: Future<Output = bool> + SendOutsideWasm + 'static,
     {
         let (wake, woken) = mpsc::unbounded();
-        eprintln!("DIAGNOSE sender {session:?}: starts");
         lock(&self.feedback).running = Some(Running {
             session,
             sent: HashSet::new(),

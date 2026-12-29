@@ -903,6 +903,89 @@ fn a_sign_out_drops_the_waiting_reports_and_their_lines() {
 }
 
 #[test]
+fn a_report_waits_on_every_form_of_device() {
+    block_on(async {
+        let (_dir, path) = store_file();
+        let store = open(&path);
+        let sign_in = KeptSignIn {
+            address: "wss://a".to_string(),
+            server_key_fingerprint: None,
+            credential: Credential("c".to_string()),
+        };
+        SignInStore::keep(&*store, sign_in).await.unwrap();
+        let forms = [
+            DeviceForm::Phone,
+            DeviceForm::Tablet,
+            DeviceForm::Desktop,
+            DeviceForm::WebApp,
+            DeviceForm::AdminPanel,
+        ];
+        let reports: Vec<_> = (0_i64..)
+            .zip(forms)
+            .map(|(at, device_form)| WaitingFeedbackReport {
+                device_report_key: format!("report-{at}"),
+                kind: FeedbackKind::BugReport,
+                words: "It stops.".to_string(),
+                app_version: "0.0.1".to_string(),
+                device_form,
+                written_at: Timestamp(at),
+                app_log_lines: vec!["a line".to_string()],
+            })
+            .collect();
+        for report in &reports {
+            assert!(
+                store
+                    .keep_waiting_feedback_report(report, &[], None)
+                    .unwrap()
+            );
+        }
+        assert_eq!(store.waiting_feedback_reports().unwrap(), reports);
+    });
+}
+
+#[test]
+fn a_waiting_report_stays_when_the_forms_are_widened() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    connection
+        .pragma_update(None, "foreign_keys", true)
+        .unwrap();
+    MIGRATIONS.to_version(&mut connection, 48).unwrap();
+    connection
+        .execute_batch(
+            "INSERT INTO waiting_feedback_reports VALUES
+                 ('report-1', 'bug_report', 'It stops.', '0.0.1', 'desktop', 5);
+             INSERT INTO waiting_feedback_report_log_lines VALUES ('report-1', 0, 'a line');
+             INSERT INTO waiting_feedback_report_pictures VALUES ('report-1', 0, 'AAEC');",
+        )
+        .unwrap();
+    MIGRATIONS.to_latest(&mut connection).unwrap();
+    let kept: i64 = connection
+        .query_row(
+            "SELECT count(*) FROM waiting_feedback_reports
+                 JOIN waiting_feedback_report_log_lines USING (device_report_key)
+                 JOIN waiting_feedback_report_pictures USING (device_report_key)
+             WHERE device_form = 'desktop'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(kept, 1);
+    // The lines and the pictures still go with their report.
+    connection
+        .execute("DELETE FROM waiting_feedback_reports", [])
+        .unwrap();
+    let left: i64 = connection
+        .query_row(
+            "SELECT (SELECT count(*) FROM waiting_feedback_report_log_lines)
+                 + (SELECT count(*) FROM waiting_feedback_report_pictures)",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(left, 0);
+}
+
+#[test]
 fn last_page_survives_a_restart() {
     block_on(async {
         let (_dir, path) = store_file();
