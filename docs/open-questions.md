@@ -792,6 +792,24 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      idea", as in the picture. It stays in sight while the list scrolls.
      (from decision 2612) [admin panel]
 
+These four are in [the web app](design/technical/clients/web-voice.md).
+
+150. What does a person do after choosing Household in a browser? The phone
+     app asks for an email address and a code there too.
+     Suggested answer: nothing to sign in with. The next pane is the name
+     and the room, with the link "I have an invite code", and then the
+     browser waits for an admin.
+151. Where in the set-up is the note about a shared computer?
+     Suggested answer: on the choice screen, under the choice, as soon as
+     Personal is chosen.
+152. What does the page say when the browser cannot keep the set-up, as its
+     storage is full or blocked?
+     Suggested answer: "Heem could not save this", with one line why, and
+     "Try again".
+153. What does the page say when the saved copy is damaged?
+     Suggested answer: "Heem cannot open what this browser saved", with the
+     buttons "Try again" and "Reset this app".
+
 ## 1. Now
 
 ### Feedback reports

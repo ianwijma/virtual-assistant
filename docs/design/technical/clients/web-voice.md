@@ -253,4 +253,17 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-None at the moment.
+- What does a person do after choosing Household in a browser?
+  Suggested answer: nothing to sign in with. The next pane is the name and
+  the room, with the link "I have an invite code", and then the browser
+  waits for an admin.
+- Where in the set-up is the note about a shared computer?
+  Suggested answer: on the choice screen, under the choice, as soon as
+  Personal is chosen.
+- What does the page say when the browser cannot keep the set-up, as its
+  storage is full or blocked?
+  Suggested answer: "Heem could not save this", with one line why, and "Try
+  again".
+- What does the page say when the saved copy is damaged?
+  Suggested answer: "Heem cannot open what this browser saved", with the
+  buttons "Try again" and "Reset this app".
