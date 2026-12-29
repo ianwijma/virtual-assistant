@@ -7,26 +7,141 @@
 <!-- `just icons` writes the next line: this page has no files beside it. -->
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Cdefs%3E%3ClinearGradient id='tile' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='96' y2='96'%3E%3Cstop offset='0' stop-color='%230B74B8'/%3E%3Cstop offset='1' stop-color='%2319B8B0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='96' height='96' rx='20' fill='url(%23tile)'/%3E%3Cg transform='translate(6 6) scale(3.5)'%3E%3Cg fill='%23FFFFFF'%3E%3CclipPath id='around-head'%3E%3Cpath d='M0 0H24V24H0ZM5.7 14a6.3 6.3 0 1 0 12.6 0a6.3 6.3 0 1 0 -12.6 0Z'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23around-head)'%3E%3Cpath d='M10 14C3.5 14.5 0.5 8 1.6 2.4C1.8 1.4 2.8 1.1 3.6 1.6C8.5 4.2 10.8 8.5 11 13ZM10 17C5.5 15.8 1.8 17.8 2.8 21C3.6 23.2 8.6 23 10.6 19Z'/%3E%3Cg transform='matrix(-1 0 0 1 24 0)'%3E%3Cpath d='M10 14C3.5 14.5 0.5 8 1.6 2.4C1.8 1.4 2.8 1.1 3.6 1.6C8.5 4.2 10.8 8.5 11 13ZM10 17C5.5 15.8 1.8 17.8 2.8 21C3.6 23.2 8.6 23 10.6 19Z'/%3E%3C/g%3E%3C/g%3E%3Cpath fill-rule='evenodd' d='M7 14a5 5 0 1 0 10 0a5 5 0 1 0 -10 0ZM9 14a1 1.6 0 1 0 2 0a1 1.6 0 1 0 -2 0ZM13 14a1 1.6 0 1 0 2 0a1 1.6 0 1 0 -2 0Z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">
 <style>
-body { font-family: system-ui, sans-serif; line-height: 1.5; max-width: 36rem; margin: 0 auto; padding: 1rem; }
-a.button { display: inline-block; padding: 0.6rem 1rem; margin: 0.5rem 0; background: #2b5fd9; color: #fff; border-radius: 0.4rem; text-decoration: none; }
-li { margin-bottom: 0.4rem; }
+/* The colours of packages/tokens, written out twice: a browser that is too old
+   for light-dark() must still show this page. */
+:root {
+  color-scheme: light dark;
+  --bg: #edf0f4; --text: #14161a; --text-2: rgba(20,22,26,.8); --line: rgba(20,22,26,.1);
+  --card: rgba(255,255,255,.8); --edge: rgba(255,255,255,.85); --shadow: rgba(15,20,30,.18);
+  --screen: #fff; --control: rgba(20,22,26,.06);
+  --accent: #0772b6; --on-accent: #fff; --accent-text: #0063a0;
+  --touched: rgba(7,114,182,.18); --glow: rgba(7,114,182,.3); --glow-2: rgba(25,184,176,.28);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1014; --text: #f2f4f7; --text-2: rgba(242,244,247,.82); --line: rgba(255,255,255,.12);
+    --card: rgba(30,33,40,.8); --edge: rgba(255,255,255,.14); --shadow: rgba(0,0,0,.5);
+    --screen: #1e2127; --control: rgba(255,255,255,.09);
+    --accent: #4db4ff; --on-accent: #0e1014; --accent-text: #4db4ff;
+    --touched: rgba(77,180,255,.22); --glow: rgba(77,180,255,.24); --glow-2: rgba(39,207,195,.2);
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; padding: 24px 16px 40px; color: var(--text);
+  font: 400 15px/22px Inter, system-ui, sans-serif;
+  background: radial-gradient(60% 420px at 10% 40px, var(--glow), transparent), radial-gradient(60% 480px at 95% 180px, var(--glow-2), transparent), var(--bg);
+}
+main { max-width: 640px; margin: 0 auto; display: grid; gap: 14px; }
+header { text-align: center; padding: 0 8px 8px; }
+.logo { width: 72px; height: 72px; }
+h1 { font-size: 22px; line-height: 28px; margin: 12px 0 6px; }
+h2 { font-size: 17px; line-height: 26px; margin: 0 0 12px; display: flex; gap: 10px; }
+h2 span { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 13px; text-align: center; }
+p { margin: 0; color: var(--text-2); }
+section { background: var(--card); border: 1px solid var(--edge); border-radius: 20px; padding: 18px; box-shadow: 0 12px 32px -8px var(--shadow); min-width: 0; }
+.buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+.button { display: inline-block; padding: 10px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--control); color: var(--text); font-weight: 600; text-decoration: none; }
+.button.main { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+a:focus-visible, summary:focus-visible, input:focus-visible + label { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+details { margin-top: 14px; }
+summary { cursor: pointer; color: var(--accent-text); font-weight: 500; }
+details p { margin-top: 8px; }
+/* Which device: the chosen radio shows the steps with the same number. */
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+legend { padding: 0; margin-bottom: 8px; color: var(--text-2); }
+fieldset > input { position: absolute; opacity: 0; }
+fieldset > label { display: inline-block; margin: 0 2px 8px 0; padding: 10px 14px; border-radius: 999px; background: var(--control); font-size: 13px; line-height: 18px; font-weight: 500; cursor: pointer; }
+fieldset > input:checked + label { background: var(--accent); color: var(--on-accent); }
+.steps { display: none; margin: 8px 0 0; padding: 0; list-style: none; gap: 16px 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+#android:checked ~ .android, #ios:checked ~ .ios, #mac:checked ~ .mac, #windows:checked ~ .windows, #firefox:checked ~ .firefox { display: grid; }
+.steps li { font-size: 13px; line-height: 18px; color: var(--text-2); }
+/* A drawn screen. Its words are in the text under it too. */
+.screen { display: grid; gap: 6px; align-content: start; height: 156px; margin-bottom: 8px; padding: 14px 10px 10px; border: 2px solid var(--line); border-radius: 18px; background: var(--screen); font-size: 11px; line-height: 14px; }
+.mac .screen, .windows .screen, .firefox .screen { border-radius: 10px; }
+.screen b { padding: 0 4px 2px; font-size: 12px; line-height: 16px; color: var(--text); }
+.screen i { font-style: normal; padding: 6px 8px; border-radius: 8px; background: var(--control); }
+.screen .touch { background: var(--touched); color: var(--text); font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.screen .press { justify-self: end; background: var(--accent); color: var(--on-accent); font-weight: 700; padding: 6px 12px; }
 </style>
 </head>
 <body>
-<h1>Heem</h1>
-<p>This is the Heem server. To use it in a browser, your device must trust its certificate.</p>
-<ol>
-<li>Download the certificate:<br><a class="button" href="/ca.crt">Download the certificate</a></li>
-<li>Check that it is the right certificate. Open the downloaded file on your device and look at its SHA-256 fingerprint. It must be the same as the line "certificate authority fingerprint (SHA-256)" the server wrote in its log when it started. Do not continue if they differ.</li>
-<li>Add it to your device or browser as a trusted certificate authority:
-<ul>
-<li>Android: Settings, Security, Install a certificate, CA certificate.</li>
-<li>iOS: open the file, install the profile, then turn on full trust for it in Settings, General, About, Certificate Trust Settings.</li>
-<li>macOS: open the file to add it to Keychain Access, then open the certificate there and set "Always Trust" for SSL.</li>
-<li>Windows: open the file, Install Certificate, and place it in Trusted Root Certification Authorities.</li>
-<li>Linux and Firefox: Settings, Privacy and Security, View Certificates, Authorities, Import, and trust it to identify websites.</li>
-</ul></li>
-<li>Open Heem:<br><a class="button" href="{{https_url}}app/">Open web app</a><br><a class="button" href="{{https_url}}">Open admin panel</a></li>
+<main>
+<header>
+<!-- `just icons` writes the next line. -->
+<img class="logo" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Cdefs%3E%3ClinearGradient id='tile' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='96' y2='96'%3E%3Cstop offset='0' stop-color='%230B74B8'/%3E%3Cstop offset='1' stop-color='%2319B8B0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='96' height='96' rx='20' fill='url(%23tile)'/%3E%3Cg transform='translate(6 6) scale(3.5)'%3E%3Cg fill='%23FFFFFF'%3E%3CclipPath id='around-head'%3E%3Cpath d='M0 0H24V24H0ZM5.7 14a6.3 6.3 0 1 0 12.6 0a6.3 6.3 0 1 0 -12.6 0Z'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23around-head)'%3E%3Cpath d='M10 14C3.5 14.5 0.5 8 1.6 2.4C1.8 1.4 2.8 1.1 3.6 1.6C8.5 4.2 10.8 8.5 11 13ZM10 17C5.5 15.8 1.8 17.8 2.8 21C3.6 23.2 8.6 23 10.6 19Z'/%3E%3Cg transform='matrix(-1 0 0 1 24 0)'%3E%3Cpath d='M10 14C3.5 14.5 0.5 8 1.6 2.4C1.8 1.4 2.8 1.1 3.6 1.6C8.5 4.2 10.8 8.5 11 13ZM10 17C5.5 15.8 1.8 17.8 2.8 21C3.6 23.2 8.6 23 10.6 19Z'/%3E%3C/g%3E%3C/g%3E%3Cpath fill-rule='evenodd' d='M7 14a5 5 0 1 0 10 0a5 5 0 1 0 -10 0ZM9 14a1 1.6 0 1 0 2 0a1 1.6 0 1 0 -2 0ZM13 14a1 1.6 0 1 0 2 0a1 1.6 0 1 0 -2 0Z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">
+<h1>Welcome to Heem</h1>
+<p>Heem runs in your own home, so your browser does not know it yet. Tell this device once that it can trust Heem.</p>
+</header>
+
+<section>
+<h2><span>1</span>Download the certificate</h2>
+<a class="button main" href="/ca.crt">Download the certificate</a>
+<details>
+<summary>Check the certificate first</summary>
+<p>Open the downloaded file and look at its SHA-256 fingerprint. It must be the same as the line "certificate authority fingerprint (SHA-256)" that the server wrote in its log when it started. Do not go on if they differ.</p>
+</details>
+</section>
+
+<section>
+<h2><span>2</span>Trust it on this device</h2>
+<fieldset>
+<legend>Which device is this?</legend>
+<input type="radio" name="device" id="android" checked><label for="android">Android</label>
+<input type="radio" name="device" id="ios"><label for="ios">iPhone, iPad</label>
+<input type="radio" name="device" id="mac"><label for="mac">Mac</label>
+<input type="radio" name="device" id="windows"><label for="windows">Windows</label>
+<input type="radio" name="device" id="firefox"><label for="firefox">Linux, Firefox</label>
+
+<ol class="steps android">
+<li><div class="screen" aria-hidden="true"><b>Security</b><i>Screen lock</i><i>Encryption</i><i class="touch">Install a certificate</i></div>In Settings, search for "Install a certificate". It is under Security.</li>
+<li><div class="screen" aria-hidden="true"><b>Install a certificate</b><i class="touch">CA certificate</i><i>VPN and app user</i><i>Wi-Fi</i></div>Choose "CA certificate".</li>
+<li><div class="screen" aria-hidden="true"><b>Your data won't be private</b><i>This is a warning for certificates you do not know.</i><i class="press">Install anyway</i></div>Touch "Install anyway" and choose the file heem-ca.crt.</li>
 </ol>
+
+<ol class="steps ios">
+<li><div class="screen" aria-hidden="true"><b>Settings</b><i class="touch">Profile Downloaded</i><i>Wi-Fi</i><i>Bluetooth</i></div>Open Settings and touch "Profile Downloaded".</li>
+<li><div class="screen" aria-hidden="true"><b>Install Profile</b><i>Heem local certificate authority</i><i class="press">Install</i></div>Touch "Install", and once more to confirm.</li>
+<li><div class="screen" aria-hidden="true"><b>Certificate Trust Settings</b><i>Turn on for Heem</i><i class="press">On</i></div>Go to General, About, Certificate Trust Settings, and turn on Heem.</li>
+</ol>
+
+<ol class="steps mac">
+<li><div class="screen" aria-hidden="true"><b>Downloads</b><i class="touch">heem-ca.crt</i></div>Open the file heem-ca.crt. Keychain Access adds it.</li>
+<li><div class="screen" aria-hidden="true"><b>Keychain Access</b><i>Certificates</i><i class="touch">Heem local certificate authority</i></div>Find "Heem local certificate authority" and open it.</li>
+<li><div class="screen" aria-hidden="true"><b>Trust</b><i>When using this certificate</i><i class="touch">Always Trust</i></div>Open Trust, choose "Always Trust" and close the window.</li>
+</ol>
+
+<ol class="steps windows">
+<li><div class="screen" aria-hidden="true"><b>Certificate</b><i>Issued to: Heem local certificate authority</i><i class="press">Install Certificate</i></div>Open the file heem-ca.crt and click "Install Certificate".</li>
+<li><div class="screen" aria-hidden="true"><b>Certificate Store</b><i>Choose by itself</i><i class="touch">Place in this store</i><i class="press">Browse</i></div>Choose "Place all certificates in the following store" and click "Browse".</li>
+<li><div class="screen" aria-hidden="true"><b>Select a store</b><i>Personal</i><i class="touch">Trusted Root Certification Authorities</i></div>Choose "Trusted Root Certification Authorities" and finish.</li>
+</ol>
+
+<ol class="steps firefox">
+<li><div class="screen" aria-hidden="true"><b>Settings</b><i>Privacy and Security</i><i class="touch">View Certificates</i></div>In the settings of the browser, search for "certificates" and open the list.</li>
+<li><div class="screen" aria-hidden="true"><b>Authorities</b><i>Your other certificates</i><i class="press">Import</i></div>Open Authorities, click "Import" and choose heem-ca.crt.</li>
+<li><div class="screen" aria-hidden="true"><b>Trust this authority</b><i class="touch">To identify websites</i><i class="press">OK</i></div>Tick that it may identify websites, and click "OK".</li>
+</ol>
+</fieldset>
+</section>
+
+<section>
+<h2><span>3</span>Open Heem</h2>
+<div class="buttons"><a class="button main" href="{{https_url}}app/">Open web app</a><a class="button" href="{{https_url}}">Open admin panel</a></div>
+</section>
+</main>
+<script>
+// Shows the steps of this device first. Without it Android is chosen.
+(function () {
+  var agent = navigator.userAgent, id = "";
+  // An iPad says that it is a Mac, but it can be touched.
+  if (/iPhone|iPad/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)) id = "ios";
+  else if (/Android/.test(agent)) id = "android";
+  else if (/Firefox|Linux|CrOS/.test(agent)) id = "firefox";
+  else if (/Macintosh/.test(agent)) id = "mac";
+  else if (/Windows/.test(agent)) id = "windows";
+  if (id) document.getElementById(id).checked = true;
+})();
+</script>
 </body>
 </html>
