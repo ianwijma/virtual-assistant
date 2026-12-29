@@ -19,8 +19,8 @@ use crate::block_file::{BlockFile, BlocksToStore};
 use crate::database_file::{DatabaseFile, SaveRequest, SharedFile, lock_file};
 use crate::indexed_db::{
     DATABASE_BLOCKS, DATABASE_SIZE, KEPT_FILES, Opener, RunningTransaction, SIZE_KEY,
-    StorageRequest, TransactionKind, from_js, open_database, request_on, start_transaction,
-    stopped,
+    StorageRequest, TransactionKind, delete_database, from_js, open_database, request_on,
+    start_transaction, stopped,
 };
 use crate::vfs;
 
@@ -70,7 +70,27 @@ impl BrowserDatabase {
         if lock_file(&self.storage.file).place_is_taken() {
             return Err(DatabaseError::PlaceTaken);
         }
-        vfs::connect(&self.name).map_err(|error| DatabaseError::Other(error.to_string()))
+        vfs::connect(&self.name)
+    }
+
+    /// Clear what the browser keeps under `name`, without reading it: also when
+    /// it is damaged, or when there is no room left. It is taken from whoever
+    /// has it open, also from a paused tab. Done means that the browser stored
+    /// it. When there is nothing under this name, an empty database stays.
+    ///
+    /// Where the browser cannot clear the stores, such as when one is missing,
+    /// the whole IndexedDB database is deleted. That fails with
+    /// [`DatabaseError::PlaceTaken`] while another tab has it open.
+    pub async fn clear_stored(name: &str) -> Result<(), DatabaseError> {
+        let name = name.to_owned();
+        in_own_task(async move {
+            match clear_stores(&name).await {
+                Err(DatabaseError::NoStorage) => Err(DatabaseError::NoStorage),
+                Err(_) => delete_database(&name).await,
+                Ok(()) => Ok(()),
+            }
+        })
+        .await
     }
 
     /// Store everything written before this call. The call itself starts it,
@@ -110,6 +130,15 @@ impl BrowserDatabase {
     pub fn place_taken(&self) -> impl Future<Output = bool> + use<> {
         let taken = lock_file(&self.storage.file).wait_for_taken_place();
         async move { taken.await.is_ok() }
+    }
+
+    /// Ask the browser now whether a newer opener has the database. An error of
+    /// another kind says nothing about that.
+    pub async fn check_place(&self) -> Result<(), DatabaseError> {
+        // Any read finds it out. This is the smallest one.
+        self.use_kept_files(TransactionKind::Read, |files| files.count())
+            .await
+            .map(drop)
     }
 
     /// The folder and the name of every kept file.
@@ -212,16 +241,20 @@ impl Drop for BrowserDatabase {
 }
 
 impl Storage {
+    /// With an empty file. From here on, dropping it closes IndexedDB.
+    fn new(database: IdbDatabase, opener: Opener) -> Self {
+        Self {
+            database,
+            opener,
+            file: Arc::new(Mutex::new(DatabaseFile::new(BlockFile::default()))),
+        }
+    }
+
     /// Take the place of the newest opener, and read the whole database.
     async fn open(name: &str) -> Result<Self, DatabaseError> {
         let database = open_database(name).await?;
         let opener = Opener::new(&database).await;
-        // From here on, dropping it closes IndexedDB.
-        let storage = Self {
-            database,
-            opener,
-            file: Arc::new(Mutex::new(DatabaseFile::new(BlockFile::default()))),
-        };
+        let storage = Self::new(database, opener);
         let read_all = vec![
             request_on(DATABASE_SIZE, |sizes| sizes.get(&SIZE_KEY.into())),
             request_on(DATABASE_BLOCKS, |blocks| blocks.get_all_keys()),
@@ -249,7 +282,7 @@ impl Storage {
         let file = BlockFile::from_stored(size, blocks)
             .filter(|_| no_gaps)
             .ok_or_else(|| {
-                DatabaseError::Other("the database in the browser's storage is damaged".into())
+                DatabaseError::Damaged("the database in the browser's storage is damaged".into())
             })?;
         *lock_file(&storage.file) = DatabaseFile::new(file);
         Ok(storage)
@@ -284,6 +317,29 @@ impl Storage {
             Self::start_next_write(&storage);
         });
     }
+}
+
+/// Empty every store of `name` and take the place. IndexedDB is closed when this
+/// returns.
+async fn clear_stores(name: &str) -> Result<(), DatabaseError> {
+    let storage = Storage::new(open_database(name).await?, Opener::one_by_one());
+    let clear = |kind| {
+        let stores = [DATABASE_BLOCKS, DATABASE_SIZE, KEPT_FILES];
+        let requests = stores.map(|name| request_on(name, |store| store.clear()));
+        storage.start(kind, requests.into())
+    };
+    let cleared = clear(TransactionKind::TakePlace)?.finished().await;
+    if !matches!(cleared, Err(DatabaseError::Full)) {
+        return cleared.map(drop);
+    }
+    // There is no room for our record in `database_holder`: make some first. A
+    // tab that has the place may still write in between, which the last one
+    // clears.
+    clear(TransactionKind::OnlyClear)?.finished().await?;
+    clear(TransactionKind::TakePlace)?
+        .finished()
+        .await
+        .map(drop)
 }
 
 /// The requests of a write, with a copy of its blocks. The size goes last.
