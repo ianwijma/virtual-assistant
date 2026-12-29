@@ -15,15 +15,11 @@ pub fn replace(new: &Path, target: &Path, sha256: &str) -> io::Result<()> {
     let (Some(folder), Some(name)) = (target.parent(), target.file_name()) else {
         return Err(io::Error::other("the AppImage has no folder"));
     };
+    // A name of its own: another person's Heem may update the same file now.
     let mut beside_name = std::ffi::OsString::from(".");
     beside_name.push(name);
-    beside_name.push(".update");
+    beside_name.push(format!(".{}.update", uuid::Uuid::new_v4()));
     let beside = folder.join(beside_name);
-    // One left by an update that was cut off.
-    match fs::remove_file(&beside) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
     let written = write(new, &beside, target, sha256).and_then(|()| fs::rename(&beside, target));
     if written.is_err() {
         let _ = fs::remove_file(&beside);

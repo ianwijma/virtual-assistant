@@ -52,9 +52,6 @@ case $deb in
   /*.deb) ;;
   *) die 64 "the package path must be absolute and end in .deb" ;;
 esac
-case $deb in
-  *[!A-Za-z0-9._/+@-]*) die 64 "unexpected characters in the package path" ;;
-esac
 case /$deb/ in
   */../* | */./*) die 64 "the package path must not contain . or .. parts" ;;
 esac

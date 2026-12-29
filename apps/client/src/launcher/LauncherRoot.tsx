@@ -87,9 +87,9 @@ export function LauncherRoot() {
       device.appUpdateApi.onOpenUpdateScreen(() => setUpdateAsked(Date.now())),
     [device],
   );
-  const upgrade = useAppUpdate(device.appUpdateApi)?.upgrade.kind ?? "none";
-  const isUpgrading = useRef(false);
-  isUpgrading.current = upgrade !== "none" && upgrade !== "failed";
+  // Without a new version there is no upgrade that could run.
+  const isUpdateOffered = useRef(false);
+  isUpdateOffered.current = !!useAppUpdate(device.appUpdateApi)?.offered;
   // What another part of the app opens here, such as the card of a timer.
   const [areaAsked, setAreaAsked] = useState<{ key: string; at: number }>();
   useEffect(() => {
@@ -142,7 +142,7 @@ export function LauncherRoot() {
     const stopFocusLost = host.onFocusLost(async () => {
       // The computer's password question takes the focus too: then it stays.
       // The desktop is asked, since the question can come before its status.
-      if (isUpgrading.current) {
+      if (isUpdateOffered.current) {
         const now = await device.appUpdateApi.read().catch(() => undefined);
         const kind = now?.upgrade.kind;
         if (kind === "waitingForPassword" || kind === "installing") return;

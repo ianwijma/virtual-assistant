@@ -116,7 +116,7 @@ mod tests {
         ] {
             assert_eq!(code(&[version, "/tmp/a.deb"]), Some(64), "{version:?}");
         }
-        for path in ["a.deb", "/tmp/a.txt", "/tmp/a b.deb", "/tmp/../etc/a.deb"] {
+        for path in ["a.deb", "/tmp/a.txt", "/tmp/../etc/a.deb"] {
             assert_eq!(code(&["1.0.0", path]), Some(64), "{path}");
         }
 
