@@ -452,6 +452,7 @@ export function DesktopScreens({
     end: endConversation,
     lostCall,
     start,
+    callAgain,
   } = useTalking(bridge, {
     shown,
     signedIn: session.signedIn,
@@ -809,7 +810,7 @@ export function DesktopScreens({
     (tellsLostCall && lostCall && session.signedIn ? (
       <LostCallNotice
         onCallAgain={() => {
-          if (start(lostCall)) setOpenKey("assistant");
+          if (callAgain()) setOpenKey("assistant");
         }}
       />
     ) : undefined);

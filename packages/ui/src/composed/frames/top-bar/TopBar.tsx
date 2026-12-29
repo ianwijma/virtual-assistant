@@ -192,7 +192,8 @@ export function TopDock({
       className={cx(
         "absolute inset-x-[0px] top-[0px] z-[4] flex flex-col gap-2 pt-3",
         "[&>[data-top-bar]]:mx-3",
-        "[&>[role=progressbar]]:mx-5 [&>[role=progressbar]]:w-auto",
+        // It may share a box with a notice under it.
+        "[&_[role=progressbar]]:mx-5 [&_[role=progressbar]]:w-auto",
         className,
       )}
       {...rest}

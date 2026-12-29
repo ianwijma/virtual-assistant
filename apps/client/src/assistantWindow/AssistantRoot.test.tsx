@@ -331,6 +331,15 @@ test.each([
   },
 );
 
+test("a click on the button starts a conversation", async () => {
+  await openWindow("small");
+  bring("session.welcome", { device: "d1", person: "ada" });
+  bring("assistants.assigned", assigned("Juno"));
+  desktop.done.length = 0;
+  fireEvent.click(screen.getByRole("button", { name: "Start a conversation" }));
+  expect(desktop.done).toContain("start");
+});
+
 test("without an assistant nothing can be started", async () => {
   await openWindow("small");
   bring("assistants.assigned", assigned());
