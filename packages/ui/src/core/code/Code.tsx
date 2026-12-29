@@ -90,7 +90,8 @@ export function Code({
   }, [current, length]);
 
   return (
-    <div className={join("flex flex-col", className)}>
+    // Never wider than its place, also where it is centred: the boxes shrink.
+    <div className={join("flex max-w-full flex-col", className)}>
       <motion.div
         // The ring of the box that waits follows the focus of the input.
         className="group/code relative flex max-w-full gap-2"
