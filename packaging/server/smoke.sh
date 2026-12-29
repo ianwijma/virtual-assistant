@@ -83,11 +83,14 @@ wait_for_ready() {
   return 1
 }
 
-# Whether /app/ is the web app of the given folder.
+# Whether /app/ is the web app of the given folder: the page, and the worker
+# with the core that it starts.
 expect_web_app() {
-  wait_for "https://localhost:${https_port}/app/" "$tmp/web-app.html"
-  cmp -s "$tmp/web-app.html" "$1/web-app/index.html" ||
-    { echo "/app/ does not serve $1/web-app/index.html" >&2; return 1; }
+  for name in index.html heem-bridge-worker.js; do
+    wait_for "https://localhost:${https_port}/app/${name#index.html}" "$tmp/served"
+    cmp -s "$tmp/served" "$1/web-app/$name" ||
+      { echo "/app/ does not serve $1/web-app/$name" >&2; return 1; }
+  done
 }
 
 start
@@ -112,6 +115,7 @@ stop
 make_version() {
   cp -r "$tmp/heem" "$versions/$1"
   echo "the web app of $1" > "$versions/$1/web-app/index.html"
+  echo "the worker of $1" > "$versions/$1/web-app/heem-bridge-worker.js"
 }
 # Hands the supervisor an update from one version to another.
 accept_update() {

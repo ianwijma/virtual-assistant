@@ -9,7 +9,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { App } from "./App";
+import { App, START_WAIT_MS } from "./App";
 
 afterEach(cleanup);
 
@@ -63,6 +63,25 @@ test("the page follows the connection to its server", async () => {
 test("a connection that was mended before the page listened is connected", async () => {
   await openPage([failed, welcome]);
   expect(screen.getByRole("status").textContent).toBe("Connected.");
+});
+
+test("a server that stays silent is told after a while, and may still answer", async () => {
+  vi.useFakeTimers();
+  try {
+    const { say, reload } = await openPage();
+    act(() => vi.advanceTimersByTime(START_WAIT_MS));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(reload).toHaveBeenCalledOnce();
+    say(welcome);
+    expect(away()).toBeNull();
+    cleanup();
+
+    await openPage([welcome]);
+    act(() => vi.advanceTimersByTime(START_WAIT_MS));
+    expect(away()).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("a core that does not run is told, and tried again with a new page", async () => {

@@ -3,7 +3,13 @@ import type { Bridge, Messages } from "@heem/bridge";
 import { OutOfReachBanner } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 
-/** `broken`: the core does not run, so only loading the page again helps. */
+/** How long the first welcome may take, as in the admin panel. */
+export const START_WAIT_MS = 15_000;
+
+/**
+ * `broken`: the core does not run or hangs, so only loading the page again
+ * helps.
+ */
 type Connection = "connecting" | "connected" | "away" | "broken";
 
 /**
@@ -44,8 +50,14 @@ export function App({
         } else if (type === "session.connect_failed") setConnection("away");
       });
     }, breakDown);
+    // A server that takes the connection and then says nothing.
+    const deadline = setTimeout(
+      () => setConnection((now) => (now === "connecting" ? "broken" : now)),
+      START_WAIT_MS,
+    );
     return () => {
       isGone = true;
+      clearTimeout(deadline);
       opened.current?.close();
     };
   }, [start]);
