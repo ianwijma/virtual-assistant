@@ -773,9 +773,9 @@ export function LauncherView({
     openSettings: onOpenSettings,
     openAdminPanel: () => {
       setAdminError(undefined);
-      void openAdminPanel(bridge, (url) => invoke("open_page", { url })).then(
-        (result) => (result.ok ? onClose() : setAdminError(result.error)),
-      );
+      void openAdminPanel(bridge, async (url) =>
+        invoke("open_page", { url: await url }),
+      ).then((result) => (result.ok ? onClose() : setAdminError(result.error)));
     },
     changeChips: () => {
       setChosenSlot(1);

@@ -292,12 +292,12 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
 - **Each page has an address of its own under `/app`,** such as
   `/app/timeline`. The server answers each of them with the one page of the
   web app, which finds its own way. A file that is not there is not found.
-- **The first screen after the set-up is simple,** until the app's own
-  screens take its place: the Heem icon, the household's name, whether it is
-  connected, and whom it is set up for, or that it is a household device. It
-  opens without home too, and says then that home cannot be reached. The names
-  come from home, so until home has answered it says "Heem" and "a personal
-  device". Its button "Settings" opens a page with only the dangerous actions.
+- **The first screen of a household page is simple,** until its own screen is
+  built: the Heem icon, the household's name, whether it is connected, and
+  that it is a household device. It opens without home too, and says then that
+  home cannot be reached. The name comes from home, so until home has answered
+  it says "Heem". Its button "Settings" opens a page with only the dangerous
+  actions. A personal page opens the app's own screens.
 - **What needs the installed app is left out:** kiosk mode, being a target
   in the share sheet of other apps, listening with the screen off, and
   alarms while the app is closed. A setting the browser cannot carry out,

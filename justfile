@@ -109,8 +109,9 @@ unused:
 # from xtask/src/licences/not_installed.toml and its vendored files.
 licences:
     cargo run -q -p heem-xtask -- licences --out target/licences
-    mkdir -p apps/web-admin/public apps/client/public
+    mkdir -p apps/web-admin/public apps/web-voice/public apps/client/public
     cp target/licences/licences.json apps/web-admin/public/licences.json
+    cp target/licences/licences.json apps/web-voice/public/licences.json
     cp target/licences/licences.json apps/client/public/licences.json
 
 # Make every icon of Heem from the one drawing in
@@ -123,7 +124,9 @@ icons:
 admin-panel: wasm-bundle licences
     bun run --filter @heem/web-admin build
 
-# Build the web app for production.
+# Build the web app for production. Its About page reads the licence list too, and
+# the build stops without it: run `just licences` first. It is not made here,
+# since a release makes it once, on another machine.
 web-app: wasm-bundle-app
     bun run --filter @heem/web-voice build
 

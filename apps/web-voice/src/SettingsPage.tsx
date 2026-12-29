@@ -12,8 +12,9 @@ import { BackLink, OutOfReachBanner, PageHead } from "@heem/ui";
 import { useState, useSyncExternalStore } from "react";
 
 /**
- * The settings until the app's own take their place: only "Reset this app" and
- * "Sign out", by the rules of the phone or of the household tablet.
+ * The settings of a household browser until its own take their place: only
+ * "Reset this app" and "Sign out", by the rules of the household tablet. Also
+ * what a personal browser shows while it is cleared, by the rules of the phone.
  */
 export function SettingsPage(props: {
   bridge: Bridge;

@@ -1,5 +1,6 @@
 import { type Bridge, createBridge, type Envelope } from "@heem/bridge";
 import type { CoreEvents } from "./bridge";
+import { answerFakeWords, fakeHomeAnswers, sayFakeHome } from "./fakeHome";
 
 /** The code that this home takes, mailed or as an invite. */
 const RIGHT_CODE = "123456";
@@ -10,7 +11,8 @@ const RIGHT_CODE = "123456";
  * `unfinished`, `away`, `personal`, `household`, `waiting`, `waiting_silent`
  * (home does not take the request back), `refused`, `full`, `not_saved` (at the
  * end of the set-up), `damaged` and `other` (no core). `personal_away`,
- * `household_away` and `waiting_away` are the same without home.
+ * `household_away` and `waiting_away` are the same without home. What a personal
+ * browser shows is in `fakeHome.ts`.
  */
 export function openFakeCore(asked: string, events: CoreEvents): Bridge {
   const isAway = asked.endsWith("away");
@@ -19,6 +21,7 @@ export function openFakeCore(asked: string, events: CoreEvents): Bridge {
   let nextId = 1;
   let trySaving = 0;
   let hasConfirmed = false;
+  let nextLine = 1;
   const say = (type: string, body: unknown, re?: number) => {
     const envelope: Envelope = { type, id: nextId++, body, re };
     queueMicrotask(() => receive(JSON.stringify(envelope)));
@@ -81,6 +84,13 @@ export function openFakeCore(asked: string, events: CoreEvents): Bridge {
     "session.connect": (_, id) => {
       if (isAway) fail(id);
     },
+    "session.retry": () => {
+      if (isAway) fail();
+    },
+    "voice.typed": ({ text }: { text: string }) => {
+      answerFakeWords(say, text, nextLine);
+      nextLine += 2;
+    },
     "session.forget_sign_in": (_, id) => say("session.forget_sign_in", {}, id),
     "admin_confirmation.request_code": (_, id) =>
       say("admin_confirmation.code_requested", {}, id),
@@ -109,6 +119,13 @@ export function openFakeCore(asked: string, events: CoreEvents): Bridge {
   const grant = (id: number) => {
     identity = { device_id: "device", person_id: "ada" };
     say("signin.granted", { ...granted, person: "ada" }, id);
+    sayFakeHome(say, false);
+  };
+  const read = (type: string, id: number) => {
+    const answer = fakeHomeAnswers[type];
+    // Without home only the saved copy answers.
+    if (!answer || (isAway && !type.startsWith("device_copy."))) return;
+    say(...answer, id);
   };
 
   if (state === "damaged" || state === "full" || state === "other") {
@@ -120,23 +137,29 @@ export function openFakeCore(asked: string, events: CoreEvents): Bridge {
     },
     post(text) {
       const { type, body, id } = JSON.parse(text) as Envelope;
-      answers[type]?.(body as never, id);
+      if (answers[type]) answers[type](body as never, id);
+      else read(type, id);
     },
     close() {
       receive = () => {};
     },
   });
-  if (isAway) fail();
-  else {
-    say("session.welcome", {
-      version: { major: 1, minor: 0 },
-      server_version: "dev",
-      household_name: "Casa Voorbeeld",
-      ...(isSetUp ? { device: "device" } : {}),
-    });
-    if (state === "unfinished") {
-      say("setup.needed", { mail_account_set: false });
+  // As from a worker: once the page listens.
+  setTimeout(() => {
+    if (isAway) fail();
+    else {
+      say("session.welcome", {
+        version: { major: 1, minor: 0 },
+        server_version: "dev",
+        household_name: "Casa Voorbeeld",
+        ...(isSetUp ? { device: "device" } : {}),
+        ...(state === "personal" ? { person: "ada" } : {}),
+      });
+      if (state === "unfinished") {
+        say("setup.needed", { mail_account_set: false });
+      }
     }
-  }
+    if (state === "personal") sayFakeHome(say, isAway);
+  });
   return bridge;
 }
