@@ -28,6 +28,7 @@ import { watchServers } from "./serverSearch";
 export function mockPlatform(): AppPlatform {
   return {
     isPhoneApp: false,
+    canTalk: true,
     registrationForm: deviceForm,
     capabilities: deviceCapabilities,
     appSendsReceipts: false,

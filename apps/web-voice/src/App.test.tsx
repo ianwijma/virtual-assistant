@@ -66,12 +66,20 @@ const notSetUp: Record<string, Message> = {
     "device_copy.people",
     { people: [{ person_id: "ada", name: "Ada", has_photo: false }] },
   ],
+  "device_copy.settings_read": [
+    "device_copy.settings",
+    { settings: [], waiting_changes: [] },
+  ],
 };
 
-/** A page on a core with these answers, which can change. */
+/**
+ * A page on a core with these answers, which can change. `early`: what the core
+ * says before its first answer.
+ */
 async function openPage(
   changed: Record<string, Message> = {},
   clearCopy = vi.fn(async () => {}),
+  early?: Message,
 ) {
   const answers: Record<string, Message> = { ...notSetUp, ...changed };
   let receive: (text: string) => void = () => {};
@@ -88,6 +96,7 @@ async function openPage(
       },
       post: (text) => {
         const message = JSON.parse(text) as Envelope;
+        if (early && sent.length === 0) queueMicrotask(() => give(early));
         sent.push(message);
         const answer = answers[message.type];
         if (answer) queueMicrotask(() => give(answer, message.id));
@@ -120,16 +129,22 @@ async function openPage(
   };
 }
 
-const welcome = (device?: string): Message => [
+/** Without a person the device is one of the household. */
+const welcome = (device?: string, person?: string): Message => [
   "session.welcome",
   {
     version: { major: 1, minor: 0 },
     server_version: "1",
     household_name: "Casa Test",
     device,
+    person,
   },
 ];
 const title = () => screen.queryByRole("heading")?.textContent;
+const button = (name: string | RegExp) =>
+  screen.queryByRole("button", { name });
+/** The frame of the app shows, with its areas. */
+const isInApp = () => button("Overview") !== null;
 const press = (name: string) =>
   act(async () => {
     fireEvent.click(screen.getByRole("button", { name }));
@@ -201,18 +216,104 @@ test("a browser that is set up opens without home, until home removed it", async
   const { say, loadAnew, bodiesOf } = await openPage({
     "device_copy.identity_read": signedInAs,
   });
-  expect(screen.getByText("Set up for Ada.")).toBeTruthy();
+  expect(isInApp()).toBe(true);
   expect(bodiesOf("session.page_location")).toEqual([
     { location: "setup_voice_done" },
+    { location: "main" },
   ]);
   await say("session.connect_failed", {});
-  expect(screen.getByText("Home cannot be reached.")).toBeTruthy();
-  await say(...welcome("d1"));
-  expect(title()).toBe("Casa Test");
-  expect(screen.getByRole("status").textContent).toBe("Connected.");
+  await press("Try again");
+  expect(bodiesOf("session.retry")).toHaveLength(1);
+  await say(...welcome("d1", "ada"));
+  expect(button("Try again")).toBeNull();
+  expect(isInApp()).toBe(true);
   expect(loadAnew).not.toHaveBeenCalled();
   await say(...welcome());
   expect(loadAnew).toHaveBeenCalledOnce();
+});
+
+test("a personal browser is the app by typing alone, with no way to call", async () => {
+  const { say, bodiesOf } = await openPage({
+    "device_copy.identity_read": signedInAs,
+    "device_copy.settings_read": [
+      "device_copy.settings",
+      {
+        settings: [
+          {
+            owner: { type: "device", device: "d1" },
+            setting_key: "opening_screen",
+            value: "chat",
+            version: 1,
+          },
+        ],
+        waiting_changes: [],
+      },
+    ],
+  });
+  await say(...welcome("d1", "ada"));
+  await say("assistants.assigned", {
+    assistants: [{ assistant: "juno", name: "Juno", wake_phrases: [] }],
+  });
+  const calls = () => button(/^Talk to|^Start a conversation/);
+  // It opens on Chat, as the person chose.
+  fireEvent.change(screen.getByRole("textbox", { name: "Message Juno" }), {
+    target: { value: "Hello" },
+  });
+  await press("Send");
+  expect(bodiesOf("voice.typed")).toMatchObject([
+    { assistant: "juno", text: "Hello" },
+  ]);
+  expect(calls()).toBeNull();
+  await press("Assistant");
+  expect(calls()).toBeNull();
+  await press("Overview");
+  expect(calls()).toBeNull();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /^Chat with Juno/ }));
+  });
+  expect(screen.getByRole("textbox", { name: "Message Juno" })).toBeTruthy();
+  expect(button("Clipboard")).toBeNull();
+  expect(bodiesOf("call.start")).toEqual([]);
+
+  await press("Settings");
+  const groups = screen.getByRole("navigation", { name: "Settings groups" });
+  const names = [...groups.querySelectorAll("button")].map(
+    (one) => one.textContent,
+  );
+  // The button of the search field has no words.
+  expect(names.filter(Boolean)).toEqual([
+    "Back",
+    "Look",
+    "About you",
+    "Feedback",
+    "About",
+    "Dangerous actions",
+  ]);
+  await press("Look");
+  expect(screen.getByText("Opens on")).toBeTruthy();
+  expect(screen.queryByText("See-through launcher")).toBeNull();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /^Accent/ }));
+  });
+  expect(screen.getByText("This web app")).toBeTruthy();
+});
+
+test("what home says before the kept sign-in is read is heard by all", async () => {
+  vi.useFakeTimers();
+  try {
+    await openPage(
+      { "device_copy.identity_read": signedInAs },
+      undefined,
+      welcome("d1", "ada"),
+    );
+    // Neither the page nor the frame waits for a welcome any more.
+    await act(() => vi.advanceTimersByTimeAsync(START_WAIT_MS));
+    expect(button("Try again")).toBeNull();
+    await press("Chat");
+    expect(screen.getByRole("textbox", { name: /^Message/ })).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("a device that waits announces itself on each connection", async () => {
@@ -347,12 +448,14 @@ test("a page that does not fit the server any more is loaded anew", async () => 
   const { say, loadAnew, bodiesOf } = await openPage({
     "device_copy.identity_read": signedInAs,
   });
-  await say(...welcome("d1"));
+  await say(...welcome("d1", "ada"));
   await say("session.update_needed", { behind: "app" });
+  expect(button("Try again")).not.toBeNull();
   await say("session.connect_failed", {});
   await press("Try again");
   expect(loadAnew).toHaveBeenCalledOnce();
   expect(bodiesOf("session.connect")).toEqual([]);
+  expect(bodiesOf("session.retry")).toEqual([]);
 });
 
 test("after a removal nothing shows, and the page waits until that is stored", async () => {
@@ -363,8 +466,10 @@ test("after a removal nothing shows, and the page waits until that is stored", a
       "device_copy.identity_read": signedInAs,
       [forget]: ["device_copy.read_failed", { reason: "full" }],
     });
-    await say(...welcome("d1"));
+    await say(...welcome("d1", "ada"));
+    expect(screen.queryAllByText("Ada")).not.toEqual([]);
     await say(...welcome());
+    expect(isInApp()).toBe(false);
     expect(screen.queryByText(/Ada|Casa Test/)).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(REMOVAL_WAIT_MS));
     expect(title()).toBe("Heem could not save this");
@@ -453,7 +558,7 @@ test("a sign-in that is not stored is stored again, and then the set-up is over"
   ];
   answers["device_copy.identity_read"] = signedInAs;
   await press("Try again");
-  expect(screen.getByText("Set up for Ada.")).toBeTruthy();
+  expect(isInApp()).toBe(true);
 });
 
 test.each([
@@ -491,11 +596,14 @@ test("a damaged copy is cleared when the person says so", async () => {
 
 /** Opens the settings and confirms one of the dangerous actions. */
 async function confirm(action: "Reset this app" | "Sign out", word: string) {
-  if (screen.queryByRole("button", { name: "Settings" })) {
+  const row = () => button(new RegExp(`^${action}.`));
+  if (!row() && !screen.queryByPlaceholderText("Type it here")) {
     await press("Settings");
+    // In the settings of the app it is one of the groups.
+    if (button("Dangerous actions")) await press("Dangerous actions");
   }
-  const row = screen.queryByRole("button", { name: new RegExp(`^${action}.`) });
-  if (row) await act(async () => fireEvent.click(row));
+  const closed = row();
+  if (closed) await act(async () => fireEvent.click(closed));
   fireEvent.change(screen.getByPlaceholderText("Type it here"), {
     target: { value: word },
   });
@@ -537,7 +645,7 @@ test("a sign-out that is not cleared is only cleared again, also by a new page",
     },
     vi.fn(refuse),
   );
-  await say(...welcome("d1"));
+  await say(...welcome("d1", "ada"));
   await end((events) => events.onOwnRemoval("removed"));
   await confirm("Sign out", "Sign out");
   expect(screen.getByText(/This browser did not clear it/)).toBeTruthy();
@@ -573,7 +681,7 @@ test("a sign-out goes on when the core connects again and home knows it no more"
         throw new Error("full");
       }),
     );
-    await say(...welcome("d1"));
+    await say(...welcome("d1", "ada"));
     await end((events) => events.onOwnRemoval("removed"));
     await confirm("Sign out", "Sign out");
     await say("session.connect_failed", {});
@@ -698,8 +806,8 @@ test("a server that stays silent is told after a while, and may still answer", a
     act(() => vi.advanceTimersByTime(START_WAIT_MS));
     await press("Try again");
     expect(loadAnew).toHaveBeenCalledOnce();
-    await say(...welcome("d1"));
-    expect(screen.getByRole("status").textContent).toBe("Connected.");
+    await say(...welcome("d1", "ada"));
+    expect(button("Try again")).toBeNull();
   } finally {
     vi.useRealTimers();
   }
@@ -713,5 +821,5 @@ test("a tab whose saved copy was taken stops, until Use here", async () => {
   expect(title()).toBe("Heem is open in another tab");
   await press("Use here");
   expect(open).toHaveBeenCalledTimes(2);
-  expect(screen.getByText("Set up for Ada.")).toBeTruthy();
+  expect(isInApp()).toBe(true);
 });

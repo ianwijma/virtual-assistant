@@ -10,8 +10,10 @@ export const openCardPage = (url: string): Promise<void> =>
  * The person's browser. The desktop opens it itself: the opener plugin is the
  * phone's only (see `open_page.rs`).
  */
-export const openPage = (url: string): Promise<void> =>
-  isPhone() ? openUrl(url) : openCardPage(url);
+export async function openPage(url: string | Promise<string>): Promise<void> {
+  const address = await url;
+  await (isPhone() ? openUrl(address) : openCardPage(address));
+}
 
 export const openEmailInMail = (
   messageIdHeader: string | null,

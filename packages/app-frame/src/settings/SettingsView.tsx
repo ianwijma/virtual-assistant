@@ -7,6 +7,7 @@ import {
   type EnrolmentScreen,
   FeedbackSettings,
   feedbackRows,
+  isReportInPage,
 } from "@heem/screens";
 import {
   Backdrop,
@@ -140,8 +141,12 @@ export type SettingsViewProps = {
   /**
    * The accent of this device: its kind, the household's accent, and what the
    * device shows while it follows that. Without it no Accent row.
+   * `previewTitle`: what its preview is called, where the kind does not say it.
    */
-  accent?: FollowedAccent & { device: Exclude<DeviceKind, "admin"> };
+  accent?: FollowedAccent & {
+    device: Exclude<DeviceKind, "admin">;
+    previewTitle?: string;
+  };
   /**
    * Told when the count of unsaved changes goes between none and some. The
    * shell's close event uses it to ask Save, Discard or Stay.
@@ -198,12 +203,14 @@ export type SettingsViewProps = {
    * (the cards in the assistant's area): the view then shows that page.
    */
   openYourVoiceRequest?: number;
-  /** Show the "Opens on" row. The phone only; the desktop leaves it out. */
+  /** Show the "Opens on" row. The desktop leaves it out. */
   showOpeningScreen?: boolean;
   /** Show the "Vibration" row. A phone only: not a tablet, not the desktop. */
   showVibration?: boolean;
   /** Leave out settings for a desktop only (the phone has no launcher). */
   hideDesktopOnly?: boolean;
+  /** Leave out the settings of sounds, for a device that plays none. */
+  hideSounds?: boolean;
   /** The small rows of what plays and of a call, under the page and in a place of their own. */
   playingRow?: ReactNode;
   /**
@@ -226,9 +233,14 @@ export type SettingsViewProps = {
   /**
    * The settings fill a window on a computer: the app's side bar with the
    * groups and the person, beside the page. `onBack`: the window has other
-   * pages to go back to.
+   * pages to go back to. `hasBackOnList`: the list of a narrow window has that
+   * way back too, for a browser, which may have no Escape key.
    */
-  ownWindow?: { person?: SideBarPerson; onBack?: () => void };
+  ownWindow?: {
+    person?: SideBarPerson;
+    onBack?: () => void;
+    hasBackOnList?: boolean;
+  };
 };
 
 /**
@@ -264,8 +276,19 @@ const inertListeningApi: ListeningApi = {
   },
 };
 
-// The About page holds the long licence list: its code and data load when it opens.
-const AboutPage = lazy(() => import("./AboutPage"));
+// The About page holds the long licence list: its code and data load when it
+// opens. A web app gets them from home, which may be out of reach.
+const AboutPage = lazy(() =>
+  import("./AboutPage").catch(() => ({ default: AboutNotLoaded })),
+);
+
+function AboutNotLoaded(_: { className?: string }) {
+  return (
+    <Banner kind="error">
+      This page could not be loaded. Open Heem again once home can be reached.
+    </Banner>
+  );
+}
 
 const noAssistants: { assistantId: string; name: string }[] = [];
 const noDevices: KnownHouseholdDevices = { devices: [], notLoaded: false };
@@ -300,6 +323,7 @@ export function SettingsView({
   showOpeningScreen = false,
   showVibration = false,
   hideDesktopOnly = false,
+  hideSounds = false,
   microphoneApi,
   cardTextApi,
   appUpdateApi,
@@ -618,6 +642,7 @@ export function SettingsView({
           !(
             hideDesktopOnly && desktopOnlySettings.has(definition.setting_key)
           ) &&
+          !(hideSounds && definition.group_id === "sound") &&
           (!search.trim() ||
             matches(definition.label, search) ||
             matches(definition.description, search)),
@@ -629,6 +654,7 @@ export function SettingsView({
       showOpeningScreen,
       showVibration,
       hideDesktopOnly,
+      hideSounds,
       householdDevices,
     ],
   );
@@ -806,8 +832,10 @@ export function SettingsView({
       </div>
     );
 
-  // The phone app has the top bar for the way back, the desktop a link.
-  const accentOnPhone = accentShown && accent?.device !== "desktop";
+  // The phone app has the top bar for the way back, the desktop a link, and so
+  // has a web app, whatever device it is on.
+  const accentOnPhone =
+    accentShown && accent?.device !== "desktop" && !ownWindow;
   const accentValue = shownValue("accent");
   // A page inside a group has a way back of its own, to that group.
   const backShown =
@@ -946,6 +974,14 @@ export function SettingsView({
           >
             {listOnly ? (
               <>
+                {ownWindow?.hasBackOnList && ownWindow.onBack ? (
+                  <BackLink
+                    className="min-h-control self-start"
+                    onClick={ownWindow.onBack}
+                  >
+                    Back
+                  </BackLink>
+                ) : null}
                 <h1 className="type-title m-[0] text-text">Settings</h1>
                 {notices}
               </>
@@ -1273,7 +1309,9 @@ export function SettingsView({
                 </BackLink>
                 <PageHead title="Accent" sentence="Only this device." />
               </>
-            ) : reportPage && feedback?.deviceForm === "desktop" ? null : (
+            ) : reportPage &&
+              feedback &&
+              isReportInPage(feedback.deviceForm) ? null : (
               <PageHead
                 title="Settings"
                 sentence={
@@ -1288,6 +1326,7 @@ export function SettingsView({
               <DraftAccentPage
                 key={discards}
                 device={accent.device}
+                previewTitle={accent.previewTitle}
                 followed={accent}
                 value={accentValue}
                 changed={"accent" in settings.draft}

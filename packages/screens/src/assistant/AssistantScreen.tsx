@@ -30,11 +30,13 @@ export type AssistantScreenProps = {
   /** A card under the figure: full width on the phone, 380 px on the desktop. */
   belowFigure?: ReactNode;
   widthClass: WidthClass;
-  onStartCall: () => void;
+  /** Left out where a person can only type: nothing here then starts a call. */
+  onStartCall?: () => void;
   /** Home cannot be reached: the puzzled line replaces the state line. */
   unreachable?: boolean;
   /** From 600: the glass column with the conversation is shown. */
   chatShown: boolean;
+  /** The Chat button. Narrow it is there only without `onStartCall`. */
   onToggleChat: () => void;
   entries: ConversationEntry[];
   onSend: (text: string) => void;
@@ -108,11 +110,14 @@ export function AssistantScreen({
   onDraftChange,
   onEnd,
   speakerChip,
-  wakeHintShown = true,
+  wakeHintShown: wakeHintAsked = true,
 }: AssistantScreenProps) {
+  const wakeHintShown = wakeHintAsked && onStartCall !== undefined;
   const { waitingCount } = useQuiet();
   const { bannerRef, style: bannerRoom } = useBannerRoom();
-  const figureButton = (
+  const figureButton = !onStartCall ? (
+    figure
+  ) : (
     <button
       type="button"
       aria-label={`Talk to ${assistantName}`}
@@ -174,6 +179,13 @@ export function AssistantScreen({
           unreachable={unreachable}
           wakeHintShown={wakeHintShown}
         />
+        {onStartCall ? null : (
+          <RoundButton
+            icon={<ChatCircle />}
+            caption="Chat"
+            onClick={onToggleChat}
+          />
+        )}
         {endButton}
         {belowFigure ? (
           <div className="w-full flex-none">{belowFigure}</div>

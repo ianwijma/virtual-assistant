@@ -22,6 +22,10 @@ export type FeedbackSettingsProps = {
   onUnsentChange?: (unsent: FeedbackKind | undefined) => void;
 };
 
+/** The page of a report stands in the settings, and not over the whole view. */
+export const isReportInPage = (deviceForm: DeviceForm) =>
+  deviceForm === "desktop" || deviceForm === "web_app";
+
 /**
  * The group "Feedback" of the settings and the two pages behind its rows. It
  * stays mounted while the settings do, so typed words stay when a person goes
@@ -141,7 +145,7 @@ export function FeedbackSettings({
       </div>
       {!page ? (
         <FeedbackRows onOpen={openPage} waiting={waiting} shown={shown} />
-      ) : deviceForm === "desktop" ? (
+      ) : isReportInPage(deviceForm) ? (
         <div className="flex w-full flex-col gap-6">
           <BackLink className="self-start" onClick={() => openPage(undefined)}>
             Feedback
