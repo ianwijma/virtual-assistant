@@ -50,6 +50,9 @@ Status: agreed.
   the button says "Your home server runs 0.0.1-rc.6. Update it too." The
   button then says "Upgrade anyway", in the warning colour. The upgrade is
   not held back.
+- **(reading) Enter in the search line is the button,** as in the other views
+  of the launcher. It does nothing while the home server is older: that
+  upgrade takes the button itself.
 
 ### Upgrading
 
@@ -100,7 +103,13 @@ still works as before.", with "Try again".
 - Verified with `dpkg --compare-versions` and with Eddy's rule written
   out: the new form orders well from candidate to candidate, over `rc.10`,
   and from the last candidate to its release.
+- Verified in containers of Ubuntu 22.04 and 24.04, with small packages: the
+  install script run with `pkexec` goes from `0.0.1~rc.7` over `rc.10` to the
+  release, brings in a new dependency, and refuses a wrong checksum.
+- Verified against GitHub: rc.7 is found from rc.5, downloaded and checked.
 - Assumed: the same in Eddy itself. It was not tried there yet.
+- Assumed: the password question on a real desktop, and the restart after
+  it. They were not tried yet.
 - Eddy still takes `0.0.10` for older than `0.0.9`. The update inside the
   app does not have this fault.
 
@@ -109,3 +118,6 @@ still works as before.", with "Try again".
 - How does a household computer update itself? It has no launcher.
   Reading: not in this version. It does not look for updates, and an
   admin installs the new package by hand.
+- What does Enter in the search line do on the update screen?
+  Reading: it is the button "Upgrade". While the home server is older it
+  does nothing, so that "Upgrade anyway" is always pressed on purpose.

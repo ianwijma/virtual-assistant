@@ -790,6 +790,10 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      Reading: not in this version. It does not look for updates, and an
      admin installs the new package by hand.
      (from the updates of the desktop client) [desktop updates]
+137. What does Enter in the search line do on the update screen?
+     Reading: it is the button "Upgrade". While the home server is older it
+     does nothing, so that "Upgrade anyway" is always pressed on purpose.
+     (from the updates of the desktop client) [desktop updates]
 
 ## 1. Now
 
