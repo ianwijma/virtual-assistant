@@ -87,12 +87,14 @@ test("a browser is set up as a personal and as a household device", async ({
       await webApp.goto(`${address}timeline`);
       await isSetUpAsPersonal(webApp);
       await expect(webApp).toHaveURL(`${address}timeline`);
+      await expect(heading(webApp, "Timeline")).toBeVisible();
       await area(webApp, "Lists").click();
       await expect(newList).toBeVisible();
       await expect(webApp).toHaveURL(`${address}lists`);
       await webApp.reload();
       await expect(newList).toBeVisible();
       await webApp.goBack();
+      await expect(heading(webApp, "Timeline")).toBeVisible();
       await expect(newList).toHaveCount(0);
       await expect(webApp).toHaveURL(`${address}timeline`);
     });

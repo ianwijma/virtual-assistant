@@ -160,9 +160,66 @@ test("Back closes an open sheet first, and the next one goes to the page before"
   }
 });
 
+test("Back closes a sheet on the first page too, and one closed by hand costs no Back", async () => {
+  isWide = false;
+  const width = window.innerWidth;
+  window.innerWidth = 390;
+  try {
+    await openAt("/app/timeline");
+    await isAt("/app/timeline");
+    await press("All");
+    await go(-1);
+    await waitFor(() => expect(screen.queryByText("All areas")).toBeNull());
+    await isAt("/app/timeline");
+    // The entry of that sheet is used for the next page.
+    await press("Overview");
+    await isAt("/app/overview");
+    await press("All");
+    await press("Close");
+    await waitFor(() => expect(screen.queryByText("All areas")).toBeNull());
+    await go(-1);
+    await isAt("/app/timeline");
+  } finally {
+    window.innerWidth = width;
+  }
+});
+
+test("an open list has its address, and one that is gone gives the lists", async () => {
+  await openAt("/app/lists");
+  await isAt("/app/lists");
+  const shopping = await screen.findAllByRole("button", { name: /^Shopping/ });
+  await act(async () => {
+    fireEvent.click(shopping[0]);
+  });
+  await isAt("/app/lists/shopping");
+  await go(-1);
+  await isAt("/app/lists");
+  cleanup();
+  await openAt("/app/lists/groceries");
+  await isAt("/app/lists");
+});
+
+test("the browser asks before it leaves Heem with something that is not saved", async () => {
+  const isAskedToStay = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const { takeOver } = await openAt("/app/settings");
+  const toggle = await screen.findByRole("switch", { name: "Reduced motion" });
+  expect(isAskedToStay()).toBe(false);
+  await act(async () => {
+    fireEvent.click(toggle);
+  });
+  expect(isAskedToStay()).toBe(true);
+  // Nothing holds up the page that begins again for somebody else.
+  await takeOver();
+  expect(isAskedToStay()).toBe(false);
+});
+
 test("a page that begins again for somebody else forgets the address", async () => {
-  const { loadAnew, takeOver } = await openAt("/app/lists/groceries");
-  await isAt("/app/lists/groceries");
+  const { loadAnew, takeOver } = await openAt("/app/lists/shopping");
+  await isAt("/app/lists/shopping");
   await takeOver();
   expect(loadAnew).toHaveBeenCalledOnce();
   expect(window.location.pathname).toBe("/app/");

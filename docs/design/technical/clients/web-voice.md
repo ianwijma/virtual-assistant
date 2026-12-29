@@ -156,7 +156,8 @@ browser:
 - **The browser's Back button goes to the page that was open before,** as on
   every website (decision 2666). The phone app goes out step by step instead.
   An open sheet closes first, and the page stays (decision 2670). What is not
-  saved is asked about before the page changes.
+  saved is asked about before the page changes. On the way out of Heem only
+  the browser can ask, so it does so in its own words.
 - **It opens on the page chosen under "Opens on"** in its settings (decision
   2667). An address of a page, or loading the page anew, opens that page.
 - **Clipboard is not in the menu** until its page is built (decision 2668).

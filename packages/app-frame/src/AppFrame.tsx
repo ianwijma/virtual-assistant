@@ -10,6 +10,7 @@ import {
   dropSheets,
   leaveSheets,
   PlayingRow,
+  sheetsHoldInput,
   useMusicPlayer,
   useSheetIsOpen,
 } from "@heem/ui";
@@ -293,6 +294,23 @@ export function AppFrame({
     openKeyNow.current = key;
     setOpenKey(key);
   }, []);
+  /** The screens opened another area by themselves, or a list in it. */
+  const onOpenKeyChange = (key: string, inPlace = false) => {
+    const isOther = key !== openKeyNow.current;
+    if (addresses && isOther) {
+      // The person chose a page before the one that it opens on was read.
+      openedAtStart.current = true;
+      setIsPageKnown(true);
+      if (inPlace) takePlace();
+    }
+    followOpenKey(key);
+  };
+  const onOpenKeyChangeNow = useRef(onOpenKeyChange);
+  onOpenKeyChangeNow.current = onOpenKeyChange;
+  const [tellOpenKey] = useState(
+    () => (key: string, inPlace?: boolean) =>
+      onOpenKeyChangeNow.current(key, inPlace),
+  );
   const openArea = useCallback(
     (key: string) => {
       setAreaRequest({ key, at: Date.now() });
@@ -581,6 +599,7 @@ export function AppFrame({
   useEffect(
     () =>
       addresses?.onChange({
+        holdsInput: () => unsaved.current || sheetsHoldInput(),
         leave: (address, go) => addressNow.current.leaveForAddress(address, go),
         goTo: (address) => addressNow.current.goToAddress(address),
       }),
@@ -599,6 +618,10 @@ export function AppFrame({
     );
     isInPlace.current = false;
   }, [addresses, hasAddress, screen, openKey, shownGroupId, settled]);
+  const closesOnBack = sheetOpen || cardListOpen || areaSheetOpen;
+  useEffect(() => {
+    if (hasAddress && closesOnBack) addresses?.hold();
+  }, [addresses, hasAddress, closesOnBack]);
   // A desktop that lets no app place a window, such as GNOME on Wayland, has
   // every card in this page: also a ringing timer and a sent clipboard item.
   const ownCards =
@@ -799,7 +822,7 @@ export function AppFrame({
               // Known here where a Back closes it.
               sheetOpen={phone || addresses ? sheetOpen : undefined}
               onSheetOpenChange={phone || addresses ? setSheetOpen : undefined}
-              onOpenKeyChange={followOpenKey}
+              onOpenKeyChange={tellOpenKey}
               links={personId !== undefined ? [adminLink] : undefined}
               onAddGithubToken={addGithubToken}
               onOpenPanelPage={openPanelPage}
