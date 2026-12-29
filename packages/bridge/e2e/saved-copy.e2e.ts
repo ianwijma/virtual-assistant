@@ -2,12 +2,18 @@
 // second tab, and when the browser refuses a save. No server runs behind it.
 import {
   type BrowserContext,
-  chromium,
+  type BrowserType,
   expect,
   type Page,
-  test,
+  test as playwrightTest,
 } from "@playwright/test";
 import { PAGE_ORIGIN } from "./page-address";
+
+/** `browserType` is the browser of the project, see playwright.config.ts. */
+const test = playwrightTest.extend<{ browserType: BrowserType }>({
+  browserType: ({ playwright, browserName }, use) =>
+    use(playwright[browserName]),
+});
 
 const MEGABYTE = 1024 * 1024;
 
@@ -15,23 +21,27 @@ const MEGABYTE = 1024 * 1024;
  * background may slow its timers down to one a second, which is not a pause. */
 const PAUSE_MS = 3000;
 
-/** The one error that belongs here: no server runs behind the page. */
-const EXPECTED_ERROR = /^WebSocket connection to /;
+/** Where the core looks for its server. None runs there, so an error that names
+ * it belongs here. Each browser has its own words for it. */
+const SERVER_ADDRESS = `${PAGE_ORIGIN.replace(/^http/, "wss")}/connection`;
 
 /**
  * Work in a browser whose profile is kept for the whole test. An error in a
  * page or its worker fails the test, and a failed test prints the console.
  */
-async function inBrowser(work: (context: BrowserContext) => Promise<void>) {
+async function inBrowser(
+  browserType: BrowserType,
+  work: (context: BrowserContext) => Promise<void>,
+) {
   const profile = test.info().outputPath("profile");
-  const context = await chromium.launchPersistentContext(profile);
+  const context = await browserType.launchPersistentContext(profile);
   const consoleLines: string[] = [];
   const errors: string[] = [];
   context.on("page", (page) => {
     page.on("console", (message) => {
       const line = `${message.type()}: ${message.text()}`;
       consoleLines.push(line);
-      if (message.type() === "error" && !EXPECTED_ERROR.test(message.text())) {
+      if (message.type() === "error" && !line.includes(SERVER_ADDRESS)) {
         errors.push(line);
       }
     });
@@ -90,15 +100,11 @@ async function expectStored(page: Page, text: string) {
   await expect.poll(() => hasStored(page, text)).toBe(true);
 }
 
-/** The core tells a page that opens where it was: at one of these places. Gives
- * the one it was. */
-async function expectKeptLocation(page: Page, ...locations: string[]) {
+/** The core tells a page that opens where it was. */
+async function expectKeptLocation(page: Page, location: string) {
   await expect
     .poll(() => received(page, "session.page_location"))
-    .toHaveLength(1);
-  const [kept] = await received(page, "session.page_location");
-  expect(locations.map((location) => ({ location }))).toContainEqual(kept);
-  return (kept as { location: string }).location;
+    .toEqual([{ location }]);
 }
 
 /** The page's worker ran before `from` and after `to`, and never in between. */
@@ -123,64 +129,77 @@ async function expectSaveFailed(page: Page, reason: string) {
     .toEqual([{ reason }]);
 }
 
-test("the copy is still there after the browser was closed", async () => {
-  await inBrowser(async (context) => {
+test("the copy is still there after the browser was closed", async ({
+  browserType,
+}) => {
+  await inBrowser(browserType, async (context) => {
     const tab = await openTab(context);
     await goTo(tab, "before_the_restart");
     await expectStored(tab, "before_the_restart");
   });
-  await inBrowser(async (context) => {
+  await inBrowser(browserType, async (context) => {
     await expectKeptLocation(await openTab(context), "before_the_restart");
   });
 });
 
-/** Pause the tab's worker, right after it was asked to write `lastWrite`. Gives
- * the time from which it stands still. */
+/** Pause the tab's worker: while it does nothing, or right after it handed the
+ * write of `lastWrite` to the browser. Gives the time from which it stands
+ * still. */
 function pause(page: Page, lastWrite: string | undefined) {
-  // Both messages go out in one step, so the worker gets them back to back.
   return page.evaluate((location) => {
-    if (location) window.savedCopy.send("session.page_location", { location });
-    return window.savedCopy.pauseWorker();
+    if (!location) return window.savedCopy.pauseWorker("now");
+    const paused = window.savedCopy.pauseWorker("after_next_commit");
+    window.savedCopy.send("session.page_location", { location });
+    return paused;
   }, lastWrite);
 }
 
 for (const lastWrite of [undefined, "as_it_paused"]) {
   const title = "a tab that wakes up can not write over a newer tab";
-  test(lastWrite ? `${title}, paused in a write` : title, async () => {
-    await inBrowser(async (context) => {
-      const older = await openTab(context);
-      await goTo(older, "of_the_older_tab");
-      await expectStored(older, "of_the_older_tab");
-      const pausedFrom = await pause(older, lastWrite);
-
-      // The newer tab opens and writes while the older one stands still. The
-      // last write was stored before that, or it never is.
-      const newer = await openTab(context);
-      const stored = ["of_the_older_tab"];
-      if (lastWrite) stored.push(lastWrite);
-      const kept = await expectKeptLocation(newer, ...stored);
-      await goTo(newer, "of_the_newer_tab");
-      await expectStored(newer, "of_the_newer_tab");
-      await newer.waitForTimeout(PAUSE_MS);
-
-      const pausedTo = await older.evaluate(() =>
-        window.savedCopy.wakeWorker(),
+  test(
+    lastWrite ? `${title}, paused in a write` : title,
+    async ({ browserName, browserType }) => {
+      test.skip(
+        lastWrite !== undefined && browserName !== "chromium",
+        "commit() is not called here, so a tab paused in a write holds the newer one up",
       );
-      await goTo(older, "too_late");
-      await expectSaveFailed(older, "place_taken");
-      await expectStoodStill(older, pausedFrom, pausedTo);
+      await inBrowser(browserType, async (context) => {
+        const older = await openTab(context);
+        await goTo(older, "of_the_older_tab");
+        await expectStored(older, "of_the_older_tab");
+        const pausedFrom = await pause(older, lastWrite);
 
-      expect(await hasStored(newer, "too_late")).toBe(false);
-      if (lastWrite && kept !== lastWrite) {
-        expect(await hasStored(newer, lastWrite)).toBe(false);
-      }
-      await expectKeptLocation(await openTab(context), "of_the_newer_tab");
-    });
-  });
+        // The newer tab opens and writes while the older one stands still. It
+        // finds the last write, which the browser finished without that tab.
+        const newer = await openTab(context);
+        await expectKeptLocation(newer, lastWrite ?? "of_the_older_tab");
+        await goTo(newer, "of_the_newer_tab");
+        await expectStored(newer, "of_the_newer_tab");
+        await newer.waitForTimeout(PAUSE_MS);
+
+        const pausedTo = await older.evaluate(() =>
+          window.savedCopy.wakeWorker(),
+        );
+        await goTo(older, "too_late");
+        await expectSaveFailed(older, "place_taken");
+        await expectStoodStill(older, pausedFrom, pausedTo);
+
+        expect(await hasStored(newer, "too_late")).toBe(false);
+        await expectKeptLocation(await openTab(context), "of_the_newer_tab");
+      });
+    },
+  );
 }
 
-test("a save the browser refuses is told, and the change is gone", async () => {
-  await inBrowser(async (context) => {
+test("a save the browser refuses is told, and the change is gone", async ({
+  browserName,
+  browserType,
+}) => {
+  test.skip(
+    browserName !== "chromium",
+    "only Chromium lets a test set how much room there is",
+  );
+  await inBrowser(browserType, async (context) => {
     // Set before the page opens: the browser remembers for a while how much
     // room it found. The database itself fits easily.
     const browser = await context.newCDPSession(await context.newPage());

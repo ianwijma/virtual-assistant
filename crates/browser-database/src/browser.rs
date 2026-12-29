@@ -18,7 +18,7 @@ use crate::DatabaseError;
 use crate::block_file::{BlockFile, BlocksToStore};
 use crate::database_file::{DatabaseFile, SaveRequest, SharedFile, lock_file};
 use crate::indexed_db::{
-    DATABASE_BLOCKS, DATABASE_SIZE, HolderToken, KEPT_FILES, RunningTransaction, SIZE_KEY,
+    DATABASE_BLOCKS, DATABASE_SIZE, KEPT_FILES, Opener, RunningTransaction, SIZE_KEY,
     TransactionKind, from_js, open_database, start_transaction, stopped,
 };
 use crate::vfs;
@@ -32,7 +32,7 @@ pub struct BrowserDatabase {
 /// What a write needs until it has ended, also when the database is dropped.
 struct Storage {
     database: IdbDatabase,
-    holder_token: HolderToken,
+    opener: Opener,
     file: SharedFile,
 }
 
@@ -216,10 +216,11 @@ impl Storage {
     /// Take the place of the newest opener, and read the whole database.
     async fn open(name: &str) -> Result<Self, DatabaseError> {
         let database = open_database(name).await?;
+        let opener = Opener::new(&database).await;
         // From here on, dropping it closes IndexedDB.
         let storage = Self {
             database,
-            holder_token: HolderToken::new(),
+            opener,
             file: Arc::new(Mutex::new(DatabaseFile::new(BlockFile::default()))),
         };
         let (size, block_numbers, blocks) = storage
@@ -261,7 +262,7 @@ impl Storage {
         kind: TransactionKind,
         issue: impl FnOnce(&IdbTransaction) -> Result<T, JsValue>,
     ) -> Result<RunningTransaction<T>, DatabaseError> {
-        start_transaction(&self.database, kind, &self.holder_token, issue)
+        start_transaction(&self.database, kind, &self.opener, issue)
     }
 
     /// Begin the next write if one is due and none runs. Its end begins the

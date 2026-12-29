@@ -5,7 +5,12 @@ import {
   type SavedCopyOpenFailure,
 } from "../src/saved-copy-worker";
 import type { Envelope, Messages } from "../src/types/protocol";
-import { type PauseRequest, RUNNING, STANDING_STILL } from "./worker-pause";
+import {
+  type PauseMoment,
+  type PauseRequest,
+  RUNNING,
+  STANDING_STILL,
+} from "./worker-pause";
 
 export const DATABASE_NAME = "heem-test-copy";
 
@@ -19,10 +24,10 @@ declare global {
       /** The times at which the worker ran, see worker.ts. */
       pulses: number[];
       /**
-       * Make the worker stand still, after everything that was sent to it
-       * before. Gives the time once it does.
+       * Make the worker stand still, at this moment after everything that was
+       * sent to it before. Gives the time once it does.
        */
-      pauseWorker(): Promise<number>;
+      pauseWorker(moment: PauseMoment): Promise<number>;
       /** Let the worker go on. Gives the time just before that. */
       wakeWorker(): number;
       /** Whether the browser has stored a database block with this text in it. */
@@ -61,8 +66,8 @@ bridge.subscribe((envelope) => received.push(envelope));
 
 const workerState = new Int32Array(new SharedArrayBuffer(4));
 
-async function pauseWorker(): Promise<number> {
-  worker.postMessage({ workerState } satisfies PauseRequest);
+async function pauseWorker(moment: PauseMoment): Promise<number> {
+  worker.postMessage({ workerState, moment } satisfies PauseRequest);
   while (Atomics.load(workerState, 0) !== STANDING_STILL) {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
