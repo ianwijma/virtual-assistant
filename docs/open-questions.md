@@ -838,6 +838,35 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      microphone, no microphone, a microphone another app took, no trusted
      certificate, and no sound. The words are shown in a picture.
      (from web app slice 9) [web app]
+170. How does a person switch on the browser's notifications in the Overview?
+     Suggested answer: a bar under the title, "Get notifications here", with
+     "Not now" and "Turn on". After "Not now" it stays away.
+     (from web app slice 8) [web app]
+171. Where does a person switch the browser's notifications off again?
+     Suggested answer: a switch "Notifications in this browser" in Settings,
+     under Notifications. It also switches them on, after "Not now".
+     (from web app slice 8) [web app]
+172. What does the web app say when the browser blocks its notifications?
+     Suggested answer: right after the refusal, a bar in the Overview says how
+     to allow them, until "OK". In Settings the switch is off and says the same
+     for as long as the browser blocks them.
+     (from web app slice 8) [web app]
+173. A notification went to the phone while the web app was closed. What does
+     the web app do when it opens?
+     Suggested answer: it is in the list, marked new, without an alert.
+     (from web app slice 8) [web app]
+174. What opens at a touch on a browser's notification?
+     Suggested answer: the same as a touch on its row: an email opens that
+     email, a list that list, a report its review in the admin panel.
+     Everything else opens the Overview.
+     (from web app slice 8) [web app]
+175. What does the admin panel say on the Routing page about a notification
+     that matches no rule?
+     Suggested answer: "A notification that matches no rule goes to Pixel, and
+     to each web app of this person that is open." Without a phone: "A
+     notification that matches no rule goes to each web app of this person that
+     is open. With none open, it goes only into the history."
+     (from web app slice 8) [notifications and routing]
 
 ## 1. Now
 

@@ -680,4 +680,10 @@ row, and never changes the `notifications` table.
   Reading: when it is not connected, or did not confirm within 10 seconds. It
   cannot tell a closed page from one that is open without home. That page
   may ring by itself and get the notification too.
+- What does the admin panel say on the Routing page about a notification that
+  matches no rule?
+  Suggested answer: "A notification that matches no rule goes to Pixel, and to
+  each web app of this person that is open." Without a phone: "A notification
+  that matches no rule goes to each web app of this person that is open. With
+  none open, it goes only into the history."
 

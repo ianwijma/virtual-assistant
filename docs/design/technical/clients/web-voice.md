@@ -362,3 +362,20 @@ Assumed, needing a build to confirm:
   do, "You can still type." and one button. There is one for a refused
   microphone, no microphone, a microphone another app took, no trusted
   certificate, and no sound. The words are shown in a picture.
+- How does a person switch on the browser's notifications in the Overview?
+  Suggested answer: a bar under the title, "Get notifications here", with "Not
+  now" and "Turn on". After "Not now" it stays away.
+- Where does a person switch the browser's notifications off again?
+  Suggested answer: a switch "Notifications in this browser" in Settings, under
+  Notifications. It also switches them on, after "Not now".
+- What does the web app say when the browser blocks its notifications?
+  Suggested answer: right after the refusal, a bar in the Overview says how to
+  allow them, until "OK". In Settings the switch is off and says the same for
+  as long as the browser blocks them.
+- A notification went to the phone while the web app was closed. What does the
+  web app do when it opens?
+  Suggested answer: it is in the list, marked new, without an alert.
+- What opens at a touch on a browser's notification?
+  Suggested answer: the same as a touch on its row: an email opens that email,
+  a list that list, a report its review in the admin panel. Everything else
+  opens the Overview.
