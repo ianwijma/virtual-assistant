@@ -439,6 +439,20 @@ household.
 The phone has none of those three choices, so there the only difference
 is that Reset works without home. A personal web app follows the phone.
 
+**A web app also ends push when it is cleared,** at a Reset with or without
+home, and at a Sign out once that goes through. Otherwise the next person at
+that browser could read what the server still sends. In this order:
+
+1. The sign-in is marked as ended in the browser. The service worker looks at
+   that right before it shows anything, and then shows no text of the last
+   person.
+2. Push is ended in the browser itself, and what the service worker is still
+   doing is waited for.
+3. The texts it kept and the notifications that still show are cleared.
+
+Only then is the web app cleared. When the browser refuses a step, it was not
+cleared, as below.
+
 **When home has not answered a Sign out within 10 seconds** and the person
 presses Keep, the row closes and the sign-out goes on. The closed row says
 "Home has not answered yet. This app signs out when it does." A household

@@ -76,7 +76,7 @@ How the system looks is in [the visual design](../visual/README.md).
 | Admin panel | Yes, with the core built for the browser, which proves that it builds and runs there | |
 | Web app | At `/app` on the server, as a personal and as a household device | On a public domain, without installing a certificate |
 | Desktop client | Linux, on X11 and Wayland, one account per computer | macOS, then Windows; several accounts on one computer, with the account switch and the passcode (decision 1620) |
-| Phone and tablet app | Android | iOS, planned for from the start |
+| Phone and tablet app | Android, with a widget. An iPhone and an iPad use the web app | An iOS app is set aside (decision 2629) |
 | System features | Notifications, feedback, lists, timers and reminders, clipboard, new-email notifications, device control | Smart-home control, sealed data and a password manager, a children's role |
 | Speech | Local by default; Deepgram, ElevenLabs and Cartesia as cloud options; English | Other languages, speech on devices |
 

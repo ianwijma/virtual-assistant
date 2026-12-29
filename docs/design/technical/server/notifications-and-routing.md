@@ -220,10 +220,12 @@ approvals and questions from an assistant. How it looks is in
 - **There is always a fallback.** A notification that matches no rule is
   never lost. A personal one goes to its owner's phone, and to each personal
   [web app](../clients/web-voice.md#notifications) of theirs that is open at
-  that moment (decision 2586), with or without a phone. With neither it goes
+  that moment (decision 2586), or closed with
+  [notifications switched on](#a-web-app-that-is-closed) (decision 2637),
+  with or without a phone. With neither it goes
   only into the history. A personal approval that goes to the
   person's own devices reaches their desktops too. A household one goes to
-  the phone and the open personal web apps of every admin and into the
+  the phone and the same personal web apps of every admin and into the
   history (decision 2594). The notification of a
   [feedback report](feedback.md) goes to every admin's own desktops as
   well as their phone, as a report is reviewed on a desktop; a rule that
@@ -283,8 +285,8 @@ approvals and questions from an assistant. How it looks is in
   a rule names one of them. See [approvals](approvals.md).
 - **A notification a tool sends to a device** belongs to the person the
   device belongs to, or to the household for a household device. A
-  household item that no rule matches goes to the phone and the open
-  personal web apps of every admin, with a sound, as the fallback says.
+  household item that no rule matches goes to the phone and the personal web
+  apps of every admin, with a sound, as the fallback says.
 - **An announcement is a notification that arrives spoken.** Sent to a
   person, it goes where that person's rules send it, but is spoken. See
   [modules](../modules/README.md). See
@@ -421,9 +423,65 @@ to personal devices.
 - **There is no Google push and no relay in the first release.** Away from
   home without Tailscale a phone gets nothing until it reconnects, and the
   app says so. UnifiedPush can come later.
-- **On an iPhone, after the first release,** a small relay run by the
-  project wakes the phone. See
-  [the phone and tablet app](../clients/mobile.md#ios-and-macos).
+- **An iPhone uses the web app** (decision 2629), as below.
+
+## A web app that is closed
+
+A personal web app gets notifications while it is closed, in every browser
+that can (decision 2630). The server sends them as Web Push, through the
+service of the browser's maker, without a relay of the project.
+
+- **Only where the person switched it on.** The browser then gives an
+  address of its own for that web app and two keys to encrypt with, which
+  the server keeps with the signed-in device. A household web app does not
+  use it. The address and the keys are secrets: they are in no log.
+- **The page checks this each time it opens,** and hands in a new address
+  when the browser changed it, or takes the old one back when the person
+  withdrew the permission.
+- **It is sent when the page does not take the notification itself:** at once
+  when the web app is not connected, and after 10 seconds when it is
+  connected and did not confirm, as the browser may have paused it.
+- **Either the page alerts or the push does, and the server decides which.**
+  Where push is on, the page stores a delivery and confirms it, and alerts
+  only when the server's answer says that no push was sent. The server marks
+  a delivery as pushed before it sends the push. From then on the push alone
+  alerts, also when it arrives late, and the page only puts the notification
+  in its list.
+- **A push that fails gives the alert back to the page.** While it is not
+  known whether the browser's service took it, the server keeps the decision
+  open under the delivery id, also after the page confirmed. When the push
+  failed for good, it tells the page, at once or when it connects again, and
+  the page alerts then, unless the notification is settled or seen.
+- **The service worker keeps the ids of the pushes it showed,** as a push may
+  arrive twice when the answer of the browser's service was lost. A push for
+  an alarm has an id of its own for that. The worker also looks in the saved
+  copy whether the notification is settled or removed. In both cases it does
+  not alert again or bring the text back. Where the browser wants to see
+  something all the same, it shows "Heem is up to date" without a sound, and
+  takes it down.
+- **A push does not confirm anything:** the delivery stays unconfirmed until
+  the page has stored it. The limit of 128 below does not hold a push back.
+- **Quiet hours and snoozes hold it back** as they hold any delivery, except
+  for a [timer or an alarm](timers.md), which quiet hours never hold. A
+  change or a removal sends no push, since every push has to show something.
+- **The server looks again right before each send, also when it tries
+  again:** the device is still signed in, and the notification is not settled,
+  snoozed or deleted. For an alarm the same occurrence is still due.
+- **A push has a short life.** It ends 5 minutes after the due moment for a
+  timer or an alarm, and a day after the first try for the rest. Each try
+  gives the browser's service only the time that is left. A newer push
+  of the same notification replaces one that still waits there. One that the
+  service already passed on cannot be called back, so a phone may show an
+  alarm that was stopped a moment before.
+- **What it says is encrypted for that one browser:** the title, the text,
+  cut to what fits in about 4 KB, and the ids the page needs.
+- **A touch opens Heem at that notification.** The service worker keeps the
+  text it showed, so the page can show it without home too. iOS may open Heem
+  without saying what was touched (reported), so the page then shows what is
+  new on top.
+- **The server sends only to the known services** of Apple, Google, Mozilla
+  and Microsoft, checks that at each send, and follows no redirect. An
+  address that no longer exists is deleted.
 
 ## Devices confirm what they received
 
@@ -455,8 +513,8 @@ every kind and source (decision 1717).
   copy on the phone does not confirm. The admin panel keeps no
   copy: it confirms each message as soon as the page has it, so the server
   keeps nothing for it. The web app keeps a copy: it confirms once its
-  store in the browser has written the message, and it alerts only while
-  its page is open (decision 2548).
+  store in the browser has written the message. A push to a
+  [closed page](#a-web-app-that-is-closed) confirms nothing.
 - **Settled anywhere, the phone takes its system notification down**
   (decision 1719). A change that moves a notification to Settled, on
   another device or on the phone itself, is handled on the phone as a
@@ -618,5 +676,8 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-None at the moment.
+- When does the server count a web app as closed?
+  Reading: when it is not connected, or did not confirm within 10 seconds. It
+  cannot tell a closed page from one that is open without home. That page
+  may ring by itself and get the notification too.
 

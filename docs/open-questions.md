@@ -802,6 +802,26 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      Reading: a button at the foot of the menu, above "Report a bug or
      idea", as in the picture. It stays in sight while the list scrolls.
      (from decision 2612) [admin panel]
+142. An alarm was set for another device, such as an Android phone. Do the
+     person's closed web apps get the notification for it too?
+     Reading: no, only for one that was set for a web app. The other device
+     rings by itself.
+     (from decision 2635) [timers]
+143. A person set up the web app at the household's address and at the
+     Tailscale address on one phone. Which one notifies?
+     Reading: each one where it was switched on. The page advises to switch
+     it on in one of them.
+     (from decision 2630) [web app]
+144. A notification was settled on another device while the web app is
+     closed. Does it go away?
+     Reading: only when the page opens, since a browser does not let a closed
+     page do something unseen.
+     (from decision 2630) [web app]
+145. When does the server count a web app as closed?
+     Reading: when it is not connected, or did not confirm within 10 seconds.
+     It cannot tell a closed page from one that is open without home. That
+     page may ring by itself and get the notification too.
+     (from decision 2630) [notifications and routing]
 
 ## 1. Now
 
