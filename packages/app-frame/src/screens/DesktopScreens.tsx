@@ -132,7 +132,8 @@ export type DesktopScreensProps = {
   sheetOpen?: boolean;
   onSheetOpenChange?: (open: boolean) => void;
   /** Called whenever the open area changes, with its key. */
-  onOpenKeyChange?: (key: string) => void;
+  /** `inPlace`: nobody went there, such as from a list that is gone. */
+  onOpenKeyChange?: (key: string, inPlace?: boolean) => void;
   /** Links after the areas, in the all-areas sheet and the side bar. */
   links?: AllAreasLink[];
   /**
@@ -267,8 +268,15 @@ export function DesktopScreens({
   onLiveChange,
   onUncover,
 }: DesktopScreensProps) {
-  const { canTalk, leftOutAreas, openCardPage, openEmailInMail } =
-    usePlatform();
+  const {
+    canTalk,
+    leftOutAreas,
+    openCardPage,
+    openEmailInMail,
+    pageAddresses,
+  } = usePlatform();
+  // An open list has an address of its own, so it is a key here too.
+  const listsHaveKeys = pageAddresses !== undefined;
   // A page a card points at. The address may be private, so a failure is told
   // without it.
   const openPage = useCallback(
@@ -300,7 +308,11 @@ export function DesktopScreens({
   const [setOpenKey] = useState(
     () => (key: string) => leaveSheets(() => showArea(key)),
   );
-  useEffect(() => onOpenKeyChange?.(openKey), [openKey, onOpenKeyChange]);
+  const isInPlace = useRef(false);
+  useEffect(() => {
+    onOpenKeyChange?.(openKey, isInPlace.current);
+    isInPlace.current = false;
+  }, [openKey, onOpenKeyChange]);
   // What a request asked to start, once its area is open.
   const [started, setStarted] = useState<AreaRequest>();
   // The launcher asked for an area.
@@ -320,6 +332,17 @@ export function DesktopScreens({
     householdDevice ? householdBarKeys : undefined,
   );
   const { lists, loaded: listsLoaded } = useListsCopy(bridge);
+  const openListId = listIdOfSlotKey(openKey);
+  const isListGone =
+    listsHaveKeys &&
+    listsLoaded &&
+    openListId !== undefined &&
+    !lists.some((entry) => entry.list_id === openListId);
+  useEffect(() => {
+    if (!isListGone) return;
+    isInPlace.current = true;
+    showArea("lists");
+  }, [isListGone]);
   // An assistant with a window of its own has no area here.
   const ownAreas = useMemo(
     () =>
@@ -353,6 +376,11 @@ export function DesktopScreens({
     assistantWindow,
     ownAreas,
   ]);
+  // The menu names a list only when it is on the bar.
+  const menuKey =
+    listsHaveKeys && openListId !== undefined && !barKeys.includes(openKey)
+      ? "lists"
+      : openKey;
   // The areas of the app, and a slot for each list on the bar.
   const listIcon = screenAreas.find((area) => area.key === "lists")?.icon;
   const areas = useMemo<TabArea[]>(
@@ -791,7 +819,7 @@ export function DesktopScreens({
                     <AppSideBar
                       areas={areas}
                       barKeys={barKeys}
-                      openKey={openKey}
+                      openKey={menuKey}
                       links={links}
                       person={person}
                       version={version}
@@ -980,11 +1008,18 @@ export function DesktopScreens({
         />
       ) : openKey === "lists" || listIdOfSlotKey(openKey) !== undefined ? (
         <ListsArea
-          key={openKey}
+          // One area for all lists, where opening one changes the key.
+          key={listsHaveKeys ? "lists" : openKey}
           bridge={bridge}
           now={now}
           widthClass={widthClass}
-          openListId={listIdOfSlotKey(openKey)}
+          openListId={openListId}
+          onOpenListChange={
+            listsHaveKeys
+              ? (listId) =>
+                  showArea(listId === undefined ? "lists" : listSlotKey(listId))
+              : undefined
+          }
           connected={session.signedIn}
           newRequest={started?.startNew === "list" ? started.at : undefined}
           onPin={
@@ -1028,7 +1063,7 @@ export function DesktopScreens({
     <AppLayout
       areas={areas}
       barKeys={barKeys}
-      openKey={openKey}
+      openKey={menuKey}
       onOpen={onOpen}
       onBarChange={changeBar}
       pinRequest={pinRequest}

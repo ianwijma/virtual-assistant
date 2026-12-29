@@ -3,11 +3,19 @@
 import type { AppPlatform, ResetApi } from "@heem/app-frame/platform";
 import { capabilities } from "./capabilities";
 import { openPage } from "./openPage";
+import { createPageAddresses, forgetAddress } from "./pageAddresses";
 
 const loadAnew = () => window.location.reload();
 
-/** A browser can always load its page anew. */
-export type BrowserPlatform = AppPlatform & { loadAnew(): void };
+export type BrowserPlatform = AppPlatform & {
+  /** A browser can always load its page anew. It keeps the address. */
+  loadAnew(): void;
+  /**
+   * Call it before the page begins again for somebody else: the address may
+   * name something of the last person.
+   */
+  forgetAddress(): void;
+};
 
 export const browserPlatform: BrowserPlatform = {
   isPhoneApp: false,
@@ -21,6 +29,8 @@ export const browserPlatform: BrowserPlatform = {
   appSendsReceipts: true,
   hasOwnServer: true,
   loadAnew,
+  forgetAddress,
+  pageAddresses: createPageAddresses(),
   openPage,
   openCardPage: openPage,
   // Only the frame resets, and that has the one of its core.
@@ -38,6 +48,6 @@ export const browserPlatform: BrowserPlatform = {
  * has stored that home removed it.
  */
 export const platformOfFrame = (
-  { loadAnew: _, ...platform }: BrowserPlatform,
+  { loadAnew: _, forgetAddress: __, ...platform }: BrowserPlatform,
   reset: ResetApi,
 ): AppPlatform => ({ ...platform, reset });

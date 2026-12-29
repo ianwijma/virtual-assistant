@@ -35,6 +35,11 @@ export type ListsAreaProps = {
   onPin?: (listId: string) => void;
   /** A list to open at first, for a pinned list or a list notice. */
   openListId?: string;
+  /**
+   * Another list was opened, or none. With it `openListId` is always the open
+   * list. Left out, the area keeps that itself.
+   */
+  onOpenListChange?: (listId: string | undefined) => void;
   /** Whether the page reaches home. "Send to a device" is dimmed without it. */
   connected?: boolean;
   /** Start a new list. Another number asks again. */
@@ -66,6 +71,7 @@ export function ListsArea({
   widthClass,
   onPin,
   openListId,
+  onOpenListChange,
   connected = true,
   newRequest,
 }: ListsAreaProps) {
@@ -85,10 +91,12 @@ export function ListsArea({
       shown.clear();
     };
   }, [bridge]);
-  const [openId, setOpenId] = useState<string | undefined>(openListId);
+  const [ownOpenId, setOwnOpenId] = useState<string | undefined>(openListId);
   useEffect(() => {
-    if (openListId) setOpenId(openListId);
+    if (openListId) setOwnOpenId(openListId);
   }, [openListId]);
+  const openId = onOpenListChange ? openListId : ownOpenId;
+  const setOpenId = onOpenListChange ?? setOwnOpenId;
   const [newOpen, setNewOpen] = useState(false);
   useEffect(() => {
     if (newRequest !== undefined) setNewOpen(true);
@@ -163,7 +171,8 @@ export function ListsArea({
   };
   const deleteList = (listId: string) => {
     write("device_copy.list_delete", { list_id: listId });
-    if (openId === listId) setOpenId(undefined);
+    // With `onOpenListChange` the caller sees that the list is gone.
+    if (ownOpenId === listId) setOwnOpenId(undefined);
   };
   // Of a list that somebody shares, the copy names only the person's own share.
   const leave = async (list: HouseholdList) => {
