@@ -73,6 +73,18 @@ async function wordsFrom(tab: Page, from: "heard" | "assistant") {
     .join("");
 }
 
+/** What the page shows and what it was told of the call, to explain a failure. */
+async function describe(tab: Page) {
+  const messages = await tab.evaluate(() =>
+    window.savedCopy.received
+      .filter(({ type }) => /^(voice\.|permission\.)/.test(type))
+      .slice(-40)
+      .map(({ type, body }) => `${type} ${JSON.stringify(body)}`),
+  );
+  const words = await tab.locator("main").innerText();
+  return { words, messages };
+}
+
 test("a person talks with the assistant, also after the microphone was refused", async ({
   browserType,
 }) => {
@@ -144,74 +156,87 @@ test("a person talks with the assistant, also after the microphone was refused",
         const tab = await openTab(context, "/voice.html");
         await expectConnected(tab);
         await signIn(tab, server);
+        // This refuses every other permission, the microphone too.
+        await context.grantPermissions([], { origin: PAGE_ORIGIN });
         const start = tab.getByRole("button", { name: "Start a call" });
         const notice = tab.getByText("Heem may not use the microphone.");
+        try {
+          await test.step("a refused microphone is told, and the call stays", async () => {
+            // The server denies a call until its last speech model is loaded. One
+            // that it takes gets a state.
+            const states = async () =>
+              (await received(tab, "voice.state")) as Messages["voice.state"][];
+            let statesBefore = 0;
+            await expect(async () => {
+              if (await start.isVisible()) {
+                statesBefore = (await states()).length;
+                await start.click();
+              }
+              await expect
+                .poll(
+                  async () =>
+                    (await states())
+                      .slice(statesBefore)
+                      .some(({ state }) => state === "listening"),
+                  { timeout: 3000 },
+                )
+                .toBe(true);
+            }).toPass({ timeout: TURN_WAIT_MS });
+            await expect(notice).toBeVisible();
+            await expect(
+              tab.getByRole("button", { name: "End" }),
+            ).toBeVisible();
+          });
 
-        await test.step("a refused microphone is told, and the call stays", async () => {
-          // The server denies a call until its last speech model is loaded. One
-          // that it takes gets a state.
-          const states = async () =>
-            (await received(tab, "voice.state")) as Messages["voice.state"][];
-          let statesBefore = 0;
-          await expect(async () => {
-            if (await start.isVisible()) {
-              statesBefore = (await states()).length;
-              await start.click();
-            }
+          await test.step("once it is allowed, the question is heard and answered", async () => {
+            await context.grantPermissions(["microphone"], {
+              origin: PAGE_ORIGIN,
+            });
+            await tab.getByRole("button", { name: "Try again" }).click();
+            await expect(notice).toBeHidden();
+            await expect
+              .poll(() => wordsFrom(tab, "heard"), { timeout: TURN_WAIT_MS })
+              .toMatch(/time/i);
+            await expect
+              .poll(() => wordsFrom(tab, "assistant"), {
+                timeout: TURN_WAIT_MS,
+              })
+              .toContain(ANSWER);
+          });
+
+          await test.step("the answer is played to its end", async () => {
+            const reports = async () =>
+              (await received(
+                tab,
+                "voice.played",
+              )) as Messages["voice.played"][];
+            // The server ends an answer only once it was heard to its end.
             await expect
               .poll(
-                async () =>
-                  (await states())
-                    .slice(statesBefore)
-                    .some(({ state }) => state === "listening"),
-                { timeout: 3000 },
+                async () => (await reports()).some((r) => r.playback_stopped),
+                { timeout: TURN_WAIT_MS },
               )
               .toBe(true);
-          }).toPass({ timeout: TURN_WAIT_MS });
-          await expect(notice).toBeVisible();
-          await expect(tab.getByRole("button", { name: "End" })).toBeVisible();
-        });
-
-        await test.step("once it is allowed, the question is heard and answered", async () => {
-          await context.grantPermissions(["microphone"], {
-            origin: PAGE_ORIGIN,
+            const stop = (await reports()).find((r) => r.playback_stopped);
+            // The audio thread says itself what it played: the core would also
+            // count speech as heard without a speaker.
+            const rendered = await tab.evaluate(() => window.renderedSamples);
+            expect(stop?.samples_played).toBe(rendered);
+            // Speaking it twice gives not quite the same length.
+            expect(rendered).toBeGreaterThan(answerSamples * 0.8);
+            await expect(
+              tab.getByText("The browser plays no sound yet."),
+            ).toBeHidden();
           });
-          await tab.getByRole("button", { name: "Try again" }).click();
-          await expect(notice).toBeHidden();
-          await expect
-            .poll(() => wordsFrom(tab, "heard"), { timeout: TURN_WAIT_MS })
-            .toMatch(/time/i);
-          await expect
-            .poll(() => wordsFrom(tab, "assistant"), { timeout: TURN_WAIT_MS })
-            .toContain(ANSWER);
-        });
 
-        await test.step("the answer is played to its end", async () => {
-          const reports = async () =>
-            (await received(tab, "voice.played")) as Messages["voice.played"][];
-          // The server ends an answer only once it was heard to its end.
-          await expect
-            .poll(
-              async () => (await reports()).some((r) => r.playback_stopped),
-              { timeout: TURN_WAIT_MS },
-            )
-            .toBe(true);
-          const stop = (await reports()).find((r) => r.playback_stopped);
-          // The audio thread says itself what it played: the core would also
-          // count speech as heard without a speaker.
-          const rendered = await tab.evaluate(() => window.renderedSamples);
-          expect(stop?.samples_played).toBe(rendered);
-          // Speaking it twice gives not quite the same length.
-          expect(rendered).toBeGreaterThan(answerSamples * 0.8);
-          await expect(
-            tab.getByText("The browser plays no sound yet."),
-          ).toBeHidden();
-        });
-
-        await test.step("the call ends", async () => {
-          await tab.getByRole("button", { name: "End" }).click();
-          await expect(start).toBeVisible();
-        });
+          await test.step("the call ends", async () => {
+            await tab.getByRole("button", { name: "End" }).click();
+            await expect(start).toBeVisible();
+          });
+        } catch (error) {
+          console.log("The call, when it failed:", await describe(tab));
+          throw error;
+        }
       },
       "talking",
       undefined,
