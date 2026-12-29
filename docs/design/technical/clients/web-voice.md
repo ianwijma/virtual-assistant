@@ -289,6 +289,9 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
   brings the page of the new version, and a step back the page of the old
   one. A browser asks for the page each time and keeps only files whose name
   changes with their content.
+- **Each page has an address of its own under `/app`,** such as
+  `/app/timeline`. The server answers each of them with the one page of the
+  web app, which finds its own way. A file that is not there is not found.
 - **The first screen after the set-up is simple,** until the app's own
   screens take its place: the Heem icon, the household's name, whether it is
   connected, and whom it is set up for, or that it is a household device. It

@@ -65,7 +65,7 @@ async fn empty_folder_serves_certificate_and_test_page() {
         );
         assert!(install_page.body.contains(&link), "{link}");
     }
-    for path in ["/app", "/app/"] {
+    for path in ["/app", "/app/", "/app/lists/01JGABCDEF"] {
         assert_eq!(http_get(&server, path).await.body, install_page.body);
     }
     assert_eq!(http_get(&server, "/other").await.status, 404);
