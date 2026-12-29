@@ -51,11 +51,29 @@ test("a personal browser shows notifications while it is out of view", async ({
     });
 
     const webApp = await context.newPage();
+    webApp.on("console", (line) => {
+      if (line.type() !== "log") console.log(`[web app] ${line.text()}`);
+    });
+    // What the page asks of the browser, and how that ends.
+    await webApp.addInitScript(() => {
+      const { prototype } = ServiceWorkerRegistration;
+      const show = prototype.showNotification;
+      prototype.showNotification = async function (title, options) {
+        console.warn(`asks to show: ${title}`);
+        await show.call(this, title, options);
+        const all = await this.getNotifications();
+        console.warn(`shown, the browser says that it has ${all.length}`);
+      };
+    });
     await webApp.goto(webAppAddress(server));
     await setUpAsPersonal(webApp, server, "Laptop");
     const card = webApp.getByText("Get notifications here");
     await webApp.getByRole("button", { name: "Turn on" }).click();
     await expect(card).toHaveCount(0);
+    // The card goes when the browser refuses, too.
+    expect(await webApp.evaluate(() => Notification.permission)).toBe(
+      "granted",
+    );
     // No tab goes behind another here: the page is told that it is hidden. With
     // no `visibilitychange`, so that the web app stays as it is.
     await webApp.evaluate(() => {
@@ -66,6 +84,8 @@ test("a personal browser shows notifications while it is out of view", async ({
     });
 
     await reportBug(webApp, "The list does not scroll");
+    // Home has told this page of it: the card that the page shows itself.
+    await expect(webApp.getByText(/^Bug report from /).first()).toBeAttached();
     await expect
       .poll(() => shown(webApp))
       .toEqual(reported("The list does not scroll"));
