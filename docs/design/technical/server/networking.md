@@ -48,6 +48,16 @@ a proper domain name. It is chosen at the beginning (decision 2551).
   (decision 2590). The link in the admin panel leads to `/app` at the household's
   address, and `/app` at another address of the server sends the browser on
   to it, with the HTTPS port the server uses.
+- **The set-up warns when the address does not lead to this server**
+  (decision 2595), and lets the admin go on anyway: a name may be made
+  later, or be known only to the router. Reading: this holds for a number
+  address that is not one of the server's too.
+- **A `.local` name and a Tailscale address may be chosen too** (decision
+  2596). Only what can lead no other device to the server is refused, such
+  as `localhost` or an address with a mistake in its form.
+- **The set-up asks for it in one field,** "Address", under the name and
+  the time zone (decision 2597). It is filled with the number address of
+  now, with the advice under it.
 - **The Tailscale address is the exception** (decision 2579). `/app` opened
   there stays there, and so do the links of an admin panel or a certificate
   page that is open there. The household's address may not be reachable from
@@ -55,7 +65,7 @@ a proper domain name. It is chosen at the beginning (decision 2551).
 - **The server's certificate names it,** next to the addresses of the
   machine. When it is chosen, the server serves a new certificate at once.
 - **The installed apps use it too,** and still try the other addresses they
-  know.
+  know. The server tells it first, with the kind `household`.
 - **Moving to a new address comes later,** for every client (decision
   2552). It is
   [issue 907](https://github.com/ianwijma/virtual-assistant/issues/907).
@@ -69,8 +79,9 @@ address it was opened at. See
 
 - **The server tells its addresses** to every signed-in device, with
   `session.server_addresses`: after each sign-in, and to all of them when
-  they change. Each address has a kind: `home`, `home_name` (the
-  computer's `.local` name) or `tailscale`. Loopback and link-local
+  they change. Each address has a kind: `household`
+  ([the household's address](#the-households-address)), `home`, `home_name`
+  (the computer's `.local` name) or `tailscale`. Loopback and link-local
   addresses, and those of container and virtual machine networks, are left
   out. The server looks at its own addresses every 10 seconds, so a
   Tailscale that starts after the server is found too.
@@ -78,7 +89,7 @@ address it was opened at. See
   `server_addresses`, with the server's key fingerprint. The address it was
   set up with stays in there, whatever the server tells.
 - **Home first, the others right next to it.** The device tries the
-  addresses in the order home, home name, Tailscale. The next one starts
+  addresses in the order household, home, home name, Tailscale. The next one starts
   after 300 milliseconds, or at once when the one before fails. The first
   that answers with the right key is used, and the others are dropped.
 - **The key is checked before anything is sent.** Another device on the
@@ -169,16 +180,10 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- An admin enters a domain name as the household's address. Does the server
-  check that it leads to this server?
-  Suggested answer: it looks. When the name does not lead to this server
-  (yet), the set-up says so and lets the admin go on anyway.
-- Which names are refused as the household's address?
-  Suggested answer: names that end in `.local` and Tailscale addresses. A
-  home address or a real domain name is accepted.
-- How does the household pane of the first set-up ask for the address?
-  Suggested answer: one field, "Address", that is filled with the number
-  address of now, with the advice to keep it fixed under it.
+- Does the warning that a domain name does not lead to the server (decision
+  2595) also come for a number address that is not one of the server's?
+  Reading: yes, so that a typing mistake is noticed. The admin can go on
+  there too. (To confirm.)
 - A device that is connected over Tailscale comes back home. When does it
   change to the home address?
   Reading: as soon as home answers there, but not in the middle of a

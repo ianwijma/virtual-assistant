@@ -620,23 +620,11 @@ All of these are in [desktop](design/technical/clients/desktop.md).
 
 ### The web app
 
-121. An admin enters a domain name as the household's address. Does the
-     server check that it leads to this server?
-     Suggested answer: it looks. When the name does not lead to this server
-     (yet), the set-up says so and lets the admin go on anyway, because the
-     name may be made later or be known only to the router.
-     (new, from slice 1 of the web app) [networking]
-122. Which names are refused as the household's address?
-     Suggested answer: names that end in `.local` and Tailscale addresses.
-     Many Android browsers do not find a `.local` name, and a Tailscale
-     address only works inside Tailscale. A home address or a real domain
-     name is accepted.
-     (new, from slice 1 of the web app) [networking]
-123. How does the household pane of the first set-up ask for the address?
-     A picture of the options comes with the question.
-     Suggested answer: one field, "Address", that is filled with the number
-     address of now, with the advice to keep it fixed under it.
-     (new, from slice 1 of the web app) [networking] [admin panel]
+124. Does the warning that a domain name does not lead to the server (decision
+     2595) also come for a number address that is not one of the server's?
+     Reading: yes, so that a typing mistake is noticed. The admin can go on
+     there too.
+     (from decision 2595) [networking]
 
 ### The size of the launcher
 

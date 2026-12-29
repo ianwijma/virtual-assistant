@@ -307,7 +307,8 @@ The first-run set-up of the server uses the one connection, with these
 messages:
 
 - `setup.needed`: while the server has no admin, the server sends it
-  after the welcome. It also sends it to a returning admin while the
+  after the welcome, with the address it suggests for the household
+  (`suggested_household_address`). It also sends it to a returning admin while the
   default household assistant does not exist yet, so a reload during the
   first set-up returns to the set-up. A [web app](pairing.md#the-web-app)
   that is not signed in gets it too until then, and sends the person to the
@@ -342,6 +343,10 @@ messages:
     digit, so it cannot be called by it;
   - `household_address_not_valid`: the household's address is no number
     address or domain name that can be used;
+  - `household_address_elsewhere`: the household's address does not lead to
+    this server (decision 2595). Nothing is saved. The set-up tells the
+    admin, and sends it again with `household_address_confirmed` when they
+    go on;
   - `household_address_fixed`: the household's address was fixed already,
     and this is another one.
 - **The first admin** is the first person who confirms an emailed code
