@@ -177,8 +177,10 @@ export function createBrowserSound({
 
   const leaveCore = () => {
     stopListening();
-    if (isJoined) core.leave();
+    if (!isJoined) return;
     isJoined = false;
+    core.leave();
+    output?.closeCorePort();
   };
 
   /** Let the audio context go. The next `openOutput` makes a new one. */
@@ -320,6 +322,7 @@ export function createBrowserSound({
     if (isClosed) return;
     openOutput();
     if (output) void openMicrophone();
+    else if (!devices.mayOpenMicrophone()) microphoneProblem = "no_certificate";
     update();
   };
 

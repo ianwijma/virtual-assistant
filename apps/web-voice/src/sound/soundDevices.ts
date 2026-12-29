@@ -28,8 +28,10 @@ export interface OpenMicrophone {
 export interface SoundOutput {
   /** Rejects when this browser cannot play. */
   ready: Promise<void>;
-  /** Once ready: a new port for the core, in place of the one before. */
+  /** Once ready: a way to the core, which it gets the port of. */
   openCorePort(): MessagePort;
+  /** That way is over. Speech that was not played yet is never played. */
+  closeCorePort(): void;
   /** Call it at a touch: the browser may want one before it plays. */
   resume(): void;
   /** Whether the browser plays now. It may stop by itself, as in a phone call. */
@@ -53,6 +55,8 @@ export interface SoundDevices {
     onLost: () => void;
     onBack: () => void;
   }): Promise<OpenMicrophone>;
+  /** False on a page without a trusted certificate. */
+  mayOpenMicrophone(): boolean;
   openOutput(onChange: () => void): SoundOutput;
 }
 
@@ -66,11 +70,14 @@ function failureOf(error: unknown): MicrophoneFailure {
 /** How long a microphone may be silent by itself before it counts as lost. */
 const SILENT_MS = 1000;
 
+const mayOpenMicrophone = () =>
+  navigator.mediaDevices?.getUserMedia !== undefined;
+
 export const browserSoundDevices: SoundDevices = {
+  mayOpenMicrophone,
+
   async openMicrophone({ onLost, onBack }) {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new MicrophoneError("no_certificate");
-    }
+    if (!mayOpenMicrophone()) throw new MicrophoneError("no_certificate");
     const stream = await navigator.mediaDevices
       .getUserMedia({
         audio: {
@@ -128,17 +135,24 @@ export const browserSoundDevices: SoundDevices = {
     const start = async () => {
       if (!context.audioWorklet) throw new Error("no audio worklet");
       await context.audioWorklet.addModule(workletUrl);
-      node = new AudioWorkletNode(context, SOUND_NODE, {
-        outputChannelCount: [1],
-      });
-      node.connect(context.destination);
     };
     return {
       ready: start(),
       openCorePort() {
+        node = new AudioWorkletNode(context, SOUND_NODE, {
+          outputChannelCount: [1],
+        });
+        node.connect(context.destination);
         const { port1: workletEnd, port2: coreEnd } = new MessageChannel();
         tell({ core: workletEnd }, [workletEnd]);
         return coreEnd;
+      },
+      closeCorePort() {
+        // A node of an interrupted browser still holds speech. It would sound
+        // when the browser goes on, so the node itself goes.
+        node?.disconnect();
+        tell({ isOver: true });
+        node = undefined;
       },
       // Rejects when the browser does not allow it: `isPlaying` tells that.
       resume: () => void context.resume().catch(() => {}),

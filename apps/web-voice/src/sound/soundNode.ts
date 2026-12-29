@@ -7,4 +7,6 @@ export type ToWorklet =
   /** The way to the core. */
   | { core: MessagePort }
   /** The microphone goes to the core, in this time of listening. Null: not. */
-  | { listening: number | null };
+  | { listening: number | null }
+  /** It is not used any more. */
+  | { isOver: true };

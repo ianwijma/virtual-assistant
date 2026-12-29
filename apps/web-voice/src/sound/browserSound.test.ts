@@ -45,8 +45,11 @@ function setUp({ keepsMicrophone = false } = {}) {
     /** The browser asks the person, who does not answer. */
     isAsking: false,
     outputFails: false,
+    hasNoAudio: false,
     joiningFails: false,
     closedOutputs: 0,
+    /** How often what was not played yet was thrown away. */
+    droppedSpeech: 0,
     isPlaying: true,
     /** The browser starts or stops playing by itself. */
     play: (_isPlaying: boolean) => {},
@@ -69,7 +72,9 @@ function setUp({ keepsMicrophone = false } = {}) {
         close: () => browser.openMicrophones--,
       } satisfies OpenMicrophone;
     },
+    mayOpenMicrophone: () => browser.failure !== "no_certificate",
     openOutput(onChange) {
+      if (browser.hasNoAudio) throw new Error("no audio context");
       browser.play = (isPlaying) => {
         browser.isPlaying = isPlaying;
         onChange();
@@ -79,6 +84,9 @@ function setUp({ keepsMicrophone = false } = {}) {
           ? Promise.reject(new Error("the worklet is not there"))
           : Promise.resolve(),
         openCorePort: () => ({}) as MessagePort,
+        closeCorePort: () => {
+          browser.droppedSpeech++;
+        },
         resume: () => {},
         isPlaying: () => browser.isPlaying,
         hear: (heard) => {
@@ -262,6 +270,8 @@ test("the core has the speaker only while the browser plays", async () => {
   browser.play(false);
   await vi.advanceTimersByTimeAsync(PLAYING_WAIT_MS);
   expect(news()).toEqual(["leave", "quiet", "call.mute true"]);
+  // It must not sound when the browser goes on, maybe after the call.
+  expect(browser.droppedSpeech).toBe(1);
 });
 
 test("a browser that cannot play at all leaves no microphone open", async () => {
@@ -304,11 +314,13 @@ test("a microphone the browser cannot join is let go of, and told", async () => 
 });
 
 test("a page without a trusted certificate says so, also when it cannot play", async () => {
-  const { sound, browser, startCall } = setUp();
-  browser.failure = "no_certificate";
-  browser.outputFails = true;
-  await startCall();
-  expect(sound.problem()).toBe("no_certificate");
+  for (const missing of ["outputFails", "hasNoAudio"] as const) {
+    const { sound, browser, startCall } = setUp();
+    browser.failure = "no_certificate";
+    browser[missing] = true;
+    await startCall();
+    expect(sound.problem()).toBe("no_certificate");
+  }
 });
 
 test("nothing opens any more once it is closed", async () => {

@@ -20,12 +20,14 @@ class SoundProcessor extends AudioWorkletProcessor {
   private readonly speech = new SpeechQueue(sampleRate);
   private round = 0;
   private sinceReport = 0;
+  private isOver = false;
 
   constructor() {
     super();
     this.port.onmessage = ({ data }: MessageEvent<ToWorklet>) => {
       if ("core" in data) this.join(data.core);
-      else this.listen(data.listening);
+      else if ("listening" in data) this.listen(data.listening);
+      else this.isOver = true;
     };
   }
 
@@ -67,7 +69,8 @@ class SoundProcessor extends AudioWorkletProcessor {
         } satisfies FromSoundPort);
       }
     }
-    return true;
+    // False lets the browser clear it away.
+    return !this.isOver;
   }
 }
 
