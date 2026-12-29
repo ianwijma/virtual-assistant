@@ -142,3 +142,17 @@ Assumed, needing a build to confirm:
 - What does the household form show besides talking?
   Reading: the same as the household tablet: the idle screen, talking, and
   the household's lists and timers. (To confirm.)
+- How does the web app work away from home, when the household's address
+  only works at home?
+  Suggested answer: it does not. The set-up of the server and the link say
+  so, and an address that is also reachable over Tailscale lifts it.
+- The web app is open in two tabs of one browser. What happens?
+  Suggested answer: one tab works at a time. The other says that Heem is
+  open in another tab, with the button "Use here".
+- Someone uses a personal web app on a computer that others use too. What
+  protects their lists and chats?
+  Suggested answer: the set-up explains it, and says to sign out.
+- A notification comes while the page is open, but the person is in another
+  tab. Where does it show?
+  Suggested answer: also as a message of the browser, when the person allows
+  that.
