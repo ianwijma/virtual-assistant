@@ -159,17 +159,17 @@ async fn a_notification_from_the_tool_reaches_the_device_and_its_action_comes_ba
 
 /// Sign the admin in on a second device that says it is a phone.
 async fn admin_phone(setup: &Setup) -> TestClient {
-    let mut phone = TestClient::connect(&setup.server).await;
-    phone.hello(None).await;
-    phone
-        .sign_in_personal_as(
-            &setup.sink,
-            ADMIN,
-            DeviceForm::Phone,
-            Capabilities::default(),
-        )
+    admin_device(setup, DeviceForm::Phone).await
+}
+
+/// Sign the admin in on one more device that says it has this form.
+async fn admin_device(setup: &Setup, form: DeviceForm) -> TestClient {
+    let mut device = TestClient::connect(&setup.server).await;
+    device.hello(None).await;
+    device
+        .sign_in_personal_as(&setup.sink, ADMIN, form, Capabilities::default())
         .await;
-    phone
+    device
 }
 
 /// Nothing is delivered to the client in a short while.
@@ -203,6 +203,31 @@ async fn a_personal_notification_without_a_rule_goes_to_the_phone_of_the_person(
     let (delivered, _) = phone.expect::<NotificationDelivered>().await;
     assert_eq!(delivered.notification.title, "Bins out");
     assert_nothing_delivered(&mut setup.admin).await;
+}
+
+#[tokio::test]
+async fn a_personal_notification_without_a_rule_also_goes_to_the_open_web_app() {
+    let mut setup = setup(
+        "notifications.send",
+        json!({ "person": ADMIN, "title": "Bins out", "body": "Tonight" }),
+    )
+    .await;
+    let mut phone = admin_phone(&setup).await;
+    let mut web_app = admin_device(&setup, DeviceForm::WebApp).await;
+
+    setup
+        .admin
+        .send(&Typed {
+            about_email: None,
+            conversation: None,
+            assistant: setup.assistant.id.clone(),
+            text: "Remind me about the bins".to_string(),
+        })
+        .await;
+    for client in [&mut phone, &mut web_app] {
+        let (delivered, _) = client.expect::<NotificationDelivered>().await;
+        assert_eq!(delivered.notification.title, "Bins out");
+    }
 }
 
 #[tokio::test]

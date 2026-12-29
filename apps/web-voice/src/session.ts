@@ -190,7 +190,7 @@ export function followSignIn(
    */
   const leaveAfterRemoval = () => {
     isRemoved = true;
-    platform.forgetAddress();
+    const forgotten = platform.forgetPerson();
     show({ at: "starting" });
     const isStored = () => forgetsWaiting().catch(() => false);
     store(async () => {
@@ -198,6 +198,7 @@ export function followSignIn(
         await after(REMOVAL_WAIT_MS);
         if (!(await isStored())) return false;
       }
+      await forgotten;
       loadAnew();
       return true;
     });

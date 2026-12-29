@@ -35,6 +35,7 @@ type Parts = Pick<
   | "enrolment"
   | "phoneSettings"
   | "cardText"
+  | "systemNotifications"
   | "appUpdate"
 >;
 
@@ -48,7 +49,7 @@ function hasGroup(groupId: string, parts: Parts): boolean {
     case "voice":
       return !!(parts.listening ?? parts.enrolment ?? parts.phoneSettings);
     case "notifications":
-      return parts.cardText !== undefined;
+      return !!(parts.cardText ?? parts.systemNotifications);
     case "sound":
       // As the settings show it: a browser plays none of these sounds.
       return parts.canTalk && parts.registrationForm() !== "web_app";
