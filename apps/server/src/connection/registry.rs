@@ -12,6 +12,7 @@ use heem_protocol::permission::PermissionDenied;
 use heem_protocol::signin::{Granted, RefusedReason};
 use heem_protocol::{Envelope, MessageId};
 use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::watch;
 
 use super::device_control::DeviceCommandWaiters;
 use crate::conversation::ReplySink;
@@ -69,6 +70,11 @@ struct Entry {
     admin_panel: bool,
     /// The time zone the device said it is in.
     time_zone: Option<String>,
+    /// The web app this connection is or waits to be. Set only for a web app.
+    web_app: Option<DeviceId>,
+    /// Turns true when a newer connection of the same web app takes this one's place. The
+    /// connection's task holds a receiver until it has ended.
+    replaced: watch::Sender<bool>,
     commands: UnboundedSender<Command>,
 }
 
@@ -100,10 +106,60 @@ impl Registry {
                 idle_screen: false,
                 admin_panel: false,
                 time_zone: None,
+                web_app: None,
+                replaced: watch::Sender::new(false),
                 commands,
             },
         );
         id
+    }
+
+    /// What tells a connection that it was replaced. Its task keeps this until it has
+    /// ended: that is what [`Self::take_place_of`]'s caller waits for.
+    pub fn replaced_signal(&self, connection: ConnectionId) -> watch::Receiver<bool> {
+        match self.entries.lock().unwrap().get(&connection) {
+            Some(entry) => entry.replaced.subscribe(),
+            None => watch::channel(true).1,
+        }
+    }
+
+    /// Whether a newer connection of the same web app took this one's place.
+    pub fn is_replaced(&self, connection: ConnectionId) -> bool {
+        self.entries
+            .lock()
+            .unwrap()
+            .get(&connection)
+            .is_some_and(|entry| *entry.replaced.borrow())
+    }
+
+    /// A web app works on one connection (decision 2580): this connection now takes the
+    /// place of every other one that is this device, or waits to be it. Those are told to
+    /// end; await `closed()` on each before this one becomes the device. `None`: a newer
+    /// connection took this one's place already.
+    pub fn take_place_of(
+        &self,
+        connection: ConnectionId,
+        device: &DeviceId,
+    ) -> Option<Vec<watch::Sender<bool>>> {
+        let mut entries = self.entries.lock().unwrap();
+        let own = entries.get_mut(&connection)?;
+        if *own.replaced.borrow() {
+            return None;
+        }
+        own.web_app = Some(device.clone());
+        let older = entries
+            .iter()
+            .filter(|(id, entry)| {
+                **id != connection
+                    && (entry.device.as_ref() == Some(device)
+                        || entry.web_app.as_ref() == Some(device))
+            })
+            .map(|(_, entry)| {
+                entry.replaced.send_replace(true);
+                entry.replaced.clone()
+            })
+            .collect();
+        Some(older)
     }
 
     /// Say which host the connection was opened to.

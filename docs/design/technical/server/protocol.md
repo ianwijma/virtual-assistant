@@ -131,6 +131,10 @@ with four fields:
 - A change of capabilities during a connection is a message of its own,
   `session.capabilities`. The record is described under
   [the list of capabilities](#the-capability-record-on-the-wire).
+- The web app says `web_app` in its capabilities. A web app works on one
+  connection (decision 2580): when one signs in, with its credential or by
+  taking over its waiting request, the server ends the older connections
+  of that device before it takes the new one.
 - `assistants.assigned` tells a device which assistants it has. It
   carries a list of `{ assistant, name, wake_phrases }`, with no
   character field for now. `wake_phrases` lists the phrases that wake

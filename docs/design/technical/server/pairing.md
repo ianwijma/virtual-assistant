@@ -350,8 +350,10 @@ Signing in a device uses these messages, in the envelope of
     household device has no person, so its grant carries no role;
   - `signin.waiting`, while an admin has not approved the device, with
     the waiting token;
-  - `signin.refused`, with the reason: wrong, expired, too many tries
-    or `not_approved`.
+  - `signin.refused`, with the reason: wrong, expired, too many tries,
+    `not_approved` or `setup_not_finished`. The last one answers a web
+    app until the [first set-up](protocol.md#the-set-up-messages) is
+    finished, and nothing is stored or used up.
 
 What an admin sends to invite a person, to approve or remove a device
 and to make an invite:

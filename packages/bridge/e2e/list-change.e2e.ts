@@ -30,12 +30,49 @@ async function expectConnected(tab: Page) {
     .not.toHaveLength(0);
 }
 
-/** Sign this browser in as a web app of the person, with a mailed code. */
-async function signIn(tab: Page, server: TestServer) {
+/** Finish the first set-up: the server signs in no web app before that. */
+async function finishSetUp(tab: Page) {
+  const address = "casa.invalid";
+  await ask(
+    tab,
+    "setup.household",
+    {
+      household_name: "Casa Test",
+      interface_language: "en",
+      household_address: address,
+      household_address_confirmed: true,
+    },
+    "setup.saved",
+  );
+  await ask(
+    tab,
+    "setup.ai_provider",
+    {
+      assistant_name: "Heem",
+      language: "en",
+      provider_name: "openrouter",
+      model_name: "",
+      api_key: "sk-test-key",
+      household_address: address,
+    },
+    "setup.saved",
+  );
+}
+
+/**
+ * Sign this browser in as a web app of the person, with a mailed code.
+ * `beforeRegister` runs once the code is accepted.
+ */
+async function signIn(
+  tab: Page,
+  server: TestServer,
+  beforeRegister?: (tab: Page) => Promise<void>,
+) {
   const mailsBefore = server.mail.countTo(EMAIL);
   await ask(tab, "signin.email", { email: EMAIL }, "signin.code_sent");
   const code = await server.mail.codeTo(EMAIL, mailsBefore);
   await ask(tab, "signin.code", { email: EMAIL, code }, "signin.accepted");
+  await beforeRegister?.(tab);
   await ask(
     tab,
     "signin.register",
@@ -138,7 +175,7 @@ test("a change to a list waits in the browser until home is back", async ({
             },
             "setup.saved",
           );
-          await signIn(tab, server);
+          await signIn(tab, server, finishSetUp);
           const made = await ask(
             tab,
             "device_copy.list_create",

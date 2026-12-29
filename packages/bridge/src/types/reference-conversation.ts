@@ -34,7 +34,8 @@ export const referenceConversation: Step[] = [
           "start_applications": false,
           "always_on": false,
           "idle_screen": false,
-          "admin_panel": false
+          "admin_panel": false,
+          "web_app": false
         }
       }
     }
@@ -110,7 +111,8 @@ export const referenceConversation: Step[] = [
           "start_applications": false,
           "always_on": false,
           "idle_screen": false,
-          "admin_panel": false
+          "admin_panel": false,
+          "web_app": false
         }
       }
     }
@@ -217,7 +219,8 @@ export const referenceConversation: Step[] = [
           "start_applications": false,
           "always_on": false,
           "idle_screen": false,
-          "admin_panel": false
+          "admin_panel": false,
+          "web_app": false
         }
       }
     }

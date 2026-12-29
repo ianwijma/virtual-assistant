@@ -545,14 +545,23 @@ impl Session {
         self.closing
     }
 
+    /// Stop what runs for this connection beside its messages: the typed turns and the
+    /// voice loop. Returns once the running turn has stopped.
+    pub async fn stop_work(&mut self) {
+        // Stops the running turn and the queued ones.
+        if let Some(mut turns) = self.turns.take() {
+            turns.task.abort();
+            let _ = (&mut turns.task).await;
+        }
+        // Dropping the voice loop closes it.
+        self.voice_session = None;
+    }
+
     /// The connection ended: let go of its request to join, which stays stored,
     /// and of a grant whose `signin.granted` never reached the socket. That
     /// request is approved, so the device gets a fresh credential when it comes back.
     pub async fn ended(&mut self) {
-        // Dropping the task stops the running turn and the queued ones.
-        self.turns = None;
-        // Dropping the voice loop closes it.
-        self.voice_session = None;
+        self.stop_work().await;
         // The summoner has the device Idle, whatever the closed loop was doing.
         if let Some(principal) = &self.principal {
             self.state
@@ -2059,6 +2068,9 @@ impl Session {
             None => None,
         };
         if let Some(device) = &device {
+            if self.capabilities.web_app && !self.take_place_of(&device.id).await {
+                return Ok(());
+            }
             self.state
                 .identity
                 .set_capabilities(&device.id, &self.capabilities)?;
@@ -2100,11 +2112,14 @@ impl Session {
         self.reply(re, &welcome);
         // Set-up is offered to a household without an admin, and again to a
         // registered admin device while the first set-up is unfinished (no
-        // household assistant yet), so it resumes after a reload.
-        let offer_setup = if self.principal.is_none() {
-            !self.state.identity.has_admin()?
-        } else {
-            self.setup_unfinished_for_admin()?
+        // household assistant yet), so it resumes after a reload. A web app is told only
+        // while it is not signed in, until that set-up is finished: it sends the person
+        // to the admin panel.
+        let offer_setup = match (self.capabilities.web_app, &self.principal) {
+            (true, None) => !self.default_assistant_exists()?,
+            (true, Some(_)) => false,
+            (false, None) => !self.state.identity.has_admin()?,
+            (false, Some(_)) => self.setup_unfinished_for_admin()?,
         };
         if offer_setup {
             self.send(&self.setup_needed()?);
@@ -2224,6 +2239,24 @@ impl Session {
         let connections = &self.state.connections;
         connections.set_idle_screen(self.connection, self.capabilities.idle_screen);
         connections.set_admin_panel(self.connection, self.capabilities.admin_panel);
+    }
+
+    /// A web app works on one connection (decision 2580): end the older ones of this
+    /// device, and wait until they are gone, so nothing of theirs runs after this. Never
+    /// called with the write lock held: an older one may be waiting for it. `false`: a
+    /// newer connection took this one's place, which closes it.
+    async fn take_place_of(&mut self, device: &DeviceId) -> bool {
+        let connections = &self.state.connections;
+        if let Some(older) = connections.take_place_of(self.connection, device) {
+            for older in older {
+                older.closed().await;
+            }
+            if !connections.is_replaced(self.connection) {
+                return true;
+            }
+        }
+        self.closing = true;
+        false
     }
 
     /// From now on this connection is that registered device.
@@ -3092,9 +3125,32 @@ impl Session {
         if self.principal.is_some() {
             return Ok(());
         }
+        let web_app = register.form == DeviceForm::WebApp;
+        // A web app that takes its request over ends the connection that waited with it,
+        // before the lock is taken.
+        if web_app
+            && register.kind == DeviceKind::Household
+            && let Some(token) = &register.waiting_token
+            && let Some(request) = self.state.waiting_devices.request_of_token(token)?
+            && !self.take_place_of(&request.device).await
+        {
+            return Ok(());
+        }
         // Held so an approval cannot run between reading a request and linking
         // this connection to it, or removing it.
         let _held = self.state.write_lock.clone().lock_owned().await;
+        // A newer connection may have come while this one waited for the lock.
+        if web_app && self.state.connections.is_replaced(self.connection) {
+            self.closing = true;
+            return Ok(());
+        }
+        // Before anything is stored or used up, so the same code or invite still works
+        // once the set-up is finished.
+        if web_app && !self.default_assistant_exists()? {
+            let reason = RefusedReason::SetupNotFinished;
+            self.reply(re, &Refused { reason });
+            return Ok(());
+        }
         self.capabilities = register.capabilities.clone();
         self.device_form = Some(register.form);
         // A new announcement replaces an earlier one of this connection.
@@ -3181,6 +3237,14 @@ impl Session {
             },
             live,
         )?;
+        // So a later connection that takes this request over can end this one.
+        if register.form == DeviceForm::WebApp {
+            // A new device: there is no older connection to wait for.
+            let _ = self
+                .state
+                .connections
+                .take_place_of(self.connection, &device);
+        }
         self.waiting_device = Some(device);
         self.reply(re, &WaitingForApproval { waiting_token });
         Ok(())

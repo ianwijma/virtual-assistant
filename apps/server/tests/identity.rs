@@ -13,7 +13,7 @@ use heem_protocol::devices::{
 use heem_protocol::enrolment::EnrolmentState;
 use heem_protocol::figure_files::AssistantFigures;
 use heem_protocol::health::{Ping, Pong};
-use heem_protocol::ids::{ChangeId, LogId, Seq, Version};
+use heem_protocol::ids::{ChangeId, Credential, LogId, Seq, Version};
 use heem_protocol::models::{ModelsList, ModelsStates};
 use heem_protocol::people::{ListPeople, PeopleListed, Role};
 use heem_protocol::permission::PermissionDenied;
@@ -752,6 +752,7 @@ async fn an_approved_web_app_is_listed_as_one_also_while_it_is_away() {
     let server = start_server(folder.path()).await;
     let sink = SmtpSink::start().await;
     let (mut admin, _) = first_admin(&server, &sink).await;
+    finish_set_up(&mut admin).await;
     let register = |waiting_token: Option<String>| Register {
         kind: DeviceKind::Household,
         form: DeviceForm::WebApp,
@@ -792,6 +793,161 @@ async fn an_approved_web_app_is_listed_as_one_also_while_it_is_away() {
         .await;
     let back: DevicesListed = admin.ask(&ListDevices {}).await;
     assert_eq!(form_in(back), Some(DeviceForm::WebApp));
+
+    server.shutdown().await;
+}
+
+/// Say hello as the web app.
+async fn web_app_hello(client: &mut TestClient, credential: Option<&Credential>) -> Welcome {
+    client
+        .ask(&Hello {
+            version: PROTOCOL_VERSION,
+            app_version: "test".to_string(),
+            credential: credential.cloned(),
+            capabilities: Capabilities {
+                web_app: true,
+                ..Capabilities::default()
+            },
+            time_zone: None,
+        })
+        .await
+}
+
+/// Finish the first set-up: choose the household's address and make its assistant.
+async fn finish_set_up(admin: &mut TestClient) {
+    let _: SetupSaved = admin
+        .ask(&SetupHousehold {
+            household_name: "Casa Test".to_string(),
+            interface_language: "en".to_string(),
+            time_zone: None,
+            household_address: "casa.invalid".to_string(),
+            household_address_confirmed: true,
+        })
+        .await;
+    let _: SetupSaved = admin
+        .ask(&SetupAiProvider {
+            assistant_name: "Heem".to_string(),
+            language: "en".to_string(),
+            provider_name: "openrouter".to_string(),
+            model_name: String::new(),
+            api_key: "sk-test-key".to_string(),
+            household_address: "casa.invalid".to_string(),
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn no_web_app_is_signed_in_until_the_first_set_up_is_finished() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    let register = |kind: DeviceKind| Register {
+        kind,
+        form: DeviceForm::WebApp,
+        name: "Browser".to_string(),
+        room: None,
+        capabilities: Capabilities {
+            web_app: true,
+            ..Capabilities::default()
+        },
+        waiting_token: None,
+    };
+
+    // Told that the set-up is needed, also with an admin there.
+    let mut screen = TestClient::connect(&server).await;
+    web_app_hello(&mut screen, None).await;
+    let _ = screen.expect::<SetupNeeded>().await;
+    let refused: Refused = screen.ask(&register(DeviceKind::Household)).await;
+    assert_eq!(refused.reason, RefusedReason::SetupNotFinished);
+    let waiting: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+    assert!(waiting.devices.is_empty());
+
+    let mut phone = TestClient::connect(&server).await;
+    web_app_hello(&mut phone, None).await;
+    let _: CodeSent = phone
+        .ask(&SignInEmail {
+            email: "admin@example.org".to_string(),
+        })
+        .await;
+    for _ in 0..100 {
+        if sink.messages().len() > 1 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let _: SignInAccepted = phone
+        .ask(&SignInCode {
+            email: "admin@example.org".to_string(),
+            code: code_sent_to(&sink, "admin@example.org"),
+        })
+        .await;
+    let refused: Refused = phone.ask(&register(DeviceKind::Personal)).await;
+    assert_eq!(refused.reason, RefusedReason::SetupNotFinished);
+
+    finish_set_up(&mut admin).await;
+    // The code that was accepted before still signs this connection in.
+    let _: Granted = phone.ask(&register(DeviceKind::Personal)).await;
+    let mut late = TestClient::connect(&server).await;
+    web_app_hello(&mut late, None).await;
+    settle(&mut late).await;
+    assert!(!late.has_seen::<SetupNeeded>());
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_web_app_that_signs_in_again_ends_its_older_connection() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    finish_set_up(&mut admin).await;
+    let register = |waiting_token: Option<String>| Register {
+        kind: DeviceKind::Household,
+        form: DeviceForm::WebApp,
+        name: "Hall screen".to_string(),
+        room: None,
+        capabilities: Capabilities {
+            web_app: true,
+            ..Capabilities::default()
+        },
+        waiting_token,
+    };
+
+    // The waiting request moves to the newer tab.
+    let mut first = TestClient::connect(&server).await;
+    web_app_hello(&mut first, None).await;
+    let waiting: WaitingForApproval = first.ask(&register(None)).await;
+    let mut second = TestClient::connect(&server).await;
+    web_app_hello(&mut second, None).await;
+    let _: WaitingForApproval = second
+        .ask(&register(Some(waiting.waiting_token.clone())))
+        .await;
+    first.expect_closed().await;
+
+    let listed: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+    let device = listed.devices[0].device.clone();
+    let _: DeviceDone = admin
+        .ask(&ApproveDevice {
+            device: device.clone(),
+        })
+        .await;
+    let (granted, _) = second.expect::<Granted>().await;
+
+    // So does the signed-in device, which stays connected.
+    let mut third = TestClient::connect(&server).await;
+    let welcome = web_app_hello(&mut third, Some(&granted.credential)).await;
+    assert_eq!(welcome.device, Some(device.clone()));
+    second.expect_closed().await;
+    settle(&mut third).await;
+    assert!(
+        server
+            .state
+            .connections
+            .connected_devices()
+            .contains(&device)
+    );
 
     server.shutdown().await;
 }
