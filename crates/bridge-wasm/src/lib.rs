@@ -86,16 +86,15 @@ mod browser {
 
     #[wasm_bindgen]
     impl WasmBridge {
+        /// The core of the admin panel, which keeps its state only for the tab.
         /// `on_message` is called with the JSON text of every message for the UI.
         /// `tab_text` is the text the page kept for the tab (or none), and
-        /// `save_tab` is called with the new text after every change. The page is
-        /// the admin panel or the web app.
+        /// `save_tab` is called with the new text after every change.
         #[wasm_bindgen(constructor)]
         pub fn new(
             on_message: js_sys::Function,
             tab_text: Option<String>,
             save_tab: js_sys::Function,
-            is_admin_panel: bool,
         ) -> WasmBridge {
             // The browser has no threads, so `Send` and `Sync` do not matter.
             #[allow(clippy::arc_with_non_send_sync)]
@@ -106,7 +105,7 @@ mod browser {
                     .with_capabilities(Capabilities {
                         screen: true,
                         text_input: true,
-                        admin_panel: is_admin_panel,
+                        admin_panel: true,
                         ..Capabilities::default()
                     })
                     .with_stores(tab.clone(), tab)

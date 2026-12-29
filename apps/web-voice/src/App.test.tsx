@@ -22,6 +22,7 @@ const failed = envelope("session.connect_failed", {});
 async function openPage(early: string[] = []) {
   let receive: (text: string) => void = () => {};
   let breakDown = () => {};
+  let failToOpen = () => {};
   const reload = vi.fn();
   const bridge = createBridge({
     start: (give) => {
@@ -31,8 +32,12 @@ async function openPage(early: string[] = []) {
     close: () => {},
   });
   for (const text of early) receive(text);
-  const open = async (onBroken: () => void) => {
+  const open: Parameters<typeof App>[0]["open"] = async (
+    onBroken,
+    onOpenFailed,
+  ) => {
     breakDown = onBroken;
+    failToOpen = () => onOpenFailed({ reason: "no_storage", message: "none" });
     return bridge;
   };
   await act(async () => {
@@ -42,6 +47,7 @@ async function openPage(early: string[] = []) {
     reload,
     say: (text: string) => act(() => receive(text)),
     breakDown: () => act(() => breakDown()),
+    failToOpen: () => act(() => failToOpen()),
   };
 }
 
@@ -90,6 +96,11 @@ test("a core that does not run is told, and tried again with a new page", async 
   expect(away()).not.toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(reload).toHaveBeenCalledOnce();
+
+  cleanup();
+  const { failToOpen } = await openPage();
+  failToOpen();
+  expect(away()).not.toBeNull();
 
   cleanup();
   await act(async () => {

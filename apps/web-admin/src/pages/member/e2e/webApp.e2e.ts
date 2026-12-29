@@ -48,6 +48,16 @@ test("the admin panel opens the web app at the household's address", async ({
     const second = await openedAgain;
     await expect(second.getByText("Connected.")).toBeVisible();
     expect(await kept(second)).toBeNull();
+
+    // The web app keeps its copy in a database of its own, not in the tab.
+    await second.reload();
+    await expect(second.getByText("Connected.")).toBeVisible();
+    expect(
+      await second.evaluate(async () => ({
+        tabKeys: Object.keys(sessionStorage),
+        databases: (await indexedDB.databases()).map(({ name }) => name),
+      })),
+    ).toEqual({ tabKeys: [], databases: ["heem.web-app"] });
   } finally {
     await server.stop();
   }

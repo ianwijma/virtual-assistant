@@ -5,28 +5,23 @@ import { createWorkerBridge } from "./worker";
 
 afterEach(() => sessionStorage.clear());
 
-test("the web app neither reads nor changes what the admin panel keeps in the tab", () => {
-  sessionStorage.setItem("heem.tab", "of the panel");
+test("the core of the admin panel gets back what it kept in the tab", () => {
   const posted: unknown[] = [];
   const worker = Object.assign(new EventTarget(), {
     postMessage: (message: unknown) => posted.push(message),
     terminate: () => {},
   });
-  const say = (data: unknown) =>
-    worker.dispatchEvent(new MessageEvent("message", { data }));
 
-  const first = createWorkerBridge(worker as unknown as Worker, "web_app");
-  expect(posted).toEqual([{ init: { tabStorage: null, page: "web_app" } }]);
-  say({ tabStorage: "of the web app" });
+  const first = createWorkerBridge(worker as unknown as Worker);
+  worker.dispatchEvent(
+    new MessageEvent("message", { data: { tabStorage: "kept" } }),
+  );
   first.close();
-  expect(sessionStorage.getItem("heem.tab")).toBe("of the panel");
+  expect(sessionStorage.getItem("heem.tab")).toBe("kept");
 
-  createWorkerBridge(worker as unknown as Worker, "web_app");
-  expect(posted[1]).toEqual({
-    init: { tabStorage: "of the web app", page: "web_app" },
-  });
-  createWorkerBridge(worker as unknown as Worker, "admin_panel");
-  expect(posted[2]).toEqual({
-    init: { tabStorage: "of the panel", page: "admin_panel" },
-  });
+  createWorkerBridge(worker as unknown as Worker);
+  expect(posted).toEqual([
+    { init: { tabStorage: null } },
+    { init: { tabStorage: "kept" } },
+  ]);
 });
