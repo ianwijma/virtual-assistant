@@ -88,6 +88,7 @@ export const browserSoundDevices: SoundDevices = {
         },
       })
       .catch((error: unknown) => {
+        console.warn(`web app: the browser gives no microphone: ${error}`);
         throw new MicrophoneError(failureOf(error));
       });
     let isLost = false;

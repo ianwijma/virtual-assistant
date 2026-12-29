@@ -9,7 +9,7 @@ import { startTestServer } from "../../../apps/web-admin/src/pages/member/e2e/te
 import type { Messages } from "../src/types/protocol";
 import { inBrowser, openTab, received, test } from "./browser";
 import { expectConnected, SET_UP_WAIT_MS, setUpHome, signIn } from "./home";
-import { PAGE_ORIGIN, SERVER_PORT } from "./page-address";
+import { SERVER_PORT } from "./page-address";
 
 const QUESTION = "What time is it in the kitchen?";
 const ANSWER = "It is five minutes past noon in the kitchen.";
@@ -156,8 +156,13 @@ test("a person talks with the assistant, also after the microphone was refused",
         const tab = await openTab(context, "/voice.html");
         await expectConnected(tab);
         await signIn(tab, server);
-        // This refuses every other permission, the microphone too.
-        await context.grantPermissions([], { origin: PAGE_ORIGIN });
+        // The small Chromium of Playwright knows no permission for a microphone: it
+        // has none or always gives it. So the page gets here what a browser says
+        // when the person refuses.
+        await tab.evaluate(() => {
+          navigator.mediaDevices.getUserMedia = () =>
+            Promise.reject(new DOMException("refused", "NotAllowedError"));
+        });
         const start = tab.getByRole("button", { name: "Start a call" });
         const notice = tab.getByText("Heem may not use the microphone.");
         try {
@@ -189,8 +194,9 @@ test("a person talks with the assistant, also after the microphone was refused",
           });
 
           await test.step("once it is allowed, the question is heard and answered", async () => {
-            await context.grantPermissions(["microphone"], {
-              origin: PAGE_ORIGIN,
+            await tab.evaluate(() => {
+              // Back to the browser's own.
+              Reflect.deleteProperty(navigator.mediaDevices, "getUserMedia");
             });
             await tab.getByRole("button", { name: "Try again" }).click();
             await expect(notice).toBeHidden();
@@ -242,6 +248,8 @@ test("a person talks with the assistant, also after the microphone was refused",
       undefined,
       [
         "--use-fake-device-for-media-stream",
+        // Every microphone is allowed, without a question.
+        "--use-fake-ui-for-media-stream",
         `--use-file-for-fake-audio-capture=${questionFile}%noloop`,
       ],
     );
