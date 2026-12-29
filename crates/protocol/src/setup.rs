@@ -27,6 +27,12 @@ pub enum MailSecurity {
 pub struct SetupNeeded {
     /// Whether the mail account is already saved.
     pub mail_account_set: bool,
+    /// What the set-up's address field is filled with: the household's address
+    /// when one was chosen, else the server's first number address on the home
+    /// network. Absent when it has neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub suggested_household_address: Option<String>,
 }
 
 impl Message for SetupNeeded {
@@ -69,6 +75,17 @@ pub struct SetupHousehold {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub time_zone: Option<String>,
+    /// The household's one address, a host only: a number address or a domain
+    /// name, without a scheme, port or path. It is fixed once the default
+    /// household assistant exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub household_address: Option<String>,
+    /// The admin was told that the household's address does not lead to this
+    /// server, and goes on with it.
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    pub household_address_confirmed: bool,
 }
 
 impl Message for SetupHousehold {
@@ -126,6 +143,14 @@ pub enum SetupRefusedReason {
     AssistantNameNotValid,
     /// The server does not know the household's time zone by this name.
     TimeZoneNotKnown,
+    /// The household's address is no number address or domain name that
+    /// devices could reach the server at.
+    HouseholdAddressNotValid,
+    /// The household's address is fixed: the set-up is past it.
+    HouseholdAddressFixed,
+    /// The household's address does not lead to this server. Nothing is saved;
+    /// sent again with `household_address_confirmed` it is.
+    HouseholdAddressElsewhere,
 }
 
 /// Server to device: a set-up message was refused.

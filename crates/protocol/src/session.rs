@@ -176,6 +176,8 @@ impl Message for UpdateNeeded {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum ServerAddressKind {
+    /// The household's one address, chosen in the set-up.
+    Household,
     /// An address on the home network.
     Home,
     /// The name of the server's computer on the home network (`.local`). It

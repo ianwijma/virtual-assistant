@@ -7,9 +7,9 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::{
-    ACCENT, COMFORT_KEYS, CONVERSATION_MODE, GLANCE_BAR_LISTS, HOUSEHOLD_DEVICES_THAT_SAY_MORE,
-    LAST_PICKED_ASSISTANT_ID, SETTING_CHANGED, SettingChanged, SettingOwner, definition,
-    record_key,
+    ACCENT, COMFORT_KEYS, CONVERSATION_MODE, GLANCE_BAR_LISTS, HOUSEHOLD_ADDRESS,
+    HOUSEHOLD_DEVICES_THAT_SAY_MORE, LAST_PICKED_ASSISTANT_ID, SETTING_CHANGED, SettingChanged,
+    SettingOwner, definition, record_key,
 };
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Version};
 use serde_json::Value;
@@ -335,6 +335,11 @@ impl SettingsService {
             let household = log == LogId::Household;
             return crate::wallpapers::may_assign(actor, owner, household).then_some(log);
         }
+        // Fixed by the set-up, which saves it with `save_in_setup`: nobody writes
+        // or undoes it otherwise.
+        if setting_key == HOUSEHOLD_ADDRESS {
+            return None;
+        }
         match owner {
             SettingOwner::Household => Self::is_admin(actor).then_some(LogId::Household),
             // What a shared device may say of a person is theirs alone to allow.
@@ -578,7 +583,7 @@ impl SettingsService {
                 .map_err(|error| PortError::other(format!("setting data: {error}")))?,
         };
         let old = self.values.value(&write.owner, &write.setting_key)?;
-        let has_earlier = old.is_some();
+        let undoable = old.is_some() && write.setting_key != HOUSEHOLD_ADDRESS;
         let entry = SettingChangeEntry {
             setting_change_id: 0,
             change: write.change.clone(),
@@ -589,9 +594,14 @@ impl SettingsService {
             setting_key: write.setting_key.clone(),
             old_value: old,
             new_value: write.value,
-            undoable: has_earlier,
-            not_undoable_reason: (!has_earlier)
-                .then(|| "no earlier value to set it back to".to_owned()),
+            undoable,
+            not_undoable_reason: (!undoable).then(|| {
+                if write.setting_key == HOUSEHOLD_ADDRESS {
+                    "the set-up fixes it".to_owned()
+                } else {
+                    "no earlier value to set it back to".to_owned()
+                }
+            }),
             undoes: None,
         };
         let is_time_zone = write.setting_key == HOUSEHOLD_TIME_ZONE_SETTING;

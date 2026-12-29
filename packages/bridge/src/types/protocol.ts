@@ -206,7 +206,7 @@ export type CapabilitiesChanged = {
  */
 capabilities: Capabilities, };
 
-export type ServerAddressKind = "home" | "home_name" | "tailscale";
+export type ServerAddressKind = "household" | "home" | "home_name" | "tailscale";
 
 export type ServerAddress = { 
 /**
@@ -387,7 +387,13 @@ export type SetupNeeded = {
 /**
  * Whether the mail account is already saved.
  */
-mail_account_set: boolean, };
+mail_account_set: boolean, 
+/**
+ * What the set-up's address field is filled with: the household's address
+ * when one was chosen, else the server's first number address on the home
+ * network. Absent when it has neither.
+ */
+suggested_household_address?: string, };
 
 export type SetupMailAccount = { 
 /**
@@ -430,7 +436,18 @@ interface_language: string,
  * The household's time zone, an IANA name such as `Europe/Amsterdam`. The
  * server refuses a name it does not know.
  */
-time_zone?: string, };
+time_zone?: string, 
+/**
+ * The household's one address, a host only: a number address or a domain
+ * name, without a scheme, port or path. It is fixed once the default
+ * household assistant exists.
+ */
+household_address?: string, 
+/**
+ * The admin was told that the household's address does not lead to this
+ * server, and goes on with it.
+ */
+household_address_confirmed?: boolean, };
 
 export type SetupAiProvider = { 
 /**
@@ -456,7 +473,7 @@ api_key: string, };
 
 export type SetupSaved = Record<string, never>;
 
-export type SetupRefusedReason = "already_set_up" | "mail_failed" | "admin_not_signed_in" | "provider_not_supported" | "api_key_missing" | "vault_failed" | "assistant_name_not_valid" | "time_zone_not_known";
+export type SetupRefusedReason = "already_set_up" | "mail_failed" | "admin_not_signed_in" | "provider_not_supported" | "api_key_missing" | "vault_failed" | "assistant_name_not_valid" | "time_zone_not_known" | "household_address_not_valid" | "household_address_fixed" | "household_address_elsewhere";
 
 export type SetupRefused = { 
 /**

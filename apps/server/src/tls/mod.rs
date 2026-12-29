@@ -82,15 +82,16 @@ pub struct CertificateSigner {
 
 impl CertificateSigner {
     /// The configuration for the HTTPS listener, with a fresh certificate that
-    /// names the machine and these addresses.
+    /// names the machine, these addresses and the household's address.
     pub fn server_config(
         &self,
         host: &str,
         addresses: &[IpAddr],
+        household: Option<&str>,
     ) -> Result<Arc<rustls::ServerConfig>, TlsError> {
         let ca_parameters = ca_params();
         let issuer = Issuer::from_params(&ca_parameters, &self.ca_key);
-        let mut leaf_parameters = server_params(host, addresses)?;
+        let mut leaf_parameters = server_params(host, addresses, household)?;
         leaf_parameters.serial_number = Some(random_serial_number()?);
         let certificate = leaf_parameters.signed_by(&self.server_key, &issuer)?;
         let private_key =
@@ -244,7 +245,12 @@ fn ca_params() -> CertificateParams {
 }
 
 /// The server certificate's parameters: names for the machine and its addresses.
-fn server_params(host: &str, addresses: &[IpAddr]) -> Result<CertificateParams, TlsError> {
+/// A household address that is a number gets an IP name, any other a DNS name.
+fn server_params(
+    host: &str,
+    addresses: &[IpAddr],
+    household: Option<&str>,
+) -> Result<CertificateParams, TlsError> {
     let mut names = vec!["localhost".to_string()];
     if is_plain_host_name(host) {
         names.push(host.to_string());
@@ -253,6 +259,7 @@ fn server_params(host: &str, addresses: &[IpAddr]) -> Result<CertificateParams, 
     names.push("127.0.0.1".to_string());
     names.push("::1".to_string());
     names.extend(addresses.iter().map(IpAddr::to_string));
+    names.extend(household.map(str::to_owned));
     let mut seen = std::collections::HashSet::new();
     names.retain(|name| seen.insert(name.clone()));
 

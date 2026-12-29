@@ -1,5 +1,6 @@
 //! What the server does with the messages of one connection.
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -11,7 +12,8 @@ use heem_core::ports::permission::{Action, Actor, Decision, Owner, Risk, Role as
 use heem_core::ports::sound::PlaybackPosition;
 use heem_core::ports::{PortError, PortErrorKind};
 use heem_core::settings::{
-    ENGLISH, INTERFACE_LANGUAGE, INTERFACE_LANGUAGES, SETTING_CHANGED, SettingChanged,
+    ENGLISH, HOUSEHOLD_ADDRESS, INTERFACE_LANGUAGE, INTERFACE_LANGUAGES, SETTING_CHANGED,
+    SettingChanged,
 };
 use heem_core::sync::{Positions, SyncSession};
 use heem_modules::feedback::ReportKind;
@@ -63,8 +65,8 @@ use heem_protocol::permission::PermissionDenied;
 use heem_protocol::push_to_talk::{PushToTalk, PushToTalkChange};
 use heem_protocol::rooms::ListRooms;
 use heem_protocol::session::{
-    Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, ProtocolVersion, Side,
-    UpdateNeeded, Welcome,
+    Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, ProtocolVersion, ServerAddressKind,
+    Side, UpdateNeeded, Welcome,
 };
 use heem_protocol::setup::{
     MailSecurity as WireMailSecurity, SetupAiProvider, SetupHousehold, SetupMailAccount,
@@ -103,7 +105,7 @@ use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
 use crate::notifications::{CardReplyFor, SpokenNotice};
 use crate::pairing::codes::VALID_MS;
-use crate::pairing::{LiveConnection, Place, WaitingRequest};
+use crate::pairing::{LiveConnection, Place, WaitingRequest, household_address};
 use crate::settings::SettingWrite;
 use crate::setup::{DefaultAssistantChoice, can_be_called, make_default_assistant};
 use crate::voice::VoiceSession;
@@ -2105,9 +2107,7 @@ impl Session {
             self.setup_unfinished_for_admin()?
         };
         if offer_setup {
-            self.send(&SetupNeeded {
-                mail_account_set: self.mail_account().is_some(),
-            });
+            self.send(&self.setup_needed()?);
         }
         self.send_assistants()
     }
@@ -2151,12 +2151,35 @@ impl Session {
         if !is_admin {
             return Ok(false);
         }
-        Ok(!self
+        Ok(!self.default_assistant_exists()?)
+    }
+
+    /// Whether the household has its default assistant (one without an owner).
+    fn default_assistant_exists(&self) -> Result<bool, PortError> {
+        Ok(self
             .state
             .assistants
             .list()?
             .iter()
             .any(|assistant| assistant.owner.is_none()))
+    }
+
+    /// The offer of the set-up, with what its address field is filled with.
+    fn setup_needed(&self) -> Result<SetupNeeded, PortError> {
+        let chosen = household_address::stored(self.state.settings.values())?;
+        let suggested_household_address = chosen.or_else(|| {
+            let told = self.state.server_addresses.get()?;
+            // IPv4 comes first among the home addresses.
+            told.addresses
+                .iter()
+                .filter(|address| address.kind == ServerAddressKind::Home)
+                .find_map(|address| address.address.parse::<SocketAddr>().ok())
+                .map(|socket| socket.ip().to_string())
+        });
+        Ok(SetupNeeded {
+            mail_account_set: self.mail_account().is_some(),
+            suggested_household_address,
+        })
     }
 
     /// Tell a device that just signed in what it needs from the start: its
@@ -2364,11 +2387,33 @@ impl Session {
         Ok(())
     }
 
+    /// Whether the household's address of this message was looked up and leads
+    /// to this server. Nothing is looked up for a confirmed or unchanged
+    /// address, nor for a sender the set-up is not open to.
+    async fn household_address_leads_here(
+        &mut self,
+        household: &SetupHousehold,
+    ) -> Result<bool, PortError> {
+        let entered = household.household_address.as_deref();
+        let Some(host) = entered.and_then(household_address::household_host) else {
+            return Ok(false);
+        };
+        if household.household_address_confirmed
+            || !self.setup_open().await?
+            || household_address::stored(self.state.settings.values())?.as_ref() == Some(&host)
+        {
+            return Ok(false);
+        }
+        Ok(household_address::leads_here(&host).await)
+    }
+
     async fn on_setup_household(
         &mut self,
         re: MessageId,
         household: SetupHousehold,
     ) -> Result<(), PortError> {
+        // Looked up before the lock is taken, which is never held during a lookup.
+        let leads_here = self.household_address_leads_here(&household).await?;
         let lock = self.state.write_lock.clone();
         {
             let _held = lock.lock().await;
@@ -2377,6 +2422,36 @@ impl Session {
                 return Ok(());
             }
             // Before anything is saved: the step is asked again as a whole.
+            // The address to choose now; none when it is not sent or unchanged.
+            let mut new_address = None;
+            if let Some(entered) = &household.household_address {
+                let refused = match household_address::household_host(entered) {
+                    None => Some(SetupRefusedReason::HouseholdAddressNotValid),
+                    Some(host) => {
+                        let chosen = household_address::stored(self.state.settings.values())?;
+                        if chosen.as_ref() == Some(&host) {
+                            None
+                        } else if self.default_assistant_exists()? {
+                            Some(SetupRefusedReason::HouseholdAddressFixed)
+                        } else if !leads_here && !household.household_address_confirmed {
+                            Some(SetupRefusedReason::HouseholdAddressElsewhere)
+                        } else {
+                            new_address = Some(host);
+                            None
+                        }
+                    }
+                };
+                if let Some(reason) = refused {
+                    self.reply(
+                        re,
+                        &SetupRefused {
+                            reason,
+                            detail: None,
+                        },
+                    );
+                    return Ok(());
+                }
+            }
             if household
                 .time_zone
                 .as_deref()
@@ -2411,6 +2486,36 @@ impl Session {
                 ),
                 (None, None) => (None, None),
             };
+            // Signed before anything is saved, so a failure saves nothing. The
+            // watch stays held until the certificate is served.
+            let certificate = match new_address {
+                Some(host) => {
+                    let watch = self
+                        .state
+                        .address_watch
+                        .get()
+                        .ok_or_else(|| PortError::other("there is no certificate yet"))?
+                        .lock()
+                        .await;
+                    let signed = watch
+                        .sign_for_household(&host)
+                        .map_err(|error| PortError::other(error.to_string()))?;
+                    Some((watch, host, signed))
+                }
+                None => None,
+            };
+            if let Some((mut watch, host, signed)) = certificate {
+                self.state
+                    .settings
+                    .save_in_setup(
+                        person.as_ref(),
+                        device.as_ref(),
+                        HOUSEHOLD_ADDRESS,
+                        host.as_str().into(),
+                    )
+                    .await?;
+                watch.use_household(host, signed, &self.state);
+            }
             self.state
                 .settings
                 .save_in_setup(
@@ -3090,9 +3195,7 @@ impl Session {
         );
         // As after a hello: an admin who signs in goes on with an unfinished set-up.
         if self.setup_unfinished_for_admin()? {
-            self.send(&SetupNeeded {
-                mail_account_set: self.mail_account().is_some(),
-            });
+            self.send(&self.setup_needed()?);
         }
         self.send_assistants()
     }

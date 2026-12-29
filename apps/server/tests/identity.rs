@@ -84,6 +84,8 @@ async fn the_first_admin_sets_up_the_server() {
             household_name: "Casa Test".to_string(),
             interface_language: "en".to_string(),
             time_zone: None,
+            household_address: None,
+            household_address_confirmed: false,
         })
         .await;
     // Nobody is signed in yet, so the change names no person and no device.
@@ -164,6 +166,8 @@ async fn the_first_admin_sets_up_the_server() {
             household_name: "Mine".to_string(),
             interface_language: "en".to_string(),
             time_zone: None,
+            household_address: None,
+            household_address_confirmed: false,
         })
         .await;
     assert_eq!(
@@ -185,6 +189,8 @@ async fn the_language_of_the_welcome_becomes_the_households_and_an_unknown_one_i
         household_name: name.to_string(),
         interface_language: language.to_string(),
         time_zone: None,
+        household_address: None,
+        household_address_confirmed: false,
     };
     let stored = || {
         server
@@ -255,6 +261,8 @@ async fn an_admins_device_fills_in_a_time_zone_that_was_never_set() {
         household_name: "Casa Test".to_string(),
         interface_language: "en".to_string(),
         time_zone: Some(name.to_string()),
+        household_address: None,
+        household_address_confirmed: false,
     };
     let refused: heem_protocol::setup::SetupRefused = admin.ask(&choice("Mars/Olympus")).await;
     assert_eq!(

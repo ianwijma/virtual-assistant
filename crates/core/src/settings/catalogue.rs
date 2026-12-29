@@ -442,6 +442,12 @@ pub const SETTINGS: &[SettingDefinition] = &[
         ColumnType::Switch
     ),
     single!(
+        "household_address",
+        HOUSEHOLD,
+        "household_address",
+        ColumnType::Text
+    ),
+    single!(
         "assistant_way_of_talking",
         HOUSEHOLD,
         "assistant_way_of_talking",

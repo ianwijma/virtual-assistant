@@ -22,6 +22,7 @@ use heem_voice::wake::WakeSensitivity;
 
 use tokio::sync::mpsc::UnboundedReceiver;
 
+use super::addresses::SharedAddressWatch;
 use super::approvals::{
     ApprovalReminders, ConversationApprovalTurns, NotificationApprovalItems, TurnApprovalAsker,
 };
@@ -98,6 +99,8 @@ pub struct AppState {
     pub https_addr: SocketAddr,
     /// The addresses the server gives its devices.
     pub server_addresses: CurrentAddresses,
+    /// Signs the certificate again when the addresses change.
+    pub(crate) address_watch: SharedAddressWatch,
     /// The time.
     pub clock: Arc<dyn Clock>,
     /// People, devices and the household's name.
@@ -669,6 +672,7 @@ impl AppState {
             ca_certificate_fingerprint: ca_certificate_fingerprint.into(),
             https_addr,
             server_addresses: CurrentAddresses::default(),
+            address_watch: SharedAddressWatch::default(),
             clock,
             identity,
             permissions,

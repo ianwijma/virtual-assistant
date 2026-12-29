@@ -9,6 +9,7 @@ use super::{DeviceStore, port_error};
 
 fn kind_text(kind: ServerAddressKind) -> &'static str {
     match kind {
+        ServerAddressKind::Household => "household",
         ServerAddressKind::Home => "home",
         ServerAddressKind::HomeName => "home_name",
         ServerAddressKind::Tailscale => "tailscale",
@@ -17,6 +18,7 @@ fn kind_text(kind: ServerAddressKind) -> &'static str {
 
 fn kind_of(text: &str) -> ServerAddressKind {
     match text {
+        "household" => ServerAddressKind::Household,
         "home_name" => ServerAddressKind::HomeName,
         "tailscale" => ServerAddressKind::Tailscale,
         _ => ServerAddressKind::Home,
@@ -91,8 +93,8 @@ impl DeviceStore {
         Ok(())
     }
 
-    /// The addresses of the server with this key, in the order to try them: home,
-    /// the home name, Tailscale. Of one kind the one that worked last comes first.
+    /// The addresses of the server with this key, in the order to try them: the
+    /// household's, home, the home name, Tailscale. Of one kind the one that worked last comes first.
     pub fn server_addresses(&self, server_key: &str) -> Result<Vec<ServerAddress>, PortError> {
         let connection = self.lock()?;
         let mut statement = connection
@@ -159,6 +161,22 @@ mod tests {
         );
         // Another server's addresses are its own.
         assert!(store.server_addresses("ff").unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_households_address_is_tried_first_also_when_home_worked_last() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = DeviceStore::open(dir.path().join("device.sqlite")).unwrap();
+        let home = address(ServerAddressKind::Home, "192.168.1.20:443");
+        let household = address(ServerAddressKind::Household, "house.example.com:443");
+        store
+            .keep_told_addresses("ab12", &home.address, &[household, home.clone()])
+            .unwrap();
+        store.keep_address_connected("ab12", &home, 1).unwrap();
+        assert_eq!(
+            listed(&store),
+            ["house.example.com:443", "192.168.1.20:443"]
+        );
     }
 
     #[test]
