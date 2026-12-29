@@ -521,6 +521,13 @@ impl DeviceCopy {
                     self.keep_up_to_date_time();
                 }
                 self.tell_once_saved(&self.sync_state_notice, ());
+                // The end may have cut off the work on events that are saved
+                // already, and home does not send those again. The read of an
+                // open page takes them in.
+                if self.host.copy_folds_timers() {
+                    self.timers_notice.fire();
+                    self.lists_notice.fire(());
+                }
             }
             SessionEvent::SignedIn(session) => {
                 eprintln!("heem: connected to home");
@@ -2303,15 +2310,17 @@ mod tests {
         copy.fold_saved_timers().await;
         assert_eq!(told.load(Ordering::SeqCst), 2);
 
-        // The connection ended before `sync_handled`: the read takes it in, and
-        // only the first one tells the other pages.
+        // The connection ended before `sync_handled`: an open page is told to
+        // read, the read takes it in, and only the first one tells the others.
         let read = Envelope::new(MessageId(2), &DeviceTimersRead {}).unwrap();
         copy.sync.on_events(set(3, "rice")).await.unwrap();
+        copy.on_session_event(&SessionEvent::Ended(SessionId(1)));
+        assert_eq!(told.load(Ordering::SeqCst), 3);
         for _ in 0..2 {
             let reply = copy.answer(&read).await.unwrap();
             let timers: DeviceTimers = serde_json::from_value(reply.body).unwrap();
             assert_eq!(timers.timers.len(), 3);
-            assert_eq!(told.load(Ordering::SeqCst), 3);
+            assert_eq!(told.load(Ordering::SeqCst), 4);
         }
         assert!(OutboxStore::waiting(&*store).await.unwrap().is_empty());
 
