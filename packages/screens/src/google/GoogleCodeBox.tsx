@@ -23,7 +23,7 @@ export function GoogleCodeBox({ code }: { code: GoogleCode }) {
       <span className="type-label text-text-2">
         {code.verification_url.replace(/^https:\/\/(www\.)?/, "")}
       </span>
-      <output className="type-title tracking-widest select-all">
+      <output className="type-title tracking-[.04em]! select-all">
         {code.user_code}
       </output>
       {clipboard ? (
