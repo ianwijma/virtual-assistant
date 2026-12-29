@@ -83,7 +83,7 @@ use heem_protocol::sync::{Accepted, Follow, NOT_ALLOWED, Push, ReadTo, RefusedCh
 use heem_protocol::voice::{Closed, Played, Typed};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use tokio::sync::mpsc::UnboundedSender;
-use tokio::sync::{Notify, OwnedMutexGuard};
+use tokio::sync::{Notify, OwnedMutexGuard, watch};
 
 use super::admin_confirmation::{self, Confirmation};
 use super::card_replies::{self, CardReply, WordsKept};
@@ -571,10 +571,21 @@ impl Session {
             .or(self.waiting_device.as_ref())
     }
 
-    /// The device whose older connections have to end before this message is handled: a
-    /// web app signs in with its credential, or takes its waiting request over. What is
-    /// stored says whether it is a web app. `None` for everything else.
-    pub fn takes_over(&self, envelope: &Envelope) -> Result<Option<DeviceId>, PortError> {
+    /// The older connections that have to end before this message is handled, told to do
+    /// so: a web app works on one connection (decision 2580). None for most messages.
+    /// `None`: a newer connection took this one's place.
+    pub fn takes_over(
+        &self,
+        envelope: &Envelope,
+    ) -> Result<Option<Vec<watch::Sender<bool>>>, PortError> {
+        self.state
+            .connections
+            .take_place_of(self.connection, || self.web_app_signed_in_by(envelope))
+    }
+
+    /// The web app that this message signs the connection in as: with its credential, or
+    /// by taking its waiting request over. What is stored says whether it is a web app.
+    fn web_app_signed_in_by(&self, envelope: &Envelope) -> Result<Option<DeviceId>, PortError> {
         if !self.greeted {
             let Some(Ok(hello)) = envelope.decode::<Hello>() else {
                 return Ok(None);
@@ -666,39 +677,19 @@ impl Session {
     /// Handle a command from the rest of the server.
     pub async fn command(&mut self, command: Command) {
         let result = match command {
-            Command::Granted {
-                message,
-                invite,
-                re,
-            } => {
-                // Only the connection that waits as this device may become it.
+            Command::Granted { message, re } => {
+                // Only the connection that waits as this device may become it. One that
+                // does not any more does nothing: the approval stays until the device
+                // says hello with its credential, or an admin removes the device.
                 if self.waiting_device.as_ref() != Some(&message.device) {
-                    // A stale grant: this connection announced itself again without
-                    // the token. When another connection took the request over, it
-                    // stays approved and that device is granted when it announces
-                    // itself again. When nobody holds it, nobody can claim the device:
-                    // the registration and the request are undone.
-                    let _held = self.state.write_lock.clone().lock_owned().await;
-                    let waiting = &self.state.waiting_devices;
-                    if waiting.live_connection(&message.device).is_some() {
-                        Ok(())
-                    } else {
-                        waiting
-                            .remove(&message.device)
-                            .and_then(|removed| match removed {
-                                Some(_) => {
-                                    tracing::info!("a grant nobody holds is undone");
-                                    self.state
-                                        .identity
-                                        .undo_device_with_invite(&message.device, invite.as_deref())
-                                }
-                                None => Ok(()),
-                            })
-                    }
+                    Ok(())
                 } else {
                     self.waiting_device = None;
-                    // The request stays stored, approved, until the device says hello
-                    // with its credential.
+                    // Only the stored request stays, approved, until the device says
+                    // hello with its credential.
+                    self.state
+                        .waiting_devices
+                        .disconnect(&message.device, &self.commands);
                     self.become_device(message.device.clone(), message.person.clone());
                     match self.still_active() {
                         Ok(true) => {
@@ -3165,7 +3156,11 @@ impl Session {
         Ok(())
     }
 
-    async fn on_register(&mut self, re: MessageId, register: Register) -> Result<(), PortError> {
+    async fn on_register(
+        &mut self,
+        re: MessageId,
+        mut register: Register,
+    ) -> Result<(), PortError> {
         // A device that is a registered device already is not registered twice.
         if self.principal.is_some() {
             return Ok(());
@@ -3173,11 +3168,30 @@ impl Session {
         // Held so an approval cannot run between reading a request and linking
         // this connection to it, or removing it.
         let _held = self.state.write_lock.clone().lock_owned().await;
-        // A request that is taken over is what is stored. A new one is a web app when it
-        // says so either way.
+        // A newer tab may have taken this one's place while it waited for the lock.
+        let connections = &self.state.connections;
+        if connections
+            .unless_replaced(self.connection, || ())
+            .is_none()
+        {
+            self.closing = true;
+            return Ok(());
+        }
+        // A request that is taken over is what is stored. A new one is a web app when its
+        // form says so, or what it can do, as told in the hello or here.
         let web_app = match self.resumed_request(&register)? {
             Some(request) => request.form == DeviceForm::WebApp,
-            None => register.form == DeviceForm::WebApp || register.capabilities.web_app,
+            None => {
+                let says_so = register.form == DeviceForm::WebApp
+                    || register.capabilities.web_app
+                    || self.capabilities.web_app;
+                if says_so {
+                    // Stored as one, so what comes later agrees.
+                    register.form = DeviceForm::WebApp;
+                    register.capabilities.web_app = true;
+                }
+                says_so
+            }
         };
         // Before anything is stored or used up, so the same code or invite still works
         // once the set-up is finished.
@@ -3234,8 +3248,20 @@ impl Session {
                 );
                 return Ok(());
             }
-            // Approved while the device was away: it gets a fresh credential.
-            let Some(credential) = self.state.identity.replace_credential(&request.device)? else {
+            // It is granted now: only the stored request stays.
+            self.state
+                .waiting_devices
+                .disconnect(&request.device, &self.commands);
+            // Approved while the device was away: it gets a fresh credential. No newer
+            // tab can take this one's place while that is written.
+            let replaced = self.state.connections.unless_replaced(self.connection, || {
+                self.state.identity.replace_credential(&request.device)
+            });
+            let Some(replaced) = replaced else {
+                self.closing = true;
+                return Ok(());
+            };
+            let Some(credential) = replaced? else {
                 // Revoked meanwhile.
                 self.state.waiting_devices.remove(&request.device)?;
                 self.reply(
@@ -3535,7 +3561,6 @@ impl Session {
                     person: None,
                     role: None,
                 },
-                invite: request.invite.clone(),
                 re: live.register_message,
             });
         }
