@@ -618,14 +618,6 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     Reading: no. The reply is taken back at once and does not go out later.
     (from the review of #895) [notifications and routing]
 
-### The web app
-
-124. Does the warning that a domain name does not lead to the server (decision
-     2595) also come for a number address that is not one of the server's?
-     Reading: yes, so that a typing mistake is noticed. The admin can go on
-     there too.
-     (from decision 2595) [networking]
-
 ### The size of the launcher
 
 98. A person can now give the launcher another size. How small can it get,

@@ -112,9 +112,12 @@ test("going away and coming back costs nothing that was typed in the set-up", as
 
   // The household step, signed in.
   await page.getByLabel("Name").fill("Lovelace");
+  await page.getByLabel("Address").fill("heem.invalid");
   await awayAndBack(page);
   await expect(page.getByLabel("Name")).toHaveValue("Lovelace");
+  await expect(page.getByLabel("Address")).toHaveValue("heem.invalid");
   await next(page);
+  await page.getByRole("button", { name: "Continue anyway" }).click();
   await expect(page.getByLabel("API key", { exact: true })).toBeVisible();
   expect(await isSameLoad(page)).toBe(true);
 });

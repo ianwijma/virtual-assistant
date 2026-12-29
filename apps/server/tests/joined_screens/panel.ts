@@ -115,7 +115,11 @@ const steps: Record<string, Step> = {
     await next();
     await page.getByRole("heading", { name: "Your household" }).waitFor();
     await page.getByLabel("Name").fill(HOUSEHOLD_NAME);
+    // The run's network namespace has only loopback, so no address is
+    // suggested: a name that leads nowhere is entered and confirmed.
+    await page.getByLabel("Address").fill("heem.invalid");
     await next();
+    await page.getByRole("button", { name: "Continue anyway" }).click();
     await page.getByRole("radio", { name: "Ollama" }).click();
     await page.getByRole("button", { name: "Model", exact: true }).click();
     const models = page.getByRole("dialog", { name: "Choose a model" });

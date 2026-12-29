@@ -442,7 +442,7 @@ time_zone?: string,
  * name, without a scheme, port or path. It is fixed once the default
  * household assistant exists.
  */
-household_address?: string, 
+household_address: string, 
 /**
  * The admin was told that the household's address does not lead to this
  * server, and goes on with it.
@@ -469,11 +469,16 @@ model_name: string,
 /**
  * The provider's API key. The server keeps it in the vault.
  */
-api_key: string, };
+api_key: string, 
+/**
+ * The household's address as the sender saw it. This step fixes the
+ * stored one, so it is refused when the two differ.
+ */
+household_address: string, };
 
 export type SetupSaved = Record<string, never>;
 
-export type SetupRefusedReason = "already_set_up" | "mail_failed" | "admin_not_signed_in" | "provider_not_supported" | "api_key_missing" | "vault_failed" | "assistant_name_not_valid" | "time_zone_not_known" | "household_address_not_valid" | "household_address_fixed" | "household_address_elsewhere";
+export type SetupRefusedReason = "already_set_up" | "mail_failed" | "admin_not_signed_in" | "provider_not_supported" | "api_key_missing" | "vault_failed" | "assistant_name_not_valid" | "time_zone_not_known" | "household_address_not_valid" | "household_address_fixed" | "household_address_elsewhere" | "household_address_missing" | "household_address_changed";
 
 export type SetupRefused = { 
 /**

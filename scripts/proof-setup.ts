@@ -122,7 +122,12 @@ if (process.env.PROOF_ADMIN_FILE) {
 }
 await ask(
   "setup.household",
-  { household_name: "Proof", interface_language: "en" },
+  {
+    household_name: "Proof",
+    interface_language: "en",
+    household_address: "proof.invalid",
+    household_address_confirmed: true,
+  },
   "setup.saved",
 );
 await ask(
@@ -134,6 +139,7 @@ await ask(
     provider_name: process.env.PROOF_AI_PROVIDER ?? "ollama",
     model_name: "stub",
     api_key: process.env.PROOF_AI_API_KEY ?? "",
+    household_address: "proof.invalid",
   },
   "setup.saved",
 );

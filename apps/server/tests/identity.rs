@@ -85,19 +85,19 @@ async fn the_first_admin_sets_up_the_server() {
             household_name: "Casa Test".to_string(),
             interface_language: "en".to_string(),
             time_zone: None,
-            household_address: None,
-            household_address_confirmed: false,
+            household_address: "casa.invalid".to_string(),
+            household_address_confirmed: true,
         })
         .await;
     // Nobody is signed in yet, so the change names no person and no device.
-    let changes = server
+    let mut changes = server
         .state
         .settings
         .audit()
         .list(&Default::default())
         .unwrap();
+    changes.retain(|change| change.setting_key == INTERFACE_LANGUAGE);
     assert_eq!(changes.len(), 1);
-    assert_eq!(changes[0].setting_key, INTERFACE_LANGUAGE);
     assert_eq!(changes[0].changed_by, None);
     assert_eq!(changes[0].changed_from_device, None);
     let _: CodeSent = client
@@ -139,6 +139,7 @@ async fn the_first_admin_sets_up_the_server() {
             provider_name: "openrouter".to_string(),
             model_name: String::new(),
             api_key: "sk-test-key".to_string(),
+            household_address: "casa.invalid".to_string(),
         })
         .await;
     assert!(client.has_seen::<AssistantsAssigned>());
@@ -167,8 +168,8 @@ async fn the_first_admin_sets_up_the_server() {
             household_name: "Mine".to_string(),
             interface_language: "en".to_string(),
             time_zone: None,
-            household_address: None,
-            household_address_confirmed: false,
+            household_address: "mine.invalid".to_string(),
+            household_address_confirmed: true,
         })
         .await;
     assert_eq!(
@@ -190,8 +191,8 @@ async fn the_language_of_the_welcome_becomes_the_households_and_an_unknown_one_i
         household_name: name.to_string(),
         interface_language: language.to_string(),
         time_zone: None,
-        household_address: None,
-        household_address_confirmed: false,
+        household_address: "casa.invalid".to_string(),
+        household_address_confirmed: true,
     };
     let stored = || {
         server
@@ -210,12 +211,13 @@ async fn the_language_of_the_welcome_becomes_the_households_and_an_unknown_one_i
         assert_eq!(stored(), Some(json!("en")));
         assert_eq!(server.state.identity.household_name().unwrap(), name);
     }
-    let changes = server
+    let mut changes = server
         .state
         .settings
         .audit()
         .list(&Default::default())
         .unwrap();
+    changes.retain(|change| change.setting_key == INTERFACE_LANGUAGE);
     assert_eq!(changes.len(), 1);
     assert!(changes[0].changed_by.is_some());
 
@@ -262,8 +264,8 @@ async fn an_admins_device_fills_in_a_time_zone_that_was_never_set() {
         household_name: "Casa Test".to_string(),
         interface_language: "en".to_string(),
         time_zone: Some(name.to_string()),
-        household_address: None,
-        household_address_confirmed: false,
+        household_address: "casa.invalid".to_string(),
+        household_address_confirmed: true,
     };
     let refused: heem_protocol::setup::SetupRefused = admin.ask(&choice("Mars/Olympus")).await;
     assert_eq!(
@@ -437,6 +439,15 @@ async fn the_admin_panel_is_not_told_the_assistants() {
     let server = start_server(folder.path()).await;
     let sink = SmtpSink::start().await;
     let (mut admin, _) = first_admin(&server, &sink).await;
+    let _: SetupSaved = admin
+        .ask(&SetupHousehold {
+            household_name: "Casa Test".to_string(),
+            interface_language: "en".to_string(),
+            time_zone: None,
+            household_address: "casa.invalid".to_string(),
+            household_address_confirmed: true,
+        })
+        .await;
     admin
         .invite_person("member@example.org", Role::Member)
         .await;
@@ -461,6 +472,7 @@ async fn the_admin_panel_is_not_told_the_assistants() {
             provider_name: "openrouter".to_string(),
             model_name: String::new(),
             api_key: "sk-test-key".to_string(),
+            household_address: "casa.invalid".to_string(),
         })
         .await;
     settle(&mut phone).await;

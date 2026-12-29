@@ -19,6 +19,8 @@ export function SetupPane(props: {
   onBack?: () => void;
   continueLabel?: string;
   continueOff?: boolean;
+  /** The id of what a screen reader adds to Continue, such as a warning. */
+  continueDescribedBy?: string;
   waiting?: boolean;
   /** Back stays in its place but cannot be used, for a step that is under way. */
   backOff?: boolean;
@@ -36,6 +38,7 @@ export function SetupPane(props: {
       block
       waiting={props.waiting}
       disabled={props.continueOff}
+      aria-describedby={props.continueDescribedBy}
       onClick={props.onContinue}
     >
       {props.continueLabel ?? "Continue"}

@@ -78,9 +78,7 @@ pub struct SetupHousehold {
     /// The household's one address, a host only: a number address or a domain
     /// name, without a scheme, port or path. It is fixed once the default
     /// household assistant exists.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub household_address: Option<String>,
+    pub household_address: String,
     /// The admin was told that the household's address does not lead to this
     /// server, and goes on with it.
     #[serde(default)]
@@ -108,6 +106,9 @@ pub struct SetupAiProvider {
     pub model_name: String,
     /// The provider's API key. The server keeps it in the vault.
     pub api_key: String,
+    /// The household's address as the sender saw it. This step fixes the
+    /// stored one, so it is refused when the two differ.
+    pub household_address: String,
 }
 
 impl Message for SetupAiProvider {
@@ -151,6 +152,12 @@ pub enum SetupRefusedReason {
     /// The household's address does not lead to this server. Nothing is saved;
     /// sent again with `household_address_confirmed` it is.
     HouseholdAddressElsewhere,
+    /// No household address is chosen yet: the AI provider step, which fixes
+    /// it, is refused.
+    HouseholdAddressMissing,
+    /// The household's address is not the one the sender of the AI provider
+    /// step saw. `setup.needed` with the stored one is sent before this.
+    HouseholdAddressChanged,
 }
 
 /// Server to device: a set-up message was refused.

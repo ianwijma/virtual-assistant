@@ -51,8 +51,8 @@ a proper domain name. It is chosen at the beginning (decision 2551).
   to it, with the HTTPS port the server uses.
 - **The set-up warns when the address does not lead to this server**
   (decision 2595), and lets the admin go on anyway: a name may be made
-  later, or be known only to the router. Reading: this holds for a number
-  address that is not one of the server's too.
+  later, or be known only to the router. This holds for a number address
+  that is not one of the server's too (decision 2599).
 - **A `.local` name and a Tailscale address may be chosen too** (decision
   2596). Only what can lead no other device to the server is refused, such
   as `localhost` or an address with a mistake in its form.
@@ -183,10 +183,6 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- Does the warning that a domain name does not lead to the server (decision
-  2595) also come for a number address that is not one of the server's?
-  Reading: yes, so that a typing mistake is noticed. The admin can go on
-  there too. (To confirm.)
 - A device that is connected over Tailscale comes back home. When does it
   change to the home address?
   Reading: as soon as home answers there, but not in the middle of a

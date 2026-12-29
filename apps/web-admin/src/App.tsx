@@ -24,6 +24,7 @@ export type Start = {
   person?: string;
   role?: Role;
   mailAccountSet: boolean;
+  suggestedHouseholdAddress?: string;
 };
 
 /**
@@ -62,6 +63,7 @@ export function chooseStart(
     person,
     role,
     mailAccountSet: needed?.mail_account_set ?? false,
+    suggestedHouseholdAddress: needed?.suggested_household_address,
   };
 }
 
@@ -129,7 +131,6 @@ function Screens(props: {
   // known whether the server offered the set-up.
   useEffect(() => {
     let kept: string | undefined;
-    let needed: SetupNeeded | undefined;
     let decided = false;
     let started = false;
     // No welcome or no pong in time: say so, instead of a blank page.
@@ -140,9 +141,16 @@ function Screens(props: {
       if (!decided) kept = body.location;
       // A location kept after this point is the page's own: not for the start.
     });
-    // Not stopped by `decided`: it comes after the welcome, before the pong.
+    // What the start reads is kept by `grant`.
     const stopNeeded = bridge.on("setup.needed", (body) => {
-      needed = body;
+      // One after the start, such as after the sign-in, brings a newer address.
+      setStart(
+        (now) =>
+          now && {
+            ...now,
+            suggestedHouseholdAddress: body.suggested_household_address,
+          },
+      );
     });
     // Shared with `AdminReach`, which listens after this.
     const stopWelcome = onWelcome(bridge, (body) => {
@@ -150,7 +158,7 @@ function Screens(props: {
       decided = true;
       bridge
         .request("health.ping", {})
-        .then(() => chooseStart(body, kept, needed))
+        .then(() => chooseStart(body, kept, grant.lastNeeded()))
         .then((chosen) => {
           started = true;
           setLocation(kept);
@@ -169,7 +177,7 @@ function Screens(props: {
       stopNeeded();
       stopWelcome();
     };
-  }, [bridge, onStarted]);
+  }, [bridge, grant, onStarted]);
 
   const routeScreen = start?.route.screen;
   // What was typed for a screen this browser is not on any more is forgotten:
@@ -240,6 +248,7 @@ function Screens(props: {
           bridge={bridge}
           assistants={assistants}
           mailAccountSet={mailAccountSet}
+          suggestedHouseholdAddress={start.suggestedHouseholdAddress}
           resume={
             route.screen === "setup"
               ? { step: route.step, householdName, device }

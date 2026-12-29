@@ -8,6 +8,7 @@ import {
   redeemAdminLink,
   requestCode,
   saveAiProvider,
+  saveAiProviderOnServer,
   saveHousehold,
   saveMailAccount,
   saveSpeech,
@@ -23,6 +24,30 @@ test("the admin link token is redeemed", async () => {
   await expect(
     redeemAdminLink(answering("signin.refused"), "abc"),
   ).rejects.toThrow("run out or was used already");
+});
+
+test("the AI provider without a household address says to choose it first", async () => {
+  const bridge = {
+    request: async () => ({
+      type: "setup.refused",
+      body: { reason: "household_address_missing" },
+    }),
+  } as unknown as Parameters<typeof saveAiProviderOnServer>[0];
+  await expect(
+    saveAiProviderOnServer(
+      bridge,
+      {
+        householdName: "Lovelace",
+        adminEmail: "ada@example.org",
+        language: "en",
+        assistantName: "Heem",
+        providerName: "ollama",
+        modelName: "m",
+      },
+      "192.168.1.20",
+      "",
+    ),
+  ).rejects.toThrow("Choose the address of your home first");
 });
 
 test("continue on the speech step sends setup.speech in the chosen language", async () => {
@@ -48,6 +73,13 @@ test("continue on the speech step sends setup.speech in the chosen language", as
   bridge.close();
 });
 
+const LOVELACE = {
+  name: "Lovelace",
+  language: "en",
+  timeZone: "Europe/London",
+  address: "192.168.1.20",
+};
+
 test("the household step sends the language of the welcome", async () => {
   const sent: unknown[] = [];
   const bridge = {
@@ -57,7 +89,7 @@ test("the household step sends the language of the welcome", async () => {
     },
   } as unknown as Parameters<typeof saveHousehold>[0];
 
-  await saveHousehold(bridge, "Lovelace", "en", "Europe/London");
+  await saveHousehold(bridge, LOVELACE);
   expect(sent).toEqual([
     [
       "setup.household",
@@ -65,6 +97,7 @@ test("the household step sends the language of the welcome", async () => {
         household_name: "Lovelace",
         interface_language: "en",
         time_zone: "Europe/London",
+        household_address: "192.168.1.20",
       },
     ],
   ]);
@@ -74,7 +107,10 @@ test("the first run goes from the welcome to the people page", async () => {
   const bridge = createBridge(createFakeServerTransport());
   const assistants = createFakeAssistantInterface();
 
-  expect(await waitForSetupNeeded(bridge)).toEqual({ mail_account_set: false });
+  expect(await waitForSetupNeeded(bridge)).toEqual({
+    mail_account_set: false,
+    suggested_household_address: "192.168.1.20",
+  });
   await saveMailAccount(bridge, {
     host: "mail.example.org",
     port: 465,
@@ -88,7 +124,7 @@ test("the first run goes from the welcome to the people page", async () => {
     confirmCode(bridge, "ada@example.org", "000000"),
   ).rejects.toThrow("wrong");
   await confirmCode(bridge, "ada@example.org", "123456");
-  await saveHousehold(bridge, "Lovelace", "en", "Europe/London");
+  await saveHousehold(bridge, LOVELACE);
   expect(assistants.made()).toEqual([]);
   // The assistant is made when the AI provider is saved, before the speech step.
   const household = await saveAiProvider(assistants, {

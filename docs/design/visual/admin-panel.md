@@ -440,6 +440,13 @@ Status: agreed.
   Personality. Empty, it follows the household.
 - **The set-up's household step asks for the time zone,** under the name.
   It starts as the browser's own.
+- **Under that it asks for the household's address** (decision 2597), in the
+  field "Address", filled with the number address of now. Under the field:
+  "Keep this address fixed in your router, or enter a domain name you own."
+  When the address does not lead to the server, a warning says "This address
+  does not lead to this server yet. You can go on, but devices will not find
+  it there until it does.", and the button is "Continue anyway" (decision
+  2598). See [networking](../technical/server/networking.md#the-households-address).
 
 ## Open questions
 

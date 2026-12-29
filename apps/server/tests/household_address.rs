@@ -22,12 +22,12 @@ use tokio::net::TcpStream;
 
 /// The household step with this address, not yet confirmed. The names end in
 /// `.invalid`, which never resolves.
-fn household(address: Option<&str>) -> SetupHousehold {
+fn household(address: &str) -> SetupHousehold {
     SetupHousehold {
         household_name: "Casa Test".to_string(),
         interface_language: "en".to_string(),
         time_zone: None,
-        household_address: address.map(str::to_owned),
+        household_address: address.to_string(),
         household_address_confirmed: false,
     }
 }
@@ -36,7 +36,7 @@ fn household(address: Option<&str>) -> SetupHousehold {
 fn confirmed(address: &str) -> SetupHousehold {
     SetupHousehold {
         household_address_confirmed: true,
-        ..household(Some(address))
+        ..household(address)
     }
 }
 
@@ -64,6 +64,31 @@ async fn certificate_names(server: &RunningServer, name: &str) -> bool {
 }
 
 #[tokio::test]
+async fn the_ai_provider_is_refused_while_no_address_is_chosen() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut client = TestClient::connect(&server).await;
+    client.hello(None).await;
+    client.set_mail_account(&sink).await;
+    client.sign_in_personal(&sink, "admin@example.org").await;
+
+    let refused: SetupRefused = client
+        .ask(&SetupAiProvider {
+            assistant_name: "Heem".to_string(),
+            language: "en".to_string(),
+            provider_name: "openrouter".to_string(),
+            model_name: String::new(),
+            api_key: "sk-test-key".to_string(),
+            household_address: "house.invalid".to_string(),
+        })
+        .await;
+    assert_eq!(refused.reason, SetupRefusedReason::HouseholdAddressMissing);
+    assert!(!server.state.identity.household_address_fixed().unwrap());
+    server.shutdown().await;
+}
+
+#[tokio::test]
 async fn the_address_of_the_set_up_is_served_told_and_then_fixed() {
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;
@@ -73,11 +98,11 @@ async fn the_address_of_the_set_up_is_served_told_and_then_fixed() {
     client.set_mail_account(&sink).await;
     assert!(!certificate_names(&server, "home.invalid").await);
 
-    let refused: SetupRefused = client.ask(&household(Some("https://home.invalid"))).await;
+    let refused: SetupRefused = client.ask(&household("https://home.invalid")).await;
     assert_eq!(refused.reason, SetupRefusedReason::HouseholdAddressNotValid);
 
     // The name does not lead here: nothing is saved without the confirmation.
-    let refused: SetupRefused = client.ask(&household(Some("home.invalid"))).await;
+    let refused: SetupRefused = client.ask(&household("home.invalid")).await;
     assert_eq!(
         refused.reason,
         SetupRefusedReason::HouseholdAddressElsewhere
@@ -104,21 +129,34 @@ async fn the_address_of_the_set_up_is_served_told_and_then_fixed() {
         needed.suggested_household_address.as_deref(),
         Some("house.invalid")
     );
-    let _: SetupSaved = client
-        .ask(&SetupAiProvider {
-            assistant_name: "Heem".to_string(),
-            language: "en".to_string(),
-            provider_name: "openrouter".to_string(),
-            model_name: String::new(),
-            api_key: "sk-test-key".to_string(),
-        })
-        .await;
+    let provider = |seen: &str| SetupAiProvider {
+        assistant_name: "Heem".to_string(),
+        language: "en".to_string(),
+        provider_name: "openrouter".to_string(),
+        model_name: String::new(),
+        api_key: "sk-test-key".to_string(),
+        household_address: seen.to_string(),
+    };
+    // A window that still shows the address before the last one: it is told
+    // the stored one, and nothing is saved.
+    client.send(&provider("home.invalid")).await;
+    let (needed, _) = client.expect::<SetupNeeded>().await;
+    assert_eq!(
+        needed.suggested_household_address.as_deref(),
+        Some("house.invalid")
+    );
+    let (refused, _) = client.expect::<SetupRefused>().await;
+    assert_eq!(refused.reason, SetupRefusedReason::HouseholdAddressChanged);
+    assert!(!server.state.identity.household_address_fixed().unwrap());
+    assert!(server.state.assistants.list().unwrap().is_empty());
+    assert_eq!(server.state.vault.get("openrouter_api_key"), None);
+    // The same address written another way is the same.
+    let _: SetupSaved = client.ask(&provider("House.Invalid.")).await;
 
     let refused: SetupRefused = client.ask(&confirmed("other.invalid")).await;
     assert_eq!(refused.reason, SetupRefusedReason::HouseholdAddressFixed);
     // The stored address needs no confirmation again.
-    let _: SetupSaved = client.ask(&household(Some("house.invalid"))).await;
-    let _: SetupSaved = client.ask(&household(None)).await;
+    let _: SetupSaved = client.ask(&household("house.invalid")).await;
 
     // It stays fixed when the assistant is deleted later.
     server

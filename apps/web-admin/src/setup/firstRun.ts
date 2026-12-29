@@ -1,4 +1,10 @@
-import type { Bridge, MailSecurity, Role, SetupNeeded } from "@heem/bridge";
+import type {
+  Bridge,
+  MailSecurity,
+  Role,
+  SetupNeeded,
+  SetupRefusedReason,
+} from "@heem/bridge";
 import { askWithLimit } from "@heem/screens/waits";
 import type { Place } from "../address";
 import { nameOf } from "../pages/member/memberCalls";
@@ -267,6 +273,11 @@ export function trackGrant(bridge: Bridge) {
   });
   return {
     granted: () => granted,
+    /**
+     * The last `setup.needed`. One that came before the first screen was drawn
+     * is only here: this listener took it from the bridge.
+     */
+    lastNeeded: () => needed,
     /** Asks once around: what the server sent after the grant has come then. */
     async setupNeeded() {
       await bridge.request("health.ping", {});
@@ -279,28 +290,48 @@ export function trackGrant(bridge: Bridge) {
 export const TIME_ZONE_NOT_KNOWN =
   "The server does not know this time zone. Choose another one.";
 
+/** Why the server refused the household step, for the pane to show. */
+export type HouseholdRefusal = Extract<
+  SetupRefusedReason,
+  | "time_zone_not_known"
+  | "household_address_not_valid"
+  | "household_address_fixed"
+  | "household_address_elsewhere"
+>;
+
 /**
- * Saves the household's name and time zone, with the language chosen on the
- * welcome as the household's interface language.
+ * Saves the household's name, time zone and address, with the language chosen
+ * on the welcome as the household's interface language. `confirmed`: the
+ * admin goes on with an address that does not lead to this server. Gives the
+ * reason when the step is refused; nothing is saved then.
  */
 export async function saveHousehold(
   bridge: Bridge,
-  householdName: string,
-  language: string,
-  timeZone: string,
-) {
+  household: {
+    name: string;
+    language: string;
+    timeZone: string;
+    address: string;
+    confirmed?: boolean;
+  },
+): Promise<HouseholdRefusal | undefined> {
   const answer = await bridge.request("setup.household", {
-    household_name: householdName,
-    interface_language: language,
-    time_zone: timeZone,
+    household_name: household.name,
+    interface_language: household.language,
+    time_zone: household.timeZone,
+    household_address: household.address,
+    ...(household.confirmed ? { household_address_confirmed: true } : {}),
   });
-  if (answer.type === "setup.refused") {
-    const { reason } = answer.body as { reason: string };
-    throw new Error(
-      reason === "time_zone_not_known"
-        ? TIME_ZONE_NOT_KNOWN
-        : "The household is already set up.",
-    );
+  if (answer.type !== "setup.refused") return undefined;
+  const { reason } = answer.body as { reason: SetupRefusedReason };
+  switch (reason) {
+    case "time_zone_not_known":
+    case "household_address_not_valid":
+    case "household_address_fixed":
+    case "household_address_elsewhere":
+      return reason;
+    default:
+      throw new Error("The household is already set up.");
   }
 }
 
@@ -346,15 +377,29 @@ const PROVIDER_REFUSED_LINES: Record<string, string> = {
   api_key_missing: "Enter the API key.",
   vault_failed: "The server could not save the key. Try again.",
   assistant_name_not_valid: "Give the assistant a name you can say.",
+  household_address_missing:
+    "Choose the address of your home first, in the step before this one.",
 };
 
+/** The server stores another household address than this window saw. */
+export class HouseholdAddressChanged extends Error {
+  /** `stored`: the address the server has now. Named, since Continue takes it. */
+  constructor(readonly stored: string) {
+    super(
+      `The address of your home was changed to ${stored} in another window. Go back if that is not right.`,
+    );
+  }
+}
+
 /**
- * Saves the AI provider on the real server with `setup.ai_provider`. The
- * server makes the default assistant. Rejects with one line when it refuses.
+ * Saves the AI provider on the real server with `setup.ai_provider`, with the
+ * household address this window saw. The server makes the default assistant.
+ * Rejects with one line when it refuses.
  */
 export async function saveAiProviderOnServer(
   bridge: Bridge,
   learned: Parameters<typeof saveAiProvider>[1],
+  householdAddress: string,
   apiKey: string,
 ): Promise<Household> {
   const answer = await bridge.request("setup.ai_provider", {
@@ -363,12 +408,17 @@ export async function saveAiProviderOnServer(
     provider_name: learned.providerName,
     model_name: learned.modelName,
     api_key: apiKey,
+    household_address: householdAddress,
   });
   if (answer.type === "setup.refused") {
     const { reason, detail } = answer.body as {
       reason: string;
       detail?: string;
     };
+    // The server always names the stored address here.
+    if (reason === "household_address_changed" && detail) {
+      throw new HouseholdAddressChanged(detail);
+    }
     throw new Error(
       PROVIDER_REFUSED_LINES[reason] ??
         `The AI provider was not accepted${detail ? `: ${detail}` : "."}`,

@@ -2394,8 +2394,7 @@ impl Session {
         &mut self,
         household: &SetupHousehold,
     ) -> Result<bool, PortError> {
-        let entered = household.household_address.as_deref();
-        let Some(host) = entered.and_then(household_address::household_host) else {
+        let Some(host) = household_address::household_host(&household.household_address) else {
             return Ok(false);
         };
         if household.household_address_confirmed
@@ -2430,42 +2429,40 @@ impl Session {
                 return Ok(());
             }
             // Before anything is saved: the step is asked again as a whole.
-            // The address to choose now; none when it is not sent or unchanged.
+            // The address to choose now; none when it is unchanged.
             let mut new_address = None;
-            if let Some(entered) = &household.household_address {
-                let refused = match household_address::household_host(entered) {
-                    None => Some(SetupRefusedReason::HouseholdAddressNotValid),
-                    Some(host) => {
-                        let chosen = household_address::stored(self.state.settings.values())?;
-                        if chosen.as_ref() == Some(&host) {
-                            // A save that failed after it stored the address
-                            // left the certificate behind: sign it now.
-                            if !self.certificate_names_household(&host).await {
-                                new_address = Some(host);
-                            }
-                            None
-                        } else if self.state.identity.household_address_fixed()?
-                            || self.default_assistant_exists()?
-                        {
-                            Some(SetupRefusedReason::HouseholdAddressFixed)
-                        } else if !leads_here && !household.household_address_confirmed {
-                            Some(SetupRefusedReason::HouseholdAddressElsewhere)
-                        } else {
+            let refused = match household_address::household_host(&household.household_address) {
+                None => Some(SetupRefusedReason::HouseholdAddressNotValid),
+                Some(host) => {
+                    let chosen = household_address::stored(self.state.settings.values())?;
+                    if chosen.as_ref() == Some(&host) {
+                        // A save that failed after it stored the address
+                        // left the certificate behind: sign it now.
+                        if !self.certificate_names_household(&host).await {
                             new_address = Some(host);
-                            None
                         }
+                        None
+                    } else if self.state.identity.household_address_fixed()?
+                        || self.default_assistant_exists()?
+                    {
+                        Some(SetupRefusedReason::HouseholdAddressFixed)
+                    } else if !leads_here && !household.household_address_confirmed {
+                        Some(SetupRefusedReason::HouseholdAddressElsewhere)
+                    } else {
+                        new_address = Some(host);
+                        None
                     }
-                };
-                if let Some(reason) = refused {
-                    self.reply(
-                        re,
-                        &SetupRefused {
-                            reason,
-                            detail: None,
-                        },
-                    );
-                    return Ok(());
                 }
+            };
+            if let Some(reason) = refused {
+                self.reply(
+                    re,
+                    &SetupRefused {
+                        reason,
+                        detail: None,
+                    },
+                );
+                return Ok(());
             }
             if household
                 .time_zone
@@ -2604,6 +2601,31 @@ impl Session {
         }
         if !self.setup_open().await? {
             self.refuse_setup(re);
+            return Ok(());
+        }
+        // This step fixes the address, so one must be chosen before it.
+        let Some(chosen) = household_address::stored(self.state.settings.values())? else {
+            self.reply(
+                re,
+                &SetupRefused {
+                    reason: SetupRefusedReason::HouseholdAddressMissing,
+                    detail: None,
+                },
+            );
+            return Ok(());
+        };
+        // Another window may have saved another one since the sender saw it.
+        let seen = household_address::household_host(&provider.household_address);
+        if seen.as_ref() != Some(&chosen) {
+            self.send(&self.setup_needed()?);
+            self.reply(
+                re,
+                &SetupRefused {
+                    reason: SetupRefusedReason::HouseholdAddressChanged,
+                    // The panel names it, so that going on is a choice.
+                    detail: Some(chosen),
+                },
+            );
             return Ok(());
         }
         if !can_be_called(&provider.assistant_name) {

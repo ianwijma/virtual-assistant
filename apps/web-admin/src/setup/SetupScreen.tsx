@@ -7,7 +7,14 @@ import {
   useHasGoogle,
 } from "@heem/screens";
 import { Banner, Code, Field, Select } from "@heem/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   DownloadFailure,
   formatSize,
@@ -30,6 +37,8 @@ import { type AssistantInterface, DEFAULT_ASSISTANT_NAME } from "./assistants";
 import {
   confirmCode,
   type Household,
+  HouseholdAddressChanged,
+  type HouseholdRefusal,
   keepPageLocation,
   type Opened,
   registerBrowser,
@@ -70,6 +79,8 @@ export function SetupScreen(props: {
   onDone: (opened: Opened) => void;
   /** Whether the server already has the mail account. */
   mailAccountSet: boolean;
+  /** The household address `setup.needed` suggests; it may arrive or change later. */
+  suggestedHouseholdAddress?: string;
   /**
    * After a reload: the step to go on at, with what the server knows. The
    * device is there once the browser is signed in.
@@ -77,7 +88,17 @@ export function SetupScreen(props: {
   resume?: { step: number; householdName: string; device?: string };
 }) {
   const { bridge, assistants, onDone, resume, mailAccountSet } = props;
-  const [step, setStep] = useState(resume?.step ?? 0);
+  // The household's address as the admin last saw it in this tab: saved by the
+  // household step, or named when another window changed it. Kept over a reload,
+  // so the AI provider never fixes one that this tab did not show.
+  const [seenAddress, setSeenAddress] = useTyped<string | undefined>(
+    "setup/seen-household-address",
+    undefined,
+  );
+  // Without one, the address is shown before the AI provider fixes it.
+  const [step, setStep] = useState(
+    resume?.step === 4 && seenAddress === undefined ? 3 : (resume?.step ?? 0),
+  );
   // What is typed is kept for the tab, until the set-up is done: for a step the
   // person goes back to, and for a page the phone's browser loads again.
   const [language, setLanguage] = useTyped("setup/language", "en");
@@ -89,6 +110,11 @@ export function SetupScreen(props: {
   const [timeZone, setTimeZone] = useTyped(
     "setup/time-zone",
     browserTimeZone(),
+  );
+  // Undefined until the person types: the field then follows the suggestion.
+  const [typedAddress, setTypedAddress] = useTyped<string | undefined>(
+    "setup/household-address",
+    undefined,
   );
   const [household, setHousehold] = useState<Household | undefined>();
   const [device, setDevice] = useState<string | undefined>(resume?.device);
@@ -112,8 +138,12 @@ export function SetupScreen(props: {
   // Once the browser is signed in, the earlier steps are done on the server:
   // no way back to them (the sign-in cannot be repeated). Before that, Back
   // goes on to the mail step, so a wrong mail account can be corrected.
+  // After a reload no way back either, except to the household step while its
+  // address is not fixed yet: until the AI provider is saved.
+  const addressOpen = step === 4 && household === undefined;
   const locked =
-    device !== undefined && (step <= 3 || (resume && step <= resume.step));
+    device !== undefined &&
+    (step <= 3 || (resume && step <= resume.step && !addressOpen));
   const back = locked ? undefined : () => setStep((now) => now - 1);
 
   if (step === 0) {
@@ -171,8 +201,15 @@ export function SetupScreen(props: {
         onNameChange={setHouseholdName}
         timeZone={timeZone}
         onTimeZoneChange={setTimeZone}
+        address={typedAddress ?? props.suggestedHouseholdAddress ?? ""}
+        onAddressChange={setTypedAddress}
+        // The saved AI provider has fixed it.
+        fixedAddress={household && seenAddress}
         onBack={back}
-        onContinue={next}
+        onContinue={(address) => {
+          setSeenAddress(address.trim());
+          next();
+        }}
       />
     );
   }
@@ -197,11 +234,26 @@ export function SetupScreen(props: {
           };
           // The real server makes the default assistant when it saves the
           // AI provider. The mock stands in for it with the fake interface.
-          setHousehold(
-            !import.meta.env.DEV
-              ? await saveAiProviderOnServer(bridge, learned, key)
-              : await saveAiProvider(assistants, learned),
-          );
+          try {
+            setHousehold(
+              !import.meta.env.DEV
+                ? await saveAiProviderOnServer(
+                    bridge,
+                    learned,
+                    seenAddress ?? "",
+                    key,
+                  )
+                : await saveAiProvider(assistants, learned),
+            );
+          } catch (error) {
+            // The line names the new one, so Continue takes that and no later
+            // one. The household step shows the server's.
+            if (error instanceof HouseholdAddressChanged) {
+              setSeenAddress(error.stored);
+              setTypedAddress(undefined);
+            }
+            throw error;
+          }
           next();
         }}
       />
@@ -384,6 +436,20 @@ export function SignInPane(props: {
   );
 }
 
+// The refusals that are shown on the address field.
+const ADDRESS_REFUSED_LINES: Partial<
+  Record<HouseholdRefusal | "household_address_empty", string>
+> = {
+  household_address_empty: "Enter the address of your home.",
+  household_address_not_valid:
+    "This is not an address Heem can use. Enter a number address or a domain name, without https:// or a port.",
+  household_address_fixed:
+    "The address is already chosen and cannot be changed yet.",
+};
+
+const ADDRESS_ELSEWHERE_LINE =
+  "This address does not lead to this server yet. You can go on, but devices will not find it there until it does.";
+
 function HouseholdPane(props: {
   bridge: Bridge;
   name: string;
@@ -393,30 +459,57 @@ function HouseholdPane(props: {
   timeZone: string;
   onTimeZoneChange: (timeZone: string) => void;
   onNameChange: (name: string) => void;
+  address: string;
+  onAddressChange: (address: string) => void;
+  /** The saved address, once it cannot be changed any more. */
+  fixedAddress?: string;
   onBack?: () => void;
-  onContinue: () => void;
+  onContinue: (address: string) => void;
 }) {
   const action = useAction();
-  const zoneRefused = action.problem === TIME_ZONE_NOT_KNOWN;
-  const submit = () =>
-    action.run(async () => {
-      await saveHousehold(
-        props.bridge,
-        props.name || "Heem",
-        props.language,
-        props.timeZone,
-      );
-      props.onContinue();
+  // What is being saved stays on screen, also when a suggestion arrives.
+  const [sent, setSent] = useState("");
+  const address =
+    props.fixedAddress ?? (action.busy ? sent : undefined) ?? props.address;
+  const warningId = useId();
+  // A refusal holds for the address it was given for.
+  const [refused, setRefused] = useState<{
+    reason: HouseholdRefusal | "household_address_empty";
+    address: string;
+  }>();
+  const zoneRefused = refused?.reason === "time_zone_not_known";
+  const addressRefused =
+    refused?.address === address ? refused.reason : undefined;
+  const elsewhere = addressRefused === "household_address_elsewhere";
+  const submit = () => {
+    setSent(address);
+    return action.run(async () => {
+      if (address.trim() === "") {
+        setRefused({ reason: "household_address_empty", address });
+        return;
+      }
+      const reason = await saveHousehold(props.bridge, {
+        name: props.name || "Heem",
+        language: props.language,
+        timeZone: props.timeZone,
+        address,
+        confirmed: elsewhere,
+      });
+      if (reason) setRefused({ reason, address });
+      else props.onContinue(address);
     });
+  };
   return (
     <SetupPane
       step={3}
       steps={STEPS}
       symbol={House}
       title="Your household"
-      lead="Give your home a name, and check its time zone."
+      lead="Give your home a name, and check its time zone and address."
       onBack={props.onBack}
       waiting={action.busy}
+      continueLabel={elsewhere ? "Continue anyway" : undefined}
+      continueDescribedBy={elsewhere ? warningId : undefined}
       onContinue={submit}
     >
       <Field
@@ -424,18 +517,47 @@ function HouseholdPane(props: {
         placeholder="Heem"
         value={props.name}
         onValueChange={props.onNameChange}
-        message={zoneRefused ? undefined : action.problem || undefined}
+        disabled={action.busy}
+        message={action.problem || undefined}
       />
       <Select
         label="Time zone"
+        disabled={action.busy}
         options={timeZoneOptions(props.timeZone)}
         value={props.timeZone}
         onValueChange={(timeZone) => {
           action.clear();
+          if (zoneRefused) setRefused(undefined);
           props.onTimeZoneChange(timeZone);
         }}
       />
-      {zoneRefused ? <Banner kind="error">{action.problem}</Banner> : null}
+      {zoneRefused ? <Banner kind="error">{TIME_ZONE_NOT_KNOWN}</Banner> : null}
+      <Field
+        label="Address"
+        value={address}
+        onValueChange={props.onAddressChange}
+        disabled={action.busy}
+        readOnly={props.fixedAddress !== undefined}
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        hint={
+          props.fixedAddress === undefined
+            ? "Keep this address fixed in your router, or enter a domain name you own."
+            : ADDRESS_REFUSED_LINES.household_address_fixed
+        }
+        message={addressRefused && ADDRESS_REFUSED_LINES[addressRefused]}
+      />
+      {/* Always there, so a screen reader hears the warning when it comes. */}
+      <div id={warningId} role="status" className="sr-only">
+        {elsewhere ? ADDRESS_ELSEWHERE_LINE : null}
+      </div>
+      {elsewhere ? (
+        // Seen only: the line above is the one that is read.
+        <Banner kind="warning" role="presentation" aria-hidden="true">
+          {ADDRESS_ELSEWHERE_LINE}
+        </Banner>
+      ) : null}
     </SetupPane>
   );
 }
