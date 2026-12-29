@@ -28,8 +28,6 @@ pub enum Command {
     Granted {
         /// The credential, device and person.
         message: Granted,
-        /// The invite code the device used, so a stale grant can give it back.
-        invite: Option<String>,
         /// The id of the message the grant answers.
         re: MessageId,
     },
@@ -80,6 +78,13 @@ struct Claim {
     /// Turns true when a newer connection of the same web app takes this one's place. The
     /// connection's task holds a receiver until it has ended.
     replaced: watch::Sender<bool>,
+}
+
+/// Whether no newer connection took this one's place.
+fn holds_its_place(claims: &HashMap<ConnectionId, Claim>, connection: ConnectionId) -> bool {
+    claims
+        .get(&connection)
+        .is_some_and(|claim| !*claim.replaced.borrow())
 }
 
 /// The live connections, by connection and by device.
@@ -145,29 +150,47 @@ impl Registry {
     }
 
     /// A web app works on one connection (decision 2580): this connection claims the
-    /// device, and every other one that claims it is told to end. Await `closed()` on each
-    /// before this one becomes the device. `None`: a newer connection took this one's
-    /// place already.
-    pub fn take_place_of(
+    /// device that `device` finds, and every other one that claims it is told to end.
+    /// Await `closed()` on each before this one becomes the device; none when `device`
+    /// finds none. `None`: a newer connection took this one's place already.
+    ///
+    /// `device` runs as in [`Self::unless_replaced`], so what it finds still holds when
+    /// the others are told.
+    pub fn take_place_of<E>(
         &self,
         connection: ConnectionId,
-        device: &DeviceId,
-    ) -> Option<Vec<watch::Sender<bool>>> {
+        device: impl FnOnce() -> Result<Option<DeviceId>, E>,
+    ) -> Result<Option<Vec<watch::Sender<bool>>>, E> {
         let mut claims = self.claims.lock().unwrap();
-        let own = claims.get_mut(&connection)?;
-        if *own.replaced.borrow() {
-            return None;
+        if !holds_its_place(&claims, connection) {
+            return Ok(None);
         }
-        own.device = Some(device.clone());
+        let Some(device) = device()? else {
+            return Ok(Some(Vec::new()));
+        };
+        if let Some(own) = claims.get_mut(&connection) {
+            own.device = Some(device.clone());
+        }
         let older = claims
             .iter()
-            .filter(|(id, claim)| **id != connection && claim.device.as_ref() == Some(device))
+            .filter(|(id, claim)| **id != connection && claim.device.as_ref() == Some(&device))
             .map(|(_, claim)| {
                 claim.replaced.send_replace(true);
                 claim.replaced.clone()
             })
             .collect();
-        Some(older)
+        Ok(Some(older))
+    }
+
+    /// Run `change`, unless a newer connection took this one's place. None can while it
+    /// runs. `change` must not call the registry.
+    pub fn unless_replaced<T>(
+        &self,
+        connection: ConnectionId,
+        change: impl FnOnce() -> T,
+    ) -> Option<T> {
+        let claims = self.claims.lock().unwrap();
+        holds_its_place(&claims, connection).then(change)
     }
 
     /// A connection has ended: it claims nothing any more. The last thing about it.
@@ -456,17 +479,24 @@ mod tests {
         registry.set_claim(older, Some(&device));
         // Nothing is sent to it any more, and it has not ended yet.
         registry.remove(older, |_| {});
+        let older_ones = |connection| {
+            let found = || Ok::<_, ()>(Some(device.clone()));
+            let older = registry.take_place_of(connection, found).unwrap();
+            older.map(|older| older.len())
+        };
         let newer = registry.register(unbounded_channel().0);
-        assert_eq!(registry.take_place_of(newer, &device).unwrap().len(), 1);
+        assert_eq!(older_ones(newer), Some(1));
         // Told to end, it keeps its claim whatever it is by then.
         registry.set_claim(older, None);
         let third = registry.register(unbounded_channel().0);
-        assert_eq!(registry.take_place_of(third, &device).unwrap().len(), 2);
-        // The one that was replaced meanwhile takes nobody's place.
-        assert!(registry.take_place_of(newer, &device).is_none());
+        assert_eq!(older_ones(third), Some(2));
+        // The one that was replaced meanwhile takes nobody's place, and changes nothing.
+        assert_eq!(older_ones(newer), None);
+        assert_eq!(registry.unless_replaced(newer, || ()), None);
+        assert_eq!(registry.unless_replaced(third, || ()), Some(()));
         registry.release(older);
         registry.release(newer);
         let last = registry.register(unbounded_channel().0);
-        assert_eq!(registry.take_place_of(last, &device).unwrap().len(), 1);
+        assert_eq!(older_ones(last), Some(1));
     }
 }

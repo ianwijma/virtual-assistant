@@ -16,7 +16,6 @@ use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, header};
 use axum::response::Response;
 use heem_protocol::Envelope;
-use heem_protocol::ids::DeviceId;
 use tokio::sync::{mpsc, watch};
 
 pub use admin_confirmation::ConfirmationCodes;
@@ -91,25 +90,16 @@ async fn serve(state: AppState, place: Place, host: Option<String>, mut socket: 
                     // Text that is not an envelope is ignored, like an unknown type.
                     if let Ok(envelope) = Envelope::from_json(text.as_str()) {
                         // Waited for here, not in the handler, which is never cut off.
-                        match session.takes_over(&envelope) {
-                            Ok(None) => {}
-                            Ok(Some(device)) => {
-                                let older_ended = take_place(
-                                    &state.connections,
-                                    connection,
-                                    &device,
-                                    &mut replaced,
-                                    &mut socket,
-                                    &mut held,
-                                );
-                                if !older_ended.await {
-                                    break 'serving;
-                                }
-                            }
+                        let older = match session.takes_over(&envelope) {
+                            Ok(Some(older)) => older,
+                            Ok(None) => break 'serving,
                             Err(error) => {
                                 tracing::warn!("a connection could not be taken over: {error}");
                                 break 'serving;
                             }
+                        };
+                        if !wait_for_end(older, &mut replaced, &mut socket, &mut held).await {
+                            break 'serving;
                         }
                         session.handle(envelope).await;
                     }
@@ -173,21 +163,20 @@ async fn next_frame(
     }
 }
 
-/// A web app works on one connection (decision 2580): tell the older ones of this device
-/// to end, and wait until they have. `false`: this connection closes instead, without
-/// having become the device, because an older one did not end in time, a newer one took
-/// this one's place, or the page is gone. The page's core tries again by itself.
-async fn take_place(
-    connections: &Registry,
-    connection: ConnectionId,
-    device: &DeviceId,
+/// Wait until the older connections of a web app, told to end, have ended. `false`: this
+/// connection closes instead, without having become the device, because an older one did
+/// not end in time, a newer one took this one's place, or the page is gone. The page's
+/// core tries again by itself.
+async fn wait_for_end(
+    older: Vec<watch::Sender<bool>>,
     replaced: &mut watch::Receiver<bool>,
     socket: &mut WebSocket,
     held: &mut VecDeque<Message>,
 ) -> bool {
-    let Some(older) = connections.take_place_of(connection, device) else {
-        return false;
-    };
+    // Most messages take nothing over.
+    if older.is_empty() {
+        return true;
+    }
     let ended = tokio::time::timeout(OLDER_CONNECTION_ENDS_WITHIN, async {
         for older in older {
             older.closed().await;
@@ -198,6 +187,8 @@ async fn take_place(
         tokio::select! {
             biased;
             () = until_replaced(replaced) => return false,
+            // Before another frame, so what is read cannot put the deadline off.
+            ended = &mut ended => return ended.is_ok(),
             // Read, so the end of the socket is seen.
             frame = socket.recv() => match frame {
                 Some(Ok(message @ (Message::Text(_) | Message::Binary(_))))
@@ -205,7 +196,6 @@ async fn take_place(
                 Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
                 _ => return false,
             },
-            ended = &mut ended => return ended.is_ok(),
         }
     }
 }
