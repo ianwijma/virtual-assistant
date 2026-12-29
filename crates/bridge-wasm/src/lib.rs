@@ -10,10 +10,19 @@ use {
 };
 
 #[cfg(all(feature = "saved-copy", not(target_arch = "wasm32")))]
-use heem_device_store as _;
+use {futures_timer as _, heem_device_copy as _, heem_device_store as _};
 
 #[cfg(target_arch = "wasm32")]
 pub use browser::WasmBridge;
+
+#[cfg(all(feature = "saved-copy", target_arch = "wasm32"))]
+mod browser_host;
+
+#[cfg(all(feature = "saved-copy", target_arch = "wasm32"))]
+mod home_fetch;
+
+#[cfg(all(feature = "saved-copy", target_arch = "wasm32"))]
+mod log_lines;
 
 #[cfg(target_arch = "wasm32")]
 mod network;
@@ -60,15 +69,19 @@ mod browser {
         }
     }
 
-    /// Where the server of this page takes connections.
-    pub(crate) fn connection_address() -> String {
+    /// The server of this page, as host and port.
+    pub(crate) fn page_host() -> String {
         // The page or the worker the code runs in: both have a `location`.
-        let host = js_sys::Reflect::get(&js_sys::global(), &"location".into())
+        js_sys::Reflect::get(&js_sys::global(), &"location".into())
             .and_then(|location| js_sys::Reflect::get(&location, &"host".into()))
             .ok()
             .and_then(|host| host.as_string())
-            .unwrap_or_default();
-        format!("wss://{host}/connection")
+            .unwrap_or_default()
+    }
+
+    /// Where the server of this page takes connections.
+    pub(crate) fn connection_address() -> String {
+        format!("wss://{}/connection", page_host())
     }
 
     #[wasm_bindgen]

@@ -184,7 +184,11 @@ pub async fn fold_saved(store: &DeviceStore, sync: &SyncClient) -> Result<bool, 
             store.write_lists_if_current(generation, &to_write, &deleted_lists, &removed_items)?;
     }
     let shares: Vec<StoredListShare> = shares.now.into_values().collect();
-    Ok(store.write_list_shares_if_current(generation, &shares, &ended)? || changed)
+    let changed = store.write_list_shares_if_current(generation, &shares, &ended)? || changed;
+    if changed {
+        store.saved().await?;
+    }
+    Ok(changed)
 }
 
 /// Who the lists are shared with, folded from the share events of the person's own log.

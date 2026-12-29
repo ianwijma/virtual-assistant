@@ -9,7 +9,7 @@
 // Must stay the first `mod`: its `eprintln!` shadows the standard one below it.
 #[macro_use]
 mod log_lines;
-pub use log_lines::observe_log_lines;
+pub use log_lines::{observe_log_lines, tell_log_line};
 pub mod batch_timers;
 pub mod chosen_microphones;
 pub mod clipboard;
@@ -226,6 +226,14 @@ impl DeviceStore {
     /// so nothing is told there.
     pub fn observe_save_failures(&self, observer: impl SaveFailureObserver) {
         self.place.observe_save_failures(Box::new(observer));
+    }
+
+    /// For the tests of other crates: from now on every save is refused, as in
+    /// a full browser. Nothing is undone.
+    #[cfg(all(not(target_arch = "wasm32"), feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn refuse_saves(&mut self) {
+        self.place = Arc::new(place::refusing::RefusingPlace::default());
     }
 
     /// Wait until everything written so far is really stored. An error means

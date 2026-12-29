@@ -6,6 +6,10 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+# For the tests of other crates: a place that refuses its saves.
+test-support = []
+
 [dependencies]
 async-trait.workspace = true
 chrono.workspace = true

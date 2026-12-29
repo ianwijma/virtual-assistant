@@ -15,8 +15,10 @@
 //!   readable. The settings read also returns the changes still in the outbox.
 //! - Lists are folded from the saved list events into the device's list tables
 //!   (after a sync, and before a read), and read from there.
-//! - Timers are read from the device's timer tables. A read the store cannot
-//!   answer gets `device_copy.read_failed`.
+//! - Timers are read from the device's timer tables. What rings the timers fills
+//!   them; on a host that rings nothing the copy does so itself, after a sync,
+//!   at the start and before a read. A read the store cannot answer gets
+//!   `device_copy.read_failed`.
 //! - People: on every sign-in, and on every read while connected, the core asks
 //!   the server for the household's people (`people.household_read`) and keeps
 //!   the answer in memory; only the answer to the read that waits wakes it.
@@ -38,6 +40,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use futures::FutureExt;
 use futures::channel::oneshot;
 use futures::future::{Either, select};
 use futures_timer::Delay;
@@ -45,8 +48,8 @@ use heem_bridge::relay::{DeviceCopyHost, DeviceCopyReply, SessionEvent, SessionS
 use heem_core::figures::port::{AssistantFigureStore, FigurePackageStore};
 use heem_core::layouts::Layouts;
 use heem_core::lists::events::{LIST_EVENT_PREFIX, LIST_MOVED_OUT};
-use heem_core::ports::PortError;
 use heem_core::ports::storage::{OutboxStore, ReadPositionStore};
+use heem_core::ports::{PortError, SendOutsideWasm, SyncOutsideWasm};
 use heem_core::settings::{self, SETTING_CHANGED, SettingChanged};
 use heem_core::sync::SyncClient;
 use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
@@ -85,14 +88,17 @@ use heem_protocol::sync::{
 use heem_protocol::timers::{HouseholdTimer, TimerSet};
 use heem_protocol::{Envelope, Message, MessageId};
 
-use crate::device_clipboard;
+use crate::clipboard;
 use crate::device_list_writes;
 use crate::device_lists;
 use crate::device_refused_changes;
 use crate::device_timer_writes;
-use crate::figures::{ConnectionSource, SnapshotFetcher};
-use crate::storage::DeviceStore;
+use crate::host::{Host, Task};
+use crate::once_stored;
 use crate::storage::signed_in_device::SignedInGeneration;
+use crate::storage::{DeviceStore, now};
+use crate::system_calendar::household_calendar;
+use crate::timer_fold::fold_timer_events;
 
 /// Filing a bug report or a suggestion.
 mod feedback;
@@ -138,14 +144,22 @@ struct PeopleWaiting {
 /// What a change id of a setting starts with.
 pub(crate) const SETTING_CHANGE_PREFIX: &str = "setting-";
 
+/// What the host does on a [`TimersNotice`].
+pub trait TellTimers: Fn() + SendOutsideWasm + SyncOutsideWasm + 'static {}
+impl<F: Fn() + SendOutsideWasm + SyncOutsideWasm + 'static> TellTimers for F {}
+
+/// What the host does on a [`Notice`].
+pub trait Tell<T>: Fn(T) + SendOutsideWasm + SyncOutsideWasm + 'static {}
+impl<T, F: Fn(T) + SendOutsideWasm + SyncOutsideWasm + 'static> Tell<T> for F {}
+
 /// Tells the page that the timers changed. The host sets what it does once the
 /// page's way in exists; until then a notice goes nowhere.
 #[derive(Default)]
-pub struct TimersNotice(Mutex<Option<Arc<dyn Fn() + Send + Sync>>>);
+pub struct TimersNotice(Mutex<Option<Arc<dyn TellTimers>>>);
 
 impl TimersNotice {
     /// What to do on a notice.
-    pub fn set(&self, tell: impl Fn() + Send + Sync + 'static) {
+    pub fn set(&self, tell: impl TellTimers) {
         *lock(&self.0) = Some(Arc::new(tell));
     }
 
@@ -160,9 +174,7 @@ impl TimersNotice {
 
 /// Tells the page something that carries a value. Set late, like
 /// [`TimersNotice`].
-pub struct Notice<T>(Mutex<Option<NoticeTell<T>>>);
-
-type NoticeTell<T> = Arc<dyn Fn(T) + Send + Sync>;
+pub struct Notice<T>(Mutex<Option<Arc<dyn Tell<T>>>>);
 
 impl<T> Default for Notice<T> {
     fn default() -> Self {
@@ -172,7 +184,7 @@ impl<T> Default for Notice<T> {
 
 impl<T> Notice<T> {
     /// What to do on a notice.
-    pub fn set(&self, tell: impl Fn(T) + Send + Sync + 'static) {
+    pub fn set(&self, tell: impl Tell<T>) {
         *lock(&self.0) = Some(Arc::new(tell));
     }
 
@@ -233,7 +245,7 @@ struct WallpaperFetchPlan {
 pub struct DeviceCopy {
     store: Arc<DeviceStore>,
     sync: SyncClient,
-    connection: ConnectionSource,
+    host: Arc<dyn Host>,
     /// Setting changes the server has not settled, by their change id.
     waiting: Mutex<HashMap<ChangeId, WaitingChange>>,
     /// The person this device belongs to, once the server has said so.
@@ -276,15 +288,34 @@ pub struct DeviceCopy {
     signed_in_notice: Arc<Notice<()>>,
     /// Held while the person's choice for a refused change is carried out.
     refused_choice: futures::lock::Mutex<()>,
+    /// Held while the copy folds the timers: two folds at once would take the
+    /// same events in.
+    timer_fold: futures::lock::Mutex<()>,
+    /// Whether failed saves made the pages read again just now.
+    read_again: Mutex<ReadAgain>,
+    /// [`READ_AGAIN_WAIT`] but in tests.
+    read_again_wait: Duration,
+}
+
+/// How long after a notice to read again the next one goes at the soonest.
+const READ_AGAIN_WAIT: Duration = Duration::from_secs(5);
+
+/// Where [`DeviceCopy::tell_to_read_again`] is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReadAgain {
+    /// The next failed save is told at once.
+    Quiet,
+    /// The pages were told less than [`READ_AGAIN_WAIT`] ago.
+    Told,
+    /// The same, and a save failed since: that is told at the end of the wait.
+    FailedSince,
+    /// That was told less than [`READ_AGAIN_WAIT`] ago. A save that fails now
+    /// is not told.
+    ToldLate,
 }
 
 impl DeviceCopy {
-    /// The source of the connection the device copy asks the server on.
-    pub fn connection(&self) -> ConnectionSource {
-        self.connection.clone()
-    }
-
-    pub fn new(store: Arc<DeviceStore>, connection: ConnectionSource) -> Self {
+    pub fn new(store: Arc<DeviceStore>, host: Arc<dyn Host>) -> Self {
         let layouts = Layouts::new(store.clone());
         let sync_state_notice = Arc::new(Notice::default());
         store.observe_outbox({
@@ -296,7 +327,7 @@ impl DeviceCopy {
             last_up_to_date: Mutex::default(),
             sync: SyncClient::new(store.sync_stores()),
             store,
-            connection,
+            host,
             waiting: Mutex::new(HashMap::new()),
             own_person: Mutex::new(None),
             household: Mutex::new(None),
@@ -318,7 +349,89 @@ impl DeviceCopy {
             removal_ahead_notice: Arc::new(Notice::default()),
             signed_in_notice: Arc::new(Notice::default()),
             refused_choice: futures::lock::Mutex::new(()),
+            timer_fold: futures::lock::Mutex::new(()),
+            read_again: Mutex::new(ReadAgain::Quiet),
+            read_again_wait: READ_AGAIN_WAIT,
         }
+    }
+
+    /// A save failed and what it wrote is undone, but the pages may have read
+    /// it already: tell them to read everything again. Failures within
+    /// [`READ_AGAIN_WAIT`] after that are told together at the end of it.
+    ///
+    /// A read can write, so in a full place each notice makes new failures. It
+    /// ends because those after the late notice are not told: one failure
+    /// from outside gives two notices at most.
+    pub fn tell_to_read_again(self: &Arc<Self>) {
+        {
+            let mut read_again = lock(&self.read_again);
+            match *read_again {
+                ReadAgain::Quiet => *read_again = ReadAgain::Told,
+                ReadAgain::Told => {
+                    *read_again = ReadAgain::FailedSince;
+                    return;
+                }
+                ReadAgain::FailedSince | ReadAgain::ToldLate => return,
+            }
+        }
+        self.fire_all_notices();
+        let copy = self.clone();
+        self.host.start_task(Box::pin(async move {
+            Delay::new(copy.read_again_wait).await;
+            let failed_since = {
+                let mut read_again = lock(&copy.read_again);
+                let failed_since = *read_again == ReadAgain::FailedSince;
+                *read_again = if failed_since {
+                    ReadAgain::ToldLate
+                } else {
+                    ReadAgain::Quiet
+                };
+                failed_since
+            };
+            if failed_since {
+                copy.fire_all_notices();
+                Delay::new(copy.read_again_wait).await;
+                *lock(&copy.read_again) = ReadAgain::Quiet;
+            }
+        }));
+    }
+
+    /// Make the pages read everything again.
+    fn fire_all_notices(&self) {
+        self.lists_notice.fire(());
+        self.timers_notice.fire();
+        self.settings_notice.fire(Vec::new());
+        self.sync_state_notice.fire(());
+        self.people_notice.fire(());
+        self.wallpaper_notice.fire(());
+        for layout in self.layouts.held_message().layouts {
+            self.layouts_notice.fire(layout.screen);
+        }
+        for figure in self.store.assistant_figures() {
+            self.figure_notice.fire(figure.assistant_id);
+        }
+    }
+
+    /// Run `then` once everything written so far is really stored, or could not
+    /// be. On a disk it runs before this returns.
+    fn once_saved(&self, then: impl FnOnce(Result<(), PortError>) + SendOutsideWasm + 'static) {
+        let store = self.store.clone();
+        let mut task: Task = Box::pin(async move { then(store.saved().await) });
+        if (&mut task).now_or_never().is_none() {
+            self.host.start_task(task);
+        }
+    }
+
+    /// Fire `notice` once what was written before it is really stored. It goes
+    /// also when that failed: the page then reads what stands.
+    fn tell_once_saved<T: SendOutsideWasm + 'static>(&self, notice: &Arc<Notice<T>>, value: T) {
+        let notice = notice.clone();
+        self.once_saved(move |saved| {
+            if let Err(error) = saved {
+                eprintln!("heem: what the page is told of was not kept: {error}");
+            }
+            notice.fire(value);
+        });
     }
 
     /// The notice fired when another device sent a clipboard item to this one.
@@ -327,21 +440,18 @@ impl DeviceCopy {
     }
 
     /// The notice fired once when home does not know this device any more.
-    #[cfg_attr(not(desktop), allow(dead_code))]
     pub fn home_removed_notice(&self) -> Arc<Notice<()>> {
         self.home_removed_notice.clone()
     }
 
     /// The notice fired just before the store keeps that. The process may end
     /// in between: home then says the same again at the next connection.
-    #[cfg_attr(not(any(desktop, target_os = "android")), allow(dead_code))]
     pub fn removal_ahead_notice(&self) -> Arc<Notice<()>> {
         self.removal_ahead_notice.clone()
     }
 
     /// The notice fired on each connection that home signed this device in on,
     /// once the sign-in is kept with its device and person.
-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
     pub fn signed_in_notice(&self) -> Arc<Notice<()>> {
         self.signed_in_notice.clone()
     }
@@ -377,9 +487,9 @@ impl DeviceCopy {
             return;
         };
         let held = self.layouts.held_message();
-        tauri::async_runtime::spawn(async move {
+        self.host.start_task(Box::pin(async move {
             sender.send_message(&held).await;
-        });
+        }));
     }
 
     /// The notice the timers runner fires after it changed the timers.
@@ -410,7 +520,14 @@ impl DeviceCopy {
                     eprintln!("heem: the connection to home ended");
                     self.keep_up_to_date_time();
                 }
-                self.sync_state_notice.fire(());
+                self.tell_once_saved(&self.sync_state_notice, ());
+                // The end may have cut off the work on events that are saved
+                // already, and home does not send those again. The read of an
+                // open page takes them in.
+                if self.host.copy_folds_timers() {
+                    self.timers_notice.fire();
+                    self.lists_notice.fire(());
+                }
             }
             SessionEvent::SignedIn(session) => {
                 eprintln!("heem: connected to home");
@@ -421,7 +538,7 @@ impl DeviceCopy {
 
     /// Keep now as the time the copy was last up to date.
     fn keep_up_to_date_time(&self) {
-        if let Err(error) = self.store.keep_up_to_date_at(crate::timers::now()) {
+        if let Err(error) = self.store.keep_up_to_date_at(now()) {
             eprintln!("heem: could not keep the time of the saved copy: {error}");
         }
     }
@@ -453,7 +570,7 @@ impl DeviceCopy {
         waiting_changes.extend(self.waiting_feedback_changes()?);
         let signed_in = lock(&self.last_up_to_date).is_signed_in();
         let copy_up_to_date_at = if signed_in {
-            Some(crate::timers::now())
+            Some(now())
         } else {
             self.store.up_to_date_at()?
         };
@@ -479,6 +596,7 @@ impl DeviceCopy {
         } else {
             self.store.forget_refused_change(change_id).map(|()| true)
         };
+        let settled = once_stored(&self.store, settled).await;
         let settled = settled.unwrap_or_else(|error| {
             eprintln!("heem: could not settle a refused change: {error}");
             false
@@ -499,7 +617,8 @@ impl DeviceCopy {
     /// Returns false only for a delivery, a change or a removal of a
     /// notification that could not be written: the phone then does not
     /// confirm it either, so the server sends it again. A delivery still
-    /// alerts on the phone.
+    /// alerts on the phone. In a browser what was written may still be undone:
+    /// a host that confirms by itself waits for `DeviceStore::saved`.
     pub fn on_server_text(&self, text: &str) -> bool {
         if let Ok(envelope) = Envelope::from_json(text)
             && envelope.kind.starts_with("notifications.")
@@ -531,7 +650,7 @@ impl DeviceCopy {
         if let Some(Ok(update)) = envelope.decode::<LayoutUpdate>() {
             let screen = update.screen.clone();
             if self.layouts.on_update(update) {
-                self.layouts_notice.fire(screen);
+                self.tell_once_saved(&self.layouts_notice, screen);
             }
             return;
         }
@@ -567,7 +686,7 @@ impl DeviceCopy {
                 }
             } else {
                 // Not an answer: the people changed.
-                self.people_notice.fire(());
+                self.tell_once_saved(&self.people_notice, ());
             }
             return;
         }
@@ -622,7 +741,7 @@ impl DeviceCopy {
                 .store
                 .keep_delivered_notification(&delivered.notification);
             let written = matches!(kept, Ok(true));
-            if written && cfg!(not(target_os = "android")) {
+            if written {
                 self.confirm_received(delivered.delivery_id);
             }
             written
@@ -633,7 +752,7 @@ impl DeviceCopy {
                 .store
                 .keep_delivered_notification(&changed.notification);
             let written = matches!(kept, Ok(true));
-            if written && cfg!(not(target_os = "android")) {
+            if written {
                 self.confirm_received(changed.delivery_id);
             }
             written
@@ -651,7 +770,7 @@ impl DeviceCopy {
                 .store
                 .remove_delivered_notification(&removed.notification_id)
                 .is_ok();
-            if written && cfg!(not(target_os = "android")) {
+            if written {
                 self.confirm_received(removed.delivery_id);
             }
             written
@@ -660,36 +779,39 @@ impl DeviceCopy {
         }
     }
 
-    /// Tell the server the device took a delivery, change or removal in. Kept
+    /// Tell the server the device took a delivery, change or removal in, once
+    /// that is really stored, when the host leaves that to the saved copy. Kept
     /// until the confirmation comes, so a confirmation lost with a connection
     /// comes again: only what the store wrote is kept, so a receipt sent again
     /// never confirms what the store lacks.
     fn confirm_received(&self, delivery_id: DeliveryId) {
-        if let Err(error) = self.store.keep_unconfirmed_receipt(&delivery_id) {
-            eprintln!("heem: a receipt was not kept until its confirmation: {error}");
+        if !self.host.confirms_notifications() {
+            return;
         }
-        self.send_receipts(vec![delivery_id]);
+        let (store, host) = (self.store.clone(), self.host.clone());
+        let sender = lock(&self.session).clone();
+        self.once_saved(move |saved| {
+            if let Err(error) = saved {
+                eprintln!("heem: a notification was not kept, so it comes again: {error}");
+                return;
+            }
+            if let Err(error) = store.keep_unconfirmed_receipt(&delivery_id) {
+                eprintln!("heem: a receipt was not kept until its confirmation: {error}");
+            }
+            send_receipts(&*host, sender, vec![delivery_id]);
+        });
     }
 
     /// A new connection: the receipts whose confirmation never came go again,
     /// and the server answers each.
     fn send_receipts_again(&self) {
         match self.store.unconfirmed_receipts() {
-            Ok(delivery_ids) if !delivery_ids.is_empty() => self.send_receipts(delivery_ids),
+            Ok(delivery_ids) if !delivery_ids.is_empty() => {
+                send_receipts(&*self.host, lock(&self.session).clone(), delivery_ids);
+            }
             Ok(_) => {}
             Err(error) => eprintln!("heem: the unconfirmed receipts were not read: {error}"),
         }
-    }
-
-    fn send_receipts(&self, delivery_ids: Vec<DeliveryId>) {
-        let Some(sender) = lock(&self.session).clone() else {
-            return;
-        };
-        tauri::async_runtime::spawn(async move {
-            sender
-                .send_message(&NotificationsReceived { delivery_ids })
-                .await;
-        });
     }
 
     /// Whether the device holds a sign-in that home has not removed.
@@ -726,11 +848,15 @@ impl DeviceCopy {
             self.removal_ahead_notice.fire(());
         }
         match self.store.mark_home_removed_device() {
-            Ok(true) => self.home_removed_notice.fire(()),
-            Ok(false) => {}
-            Err(error) => {
-                eprintln!("heem: could not note that home removed this device: {error}");
+            Ok(true) => {
+                let notice = self.home_removed_notice.clone();
+                self.once_saved(move |saved| match saved {
+                    Ok(()) => notice.fire(()),
+                    Err(error) => removal_not_noted(&error),
+                });
             }
+            Ok(false) => {}
+            Err(error) => removal_not_noted(&error),
         }
     }
 
@@ -739,9 +865,9 @@ impl DeviceCopy {
         let Some(sender) = lock(&self.session).clone() else {
             return;
         };
-        tauri::async_runtime::spawn(async move {
+        self.host.start_task(Box::pin(async move {
             sender.send_message(&HouseholdPeopleRead {}).await;
-        });
+        }));
     }
 
     /// A push result, after the outbox is settled: tell the saves that wait,
@@ -992,7 +1118,7 @@ impl DeviceCopy {
 
     /// The person this device is signed in as: the one the server told, else
     /// the one kept from the last sign-in, which is known offline after a restart.
-    fn person_now(&self) -> Option<PersonId> {
+    pub fn person_now(&self) -> Option<PersonId> {
         lock(&self.own_person)
             .clone()
             .or_else(|| self.store.signed_in_person().ok().flatten())
@@ -1007,6 +1133,46 @@ impl DeviceCopy {
                 .filter_map(household_timer)
                 .collect(),
         })
+    }
+
+    /// Take the timer events that sync has saved into the timer tables, and tell
+    /// the page when a timer changed, once that is stored. Only for a host whose
+    /// copy folds the timers: it calls this once before the relay runs, for
+    /// events that an earlier run saved and did not take in.
+    pub async fn fold_saved_timers(&self) {
+        if self.fold_timers().await {
+            let notice = self.timers_notice.clone();
+            self.once_saved(move |saved| {
+                if let Err(error) = saved {
+                    eprintln!("heem: the timers were not kept: {error}");
+                }
+                notice.fire();
+            });
+        }
+    }
+
+    /// True when a timer the person sees changed. A failure is logged.
+    async fn fold_timers(&self) -> bool {
+        let _one_at_a_time = self.timer_fold.lock().await;
+        self.try_fold_timers().await.unwrap_or_else(|error| {
+            eprintln!("heem: could not fold the timers: {error}");
+            false
+        })
+    }
+
+    async fn try_fold_timers(&self) -> Result<bool, PortError> {
+        let Some(generation) = self.store.signed_in_generation()? else {
+            return Ok(false);
+        };
+        let before = self.store.load_timers()?;
+        let calendar = household_calendar(&self.store);
+        let folded =
+            fold_timer_events(&self.store, &self.sync, &generation, now(), &calendar, None).await;
+        // A log that failed leaves what the logs before it changed.
+        if let Err(error) = folded {
+            eprintln!("heem: could not fold all the timers: {error}");
+        }
+        Ok(self.store.load_timers()? != before)
     }
 
     /// The people of the household as the server last told them. Before any
@@ -1092,18 +1258,15 @@ impl DeviceCopy {
         // is refused by the store itself.
         let generation = self.store.signed_in_generation()?;
         let kept = self.store.kept_person_photo(&person_id.0).await?;
-        let target = if lock(&self.session).is_some() {
-            (self.connection)()
+        let files = if lock(&self.session).is_some() {
+            self.host.home_files().ok().flatten()
         } else {
             None
         };
-        let Some(target) = target else {
+        let Some(files) = files else {
             return Ok(photo_answer(person_id, kept));
         };
-        let fetch = async {
-            let fetcher = SnapshotFetcher::new(&target).ok()?;
-            fetcher.person_photo(&person_id.0).await.ok()
-        };
+        let fetch = async { files.person_photo(&person_id.0).await.ok() };
         // None: the fetch failed, or the kept photo did not wait for it.
         let fetched = if kept.is_some() {
             match select(Box::pin(fetch), Delay::new(PHOTO_REFRESH_WAIT)).await {
@@ -1113,8 +1276,8 @@ impl DeviceCopy {
         } else {
             fetch.await
         };
-        let same_sign_in = (self.connection)().is_some_and(|now| now.identity == target.identity)
-            && self.store.signed_in_generation()? == generation;
+        let same_sign_in =
+            files.is_same_sign_in() && self.store.signed_in_generation()? == generation;
         if !same_sign_in {
             return Err(PortError::other("the sign-in changed"));
         }
@@ -1165,18 +1328,18 @@ impl DeviceCopy {
             return;
         };
         let store = self.store.clone();
-        let connection = self.connection.clone();
+        let host = self.host.clone();
         let wanted_state = self.wallpaper_wanted.clone();
-        tauri::async_runtime::spawn(async move {
-            let fetcher = connection().and_then(|target| SnapshotFetcher::new(&target).ok());
-            if let Some(fetcher) = &fetcher {
+        self.host.start_task(Box::pin(async move {
+            let files = host.home_files().ok().flatten();
+            if let Some(files) = &files {
                 fetch_wallpaper_pictures(
                     &store,
                     &wanted_state,
                     plan.generation.as_ref(),
                     &plan.gallery_id,
                     plan.missing.clone(),
-                    |picture_id| async move { fetcher.wallpaper_picture(&picture_id).await },
+                    |picture_id| async move { files.wallpaper_picture(&picture_id).await },
                 )
                 .await;
             }
@@ -1185,7 +1348,7 @@ impl DeviceCopy {
             if state.connection == plan.connection {
                 state.fetching.retain(|id| !plan.missing.contains(id));
             }
-        });
+        }));
     }
 
     /// An authenticated connection starts: marks left by downloads of an
@@ -1287,12 +1450,8 @@ impl DeviceCopy {
                 picture_base64: Some(STANDARD.encode(bytes)),
             });
         }
-        let fetched = match (self.connection)() {
-            Some(target) => {
-                SnapshotFetcher::new(&target)?
-                    .wallpaper_picture(&picture_id.0)
-                    .await?
-            }
+        let fetched = match self.host.home_files()? {
+            Some(files) => files.wallpaper_picture(&picture_id.0).await?,
             None => None,
         };
         // Served and kept only if the sign-in and the assignment did not change
@@ -1376,6 +1535,22 @@ impl DeviceCopy {
     }
 }
 
+fn removal_not_noted(error: &PortError) {
+    eprintln!("heem: could not note that home removed this device: {error}");
+}
+
+/// Send these receipts on the connection of `sender`, when there is one.
+fn send_receipts(host: &dyn Host, sender: Option<SessionSender>, delivery_ids: Vec<DeliveryId>) {
+    let Some(sender) = sender else {
+        return;
+    };
+    host.start_task(Box::pin(async move {
+        sender
+            .send_message(&NotificationsReceived { delivery_ids })
+            .await;
+    }));
+}
+
 /// Fetch and keep the pictures not kept yet. A picture that fails is left for
 /// the next reconcile, and the others are still fetched.
 /// A picture is kept only while the sign-in and the assigned gallery are still
@@ -1449,6 +1624,18 @@ impl DeviceCopy {
             return DeviceCopyReply::of(&self.file_feedback(file).await);
         }
         if message.is::<DeviceTimersRead>() {
+            // Events that were saved and not taken in, such as when the
+            // connection ended in between, are folded in before the read.
+            if self.host.copy_folds_timers() && self.fold_timers().await {
+                let notice = self.timers_notice.clone();
+                // The other pages. Not when it was refused: each read they do
+                // would fold, fail and tell them again.
+                self.once_saved(move |saved| {
+                    if saved.is_ok() {
+                        notice.fire();
+                    }
+                });
+            }
             return match self.timers() {
                 Ok(timers) => DeviceCopyReply::of(&timers),
                 Err(error) => read_failed(&error),
@@ -1456,15 +1643,19 @@ impl DeviceCopy {
         }
         let ended_shares_seen = message.decode::<DeviceEndedSharesSeen>();
         if ended_shares_seen.is_some() || message.is::<DeviceListsRead>() {
-            if let Some(Ok(seen)) = ended_shares_seen
-                && let Err(error) = self.store.forget_ended_list_shares(&seen.list_ids)
-            {
-                eprintln!("heem: could not forget the ended shares: {error}");
+            if let Some(Ok(seen)) = ended_shares_seen {
+                let forgotten = self.store.forget_ended_list_shares(&seen.list_ids);
+                if let Err(error) = once_stored(&self.store, forgotten).await {
+                    eprintln!("heem: could not forget the ended shares: {error}");
+                }
             }
-            // Events saved by an earlier run are folded in before the read.
-            let folded = device_lists::fold_saved(&self.store, &self.sync).await;
+            // Events saved by an earlier run are folded in before the read. When
+            // that fails, the rows that stand are answered.
+            if let Err(error) = device_lists::fold_saved(&self.store, &self.sync).await {
+                eprintln!("heem: could not take in the saved list events: {error}");
+            }
             let person = self.person_now();
-            return match folded.and_then(|_| device_lists::read(&self.store, person.as_ref())) {
+            return match device_lists::read(&self.store, person.as_ref()) {
                 Ok(lists) => DeviceCopyReply::of(&lists),
                 Err(error) => read_failed(&error),
             };
@@ -1482,15 +1673,15 @@ impl DeviceCopy {
             return self.settle_refused(&choice.change_id, false).await;
         }
         if message.is::<DeviceRoomLightReadingsRead>() {
-            return room_light_answer(&self.store, None);
+            return room_light_answer(&self.store, None).await;
         }
         if let Some(Ok(save)) = message.decode::<DeviceRoomLightReadingSave>() {
-            return room_light_answer(&self.store, Some(save.lux));
+            return room_light_answer(&self.store, Some(save.lux)).await;
         }
         if message.kind.starts_with("device_copy.timer_") {
             let person = self.person_now();
             if let Some(reply) =
-                device_timer_writes::answer(&self.store, person, &self.timers_notice, message)
+                device_timer_writes::answer(&self.store, person, &self.timers_notice, message).await
             {
                 return Some(reply);
             }
@@ -1509,9 +1700,7 @@ impl DeviceCopy {
                 return Some(reply);
             }
         }
-        if let Some(done) =
-            device_clipboard::answer(&self.store, &self.sync, &self.connection, message).await
-        {
+        if let Some(done) = clipboard::answer(&self.store, &self.sync, &*self.host, message).await {
             return match done {
                 Ok(reply) => reply,
                 Err(error) => read_failed(&error),
@@ -1581,7 +1770,8 @@ impl DeviceCopy {
     }
 }
 
-#[async_trait::async_trait]
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 impl DeviceCopyHost for DeviceCopy {
     async fn answer(&self, message: &Envelope) -> Option<DeviceCopyReply> {
         // The layouts of our own screens are nobody's.
@@ -1603,7 +1793,11 @@ impl DeviceCopyHost for DeviceCopy {
     }
 
     fn sign_in_kept(&self) {
-        self.signed_in_notice.fire(());
+        let notice = self.signed_in_notice.clone();
+        self.once_saved(move |saved| match saved {
+            Ok(()) => notice.fire(()),
+            Err(error) => eprintln!("heem: the sign-in was not kept: {error}"),
+        });
     }
 
     async fn sign_in_connected(&self) {
@@ -1659,6 +1853,9 @@ impl DeviceCopyHost for DeviceCopy {
                 // Saved events touch settings, and are readable now.
                 self.settings_notice.fire(Vec::new());
             }
+            if self.host.copy_folds_timers() {
+                self.fold_saved_timers().await;
+            }
             // Every sync that brings events reconciles the kept pictures, so a
             // picture that failed earlier is fetched again after a reconnect.
             self.keep_wallpaper_pictures().await;
@@ -1690,7 +1887,7 @@ impl DeviceCopyHost for DeviceCopy {
                 .events
                 .iter()
                 .any(|event| event.kind.starts_with(CLIPBOARD_EVENT_PREFIX))
-                && let Err(error) = device_clipboard::fold_saved(&self.store, &self.sync).await
+                && let Err(error) = clipboard::fold_saved(&self.store, &self.sync).await
             {
                 eprintln!("heem: could not fold the clipboard: {error}");
             }
@@ -1701,9 +1898,11 @@ impl DeviceCopyHost for DeviceCopy {
                 .events
                 .iter()
                 .any(|event| event.kind == LIST_MOVED_OUT || event.kind == SHARE_ENDED)
-                && let Err(error) = self.store.withdraw_values_out_of_sight()
             {
-                eprintln!("heem: could not take a value off a refused change: {error}");
+                let withdrawn = self.store.withdraw_values_out_of_sight();
+                if let Err(error) = once_stored(&self.store, withdrawn).await {
+                    eprintln!("heem: could not take a value off a refused change: {error}");
+                }
             }
             // The event that stands tells who was first: a refused change shows it.
             if self.store.has_refused_changes().unwrap_or(false) {
@@ -1729,11 +1928,9 @@ impl DeviceCopy {
         let Ok(Some(own)) = self.store.signed_in_generation() else {
             return;
         };
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(0));
+        let now = now();
         for sent in sent {
-            if sent.to_device_id.0 != own.device.0 || now - sent.sent_at.0 >= ARRIVAL_FRESH_MS {
+            if sent.to_device_id.0 != own.device.0 || now.0 - sent.sent_at.0 >= ARRIVAL_FRESH_MS {
                 continue;
             }
             if let Some(sending_device_id) = sent.sending_device_id {
@@ -1770,16 +1967,17 @@ impl DeviceCopy {
 }
 
 /// Keep a room light reading (when given), and answer with the hourly readings.
-fn room_light_answer(store: &DeviceStore, lux: Option<f64>) -> Option<DeviceCopyReply> {
-    let result = store.lock().and_then(|connection| {
-        let now_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_millis() as i64);
+async fn room_light_answer(store: &DeviceStore, lux: Option<f64>) -> Option<DeviceCopyReply> {
+    let mut result = store.lock().and_then(|connection| {
+        let now_ms = now().0;
         if let Some(lux) = lux {
             crate::storage::room_light_readings::save_room_light_reading(&connection, lux, now_ms)?;
         }
         crate::storage::room_light_readings::room_light_readings(&connection, now_ms)
     });
+    if lux.is_some() {
+        result = once_stored(store, result).await;
+    }
     match result {
         Ok(readings) => DeviceCopyReply::of(&DeviceRoomLightReadings { readings }),
         Err(error) => read_failed(&error),
@@ -1903,83 +2101,64 @@ fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
     })
 }
 
-/// Two devices of the real server in this process, each with its own relay core
-/// and device store: what one saves the other reads after sync.
-#[cfg(all(test, desktop))]
+/// The tests that need the real server or the app's timers runner are the
+/// app's (`apps/client/src-tauri/src/device_copy_host/tests.rs`).
+#[cfg(test)]
 mod tests {
+    use std::sync::LazyLock;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     use heem_bridge::relay::SessionId;
-    use heem_core::notifications::schedule::FixedOffsetCalendar;
     use heem_protocol::Message;
     use heem_protocol::device_copy::DeviceLists;
-    use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
-    use heem_protocol::setup::SetupSaved;
-    use heem_protocol::signin::Granted;
-    use heem_protocol::timers::{TIMER_SET, TimerKind};
-    use heem_server::{ServerConfig, start};
+    use heem_protocol::ids::{DeviceId, PersonId};
     use serde_json::json;
+    use tokio::runtime::Runtime;
 
     use super::*;
-    use crate::discovery::joined::{SmtpSink, Ui};
-    use crate::timers::{DesktopTimers, RingSink, Ringing};
+    use crate::host::HomeFiles;
 
-    mod feedback_waits;
     mod home_removed;
-    mod list_moves;
-    mod pair_again;
-    mod refused_changes;
 
-    struct Silent;
+    /// Where the tasks run, as in the app: not on the thread of a test, which
+    /// may hold a lock and sleep.
+    static TASKS: LazyLock<Runtime> = LazyLock::new(|| Runtime::new().unwrap());
 
-    impl RingSink for Silent {
-        fn ring(&self, _ringing: Ringing) {}
-    }
+    /// The host of a device that cannot reach home.
+    pub(super) struct OfflineHost;
 
-    fn now() -> Timestamp {
-        let elapsed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-        Timestamp(i64::try_from(elapsed.as_millis()).unwrap())
-    }
+    #[async_trait::async_trait]
+    impl Host for OfflineHost {
+        fn start_task(&self, task: Task) {
+            TASKS.spawn(task);
+        }
 
-    /// A device of the household: its core, its page, its store and its id.
-    struct Device {
-        ui: Ui,
-        store: Arc<DeviceStore>,
-        copy: Arc<DeviceCopy>,
-        id: DeviceId,
-        person: PersonId,
-        _dir: tempfile::TempDir,
-    }
+        fn home_files(&self) -> Result<Option<Arc<dyn HomeFiles>>, PortError> {
+            Ok(None)
+        }
 
-    async fn pair(address: &str, key: &str, sink: &SmtpSink) -> Device {
-        let dir = tempfile::tempdir().unwrap();
-        let (core, store, copy) =
-            crate::relay_core_with_copy(dir.path(), crate::VoiceTaps::default()).unwrap();
-        let mut ui = Ui::over(Arc::new(core));
-        ui.connect(address, Some(key)).await;
-        ui.sign_in(sink).await;
-        let granted: Granted = ui
-            .ask(
-                "signin.register",
-                json!({
-                    "kind": "personal",
-                    "form": "desktop",
-                    "name": "Desk",
-                    "capabilities": { "screen": true, "text_input": true },
-                }),
-            )
-            .await;
-        store
-            .keep_signed_in_device(&granted.device, now().0)
-            .unwrap();
-        Device {
-            ui,
-            store,
-            copy,
-            id: granted.device,
-            person: granted.person.expect("a personal device has a person"),
-            _dir: dir,
+        fn recent_log_lines(&self) -> Vec<String> {
+            Vec::new()
+        }
+
+        fn platform(&self) -> String {
+            "test".to_owned()
+        }
+
+        fn confirms_notifications(&self) -> bool {
+            true
+        }
+
+        fn copy_folds_timers(&self) -> bool {
+            true
+        }
+
+        async fn answer_system_clipboard(
+            &self,
+            _store: &DeviceStore,
+            _message: &Envelope,
+        ) -> Option<Result<Option<DeviceCopyReply>, PortError>> {
+            None
         }
     }
 
@@ -1989,9 +2168,7 @@ mod tests {
         use heem_protocol::MessageIds;
         use heem_protocol::figure_files::{AssistantFigure, FigurePackageRef};
 
-        let dir = tempfile::tempdir().unwrap();
-        let (_core, store, copy) =
-            crate::relay_core_with_copy(dir.path(), crate::VoiceTaps::default()).unwrap();
+        let (copy, store, _dir) = offline_copy();
         let hash = "ab12".to_owned();
         let record = StoredFigurePackage {
             package_hash: hash.clone(),
@@ -2053,7 +2230,7 @@ mod tests {
         let store = Arc::new(DeviceStore::open(dir.path().join("device.sqlite")).unwrap());
         store.keep_person_with_sign_in(Some(&PersonId("p1".into())));
         sign_in(&store, "credential");
-        let mut copy = DeviceCopy::new(store.clone(), Arc::new(|| None));
+        let mut copy = DeviceCopy::new(store.clone(), Arc::new(OfflineHost));
         copy.save_wait = Duration::from_secs(60);
         (Arc::new(copy), store, dir)
     }
@@ -2063,6 +2240,133 @@ mod tests {
             .unwrap()
             .to_json()
             .unwrap()
+    }
+
+    /// The copy of a host that rings nothing: a synced timer is there to read,
+    /// also one that an earlier run saved and did not take in. Nothing is told
+    /// to home of an occurrence that passed.
+    #[tokio::test]
+    async fn a_copy_that_folds_the_timers_takes_them_in_and_tells_the_page() {
+        use heem_protocol::ids::Timestamp;
+        use heem_protocol::timers::{TIMER_SET, TimerKind};
+
+        let (copy, store, _dir) = offline_copy();
+        store
+            .keep_signed_in_device(&DeviceId("d1".into()), 0)
+            .unwrap();
+        let told = Arc::new(AtomicUsize::new(0));
+        copy.timers_notice().set({
+            let told = told.clone();
+            move || {
+                told.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+        let set = |seq: u64, id: &str| Events {
+            log: LogId::Household,
+            events: vec![LogEvent {
+                seq: Seq(seq),
+                kind: TIMER_SET.into(),
+                record_key: Some(format!("timer:{id}")),
+                by: None,
+                at: Timestamp(0),
+                data: serde_json::to_value(TimerSet {
+                    timer_id: heem_protocol::ids::TimerId(id.into()),
+                    kind: TimerKind::Timer,
+                    label: id.into(),
+                    set_by: None,
+                    // On this device, and long past: a runner would ring it.
+                    set_on: DeviceId("d1".into()),
+                    ring_on: None,
+                    duration_ms: Some(60_000),
+                    minute_of_day: None,
+                    due_date: None,
+                    repeat_days: Vec::new(),
+                    started_at: Some(Timestamp(0)),
+                    next_due_at: None,
+                })
+                .unwrap(),
+            }],
+        };
+        let labels = || {
+            let timers = copy.timers().unwrap().timers;
+            let labels = timers.into_iter().map(|timer| timer.timer.label);
+            labels.collect::<Vec<_>>()
+        };
+
+        // Saved by an earlier run.
+        copy.sync.on_events(set(1, "eggs")).await.unwrap();
+        assert!(labels().is_empty());
+        copy.fold_saved_timers().await;
+        assert_eq!(labels(), ["eggs"]);
+        assert_eq!(told.load(Ordering::SeqCst), 1);
+
+        let synced = set(2, "tea");
+        copy.sync.on_events(synced.clone()).await.unwrap();
+        copy.sync_handled(&Envelope::new(MessageId(1), &synced).unwrap(), &[])
+            .await;
+        assert_eq!(labels(), ["eggs", "tea"]);
+        assert_eq!(told.load(Ordering::SeqCst), 2);
+
+        copy.fold_saved_timers().await;
+        assert_eq!(told.load(Ordering::SeqCst), 2);
+
+        // The connection ended before `sync_handled`: an open page is told to
+        // read, the read takes it in, and only the first one tells the others.
+        let read = Envelope::new(MessageId(2), &DeviceTimersRead {}).unwrap();
+        copy.sync.on_events(set(3, "rice")).await.unwrap();
+        copy.on_session_event(&SessionEvent::Ended(SessionId(1)));
+        assert_eq!(told.load(Ordering::SeqCst), 3);
+        for _ in 0..2 {
+            let reply = copy.answer(&read).await.unwrap();
+            let timers: DeviceTimers = serde_json::from_value(reply.body).unwrap();
+            assert_eq!(timers.timers.len(), 3);
+            assert_eq!(told.load(Ordering::SeqCst), 4);
+        }
+        assert!(OutboxStore::waiting(&*store).await.unwrap().is_empty());
+
+        // In a full place the read tells nobody: they would read, and so fold,
+        // again without end.
+        let (full, store, _dir) = full_copy();
+        store
+            .keep_signed_in_device(&DeviceId("d1".into()), 0)
+            .unwrap();
+        full.timers_notice()
+            .set(|| panic!("told of a refused fold"));
+        // Written, and refused: this place undoes nothing.
+        let _ = full.sync.on_events(set(1, "eggs")).await;
+        let _ = ReadPositionStore::set(&*store, &LogId::Household, Seq(1)).await;
+        let reply = full.answer(&read).await.unwrap();
+        let timers: DeviceTimers = serde_json::from_value(reply.body).unwrap();
+        assert_eq!(timers.timers.len(), 1);
+    }
+
+    /// Here each read that a notice asks for writes, and that save is refused
+    /// too, as in a browser that stays full.
+    #[tokio::test]
+    async fn a_second_failed_save_is_told_once_and_later() {
+        let (copy, store, _dir) = full_copy();
+        let told = Arc::new(AtomicUsize::new(0));
+        copy.lists_notice().set({
+            let told = told.clone();
+            let copy = Arc::downgrade(&copy);
+            move |()| {
+                told.fetch_add(1, Ordering::SeqCst);
+                if store.saved().now_or_never().unwrap().is_err() {
+                    copy.upgrade().unwrap().tell_to_read_again();
+                }
+            }
+        });
+        copy.tell_to_read_again();
+        copy.tell_to_read_again();
+        assert_eq!(told.load(Ordering::SeqCst), 1);
+
+        // Long enough for several waits: it is told once more, and it ends.
+        tokio::time::sleep(copy.read_again_wait * 6).await;
+        assert_eq!(told.load(Ordering::SeqCst), 2);
+
+        // A later failure is told at once again.
+        copy.tell_to_read_again();
+        assert_eq!(told.load(Ordering::SeqCst), 3);
     }
 
     #[tokio::test]
@@ -2390,7 +2694,7 @@ mod tests {
 
         // After a restart of the app the time is still known.
         let reopened = Arc::new(DeviceStore::open(dir.path().join("device.sqlite")).unwrap());
-        let restarted_copy = DeviceCopy::new(reopened, Arc::new(|| None));
+        let restarted_copy = DeviceCopy::new(reopened, Arc::new(OfflineHost));
         let kept = sync_state_of(&restarted_copy).await.copy_up_to_date_at;
         assert_eq!(kept, Some(ended_at));
 
@@ -2537,6 +2841,76 @@ mod tests {
             delivery_ids: ids(&["d1", "d3"]),
         }));
         assert_eq!(store.unconfirmed_receipts().unwrap(), ids(&["d2", "d4"]));
+    }
+
+    /// [`offline_copy`] in a place that takes no save any more.
+    fn full_copy() -> (Arc<DeviceCopy>, Arc<DeviceStore>, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = DeviceStore::open(dir.path().join("device.sqlite")).unwrap();
+        store.keep_person_with_sign_in(Some(&PersonId("p1".into())));
+        sign_in(&store, "credential");
+        store.refuse_saves();
+        let store = Arc::new(store);
+        let mut copy = DeviceCopy::new(store.clone(), Arc::new(OfflineHost));
+        copy.read_again_wait = Duration::from_millis(300);
+        (Arc::new(copy), store, dir)
+    }
+
+    #[tokio::test]
+    async fn a_list_write_that_is_not_stored_is_answered_as_not_saved() {
+        use heem_protocol::device_copy::{DeviceListCreate, DeviceListSaved};
+
+        // The same write is saved in a place that takes it.
+        for full in [false, true] {
+            let (copy, _store, _dir) = if full { full_copy() } else { offline_copy() };
+            let told = Arc::new(AtomicUsize::new(0));
+            copy.lists_notice().set({
+                let told = told.clone();
+                move |()| {
+                    told.fetch_add(1, Ordering::SeqCst);
+                }
+            });
+            let create = DeviceListCreate {
+                list_name: "Camping".into(),
+                list_kind: "checklist".into(),
+                private: false,
+            };
+            let create = Envelope::new(MessageId(1), &create).unwrap();
+            let reply = copy.answer(&create).await.unwrap();
+            let saved: DeviceListSaved = serde_json::from_value(reply.body).unwrap();
+            assert_eq!(saved.saved, !full);
+            assert_eq!(told.load(Ordering::SeqCst), usize::from(!full));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_notification_that_is_not_stored_sends_no_receipt() {
+        use heem_bridge::relay::SessionSender;
+        use heem_core::fakes::FakeNetwork;
+        use heem_core::ports::network::Network;
+        use heem_protocol::notifications::NotificationRemoved;
+
+        let network = FakeNetwork::new();
+        for (full, delivery) in [(false, "d1"), (true, "d2")] {
+            let (copy, store, _dir) = if full { full_copy() } else { offline_copy() };
+            let connection = network.connect("wss://home.local").await.unwrap();
+            let mut server = network.take_server_end().unwrap();
+            let sender = SessionSender::for_test(Arc::from(connection));
+            copy.on_session_event(&SessionEvent::Started(sender));
+            copy.on_server_text(&text_of(&NotificationRemoved {
+                notification_id: heem_protocol::notifications::NotificationId("n1".into()),
+                delivery_id: DeliveryId(delivery.to_owned()),
+            }));
+            if full {
+                // Nothing was started: the refusal is known before this returns.
+                assert!(server.try_recv().is_none());
+                assert!(store.unconfirmed_receipts().unwrap().is_empty());
+            } else {
+                // The same message does send one when it is stored.
+                let sent = tokio::time::timeout(Duration::from_secs(5), server.recv());
+                assert!(sent.await.unwrap().is_some());
+            }
+        }
     }
 
     #[tokio::test]
@@ -2686,7 +3060,7 @@ mod tests {
     async fn a_person_told_before_the_sign_in_was_kept_is_kept_afterwards() {
         let dir = tempfile::tempdir().unwrap();
         let store = Arc::new(DeviceStore::open(dir.path().join("device.sqlite")).unwrap());
-        let copy = DeviceCopy::new(store.clone(), Arc::new(|| None));
+        let copy = DeviceCopy::new(store.clone(), Arc::new(OfflineHost));
         copy.on_server_text(&text_of(&Welcome {
             version: heem_protocol::session::PROTOCOL_VERSION,
             server_version: "1".into(),
@@ -2714,7 +3088,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Arc::new(DeviceStore::open(dir.path().join("device.sqlite")).unwrap());
         sign_in(&store, "credential");
-        let copy = DeviceCopy::new(store.clone(), Arc::new(|| None));
+        let copy = DeviceCopy::new(store.clone(), Arc::new(OfflineHost));
         let welcome = |device: Option<&str>, person: Option<&str>| {
             text_of(&Welcome {
                 version: heem_protocol::session::PROTOCOL_VERSION,
@@ -2752,391 +3126,6 @@ mod tests {
         assert_ne!(first, second);
         let uuid = first.0.strip_prefix(SETTING_CHANGE_PREFIX).unwrap();
         assert!(uuid::Uuid::parse_str(uuid).is_ok());
-    }
-
-    /// Ask until the answer holds what is looked for (sync is not instant).
-    async fn until<M: Message>(device: &mut Device, kind: &str, found: impl Fn(&M) -> bool) -> M {
-        for _ in 0..100 {
-            let answer: M = device.ui.ask(kind, json!({})).await;
-            if found(&answer) {
-                return answer;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        panic!("{kind} never held what was looked for");
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_saved_setting_and_a_timer_reach_the_other_device() {
-        let data = tempfile::tempdir().unwrap();
-        let mut config = ServerConfig::new(data.path());
-        config.https_port = 0;
-        config.http_port = 0;
-        config.announce_on_mdns = false;
-        let server = start(config).await.expect("the server starts");
-        let sink = SmtpSink::start().await;
-        let address = format!("127.0.0.1:{}", server.https_addr.port());
-        let key = server.server_key_fingerprint.clone();
-
-        // Device 1 is the first: it sets the mail account up, then pairs.
-        let dir = tempfile::tempdir().unwrap();
-        let (core, store, copy) =
-            crate::relay_core_with_copy(dir.path(), crate::VoiceTaps::default()).unwrap();
-        let mut ui = Ui::over(Arc::new(core));
-        ui.connect(&address, Some(&key)).await;
-        let _: SetupSaved = ui
-            .ask(
-                "setup.mail_account",
-                json!({
-                    "host": "127.0.0.1", "port": sink.port, "security": "none",
-                    "username": "", "password": "", "from_address": "heem@example.org",
-                }),
-            )
-            .await;
-        ui.sign_in(&sink).await;
-        let granted: Granted = ui
-            .ask(
-                "signin.register",
-                json!({
-                    "kind": "personal", "form": "desktop", "name": "Desk",
-                    "capabilities": { "screen": true, "text_input": true },
-                }),
-            )
-            .await;
-        store
-            .keep_signed_in_device(&granted.device, now().0)
-            .unwrap();
-        let mut one = Device {
-            ui,
-            store,
-            copy,
-            id: granted.device,
-            person: granted.person.expect("a personal device has a person"),
-            _dir: dir,
-        };
-        let mut two = pair(&address, &key, &sink).await;
-
-        // Device 1 saves a household setting: the server applies it.
-        let saved: DeviceSettingsSaved = one
-            .ui
-            .ask(
-                "device_copy.settings_save",
-                json!({ "changes": [{
-                    "owner": { "type": "household" },
-                    "setting_key": "speech_language",
-                    "value": "en",
-                }] }),
-            )
-            .await;
-        let outcome = saved.results[0].outcome.clone();
-        let DeviceSettingSaveOutcome::Applied { version } = outcome else {
-            panic!("not applied: {outcome:?}");
-        };
-
-        // Device 2 reads it, with that version, after sync.
-        let settings: DeviceSettings = until(
-            &mut two,
-            "device_copy.settings_read",
-            |s: &DeviceSettings| !s.settings.is_empty(),
-        )
-        .await;
-        assert_eq!(settings.settings[0].setting_key, "speech_language");
-        assert_eq!(settings.settings[0].value, json!("en"));
-        assert_eq!(settings.settings[0].version, version);
-
-        // A save based on an older version is refused with the current value.
-        let stale: DeviceSettingsSaved = two
-            .ui
-            .ask(
-                "device_copy.settings_save",
-                json!({ "changes": [{
-                    "owner": { "type": "household" },
-                    "setting_key": "speech_language",
-                    "value": "nl",
-                    "based_on_version": 0,
-                }] }),
-            )
-            .await;
-        match stale.results[0].outcome.clone() {
-            DeviceSettingSaveOutcome::Stale {
-                current_value,
-                current_version,
-            } => {
-                assert_eq!(current_value, json!("en"));
-                assert_eq!(current_version, version);
-            }
-            other => panic!("not stale: {other:?}"),
-        }
-
-        // Device 2 pushes a timer; device 1 takes it into its copy and reads it.
-        let timer_id = "0f5e3a52-1c7d-4a3e-9d0e-1f6a9a7b8c01";
-        let set = TimerSet {
-            timer_id: heem_protocol::ids::TimerId(timer_id.into()),
-            kind: TimerKind::Timer,
-            label: "eggs".into(),
-            set_by: Some(two.person.clone()),
-            set_on: two.id.clone(),
-            ring_on: None,
-            duration_ms: Some(3_600_000),
-            minute_of_day: None,
-            due_date: None,
-            repeat_days: Vec::new(),
-            started_at: Some(now()),
-            next_due_at: None,
-        };
-        SyncClient::new(two.store.sync_stores())
-            .change(Change {
-                change: ChangeId("set-eggs".into()),
-                // Timers and alarms are the household's.
-                log: LogId::Household,
-                record_key: Some(format!("timer:{timer_id}")),
-                based_on: None,
-                creates_record: false,
-                kind: TIMER_SET.into(),
-                data: serde_json::to_value(&set).unwrap(),
-            })
-            .await
-            .unwrap();
-        let fired = Arc::new(AtomicUsize::new(0));
-        let notice = one.copy.timers_notice();
-        notice.set({
-            let fired = fired.clone();
-            move || {
-                fired.fetch_add(1, Ordering::SeqCst);
-            }
-        });
-        let runner =
-            DesktopTimers::new(one.store.clone(), Arc::new(Silent)).with_notice(notice.clone());
-        let mut timers = DeviceTimers { timers: vec![] };
-        for _ in 0..100 {
-            runner
-                .step(now(), &FixedOffsetCalendar { offset_minutes: 0 })
-                .await
-                .unwrap();
-            timers = one.ui.ask("device_copy.timers_read", json!({})).await;
-            if !timers.timers.is_empty() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        assert_eq!(timers.timers.len(), 1);
-        assert_eq!(timers.timers[0].timer.label, "eggs");
-        assert_eq!(timers.timers[0].timer.set_on, two.id);
-        assert_eq!(fired.load(Ordering::SeqCst), 1);
-
-        // The people list holds this device's person, with no photo yet.
-        let people: DevicePeople = one.ui.ask("device_copy.people_read", json!({})).await;
-        assert_eq!(people.people.len(), 1);
-        assert_eq!(people.people[0].person_id, one.person);
-        assert!(!people.people[0].has_photo);
-
-        server.shutdown().await;
-    }
-
-    /// Proof: the timers and the bundled layout are answered from the device's
-    /// copy, with the server gone; a newer layout the server publishes is kept
-    /// when the device reconnects, and the page is told.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn layouts_are_answered_offline_and_a_newer_one_is_kept_on_reconnect() {
-        use heem_server::layouts::ScreenLayout;
-
-        let data = tempfile::tempdir().unwrap();
-        let mut config = ServerConfig::new(data.path());
-        config.https_port = 0;
-        config.http_port = 0;
-        config.announce_on_mdns = false;
-        let server = start(config).await.expect("the server starts");
-        let (https_port, http_port) = (server.https_addr.port(), server.http_addr.port());
-        let sink = SmtpSink::start().await;
-        let address = format!("127.0.0.1:{https_port}");
-        let key = server.server_key_fingerprint.clone();
-
-        // Device 1 sets the mail account up and pairs; device 2 pairs too.
-        let dir = tempfile::tempdir().unwrap();
-        let (core, store, copy) =
-            crate::relay_core_with_copy(dir.path(), crate::VoiceTaps::default()).unwrap();
-        let mut ui = Ui::over(Arc::new(core));
-        ui.connect(&address, Some(&key)).await;
-        let _: SetupSaved = ui
-            .ask(
-                "setup.mail_account",
-                json!({
-                    "host": "127.0.0.1", "port": sink.port, "security": "none",
-                    "username": "", "password": "", "from_address": "heem@example.org",
-                }),
-            )
-            .await;
-        ui.sign_in(&sink).await;
-        let granted: Granted = ui
-            .ask(
-                "signin.register",
-                json!({
-                    "kind": "personal", "form": "desktop", "name": "Desk",
-                    "capabilities": { "screen": true, "text_input": true },
-                }),
-            )
-            .await;
-        store
-            .keep_signed_in_device(&granted.device, now().0)
-            .unwrap();
-        let mut one = Device {
-            ui,
-            store,
-            copy,
-            id: granted.device,
-            person: granted.person.expect("a personal device has a person"),
-            _dir: dir,
-        };
-        let two = pair(&address, &key, &sink).await;
-
-        // The page of device 1 is told when a newer layout is kept.
-        let told = Arc::new(Mutex::new(Vec::new()));
-        one.copy.layouts_notice().set({
-            let told = told.clone();
-            move |screen| lock(&told).push(screen)
-        });
-
-        // Device 2 sets a timer; device 1 syncs it.
-        let timer_id = "0f5e3a52-1c7d-4a3e-9d0e-1f6a9a7b8c02";
-        let set = TimerSet {
-            timer_id: heem_protocol::ids::TimerId(timer_id.into()),
-            kind: TimerKind::Timer,
-            label: "eggs".into(),
-            set_by: Some(two.person.clone()),
-            set_on: two.id.clone(),
-            ring_on: None,
-            duration_ms: Some(3_600_000),
-            minute_of_day: None,
-            due_date: None,
-            repeat_days: Vec::new(),
-            started_at: Some(now()),
-            next_due_at: None,
-        };
-        SyncClient::new(two.store.sync_stores())
-            .change(Change {
-                change: ChangeId("set-eggs-layouts".into()),
-                log: LogId::Household,
-                record_key: Some(format!("timer:{timer_id}")),
-                based_on: None,
-                creates_record: false,
-                kind: TIMER_SET.into(),
-                data: serde_json::to_value(&set).unwrap(),
-            })
-            .await
-            .unwrap();
-        let runner = DesktopTimers::new(one.store.clone(), Arc::new(Silent));
-        let mut timers = DeviceTimers { timers: vec![] };
-        for _ in 0..100 {
-            runner
-                .step(now(), &FixedOffsetCalendar { offset_minutes: 0 })
-                .await
-                .unwrap();
-            timers = one.ui.ask("device_copy.timers_read", json!({})).await;
-            if !timers.timers.is_empty() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        assert_eq!(timers.timers[0].timer.label, "eggs");
-        let layout: DeviceLayout = one
-            .ui
-            .ask("device_copy.layout_read", json!({ "screen": "timers" }))
-            .await;
-        assert_eq!(layout.layout_version, 3);
-
-        // The server stops: both reads still answer from the device.
-        server.shutdown().await;
-        let timers: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
-        assert_eq!(timers.timers.len(), 1);
-        let layout: DeviceLayout = one
-            .ui
-            .ask("device_copy.layout_read", json!({ "screen": "timers" }))
-            .await;
-        assert_eq!(layout.layout_version, 3);
-
-        // The server comes back on the same data with a newer layout. The
-        // device reconnects, tells what it holds and keeps the newer one.
-        let mut config = ServerConfig::new(data.path());
-        config.https_port = https_port;
-        config.http_port = http_port;
-        config.announce_on_mdns = false;
-        let server = start(config).await.expect("the server starts again");
-        // The shared fixture, in the bundled file format: the screens tests
-        // draw the same file.
-        let file: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../packages/screens/layouts/fixtures/timers-v3.json"
-        ))
-        .expect("the fixture is JSON");
-        let fixture = ScreenLayout {
-            screen: file["screen"].as_str().unwrap().to_owned(),
-            layout_version: file["layout_version"].as_u64().unwrap() as u32,
-            min_a2ui_catalog: file["min_a2ui_catalog"].as_u64().unwrap() as u32,
-            a2ui_layout: file["a2ui_layout"].clone(),
-        };
-        assert_eq!(fixture.layout_version, 4);
-        let layout_two = fixture.a2ui_layout.clone();
-        let published = server.state.layouts.publish(fixture).unwrap();
-        assert!(published);
-        // The old server's open socket is not closed by its shutdown, so the
-        // page connects again, as the app does at its start.
-        one.ui.connect(&address, Some(&key)).await;
-        // The notice is what the app turns into `device_copy.layouts_changed`.
-        for _ in 0..200 {
-            if !lock(&told).is_empty() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        assert_eq!(*lock(&told), ["timers".to_owned()]);
-        let layout: DeviceLayout = one
-            .ui
-            .ask("device_copy.layout_read", json!({ "screen": "timers" }))
-            .await;
-        assert_eq!(layout.layout_version, 4);
-        assert_eq!(layout.a2ui_layout, layout_two);
-
-        // The client restarts on the same device store file, with the server
-        // down: the kept layout is still version 4, and it is what is held.
-        server.shutdown().await;
-        let Device {
-            ui,
-            store,
-            copy,
-            _dir: dir,
-            ..
-        } = one;
-        drop((ui, store, copy));
-        let (core, _store, copy) =
-            crate::relay_core_with_copy(dir.path(), crate::VoiceTaps::default()).unwrap();
-        let mut ui = Ui::over(Arc::new(core));
-        let layout: DeviceLayout = ui
-            .ask("device_copy.layout_read", json!({ "screen": "timers" }))
-            .await;
-        assert_eq!(layout.layout_version, 4);
-        assert_eq!(layout.a2ui_layout, layout_two);
-        let held = copy.layouts.held_message();
-        let timers_held = held.layouts.iter().find(|held| held.screen == "timers");
-        assert_eq!(timers_held.map(|held| held.layout_version), Some(4));
-    }
-
-    /// The app's core with its gate for another person; a restart is the test's.
-    fn app_core(
-        dir: &std::path::Path,
-    ) -> (
-        heem_bridge::relay::RelayCore,
-        Arc<DeviceStore>,
-        Arc<DeviceCopy>,
-    ) {
-        let (core, store, copy) =
-            crate::relay_core_with_copy(dir, crate::VoiceTaps::default()).unwrap();
-        let gate = crate::reset::another_person::grant_gate(
-            dir.to_owned(),
-            store.clone(),
-            crate::reset::ServerRemoval::default(),
-            || {},
-            || {},
-        );
-        (core.with_grant_gate(gate), store, copy)
     }
 
     /// Receipts go out again on a welcome that signs the device in, and not on
@@ -3193,999 +3182,6 @@ mod tests {
             }
             assert_eq!(count, receipts, "{device:?}");
         }
-    }
-
-    /// A server with the mail account set up and one signed-in device of this form.
-    async fn one_device(
-        form: &str,
-    ) -> (
-        heem_server::RunningServer,
-        tempfile::TempDir,
-        SmtpSink,
-        Device,
-    ) {
-        let data = tempfile::tempdir().unwrap();
-        let mut config = ServerConfig::new(data.path());
-        config.https_port = 0;
-        config.http_port = 0;
-        config.announce_on_mdns = false;
-        let server = start(config).await.expect("the server starts");
-        let sink = SmtpSink::start().await;
-        let address = format!("127.0.0.1:{}", server.https_addr.port());
-        let key = server.server_key_fingerprint.clone();
-        // The home is set up from elsewhere: the app sends nothing but the
-        // messages of a pairing before its sign-in.
-        let admin_dir = tempfile::tempdir().unwrap();
-        let (admin_core, _) = crate::relay_core(admin_dir.path()).unwrap();
-        let mut admin = Ui::over(Arc::new(admin_core));
-        admin.connect(&address, Some(&key)).await;
-        let dir = tempfile::tempdir().unwrap();
-        let (core, store, copy) = app_core(dir.path());
-        let mut ui = Ui::over(Arc::new(core));
-        ui.connect(&address, Some(&key)).await;
-        let _: SetupSaved = admin
-            .ask(
-                "setup.mail_account",
-                json!({
-                    "host": "127.0.0.1", "port": sink.port, "security": "none",
-                    "username": "", "password": "", "from_address": "heem@example.org",
-                }),
-            )
-            .await;
-        ui.sign_in(&sink).await;
-        let granted: Granted = ui
-            .ask(
-                "signin.register",
-                json!({
-                    "kind": "personal", "form": form, "name": "Device",
-                    "capabilities": { "screen": true, "text_input": true },
-                }),
-            )
-            .await;
-        store
-            .keep_signed_in_device(&granted.device, now().0)
-            .unwrap();
-        let device = Device {
-            ui,
-            store,
-            copy,
-            id: granted.device,
-            person: granted.person.expect("a personal device has a person"),
-            _dir: dir,
-        };
-        (server, data, sink, device)
-    }
-
-    /// Proof: a list with lines that the server holds is folded into the
-    /// device's list tables, answered by `device_copy.lists_read`, and still
-    /// answered with the server gone and after a restart of the client.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn lists_are_folded_from_sync_and_answered_offline() {
-        use heem_core::ports::lists::Lists;
-        use heem_protocol::ids::ListId;
-
-        let (server, _data, _sink, mut one) = one_device("desktop").await;
-        let fired = Arc::new(AtomicUsize::new(0));
-        one.copy.lists_notice().set({
-            let fired = fired.clone();
-            move |()| {
-                fired.fetch_add(1, Ordering::SeqCst);
-            }
-        });
-        let actor = server
-            .state
-            .identity
-            .actor(&one.id, Some(&one.person))
-            .unwrap();
-        let list = ListId("list-shopping".into());
-        for text in ["eggs", "milk"] {
-            server
-                .state
-                .lists
-                .add_item(&actor, &list, text)
-                .await
-                .unwrap();
-        }
-
-        let mut lists = DeviceLists {
-            lists: vec![],
-            ended_shares: vec![],
-        };
-        for _ in 0..100 {
-            lists = one.ui.ask("device_copy.lists_read", json!({})).await;
-            if lists.lists.iter().any(|list| list.lines.len() == 2) {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        let texts = |lists: &DeviceLists| -> Vec<String> {
-            lists.lists[0]
-                .lines
-                .iter()
-                .map(|line| line.item_text.clone())
-                .collect()
-        };
-        assert_eq!(lists.lists.len(), 1);
-        assert_eq!(lists.lists[0].list_name, "Shopping");
-        assert_eq!(lists.lists[0].list_kind, "checklist");
-        assert_eq!(texts(&lists), ["eggs", "milk"]);
-        assert!(fired.load(Ordering::SeqCst) >= 1, "the page is told");
-
-        // The server stops: the read still answers from the device's tables.
-        server.shutdown().await;
-        let offline: DeviceLists = one.ui.ask("device_copy.lists_read", json!({})).await;
-        assert_eq!(offline, lists);
-
-        // The client restarts on the same store, server down: same answer.
-        let Device {
-            ui,
-            store,
-            copy,
-            _dir: dir,
-            ..
-        } = one;
-        drop((ui, store, copy));
-        let (core, _store, _copy) =
-            crate::relay_core_with_copy(dir.path(), crate::VoiceTaps::default()).unwrap();
-        let mut ui = Ui::over(Arc::new(core));
-        let restarted: DeviceLists = ui.ask("device_copy.lists_read", json!({})).await;
-        assert_eq!(restarted, lists);
-    }
-
-    /// Proof: the ring notification of a timer carries its timer, and
-    /// `notifications.acted` from the page stops it (acknowledge) or snoozes it
-    /// on the real server.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn stop_and_snooze_of_a_ringing_timer_reach_the_server() {
-        use heem_core::timers::{NewTimer, TimerKind as CoreKind, TimerState, Timers};
-        use heem_protocol::notifications::{
-            NotificationChanged, NotificationDelivered, NotificationId, Section,
-        };
-
-        let (server, _data, _sink, mut one) = one_device("phone").await;
-        let actor = server
-            .state
-            .identity
-            .actor(&one.id, Some(&one.person))
-            .unwrap();
-        // Set on a device that is away, so the server rings the person's phone.
-        // Its own timers a phone rings itself.
-        let actor = heem_core::ports::permission::Actor {
-            device: DeviceId("away".to_owned()),
-            ..actor
-        };
-        let set = |label: &str| {
-            server.state.timers.set(
-                &actor,
-                NewTimer {
-                    kind: CoreKind::Timer,
-                    label: label.to_owned(),
-                    duration_ms: Some(1000),
-                    minute_of_day: None,
-                    due_date: None,
-                    repeat_days: Vec::new(),
-                    ring_on: None,
-                },
-            )
-        };
-
-        // Waits for the ring of a timer: the notification that needs attention.
-        async fn ring_of(
-            ui: &mut Ui,
-        ) -> (NotificationId, heem_protocol::notifications::TimerRingRef) {
-            loop {
-                let (delivered, _) = ui.expect::<NotificationDelivered>().await;
-                let notification = delivered.notification;
-                if notification.section == Section::NeedsAttention
-                    && let Some(ring) = notification.timer_ring
-                {
-                    return (notification.notification_id, ring);
-                }
-            }
-        }
-
-        // Acknowledge stops the timer.
-        let first = set("tea").await.unwrap();
-        let (ring_id, ring) = ring_of(&mut one.ui).await;
-        assert_eq!(ring.timer_id.0, first.id.0);
-        one.ui
-            .send(
-                "notifications.acted",
-                json!({ "notification_id": ring_id, "action": { "type": "acknowledge" } }),
-            )
-            .await;
-        let mut state = TimerState::Ringing;
-        for _ in 0..100 {
-            state = server
-                .state
-                .timers
-                .household_timers()
-                .into_iter()
-                .find(|timer| timer.id.0 == first.id.0)
-                .map_or(TimerState::Done, |timer| timer.state);
-            if state != TimerState::Ringing {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        assert_eq!(state, TimerState::Done);
-
-        // Snooze is recorded on the ring notification.
-        let second = set("bread").await.unwrap();
-        let (ring_id, ring) = ring_of(&mut one.ui).await;
-        assert_eq!(ring.timer_id.0, second.id.0);
-        let until = Timestamp(now().0 + 600_000);
-        one.ui
-            .send(
-                "notifications.acted",
-                json!({
-                    "notification_id": ring_id,
-                    "action": { "type": "snooze", "until": until.0 },
-                }),
-            )
-            .await;
-        loop {
-            let (changed, _) = one.ui.expect::<NotificationChanged>().await;
-            if changed.notification.notification_id == ring_id
-                && changed.notification.snoozed_until.is_some()
-            {
-                assert_eq!(changed.notification.snoozed_until, Some(until));
-                break;
-            }
-        }
-        server.shutdown().await;
-    }
-
-    /// The server again, on the data and the ports it had.
-    async fn restarted(
-        data: &std::path::Path,
-        https_port: u16,
-        http_port: u16,
-    ) -> heem_server::RunningServer {
-        let mut config = ServerConfig::new(data);
-        config.https_port = https_port;
-        config.http_port = http_port;
-        config.announce_on_mdns = false;
-        start(config).await.expect("the server starts again")
-    }
-
-    /// Proof (cut off: the server is down while the page writes): a list, an
-    /// item and its tick are in the device's copy at once and wait in the
-    /// outbox. After the device reconnects, twice, the server holds the list
-    /// with one ticked item, and so does the device's copy.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_list_written_while_cut_off_reaches_the_server_once() {
-        use heem_core::ports::lists::Lists;
-        use heem_protocol::device_copy::DeviceListSaved;
-
-        let (server, data, _sink, mut one) = one_device("desktop").await;
-        let (https_port, http_port) = (server.https_addr.port(), server.http_addr.port());
-        let address = format!("127.0.0.1:{https_port}");
-        let key = server.server_key_fingerprint.clone();
-        server.shutdown().await;
-
-        let created: DeviceListSaved = one
-            .ui
-            .ask(
-                "device_copy.list_create",
-                json!({ "list_name": "Groceries", "list_kind": "checklist", "private": false }),
-            )
-            .await;
-        assert!(created.saved);
-        let added: DeviceListSaved = one
-            .ui
-            .ask(
-                "device_copy.list_item_add",
-                json!({ "list_id": created.list_id, "item_text": "milk" }),
-            )
-            .await;
-        assert!(added.saved);
-        let item_id = added.item_id.clone().expect("the new item has an id");
-        let ticked: DeviceListSaved = one
-            .ui
-            .ask(
-                "device_copy.list_item_change",
-                json!({ "list_id": created.list_id, "item_id": item_id, "ticked": true }),
-            )
-            .await;
-        assert!(ticked.saved);
-        // Ticked and unticked again, still cut off: the second edit stands on the first.
-        let unticked: DeviceListSaved = one
-            .ui
-            .ask(
-                "device_copy.list_item_change",
-                json!({ "list_id": created.list_id, "item_id": item_id, "ticked": false }),
-            )
-            .await;
-        assert!(unticked.saved);
-
-        // The copy shows it at once.
-        let lists: DeviceLists = one.ui.ask("device_copy.lists_read", json!({})).await;
-        // (The server's own default list may be there too, from before the cut.)
-        let ours: Vec<_> = lists
-            .lists
-            .iter()
-            .filter(|list| list.list_id == created.list_id)
-            .collect();
-        assert_eq!(ours.len(), 1, "{lists:?}");
-        assert_eq!(ours[0].list_name, "Groceries");
-        assert_eq!(ours[0].lines.len(), 1);
-        assert!(!ours[0].lines[0].ticked);
-        // Cut off: the four changes wait in the outbox.
-        assert_eq!(OutboxStore::waiting(&*one.store).await.unwrap().len(), 4);
-        // The page is told the same, with the time the connection was lost.
-        let cut_off: DeviceSyncState = one.ui.ask("device_copy.sync_state_read", json!({})).await;
-        assert!(cut_off.copy_up_to_date_at.is_some());
-        let list_key = format!("list:{}", created.list_id.0);
-        let item_key = format!("{list_key}/item:{item_id}");
-        let waiting_keys: Vec<_> = cut_off
-            .waiting_changes
-            .iter()
-            .filter_map(|change| change.record_key.as_ref())
-            .collect();
-        assert_eq!(waiting_keys, [&list_key, &item_key, &item_key, &item_key]);
-
-        // Two reconnects: the server holds one item, not ticked, and the copy too.
-        for _ in 0..2 {
-            let server = restarted(data.path(), https_port, http_port).await;
-            one.ui.connect(&address, Some(&key)).await;
-            let actor = server
-                .state
-                .identity
-                .actor(&one.id, Some(&one.person))
-                .unwrap();
-            for _ in 0..100 {
-                // The outbox is empty once the server settled every change.
-                if OutboxStore::waiting(&*one.store).await.unwrap().is_empty() {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(100)).await;
-            }
-            // Home is back and all is sent: nothing waits for the page either.
-            let sent: DeviceSyncState = one.ui.ask("device_copy.sync_state_read", json!({})).await;
-            assert!(sent.waiting_changes.is_empty());
-            let items = server
-                .state
-                .lists
-                .items(&actor, &created.list_id)
-                .await
-                .unwrap_or_default();
-            assert_eq!(items.len(), 1);
-            assert_eq!(items[0].text, "milk");
-            assert!(!items[0].done);
-            // The server's events are folded in: its own default list shows, and the
-            // list written here is folded back from the server's events too. The two
-            // arrive in separate folds, so wait for both.
-            let lists: DeviceLists =
-                until(&mut one, "device_copy.lists_read", |lists: &DeviceLists| {
-                    lists
-                        .lists
-                        .iter()
-                        .any(|list| list.list_id.0 == "list-shopping")
-                        && lists.lists.iter().any(|list| {
-                            list.list_id == created.list_id
-                                && list.lines.len() == 1
-                                && !list.lines[0].ticked
-                        })
-                })
-                .await;
-            // Ours is held once.
-            let ours: Vec<_> = lists
-                .lists
-                .iter()
-                .filter(|list| list.list_id == created.list_id)
-                .collect();
-            assert_eq!(ours.len(), 1, "{lists:?}");
-            assert_eq!(ours[0].lines.len(), 1);
-            assert!(!ours[0].lines[0].ticked);
-            server.shutdown().await;
-        }
-    }
-
-    /// Proof (cut off): a list made private and then ticked while the server is
-    /// down. The tick goes to the person's own log but names the version the item
-    /// had in the household log; after the reconnect the server accepts it.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_tick_after_make_private_written_while_cut_off_is_accepted_by_the_server() {
-        use heem_core::ports::lists::Lists;
-        use heem_protocol::device_copy::DeviceListSaved;
-
-        let (server, data, _sink, mut one) = one_device("desktop").await;
-        let (https_port, http_port) = (server.https_addr.port(), server.http_addr.port());
-        let address = format!("127.0.0.1:{https_port}");
-        let key = server.server_key_fingerprint.clone();
-
-        // Online: a household list with one item the device has seen at a version.
-        let created: DeviceListSaved = one
-            .ui
-            .ask(
-                "device_copy.list_create",
-                json!({ "list_name": "Gifts", "list_kind": "checklist", "private": false }),
-            )
-            .await;
-        assert!(created.saved);
-        let added: DeviceListSaved = one
-            .ui
-            .ask(
-                "device_copy.list_item_add",
-                json!({ "list_id": created.list_id, "item_text": "book" }),
-            )
-            .await;
-        assert!(added.saved);
-        let item_id = added.item_id.clone().expect("the new item has an id");
-        for _ in 0..100 {
-            let items = one.store.stored_list_items(&created.list_id).unwrap();
-            if items
-                .iter()
-                .any(|item| item.item_id == item_id && item.item_version != Version(0))
-            {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        assert!(
-            one.store
-                .stored_list_items(&created.list_id)
-                .unwrap()
-                .iter()
-                .any(|item| item.item_version != Version(0)),
-            "the device saw the item's version"
-        );
-        server.shutdown().await;
-
-        // Cut off: make it private, then tick the item.
-        let private: DeviceListSaved = one
-            .ui
-            .ask(
-                "device_copy.list_make_private",
-                json!({ "list_id": created.list_id }),
-            )
-            .await;
-        assert!(private.saved);
-        let ticked: DeviceListSaved = one
-            .ui
-            .ask(
-                "device_copy.list_item_change",
-                json!({ "list_id": created.list_id, "item_id": item_id, "ticked": true }),
-            )
-            .await;
-        assert!(ticked.saved);
-
-        let server = restarted(data.path(), https_port, http_port).await;
-        one.ui.connect(&address, Some(&key)).await;
-        let actor = server
-            .state
-            .identity
-            .actor(&one.id, Some(&one.person))
-            .unwrap();
-        let mut done = false;
-        for _ in 0..100 {
-            let items = server
-                .state
-                .lists
-                .items(&actor, &created.list_id)
-                .await
-                .unwrap_or_default();
-            done = items.len() == 1 && items[0].done;
-            if done && OutboxStore::waiting(&*one.store).await.unwrap().is_empty() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        assert!(done, "the tick reached the server");
-        server.shutdown().await;
-    }
-
-    /// Proof: a timer rings on the device from its own copy; a snooze of it
-    /// (no time from the page) stops the ring, and it rings again once, ten
-    /// minutes later by the clock the runner is given; a stop of it reaches the
-    /// real server, which holds the timer as done.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_snoozed_timer_rings_again_once_and_its_stop_reaches_the_server() {
-        use heem_core::timers::SNOOZE_MS;
-        use heem_protocol::device_copy::DeviceTimerSaved;
-
-        struct Rings(Arc<Mutex<Vec<Ringing>>>);
-
-        impl RingSink for Rings {
-            fn ring(&self, ringing: Ringing) {
-                lock(&self.0).push(ringing);
-            }
-        }
-
-        let (server, _data, _sink, mut one) = one_device("desktop").await;
-        let rung = Arc::new(Mutex::new(Vec::new()));
-        let runner = DesktopTimers::new(one.store.clone(), Arc::new(Rings(rung.clone())));
-        let cal = FixedOffsetCalendar { offset_minutes: 0 };
-        let set: DeviceTimerSaved = one
-            .ui
-            .ask(
-                "device_copy.timer_set",
-                json!({
-                    "timer_kind": "timer", "label": "tea",
-                    "duration_ms": 60_000, "repeat_days": [],
-                }),
-            )
-            .await;
-        assert!(set.saved);
-
-        // The timer is due after a minute: it rings on this device, once.
-        let later = |ms: i64| Timestamp(now().0 + ms);
-        runner.step(later(120_000), &cal).await.unwrap();
-        assert_eq!(lock(&rung).len(), 1);
-        let due_at = lock(&rung)[0].due_at;
-
-        // A snooze: nothing rings until ten minutes have passed, then once.
-        let snoozed: DeviceTimerSaved = one
-            .ui
-            .ask(
-                "device_copy.timer_snooze",
-                json!({ "timer_id": set.timer_id, "due_at": due_at }),
-            )
-            .await;
-        assert!(snoozed.saved);
-        // The page reads it as snoozed, not ringing.
-        let read: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
-        assert_ne!(
-            read.timers[0].state,
-            heem_protocol::timers::TimerState::Ringing
-        );
-        assert_eq!(read.timers[0].rang_due_at, None);
-        assert!(read.timers[0].snoozed_until.is_some());
-        runner.step(later(121_000), &cal).await.unwrap();
-        assert_eq!(lock(&rung).len(), 1);
-        runner.step(later(SNOOZE_MS + 5_000), &cal).await.unwrap();
-        runner.step(later(SNOOZE_MS + 6_000), &cal).await.unwrap();
-        assert_eq!(lock(&rung).len(), 2);
-        assert_eq!(lock(&rung)[1].due_at, due_at);
-        // It rings again with the same occurrence.
-        let read: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
-        assert_eq!(
-            read.timers[0].state,
-            heem_protocol::timers::TimerState::Ringing
-        );
-        assert_eq!(read.timers[0].rang_due_at, Some(Timestamp(due_at)));
-        assert_eq!(read.timers[0].snoozed_until, None);
-
-        // The stop reaches the server.
-        let stopped: DeviceTimerSaved = one
-            .ui
-            .ask(
-                "device_copy.timer_stop",
-                json!({ "timer_id": set.timer_id, "due_at": due_at }),
-            )
-            .await;
-        assert!(stopped.saved);
-        let mut state = heem_core::timers::TimerState::Running;
-        for _ in 0..100 {
-            state = server
-                .state
-                .timers
-                .household_timers()
-                .into_iter()
-                .find(|timer| timer.id.0 == set.timer_id.0)
-                .map_or(heem_core::timers::TimerState::Running, |timer| timer.state);
-            if state == heem_core::timers::TimerState::Done {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        assert_eq!(state, heem_core::timers::TimerState::Done);
-        server.shutdown().await;
-    }
-
-    /// Proof: a one-shot timer that desktop A rang and nobody stopped is read as
-    /// ringing, with its due time, by desktop B, which does not ring it aloud. B's
-    /// stop ends it for both.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_one_shot_rung_on_another_desktop_is_read_ringing_and_its_stop_ends_it() {
-        use heem_protocol::device_copy::DeviceTimerSaved;
-        use heem_protocol::timers::TimerState as PageState;
-
-        let (server, _data, sink, mut one) = one_device("desktop").await;
-        let address = format!("127.0.0.1:{}", server.https_addr.port());
-        let key = server.server_key_fingerprint.clone();
-        let mut two = pair(&address, &key, &sink).await;
-        let cal = FixedOffsetCalendar { offset_minutes: 0 };
-        let runner_one = DesktopTimers::new(one.store.clone(), Arc::new(Silent));
-        let runner_two = DesktopTimers::new(two.store.clone(), Arc::new(Silent));
-
-        let set: DeviceTimerSaved = one
-            .ui
-            .ask(
-                "device_copy.timer_set",
-                json!({
-                    "timer_kind": "timer", "label": "tea",
-                    "duration_ms": 60_000, "repeat_days": [],
-                }),
-            )
-            .await;
-        assert!(set.saved);
-
-        // Desktop A rings it, a minute later by the clock it is given.
-        runner_one
-            .step(Timestamp(now().0 + 120_000), &cal)
-            .await
-            .unwrap();
-        let read: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
-        assert_eq!(read.timers[0].state, PageState::Ringing);
-        let due_at = read.timers[0].rang_due_at.expect("A rang it");
-
-        // Desktop B takes the ring in from the server, with its own clock: it
-        // does not ring, and reads the occurrence as ringing.
-        let mut seen = None;
-        for _ in 0..100 {
-            runner_two.step(now(), &cal).await.unwrap();
-            let read: DeviceTimers = two.ui.ask("device_copy.timers_read", json!({})).await;
-            if read.timers.first().map(|timer| timer.state) == Some(PageState::Ringing) {
-                seen = read.timers[0].rang_due_at;
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        assert_eq!(seen, Some(due_at));
-
-        // B stops it.
-        let stopped: DeviceTimerSaved = two
-            .ui
-            .ask(
-                "device_copy.timer_stop",
-                json!({ "timer_id": set.timer_id, "due_at": due_at }),
-            )
-            .await;
-        assert!(stopped.saved);
-        let read: DeviceTimers = two.ui.ask("device_copy.timers_read", json!({})).await;
-        assert_ne!(read.timers[0].state, PageState::Ringing);
-        assert_eq!(read.timers[0].rang_due_at, None);
-
-        // A leaves ringing too, once the stop reaches it.
-        let mut left = false;
-        for _ in 0..100 {
-            runner_one.step(now(), &cal).await.unwrap();
-            let read: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
-            if read.timers[0].state != PageState::Ringing {
-                assert_eq!(read.timers[0].rang_due_at, None);
-                left = true;
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        assert!(left, "the stop reached desktop A");
-        server.shutdown().await;
-    }
-
-    /// Proof (cut off): a pause and then an extend of a timer, written while the
-    /// server is down, are in the device's copy at once. After the reconnect a
-    /// second client sees the timer paused with the extra minute, once.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_pause_and_an_extend_written_while_cut_off_reach_another_client_once() {
-        use heem_protocol::device_copy::DeviceTimerSaved;
-        use heem_protocol::timers::TimerState as WireState;
-
-        let (server, data, sink, mut one) = one_device("desktop").await;
-        let (https_port, http_port) = (server.https_addr.port(), server.http_addr.port());
-        let address = format!("127.0.0.1:{https_port}");
-        let key = server.server_key_fingerprint.clone();
-        let mut two = pair(&address, &key, &sink).await;
-        let set: DeviceTimerSaved = one
-            .ui
-            .ask(
-                "device_copy.timer_set",
-                json!({
-                    "timer_kind": "timer", "label": "stew",
-                    "duration_ms": 3_600_000, "repeat_days": [],
-                }),
-            )
-            .await;
-        assert!(set.saved);
-        for _ in 0..100 {
-            if !server.state.timers.household_timers().is_empty() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        assert_eq!(server.state.timers.household_timers().len(), 1);
-        server.shutdown().await;
-
-        let paused: DeviceTimerSaved = one
-            .ui
-            .ask(
-                "device_copy.timer_pause",
-                json!({ "timer_id": set.timer_id }),
-            )
-            .await;
-        assert!(paused.saved);
-        let after_pause: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
-        assert_eq!(after_pause.timers[0].state, WireState::Paused);
-        let left = after_pause.timers[0]
-            .remaining_ms
-            .expect("a paused timer has time left");
-        let extended: DeviceTimerSaved = one
-            .ui
-            .ask(
-                "device_copy.timer_extend",
-                json!({ "timer_id": set.timer_id, "added_ms": 60_000 }),
-            )
-            .await;
-        assert!(extended.saved);
-        let after_extend: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
-        assert_eq!(after_extend.timers[0].state, WireState::Paused);
-        assert_eq!(after_extend.timers[0].remaining_ms, Some(left + 60_000));
-        // Cut off: both edits wait in the outbox, one after the other.
-        let waiting = OutboxStore::waiting(&*one.store).await.unwrap();
-        let kinds: Vec<&str> = waiting.iter().map(|change| change.kind.as_str()).collect();
-        assert!(
-            kinds.ends_with(&["timer.paused", "timer.extended"]),
-            "{kinds:?}"
-        );
-
-        // Back on: the second client folds the server's events into its copy.
-        let server = restarted(data.path(), https_port, http_port).await;
-        one.ui.connect(&address, Some(&key)).await;
-        two.ui.connect(&address, Some(&key)).await;
-        let runner = DesktopTimers::new(two.store.clone(), Arc::new(Silent));
-        let cal = FixedOffsetCalendar { offset_minutes: 0 };
-        let mut seen: DeviceTimers = DeviceTimers { timers: vec![] };
-        for _ in 0..100 {
-            runner.step(now(), &cal).await.unwrap();
-            seen = two.ui.ask("device_copy.timers_read", json!({})).await;
-            if seen
-                .timers
-                .first()
-                .is_some_and(|timer| timer.remaining_ms == Some(left + 60_000))
-            {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        assert_eq!(seen.timers.len(), 1);
-        assert_eq!(seen.timers[0].state, WireState::Paused);
-        assert_eq!(seen.timers[0].remaining_ms, Some(left + 60_000));
-        // Once: the server's echo of the device's own changes adds no second minute.
-        tokio::time::sleep(Duration::from_millis(1_500)).await;
-        runner.step(now(), &cal).await.unwrap();
-        let held = server.state.timers.household_timers();
-        assert_eq!(held[0].remaining_ms, Some(left + 60_000));
-        let again: DeviceTimers = one.ui.ask("device_copy.timers_read", json!({})).await;
-        assert_eq!(again.timers[0].remaining_ms, Some(left + 60_000));
-        server.shutdown().await;
-    }
-
-    /// Proof: on one connected desktop, a timer set, paused, extended and an
-    /// alarm switched off and on again are all accepted by the real server
-    /// promptly, one after the other, each carrying the device it was made on.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_chain_of_edits_on_one_connected_desktop_is_accepted_promptly() {
-        use heem_protocol::device_copy::DeviceTimerSaved;
-
-        let (server, _data, _sink, mut one) = one_device("desktop").await;
-        let held = |id: &str| {
-            server
-                .state
-                .timers
-                .household_timers()
-                .into_iter()
-                .find(|timer| timer.id.0 == id)
-        };
-        async fn wait(test: &dyn Fn() -> bool) -> bool {
-            // Polls the server for up to ten seconds.
-            for _ in 0..100 {
-                if test() {
-                    return true;
-                }
-                tokio::time::sleep(Duration::from_millis(100)).await;
-            }
-            false
-        }
-
-        // A timer: pause, then one more minute.
-        let timer: DeviceTimerSaved = one
-            .ui
-            .ask(
-                "device_copy.timer_set",
-                json!({
-                    "timer_kind": "timer", "label": "stew",
-                    "duration_ms": 3_600_000, "repeat_days": [],
-                }),
-            )
-            .await;
-        assert!(timer.saved);
-        assert!(wait(&|| held(&timer.timer_id.0).is_some()).await);
-        let paused: DeviceTimerSaved = one
-            .ui
-            .ask(
-                "device_copy.timer_pause",
-                json!({ "timer_id": timer.timer_id }),
-            )
-            .await;
-        assert!(paused.saved);
-        assert!(
-            wait(&|| held(&timer.timer_id.0)
-                .is_some_and(|t| t.state == heem_core::timers::TimerState::Paused))
-            .await,
-            "the pause was not accepted"
-        );
-        let extended: DeviceTimerSaved = one
-            .ui
-            .ask(
-                "device_copy.timer_extend",
-                json!({ "timer_id": timer.timer_id, "added_ms": 60_000 }),
-            )
-            .await;
-        assert!(extended.saved);
-        assert!(
-            wait(&|| held(&timer.timer_id.0).is_some_and(|t| {
-                t.remaining_ms.is_some_and(|left| left > 3_600_000 - 60_000)
-                    && t.remaining_ms != Some(3_600_000)
-            }))
-            .await,
-            "the extend was not accepted"
-        );
-
-        // An alarm: off, then on again.
-        let alarm: DeviceTimerSaved = one
-            .ui
-            .ask(
-                "device_copy.timer_set",
-                json!({
-                    "timer_kind": "alarm", "label": "wake",
-                    "minute_of_day": 600, "due_date": "2100-01-15", "repeat_days": [],
-                }),
-            )
-            .await;
-        assert!(alarm.saved);
-        assert!(wait(&|| held(&alarm.timer_id.0).is_some()).await);
-        for on in [false, true] {
-            let switched: DeviceTimerSaved = one
-                .ui
-                .ask(
-                    "device_copy.timer_change",
-                    json!({ "timer_id": alarm.timer_id, "switched_on": on }),
-                )
-                .await;
-            assert!(switched.saved);
-            assert!(
-                wait(&|| held(&alarm.timer_id.0).is_some_and(|t| t.switched_on == on)).await,
-                "the switch to {on} was not accepted"
-            );
-        }
-        // Off and on again, it still rings on the day that was chosen.
-        assert_eq!(
-            held(&alarm.timer_id.0).unwrap().due_date,
-            "2100-01-15".parse().ok()
-        );
-        // The server has the change before its answer reaches the device, so the
-        // outbox is asked for a moment too.
-        let mut left_waiting = true;
-        for _ in 0..100 {
-            left_waiting = OutboxStore::waiting(&*one.store)
-                .await
-                .unwrap()
-                .iter()
-                .any(|change| change.kind.starts_with("timer."));
-            if !left_waiting {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        assert!(!left_waiting, "a timer change is left waiting");
-        server.shutdown().await;
-    }
-
-    /// Proof: a timer cancelled while cut off, which another device edited in
-    /// the meantime, is refused by the server. The cancelling device gets the
-    /// timer back, with the other device's edit.
-    #[tokio::test]
-    async fn a_cancel_the_server_refuses_brings_the_timer_back_with_the_other_edit() {
-        use heem_core::timers::device::DeviceTimers as CoreTimers;
-        use heem_core::timers::{TimerId, TimerKind as CoreKind, TimerState as CoreState};
-        use heem_protocol::ids::Timestamp;
-        use heem_protocol::timers::{TIMER_PAUSED, TimerPaused};
-
-        let (copy, store, _dir) = offline_copy();
-        let device = DeviceId("d1".into());
-        store.keep_signed_in_device(&device, 1).unwrap();
-        let fired = Arc::new(AtomicUsize::new(0));
-        copy.timers_notice().set({
-            let fired = fired.clone();
-            move || {
-                fired.fetch_add(1, Ordering::SeqCst);
-            }
-        });
-        let id = TimerId("t1".into());
-        store
-            .save_timer(&DeviceTimer {
-                timer_id: id.clone(),
-                timer_kind: CoreKind::Timer,
-                label: "stew".into(),
-                set_by_person_id: None,
-                set_on_device_id: device.clone(),
-                ring_on_device_id: None,
-                duration_ms: Some(3_600_000),
-                minute_of_day: None,
-                due_date: None,
-                repeat_days: vec![],
-                started_at: Some(Timestamp(0)),
-                next_due_at: Some(Timestamp(3_600_000)),
-                remaining_ms: None,
-                timer_state: CoreState::Running,
-                last_rang_due_at: None,
-                finished_by_device_ring: false,
-                switched_on: true,
-                snoozed: None,
-                ringing: None,
-                version: Version(2),
-            })
-            .unwrap();
-
-        // Cut off: the device cancels the timer. It is gone from the page.
-        let generation = store.signed_in_generation().unwrap().unwrap();
-        let before = store.load_timers().unwrap().remove(0);
-        let plan = CoreTimers::new(store.clone(), device.clone())
-            .plan_local_cancel(&id, ChangeId("cancel-1".into()))
-            .unwrap();
-        assert!(
-            store
-                .cancel_locally(&before, &plan.change, &generation)
-                .unwrap()
-        );
-        assert!(store.load_timers().unwrap().is_empty());
-
-        // Another device paused the timer meanwhile: the server's event still
-        // folds into the timer the cancel hides.
-        let paused = LogEvent {
-            seq: Seq(3),
-            kind: TIMER_PAUSED.into(),
-            record_key: Some("timer:t1".into()),
-            by: None,
-            at: Timestamp(0),
-            data: serde_json::to_value(TimerPaused {
-                timer_id: heem_protocol::ids::TimerId("t1".into()),
-                remaining_ms: 1_000_000,
-                made_on: None,
-            })
-            .unwrap(),
-        };
-        let events = Events {
-            log: LogId::Household,
-            events: vec![paused],
-        };
-        SyncClient::new(store.sync_stores())
-            .on_events(events)
-            .await
-            .unwrap();
-        DesktopTimers::new(store.clone(), Arc::new(Silent))
-            .step(now(), &FixedOffsetCalendar { offset_minutes: 0 })
-            .await
-            .unwrap();
-        assert!(store.load_timers().unwrap().is_empty());
-
-        // The server refused the cancel: the timer is back, as the server has it.
-        let refusal = RefusedChange {
-            change: plan.change.change.clone(),
-            current: json!({}),
-            version: Version(3),
-            reason: None,
-        };
-        let result = PushResult {
-            accepted: vec![],
-            refused: vec![refusal],
-        };
-        // The refused cancel leaves the outbox and the timer comes back in that one
-        // step, before the host is told: an app that stops in between loses nothing.
-        let refused = SyncClient::new(store.sync_stores())
-            .on_push_result(result.clone())
-            .await
-            .unwrap();
-        assert_eq!(refused.len(), 1);
-        assert_eq!(store.load_timers().unwrap().len(), 1);
-        copy.sync_handled(&Envelope::new(MessageId(2), &result).unwrap(), &refused)
-            .await;
-        let back = store.load_timers().unwrap();
-        assert_eq!(back.len(), 1);
-        assert_eq!(back[0].timer_state, CoreState::Paused);
-        assert_eq!(back[0].remaining_ms, Some(1_000_000));
-        assert_eq!(fired.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test]
