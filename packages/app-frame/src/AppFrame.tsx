@@ -48,6 +48,7 @@ import {
 import { usePlatform } from "./platform/PlatformProvider";
 import type { AppPlatform } from "./platform/platform";
 import { DesktopScreens, type DesktopScreensProps } from "./screens";
+import type { OpenRequest } from "./screens/DesktopScreens";
 import { watchVoiceState } from "./screens/lastVoiceState";
 import { sidePersonOf } from "./screens/sidePerson";
 import { usePeople } from "./screens/usePeople";
@@ -71,7 +72,8 @@ import { TabletRoot } from "./tablet/TabletRoot";
 
 type Screen = "setup" | "main" | "settings";
 
-// How long a touch on a report's notification waits for the server.
+// How long a touch on a notification waits: for the server's word on a report,
+// and in a web app for its row.
 const REPORT_WAIT_MS = 60_000;
 // `?settings=voice/listening` opens the Voice group.
 const settingsGroupAtStart = new URLSearchParams(location.search)
@@ -234,6 +236,7 @@ export function AppFrame({
     mainWindow,
     launcher,
     pageAddresses: addresses,
+    systemNotifications,
   } = platform;
   const form = platform.registrationForm();
   const isWebApp = form === "web_app";
@@ -336,6 +339,11 @@ export function AppFrame({
     isInPlace.current = true;
     setSettled((count) => count + 1);
   }, []);
+  // A household device has none of the browser's notifications. Who it is, is
+  // only known further down.
+  const isKioskNow = useRef(false);
+  const ownSystemNotifications = () =>
+    isKioskNow.current ? undefined : systemNotifications;
   const {
     cards,
     showCard,
@@ -347,9 +355,17 @@ export function AppFrame({
     cardsHeld,
   } = useNotificationCards(
     feed,
-    // The desktop's own sound, for a delivery shown for the first time. The
-    // phone plays its own in Kotlin; a browser has none.
-    phone ? undefined : platform.cards?.playNotificationSound,
+    (delivered) => {
+      // The desktop's own sound, for a delivery shown for the first time. The
+      // phone plays its own in Kotlin.
+      if (!phone) platform.cards?.playNotificationSound(delivered.arrival);
+      // A browser makes the sound with its own notification.
+      ownSystemNotifications()?.show(delivered);
+    },
+    {
+      changed: (notification) => ownSystemNotifications()?.update(notification),
+      removed: (id) => ownSystemNotifications()?.takeDown(id),
+    },
   );
   // Goes up when a card of the assistant's area asks for the page "Your voice".
   const [yourVoiceRequest, setYourVoiceRequest] = useState(0);
@@ -559,6 +575,11 @@ export function AppFrame({
     identityKnown &&
     !unauthenticated &&
     household === true;
+  isKioskNow.current = kiosk;
+  // The browser gets its service worker as soon as a person's page starts.
+  useEffect(() => {
+    if (!kiosk) return systemNotifications?.subscribe(() => {});
+  }, [kiosk, systemNotifications]);
   // The browser's Back and Forward. What asks before it is left asks here too.
   const leaveForAddress = (address: string | undefined, go: () => void) => {
     // Something open on the page closes first, and the page stays.
@@ -686,19 +707,44 @@ export function AppFrame({
     error: adminError,
     onPress: () => openPanel(),
   };
-  // On a phone and in a web app a report is reviewed in the admin panel. On a
-  // phone a touch on its notification opens the browser there, once the server
-  // can sign it in.
+  // In a web app a touch on the browser's notification opens what a touch on its
+  // row opens: the Overview, and there what the row does.
+  const [openRequest, setOpenRequest] = useState<OpenRequest>();
+  const openTappedRow = (notificationId: string, until: number) => {
+    const open = () => {
+      // The screen that the person chose to open on does not take over.
+      openedAtStart.current = true;
+      setIsPageKnown(true);
+      openArea("overview");
+      setScreen("main");
+      setOpenRequest({ notificationId, until });
+    };
+    setListOpen(false);
+    setSheetOpen(false);
+    leaveSettingsThen(() =>
+      leaveSheets(() => {
+        if (screenNow.current === "settings") askToLeave(open);
+        else open();
+      }),
+    );
+  };
+  const openTappedRowNow = useRef(openTappedRow);
+  openTappedRowNow.current = openTappedRow;
+  // On a phone and in a web app a report is reviewed in the admin panel. A touch
+  // on its notification opens the browser there, once the server can sign it in.
   const [tapped, setTapped] = useState<{
     notificationId: string;
     at: number;
   }>();
   useEffect(
     () =>
-      watchTappedNotification?.((notificationId) =>
-        setTapped({ notificationId, at: Date.now() }),
-      ),
-    [watchTappedNotification],
+      watchTappedNotification?.((notificationId) => {
+        const at = Date.now();
+        setTapped({ notificationId, at });
+        if (isWebApp)
+          openTappedRowNow.current(notificationId, at + REPORT_WAIT_MS);
+      }),
+    [watchTappedNotification, isWebApp],
   );
   useEffect(() => {
     if (!tapped || !signedIn) return;
@@ -819,6 +865,7 @@ export function AppFrame({
                 })
               }
               areaRequest={areaRequest}
+              openRequest={openRequest}
               // Known here where a Back closes it.
               sheetOpen={phone || addresses ? sheetOpen : undefined}
               onSheetOpenChange={phone || addresses ? setSheetOpen : undefined}
@@ -848,6 +895,7 @@ export function AppFrame({
             listeningApi={platform.listening}
             microphoneApi={platform.microphone}
             cardTextApi={kiosk ? undefined : platform.cardText}
+            systemNotificationsApi={kiosk ? undefined : systemNotifications}
             appUpdateApi={kiosk ? undefined : platform.appUpdate}
             // The household tablet's accent is in its own settings (TabletRoot).
             accent={

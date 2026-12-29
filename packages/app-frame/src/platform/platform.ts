@@ -5,6 +5,7 @@
 import type {
   Capabilities,
   DeviceForm,
+  Notification,
   NotificationDelivered,
 } from "@heem/bridge";
 import type { ClosedCards, EnrolmentRecorder } from "@heem/screens";
@@ -100,6 +101,11 @@ export interface AppPlatform {
    * stop.
    */
   watchTappedNotification?(onTap: (notificationId: string) => void): () => void;
+  /**
+   * The browser's own notifications, while the page is open but not in view.
+   * Only a browser has this.
+   */
+  systemNotifications?: SystemNotifications;
 
   reset: ResetApi;
   listening?: ListeningApi;
@@ -119,6 +125,39 @@ export interface AppPlatform {
   mainWindow?: MainWindow;
   launcher?: Launcher;
   otherWindows?: OtherWindows;
+}
+
+/**
+ * - `unavailable`: the browser cannot show them, or it is not known yet.
+ * - `offer`: the person can switch them on.
+ * - `on` and `off`: what the person chose.
+ * - `blocked_untold`: the person wants them and the browser blocks them, which
+ *   nobody said "OK" to yet.
+ * - `blocked`: the browser blocks them.
+ */
+export type SystemNotificationsState =
+  | "unavailable"
+  | "offer"
+  | "on"
+  | "off"
+  | "blocked_untold"
+  | "blocked";
+
+/** The same functions as long as the page lives, to be called on their own. */
+export interface SystemNotifications {
+  subscribe: (listener: () => void) => () => void;
+  state: () => SystemNotificationsState;
+  /** Call it in the touch itself: the browser asks for leave only then. */
+  turnOn: () => void;
+  turnOff: () => void;
+  /** "Not now". */
+  postpone: () => void;
+  /** "OK" to the bar that says that the browser blocks them. */
+  acknowledgeBlocked: () => void;
+  /** A delivery that is shown for the first time. */
+  show: (delivered: NotificationDelivered) => void;
+  update: (notification: Notification) => void;
+  takeDown: (notificationId: string) => void;
 }
 
 /** The addresses of the pages, such as `timeline` or `settings/look`. */

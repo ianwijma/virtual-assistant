@@ -76,7 +76,9 @@ export function CardsRoot() {
     setListOpen,
     holdCards,
     clearCards,
-  } = useNotificationCards(feed, playNotificationSound);
+  } = useNotificationCards(feed, ({ arrival }) =>
+    playNotificationSound(arrival),
+  );
   useSignInEnded(bridge, clearCards);
   useSentItems(bridge, showCard, playSentItemSound);
   useTalkWhileMuted(showCard, dismiss, inTauri);

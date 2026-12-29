@@ -82,6 +82,7 @@ import { createSeenCards } from "../chat/seenCards";
 import { useAdvancedHistory } from "../chat/useAdvancedHistory";
 import { useCardLargeSeconds } from "../chat/useCardLargeSeconds";
 import { unreachableWords, useCopyCode } from "../notifications/CopyCodeButton";
+import { SystemNotificationsNotice } from "../notifications/systemNotifications";
 import { usePlatform } from "../platform/PlatformProvider";
 import { refusedSettingWords } from "../settings/refusedSettingWords";
 import { sayMoreSetting } from "../settings/store";
@@ -115,8 +116,16 @@ export type AreaRequest = {
   conversation?: "new" | ListedConversation;
 };
 
+/**
+ * A notification to open as a touch on its row in the Overview does, once it is
+ * in the list, and not after `until`. A new object asks again.
+ */
+export type OpenRequest = { notificationId: string; until: number };
+
 export type DesktopScreensProps = {
   bridge: Bridge;
+  /** Set it together with the Overview in `areaRequest`. */
+  openRequest?: OpenRequest;
   /** The area open at first. Left out: the Overview. */
   startArea?: string;
   /** Called when the person asks for Settings from the sheet or the side bar. */
@@ -240,6 +249,7 @@ export function DesktopScreens({
   startArea = "overview",
   onOpenSettings,
   areaRequest,
+  openRequest,
   frameless = false,
   sheetOpen,
   onSheetOpenChange,
@@ -274,6 +284,7 @@ export function DesktopScreens({
     openCardPage,
     openEmailInMail,
     pageAddresses,
+    systemNotifications,
   } = usePlatform();
   // An open list has an address of its own, so it is a key here too.
   const listsHaveKeys = pageAddresses !== undefined;
@@ -694,6 +705,34 @@ export function DesktopScreens({
     [notifications, timerEntries],
   );
 
+  // What a touch on a row of the Overview opens here.
+  const openRow = (notification: Notification) => {
+    review.openReport(notification);
+    // A new email opens its sheet.
+    if (opensEmail(notification, personId)) {
+      openEmail(notificationEmail(notification.notification_id));
+    }
+    // A notice about a list opens that list.
+    if (notification.list_ref)
+      setOpenKey(listSlotKey(notification.list_ref.list_id));
+  };
+  // The one still to open, for the browser's notification that was touched.
+  const [toOpen, setToOpen] = useState<OpenRequest>();
+  useEffect(() => setToOpen(openRequest), [openRequest]);
+  useEffect(() => {
+    // Whose it is says whether an email opens.
+    if (!toOpen || openKey !== "overview" || !session.personId) return;
+    const wanted = notifications.find(
+      (one) => one.notification_id === toOpen.notificationId,
+    );
+    if (!wanted) return;
+    setToOpen(undefined);
+    if (Date.now() > toOpen.until) return;
+    // An email that is open goes, as for whoever touches another row.
+    setOpenedEmail(undefined);
+    openRow(wanted);
+  }, [toOpen, openKey, session.personId, notifications]);
+
   const sidePerson = sidePersonOf(me);
   const { name, initial } = sidePerson;
   const callPerson = { name, initial, photo: me?.photoUrl };
@@ -899,6 +938,10 @@ export function DesktopScreens({
           }}
           notice={
             <>
+              <SystemNotificationsNotice
+                api={householdDevice ? undefined : systemNotifications}
+                wide={widthClass !== "narrow"}
+              />
               {copyCode.notice}
               {refusedChanges.failed ? (
                 <Banner kind="error" className="mb-3">
@@ -913,17 +956,12 @@ export function DesktopScreens({
             </>
           }
           onOpen={(notification) => {
-            review.openReport(notification);
+            // Not in `openRow`: for a touch on the browser's notification the
+            // frame opens the report itself.
             if (notification.feedback_report_key) {
               onOpenReport?.(notification.feedback_report_key);
             }
-            // A new email opens its sheet.
-            if (opensEmail(notification, personId)) {
-              openEmail(notificationEmail(notification.notification_id));
-            }
-            // A notice about a list opens that list.
-            if (notification.list_ref)
-              setOpenKey(listSlotKey(notification.list_ref.list_id));
+            openRow(notification);
           }}
         />
       ) : openKey === "timeline" ? (

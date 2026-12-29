@@ -56,6 +56,12 @@ import {
 import type { FollowedAccent } from "../accent/useShownAccent";
 import type { AssistantWindowApi } from "../assistantWindow/assistantWindowSettings";
 import { useAssistantWindowDraft } from "../assistantWindow/useAssistantWindowSettings";
+import {
+  SystemNotificationsSetting,
+  systemNotificationsWords,
+  useSystemNotificationsState,
+} from "../notifications/systemNotifications";
+import type { SystemNotifications } from "../platform/platform";
 import { AboutYouRow, aboutYouWords } from "./AboutYouRow";
 import { AccentRow } from "./AccentRow";
 import { AssistantWindowPage } from "./AssistantWindowPage";
@@ -133,6 +139,11 @@ export type SettingsViewProps = {
    * there is no group "Notifications" (the phone, a household computer).
    */
   cardTextApi?: CardTextApi;
+  /**
+   * The browser's own notifications, with a switch in the same group, which a
+   * web app then has.
+   */
+  systemNotificationsApi?: SystemNotifications;
   /**
    * The desktop client's own update. Without it, or where the app does not
    * update itself, there is no group "Updates" and no bar.
@@ -347,6 +358,7 @@ export function SettingsView({
   hideSounds = false,
   microphoneApi,
   cardTextApi,
+  systemNotificationsApi,
   appUpdateApi,
   accent,
   yourVoice,
@@ -366,6 +378,9 @@ export function SettingsView({
   const commandKeys = useCommandKeys(commandKeysApi);
   const phoneListening = usePhoneListening(phoneSettingsApi);
   const appUpdate = useAppUpdate(appUpdateApi);
+  const systemNotificationsState = useSystemNotificationsState(
+    systemNotificationsApi,
+  );
   const assistantWindow = useAssistantWindowDraft(assistantWindowApi, active);
   const [search, setSearch] = useState("");
   const [asking, setAsking] = useState(false);
@@ -754,6 +769,13 @@ export function SettingsView({
     !!cardTextApi &&
     (!search.trim() ||
       cardTextSearchTexts.some((text) => matches(text, search)));
+  // The same for the switch of the browser's notifications.
+  const systemNotificationsFound =
+    systemNotificationsState !== "unavailable" &&
+    (!search.trim() ||
+      Object.values(systemNotificationsWords).some((text) =>
+        matches(text, search),
+      ));
   // The same for a phone's own row.
   const doNotDisturbFound =
     !!phoneSettingsApi &&
@@ -784,7 +806,7 @@ export function SettingsView({
               : group.group_id === "danger"
                 ? dangerFound
                 : group.group_id === "notifications"
-                  ? cardTextFound
+                  ? cardTextFound || systemNotificationsFound
                   : group.group_id === "about_you"
                     ? aboutYouFound
                     : group.group_id === "updates"
@@ -1441,6 +1463,13 @@ export function SettingsView({
                       ) : null}
                       {group.group_id === "notifications" && cardTextApi ? (
                         <CardTextSettings api={cardTextApi} />
+                      ) : null}
+                      {group.group_id === "notifications" &&
+                      systemNotificationsApi &&
+                      systemNotificationsFound ? (
+                        <SystemNotificationsSetting
+                          api={systemNotificationsApi}
+                        />
                       ) : null}
                       {group.group_id === "updates" &&
                       appUpdateApi &&
