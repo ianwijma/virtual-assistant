@@ -11,9 +11,9 @@ import { PAGE_ORIGIN } from "./page-address";
 
 const MEGABYTE = 1024 * 1024;
 
-/** How long an older tab is frozen. A tab in the background may slow its timers
- * down to one a second, which is not frozen. */
-const FROZEN_MS = 3000;
+/** How long the worker of an older tab stands still, at least. A tab in the
+ * background may slow its timers down to one a second, which is not a pause. */
+const PAUSE_MS = 3000;
 
 /** The one error that belongs here: no server runs behind the page. */
 const EXPECTED_ERROR = /^WebSocket connection to /;
@@ -90,13 +90,15 @@ async function expectStored(page: Page, text: string) {
   await expect.poll(() => hasStored(page, text)).toBe(true);
 }
 
-/** The core tells a page that opens where it was: at one of these places. */
+/** The core tells a page that opens where it was: at one of these places. Gives
+ * the one it was. */
 async function expectKeptLocation(page: Page, ...locations: string[]) {
   await expect
     .poll(() => received(page, "session.page_location"))
     .toHaveLength(1);
   const [kept] = await received(page, "session.page_location");
   expect(locations.map((location) => ({ location }))).toContainEqual(kept);
+  return (kept as { location: string }).location;
 }
 
 /** The page's worker ran before `from` and after `to`, and never in between. */
@@ -132,33 +134,46 @@ test("the copy is still there after the browser was closed", async () => {
   });
 });
 
-for (const lastWrite of [undefined, "as_it_froze"]) {
+/** Pause the tab's worker, right after it was asked to write `lastWrite`. Gives
+ * the time from which it stands still. */
+function pause(page: Page, lastWrite: string | undefined) {
+  // Both messages go out in one step, so the worker gets them back to back.
+  return page.evaluate((location) => {
+    if (location) window.savedCopy.send("session.page_location", { location });
+    return window.savedCopy.pauseWorker();
+  }, lastWrite);
+}
+
+for (const lastWrite of [undefined, "as_it_paused"]) {
   const title = "a tab that wakes up can not write over a newer tab";
-  test(lastWrite ? `${title}, nor finish a write` : title, async () => {
+  test(lastWrite ? `${title}, paused in a write` : title, async () => {
     await inBrowser(async (context) => {
       const older = await openTab(context);
       await goTo(older, "of_the_older_tab");
       await expectStored(older, "of_the_older_tab");
-      const olderTab = await context.newCDPSession(older);
-      if (lastWrite) await goTo(older, lastWrite);
-      await olderTab.send("Page.setWebLifecycleState", { state: "frozen" });
+      const pausedFrom = await pause(older, lastWrite);
 
+      // The newer tab opens and writes while the older one stands still. The
+      // last write was stored before that, or it never is.
       const newer = await openTab(context);
-      // How far the last write came depends on the moment of the freeze.
       const stored = ["of_the_older_tab"];
       if (lastWrite) stored.push(lastWrite);
-      await expectKeptLocation(newer, ...stored);
-      const frozenFrom = Date.now();
+      const kept = await expectKeptLocation(newer, ...stored);
       await goTo(newer, "of_the_newer_tab");
       await expectStored(newer, "of_the_newer_tab");
-      await newer.waitForTimeout(FROZEN_MS);
+      await newer.waitForTimeout(PAUSE_MS);
 
-      const frozenTo = Date.now();
-      await olderTab.send("Page.setWebLifecycleState", { state: "active" });
+      const pausedTo = await older.evaluate(() =>
+        window.savedCopy.wakeWorker(),
+      );
       await goTo(older, "too_late");
       await expectSaveFailed(older, "place_taken");
-      await expectStoodStill(older, frozenFrom, frozenTo);
+      await expectStoodStill(older, pausedFrom, pausedTo);
 
+      expect(await hasStored(newer, "too_late")).toBe(false);
+      if (lastWrite && kept !== lastWrite) {
+        expect(await hasStored(newer, lastWrite)).toBe(false);
+      }
       await expectKeptLocation(await openTab(context), "of_the_newer_tab");
     });
   });

@@ -5,6 +5,7 @@ import {
   type SavedCopyOpenFailure,
 } from "../src/saved-copy-worker";
 import type { Envelope, Messages } from "../src/types/protocol";
+import { type PauseRequest, RUNNING, STANDING_STILL } from "./worker-pause";
 
 export const DATABASE_NAME = "heem-test-copy";
 
@@ -17,6 +18,13 @@ declare global {
       openFailures: SavedCopyOpenFailure[];
       /** The times at which the worker ran, see worker.ts. */
       pulses: number[];
+      /**
+       * Make the worker stand still, after everything that was sent to it
+       * before. Gives the time once it does.
+       */
+      pauseWorker(): Promise<number>;
+      /** Let the worker go on. Gives the time just before that. */
+      wakeWorker(): number;
       /** Whether the browser has stored a database block with this text in it. */
       hasStored(text: string): Promise<boolean>;
     };
@@ -51,6 +59,23 @@ const bridge = createSavedCopyBridge(
 );
 bridge.subscribe((envelope) => received.push(envelope));
 
+const workerState = new Int32Array(new SharedArrayBuffer(4));
+
+async function pauseWorker(): Promise<number> {
+  worker.postMessage({ workerState } satisfies PauseRequest);
+  while (Atomics.load(workerState, 0) !== STANDING_STILL) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  return Date.now();
+}
+
+function wakeWorker(): number {
+  const wokenAt = Date.now();
+  Atomics.store(workerState, 0, RUNNING);
+  Atomics.notify(workerState, 0);
+  return wokenAt;
+}
+
 function answerOf<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
@@ -84,5 +109,7 @@ window.savedCopy = {
   received,
   openFailures,
   pulses,
+  pauseWorker,
+  wakeWorker,
   hasStored,
 };
