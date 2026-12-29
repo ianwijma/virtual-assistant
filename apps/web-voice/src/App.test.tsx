@@ -12,6 +12,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { App } from "./App";
 import type { CoreEvents } from "./bridge";
 import { browserPlatform } from "./browserPlatform";
+import { LOOK_AGAIN_MS } from "./messages";
 import { REMOVAL_WAIT_MS, WITHDRAW_WAIT_MS } from "./session";
 import { createTabPlace } from "./tabPlace";
 import { START_WAIT_MS } from "./WebApp";
@@ -104,6 +105,8 @@ async function openPage(changed: Record<string, Message> = {}) {
     clearCopy,
     answers,
     say: (...message: Message) => act(async () => give(message)),
+    /** The same within an `act`, for messages that come right after another. */
+    give: (...message: Message) => give(message),
     end: (how: (events: CoreEvents) => void) =>
       act(async () => events && how(events)),
     bodiesOf: (type: string) =>
@@ -154,6 +157,38 @@ test("before the first set-up of home is finished there is only a message", asyn
     document.dispatchEvent(new Event("visibilitychange"));
   });
   expect(loadAnew).toHaveBeenCalledOnce();
+});
+
+test("a page in view notices by itself that the first set-up is finished", async () => {
+  vi.useFakeTimers();
+  try {
+    const { say, give, bodiesOf, loadAnew } = await openPage({
+      "signin.methods_read": ["signin.methods", { has_google: false }],
+    });
+    const wait = () => act(() => vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS));
+    const needed: Message = ["setup.needed", { mail_account_set: false }];
+    await act(async () => {
+      give(...welcome());
+      give(...needed);
+    });
+    await wait();
+    // The next look waits for the answer to this one.
+    await wait();
+    expect(bodiesOf("session.connect")).toHaveLength(1);
+    // Not finished yet: home says so right after its welcome.
+    await act(async () => {
+      give(...welcome());
+      give(...needed);
+    });
+    expect(loadAnew).not.toHaveBeenCalled();
+    expect(title()).toBe("Finish setting up Heem");
+    await wait();
+    expect(bodiesOf("session.connect")).toHaveLength(2);
+    await say(...welcome());
+    expect(loadAnew).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("a browser that is set up opens without home, until home removed it", async () => {
@@ -224,27 +259,90 @@ test("a device that is not approved forgets that it waits", async () => {
   expect(loadAnew).toHaveBeenCalledOnce();
 });
 
-test("who stops waiting takes the request back, but does not wait long for home", async () => {
+test("who stops waiting goes on waiting until home took the request back", async () => {
   vi.useFakeTimers();
   try {
-    const page = await openPage({
+    const { say, bodiesOf, loadAnew } = await openPage({
       "device_copy.waiting_registration_read": waits,
     });
-    await page.say(...welcome());
+    const startOver = () =>
+      screen.queryByRole("button", { name: "Start over" });
+    const problem = () => screen.queryByText("Home did not answer. Try again.");
+    expect(startOver()).toBeNull();
+    await say(...welcome());
     await press("Start over");
-    expect(page.bodiesOf("signin.withdraw")).toEqual([{ waiting_token: "t1" }]);
-    expect(page.loadAnew).not.toHaveBeenCalled();
-    // Home says nothing. The device does not announce itself any more.
-    await page.say(...welcome());
-    expect(page.bodiesOf("signin.register")).toHaveLength(1);
+    await press("Start over");
+    expect(bodiesOf("signin.withdraw")).toEqual([{ waiting_token: "t1" }]);
+
     await act(() => vi.advanceTimersByTimeAsync(WITHDRAW_WAIT_MS));
-    expect(page.loadAnew).toHaveBeenCalledOnce();
-    expect(
-      page.bodiesOf("device_copy.waiting_registration_forget"),
-    ).toHaveLength(1);
+    expect(problem()).not.toBeNull();
+    await press("Start over");
+    expect(problem()).toBeNull();
+    await say("session.connect_failed", {});
+    expect(startOver()).toBeNull();
+    // It still waits, so it is announced again.
+    await say(...welcome());
+    expect(bodiesOf("signin.register")).toHaveLength(2);
+    expect(problem()).not.toBeNull();
+    expect(bodiesOf("device_copy.waiting_registration_forget")).toEqual([]);
+
+    await press("Start over");
+    await say("signin.withdrawn", {});
+    expect(bodiesOf("device_copy.waiting_registration_forget")).toHaveLength(1);
+    expect(loadAnew).toHaveBeenCalledOnce();
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("a new connection forgets an invite that was accepted before asking an admin", async () => {
+  const { say, bodiesOf } = await openPage({
+    "signin.methods_read": ["signin.methods", { has_google: false }],
+    "signin.invite": ["signin.accepted", {}],
+    "signin.register": ["signin.waiting", { waiting_token: "t1" }],
+  });
+  const choose = (name: RegExp) =>
+    act(async () => {
+      fireEvent.click(screen.getByRole("radio", { name }));
+    });
+  await say(...welcome());
+  await press("Get started");
+  await choose(/Household/);
+  await press("Continue");
+  await choose(/invite code/);
+  await press("Continue");
+  fireEvent.change(screen.getByLabelText("Invite code"), {
+    target: { value: "123456" },
+  });
+  await press("Continue");
+  expect(title()).toBe("Name this device");
+  await press("Back");
+  await press("Back");
+  expect(bodiesOf("session.connect")).toEqual([]);
+  await choose(/Ask an admin/);
+  await press("Continue");
+  expect(bodiesOf("session.connect")).toHaveLength(1);
+  fireEvent.change(screen.getByLabelText("Device name"), {
+    target: { value: "Kitchen tablet" },
+  });
+  await press("Continue");
+  // It waits for the new connection.
+  expect(bodiesOf("signin.register")).toEqual([]);
+  await say(...welcome());
+  expect(bodiesOf("signin.register")).toHaveLength(1);
+  expect(bodiesOf("signin.invite")).toHaveLength(1);
+});
+
+test("a page that does not fit the server any more is loaded anew", async () => {
+  const { say, loadAnew, bodiesOf } = await openPage({
+    "device_copy.identity_read": signedInAs,
+  });
+  await say(...welcome("d1"));
+  await say("session.update_needed", { behind: "app" });
+  await say("session.connect_failed", {});
+  await press("Try again");
+  expect(loadAnew).toHaveBeenCalledOnce();
+  expect(bodiesOf("session.connect")).toEqual([]);
 });
 
 test("after a removal nothing shows, and the page waits until that is stored", async () => {
@@ -271,13 +369,15 @@ test("after a removal nothing shows, and the page waits until that is stored", a
 });
 
 test("who stops waiting starts over only when that is stored", async () => {
-  const { answers, loadAnew } = await openPage({
+  const { say, answers, loadAnew } = await openPage({
+    "signin.withdraw": ["signin.withdrawn", {}],
     "device_copy.waiting_registration_read": waits,
     "device_copy.waiting_registration_forget": [
       "device_copy.read_failed",
       { reason: "full" },
     ],
   });
+  await say(...welcome());
   await press("Start over");
   expect(title()).toBe("Heem could not save this");
   expect(loadAnew).not.toHaveBeenCalled();
@@ -350,7 +450,7 @@ test.each([
   ["no_storage", "Heem could not save this"],
   ["damaged", "Heem cannot open what this browser saved"],
   ["place_taken", "Heem is open in another tab"],
-  ["other", "Home cannot be reached"],
+  ["other", "Heem could not start"],
 ] as const)("a copy that does not open (%s) is told", async (reason, words) => {
   const { end, open, loadAnew } = await openPage();
   await end((events) => events.onOpenFailed({ reason, message: "" }));

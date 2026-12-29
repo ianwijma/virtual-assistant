@@ -7,8 +7,9 @@ const RIGHT_CODE = "123456";
 /**
  * Stands in for the core and its home on the dev server and in tests.
  * `?state=` says how the browser is: not set up when it is left out, or one of
- * `unfinished`, `away`, `personal`, `household`, `waiting`, `refused`, `full`,
- * `not_saved` (at the end of the set-up) and `damaged`.
+ * `unfinished`, `away`, `personal`, `household`, `waiting`, `waiting_away`,
+ * `waiting_silent` (home does not take the request back), `refused`, `full`,
+ * `not_saved` (at the end of the set-up), `damaged` and `other` (no core).
  */
 export function openFakeCore(state: string, events: CoreEvents): Bridge {
   let receive: (text: string) => void = () => {};
@@ -41,14 +42,18 @@ export function openFakeCore(state: string, events: CoreEvents): Bridge {
     "device_copy.waiting_registration_read": (_, id) =>
       say(
         "device_copy.waiting_registration",
-        state === "waiting" || state === "refused" ? { registration } : {},
+        state.startsWith("waiting") || state === "refused"
+          ? { registration }
+          : {},
         id,
       ),
     "device_copy.waiting_registration_save": (body, id) =>
       say("device_copy.waiting_registration", { registration: body }, id),
     "device_copy.waiting_registration_forget": (_, id) =>
       say("device_copy.waiting_registration", {}, id),
-    "signin.withdraw": (_, id) => say("signin.withdrawn", {}, id),
+    "signin.withdraw": (_, id) => {
+      if (state !== "waiting_silent") say("signin.withdrawn", {}, id);
+    },
     "signin.methods_read": (_, id) =>
       say("signin.methods", { has_google: false }, id),
     "signin.email": (_, id) => say("signin.code_sent", {}, id),
@@ -79,7 +84,7 @@ export function openFakeCore(state: string, events: CoreEvents): Bridge {
     say("signin.granted", { ...granted, person: "ada" }, id);
   };
 
-  if (state === "damaged" || state === "full") {
+  if (state === "damaged" || state === "full" || state === "other") {
     queueMicrotask(() => events.onOpenFailed({ reason: state, message: "" }));
   }
   const bridge = createBridge({
@@ -94,7 +99,7 @@ export function openFakeCore(state: string, events: CoreEvents): Bridge {
       receive = () => {};
     },
   });
-  if (state === "away") {
+  if (state === "away" || state === "waiting_away") {
     say("session.connect_failed", { reason: "", failure: "unreachable" });
   } else {
     say("session.welcome", {

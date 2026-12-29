@@ -7,6 +7,7 @@ import type { CoreEvents } from "./bridge";
 import type { BrowserPlatform } from "./browserPlatform";
 import { type Connection, FirstScreen } from "./FirstScreen";
 import {
+  CouldNotStart,
   Damaged,
   FinishSetUp,
   NotApproved,
@@ -59,6 +60,7 @@ export function WebApp({
   const [householdName, setHouseholdName] = useState<string>();
   const [connection, setConnection] = useState<Connection>("connecting");
   const [view, setView] = useState<View>({ at: "starting" });
+  const [isUpdateNeeded, setIsUpdateNeeded] = useState(false);
   const [ended, setEnded] = useState<Ended>();
   const [bridge, setBridge] = useState<Bridge>();
   const session = useRef<Session>(undefined);
@@ -114,6 +116,11 @@ export function WebApp({
           onConnection: (name) => {
             if (name !== undefined) setHouseholdName(name);
             setConnection(name === undefined ? "away" : "connected");
+            if (name !== undefined) setIsUpdateNeeded(false);
+          },
+          onUpdateNeeded: () => {
+            setConnection("away");
+            setIsUpdateNeeded(true);
           },
           onUnreadable: breakDown,
         });
@@ -142,18 +149,20 @@ export function WebApp({
   }
   if (ended === "not_saved") return <NotSaved onTryAgain={loadAnew} />;
 
-  const isBroken = ended === "broken";
+  if (ended === "broken") return <CouldNotStart onTryAgain={loadAnew} />;
+
   const tryAgain = () => {
-    if (isBroken || connection === "silent") loadAnew();
+    // The server has the page that fits it.
+    if (isUpdateNeeded || connection === "silent") loadAnew();
     else bridge?.send("session.connect", { address: window.location.host });
   };
-  const isAway = isBroken || connection === "away" || connection === "silent";
+  const isAway = connection === "away" || connection === "silent";
 
   if (view.at === "first") {
     return (
       <FirstScreen
         householdName={householdName}
-        connection={isBroken ? "away" : connection}
+        connection={connection}
         setUpAs={view.setUpAs}
         onTryAgain={tryAgain}
       />
@@ -165,14 +174,31 @@ export function WebApp({
         step={view.steps - 1}
         steps={view.steps}
         notice={isAway ? <OutOfReachBanner onTryAgain={tryAgain} /> : undefined}
-        onStartOver={isBroken ? undefined : () => session.current?.startOver()}
+        problem={
+          view.isWithdrawalLost && !isAway
+            ? "Home did not answer. Try again."
+            : undefined
+        }
+        // Only home can take the request back.
+        onStartOver={
+          connection === "connected"
+            ? () => session.current?.startOver()
+            : undefined
+        }
       />
     );
   }
   if (view.at === "finish_set_up") {
-    return <FinishSetUp openPage={platform.openPage} loadAnew={loadAnew} />;
+    return (
+      <FinishSetUp
+        openPage={platform.openPage}
+        loadAnew={loadAnew}
+        onLookAgain={() => session.current?.lookAgain()}
+      />
+    );
   }
-  if (isBroken || view.at === "out_of_reach") {
+  // A set-up on a page that does not fit the server cannot go on.
+  if (view.at === "out_of_reach" || (view.at === "set_up" && isUpdateNeeded)) {
     return <OutOfReach onTryAgain={tryAgain} />;
   }
   if (view.at === "not_saved") {

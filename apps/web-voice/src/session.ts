@@ -47,7 +47,8 @@ export type View =
   /** The first set-up of the server comes first. */
   | { at: "finish_set_up" }
   | { at: "set_up" }
-  | { at: "waiting"; steps: number }
+  /** `isWithdrawalLost`: home did not answer when the person wanted to stop. */
+  | { at: "waiting"; steps: number; isWithdrawalLost?: boolean }
   | { at: "refused"; why: RefusedWhy }
   | { at: "not_saved"; isTrying: boolean }
   | { at: "first"; setUpAs?: SetUpAs };
@@ -55,8 +56,13 @@ export type View =
 export type Session = {
   /** An admin has to approve: keep that, and then show it. */
   keepWaiting(registration: WaitingRegistration, steps: number): void;
-  /** The person waits no more, or was refused, and begins again. */
+  /**
+   * The person waits no more, or was refused, and begins again. Who waits does so
+   * only once home took the request back.
+   */
   startOver(): void;
+  /** Ask home again whether its first set-up is finished, with a new hello. */
+  lookAgain(): void;
   /** "Try again" on the page that says that something was not saved. */
   saveAgain(): void;
 };
@@ -75,6 +81,8 @@ export function followSignIn(
     show: (view: View) => void;
     /** Home greeted this browser, or could not be reached. */
     onConnection: (householdName: string | undefined) => void;
+    /** This page and the server are of versions that do not work together. */
+    onUpdateNeeded: () => void;
     /** What this browser stored cannot be read. */
     onUnreadable: () => void;
   },
@@ -86,6 +94,10 @@ export function followSignIn(
   let save: () => Promise<void> = async () => {};
   let isLeaving = false;
   let isConnected = false;
+  // Home said on this connection that its own first set-up is not finished.
+  let isSetUpNeeded = false;
+  // Runs out when home does not answer that it took the request back.
+  let withdrawal: ReturnType<typeof setTimeout> | undefined;
   // Home removed this browser: nothing that it says counts until a new page.
   let isRemoved = false;
 
@@ -134,13 +146,27 @@ export function followSignIn(
       bridge.request("device_copy.waiting_registration_forget", {}),
     );
 
-  /** Take the request back, where home can hear it. If not, it stays there. */
-  const takeBack = async (waiting_token: string) => {
-    if (!isConnected) return;
-    await Promise.race([
-      bridge.request("signin.withdraw", { waiting_token }).catch(() => {}),
-      after(WITHDRAW_WAIT_MS),
-    ]);
+  /** Home did not say that it took the request back: the waiting goes on. */
+  const withdrawalFailed = () => {
+    clearTimeout(withdrawal);
+    withdrawal = undefined;
+    if (view.at === "waiting") show({ ...view, isWithdrawalLost: true });
+  };
+
+  /**
+   * Home took the request back, also when it says so late. Only now the token may
+   * go: without it nobody could take the request back any more.
+   */
+  const onWithdrawn = () => {
+    clearTimeout(withdrawal);
+    withdrawal = undefined;
+    if (!waiting) return;
+    waiting = undefined;
+    store(async () => {
+      const isForgotten = await forgetsWaiting();
+      if (isForgotten) loadAnew();
+      return isForgotten;
+    });
   };
 
   /**
@@ -181,9 +207,13 @@ export function followSignIn(
    */
   const lookWhetherToSetUp = async () => {
     await bridge.request("signin.methods_read", {});
+    if (isSetUpNeeded) return;
     if (view.at === "starting" || view.at === "out_of_reach") {
       show({ at: "set_up" });
     }
+    // Finished meanwhile. The server may now send the page on to the household's
+    // address.
+    if (view.at === "finish_set_up") loadAnew();
   };
 
   const nameOf = async (personId: string) => {
@@ -231,8 +261,12 @@ export function followSignIn(
     if (welcome.device) openFirstScreen();
     else if (!rejectsDevice(welcome)) return;
     else if (view.at === "first") leaveAfterRemoval();
-    else if (waiting) void announce(waiting);
-    else if (view.at === "starting" || view.at === "out_of_reach") {
+    else if (waiting && view.at !== "finish_set_up") void announce(waiting);
+    else if (
+      view.at === "starting" ||
+      view.at === "out_of_reach" ||
+      view.at === "finish_set_up"
+    ) {
       void lookWhetherToSetUp().catch(() => {});
     }
   };
@@ -254,14 +288,19 @@ export function followSignIn(
     if (isLeaving || isRemoved) return;
     if (type === "session.welcome") {
       isConnected = true;
+      isSetUpNeeded = false;
       onWelcome(body as Messages["session.welcome"]);
     } else if (type === "session.connect_failed") {
       isConnected = false;
       handlers.onConnection(undefined);
+      if (withdrawal) withdrawalFailed();
       if (view.at === "starting") show({ at: "out_of_reach" });
-    } else if (type === "setup.needed") {
+    } else if (type === "session.update_needed") handlers.onUpdateNeeded();
+    else if (type === "setup.needed") {
+      isSetUpNeeded = true;
       if (view.at !== "first") show({ at: "finish_set_up" });
-    } else if (type === "signin.granted") openFirstScreen();
+    } else if (type === "signin.withdrawn") onWithdrawn();
+    else if (type === "signin.granted") openFirstScreen();
     else if (type === "signin.not_saved") {
       save = async () => {
         // It is answered with `signin.granted`, or with this again. Rejected: no
@@ -310,17 +349,20 @@ export function followSignIn(
     keepWaiting,
     startOver() {
       if (view.at === "refused") return loadAnew();
-      // Pressed already.
-      if (!waiting) return;
+      // Only home can take the request back. Set: it was asked already.
+      if (view.at !== "waiting" || !waiting || !isConnected || withdrawal) {
+        return;
+      }
+      show({ at: "waiting", steps: view.steps });
       const { waiting_token } = waiting;
-      waiting = undefined;
-      void takeBack(waiting_token).then(() =>
-        store(async () => {
-          const isForgotten = await forgetsWaiting();
-          if (isForgotten) loadAnew();
-          return isForgotten;
-        }),
-      );
+      withdrawal = setTimeout(withdrawalFailed, WITHDRAW_WAIT_MS);
+      bridge.send("signin.withdraw", { waiting_token });
+    },
+    lookAgain() {
+      // One that is not answered yet is not cut off by the next.
+      if (view.at !== "finish_set_up" || !isConnected) return;
+      isConnected = false;
+      bridge.send("session.connect", { address: window.location.host });
     },
     saveAgain() {
       show({ at: "not_saved", isTrying: true });

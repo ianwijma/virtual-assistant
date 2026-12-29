@@ -124,7 +124,8 @@ after it was closed in between. See [pairing](../server/pairing.md).
   hears that, and keeps it hidden at the next start without home.
 - **While the household's address is not fixed yet,** in the first set-up of
   the server, the page says "Finish setting up Heem" and leads to the admin
-  panel. No browser is set up before that. See
+  panel. No browser is set up before that. A page in view asks again every 5
+  seconds, and goes on by itself once that set-up is finished. See
   [pairing](../server/pairing.md#the-web-app).
 - **A page that is not set up shows only the set-up** (decision 2583). There
   is no way in for a visitor without it. A guest talks to a household
