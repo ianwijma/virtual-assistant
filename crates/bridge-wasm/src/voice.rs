@@ -28,6 +28,9 @@ pub struct BrowserVoice {
     speaker: RefCell<Option<Function>>,
     /// The signed-in connection. No sound goes out without one.
     session: Cell<Option<SessionId>>,
+    /// The connection the page listens for. A call ends with its connection, and
+    /// the page may hear of that only after the next one is there.
+    listening_for: Cell<Option<SessionId>>,
     link: OnceCell<(Weak<RelayCore>, Ui)>,
 }
 
@@ -37,6 +40,7 @@ impl BrowserVoice {
             player: RefCell::new(SpeechPlayer::new()),
             speaker: RefCell::new(None),
             session: Cell::new(None),
+            listening_for: Cell::new(None),
             link: OnceCell::new(),
         }
     }
@@ -87,8 +91,15 @@ impl BrowserVoice {
         self.run(|player| player.on_heard(round, samples));
     }
 
+    /// The page starts to listen, on the connection of now, or stops.
+    pub fn set_listening(&self, is_listening: bool) {
+        self.listening_for
+            .set(self.session.get().filter(|_| is_listening));
+    }
+
     pub fn on_microphone_frame(&self, bytes: Vec<u8>) {
-        if bytes.len() == MICROPHONE_FRAME_BYTES {
+        let is_heard = self.session.get().is_some() && self.listening_for == self.session;
+        if is_heard && bytes.len() == MICROPHONE_FRAME_BYTES {
             self.send_sound(bytes);
         }
     }

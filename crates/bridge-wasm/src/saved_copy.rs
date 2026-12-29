@@ -226,6 +226,15 @@ impl WasmBridge {
         }
     }
 
+    /// The page starts to listen, or stops. Frames of the microphone go out only
+    /// in between, and only on the connection it started on.
+    #[wasm_bindgen(js_name = setListening)]
+    pub fn set_listening(&self, is_listening: bool) {
+        if let Some(voice) = &self.voice {
+            voice.set_listening(is_listening);
+        }
+    }
+
     /// 20 ms of the microphone, for the server.
     #[wasm_bindgen(js_name = microphoneFrame)]
     pub fn microphone_frame(&self, bytes: Vec<u8>) {

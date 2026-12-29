@@ -34,6 +34,7 @@ declare module "#heem-bridge-wasm-app" {
       speaker: ((what: import("./core-sound").ToSpeaker) => void) | undefined,
     ): void;
     speechHeard(round: number, samples: number): void;
+    setListening(isListening: boolean): void;
     microphoneFrame(bytes: Uint8Array): void;
     microphoneQuiet(): void;
   }

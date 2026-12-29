@@ -16,6 +16,7 @@ test("the worklet's port joins the speaker and the microphone with the core", as
       speaker = next;
     },
     speechHeard: vi.fn(),
+    setListening: vi.fn(),
     microphoneFrame: vi.fn(),
     microphoneQuiet: vi.fn(),
   } satisfies SoundingCore;
@@ -45,6 +46,7 @@ test("the worklet's port joins the speaker and the microphone with the core", as
   page.listen(2);
   await settle();
   expect(core.microphoneFrame).not.toHaveBeenCalled();
+  expect(core.setListening.mock.calls).toEqual([[true], [false], [true]]);
   worklet.postMessage({ listening: 2 });
   worklet.postMessage(new Uint8Array([6]).buffer);
   await settle();
