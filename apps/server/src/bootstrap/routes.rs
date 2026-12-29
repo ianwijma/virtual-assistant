@@ -180,6 +180,7 @@ pub fn http_router(state: AppState) -> Router {
         .route("/", get(install_page))
         .route("/app", get(install_page))
         .route("/app/", get(install_page))
+        .route("/app/{*page}", get(install_page))
         .route("/ca.crt", get(ca_certificate))
         .with_state(state)
 }

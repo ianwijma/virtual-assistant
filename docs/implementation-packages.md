@@ -1798,6 +1798,28 @@ Done when: A browser is set up in either form, is still set up after a restart, 
 
 Design: [web app](design/technical/clients/web-voice.md#personal-or-household), [pairing](design/technical/server/pairing.md#the-web-app), [Google sign-in](design/technical/server/google-sign-in.md), [settings](design/technical/server/settings.md#reset).
 
+### Web app 7: the personal app
+
+A building thread. Slice 7 of [the web app plan](https://artifact.wijma.cloud/page/uqvy0o27), which keeps the state of these slices in place of the Heem Build Plan.
+
+- Overview, Timeline, lists, timers and settings in the browser, on the app's own frame and the shared screens.
+- Chatting by typing.
+- The phone's menu of all areas, and copy and paste by touch.
+- The links to the admin panel, About you and Help, with the phone's one-time sign-in link.
+- The forms for a bug or a suggestion.
+- The layout follows the width of the window. Settings that need the installed app are left out.
+- Each page has an address of its own under `/app`, which the server answers with the page.
+- Several pull requests: the server first, then the app's screens, then their addresses and links.
+- Not in it: notifications (slice 8), voice (slices 9 and 10), the household screen (slice 11), a ringing timer (slice 12) and opening without home (slice 13).
+
+Owns: `apps/web-voice`, without its sound. It also changes `packages/app-frame`, `packages/screens` and `apps/server/src/bootstrap/web_app.rs`.
+
+Needs: Web app 6.
+
+Done when: A person does in the browser what they do in the phone app, by touch and by typing.
+
+Design: [web app](design/technical/clients/web-voice.md), [phone and tablet app](design/technical/clients/mobile.md), [the look of the phone app](design/visual/phone.md), [feedback](design/technical/server/feedback.md).
+
 ### Web app 9: sound in the browser
 
 A building thread. Slice 9 of [the web app plan](https://artifact.wijma.cloud/page/uqvy0o27), which keeps the state of these slices in place of the Heem Build Plan.
