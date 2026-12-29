@@ -10,6 +10,7 @@ mod install_deb;
 mod install_form;
 mod releases;
 mod restart;
+mod state;
 mod status;
 mod upgrade;
 mod version;
@@ -18,12 +19,11 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use heem_protocol::ids::Timestamp;
-use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter, Manager};
 
 use self::install_form::InstallForm;
-use self::releases::{GithubRelease, Offer};
-use self::status::{AppUpdateStatus, OfferedUpdate, Upgrade};
+use self::state::State;
+use self::status::AppUpdateStatus;
 use self::version::Version;
 use crate::launcher::{LAUNCHER_WINDOW, show_launcher};
 use crate::storage::DeviceStore;
@@ -40,17 +40,6 @@ pub struct AppUpdates {
     state: Mutex<State>,
     /// Held by the check that is running.
     check_turn: tokio::sync::Mutex<()>,
-}
-
-/// Only for this run: the app looks again when it starts.
-#[derive(Default)]
-struct State {
-    releases: Vec<GithubRelease>,
-    last_checked_at: Option<String>,
-    checking: bool,
-    check_failed: bool,
-    upgrade: Upgrade,
-    download: Option<JoinHandle<()>>,
 }
 
 impl AppUpdates {
@@ -71,7 +60,9 @@ pub fn start(app: &AppHandle) {
         let Ok(Some(form)) = found else {
             return;
         };
-        let _ = app.state::<AppUpdates>().form.set(form);
+        let updates = app.state::<AppUpdates>();
+        let _ = updates.form.set(form);
+        read_settings(&app, &mut updates.lock());
         tell_pages(&app);
         loop {
             check(&app).await;
@@ -102,36 +93,33 @@ fn candidates_allowed(app: &AppHandle) -> bool {
         .unwrap_or_else(|| installed_version(app).is_some_and(Version::is_candidate))
 }
 
-fn current_offer(app: &AppHandle, releases: &[GithubRelease]) -> Option<Offer> {
-    let form = supported_form(app)?;
-    releases::offer(
-        releases,
-        installed_version(app)?,
-        form.kind,
-        candidates_allowed(app),
-    )
+/// Read from the device store whether this app updates itself, and the switch.
+fn read_settings(app: &AppHandle, state: &mut State) {
+    state.supported = supported_form(app).is_some();
+    state.candidates_allowed = candidates_allowed(app);
 }
 
+/// Work the offer out again: the releases or the switch changed.
+fn rework_offer(app: &AppHandle, state: &mut State) {
+    read_settings(app, state);
+    let offer = supported_form(app)
+        .zip(installed_version(app))
+        .and_then(|(form, installed)| {
+            releases::offer(
+                &state.releases,
+                installed,
+                form.kind,
+                state.candidates_allowed,
+            )
+        });
+    state.set_offer(offer);
+}
+
+/// A snapshot of what is known. It reads nothing from the device store, so the
+/// progress of a download can be told often.
 fn status(app: &AppHandle) -> AppUpdateStatus {
-    let updates = app.state::<AppUpdates>();
-    let supported = supported_form(app).is_some();
-    let release_candidates_allowed = candidates_allowed(app);
-    let state = updates.lock();
-    let offered = current_offer(app, &state.releases).map(|offer| OfferedUpdate {
-        version: offer.version.to_string(),
-        package_bytes: offer.package.size_bytes,
-        releases: offer.releases,
-    });
-    AppUpdateStatus {
-        supported,
-        installed_version: app.package_info().version.to_string(),
-        release_candidates_allowed,
-        last_checked_at: state.last_checked_at.clone(),
-        checking: state.checking,
-        check_failed: state.check_failed,
-        offered,
-        upgrade: state.upgrade,
-    }
+    let installed_version = app.package_info().version.to_string();
+    app.state::<AppUpdates>().lock().snapshot(installed_version)
 }
 
 fn tell_pages(app: &AppHandle) {
@@ -166,6 +154,7 @@ async fn check(app: &AppHandle) {
                 state.releases = releases;
                 state.last_checked_at =
                     Some(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+                rework_offer(app, &mut state);
             }
             Err(error) => eprintln!("heem: could not look for a new version: {error}"),
         }
@@ -175,6 +164,7 @@ async fn check(app: &AppHandle) {
 
 #[tauri::command]
 pub fn app_update_status(app: AppHandle) -> AppUpdateStatus {
+    read_settings(&app, &mut app.state::<AppUpdates>().lock());
     status(&app)
 }
 
@@ -196,6 +186,7 @@ pub fn set_release_candidates_allowed(
     store
         .choose_release_candidates(allowed, now)
         .map_err(|error| error.to_string())?;
+    rework_offer(&app, &mut app.state::<AppUpdates>().lock());
     tell_pages(&app);
     Ok(status(&app))
 }
@@ -206,17 +197,8 @@ pub fn start_app_upgrade(app: AppHandle, version: String) -> Result<(), String> 
     let updates = app.state::<AppUpdates>();
     {
         let mut state = updates.lock();
-        if !matches!(state.upgrade, Upgrade::None | Upgrade::Failed) {
-            return Err("an upgrade is running".to_owned());
-        }
-        let offer = current_offer(&app, &state.releases)
-            .filter(|offer| offer.version.to_string() == version)
-            .ok_or("that version is not offered")?;
-        state.upgrade = Upgrade::Downloading {
-            received_bytes: 0,
-            total_bytes: offer.package.size_bytes,
-        };
-        let running = upgrade::run(app.clone(), offer.package, form);
+        let (attempt, package) = state.begin(&version)?;
+        let running = upgrade::run(app.clone(), attempt, version, package, form);
         state.download = Some(tauri::async_runtime::spawn(running));
     }
     tell_pages(&app);
@@ -226,19 +208,9 @@ pub fn start_app_upgrade(app: AppHandle, version: String) -> Result<(), String> 
 /// Stops a download. An install that began goes on.
 #[tauri::command]
 pub fn cancel_app_upgrade(app: AppHandle) {
-    let updates = app.state::<AppUpdates>();
-    {
-        let mut state = updates.lock();
-        if !matches!(state.upgrade, Upgrade::Downloading { .. }) {
-            return;
-        }
-        state.upgrade = Upgrade::None;
-        // Dropping the download removes its folder.
-        if let Some(download) = state.download.take() {
-            download.abort();
-        }
+    if app.state::<AppUpdates>().lock().cancel() {
+        tell_pages(&app);
     }
-    tell_pages(&app);
 }
 
 /// "Upgrade" in the settings: the launcher, on its update screen.

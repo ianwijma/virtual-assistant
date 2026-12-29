@@ -2,16 +2,20 @@
 # Installs an update of Heem as root. The .deb ships it as
 # /usr/lib/heem/heem-install-update (root:root, 0755), and the app runs it as
 #
-#   pkexec /usr/lib/heem/heem-install-update <absolute .deb path> <sha256>
+#   pkexec /usr/lib/heem/heem-install-update <version> <absolute .deb path>
 #
-# The app checked the .deb, but it lies in the person's home, where any of their
-# programs could replace it while the password question is open. So this script
-# copies it into a folder only root can change, checks the checksum of THAT copy
-# and installs the copy with apt-get, which also brings in new dependencies.
+# Any program of the person can run it this way, so it trusts nothing it is
+# handed. The .deb lies in the person's home: it is read with their rights and
+# copied into a folder only root can change. This script then asks GitHub itself
+# for the checksum of that version's package, and installs the copy with apt-get
+# (which also brings in new dependencies) only when the copy has that checksum,
+# is Heem, and is newer than the installed Heem.
 #
 # Exit codes: 0 installed, 64 bad arguments, 65 wrong checksum, 67 the file
-# could not be copied, anything else is apt-get's. pkexec itself exits with 126
-# (question closed) or 127 (not allowed).
+# could not be copied, 68 the checksum could not be fetched from GitHub, 69 not
+# a package of Heem, 70 not newer than the installed one, anything else is
+# apt-get's. pkexec itself exits with 126 (question closed) or 127 (not
+# allowed).
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
@@ -20,6 +24,10 @@ unset IFS 2>/dev/null || true
 export DEBIAN_FRONTEND=noninteractive
 export LC_ALL=C
 
+releases=https://github.com/ianwijma/virtual-assistant/releases/download
+# No package of Heem comes near this.
+most_bytes=1073741824
+
 die() {
   code=$1
   shift
@@ -27,9 +35,18 @@ die() {
   exit "$code"
 }
 
-[ "$#" -eq 2 ] || die 64 "usage: heem-install-update <absolute .deb path> <sha256>"
-deb=$1
-want=$2
+[ "$#" -eq 2 ] || die 64 "usage: heem-install-update <version> <absolute .deb path>"
+version=$1
+deb=$2
+
+# The characters first: grep would look at each line of a longer text by itself.
+case $version in
+  *[!0-9.rc-]*) die 64 "not a version" ;;
+esac
+number='(0|[1-9][0-9]*)'
+printf '%s\n' "$version" |
+  grep -Eqx "$number\\.$number\\.$number(-rc\\.(0|[1-9][0-9]{0,2}))?" ||
+  die 64 "not a version"
 
 case $deb in
   /*.deb) ;;
@@ -41,11 +58,8 @@ esac
 case /$deb/ in
   */../* | */./*) die 64 "the package path must not contain . or .. parts" ;;
 esac
-[ "${#want}" -eq 64 ] || die 64 "the checksum must be 64 lowercase hex digits"
-case $want in
-  *[!0-9a-f]*) die 64 "the checksum must be 64 lowercase hex digits" ;;
-esac
 
+# Not a pipe or a device, which could keep this script waiting.
 [ -f "$deb" ] && [ ! -L "$deb" ] || die 67 "not a file: $deb"
 
 work=$(mktemp -d /tmp/heem-update.XXXXXXXXXX) || die 67 "cannot create a temporary folder"
@@ -53,12 +67,37 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 130' HUP INT TERM
 
 copy=$work/heem-update.deb
-cp -- "$deb" "$copy" 2>/dev/null || die 67 "cannot read $deb"
+# Read with the caller's rights: a path swapped for a link to a file only root
+# may read gives nothing. The time and size limits hold should it be swapped for
+# a pipe or a device.
+if [ -n "${PKEXEC_UID:-}" ]; then
+  case $PKEXEC_UID in
+    *[!0-9]*) die 64 "unexpected PKEXEC_UID" ;;
+  esac
+  group=$(id -g "$PKEXEC_UID") || die 67 "unknown caller"
+  timeout 120 setpriv --reuid="$PKEXEC_UID" --regid="$group" --clear-groups \
+    head -c "$most_bytes" -- "$deb" >"$copy" 2>/dev/null || die 67 "cannot read $deb"
+else
+  timeout 120 head -c "$most_bytes" -- "$deb" >"$copy" 2>/dev/null || die 67 "cannot read $deb"
+fi
+
+name=heem-desktop-v$version-x86_64.deb
+listed=$work/checksum
+timeout 120 /usr/lib/apt/apt-helper download-file "$releases/v$version/$name.sha256" "$listed" >&2 ||
+  die 68 "cannot fetch the checksum of $version"
 
 got=$(sha256sum -- "$copy") || die 65 "cannot hash the copy"
 got=${got%% *}
-# The checksum found is not printed: it would tell about a file only root reads.
-[ "$got" = "$want" ] || die 65 "checksum mismatch"
+# One line, as sha256sum writes it. The checksum found is not printed.
+[ "$(grep -c '' "$listed")" -eq 1 ] && [ "$(cat "$listed")" = "$got  $name" ] ||
+  die 65 "checksum mismatch"
+
+package=$(dpkg-deb -f "$copy" Package) || die 69 "not a package"
+[ "$package" = heem ] || die 69 "not a package of Heem"
+new=$(dpkg-deb -f "$copy" Version) || die 69 "the package has no version"
+# An older release, with a fault since mended, is not put back.
+installed=$(dpkg-query -W -f='${Version}' heem) || die 70 "Heem is not installed"
+dpkg --compare-versions "$new" gt "$installed" || die 70 "$new is not newer than $installed"
 
 # Readable, not writable, for apt's own download user.
 chmod 0755 "$work"

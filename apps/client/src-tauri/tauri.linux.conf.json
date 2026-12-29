@@ -29,6 +29,7 @@
       },
       "deb": {
         "depends": [
+          "ca-certificates",
           "libasound2t64 | libasound2",
           "libc6 (>= 2.34)",
           "libcairo2",

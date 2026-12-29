@@ -24,12 +24,17 @@ pub enum DebOutcome {
 
 /// Run the helper, and call `on_installing` once the password was given. Waits
 /// as long as the question and `apt-get` take.
-pub fn install(package: &CheckedPackage, on_installing: impl Fn()) -> Result<DebOutcome, String> {
+pub fn install(
+    version: &str,
+    package: &CheckedPackage,
+    on_installing: impl Fn(),
+) -> Result<DebOutcome, String> {
     check_helper(Path::new(HELPER))?;
+    // The helper asks GitHub for the checksum of this version itself.
     let mut child = child_environment::command(PKEXEC)
         .arg(HELPER)
+        .arg(version)
         .arg(&package.path)
-        .arg(&package.sha256)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .spawn()
@@ -84,28 +89,49 @@ mod tests {
 
     /// The helper's refusals, which need no root and change nothing.
     #[test]
-    fn the_helper_refuses_a_bad_path_and_a_bad_checksum() {
+    fn the_helper_refuses_a_bad_version_and_a_bad_path() {
         let helper = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../../packaging/desktop/heem-install-update");
         let code = |arguments: &[&str]| {
             Command::new("/bin/sh")
                 .arg(&helper)
                 .args(arguments)
+                .env_remove("PKEXEC_UID")
                 .output()
                 .unwrap()
                 .status
                 .code()
         };
-        let sha256 = "a".repeat(64);
-        let upper = "A".repeat(64);
         assert_eq!(code(&[]), Some(64));
-        assert_eq!(code(&["a.deb", &sha256]), Some(64));
-        assert_eq!(code(&["/tmp/a.txt", &sha256]), Some(64));
-        assert_eq!(code(&["/tmp/a b.deb", &sha256]), Some(64));
-        assert_eq!(code(&["/tmp/../etc/a.deb", &sha256]), Some(64));
-        assert_eq!(code(&["/tmp/a.deb", "abc"]), Some(64));
-        assert_eq!(code(&["/tmp/a.deb", &upper]), Some(64));
-        // A file that is not there.
-        assert_eq!(code(&["/nonexistent/a.deb", &sha256]), Some(67));
+        for version in [
+            "",
+            "v1.0.0",
+            "1.0",
+            "01.0.0",
+            "1.0.0-rc.01",
+            "1.0.0-rc.1000",
+            "1.0.0-beta.1",
+            "1.0.0/../x",
+            "1.0.0\n2.0.0",
+        ] {
+            assert_eq!(code(&[version, "/tmp/a.deb"]), Some(64), "{version:?}");
+        }
+        for path in ["a.deb", "/tmp/a.txt", "/tmp/a b.deb", "/tmp/../etc/a.deb"] {
+            assert_eq!(code(&["1.0.0", path]), Some(64), "{path}");
+        }
+
+        // Nothing but a file is read: each of these ends before GitHub is asked.
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("file");
+        std::fs::write(&file, "x").unwrap();
+        let link = folder.path().join("link.deb");
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        let pipe = folder.path().join("pipe.deb");
+        let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
+        assert!(made.success());
+        for path in [link, pipe, folder.path().join("missing.deb")] {
+            let path = path.to_str().unwrap();
+            assert_eq!(code(&["0.0.1-rc.999", path]), Some(67), "{path}");
+        }
     }
 }

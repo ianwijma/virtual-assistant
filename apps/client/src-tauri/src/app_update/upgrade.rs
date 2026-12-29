@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager};
 
-use super::download::{CheckedPackage, DownloadFolder, download};
+use super::download::{DownloadFolder, download};
 use super::install_deb::DebOutcome;
 use super::install_form::InstallForm;
 use super::releases::{PackageFile, PackageKind};
@@ -19,14 +19,27 @@ pub fn downloads_folder(app: &AppHandle) -> tauri::Result<std::path::PathBuf> {
     Ok(app.path().app_cache_dir()?.join("updates"))
 }
 
-pub async fn run(app: AppHandle, package: PackageFile, form: InstallForm) {
-    if let Err(error) = try_run(&app, package, form).await {
+/// Run the attempt with this number: once it is cancelled it changes nothing.
+pub async fn run(
+    app: AppHandle,
+    attempt: u64,
+    version: String,
+    package: PackageFile,
+    form: InstallForm,
+) {
+    if let Err(error) = try_run(&app, attempt, version, package, form).await {
         eprintln!("heem: the update was not installed: {error}");
-        set(&app, Upgrade::Failed);
+        set(&app, attempt, Upgrade::Failed);
     }
 }
 
-async fn try_run(app: &AppHandle, package: PackageFile, form: InstallForm) -> Result<(), String> {
+async fn try_run(
+    app: &AppHandle,
+    attempt: u64,
+    version: String,
+    package: PackageFile,
+    form: InstallForm,
+) -> Result<(), String> {
     let parent = downloads_folder(app).map_err(|error| error.to_string())?;
     let folder = DownloadFolder::create(&parent).map_err(|error| error.to_string())?;
     let client = github::client()?;
@@ -40,7 +53,7 @@ async fn try_run(app: &AppHandle, package: PackageFile, form: InstallForm) -> Re
                 received_bytes,
                 total_bytes,
             };
-            set_while_downloading(app, downloading);
+            leave_download(app, attempt, downloading);
         }
     })
     .await?;
@@ -50,7 +63,7 @@ async fn try_run(app: &AppHandle, package: PackageFile, form: InstallForm) -> Re
         PackageKind::AppImage => Upgrade::Installing,
     };
     // From here on it cannot be cancelled; cancelled just now, it stops.
-    if !set_while_downloading(app, next) {
+    if !leave_download(app, attempt, next) {
         return Ok(());
     }
     let installing = app.clone();
@@ -58,52 +71,47 @@ async fn try_run(app: &AppHandle, package: PackageFile, form: InstallForm) -> Re
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         // Kept until the install is over.
         let _folder = folder;
-        install(&installing, &checked, form.kind, &target)
+        match form.kind {
+            PackageKind::Deb => install_deb::install(&version, &checked, || {
+                set(&installing, attempt, Upgrade::Installing);
+            }),
+            PackageKind::AppImage => {
+                install_appimage::replace(&checked.path, &target, &checked.sha256)
+                    .map(|()| DebOutcome::Installed)
+                    .map_err(|error| format!("could not replace the AppImage: {error}"))
+            }
+        }
     })
     .await
     .map_err(|error| error.to_string())??;
 
     match outcome {
-        DebOutcome::Dismissed => set(app, Upgrade::None),
+        DebOutcome::Dismissed => set(app, attempt, Upgrade::None),
         DebOutcome::Installed => {
-            set(app, Upgrade::Restarting);
+            set(app, attempt, Upgrade::Restarting);
             restart::restart(app, &form.program).map_err(|error| error.to_string())?;
         }
     }
     Ok(())
 }
 
-fn install(
-    app: &AppHandle,
-    package: &CheckedPackage,
-    kind: PackageKind,
-    program: &std::path::Path,
-) -> Result<DebOutcome, String> {
-    match kind {
-        PackageKind::Deb => install_deb::install(package, || set(app, Upgrade::Installing)),
-        PackageKind::AppImage => install_appimage::replace(&package.path, program)
-            .map(|()| DebOutcome::Installed)
-            .map_err(|error| format!("could not replace the AppImage: {error}")),
+fn set(app: &AppHandle, attempt: u64, upgrade: Upgrade) {
+    let changed = app.state::<AppUpdates>().lock().advance(attempt, upgrade);
+    if changed {
+        tell_pages(app);
     }
 }
 
-fn set(app: &AppHandle, upgrade: Upgrade) {
-    app.state::<AppUpdates>().lock().upgrade = upgrade;
-    tell_pages(app);
-}
-
-/// Go on to `upgrade` unless the download was cancelled.
-fn set_while_downloading(app: &AppHandle, upgrade: Upgrade) -> bool {
-    {
-        let updates = app.state::<AppUpdates>();
-        let mut state = updates.lock();
-        if !matches!(state.upgrade, Upgrade::Downloading { .. }) {
-            return false;
-        }
-        state.upgrade = upgrade;
+/// Progress, or the step to the install, unless the download was cancelled.
+fn leave_download(app: &AppHandle, attempt: u64, next: Upgrade) -> bool {
+    let changed = app
+        .state::<AppUpdates>()
+        .lock()
+        .leave_download(attempt, next);
+    if changed {
+        tell_pages(app);
     }
-    tell_pages(app);
-    true
+    changed
 }
 
 #[cfg(test)]

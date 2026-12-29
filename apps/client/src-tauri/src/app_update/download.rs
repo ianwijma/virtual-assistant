@@ -76,13 +76,18 @@ pub async fn download(
         on_received(received);
     }
     file.sync_all().map_err(|error| error.to_string())?;
-    let sha256: String = hasher
+    let sha256 = hex(hasher);
+    keep_if_genuine(&path, package, received, &sha256, &checksum_file)?;
+    Ok(CheckedPackage { path, sha256 })
+}
+
+/// The checksum, in lower-case hex.
+pub fn hex(hasher: Sha256) -> String {
+    hasher
         .finalize()
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect();
-    keep_if_genuine(&path, package, received, &sha256, &checksum_file)?;
-    Ok(CheckedPackage { path, sha256 })
+        .collect()
 }
 
 fn create(path: &Path) -> std::io::Result<File> {

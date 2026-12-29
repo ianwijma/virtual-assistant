@@ -100,8 +100,14 @@ pub fn offer(
     let mut shown: HashSet<String> = HashSet::new();
     let mut changed = Vec::new();
     for (release_version, release) in published.iter().filter(|(at, _)| *at <= version) {
-        let mut changes = tidied_changes(release.body.as_deref().unwrap_or_default());
-        changes.retain(|change| shown.insert(change.clone()));
+        // Two changes with one title read as one within a release.
+        let mut titles = HashSet::new();
+        let changes: Vec<String> = tidied_changes(release.body.as_deref().unwrap_or_default())
+            .into_iter()
+            .filter(|change| shown.insert(change.bullet.clone()))
+            .filter(|change| titles.insert(change.title.clone()))
+            .map(|change| change.title)
+            .collect();
         if *release_version > installed {
             changed.push(ReleaseChanges {
                 version: release_version.to_string(),
@@ -201,6 +207,20 @@ mod tests {
                 true
             ),
             None
+        );
+    }
+
+    #[test]
+    fn changes_are_told_apart_by_their_number() {
+        let releases = [
+            release("v0.0.3", &["Fix (#1)", "Fix (#2)", "Fix (#3)"], true),
+            release("v0.0.2", &["Fix (#1)"], true),
+        ];
+        let (_, changed) = offered(&releases, "0.0.1", false).unwrap();
+        let fix = vec!["Fix".to_owned()];
+        assert_eq!(
+            changed,
+            [("0.0.3".to_owned(), fix.clone()), ("0.0.2".to_owned(), fix)]
         );
     }
 

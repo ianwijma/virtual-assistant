@@ -10,9 +10,23 @@ use tauri::AppHandle;
 
 use crate::child_environment;
 
-/// Wait for the process `$1`, at most half a minute, then become `$2`.
-const WAIT_THEN_START: &str = "n=0; while kill -0 \"$1\" 2>/dev/null && [ \"$n\" -lt 300 ]; do \
-     sleep 0.1; n=$((n+1)); done; exec \"$2\"";
+/// Wait for the process `$1`, then become `$2`. One that is still there after
+/// half a minute is told to end, and killed five seconds later: the new app is
+/// never started beside it.
+const WAIT_THEN_START: &str = r#"
+lives() { kill -0 "$1" 2>/dev/null; }
+wait_for() { n=0; while lives "$1" && [ "$n" -lt "$2" ]; do sleep 0.1; n=$((n+1)); done; }
+wait_for "$1" 300
+if lives "$1"; then
+  kill -TERM "$1" 2>/dev/null
+  wait_for "$1" 50
+  if lives "$1"; then
+    kill -KILL "$1" 2>/dev/null
+    wait_for "$1" 50
+  fi
+fi
+exec "$2"
+"#;
 
 /// Quit, and start `program` with no arguments, as a normal start: the flags of
 /// this run, such as a start in the tray, do not carry over.

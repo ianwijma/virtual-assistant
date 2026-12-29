@@ -7,6 +7,8 @@ use super::releases::ReleaseChanges;
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppUpdateStatus {
+    /// Higher in each later snapshot.
+    pub revision: u64,
     pub supported: bool,
     pub installed_version: String,
     pub release_candidates_allowed: bool,
