@@ -250,6 +250,8 @@ test("a computer has no kiosk mode, and only a phone vibrates", () => {
   expect(keys("household", "phone")).toEqual(
     expect.arrayContaining(["kiosk_mode", "vibration", "pinned_areas"]),
   );
+  expect(keys("household", "web_app")).toEqual(keys("household", "desktop"));
+  expect(keys("personal", "admin_panel")).toEqual(keys("personal", "desktop"));
   expect(keys("household", "tablet")).not.toContain("vibration");
   expect(keys("personal", "phone")).toEqual([
     "vibration",

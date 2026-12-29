@@ -123,8 +123,7 @@ costs what was typed.
 - **The web admin says at sign-in that it is the admin panel,** so it is
   never picked as a person's phone or as a device that holds timers. See
   [phone and tablet app](mobile.md#personal-use) and
-  [pairing](../server/pairing.md). The code still says desktop; that
-  changes when the web app gets its own form.
+  [pairing](../server/pairing.md).
 - **The list of devices names a browser for what it is** (decisions 2608 and
   2609): "Admin panel", with sliders as its icon, or "Personal web app" and
   "Household web app", with a browser window. The page of an admin panel in

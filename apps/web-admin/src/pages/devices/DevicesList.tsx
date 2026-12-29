@@ -11,6 +11,7 @@ import type {
   DeviceKind,
   ListedDevice,
   ListedInvite,
+  WaitingDevice,
 } from "@heem/bridge";
 import {
   Button,
@@ -31,8 +32,12 @@ const FORMS = {
   admin_panel: { word: "admin panel", icon: SlidersHorizontal },
 };
 
-/** The words for a device: "Household tablet". One that never said its form is a "device". */
+/**
+ * The words for a device: "Household tablet". One that never said its form is a
+ * "device". An admin panel is always a person's, so it does not say so (decision 2609).
+ */
 export function kindLabel(kind: DeviceKind, form?: DeviceForm): string {
+  if (form === "admin_panel") return "Admin panel";
   const word = form ? FORMS[form].word : "device";
   return `${kind === "household" ? "Household" : "Personal"} ${word}`;
 }
@@ -63,8 +68,8 @@ function inviteLine(invite: ListedInvite): string {
 export type DevicesListProps = {
   /** Every device the server lists; a revoked one is left out here. */
   devices: ListedDevice[];
-  /** Devices that asked to join, by id, name and kind. */
-  waiting: { device: string; name: string }[];
+  /** Devices that asked to join, by id, name and form. */
+  waiting: Pick<WaitingDevice, "device" | "name" | "form">[];
   invites: ListedInvite[];
   chosenId?: string;
   onChoose: (device: string) => void;
@@ -95,11 +100,11 @@ export function DevicesList(props: DevicesListProps) {
                   key={one.device}
                   leading={
                     <IconBox>
-                      <Icon icon={DeviceTablet} small />
+                      <Icon icon={kindIcon("household", one.form)} small />
                     </IconBox>
                   }
                   title={one.name}
-                  description={`Waiting · ${kindLabel("household")}`}
+                  description={`Waiting · ${kindLabel("household", one.form)}`}
                   end={<Dot kind="warning" label="Waiting" />}
                   selected={one.device === chosenId}
                   onClick={() => onChoose(one.device)}

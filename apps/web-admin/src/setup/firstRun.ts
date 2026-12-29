@@ -114,7 +114,7 @@ export async function registerBrowser(
 ): Promise<string> {
   const answer = await bridge.request("signin.register", {
     kind: "personal",
-    form: "desktop",
+    form: "admin_panel",
     name: browserName(userAgent),
     capabilities: { screen: true, text_input: true, admin_panel: true },
   });
