@@ -8,6 +8,9 @@ use heem_protocol::ids::{DeviceId, LogId, Seq, Timestamp};
 use heem_protocol::sync::{Change, LogEvent};
 use rusqlite::{Connection, OptionalExtension, params};
 
+#[cfg(not(target_arch = "wasm32"))]
+use super::place::on_disk::write_temp_file;
+use super::place::{CLIPBOARD_CONTENTS_FOLDER, is_token};
 use super::{
     DeviceStore, from_sql_integer, insert_outbox_change, log_id_text, port_error, to_sql_integer,
 };
@@ -292,26 +295,22 @@ fn read_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredClipboardRow> {
     })
 }
 
-/// An id is a plain token, so it can never name a path outside the folder.
 /// The subfolders of the contents folder that hold one folder of copies per item.
+#[cfg(not(target_arch = "wasm32"))]
 const PER_ITEM_FOLDERS: [&str; 2] = ["pasted-files", "opened-files"];
 
-fn is_token(id: &str) -> bool {
-    !id.is_empty()
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-}
-
+#[cfg(not(target_arch = "wasm32"))]
 fn io_error(error: std::io::Error) -> PortError {
     PortError::other(format!("clipboard content: {error}"))
 }
 
 /// A content file written beside the folder's files, and the path it takes once
 /// published: (temp path, final path).
+#[cfg(not(target_arch = "wasm32"))]
 pub type StagedContentFile = (std::path::PathBuf, std::path::PathBuf);
 
 /// Rename the staged file into place. The caller holds the database lock.
+#[cfg(not(target_arch = "wasm32"))]
 fn publish_staged(staged: Option<&StagedContentFile>) -> Result<(), PortError> {
     if let Some((temp_path, final_path)) = staged {
         std::fs::rename(temp_path, final_path).map_err(io_error)?;
@@ -320,6 +319,7 @@ fn publish_staged(staged: Option<&StagedContentFile>) -> Result<(), PortError> {
 }
 
 /// Remove the staged file unless the capture was kept (then it is renamed away).
+#[cfg(not(target_arch = "wasm32"))]
 fn discard_staged_unless(staged: Option<&StagedContentFile>, kept: &Result<bool, PortError>) {
     if let Some((temp_path, _)) = staged
         && !matches!(kept, Ok(true))
@@ -329,6 +329,7 @@ fn discard_staged_unless(staged: Option<&StagedContentFile>, kept: &Result<bool,
 }
 
 /// Create `path` and its missing parents, readable only by the owner (mode 0700).
+#[cfg(not(target_arch = "wasm32"))]
 pub fn create_private_dir_all(path: &std::path::Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
@@ -346,6 +347,7 @@ pub fn create_private_dir_all(path: &std::path::Path) -> std::io::Result<()> {
 }
 
 /// Create or replace a file that only its owner may read (mode 0600), with `content`.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn write_private_file(
     path: &std::path::Path,
     content: &mut dyn std::io::Read,
@@ -361,26 +363,6 @@ pub fn write_private_file(
     let mut file = options.open(path)?;
     std::io::copy(content, &mut file)?;
     Ok(())
-}
-
-/// A new file only its owner may read (mode 0600).
-#[cfg(unix)]
-fn private_file(path: &std::path::Path) -> std::io::Result<std::fs::File> {
-    use std::os::unix::fs::OpenOptionsExt;
-
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)
-}
-
-#[cfg(not(unix))]
-fn private_file(path: &std::path::Path) -> std::io::Result<std::fs::File> {
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
 }
 
 /// The phrase a trigram search looks for: quoted, so words are not operators.
@@ -506,6 +488,7 @@ impl DeviceStore {
     /// `staged` is the content file written beside the folder's files (see
     /// [`write_clipboard_temp_file`](Self::write_clipboard_temp_file)). It is renamed into
     /// place under the same lock as the row, and removed when nothing is written.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn capture_clipboard_copy(
         &self,
         generation: u64,
@@ -586,6 +569,7 @@ impl DeviceStore {
     /// nothing and returns false when a reset happened since `generation` was read.
     /// `staged` is published and removed as in
     /// [`capture_clipboard_copy`](Self::capture_clipboard_copy).
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn capture_local_clipboard_copy(
         &self,
         generation: u64,
@@ -708,23 +692,25 @@ impl DeviceStore {
             .map_err(port_error)
     }
 
-    /// Keep the bytes of an item in the contents folder and note the file in its
-    /// row. Written to a temp file and renamed, so a crash never leaves half a file.
-    /// False when the item has no content row.
+    /// Keep the bytes of an item next to the database and note the file in its
+    /// row. A crash never leaves half a file. False when the item has no content row.
     ///
     /// `generation` is the reset generation read before the bytes were fetched. When a
     /// reset happened since, or the item is gone, no file is kept and this is false.
-    pub fn keep_clipboard_content_bytes(
+    pub async fn keep_clipboard_content_bytes(
         &self,
         clipboard_item_id: &str,
         content_bytes: &[u8],
         generation: u64,
     ) -> Result<bool, PortError> {
-        let (temp_path, final_path) = self.write_clipboard_temp_file(
-            clipboard_item_id,
-            &mut std::io::Cursor::new(content_bytes),
-        )?;
-        let kept = (|| {
+        if !is_token(clipboard_item_id) {
+            return Err(PortError::other("clipboard content: not an id"));
+        }
+        let written = self
+            .place
+            .write_file(CLIPBOARD_CONTENTS_FOLDER, clipboard_item_id, content_bytes)
+            .await?;
+        {
             let connection = self.lock()?;
             // Resets bump the generation while holding this lock.
             if self.reset_generation() != generation {
@@ -734,23 +720,34 @@ impl DeviceStore {
                 .execute(
                     "UPDATE device_clipboard_item_contents SET local_file_name = ?2
                      WHERE clipboard_item_id = ?1",
-                    params![clipboard_item_id, clipboard_item_id],
+                    params![clipboard_item_id, written.file_name()],
                 )
                 .map_err(port_error)?;
             if changed == 0 {
                 return Ok(false);
             }
-            std::fs::rename(&temp_path, &final_path).map_err(io_error)?;
-            Ok(true)
-        })();
-        if !matches!(kept, Ok(true)) {
-            let _ = std::fs::remove_file(&temp_path);
+            written.publish()?;
         }
-        kept
+        self.saved().await?;
+        Ok(true)
+    }
+
+    /// The bytes kept under this file name, when they are still there.
+    pub async fn clipboard_content_bytes(
+        &self,
+        local_file_name: &str,
+    ) -> Result<Option<Vec<u8>>, PortError> {
+        if !is_token(local_file_name) {
+            return Ok(None);
+        }
+        self.place
+            .read_file(CLIPBOARD_CONTENTS_FOLDER, local_file_name)
+            .await
     }
 
     /// Write the bytes to a temp file of the contents folder. Returns the temp path
     /// and the path the file has once it is renamed into place.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn write_clipboard_temp_file(
         &self,
         clipboard_item_id: &str,
@@ -759,24 +756,12 @@ impl DeviceStore {
         if !is_token(clipboard_item_id) {
             return Err(PortError::other("clipboard content: not an id"));
         }
-        create_private_dir_all(&self.clipboard_contents_folder).map_err(io_error)?;
-        let temp_path = self
-            .clipboard_contents_folder
-            .join(format!("{clipboard_item_id}.{}.tmp", uuid::Uuid::new_v4()));
-        let final_path = self.clipboard_contents_folder.join(clipboard_item_id);
-        let written = (|| {
-            let mut file = private_file(&temp_path)?;
-            std::io::copy(content, &mut file)?;
-            file.sync_all()
-        })();
-        if let Err(error) = written {
-            let _ = std::fs::remove_file(&temp_path);
-            return Err(io_error(error));
-        }
-        Ok((temp_path, final_path))
+        write_temp_file(&self.clipboard_contents_folder, clipboard_item_id, content)
+            .map_err(io_error)
     }
 
     /// The path of a kept content file, when it is still there.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn clipboard_content_path(&self, local_file_name: &str) -> Option<std::path::PathBuf> {
         if !is_token(local_file_name) {
             return None;
@@ -787,6 +772,7 @@ impl DeviceStore {
 
     /// Remove the files of the contents folder that no row names, except those
     /// written in the last minute (a capture writes the file before its row).
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn remove_orphan_clipboard_content_files(&self) {
         let Ok(entries) = std::fs::read_dir(&self.clipboard_contents_folder) else {
             return;
@@ -836,15 +822,6 @@ impl DeviceStore {
             if !recent && !kept.contains(&name) {
                 let _ = std::fs::remove_file(entry.path());
             }
-        }
-    }
-
-    /// Remove every content file. The rows go with the sync state.
-    pub(super) fn remove_clipboard_content_files(&self) {
-        match std::fs::remove_dir_all(&self.clipboard_contents_folder) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => eprintln!("heem: clipboard contents: {error}"),
         }
     }
 

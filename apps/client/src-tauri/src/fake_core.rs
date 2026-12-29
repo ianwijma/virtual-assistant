@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 
 use heem_bridge::{Core, Ui};
+use heem_core::ports::PortError;
 use heem_protocol::assistants::{AssignedAssistant, AssistantsAssigned};
 use heem_protocol::ids::AssistantId;
 use heem_protocol::reference::Step;
@@ -232,11 +233,11 @@ impl FakeCore {
 
 #[async_trait::async_trait]
 impl Core for FakeCore {
-    async fn handle(&self, envelope: Envelope, ui: &Ui) {
+    async fn handle(&self, envelope: Envelope, ui: &Ui) -> Result<(), PortError> {
         #[cfg(debug_assertions)]
         if envelope.is::<heem_protocol::rooms::ListRooms>() {
             self.rooms(&envelope, ui);
-            return;
+            return Ok(());
         }
         if let Some(Ok(email)) = envelope.decode::<SignInEmail>() {
             self.email(&envelope, &email, ui);
@@ -250,6 +251,7 @@ impl Core for FakeCore {
         } else if let Some(Ok(typed)) = envelope.decode::<Typed>() {
             self.typed(&typed, ui);
         }
+        Ok(())
     }
 }
 

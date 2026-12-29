@@ -3,8 +3,9 @@ node_modules/
 dist/
 .env
 
-# Browser build of heem-bridge-wasm
+# Browser builds of heem-bridge-wasm: the admin panel's and the web app's
 packages/bridge/wasm/
+packages/bridge/wasm-app/
 # Browser build of heem-figure (the figure view's core)
 packages/figure-view/wasm/
 

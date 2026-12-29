@@ -9,11 +9,17 @@ use {
     js_sys as _, wasm_bindgen as _, wasm_bindgen_futures as _, web_sys as _,
 };
 
+#[cfg(all(feature = "saved-copy", not(target_arch = "wasm32")))]
+use heem_device_store as _;
+
 #[cfg(target_arch = "wasm32")]
 pub use browser::WasmBridge;
 
 #[cfg(target_arch = "wasm32")]
 mod network;
+
+#[cfg(all(feature = "saved-copy", target_arch = "wasm32"))]
+mod saved_copy;
 
 #[cfg(target_arch = "wasm32")]
 mod storage;
@@ -23,7 +29,7 @@ mod browser {
     use std::sync::Arc;
 
     use heem_bridge::relay::RelayCore;
-    use heem_bridge::{Bridge, Core};
+    use heem_bridge::{Bridge, Core, Ui};
     use heem_protocol::session::Capabilities;
 
     use crate::network::BrowserNetwork;
@@ -47,6 +53,22 @@ mod browser {
             });
             WasmBridge { bridge }
         }
+
+        /// The way to the UI, for a core that sends messages of its own.
+        pub(crate) fn ui(&self) -> Ui {
+            self.bridge.ui()
+        }
+    }
+
+    /// Where the server of this page takes connections.
+    pub(crate) fn connection_address() -> String {
+        // The page or the worker the code runs in: both have a `location`.
+        let host = js_sys::Reflect::get(&js_sys::global(), &"location".into())
+            .and_then(|location| js_sys::Reflect::get(&location, &"host".into()))
+            .ok()
+            .and_then(|host| host.as_string())
+            .unwrap_or_default();
+        format!("wss://{host}/connection")
     }
 
     #[wasm_bindgen]
@@ -62,18 +84,12 @@ mod browser {
             save_tab: js_sys::Function,
             is_admin_panel: bool,
         ) -> WasmBridge {
-            // The page or the worker the code runs in: both have a `location`.
-            let host = js_sys::Reflect::get(&js_sys::global(), &"location".into())
-                .and_then(|location| js_sys::Reflect::get(&location, &"host".into()))
-                .ok()
-                .and_then(|host| host.as_string())
-                .unwrap_or_default();
             // The browser has no threads, so `Send` and `Sync` do not matter.
             #[allow(clippy::arc_with_non_send_sync)]
             let tab = Arc::new(TabStorage::new(tab_text, save_tab));
             #[allow(clippy::arc_with_non_send_sync)]
             let relay = Arc::new(
-                RelayCore::new(Arc::new(BrowserNetwork), format!("wss://{host}/connection"))
+                RelayCore::new(Arc::new(BrowserNetwork), connection_address())
                     .with_capabilities(Capabilities {
                         screen: true,
                         text_input: true,
@@ -84,7 +100,7 @@ mod browser {
                     .retrying_start_address(),
             );
             let bridge = WasmBridge::with_core(relay.clone(), on_message);
-            let ui = bridge.bridge.ui();
+            let ui = bridge.ui();
             wasm_bindgen_futures::spawn_local(async move { relay.run(ui).await });
             bridge
         }

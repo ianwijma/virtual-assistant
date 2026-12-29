@@ -1,0 +1,79 @@
+// What the workers share: they load the core as WebAssembly and pass text through.
+
+/** What a worker posts to its page: a message of the core, or a notice of its own. */
+export type WorkerPost =
+  | string
+  | { failed: string; error: string }
+  | { tabStorage: string }
+  | { openFailed: { reason: string; message: string } };
+
+/** The core, as far as a worker uses it. */
+interface RunningCore {
+  send(text: string): Promise<void>;
+}
+
+// Only the worker globals used here.
+const scope = self as unknown as {
+  postMessage(message: WorkerPost): void;
+  addEventListener(
+    type: "message",
+    listener: (event: MessageEvent) => void,
+  ): void;
+};
+
+export function postToPage(message: WorkerPost) {
+  scope.postMessage(message);
+}
+
+/**
+ * Run a core in this worker. It is opened once the wasm is loaded and the
+ * page's first message, `{ init: ... }`, is in. `open` gets what is in `init`.
+ */
+export function runCore(
+  loadWasm: () => Promise<unknown>,
+  open: (init: unknown) => RunningCore | Promise<RunningCore>,
+) {
+  let core: RunningCore | undefined;
+  // Text that arrives before the core exists waits here, in order.
+  let queue: string[] | undefined = [];
+  // Set when the start failed: nothing is queued or forwarded any more.
+  let failed = false;
+
+  const forward = (text: string) => {
+    core?.send(text).catch((error) => {
+      console.error("bridge worker: send failed", error);
+      // Tell the page which message failed, so it can reject the request.
+      postToPage({ failed: text, error: String(error) });
+    });
+  };
+
+  const firstMessage = new Promise<unknown>((resolve) => {
+    scope.addEventListener("message", (event) => {
+      if (failed) return;
+      const data: unknown = event.data;
+      if (typeof data === "string") {
+        if (queue) queue.push(data);
+        else forward(data);
+      } else if (typeof data === "object" && data !== null && "init" in data) {
+        resolve(data.init);
+      }
+    });
+  });
+
+  Promise.all([firstMessage, loadWasm()])
+    .then(async ([init]) => {
+      core = await open(init);
+      const waiting = queue ?? [];
+      queue = undefined;
+      for (const text of waiting) forward(text);
+    })
+    .catch((error) => {
+      failed = true;
+      queue = undefined;
+      // Throw outside the promise: it becomes the worker's `error` event,
+      // which the page side turns into a failed bridge.
+      setTimeout(() => {
+        throw error;
+      });
+    });
+}

@@ -810,8 +810,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
 dependencies = [
  "iana-time-zone",
+ "js-sys",
  "num-traits",
  "serde",
+ "wasm-bindgen",
  "windows-link",
 ]
 
@@ -2266,9 +2268,25 @@ dependencies = [
  "futures",
  "heem-bridge",
  "heem-core",
+ "heem-device-store",
  "heem-protocol",
  "js-sys",
  "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "heem-browser-database"
+version = "0.0.1-rc.7"
+dependencies = [
+ "futures",
+ "js-sys",
+ "rsqlite-vfs",
+ "rusqlite",
+ "sqlite-wasm-rs",
+ "uuid",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -2295,16 +2313,19 @@ dependencies = [
  "async-trait",
  "chrono",
  "futures",
+ "heem-browser-database",
  "heem-core",
  "heem-protocol",
  "include_dir",
  "jiff 0.2.46",
+ "js-sys",
  "rusqlite",
  "rusqlite_migration",
  "serde",
  "serde_json",
  "tempfile",
  "uuid",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]
@@ -5537,7 +5558,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6cd504cecbfe7eef649988840f9a6cb768d11085efec138f8e99f160632d867"
 dependencies = [
  "cc",
+ "js-sys",
  "rsqlite-vfs",
+ "wasm-bindgen",
 ]
 
 [[package]]

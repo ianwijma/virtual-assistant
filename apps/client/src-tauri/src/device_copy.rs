@@ -1091,7 +1091,7 @@ impl DeviceCopy {
         // The sign-in this read belongs to: a write after a forget or a switch
         // is refused by the store itself.
         let generation = self.store.signed_in_generation()?;
-        let kept = self.store.kept_person_photo(&person_id.0)?;
+        let kept = self.store.kept_person_photo(&person_id.0).await?;
         let target = if lock(&self.session).is_some() {
             (self.connection)()
         } else {
@@ -1122,12 +1122,13 @@ impl DeviceCopy {
             // Fetched: keep it, unless the sign-in ended meanwhile (the store
             // checks that in the transaction of the write).
             Some(Some((content_type, bytes))) => {
-                match self.store.keep_person_photo(
+                let written = self.store.keep_person_photo(
                     generation.as_ref(),
                     &person_id.0,
                     &content_type,
                     &bytes,
-                ) {
+                );
+                match written.await {
                     Ok(true) => {}
                     Ok(false) => return Err(PortError::other("the sign-in changed")),
                     Err(error) => eprintln!("heem: person photo {}: {error}", person_id.0),
@@ -1136,7 +1137,7 @@ impl DeviceCopy {
             }
             // The server has none: forget the kept one.
             Some(None) => {
-                self.store.remove_person_photo(&person_id.0);
+                self.store.remove_person_photo(&person_id.0).await;
                 None
             }
             // The fetch failed or was cut short: the kept one.
@@ -1226,7 +1227,7 @@ impl DeviceCopy {
             state.gallery_id = gallery_id.clone();
             state.picture_ids = wanted.clone();
         }
-        if let Err(error) = self.store.drop_wallpaper_pictures_except(&wanted) {
+        if let Err(error) = self.store.drop_wallpaper_pictures_except(&wanted).await {
             eprintln!("heem: could not drop wallpaper pictures: {error}");
         }
         let kept = self.store.kept_wallpaper_picture_ids().ok()?;
@@ -1278,7 +1279,8 @@ impl DeviceCopy {
                 picture_base64: None,
             });
         };
-        if let Some((media_type, bytes)) = self.store.kept_wallpaper_picture(&picture_id.0)? {
+        let kept = self.store.kept_wallpaper_picture(&picture_id.0).await?;
+        if let Some((media_type, bytes)) = kept {
             return Ok(DeviceWallpaperPictureBytes {
                 picture_id,
                 media_type,
@@ -1306,7 +1308,7 @@ impl DeviceCopy {
         let fetched = fetched.filter(|_| still_assigned);
         if let Some((media_type, bytes)) = &fetched {
             let gallery_id = &gallery.gallery_id.0;
-            if let Err(error) = self.store.keep_wallpaper_picture(
+            let written = self.store.keep_wallpaper_picture(
                 generation.as_ref(),
                 gallery_id,
                 &picture_id.0,
@@ -1318,7 +1320,8 @@ impl DeviceCopy {
                         && state.gallery_id == *gallery_id
                         && state.picture_ids.contains(&picture_id.0)
                 },
-            ) {
+            );
+            if let Err(error) = written.await {
                 eprintln!(
                     "heem: could not keep wallpaper picture {}: {error}",
                     picture_id.0
@@ -1395,14 +1398,15 @@ async fn fetch_wallpaper_pictures<F, Fut>(
                 if !lock(wanted).wants(generation, gallery_id, &picture_id) {
                     continue;
                 }
-                if let Err(error) = store.keep_wallpaper_picture(
+                let written = store.keep_wallpaper_picture(
                     generation,
                     gallery_id,
                     &picture_id,
                     &media_type,
                     &bytes,
                     || lock(wanted).wants(generation, gallery_id, &picture_id),
-                ) {
+                );
+                if let Err(error) = written.await {
                     eprintln!("heem: could not keep wallpaper picture {picture_id}: {error}");
                 }
             }
@@ -1541,7 +1545,7 @@ impl DeviceCopy {
             };
         }
         if let Some(Ok(read)) = message.decode::<DeviceFigurePackageRead>() {
-            return DeviceCopyReply::of(&self.figure_package(read.assistant_id));
+            return DeviceCopyReply::of(&self.figure_package(read.assistant_id).await);
         }
         if message.is::<DeviceWallpaperRead>() {
             let own_device = self.store.signed_in_generation().ok().flatten();
@@ -1743,18 +1747,20 @@ impl DeviceCopy {
     /// told to show, with the choices made, and the zip kept under its hash.
     /// Both are absent when the assistant shows the sound wave or its package is
     /// not kept.
-    fn figure_package(&self, assistant_id: AssistantId) -> DeviceFigurePackage {
-        let found = self
+    async fn figure_package(&self, assistant_id: AssistantId) -> DeviceFigurePackage {
+        let shown = self
             .store
             .assistant_figures()
             .into_iter()
             .find(|figure| figure.assistant_id == assistant_id)
-            .and_then(|figure| figure.figure)
-            .and_then(|figure| {
-                let bytes = self.store.stored(&figure.package_hash)?;
-                Some((figure, STANDARD.encode(bytes)))
-            });
-        let (figure, package_base64) = found.unzip();
+            .and_then(|figure| figure.figure);
+        let package_bytes = match &shown {
+            Some(figure) => self.store.stored(&figure.package_hash).await,
+            None => None,
+        };
+        let (figure, package_base64) = shown
+            .zip(package_bytes.map(|bytes| STANDARD.encode(bytes)))
+            .unzip();
         DeviceFigurePackage {
             assistant_id,
             figure,
@@ -1987,14 +1993,12 @@ mod tests {
         let (_core, store, copy) =
             crate::relay_core_with_copy(dir.path(), crate::VoiceTaps::default()).unwrap();
         let hash = "ab12".to_owned();
-        store.keep(
-            StoredFigurePackage {
-                package_hash: hash.clone(),
-                figure_id: "axolotl".into(),
-                figure_version: "1".into(),
-            },
-            vec![0, 1, 2],
-        );
+        let record = StoredFigurePackage {
+            package_hash: hash.clone(),
+            figure_id: "axolotl".into(),
+            figure_version: "1".into(),
+        };
+        store.keep(record, vec![0, 1, 2]).await;
         store.replace_assistant_figures(&[
             AssistantFigure {
                 assistant_id: AssistantId("a1".into()),
@@ -2163,6 +2167,7 @@ mod tests {
         let (copy, store, _dir) = offline_copy();
         store
             .keep_person_photo(None, "p1", "image/png", &[0, 1, 2])
+            .await
             .unwrap();
         let photo = copy.photo(PersonId("p1".into())).await.unwrap();
         assert_eq!(photo.content_type.as_deref(), Some("image/png"));
@@ -2171,13 +2176,14 @@ mod tests {
         assert_eq!(none.photo_base64, None);
     }
 
-    #[test]
-    fn a_photo_is_a_private_file_and_a_forgotten_sign_in_removes_it() {
+    #[tokio::test]
+    async fn a_photo_is_a_private_file_and_a_forgotten_sign_in_removes_it() {
         use heem_core::ports::storage::SignInStore;
 
         let (_copy, store, dir) = offline_copy();
         store
             .keep_person_photo(None, "p1", "image/png", &[0, 1, 2])
+            .await
             .unwrap();
         let file = dir.path().join("person_photos").join("p1.photo");
         assert_eq!(std::fs::read(&file).unwrap(), [0, 1, 2]);
@@ -2189,9 +2195,9 @@ mod tests {
         }
         assert!(store.has_kept_person_photo("p1"));
 
-        futures::executor::block_on(SignInStore::forget(&*store)).unwrap();
+        SignInStore::forget(&*store).await.unwrap();
         assert!(!store.has_kept_person_photo("p1"));
-        assert_eq!(store.kept_person_photo("p1").unwrap(), None);
+        assert_eq!(store.kept_person_photo("p1").await.unwrap(), None);
         assert!(!file.exists());
     }
 
@@ -2223,6 +2229,7 @@ mod tests {
         let (copy, store, dir) = offline_copy();
         store
             .keep_person_photo(None, "p1", "image/png", &[0, 1, 2])
+            .await
             .unwrap();
         // The file is gone and something that cannot be read stands in its place.
         let file = dir.path().join("person_photos").join("p1.photo");
@@ -2652,6 +2659,7 @@ mod tests {
         // A photo fetched for the forgotten sign-in is not written.
         let kept = store
             .keep_person_photo(generation.as_ref(), "p1", "image/png", &[0, 1, 2])
+            .await
             .unwrap();
         assert!(!kept);
         assert!(!store.has_kept_person_photo("p1"));
@@ -2665,6 +2673,7 @@ mod tests {
             .unwrap();
         store
             .keep_person_photo(None, "p1", "image/png", &[0, 1, 2])
+            .await
             .unwrap();
         // A fresh core: nothing told this run.
         let people = copy.people().await.people;
@@ -4214,12 +4223,13 @@ mod tests {
 
         *fail_second.lock().unwrap() = false;
         run(vec!["pic2".into()], fail_second).await;
-        assert!(store.kept_wallpaper_picture("pic2").unwrap().is_some());
+        let kept = store.kept_wallpaper_picture("pic2").await.unwrap();
+        assert!(kept.is_some());
 
         // The gallery changed while a picture was downloading: it is not kept.
         lock(&wanted).gallery_id = "g2".into();
         run(vec!["pic9".into()], Arc::new(Mutex::new(false))).await;
-        assert_eq!(store.kept_wallpaper_picture("pic9").unwrap(), None);
+        assert_eq!(store.kept_wallpaper_picture("pic9").await.unwrap(), None);
     }
 
     #[tokio::test]
@@ -4453,6 +4463,7 @@ mod tests {
                 &[0, 1, 2],
                 || true,
             )
+            .await
             .unwrap();
         store
             .keep_wallpaper_picture(
@@ -4463,6 +4474,7 @@ mod tests {
                 &[3, 4, 5],
                 || true,
             )
+            .await
             .unwrap();
         // A picture that left the gallery meanwhile is not published.
         assert!(
@@ -4475,9 +4487,10 @@ mod tests {
                     &[9],
                     || { false }
                 )
+                .await
                 .unwrap()
         );
-        assert_eq!(store.kept_wallpaper_picture("pic7").unwrap(), None);
+        assert_eq!(store.kept_wallpaper_picture("pic7").await.unwrap(), None);
 
         // Home cannot be reached: the kept picture is answered.
         let picture = copy
@@ -4500,8 +4513,9 @@ mod tests {
         .await
         .unwrap();
         copy.keep_wallpaper_pictures().await;
-        assert_eq!(store.kept_wallpaper_picture("pic1").unwrap(), None);
-        assert!(store.kept_wallpaper_picture("pic2").unwrap().is_some());
+        assert_eq!(store.kept_wallpaper_picture("pic1").await.unwrap(), None);
+        let kept = store.kept_wallpaper_picture("pic2").await.unwrap();
+        assert!(kept.is_some());
         let gone = copy
             .wallpaper_picture(PictureId("pic1".into()))
             .await
@@ -4510,7 +4524,7 @@ mod tests {
 
         // A download fails, and the next connection has no new events: the
         // reconnect alone retries it, though the mark of the old download stays.
-        store.drop_wallpaper_pictures_except(&[]).unwrap();
+        store.drop_wallpaper_pictures_except(&[]).await.unwrap();
         let plan = copy.plan_wallpaper_fetch().await.expect("pic2 is missing");
         assert_eq!(plan.missing, ["pic2"]);
         fetch_wallpaper_pictures(
@@ -4522,7 +4536,7 @@ mod tests {
             |_| async { Err(PortError::unavailable("cut off")) },
         )
         .await;
-        assert_eq!(store.kept_wallpaper_picture("pic2").unwrap(), None);
+        assert_eq!(store.kept_wallpaper_picture("pic2").await.unwrap(), None);
         assert!(copy.plan_wallpaper_fetch().await.is_none());
         copy.wallpaper_connection_started();
         let plan = copy.plan_wallpaper_fetch().await.expect("retried");
@@ -4535,6 +4549,7 @@ mod tests {
             |_| async { Ok(Some(("image/png".to_owned(), vec![7]))) },
         )
         .await;
-        assert!(store.kept_wallpaper_picture("pic2").unwrap().is_some());
+        let kept = store.kept_wallpaper_picture("pic2").await.unwrap();
+        assert!(kept.is_some());
     }
 }

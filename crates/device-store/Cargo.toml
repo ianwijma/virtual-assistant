@@ -20,7 +20,18 @@ rusqlite.workspace = true
 rusqlite_migration.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 uuid.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# `wasmbind` gives chrono the clock and the time zone of the browser.
+chrono = { workspace = true, features = ["wasmbind"] }
+heem-browser-database.workspace = true
+js-sys.workspace = true
+# `js` gives uuid the random numbers of the browser.
+uuid = { workspace = true, features = ["js"] }
+wasm-bindgen-futures.workspace = true
 
 [dev-dependencies]
 futures.workspace = true
