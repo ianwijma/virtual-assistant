@@ -324,8 +324,8 @@ Assumed, needing a build to confirm:
 - When does the web app let go of the microphone after a call?
   Suggested answer: when the call ends, so that the browser's sign for the
   microphone goes away. Only on an iPhone and an iPad does it keep it while
-  the page is visible, since iOS would ask again for the next call. Nothing
-  is sent outside a call.
+  the page is visible, since iOS would ask again for the next call. Outside a
+  call nothing is sent, unless the page listens for the wake word.
 - The assistant is speaking and the page is hidden. Does it go on?
   Suggested answer: yes, it finishes its answer where the browser allows
   that. Only the microphone is let go of.

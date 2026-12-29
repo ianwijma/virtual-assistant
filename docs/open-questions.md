@@ -826,7 +826,7 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      Suggested answer: when the call ends, so that the browser's sign for the
      microphone goes away. Only on an iPhone and an iPad does it keep it
      while the page is visible, since iOS would ask again for the next call.
-     Nothing is sent outside a call.
+     Outside a call nothing is sent, unless the page listens for the wake word.
      (from web app slice 9) [web app]
 164. The assistant is speaking and the page is hidden. Does it go on?
      Suggested answer: yes, it finishes its answer where the browser allows
