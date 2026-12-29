@@ -9,7 +9,7 @@
 //! | `database_size` | `"size_in_bytes"` | The size of the SQLite file |
 //! | `database_blocks` | The block's number, from 0 | Its bytes |
 //! | `kept_files` | `[folder, file name]` | The file's bytes |
-//! | `commit_probe_keys` | `"added_twice"` | `true`, and only during the probe below |
+//! | `commit_probe_keys` | `"added_twice"` | `true`, and only during the probes below |
 //!
 //! `held_place` is the same in every record, and the index
 //! `one_holder_per_place` on it is unique, so `database_holder` has one record
@@ -30,14 +30,15 @@
 //! request failed (`TransactionBase::CommitOrAbort` in its `ActorsParent.cpp`):
 //! there an older tab's blocks would be stored after its record was refused,
 //! and half a save when the room runs out. So each opening first finds out what
-//! this browser does, with a small transaction in which an early request fails.
-//! Where that one is not undone, or there is no `commit()`, it is never called.
+//! this browser does, with two small transactions: one in which an early request
+//! fails, and one in which nothing does. `commit()` is only called where the
+//! first is undone, not for lack of room, and the second is not.
 //! The browser then ends a transaction once this tab has taken its results, and
 //! any failure undoes it. The price is that a tab that is paused in the middle
 //! of a transaction holds a newer opener up until it wakes.
 //!
-//! Every transaction but that first one takes all other stores, so the browser
-//! runs those that write one after the other, in the order they were started.
+//! Every transaction but those two takes all other stores, so the browser runs
+//! those that write one after the other, in the order they were started.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

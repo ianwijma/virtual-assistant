@@ -1,5 +1,8 @@
 // The web app's core keeps its state in the browser: after a restart, with a
 // second tab, and when the browser refuses a save. No server runs behind it.
+import { randomBytes } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import {
   type BrowserContext,
   type BrowserType,
@@ -25,6 +28,10 @@ const PAUSE_MS = 3000;
  * it belongs here. Each browser has its own words for it. */
 const SERVER_ADDRESS = `${PAGE_ORIGIN.replace(/^http/, "wss")}/connection`;
 
+function profilePath() {
+  return test.info().outputPath("profile");
+}
+
 /**
  * Work in a browser whose profile is kept for the whole test. An error in a
  * page or its worker fails the test, and a failed test prints the console.
@@ -32,12 +39,9 @@ const SERVER_ADDRESS = `${PAGE_ORIGIN.replace(/^http/, "wss")}/connection`;
 async function inBrowser(
   browserType: BrowserType,
   work: (context: BrowserContext) => Promise<void>,
-  firefoxUserPrefs?: Record<string, number>,
 ) {
-  const profile = test.info().outputPath("profile");
-  const context = await browserType.launchPersistentContext(profile, {
-    firefoxUserPrefs,
-  });
+  const profile = profilePath();
+  const context = await browserType.launchPersistentContext(profile);
   const consoleLines: string[] = [];
   const errors: string[] = [];
   context.on("page", (page) => {
@@ -198,14 +202,28 @@ test("a save the browser refuses is told, and the change is gone", async ({
   browserName,
   browserType,
 }) => {
-  const work = async (context: BrowserContext) => {
+  const room = 10 * MEGABYTE;
+  // Random, since Firefox makes what it stores smaller where it can.
+  const tooLarge = randomBytes(15 * MEGABYTE).toString("base64");
+  const partOfIt = tooLarge.slice(MEGABYTE, MEGABYTE + 40);
+  if (browserName === "firefox") {
+    // Firefox reads the room of all sites when it starts, in kilobytes.
+    // Playwright's own option for its settings comes too late for that.
+    const setting = "dom.quotaManager.temporaryStorage.fixedLimit";
+    await mkdir(profilePath(), { recursive: true });
+    await writeFile(
+      join(profilePath(), "user.js"),
+      `user_pref("${setting}", ${room / 1024});\n`,
+    );
+  }
+  await inBrowser(browserType, async (context) => {
     // Set before the page opens: the browser remembers for a while how much
     // room it found. The database itself fits easily.
     if (browserName === "chromium") {
       const browser = await context.newCDPSession(await context.newPage());
       await browser.send("Storage.overrideQuotaForOrigin", {
         origin: PAGE_ORIGIN,
-        quotaSize: 10 * MEGABYTE,
+        quotaSize: room,
       });
     }
 
@@ -213,7 +231,8 @@ test("a save the browser refuses is told, and the change is gone", async ({
     await goTo(tab, "before_the_refusal");
     await expectStored(tab, "before_the_refusal");
     const roomBefore = await storageEstimate(tab);
-    await goTo(tab, "x".repeat(20 * MEGABYTE));
+    expect(roomBefore.quota).toBeLessThanOrEqual(room);
+    await goTo(tab, tooLarge);
     try {
       await expectSaveFailed(tab, "full");
     } catch (error) {
@@ -228,13 +247,9 @@ test("a save the browser refuses is told, and the change is gone", async ({
     // go along with its next save, which would then not fit.
     await goTo(tab, "after_the_refusal");
     await expectStored(tab, "after_the_refusal");
-    expect(await hasStored(tab, "x".repeat(1000))).toBe(false);
+    expect(await hasStored(tab, partOfIt)).toBe(false);
     await expectSaveFailed(tab, "full");
 
     await expectKeptLocation(await openTab(context), "after_the_refusal");
-  };
-  // Firefox takes the room of all sites from its settings, in kilobytes.
-  await inBrowser(browserType, work, {
-    "dom.quotaManager.temporaryStorage.fixedLimit": 10 * 1024,
   });
 });
