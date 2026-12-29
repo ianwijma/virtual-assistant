@@ -10,6 +10,9 @@
 // module declared after it, so that what the app logs is kept for a bug report.
 #[macro_use]
 mod app_log_lines;
+// The app's own updates, of the Linux desktop client.
+#[cfg(target_os = "linux")]
+mod app_update;
 #[cfg(desktop)]
 mod applications;
 // The assistant's own window, in its three sizes.
@@ -1061,6 +1064,8 @@ pub fn run() {
     let builder = builder
         .manage(card_window::Surroundings::default())
         .manage(card_text::CardText::default());
+    #[cfg(target_os = "linux")]
+    let builder = builder.manage(app_update::AppUpdates::default());
     #[cfg(mobile)]
     let builder = builder.manage(kiosk_exit::KioskExit::of_process());
     // Toggles that come before the controller exists are counted here.
@@ -1199,6 +1204,8 @@ pub fn run() {
                 }
                 requests.launcher_ready(app.handle());
             }
+            #[cfg(target_os = "linux")]
+            app_update::start(app.handle());
             Ok(())
         });
     // Finding servers: the desktop browses itself, Android uses the system's
@@ -1281,7 +1288,19 @@ pub fn run() {
         reset::reset_begin,
         reset::reset_restart,
         reset::start_again,
-        reset::reset_instead
+        reset::reset_instead,
+        #[cfg(target_os = "linux")]
+        app_update::app_update_status,
+        #[cfg(target_os = "linux")]
+        app_update::check_app_update,
+        #[cfg(target_os = "linux")]
+        app_update::set_release_candidates_allowed,
+        #[cfg(target_os = "linux")]
+        app_update::start_app_upgrade,
+        #[cfg(target_os = "linux")]
+        app_update::cancel_app_upgrade,
+        #[cfg(target_os = "linux")]
+        app_update::open_update_screen
     ]));
     // The phone opens the admin panel's one-time link in its browser. The
     // desktop opens its links itself (`open_page`).

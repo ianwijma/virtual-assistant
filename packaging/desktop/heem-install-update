@@ -1,0 +1,70 @@
+#!/bin/sh
+# Installs an update of Heem as root. The .deb ships it as
+# /usr/lib/heem/heem-install-update (root:root, 0755), and the app runs it as
+#
+#   pkexec /usr/lib/heem/heem-install-update <absolute .deb path> <sha256>
+#
+# The app checked the .deb, but it lies in the person's home, where any of their
+# programs could replace it while the password question is open. So this script
+# copies it into a folder only root can change, checks the checksum of THAT copy
+# and installs the copy with apt-get, which also brings in new dependencies.
+#
+# Exit codes: 0 installed, 64 bad arguments, 65 wrong checksum, 67 the file
+# could not be copied, anything else is apt-get's. pkexec itself exits with 126
+# (question closed) or 127 (not allowed).
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+umask 077
+unset IFS 2>/dev/null || true
+export DEBIAN_FRONTEND=noninteractive
+export LC_ALL=C
+
+die() {
+  code=$1
+  shift
+  echo "heem-install-update: $*" >&2
+  exit "$code"
+}
+
+[ "$#" -eq 2 ] || die 64 "usage: heem-install-update <absolute .deb path> <sha256>"
+deb=$1
+want=$2
+
+case $deb in
+  /*.deb) ;;
+  *) die 64 "the package path must be absolute and end in .deb" ;;
+esac
+case $deb in
+  *[!A-Za-z0-9._/+@-]*) die 64 "unexpected characters in the package path" ;;
+esac
+case /$deb/ in
+  */../* | */./*) die 64 "the package path must not contain . or .. parts" ;;
+esac
+[ "${#want}" -eq 64 ] || die 64 "the checksum must be 64 lowercase hex digits"
+case $want in
+  *[!0-9a-f]*) die 64 "the checksum must be 64 lowercase hex digits" ;;
+esac
+
+[ -f "$deb" ] && [ ! -L "$deb" ] || die 67 "not a file: $deb"
+
+work=$(mktemp -d /tmp/heem-update.XXXXXXXXXX) || die 67 "cannot create a temporary folder"
+trap 'rm -rf "$work"' EXIT
+trap 'exit 130' HUP INT TERM
+
+copy=$work/heem-update.deb
+cp -- "$deb" "$copy" 2>/dev/null || die 67 "cannot read $deb"
+
+got=$(sha256sum -- "$copy") || die 65 "cannot hash the copy"
+got=${got%% *}
+# The checksum found is not printed: it would tell about a file only root reads.
+[ "$got" = "$want" ] || die 65 "checksum mismatch"
+
+# Readable, not writable, for apt's own download user.
+chmod 0755 "$work"
+chmod 0644 "$copy"
+
+# The app reads this line.
+echo "heem-install-update: installing"
+# The computer's own updates may hold the lock for a moment.
+apt-get -o DPkg::Lock::Timeout=120 install -y "$copy"
