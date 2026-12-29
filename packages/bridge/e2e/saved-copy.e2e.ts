@@ -174,9 +174,10 @@ test("a save the browser refuses is told, and the change is gone", async ({
       .toBe(true);
     const stored = await isStored();
     if (browserName === "chromium") expect(stored).toBe(true);
-    expect(await failures()).toEqual(
-      Array(stored ? 1 : 2).fill({ reason: "full" }),
-    );
+    // Firefox does not say that it is full the second time.
+    const [first, ...later] = await failures();
+    expect(first).toEqual({ reason: "full" });
+    expect(later).toHaveLength(stored ? 0 : 1);
     expect(await hasStored(tab, partOfIt)).toBe(false);
 
     await expectKeptLocation(
