@@ -784,6 +784,14 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      (from feedback 54)
      [Google sign-in](design/technical/server/google-sign-in.md)
 
+### The web app
+
+141. "Somewhere in the menu panel. Doesn't need to be first in the list":
+     where in the menu of the admin panel is "Open web app"?
+     Reading: a button at the foot of the menu, above "Report a bug or
+     idea", as in the picture. It stays in sight while the list scrolls.
+     (from decision 2612) [admin panel]
+
 ## 1. Now
 
 ### Feedback reports

@@ -69,6 +69,19 @@ pub async fn https_request(
     headers: &[(&str, &str)],
     body: &[u8],
 ) -> Response {
+    let port = server.https_addr.port();
+    https_request_to_port(port, ca_pem, method, path, headers, body).await
+}
+
+/// Like [`https_request`], for a server that runs as a program of its own.
+pub async fn https_request_to_port(
+    port: u16,
+    ca_pem: &str,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> Response {
     let mut roots = rustls::RootCertStore::empty();
     roots
         .add(CertificateDer::from_pem_slice(ca_pem.as_bytes()).expect("a certificate"))
@@ -80,7 +93,7 @@ pub async fn https_request(
     .expect("protocol versions")
     .with_root_certificates(roots)
     .with_no_client_auth();
-    let tcp = TcpStream::connect(("127.0.0.1", server.https_addr.port()))
+    let tcp = TcpStream::connect(("127.0.0.1", port))
         .await
         .expect("connect to HTTPS");
     let stream = tokio_rustls::TlsConnector::from(Arc::new(config))
@@ -97,7 +110,10 @@ async fn request<S: AsyncReadExt + AsyncWriteExt + Unpin>(
     headers: &[(&str, &str)],
     body: &[u8],
 ) -> Response {
-    let mut text = format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
+    let mut text = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
+    if !headers.iter().any(|(name, _)| *name == "Host") {
+        text.push_str("Host: localhost\r\n");
+    }
     for (name, value) in headers {
         text.push_str(&format!("{name}: {value}\r\n"));
     }

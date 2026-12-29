@@ -35,6 +35,9 @@ to install the app.
   (decision 2590).
   When that changes, each browser is set up again, until moving to a new
   address is built.
+- **A server without a household's address** has none to send a browser to.
+  This is a server that was set up before the first set-up asked for it. The
+  web app then opens at whichever address was typed (decision 2616).
 - **Away from home it opens at the server's Tailscale address** (decision
   2579), when the household's address cannot be reached from there. The
   browser sees that as another web app: it is set up a second time, with
@@ -83,8 +86,9 @@ browser is another device.
 
 It works as for the admin panel (decision 2547). The plain HTTP address
 serves the page with the household's own certificate and the steps to
-install it, and a link to the HTTPS address. See
-[networking](../server/networking.md#ports-and-addresses).
+install it, and the buttons "Open web app" and "Open admin panel" (decision
+2614). `/app` at the plain HTTP address shows that page too (decision 2617).
+See [networking](../server/networking.md#ports-and-addresses).
 
 A browser that does not trust the certificate first shows a warning. Where
 the browser lets a person go past it, the page opens, but it is not relied
@@ -225,6 +229,14 @@ Who wants them at any time installs the app.
   Rust core. See [the figure framework](../figure/README.md). Where the
   browser cannot draw it, a still picture takes its place, and the buttons,
   the captions and the chat keep working.
+- **It comes with the server.** The server's package holds the page in the
+  folder `web-app`, next to the program and the admin panel. An update
+  brings the page of the new version, and a step back the page of the old
+  one. A browser asks for the page each time and keeps only files whose name
+  changes with their content.
+- **Until it can be set up** the page shows the Heem icon, the household's
+  name and whether it is connected (decision 2613). The set-up takes its
+  place.
 - **What needs the installed app is left out:** kiosk mode, being a target
   in the share sheet of other apps, listening with the screen off, and
   alarms while the app is closed. A setting the browser cannot carry out,

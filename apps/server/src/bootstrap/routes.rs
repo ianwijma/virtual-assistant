@@ -11,6 +11,7 @@ use axum::routing::{get, post, put};
 use tower_http::services::{ServeDir, ServeFile};
 
 use super::state::AppState;
+use super::web_app;
 use crate::admin::photos::{MAX_PHOTO_BYTES, get_photo, put_photo};
 use crate::clipboard::{
     get_content as get_clipboard_content, put_content as put_clipboard_content,
@@ -28,27 +29,36 @@ const TEST_PAGE: &str = include_str!("pages/test-page.html");
 const INSTALL_PAGE: &str = include_str!("pages/install-page.html");
 
 /// The folder next to the server program that holds the installed admin build.
-const INSTALLED_ADMIN_DIR_NAME: &str = "admin";
+pub(crate) const INSTALLED_ADMIN_DIR_NAME: &str = "admin";
 
-/// The admin build folder to serve: the configured one, else the installed
-/// folder next to the program when it holds an `index.html`, else none.
-fn admin_build_dir(configured: Option<PathBuf>, program_dir: Option<&Path>) -> Option<PathBuf> {
+/// The build folder to serve: the configured one, else the installed folder
+/// `name` next to the program when it holds an `index.html`, else none.
+fn build_dir(
+    configured: Option<PathBuf>,
+    program_dir: Option<&Path>,
+    name: &str,
+) -> Option<PathBuf> {
     if configured.is_some() {
         return configured;
     }
-    let installed = program_dir?.join(INSTALLED_ADMIN_DIR_NAME);
+    let installed = program_dir?.join(name);
     installed.join("index.html").is_file().then_some(installed)
 }
 
-/// The admin build folder the running server serves: the same resolution the
-/// router uses, so the update keeper copies the folder that is really served.
-pub(crate) fn served_admin_dir(configured: Option<PathBuf>) -> Option<PathBuf> {
+/// The build folder the running server serves: the same resolution for the
+/// router and the update keeper, which copies the folder that is really served.
+pub(super) fn served_build_dir(configured: Option<PathBuf>, name: &str) -> Option<PathBuf> {
     // Follow symlinks, so a server started through one still finds its install folder.
     let program_dir = std::env::current_exe().ok().and_then(|program| {
         let program = program.canonicalize().unwrap_or(program);
         program.parent().map(Path::to_path_buf)
     });
-    admin_build_dir(configured, program_dir.as_deref())
+    build_dir(configured, program_dir.as_deref(), name)
+}
+
+/// The admin build folder the running server serves.
+pub(crate) fn served_admin_dir(configured: Option<PathBuf>) -> Option<PathBuf> {
+    served_build_dir(configured, INSTALLED_ADMIN_DIR_NAME)
 }
 
 /// The first part of every address of the admin panel, such as `devices` in
@@ -115,8 +125,13 @@ fn panel_addresses(index: &Path) -> Router {
 /// The page is the admin panel's build folder (an address of the panel gets its
 /// `index.html`, so the panel's own routes work). That is the folder the config
 /// names, else the `admin` folder next to the server program when it holds an
-/// `index.html`. With neither, it is the test page.
+/// `index.html`. With neither, it is the test page. The web app is at `/app`
+/// when its build folder is there.
 pub fn https_router(state: AppState) -> Router {
+    let web_app = web_app::served_web_app_dir(state.config.web_app_dir.clone()).map(|dir| {
+        tracing::info!(folder = %dir.display(), "serving the web app build");
+        web_app::router(dir, state.clone())
+    });
     let admin_dir = served_admin_dir(state.config.admin_dir.clone());
     match &admin_dir {
         Some(dir) => tracing::info!(folder = %dir.display(), "serving the admin panel build"),
@@ -151,7 +166,11 @@ pub fn https_router(state: AppState) -> Router {
     // The media routes carry their own state; the play token in the address is
     // their login.
     let media = crate::media::route::router(state.media.clone());
-    router.with_state(state).merge(media)
+    let router = router.with_state(state).merge(media);
+    match web_app {
+        Some(web_app) => router.merge(web_app),
+        None => router,
+    }
 }
 
 /// The routes of the plain HTTP listener: the install page and the certificate.
@@ -227,7 +246,11 @@ mod tests {
         std::fs::write(installed.join("index.html"), "x").unwrap();
         let configured = PathBuf::from("/somewhere/else");
         assert_eq!(
-            admin_build_dir(Some(configured.clone()), Some(program.path())),
+            build_dir(
+                Some(configured.clone()),
+                Some(program.path()),
+                INSTALLED_ADMIN_DIR_NAME
+            ),
             Some(configured)
         );
     }
@@ -238,15 +261,21 @@ mod tests {
         let installed = program.path().join(INSTALLED_ADMIN_DIR_NAME);
         std::fs::create_dir(&installed).unwrap();
         std::fs::write(installed.join("index.html"), "x").unwrap();
-        assert_eq!(admin_build_dir(None, Some(program.path())), Some(installed));
+        assert_eq!(
+            build_dir(None, Some(program.path()), INSTALLED_ADMIN_DIR_NAME),
+            Some(installed)
+        );
     }
 
     #[test]
     fn admin_folder_without_index_is_not_used() {
         let program = tempfile::tempdir().unwrap();
         std::fs::create_dir(program.path().join(INSTALLED_ADMIN_DIR_NAME)).unwrap();
-        assert_eq!(admin_build_dir(None, Some(program.path())), None);
-        assert_eq!(admin_build_dir(None, None), None);
+        assert_eq!(
+            build_dir(None, Some(program.path()), INSTALLED_ADMIN_DIR_NAME),
+            None
+        );
+        assert_eq!(build_dir(None, None, INSTALLED_ADMIN_DIR_NAME), None);
     }
 
     #[test]

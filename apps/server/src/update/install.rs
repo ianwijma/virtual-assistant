@@ -17,6 +17,7 @@ use super::layout::{
 };
 use super::running_version;
 use super::service::Installer;
+use crate::bootstrap::{INSTALLED_ADMIN_DIR_NAME, INSTALLED_WEB_APP_DIR_NAME};
 
 /// Installs a release into the `versions` folder of the data folder.
 pub struct ProgramInstaller {
@@ -25,14 +26,22 @@ pub struct ProgramInstaller {
     stop_requested: Arc<Notify>,
     /// The admin panel folder the running server serves, kept with the program.
     admin_dir: Option<PathBuf>,
+    /// The web app folder the running server serves, kept with the program.
+    web_app_dir: Option<PathBuf>,
 }
 
 impl ProgramInstaller {
-    pub fn new(data_dir: PathBuf, stop_requested: Arc<Notify>, admin_dir: Option<PathBuf>) -> Self {
+    pub fn new(
+        data_dir: PathBuf,
+        stop_requested: Arc<Notify>,
+        admin_dir: Option<PathBuf>,
+        web_app_dir: Option<PathBuf>,
+    ) -> Self {
         Self {
             data_dir,
             stop_requested,
             admin_dir,
+            web_app_dir,
         }
     }
 
@@ -71,11 +80,16 @@ impl ProgramInstaller {
                 .map_err(|e| PortError::other(format!("cannot keep the running program: {e}")))?;
         }
         // The rest of the package, so a rollback gets all of it back.
-        if let Some(admin) = self.admin_dir.as_deref().filter(|dir| dir.is_dir()) {
-            let kept_admin = folder.join("admin");
-            let _ = std::fs::remove_dir_all(&kept_admin);
-            link_or_copy_dir(admin, &kept_admin)
-                .map_err(|e| PortError::other(format!("cannot keep the admin panel: {e}")))?;
+        for (name, served) in [
+            (INSTALLED_ADMIN_DIR_NAME, &self.admin_dir),
+            (INSTALLED_WEB_APP_DIR_NAME, &self.web_app_dir),
+        ] {
+            if let Some(served) = served.as_deref().filter(|dir| dir.is_dir()) {
+                let kept_dir = folder.join(name);
+                let _ = std::fs::remove_dir_all(&kept_dir);
+                link_or_copy_dir(served, &kept_dir)
+                    .map_err(|e| PortError::other(format!("cannot keep the {name} folder: {e}")))?;
+            }
         }
         if let Some(license) = own.parent().map(|dir| dir.join("LICENSE"))
             && license.is_file()
@@ -137,6 +151,7 @@ impl Installer for ProgramInstaller {
             self.data_dir.clone(),
             self.stop_requested.clone(),
             self.admin_dir.clone(),
+            self.web_app_dir.clone(),
         );
         let version = version.to_owned();
         tokio::task::spawn_blocking(move || installer.install(&version, &archive_bytes))
