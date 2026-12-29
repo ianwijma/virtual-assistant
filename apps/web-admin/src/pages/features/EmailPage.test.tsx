@@ -62,21 +62,35 @@ it("asks for an app password again that the browser threw away with the page", a
   );
 });
 
-it("helps with a new Gmail mailbox, and fills in both servers", async () => {
+it("tries a new Gmail mailbox, says what is wrong, and saves it when it works", async () => {
   const fake = createFakeFeaturesInterface();
   const saveMailbox = vi.fn(fake.saveMailbox);
-  const user = show({ ...fake, saveMailbox });
+  const tryMailSignIn = vi.fn(fake.tryMailSignIn);
+  tryMailSignIn.mockResolvedValueOnce("refused");
+  const user = show({ ...fake, saveMailbox, tryMailSignIn });
   await user.click(
     await screen.findByRole("button", { name: "Add a mailbox" }),
   );
   await user.click(await screen.findByRole("button", { name: "Use Gmail" }));
   screen.getByRole("region", { name: "Gmail app password" });
-  await user.type(screen.getByLabelText("Email address"), "ada@gmail.com");
-  await user.type(screen.getByLabelText("Login name"), "ada@gmail.com");
-  await user.type(screen.getByLabelText("App password"), "abcd efgh ijkl mnop");
-  await user.click(screen.getByRole("button", { name: /^Save/ }));
-  await waitFor(() => expect(saveMailbox).toHaveBeenCalled());
+  expect(screen.queryByLabelText("Server")).toBeNull();
+  expect(screen.queryByLabelText("Login name")).toBeNull();
+  await user.type(screen.getByLabelText("Gmail address"), "ada@gmail.com");
+  const password = screen.getByLabelText("App password");
+  await user.type(password, "my own password");
+  expect(screen.queryByRole("button", { name: /^Save/ })).toBeNull();
+  const connect = screen.getByRole("button", { name: "Connect" });
+  await user.click(connect);
+  await screen.findByText(/This looks like your own password/);
+  expect(saveMailbox).not.toHaveBeenCalled();
+
+  await user.clear(password);
+  await user.type(password, "abcd efgh ijkl mnop");
+  await user.click(connect);
+  await screen.findByText("Connected");
   expect(saveMailbox.mock.calls[0]?.[0]).toMatchObject({
+    emailAddress: "ada@gmail.com",
+    loginName: "ada@gmail.com",
     imapHost: "imap.gmail.com",
     imapPort: 993,
     smtpHost: "smtp.gmail.com",
@@ -103,7 +117,7 @@ it("goes back from Gmail to another provider, and keeps what was typed", async (
   await user.type(smtpPort as HTMLElement, "587");
   await user.click(screen.getByRole("radio", { name: "STARTTLS" }));
   await user.click(screen.getByRole("button", { name: "Use Gmail" }));
-  screen.getByDisplayValue("imap.gmail.com");
+  screen.getByLabelText("Gmail address");
   await user.click(
     screen.getByRole("button", { name: "Use another mail account" }),
   );

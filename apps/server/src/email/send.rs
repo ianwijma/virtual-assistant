@@ -115,16 +115,24 @@ pub(super) async fn send_mail(
     }
 }
 
-/// A connection on which the mail server waits for the text of the mail. Until
-/// that text is given nothing is sent, so every error here is a "not sent".
-async fn open_for_mail(
+/// Whether the mail server takes the login name and the app password. Nothing is sent.
+pub(super) async fn try_sign_in(
     mailbox: &MailboxSettings,
     password: &str,
-    from: Address,
-    to: Address,
+) -> Result<(), SendFailure> {
+    let mut connection = signed_in(mailbox, password).await?;
+    tokio::spawn(async move {
+        let _ = timeout(GOODBYE_LIMIT, connection.quit()).await;
+    });
+    Ok(())
+}
+
+/// An encrypted connection to the mail server, signed in.
+async fn signed_in(
+    mailbox: &MailboxSettings,
+    password: &str,
 ) -> Result<AsyncSmtpConnection, SendFailure> {
     const NO_CONNECTION: SendFailure = SendFailure::NotSent("could not connect to the mail server");
-    const REFUSED: SendFailure = SendFailure::NotSent("the mail server refused to send the reply");
     let host = mailbox.smtp_host.as_str();
     let hello = ClientId::default();
     let tls = || TlsParameters::new(host.to_owned()).map_err(|_| NO_CONNECTION);
@@ -161,7 +169,19 @@ async fn open_for_mail(
                 SendFailure::NotSent("signing in to the mail server failed")
             }
         })?;
+    Ok(connection)
+}
 
+/// A connection on which the mail server waits for the text of the mail. Until
+/// that text is given nothing is sent, so every error here is a "not sent".
+async fn open_for_mail(
+    mailbox: &MailboxSettings,
+    password: &str,
+    from: Address,
+    to: Address,
+) -> Result<AsyncSmtpConnection, SendFailure> {
+    const REFUSED: SendFailure = SendFailure::NotSent("the mail server refused to send the reply");
+    let mut connection = signed_in(mailbox, password).await?;
     let mut parameters = Vec::new();
     // The text of the mail is plain ASCII; only an address can hold other letters,
     // and it stands in the headers too.

@@ -1292,7 +1292,7 @@ export function createServerFeaturesInterface(
   const githubToken = createGithubToken(bridge);
   const wallpapers = createWallpapers(bridge);
   const backups = createBackups(bridge);
-  const mailboxes = createMailboxes(bridge);
+  const mailboxes = createMailboxes(bridge, connection);
   const clipboard = createClipboard(bridge);
   const conversations = createConversations(bridge);
   const home = createHomeSettings(bridge);

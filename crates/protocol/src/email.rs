@@ -143,6 +143,55 @@ impl Message for EmailMailboxSet {
     const TYPE: &'static str = "email.mailbox.set";
 }
 
+/// Admin to server: do these servers take this login name and app password? Nothing is
+/// stored and no mail is read or sent. Answered with [`EmailSignInTried`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailSignInTry {
+    /// The server that is read.
+    pub imap_host: String,
+    /// The port of the server that is read.
+    pub imap_port: u16,
+    /// How the server that is read is reached.
+    pub imap_security: ImapSecurity,
+    /// The server that sends replies.
+    pub smtp_host: String,
+    /// The port of the server that sends replies.
+    pub smtp_port: u16,
+    /// How the server that sends replies is reached.
+    pub smtp_security: SmtpSecurity,
+    /// The name to sign in with.
+    pub login_name: String,
+    /// The app password.
+    pub app_password: String,
+}
+
+impl Message for EmailSignInTry {
+    const TYPE: &'static str = "email.sign_in.try";
+}
+
+/// How trying a login name and an app password went.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum EmailSignInOutcome {
+    /// Both servers take them.
+    Works,
+    /// A server does not take them.
+    Refused,
+    /// A server cannot be reached, or does not answer in time.
+    Unreachable,
+}
+
+/// Server to admin: how it went.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct EmailSignInTried {
+    /// How it went.
+    pub outcome: EmailSignInOutcome,
+}
+
+impl Message for EmailSignInTried {
+    const TYPE: &'static str = "email.sign_in.tried";
+}
+
 /// Admin to server: stop watching a mailbox and forget its password and emails.
 /// The reply is the full list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -140,6 +140,12 @@ reader, and it does not mirror a mailbox.
 - **Only encrypted connections:** IMAP over TLS, and SMTP over TLS or
   STARTTLS. A plain connection is not offered, because the app password
   would travel unencrypted.
+- **A new Gmail mailbox is tried before it is saved** (decision 2567). With
+  `email.sign_in.try` the server signs in to both servers with what was
+  typed and out again, within 20 seconds. It stores nothing, and reads and
+  sends no mail. `email.sign_in.tried` says that it works, that a server
+  refused it, or that one could not be reached. Only what works is saved.
+  Other providers are saved without a try.
 - **A change of a mailbox's owner, address, IMAP server or login name
   makes it another mailbox.** Its kept emails are deleted, the inbox is
   read again from where it stands, and a new app password is required. A
@@ -319,7 +325,9 @@ assistant cannot open another email, and it cannot send a reply.
   first release supports Gmail and other IMAP providers that accept an
   app password. Outlook.com is not one of them: Microsoft requires its
   own sign-in there, so Outlook.com is not supported in the first
-  release. "Sign in with Google" is added after the first release. "Sign in
+  release. "Sign in with Google" for a mailbox is work of its own, tracked in
+  [issue 943](https://github.com/ianwijma/virtual-assistant/issues/943)
+  (decision 2568). "Sign in
   with Microsoft" is an idea for later, tracked in
   [issue 12](https://github.com/ianwijma/virtual-assistant/issues/12).
 - **For signing in with Google, each household registers its own app**

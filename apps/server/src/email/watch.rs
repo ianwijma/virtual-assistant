@@ -9,6 +9,7 @@ use std::future::Future;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use async_imap::error::Error as ImapError;
 use async_imap::imap_proto::BodyStructure;
 use async_imap::{Client, Session};
 use futures::stream::FuturesUnordered;
@@ -34,7 +35,7 @@ use crate::notifications::EMAIL_SOURCE;
 
 /// What a failed look says. Fixed words: nothing the mail server wrote.
 const COULD_NOT_CONNECT: &str = "could not connect to the mail server";
-const LOGIN_REFUSED: &str = "the mail server refused the login";
+pub(super) const LOGIN_REFUSED: &str = "the mail server refused the login";
 const SERVER_ERROR: &str = "the mail server gave an error";
 
 /// How long one step with the mail server may take: connecting, signing in,
@@ -440,7 +441,10 @@ pub(super) async fn sign_in(
         .map_err(|_| unavailable(COULD_NOT_CONNECT))?;
     within(client.login(&mailbox.login_name, &placeholder))
         .await?
-        .map_err(|_| unavailable(LOGIN_REFUSED))
+        .map_err(|(error, _)| match error {
+            ImapError::No(_) | ImapError::Bad(_) => unavailable(LOGIN_REFUSED),
+            _ => unavailable(COULD_NOT_CONNECT),
+        })
 }
 
 /// Sign out apart from the work: its result is not needed, so a server that

@@ -9,6 +9,7 @@
 import type {
   ClipboardHistoryLimit,
   EmailNotificationLevel,
+  EmailSignInOutcome,
   ServiceUsage,
   SmtpSecurity,
   Weekday,
@@ -510,6 +511,8 @@ export interface FeaturesInterface {
   loadTimers(): Promise<HouseholdTimers>;
   loadLists(): Promise<HouseholdLists>;
   loadMailboxes(): Promise<WatchedMailboxes>;
+  /** Whether both mail servers take the login name and the typed app password. */
+  tryMailSignIn(draft: MailboxDraft): Promise<EmailSignInOutcome>;
   /** Adds a mailbox (no `saved`), or changes the one the page showed as `saved`. */
   saveMailbox(
     draft: MailboxDraft,
@@ -1175,6 +1178,7 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     loadTimers: timers.load,
     loadLists: lists.load,
     loadMailboxes: mailboxes.load,
+    tryMailSignIn: async () => "works",
     async saveMailbox({ newAppPassword, ...draft }) {
       const mailboxKey =
         draft.mailboxKey ?? newKey().replace("new-", "stored-");

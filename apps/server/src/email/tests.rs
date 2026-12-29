@@ -8,8 +8,8 @@ use heem_core::notifications::{FixedOffsetCalendar, MemoryDirectory};
 use heem_core::ports::permission::{Actor, Role};
 use heem_protocol::email::{
     AboutEmail, EmailGet, EmailLoginCodeGet, EmailMailboxSet, EmailMailboxesList,
-    EmailNotificationLevel, EmailReference, EmailReplyOutcome, EmailReplySend, EmailWordsPurpose,
-    ImapSecurity, MailboxOwner, SmtpSecurity,
+    EmailNotificationLevel, EmailReference, EmailReplyOutcome, EmailReplySend, EmailSignInTry,
+    EmailWordsPurpose, ImapSecurity, MailboxOwner, SmtpSecurity,
 };
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
@@ -704,6 +704,38 @@ async fn a_mail_server_without_encryption_gets_no_sign_in_and_no_mail() {
     for word in ["AUTH", "MAIL", "DATA"] {
         assert!(!smtp.commands().contains(&word.to_owned()), "{word}");
     }
+}
+
+#[tokio::test]
+async fn an_admin_tries_an_app_password_before_it_is_stored() {
+    let imap = FakeImap::start().await;
+    let smtp = FakeSmtp::start().await;
+    let mut world = world();
+    let admin = actor("ann", Role::Admin);
+    let tried = |imap_port| EmailSignInTry {
+        imap_host: "127.0.0.1".into(),
+        imap_port,
+        imap_security: ImapSecurity::Tls,
+        smtp_host: "127.0.0.1".into(),
+        smtp_port: smtp.port,
+        smtp_security: SmtpSecurity::Tls,
+        login_name: "bob@example.com".into(),
+        app_password: APP_PASSWORD.into(),
+    };
+    let denied = world
+        .send(&actor("bob", Role::Member), tried(imap.port))
+        .await;
+    assert_eq!(denied.kind, "permission.denied");
+    let answer = world.send(&admin, tried(imap.port)).await;
+    assert_eq!(answer.body["outcome"], "works");
+    // Nobody listens on port 1.
+    let answer = world.send(&admin, tried(1)).await;
+    assert_eq!(answer.body["outcome"], "unreachable");
+    smtp.set_mood(SmtpMood::RefusesSignIn);
+    let answer = world.send(&admin, tried(imap.port)).await;
+    assert_eq!(answer.body["outcome"], "refused");
+    assert!(smtp.messages().is_empty());
+    assert!(world.vault.names().is_empty());
 }
 
 /// Keeps what is sent to each device.

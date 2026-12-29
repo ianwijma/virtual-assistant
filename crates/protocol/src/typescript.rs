@@ -517,6 +517,9 @@ pub fn protocol_ts() -> String {
     o.message::<email::EmailMailboxesList>();
     o.message::<email::EmailMailboxes>();
     o.message::<email::EmailMailboxSet>();
+    o.message::<email::EmailSignInTry>();
+    o.plain::<email::EmailSignInOutcome>();
+    o.message::<email::EmailSignInTried>();
     o.message::<email::EmailMailboxRemove>();
     o.plain::<email::EmailReference>();
     o.message::<email::EmailLoginCodeGet>();
