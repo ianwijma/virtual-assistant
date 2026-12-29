@@ -9,6 +9,7 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::sound::PlaybackPosition;
 use heem_core::ports::speech_to_text::{SpeechToText, SttSettings};
 use heem_core::ports::text_to_speech::TextToSpeech;
+use heem_protocol::audio::{AudioFrame, FRAME_MS};
 use heem_protocol::push_to_talk::PushToTalkChange;
 use heem_protocol::voice::{DeviceState, Speaker, SpeechClause, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageIds};
@@ -22,6 +23,9 @@ use super::timelines::VoiceTimelines;
 
 /// How many microphone frames may wait for the loop: ten seconds.
 pub(super) const WAITING_FRAMES: usize = 500;
+
+/// The speech gate notices silence a little late.
+const SILENCE_MARGIN_MS: u32 = 200;
 
 /// Where a session's messages go: the device's connection.
 pub trait VoiceSink: Send + Sync {
@@ -64,6 +68,8 @@ pub struct VoiceSession {
     /// The conversation is muted: the microphone's frames are dropped, so they
     /// reach no turn.
     muted: Arc<AtomicBool>,
+    /// The device sent sound since the last mute, so a sentence may be going on.
+    has_heard: AtomicBool,
     /// Says where a microphone frame comes from, as it arrives.
     summon_check: Arc<dyn SummonCheck>,
 }
@@ -106,6 +112,7 @@ impl VoiceSession {
             inputs: Mutex::new(input_tx),
             reports: report_tx,
             muted: Arc::new(AtomicBool::new(false)),
+            has_heard: AtomicBool::new(false),
             summon_check,
         }
     }
@@ -124,13 +131,29 @@ impl VoiceSession {
             return;
         }
         if let Ok(frame) = decode_microphone(bytes) {
-            let origin = self.summon_check.speech_origin();
-            let _ = self
-                .inputs
-                .lock()
-                .unwrap()
-                .try_send(LoopInput::MicrophoneFrom(frame, origin));
+            self.has_heard.store(true, Ordering::SeqCst);
+            self.push_frame(frame);
         }
+    }
+
+    /// The person mutes: what they said until now is a whole sentence. No sound comes
+    /// after it, so the silence that ends it, of this many milliseconds, is made here.
+    pub fn end_sentence(&self, turn_end_ms: u32) {
+        if !self.has_heard.swap(false, Ordering::SeqCst) {
+            return;
+        }
+        for _ in 0..(turn_end_ms + SILENCE_MARGIN_MS).div_ceil(FRAME_MS) {
+            self.push_frame(AudioFrame::silence());
+        }
+    }
+
+    fn push_frame(&self, frame: AudioFrame) {
+        let origin = self.summon_check.speech_origin();
+        let _ = self
+            .inputs
+            .lock()
+            .unwrap()
+            .try_send(LoopInput::MicrophoneFrom(frame, origin));
     }
 
     /// The push-to-talk key went down, was let go, or was cancelled. It joins the queue of
