@@ -1,21 +1,9 @@
 import type { Bridge } from "@heem/bridge";
 import type { ChatTextSize } from "@heem/ui";
 import { useEffect, useState } from "react";
+import { usePlatform } from "../platform/PlatformProvider";
 import { readOwnDeviceSettings } from "../screens/ownDeviceSettings";
 import { readDeviceSetting } from "../screens/usePinnedAreas";
-
-declare global {
-  interface Window {
-    /**
-     * Added by the Android shell (MainActivity). Absent in a browser. Sets the
-     * window brightness and the media volume, each from 0 to 100.
-     */
-    HeemComfort?: {
-      setBrightnessPercent(percent: number): void;
-      setVolumePercent(percent: number): void;
-    };
-  }
-}
 
 function percentOf(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value)
@@ -29,13 +17,14 @@ function sizeOf(value: unknown): ChatTextSize {
 
 /**
  * The comfort settings of the tablet that take effect on it: the brightness
- * and volume, given to the Android shell when the tablet starts and each time
+ * and volume, given to the device when the tablet starts and each time
  * a setting changes, and the chat text size, returned for the Chat area. The
  * night screen has its own hook.
  */
 export function useComfortSettings(bridge: Bridge): {
   chatTextSize: ChatTextSize;
 } {
+  const { tabletComfort } = usePlatform();
   const [chatTextSize, setChatTextSize] = useState<ChatTextSize>("medium");
   useEffect(() => {
     let stopped = false;
@@ -48,9 +37,8 @@ export function useComfortSettings(bridge: Bridge): {
           );
           const volume = percentOf(readDeviceSetting(reply, "volume").value);
           if (brightness !== undefined)
-            window.HeemComfort?.setBrightnessPercent(brightness);
-          if (volume !== undefined)
-            window.HeemComfort?.setVolumePercent(volume);
+            tabletComfort?.setBrightnessPercent(brightness);
+          if (volume !== undefined) tabletComfort?.setVolumePercent(volume);
           setChatTextSize(
             sizeOf(readDeviceSetting(reply, "chat_text_size").value),
           );
@@ -63,6 +51,6 @@ export function useComfortSettings(bridge: Bridge): {
       stopped = true;
       stop();
     };
-  }, [bridge]);
+  }, [bridge, tabletComfort]);
   return { chatTextSize };
 }

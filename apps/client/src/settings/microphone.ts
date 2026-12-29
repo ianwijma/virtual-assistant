@@ -1,7 +1,6 @@
-// The microphone of the desktop: the inputs it lists and the one chosen, through
-// the commands of apps/client/src-tauri/src/microphone.rs. An empty id is the
-// system default. The id is the sound library's own, so two inputs with the
-// same name differ.
+// The microphone of the desktop: the inputs it lists and the one chosen. An
+// empty id is the system default. The id is the sound library's own, so two
+// inputs with the same name differ.
 import type { ListeningStatus } from "./listening";
 
 /** The words of the phone's notification too (decision 2207). */
@@ -29,27 +28,6 @@ export interface MicrophoneApi {
   chosen(): Promise<MicrophoneInput | null>;
   /** Rejects with a text. An empty id is the system default. */
   choose(input: MicrophoneInput): Promise<void>;
-}
-
-/** The commands of the desktop app. */
-export function tauriMicrophoneApi(): MicrophoneApi {
-  return {
-    async inputs() {
-      const { invoke } = await import("@tauri-apps/api/core");
-      return invoke<MicrophoneInput[]>("microphone_inputs");
-    },
-    async chosen() {
-      const { invoke } = await import("@tauri-apps/api/core");
-      return invoke<MicrophoneInput | null>("microphone_chosen");
-    },
-    async choose(input) {
-      const { invoke } = await import("@tauri-apps/api/core");
-      await invoke("microphone_choose", {
-        microphoneDeviceId: input.microphone_device_id,
-        microphoneName: input.microphone_name,
-      });
-    },
-  };
 }
 
 /** In memory, for a browser. */

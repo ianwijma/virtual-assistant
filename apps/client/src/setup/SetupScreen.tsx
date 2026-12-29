@@ -20,16 +20,11 @@ import {
   Select,
   SetupTop,
 } from "@heem/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { connectServer } from "../chat/conversation";
-import {
-  openAppSettings,
-  tauriEnrolmentRecorder,
-} from "../enrolment/tauriEnrolment";
-import { isPhone } from "../phone";
-import { type CommandKeysApi, workingKeys } from "../settings/commandKeys";
+import { usePlatform } from "../platform/PlatformProvider";
+import { workingKeys } from "../settings/commandKeys";
 import { MicrophoneSetting } from "../settings/MicrophoneSetting";
-import { tauriMicrophoneApi } from "../settings/microphone";
 import { useCommandKeysStatus } from "../settings/useCommandKeys";
 import { DevicePane } from "./DevicePane";
 import { deviceForm } from "./device-form";
@@ -41,12 +36,7 @@ import {
   readServerAddress,
   UPDATE_PROBLEMS,
 } from "./serverAddress";
-import {
-  canChoose,
-  type FoundServer,
-  firstChoosable,
-  watchServers,
-} from "./serverSearch";
+import { canChoose, type FoundServer, firstChoosable } from "./serverSearch";
 import { useWalk, walkVariant } from "./useWalk";
 import { readVoiceState, showsVoiceStep } from "./voiceStep";
 
@@ -58,11 +48,6 @@ const HOME_WAIT_MS = 15_000;
 
 // Longer than the core takes to give up on an address that does not answer.
 const ANSWER_WITHIN_MS = 15_000;
-
-/** Without the app around it, a page opens in a tab. */
-const openTab = async (url: string) => {
-  window.open(url, "_blank", "noopener");
-};
 
 type Pane =
   | "welcome"
@@ -83,8 +68,6 @@ type Pane =
 export function SetupScreen(props: {
   bridge: Bridge;
   walk: boolean;
-  /** The global keys of a computer: the last pane names the launcher's. */
-  commandKeysApi?: CommandKeysApi;
   /**
    * The person has just paired this device, and the app cleared itself for
    * them: only the voice step is left.
@@ -92,8 +75,6 @@ export function SetupScreen(props: {
   onlyVoiceStep?: boolean;
   /** Home has signed this device in: that step can begin. */
   signedIn?: boolean;
-  /** Opens an address in the person's browser. */
-  openPage?: (url: string) => Promise<void>;
   /**
    * The voice step shows, or home has the voice already. It is offered once,
    * also when the app closes now.
@@ -103,8 +84,11 @@ export function SetupScreen(props: {
   onFinished: () => void;
 }) {
   const { bridge, walk, onlyVoiceStep, signedIn, onFinished } = props;
+  const { isPhoneApp, commandKeys, enrolment, microphone, ...platform } =
+    usePlatform();
+  // The last pane names the launcher's.
   const launcherKeys = workingKeys(
-    useCommandKeysStatus(props.commandKeysApi),
+    useCommandKeysStatus(commandKeys),
     "open_launcher",
   );
   // Every device is asked whose it is (decision 2180).
@@ -144,8 +128,6 @@ export function SetupScreen(props: {
   }, []);
   const [wakeWords, setWakeWords] = useState<WakeWordName[]>([]);
   const handled = useRef(false);
-  const recorder = useMemo(() => tauriEnrolmentRecorder(), []);
-  const microphoneApi = useMemo(() => tauriMicrophoneApi(), []);
   // The app opens; the voice pane (and its enrolment) is unmounted.
   const finish = useCallback(() => {
     setPane("finished");
@@ -201,13 +183,15 @@ export function SetupScreen(props: {
   }, [stopChecking]);
 
   // The device is registered. A person's own device then gets the voice step,
-  // unless the server has the voice already or its state is not known: then
-  // the app opens as before.
+  // unless the server has the voice already, its state is not known or the
+  // device cannot record it: then the app opens as before.
   const afterGranted = async () => {
     if (handled.current) return;
     handled.current = true;
     const state =
-      kind === "personal" ? await readVoiceState(bridge) : undefined;
+      kind === "personal" && enrolment
+        ? await readVoiceState(bridge)
+        : undefined;
     // Not known: a step that is left stays for the next start.
     if (state) props.onVoiceStepDone?.();
     if (!showsVoiceStep(kind, state)) {
@@ -322,7 +306,7 @@ export function SetupScreen(props: {
         onEmailChange={setEmail}
         onBack={() => setPane("kind")}
         onSignedIn={() => setPane("device")}
-        openPage={props.openPage ?? openTab}
+        openPage={platform.openPage}
       />
     );
   }
@@ -338,19 +322,21 @@ export function SetupScreen(props: {
       />
     );
   }
-  if (pane === "recording") {
+  if (pane === "recording" && enrolment) {
     return (
       <Backdrop className="flex min-h-screen flex-col">
         <SetupTop stepCount={steps} step={steps - 1} />
         <div className="mx-auto flex min-h-0 w-full max-w-[480px] flex-1 flex-col p-3">
           <EnrolmentArea
             bridge={bridge}
-            recorder={recorder}
-            app={isPhone() ? "phone" : "desktop"}
+            recorder={enrolment.recorder}
+            app={isPhoneApp ? "phone" : "desktop"}
             startAtOnce
-            onOpenSystemSettings={isPhone() ? openAppSettings : undefined}
+            onOpenSystemSettings={platform.openAppSettings}
             microphonePicker={
-              isPhone() ? undefined : <MicrophoneSetting api={microphoneApi} />
+              isPhoneApp || !microphone ? undefined : (
+                <MicrophoneSetting api={microphone} />
+              )
             }
             onDone={finish}
             onStopped={() => setPane("voice")}
@@ -423,16 +409,17 @@ function ServerPane(props: {
   onContinue: () => void;
 }) {
   const { walk, address, fingerprint, onChoose, onAddressChange } = props;
+  const { watchServers } = usePlatform();
   const [found, setFound] = useState<FoundServer[]>([]);
   const [typing, setTyping] = useState(false);
   // No search could run: the address is typed, as it was with no result.
-  const [searchFailed, setSearchFailed] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(!watchServers);
   const chosen = useRef({ address, fingerprint, onChoose, onAddressChange });
   chosen.current = { address, fingerprint, onChoose, onAddressChange };
 
   useEffect(
     () =>
-      watchServers(
+      watchServers?.(
         walk,
         (servers) => {
           setFound(servers);
@@ -457,7 +444,7 @@ function ServerPane(props: {
         },
         () => setSearchFailed(true),
       ),
-    [walk],
+    [walk, watchServers],
   );
 
   const confirm = () => props.onContinue();

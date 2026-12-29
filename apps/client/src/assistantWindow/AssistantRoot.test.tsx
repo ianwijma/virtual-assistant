@@ -12,7 +12,8 @@ import {
 } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { AssistantWindowSettings, OpenRequest } from "./assistantWindow";
+import type { OpenRequest } from "./assistantWindow";
+import type { AssistantWindowSettings } from "./assistantWindowSettings";
 
 type Listener = (body: unknown, envelope: { re?: number }) => void;
 
@@ -45,7 +46,7 @@ const bridge = vi.hoisted(
 
 vi.mock("../bridge", () => ({ openBridge: () => bridge }));
 // No event of the desktop comes here but those the test brings.
-vi.mock("../settings/desktopEvent", () => ({
+vi.mock("../tauriPlatform/desktopEvent", () => ({
   onDesktopEvent: () => () => {},
 }));
 // The figure needs a graphics card and the built figure core.
@@ -149,9 +150,13 @@ const asked = (
 /** The page of a signed-in person, with the window closed. */
 async function startPage() {
   const { AssistantRoot } = await import("./AssistantRoot");
+  const { PlatformProvider } = await import("../platform/PlatformProvider");
+  const { platform } = await import("../tauriPlatform");
   render(
     <ReducedMotionProvider reduced>
-      <AssistantRoot />
+      <PlatformProvider platform={platform}>
+        <AssistantRoot />
+      </PlatformProvider>
     </ReducedMotionProvider>,
   );
   await act(async () => {});

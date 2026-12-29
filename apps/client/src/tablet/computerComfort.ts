@@ -1,5 +1,4 @@
-// The computer's own volume and brightness, through the commands of
-// apps/client/src-tauri/src/computer_comfort.
+// The computer's own volume and brightness.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -20,26 +19,6 @@ export type ComputerComfortApi = {
   /** False when it was not set, such as when another output is in use by now. */
   setVolume(soundOutputName: string, percent: number): Promise<boolean>;
   setBrightness(percent: number): Promise<void>;
-};
-
-/** The commands of the desktop app. A browser has none, and reads nothing. */
-export const tauriComputerComfort: ComputerComfortApi = {
-  async read() {
-    if (!("__TAURI_INTERNALS__" in window)) return null;
-    const { invoke } = await import("@tauri-apps/api/core");
-    return invoke<ComputerComfort | null>("computer_comfort_read");
-  },
-  async setVolume(soundOutputName, volumePercent) {
-    const { invoke } = await import("@tauri-apps/api/core");
-    return invoke<boolean>("computer_volume_set", {
-      soundOutputName,
-      volumePercent,
-    });
-  },
-  async setBrightness(brightnessPercent) {
-    const { invoke } = await import("@tauri-apps/api/core");
-    await invoke("computer_brightness_set", { brightnessPercent });
-  },
 };
 
 /** How often the computer is asked what it has, while the settings are open. */

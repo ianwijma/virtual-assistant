@@ -1,7 +1,5 @@
-// The global keys of the commands (open the launcher, mute the microphone):
-// the commands of apps/client/src-tauri/src/command_keys behind a small
-// interface, and an in-memory fake for a plain browser.
-import { onDesktopEvent } from "./desktopEvent";
+// The global keys of the commands (open the launcher, mute the microphone)
+// behind a small interface, and an in-memory fake for a plain browser.
 import { chordShown, chordWords, keysShown, sharesAChord } from "./listening";
 
 /** A command that can have a global key. Mirrors `KeyCommand` of the desktop. */
@@ -47,22 +45,6 @@ export const commandLines: Record<CommandName, string> = {
   open_launcher: "heem-client --open-launcher",
   toggle_mute: "heem-client --toggle-mute",
 };
-
-/** The commands of the desktop app. */
-export function tauriCommandKeysApi(): CommandKeysApi {
-  return {
-    async read() {
-      const { invoke } = await import("@tauri-apps/api/core");
-      return invoke<CommandKeysStatus>("command_keys");
-    },
-    async setKeys(changes) {
-      const { invoke } = await import("@tauri-apps/api/core");
-      await invoke("command_keys_set", { changedKeys: changes });
-    },
-    onStatus: (callback, onSubscribed) =>
-      onDesktopEvent("heem-command-keys:status", callback, onSubscribed),
-  };
-}
 
 /** The first start: Ctrl+Space opens the launcher, and mute has no key. */
 export const firstCommandKeys: CommandKeysStatus = {

@@ -38,7 +38,9 @@ type Wiring = {
 // The launcher page has a bridge of its own: the desktop serves every page
 // that asked, and this page's ids start in a range of their own.
 function wire(): Wiring {
-  const hub = createNotificationHub(openBridge());
+  const hub = createNotificationHub(openBridge(), {
+    appSendsReceipts: inTauri,
+  });
   return {
     hub,
     usage: inTauri ? tauriLauncherUsage() : memoryLauncherUsage(),

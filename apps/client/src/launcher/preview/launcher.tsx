@@ -5,6 +5,8 @@ import { HeemIconProvider } from "@heem/assets/icons";
 import { ReducedMotionProvider } from "@heem/ui";
 import { createRoot } from "react-dom/client";
 import "../../styles.css";
+import { PlatformProvider } from "../../platform/PlatformProvider";
+import { platform } from "../../tauriPlatform";
 import { LauncherArea } from "../LauncherArea";
 import { LauncherView } from "../LauncherView";
 import { sampleCore } from "./sampleCore";
@@ -28,12 +30,14 @@ if (root) {
             personId="p1"
             personName="Robin"
             renderArea={(request, shown) => (
-              <LauncherArea
-                bridge={sampleCore}
-                request={request}
-                shown={shown}
-                onOpenSettings={nothing}
-              />
+              <PlatformProvider platform={platform}>
+                <LauncherArea
+                  bridge={sampleCore}
+                  request={request}
+                  shown={shown}
+                  onOpenSettings={nothing}
+                />
+              </PlatformProvider>
             )}
             onOpenAssistant={nothing}
             onOpenSettings={nothing}

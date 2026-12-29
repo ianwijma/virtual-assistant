@@ -51,7 +51,7 @@ import {
   useState,
 } from "react";
 import type { FollowedAccent } from "../accent/useShownAccent";
-import type { AssistantWindowApi } from "../assistantWindow/assistantWindow";
+import type { AssistantWindowApi } from "../assistantWindow/assistantWindowSettings";
 import { useAssistantWindowDraft } from "../assistantWindow/useAssistantWindowSettings";
 import { AboutYouRow, aboutYouWords } from "./AboutYouRow";
 import { AccentRow } from "./AccentRow";
@@ -160,8 +160,8 @@ export type SettingsViewProps = {
   commandKeysApi?: CommandKeysApi;
   /** The choices about the assistant's own window. Without it no such group. */
   assistantWindowApi?: AssistantWindowApi;
-  /** The listening setting of this desktop. */
-  listeningApi: ListeningApi;
+  /** The listening setting of this desktop. Without it, give `hideListening`. */
+  listeningApi?: ListeningApi;
   /** A listening draft to start with, for a preview. */
   initialListeningDraft?: ListeningDraft;
   /** The group to open at start, for a preview. */
@@ -304,7 +304,7 @@ export function SettingsView({
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft, active);
   const listening = useListening(
-    hideListening ? inertListeningApi : listeningApi,
+    hideListening || !listeningApi ? inertListeningApi : listeningApi,
     initialListeningDraft,
   );
   const commandKeys = useCommandKeys(commandKeysApi);

@@ -9,6 +9,7 @@ import {
   watchAssignedAssistant,
 } from "./chat/conversation";
 import { createFakeCoreTransport } from "./fakeCore";
+import { fakePlatform } from "./platform/platform.fake";
 import { pair, register, requestCode, sendCode } from "./setup/pairing";
 
 function openFakeBridge() {
@@ -16,6 +17,7 @@ function openFakeBridge() {
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const device = fakePlatform();
 
 test("the fake core goes from the code to the reply", async () => {
   const bridge = openFakeBridge();
@@ -25,7 +27,7 @@ test("the fake core goes from the code to the reply", async () => {
   });
 
   await requestCode(bridge, "alex@example.com");
-  const granted = await pair(bridge, {
+  const granted = await pair(bridge, device, {
     email: "alex@example.com",
     code: "123456",
     deviceName: "Desk",
@@ -62,7 +64,7 @@ test("a household device waits and is not granted", async () => {
   const bridge = openFakeBridge();
   await requestCode(bridge, "alex@example.com");
   await sendCode(bridge, { email: "alex@example.com", code: "123456" });
-  const registered = await register(bridge, {
+  const registered = await register(bridge, device, {
     kind: "household",
     deviceName: "Hall",
   });

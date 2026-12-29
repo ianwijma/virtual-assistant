@@ -5,14 +5,14 @@ import { useShownAccent } from "../accent/useShownAccent";
 import { openBridge } from "../bridge";
 import { wireDevice } from "../launcher/deviceWiring";
 import { createNotificationHub } from "../notificationHub";
-import { CARD_STAY_MS } from "./cardShelf";
 import {
   hideCardWindow,
   playNotificationSound,
   playSentItemSound,
   showCardWindow,
-  useCardSurroundings,
-} from "./cardWindow";
+} from "../tauriPlatform/cards";
+import { CARD_STAY_MS } from "./cardShelf";
+import { useCardSurroundings } from "./cardSurroundings";
 import type { NotificationFeed } from "./feed";
 import { cardEntry } from "./NotificationCards";
 import { useRingingTimers } from "./ringingTimers";
@@ -39,7 +39,9 @@ type Wiring = {
 
 // The page has a bridge of its own, as the launcher has.
 function wire(): Wiring {
-  const hub = createNotificationHub(openBridge());
+  const hub = createNotificationHub(openBridge(), {
+    appSendsReceipts: inTauri,
+  });
   const { deviceOwner } = wireDevice(hub.bridge, inTauri);
   return { bridge: hub.bridge, feed: hub.feed, deviceOwner };
 }

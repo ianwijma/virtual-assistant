@@ -1,10 +1,10 @@
 import type { Bridge } from "@heem/bridge";
 import { deviceWords } from "@heem/screens";
 import { useRef } from "react";
+import type { Kiosk } from "../platform/platform";
 import { deviceForm } from "../setup/device-form";
 import { AdminCodeSheet } from "./AdminCodeSheet";
 import { couldNotLeaveWords } from "./adminWords";
-import { leaveKiosk } from "./kiosk";
 import { useAdminCodeCheck } from "./useAdminCodeCheck";
 
 /**
@@ -12,11 +12,13 @@ import { useAdminCodeCheck } from "./useAdminCodeCheck";
  * admin's email. An accepted code leaves at once; Rust decides whether it may.
  */
 export function LeaveKioskSheet({
+  kiosk,
   open,
   bridge,
   signedIn,
   onClose,
 }: {
+  kiosk: Kiosk;
   open: boolean;
   bridge: Bridge;
   signedIn: boolean;
@@ -39,7 +41,7 @@ export function LeaveKioskSheet({
         // Closed meanwhile: the sheet drops this outcome.
         if (asked === visit.current) {
           try {
-            await leaveKiosk();
+            await kiosk.leave();
           } catch {
             const problem = couldNotLeaveWords(deviceWords[deviceForm()]);
             return { problem, codeUsed: true };

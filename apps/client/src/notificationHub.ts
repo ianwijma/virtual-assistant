@@ -42,12 +42,15 @@ export function createNotificationHub(
   bridge: Bridge,
   {
     newestOnly = false,
+    appSendsReceipts = false,
   }: {
     /**
      * Keep only the newest state of each notification, and not all of them:
      * for a page that has no list of them and lives as long as the app.
      */
     newestOnly?: boolean;
+    /** The app around the page sends the receipts, so the feed sends none. */
+    appSendsReceipts?: boolean;
   } = {},
 ): NotificationHub {
   const held: Held[] = [];
@@ -123,7 +126,7 @@ export function createNotificationHub(
         // the device's own list wrote: one it could not write stays
         // unconfirmed, so the server sends it again and the list takes it.
         // The page shows deliveries the list may lack, so it sends none.
-        if ("__TAURI_INTERNALS__" in globalThis) return;
+        if (appSendsReceipts) return;
         bridge.send("notifications.received", {
           delivery_ids: [...deliveryIds],
         });

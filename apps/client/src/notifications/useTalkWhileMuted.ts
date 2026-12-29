@@ -1,10 +1,6 @@
 import { useEffect, useRef } from "react";
-import { onDesktopEvent } from "../settings/desktopEvent";
-import { LISTENING_STATUS_EVENT } from "../settings/listening";
+import { usePlatform } from "../platform/PlatformProvider";
 import type { MutedCard } from "./cardShelf";
-
-/** The event of `TALK_WHILE_MUTED_EVENT` of the desktop. */
-const TALK_WHILE_MUTED_EVENT = "heem-listening:talk-while-muted";
 
 /** One id: a second try to talk replaces the card, it adds none. */
 const mutedCardId = "microphone-muted";
@@ -19,19 +15,20 @@ export function useTalkWhileMuted(
   dismiss: (id: string) => void,
   enabled = true,
 ) {
+  const { cards, listening } = usePlatform();
   const now = useRef({ showCard, dismiss });
   now.current = { showCard, dismiss };
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !cards || !listening) return;
     // Not known until the first change: the desktop tells of the talk only
     // while muted.
     let muted: boolean | undefined;
     const stops = [
-      onDesktopEvent<{ muted: boolean }>(LISTENING_STATUS_EVENT, (status) => {
+      listening.onStatus((status) => {
         muted = status.muted;
         if (!muted) now.current.dismiss(mutedCardId);
       }),
-      onDesktopEvent(TALK_WHILE_MUTED_EVENT, () => {
+      cards.onTalkWhileMuted(() => {
         // The mute ended just before this came.
         if (muted === false) return;
         now.current.showCard({
@@ -46,5 +43,5 @@ export function useTalkWhileMuted(
     return () => {
       for (const stop of stops) stop();
     };
-  }, [enabled]);
+  }, [enabled, cards, listening]);
 }

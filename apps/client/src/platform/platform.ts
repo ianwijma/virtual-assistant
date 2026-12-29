@@ -1,0 +1,187 @@
+// What the device around the page offers. The screens reach it only through this
+// interface: the installed app fills it in with Tauri (`tauriPlatform/`). A part
+// that a device may lack is optional, and without it the screens leave out what
+// needs it.
+import type {
+  Capabilities,
+  DeviceForm,
+  NotificationDelivered,
+} from "@heem/bridge";
+import type { ClosedCards, EnrolmentRecorder } from "@heem/screens";
+import type { AssistantWindowApi } from "../assistantWindow/assistantWindowSettings";
+import type { CardSurroundings } from "../notifications/cardSurroundings";
+import type { CardTextApi } from "../settings/cardText";
+import type { CommandKeysApi } from "../settings/commandKeys";
+import type { ListeningApi } from "../settings/listening";
+import type { MicrophoneApi } from "../settings/microphone";
+import type { PhoneSettingsApi } from "../settings/phoneSettings";
+import type { ResetApi } from "../settings/resetApi";
+import type { FoundServer } from "../setup/serverSearch";
+import type { ComputerComfortApi } from "../tablet/computerComfort";
+
+/** The same object as long as the page lives. */
+export interface AppPlatform {
+  /**
+   * The installed app on an Android phone or tablet: it has its own opening
+   * screen and admin link, and plays its own notification sounds.
+   */
+  isPhoneApp: boolean;
+  /** The form this device registers with, asked when it does. */
+  registrationForm(): DeviceForm;
+  /** What this device can do, as the app states it when it connects. */
+  capabilities(): Promise<Capabilities>;
+  /**
+   * The app itself sends the receipts of the deliveries it took in, so the page
+   * sends none.
+   */
+  appSendsReceipts: boolean;
+  /**
+   * Loads the page anew, when home does not know this device any more. Without
+   * it the page stays as it is.
+   */
+  loadAnew?(): void;
+
+  /** Opens a web address in the person's browser. Rejects when that failed. */
+  openPage(url: string): Promise<void>;
+  /** The same for a page that a card points at. */
+  openCardPage(url: string): Promise<void>;
+  /** Opens an email in the person's own mail application. */
+  openEmailInMail?(messageIdHeader: string | null): Promise<void>;
+  /** Opens this app's page in the system's settings. */
+  openAppSettings?(): void;
+
+  /**
+   * Watches for the home servers on the network, and gives the whole list each
+   * time it changes. `walk` is the walk through the set-up of a development
+   * build. `onFailed`: no search can run. Returns the way to stop. Without it
+   * the address is typed.
+   */
+  watchServers?(
+    walk: boolean,
+    onServers: (servers: FoundServer[]) => void,
+    onFailed: () => void,
+  ): () => void;
+  /** The recorder of the person's voice, and the cards about it they put away. */
+  enrolment?: { recorder: EnrolmentRecorder; closedCards: ClosedCards };
+
+  /** Takes over the system's back button. Returns the way to give it back. */
+  onBackButton?(listener: () => void): () => void;
+  fullScreen?: FullScreen;
+  kiosk?: Kiosk;
+  computerComfort?: ComputerComfortApi;
+  tabletComfort?: TabletComfort;
+  /** The light in the room. Undefined where there is no sensor. */
+  currentLux?(): number | undefined;
+  /**
+   * Tells the id of each notification that the person touched in the system's
+   * own list: at once for the touch that started the app. Returns the way to
+   * stop.
+   */
+  watchTappedNotification?(onTap: (notificationId: string) => void): () => void;
+
+  reset: ResetApi;
+  listening?: ListeningApi;
+  microphone?: MicrophoneApi;
+  /** The global keys of a computer. */
+  commandKeys?: CommandKeysApi;
+  /** What the cards of a computer show while the screen is shared. */
+  cardText?: CardTextApi;
+  /** What a phone or tablet keeps itself. */
+  phoneSettings?: PhoneSettingsApi;
+  /** What a person chooses about the assistant's own window. */
+  assistantWindowSettings?: AssistantWindowApi;
+
+  cards?: DeviceCards;
+  mainWindow?: MainWindow;
+  launcher?: Launcher;
+  otherWindows?: OtherWindows;
+}
+
+/** The full screen of the app's window. A failure is only logged. */
+export interface FullScreen {
+  set(on: boolean): void;
+  toggle(): void;
+}
+
+/** The brightness and volume of a household tablet, each from 0 to 100. */
+export interface TabletComfort {
+  setBrightnessPercent(percent: number): void;
+  setVolumePercent(percent: number): void;
+}
+
+/** Holds a household tablet in the app. */
+export interface Kiosk {
+  hold(): void;
+  /**
+   * Lets the tablet leave again. The app does so only once, right after the
+   * server accepted an admin's code, and rejects otherwise.
+   */
+  leave(): Promise<void>;
+  /**
+   * Lets the tablet leave because an admin switched kiosk mode off. The app
+   * looks that up itself, and does nothing when it is on.
+   */
+  leaveIfSwitchedOff(): Promise<void>;
+}
+
+/** What the device does for the cards of notifications. */
+export interface DeviceCards {
+  /** The cards have a window of their own: the page with the areas draws none. */
+  apart: boolean;
+  /** The sound of a delivery shown for the first time. */
+  playNotificationSound(arrival: NotificationDelivered["arrival"]): void;
+  /** The sound of a clipboard item another device sent here. */
+  playSentItemSound(): void;
+  /** `onFailed`: the device cannot say it. Returns the way to stop. */
+  watchSurroundings(
+    listener: (surroundings: CardSurroundings) => void,
+    onFailed: () => void,
+  ): () => void;
+  /** The person has the Timers area in front of them, or not any more. */
+  tellTimersInSight(inSight: boolean): void;
+  /**
+   * The card of a ringing timer was clicked: opens the timers when this device
+   * is set to do so. False when the click stops the timer.
+   */
+  openTimersByClick(): Promise<boolean>;
+  /** The person wants to talk by a key while the microphone is muted. */
+  onTalkWhileMuted(listener: () => void): () => void;
+}
+
+/** The main window of a computer. */
+export interface MainWindow {
+  /** The window is named after what it shows. */
+  tellShown(isSettings: boolean): void;
+  /** `isBusy`: something still runs in the page, so it only goes out of sight. */
+  close(isBusy: boolean): void;
+  showAgain(): void;
+  /** The person closes the window: the page does it, and nothing else. */
+  onCloseRequested(listener: () => void): () => void;
+}
+
+/** What a part of the app asks to open. */
+export type LauncherCommand =
+  | { command: "open_area"; area_key: string }
+  | { command: "open_settings" };
+
+/** The launcher of a computer, as the main window sees it. */
+export interface Launcher {
+  /** It has every area: the main window is the set-up and the settings only. */
+  hasAreas: boolean;
+  /** What is asked of the main window. */
+  onCommand(listener: (command: LauncherCommand) => void): () => void;
+  /** The set-up is over: the launcher opens and the main window goes away. */
+  openAfterSetUp(): void;
+}
+
+/** What the windows of the app tell each other of the areas and the assistant. */
+export interface OtherWindows {
+  announcePinnedAreas(keys: readonly string[]): void;
+  /** Asks for the four that another window shows. It may never answer. */
+  requestPinnedAreas(listener: (keys: string[]) => void): void;
+  onPinnedAreasChanged(listener: (keys: string[]) => void): () => void;
+  announceShownAssistant(assistantId: string): void;
+  announcePickedAssistant(assistantId: string): void;
+  onShownAssistantChanged(listener: (assistantId: string) => void): () => void;
+  onAssistantPicked(listener: (assistantId: string) => void): () => void;
+}

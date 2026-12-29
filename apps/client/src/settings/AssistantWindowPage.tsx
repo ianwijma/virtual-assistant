@@ -9,7 +9,7 @@ import {
   Toggle,
 } from "@heem/ui";
 import type { ReactNode } from "react";
-import type { AssistantWindowSettings } from "../assistantWindow/assistantWindow";
+import type { AssistantWindowSettings } from "../assistantWindow/assistantWindowSettings";
 import type { AssistantWindowDraft } from "../assistantWindow/useAssistantWindowSettings";
 
 type Switch = Exclude<keyof AssistantWindowSettings, "closing">;

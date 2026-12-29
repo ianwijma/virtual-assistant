@@ -2,7 +2,7 @@
 // (apps/client/src-tauri/src/window_messages.rs): it knows which window sends,
 // and which windows a message is for.
 import type { PeerMessage } from "@heem/screens";
-import { onDesktopEvent } from "./settings/desktopEvent";
+import { onDesktopEvent } from "./tauriPlatform/desktopEvent";
 
 /** The messages there are. Mirrors `WindowMessage` of the desktop. */
 type WindowMessage =

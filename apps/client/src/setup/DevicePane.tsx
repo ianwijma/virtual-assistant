@@ -2,6 +2,7 @@ import { Desktop } from "@heem/assets/icons";
 import type { Bridge, DeviceKind, Granted } from "@heem/bridge";
 import { Banner, Field, Keys, Loader } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { usePlatform } from "../platform/PlatformProvider";
 import { SetupPane } from "./Pane";
 import { register } from "./pairing";
 import { RoomField } from "./RoomField";
@@ -28,6 +29,7 @@ export function DevicePane(props: {
   onGranted: (granted: Granted) => void;
 }) {
   const { bridge, walk } = props;
+  const platform = usePlatform();
   const [deviceName, setDeviceName] = useState(walk ? "Desk" : "");
   // The `rooms` walk stays on this pane with the suggestions open.
   const roomsWalk = walk && walkVariant === "rooms";
@@ -65,7 +67,7 @@ export function DevicePane(props: {
         },
         room,
       );
-      const registered = await register(bridge, {
+      const registered = await register(bridge, platform, {
         kind: props.kind,
         deviceName,
         room: matched || undefined,
