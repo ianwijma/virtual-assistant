@@ -1,16 +1,19 @@
-import { createBridge, referenceConversation } from "@heem/bridge";
-import { expect, test } from "vitest";
+import { fakePlatform } from "@heem/app-frame/platform.fake";
 import {
   applyVoiceText,
   assignedAssistant,
   type ConversationLine,
   connectServer,
+  pair,
+  register,
+  requestCode,
+  sendCode,
   sendTyped,
   watchAssignedAssistant,
-} from "./chat/conversation";
+} from "@heem/app-frame/setup";
+import { createBridge, referenceConversation } from "@heem/bridge";
+import { expect, test } from "vitest";
 import { createFakeCoreTransport } from "./fakeCore";
-import { fakePlatform } from "./platform/platform.fake";
-import { pair, register, requestCode, sendCode } from "./setup/pairing";
 
 function openFakeBridge() {
   return createBridge(createFakeCoreTransport(referenceConversation));

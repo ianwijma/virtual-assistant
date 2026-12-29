@@ -1,7 +1,6 @@
+import { useSession, useSignInEnded } from "@heem/app-frame/assistant";
 import type { Bridge } from "@heem/bridge";
 import { useEffect, useRef } from "react";
-import { useSignInEnded } from "../notifications/useSignInEnded";
-import { useSession } from "../screens/useSession";
 
 /**
  * Calls the handler when what this device shows is no longer its person's: the

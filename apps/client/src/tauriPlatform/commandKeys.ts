@@ -1,7 +1,7 @@
 import type {
   CommandKeysApi,
   CommandKeysStatus,
-} from "../settings/commandKeys";
+} from "@heem/app-frame/platform";
 import { onDesktopEvent } from "./desktopEvent";
 
 /** The commands of apps/client/src-tauri/src/command_keys. */

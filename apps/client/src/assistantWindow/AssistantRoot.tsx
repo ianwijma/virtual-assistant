@@ -1,3 +1,27 @@
+import {
+  createNotificationHub,
+  createSeenCards,
+  signInOf,
+  stateOfTalking,
+  useAdvancedHistory,
+  useCardLargeSeconds,
+  useCopyCode,
+  useKeptWindowSettings,
+  useSession,
+  useShownAccent,
+  useShownAssistant,
+  useTalking,
+  watchAssignedAssistant,
+  watchSession,
+  watchVoiceState,
+} from "@heem/app-frame/assistant";
+import { AssistantFigure } from "@heem/app-frame/figure";
+import {
+  fakeAssistantWindowApi,
+  firstAssistantWindowSettings,
+  useListeningNow,
+  useMicrophoneMute,
+} from "@heem/app-frame/settings";
 import type { EmailReference } from "@heem/bridge";
 import {
   callTimeLabel,
@@ -29,25 +53,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { useShownAccent } from "../accent/useShownAccent";
 import { openBridge } from "../bridge";
-import { watchAssignedAssistant } from "../chat/conversation";
-import { createSeenCards } from "../chat/seenCards";
-import { useAdvancedHistory } from "../chat/useAdvancedHistory";
-import { useCardLargeSeconds } from "../chat/useCardLargeSeconds";
 import { windowPeer } from "../chat/windowPeer";
 import { wireDevice } from "../launcher/deviceWiring";
 import { openPanelPageHere } from "../launcher/openPanelPage";
 import { useWindowPlayback } from "../media/useWindowPlayback";
-import { createNotificationHub } from "../notificationHub";
-import { useCopyCode } from "../notifications/CopyCodeButton";
-import { AssistantFigure } from "../screens/AssistantFigure";
-import { watchVoiceState } from "../screens/lastVoiceState";
-import { stateOfTalking } from "../screens/stateOfTalking";
-import { signInOf, useSession, watchSession } from "../screens/useSession";
-import { useShownAssistant } from "../screens/useShownAssistant";
-import { useTalking } from "../screens/useTalking";
-import { useListeningNow, useMicrophoneMute } from "../settings";
 import { AssistantWindowView } from "./AssistantWindowView";
 import {
   afterClosing,
@@ -61,11 +71,6 @@ import {
   tauriAssistantWindowApi,
   type WindowSize,
 } from "./assistantWindow";
-import {
-  fakeAssistantWindowApi,
-  firstAssistantWindowSettings,
-} from "./assistantWindowSettings";
-import { useKeptWindowSettings } from "./useAssistantWindowSettings";
 import { usePersonGone } from "./usePersonGone";
 
 const inTauri = "__TAURI_INTERNALS__" in window;

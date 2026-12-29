@@ -3,4 +3,5 @@
 /* Tailwind does not scan a package it reaches through node_modules: name the
    sources the app mounts (the UI package is named by its own stylesheet). */
 @source "./**/*.{ts,tsx}";
+@source "../../../packages/app-frame/src";
 @source "../../../packages/screens/src";

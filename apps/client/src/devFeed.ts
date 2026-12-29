@@ -1,9 +1,9 @@
+import type { NotificationFeed } from "@heem/app-frame";
 import type {
   NotificationChanged,
   NotificationDelivered,
   NotificationRemoved,
 } from "@heem/bridge";
-import type { NotificationFeed } from "./notifications/feed";
 
 /**
  * The fake feed of a development build in a browser, with the samples
@@ -15,7 +15,7 @@ export function devNotificationFeed(): NotificationFeed {
   const changed = new Set<(body: NotificationChanged) => void>();
   const removed = new Set<(body: NotificationRemoved) => void>();
   const walk = new URLSearchParams(location.search).has("walk");
-  void import("./notifications/feed.fake").then((fake) => {
+  void import("@heem/app-frame/feed.fake").then((fake) => {
     const feed = fake.fakeNotificationFeed();
     feed.onDelivered((body) => {
       for (const handler of [...delivered]) handler(body);

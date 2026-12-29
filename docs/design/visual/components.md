@@ -728,7 +728,7 @@ Drawn on [the approval view page](components/composed/approval-view.html).
   server, where the AI provider and speech each have a pane.
 - **The step dots become a shared component** of `packages/ui`, made in a
   small pull request by the owner of `packages/ui`. Until then the
-  desktop client draws its own dots in `apps/client/src/setup`.
+  desktop client draws its own dots in `packages/app-frame/src/setup`.
 - **Continue on the code step is off until all six code boxes are filled.**
 
 ### Accent picker

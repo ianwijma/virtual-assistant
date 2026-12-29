@@ -1,5 +1,5 @@
+import type { FullScreen } from "@heem/app-frame/platform";
 import type { Window } from "@tauri-apps/api/window";
-import type { FullScreen } from "../platform/platform";
 
 /** Act on the app's window; a failure is only logged. */
 function withWindow(act: (current: Window) => Promise<unknown>): void {

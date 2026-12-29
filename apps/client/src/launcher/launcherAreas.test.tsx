@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
+import type { AreaRequest } from "@heem/app-frame/screens";
 import { ReducedMotionProvider, Sheet, SheetLayer } from "@heem/ui";
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
-import type { AreaRequest } from "../screens";
 import { LauncherView, type LauncherViewProps } from "./LauncherView";
 import type { LauncherLayout } from "./layoutSizes";
 import { sampleCore } from "./preview/sampleCore";

@@ -197,20 +197,22 @@ fn browser_fakes_are_development_only() {
     assert!(app.contains("import.meta.env.DEV && inMock ? devNotificationFeed()"));
     assert!(exists("scripts/check-release-fakes.sh"));
     // The fake settings store is only imported by its own test.
-    for (name, text) in shipped_files("apps/client/src", ".ts")
-        .into_iter()
-        .chain(shipped_files("apps/client/src", ".tsx"))
-    {
-        if name.ends_with("/settings/store.ts") {
-            continue;
+    for folder in ["apps/client/src", "packages/app-frame/src"] {
+        for (name, text) in shipped_files(folder, ".ts")
+            .into_iter()
+            .chain(shipped_files(folder, ".tsx"))
+        {
+            if name.ends_with("/settings/store.ts") {
+                continue;
+            }
+            assert!(
+                !text.contains("fakeSettingsStore"),
+                "{name} uses the fake settings store"
+            );
         }
-        assert!(
-            !text.contains("fakeSettingsStore"),
-            "{name} uses the fake settings store"
-        );
     }
     assert!(
-        shipped_files("apps/client/src", ".tsx")
+        shipped_files("packages/app-frame/src", ".tsx")
             .iter()
             .any(|(_, text)| text.contains("bridgeSettingsStore"))
     );
@@ -220,14 +222,19 @@ fn browser_fakes_are_development_only() {
 fn set_up_uses_mdns_and_the_servers_rooms() {
     let search = read("apps/client/src/tauriPlatform/serverSearch.ts");
     assert!(search.contains("if (import.meta.env.DEV && (walk || !inTauri))"));
-    let rooms = read("apps/client/src/setup/rooms.ts");
+    let rooms = read("packages/app-frame/src/setup/rooms.ts");
     assert!(rooms.contains("bridge.request(\"rooms.list\""));
 }
 
 // Row: drawn photo stand-in. A stand-in is drawn only for `photo === true`,
 // and no shipped caller passes `true` (stories do).
 fn no_shipped_caller_passes_the_photo_stand_in() {
-    for folder in ["apps/client/src", "apps/web-admin/src", "packages/ui/src"] {
+    for folder in [
+        "apps/client/src",
+        "apps/web-admin/src",
+        "packages/app-frame/src",
+        "packages/ui/src",
+    ] {
         for (name, text) in shipped_files(folder, ".tsx") {
             assert!(
                 !text.contains("photo={true}") && !text.contains("photo: true"),

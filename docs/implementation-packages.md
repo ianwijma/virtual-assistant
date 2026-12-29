@@ -840,7 +840,7 @@ A building thread.
 
 - Merged on the mock, before the backend-first rule. Shared screens in the desktop app puts it on the real server.
 
-Owns: `apps/client/src/notifications`, `apps/client/src/settings`.
+Owns: `packages/app-frame/src/notifications`, `packages/app-frame/src/settings`.
 
 Needs: S4 Desktop shell, Composed components: frames and settings, Composed components: notifications and conversation, Notifications and routing, Settings and audit log.
 
@@ -1007,10 +1007,10 @@ A building thread. A wiring package: `@heem/screens` is used only by its own dem
 - The settings view on the core's settings, saved through sync, in place of the fake settings store.
 - The assistant screen and the call show the assistant's own figure, fetched through Figure files to devices and moved by the server (Figure driven by the server, Reply tags and character state).
 - People show with their photos from the server; the drawn stand-in (`packages/ui/src/core/avatar/Avatar.tsx`) stays only as the initial in the ring for a person without a photo, as the identity design says.
-- The fakes of the app leave the release build (see [the fake inventory](#the-fake-inventory)): the browser run with its fake core, fake feed, samples and reference conversation (`apps/client/src/bridge.ts`, `fakeCore.ts`, `notifications/feed.ts`), and the Tauri side's fake core and reference conversation behind `HEEM_CLIENT_FAKE` and `HEEM_CLIENT_WALK` (`apps/client/src-tauri/src/fake_core.rs`, `main.rs`), are kept for development builds and tests only.
-- By the ownership rule, small pull requests of their own: the wiring in the app's root component and in `src-tauri/src/main.rs`, which S4 owns; the real settings store in `apps/client/src/settings`, which Notification cards and settings view owns; and the fake feed in `apps/client/src/notifications`, which the same package owns.
+- The fakes of the app leave the release build (see [the fake inventory](#the-fake-inventory)): the browser run with its fake core, fake feed, samples and reference conversation (`apps/client/src/bridge.ts`, `fakeCore.ts`, `packages/app-frame/src/notifications/feed.fake.ts`), and the Tauri side's fake core and reference conversation behind `HEEM_CLIENT_FAKE` and `HEEM_CLIENT_WALK` (`apps/client/src-tauri/src/fake_core.rs`, `main.rs`), are kept for development builds and tests only.
+- By the ownership rule, small pull requests of their own: the wiring in the app's root component and in `src-tauri/src/main.rs`, which S4 owns; the real settings store in `packages/app-frame/src/settings`, which Notification cards and settings view owns; and the fake feed in `packages/app-frame/src/notifications`, which the same package owns.
 
-Owns: `apps/client/src/screens`.
+Owns: `packages/app-frame/src/screens`.
 
 Needs: Shared screens: overview and timeline, Shared screens: assistant, call and chat, Notification cards and settings view, M1 The joined path, Notifications and routing, Settings and audit log, Device store, Notifications wired in the server, Call messages, Timer and list messages, Reply tags and character state, Figure driven by the server, Figure files to devices, Admin backend, Voice wired in the server, Desktop voice.
 
@@ -1020,11 +1020,11 @@ Design: [desktop](design/technical/clients/desktop.md), [mobile](design/technica
 
 ### Desktop set-up on the real server
 
-A building thread. A wiring package: the desktop set-up finds servers and rooms from stand-ins in every build (`apps/client/src/setup/serverSearch.ts`, `rooms.ts`).
+A building thread. A wiring package: the desktop set-up finds servers and rooms from stand-ins in every build (`packages/app-frame/src/setup/serverSearch.ts`, `rooms.ts`).
 
 - Finding the server over mDNS on the device, in place of the fixed list of the server search.
 - The rooms from the server's rooms list (`rooms.list`, built by Rooms list message), in place of the local list (decision 1206).
-- By the ownership rule, small pull requests to S4's `apps/client/src/setup` and `src-tauri` for the wiring.
+- By the ownership rule, small pull requests to S4's `packages/app-frame/src/setup` and `src-tauri` for the wiring.
 
 Owns: `apps/client/src-tauri/src/discovery`.
 
@@ -1180,7 +1180,7 @@ A building thread. A wiring package: no package mounts the shared screens in the
 - The phone's settings, and in the All sheet the quick link that opens the admin panel already signed in (Admin backend).
 - On the same real bridge and data as the desktop app; no fakes in the release build.
 
-Owns: `apps/client/src/phone`.
+Owns: `packages/app-frame/src/phone`.
 
 Needs: Android shell, Shared screens in the desktop app, Shared screens: lists and timers, Admin backend, Figure files to devices.
 
@@ -1747,7 +1747,7 @@ A building thread. Slice 3 of [the web app plan](https://artifact.wijma.cloud/pa
 - Two pull requests: the interface first, then the move.
 - Not in it: what one feature still needs from Tauri, such as recording a voice, which moves in the slice of that feature. Nothing looks or behaves differently.
 
-Owns: `apps/client/src`, and the shared frame in `packages`.
+Owns: `apps/client/src`, `packages/app-frame`.
 
 Needs: Nothing. The design of the web app is merged.
 
@@ -1870,7 +1870,7 @@ A building thread.
 - Dark by light or by hours, and the comfort settings. The comfort settings are device settings, stored by Settings.
 - The wallpaper assigned to the tablet (Wallpapers), the assistant's own figure moved by the server, waking by its wake word through the Android voice service, the chip of the recognised person, the Guest chip and the wrong-match touch (Speaker messages).
 
-Owns: `apps/client/src/tablet`, `packages/screens/src/idle`.
+Owns: `packages/app-frame/src/tablet`, `packages/screens/src/idle`.
 
 Needs: Android shell, Android voice service, Shared screens: overview and timeline, Shared screens: assistant, call and chat, Shared screens in the desktop app, S7 Figure, Figure driven by the server, Reply tags and character state, Figure files to devices, Settings and audit log, Glance bars, Wallpapers, Voice parts wired with their stores, Speaker messages.
 
@@ -1902,7 +1902,7 @@ Design: [desktop](design/technical/clients/desktop.md), [notifications-and-routi
 A building thread.
 
 - Checking and compiling A2UI while the model writes.
-- The rest of the catalogue: notification card, email card, approval prompt, device and person pickers, settings fields, feedback preview, media player. The email card's Copy code button is built in New-email notifications (decision 1708), on the Overview row (`apps/client/src/notifications/CopyCodeButton.tsx`); this package uses it, and draws the rest of the email card: Reply on the row, the sheet with its actions and Open in mail. The large form is built later, as an item of its own. The approval prompt uses the approval view built in New-email notifications (`ApprovalView` in `packages/ui`, decisions 1730 to 1732).
+- The rest of the catalogue: notification card, email card, approval prompt, device and person pickers, settings fields, feedback preview, media player. The email card's Copy code button is built in New-email notifications (decision 1708), on the Overview row (`packages/app-frame/src/notifications/CopyCodeButton.tsx`); this package uses it, and draws the rest of the email card: Reply on the row, the sheet with its actions and Open in mail. The large form is built later, as an item of its own. The approval prompt uses the approval view built in New-email notifications (`ApprovalView` in `packages/ui`, decisions 1730 to 1732).
 - Sending what a person enters back to the assistant.
 - Timer, alarm, reminder, checklist and note cards are offered to an assistant and point at the real timer or list by its id.
 - The small playing row outside Chat: the media player's compact row with the title, the time left, Next and Pause (decisions 2055 and 2057).
@@ -2315,10 +2315,10 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Household devices waiting for approval held only in memory | `apps/server/src/bootstrap/state.rs` (`WaitingDevices`) | Sign-in codes kept (done) |
 | Sign-in codes held only in memory | `apps/server/src/pairing/codes.rs` | Sign-in codes kept (done) |
 | Fake core and reference conversation behind `HEEM_CLIENT_FAKE` and `HEEM_CLIENT_WALK` | `apps/client/src-tauri/src/fake_core.rs`, `main.rs`; `crates/core/src/fakes/reference.rs` | Shared screens in the desktop app (done: compiled only in debug builds, `cargo check --release` in CI) |
-| Browser run: fake core, fake feed, samples, recorded reference conversation | `apps/client/src/bridge.ts`, `fakeCore.ts`, `notifications/feed.ts`, `App.tsx`; `packages/bridge/src/types/reference-conversation.ts` | Shared screens in the desktop app (done: development builds only, `scripts/check-release-fakes.sh` in CI) |
-| Fake settings store | `apps/client/src/settings/store.ts` | Shared screens in the desktop app (done: the app uses `bridgeSettingsStore`; the fake stays for tests) |
+| Browser run: fake core, fake feed, samples, recorded reference conversation | `apps/client/src/bridge.ts`, `fakeCore.ts`, `App.tsx`; `packages/app-frame/src/notifications/feed.fake.ts`; `packages/bridge/src/types/reference-conversation.ts` | Shared screens in the desktop app (done: development builds only, `scripts/check-release-fakes.sh` in CI) |
+| Fake settings store | `packages/app-frame/src/settings/store.ts` | Shared screens in the desktop app (done: the app uses `bridgeSettingsStore`; the fake stays for tests) |
 | Fixed server list in place of mDNS | `apps/client/src/tauriPlatform/serverSearch.ts` | Desktop set-up on the real server (done: mDNS in the app; the fixed list stays in development builds only) |
-| Local room list | `apps/client/src/setup/rooms.ts` | Desktop set-up on the real server, with Rooms list message (done: the server's `rooms.list`; the fixed list stays in the development fake cores only) |
+| Local room list | `packages/app-frame/src/setup/rooms.ts` | Desktop set-up on the real server, with Rooms list message (done: the server's `rooms.list`; the fixed list stays in the development fake cores only) |
 | Drawn photo stand-in for every person | `packages/ui/src/core/avatar/Avatar.tsx` | Admin backend (photos) and Shared screens in the desktop app (done) |
 | Glass trial app with generated rows | `apps/glass-trial` | Removed (done: GitHub issue 30) |
 

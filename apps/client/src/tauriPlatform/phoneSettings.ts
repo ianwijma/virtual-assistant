@@ -1,4 +1,4 @@
-import type { PhoneSettingsApi } from "../settings/phoneSettings";
+import type { PhoneSettingsApi } from "@heem/app-frame/platform";
 
 /** The commands of apps/client/src-tauri/src/phone_voice.rs. */
 export function tauriPhoneSettingsApi(): PhoneSettingsApi {

@@ -25,7 +25,7 @@ const sources = Object.entries(
   import.meta.glob(
     [
       "../**/*.{ts,tsx}",
-      "../../../../client/src/settings/*.{ts,tsx}",
+      "../../../../../packages/app-frame/src/settings/*.{ts,tsx}",
       "../../../../../packages/screens/src/**/*.{ts,tsx}",
       "!**/*.test.*",
       "!**/preview*",

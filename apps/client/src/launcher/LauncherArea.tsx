@@ -1,10 +1,10 @@
+import { useTimersInSight } from "@heem/app-frame/launcher";
+import { type AreaRequest, DesktopScreens } from "@heem/app-frame/screens";
 import type { Bridge } from "@heem/bridge";
 import { useCallback, useEffect, useState } from "react";
 import { openAssistantWindow } from "../assistantWindow/assistantWindow";
 import { windowPeer } from "../chat/windowPeer";
 import { useWindowPlayback } from "../media/useWindowPlayback";
-import { useTimersInSight } from "../notifications/cardSurroundings";
-import { type AreaRequest, DesktopScreens } from "../screens";
 import { openPanelPageHere } from "./openPanelPage";
 
 // The assistant's own window owns the conversation: a chat here is its mirror.

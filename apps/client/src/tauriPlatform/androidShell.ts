@@ -1,6 +1,6 @@
 // What the Android shell (MainActivity) adds to the page. Each is absent in a
 // browser and on a computer, and is looked up when it is used.
-import type { TabletComfort } from "../platform/platform";
+import type { TabletComfort } from "@heem/app-frame/platform";
 
 declare global {
   interface Window {

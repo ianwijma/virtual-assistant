@@ -1,11 +1,10 @@
 // What the installed app offers the screens: the commands, events and plugins of
 // Tauri behind `AppPlatform`, one file for each group.
+import { type AppPlatform, deviceForm } from "@heem/app-frame/platform";
 import {
   assistantApart,
   tauriAssistantWindowApi,
 } from "../assistantWindow/assistantWindow";
-import type { AppPlatform } from "../platform/platform";
-import { deviceForm } from "../setup/device-form";
 import {
   androidComfort,
   currentLux,
