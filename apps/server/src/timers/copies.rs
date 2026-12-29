@@ -16,9 +16,10 @@ use crate::notifications::NotificationService;
 
 /// The devices that hold their own copy, read from the identity tables.
 ///
-/// A household device, or a personal device that stated its form: the apps do
-/// (desktop, phone and tablet), and a page in a browser does not. A revoked
-/// device holds nothing.
+/// A device whose form is phone, tablet or desktop (the installed apps), or a
+/// household device that never said its form. An admin panel holds none, and nor
+/// does a web app yet: it gets its own timers in a later slice, so until then the
+/// server rings it itself. A revoked device holds nothing.
 pub struct TableCopyHolders {
     db: Database,
 }
@@ -37,8 +38,8 @@ impl TimerCopyHolders for TableCopyHolders {
             "SELECT 1 FROM devices d \
              LEFT JOIN device_forms f ON f.device_id = d.device_id \
              WHERE d.device_id = ?1 AND d.revoked_at IS NULL \
-               AND (d.device_kind = 'household' \
-                    OR (d.device_kind = 'personal' AND f.device_form IS NOT NULL))",
+               AND (f.device_form IN ('phone', 'tablet', 'desktop') \
+                    OR (d.device_kind = 'household' AND f.device_form IS NULL))",
         )
     }
 
@@ -160,5 +161,52 @@ pub(super) fn act_as_owner(
             service.handle(&actor, &envelope);
         }
         Err(error) => tracing::error!("cannot act on a ring: {error}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use heem_core::fakes::FakeClock;
+    use heem_protocol::people::Role;
+    use heem_protocol::session::Capabilities;
+    use heem_protocol::signin::{DeviceForm, DeviceKind};
+
+    use super::*;
+    use crate::identity::{Identity, NewDevice};
+
+    #[test]
+    fn only_the_installed_apps_hold_their_own_copy() {
+        let db = Database::open_in_memory().unwrap();
+        let clock = Arc::new(FakeClock::new(Timestamp(1_000)));
+        let identity = Identity::new(db.clone(), clock);
+        let person = identity
+            .create_first_admin("a@example.org")
+            .unwrap()
+            .unwrap();
+        assert_eq!(person.role, Role::Admin);
+        let holders = TableCopyHolders::new(db);
+        for (id, kind, form, holds) in [
+            ("d1", DeviceKind::Personal, DeviceForm::WebApp, false),
+            ("d2", DeviceKind::Household, DeviceForm::WebApp, false),
+            ("d3", DeviceKind::Personal, DeviceForm::AdminPanel, false),
+            ("d4", DeviceKind::Personal, DeviceForm::Desktop, true),
+            ("d5", DeviceKind::Household, DeviceForm::Tablet, true),
+        ] {
+            let device = DeviceId(id.to_string());
+            identity
+                .register_device(NewDevice {
+                    id: device.clone(),
+                    kind,
+                    person: (kind == DeviceKind::Personal).then(|| person.id.clone()),
+                    name: id.to_string(),
+                    room: None,
+                    capabilities: Capabilities::default(),
+                })
+                .unwrap();
+            identity.set_device_form(&device, form).unwrap();
+            assert_eq!(holders.holds_own_copy(&device), holds, "{id}");
+        }
     }
 }

@@ -28,6 +28,10 @@ pub enum DeviceForm {
     Tablet,
     /// A desktop or laptop.
     Desktop,
+    /// The web app: Heem in a browser, personal or household.
+    WebApp,
+    /// The admin panel.
+    AdminPanel,
 }
 
 /// Device to server: start a personal sign-in with an email address.
@@ -88,7 +92,7 @@ impl Message for SignInInvite {
 pub struct Register {
     /// Whether the device is personal or household.
     pub kind: DeviceKind,
-    /// What the device is: a phone, a tablet or a desktop.
+    /// What the device is.
     pub form: DeviceForm,
     /// The name of the device.
     pub name: String,

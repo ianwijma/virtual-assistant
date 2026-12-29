@@ -3030,6 +3030,7 @@ impl Session {
                 name: register.name,
                 room: register.room,
                 capabilities: register.capabilities,
+                form: register.form,
                 invite: self.invite.clone(),
                 approved: false,
             },
@@ -3283,6 +3284,14 @@ impl Session {
                     .undo_device_with_invite(&request.device, request.invite.as_deref())?;
                 self.deny(re, "the device is no longer waiting");
                 return Ok(());
+            }
+            // The device list is right also while the device is away.
+            if let Err(error) = self
+                .state
+                .identity
+                .set_device_form(&request.device, request.form)
+            {
+                tracing::warn!("cannot keep the form of an approved device: {error}");
             }
             (request, credential, live)
         };

@@ -6,6 +6,7 @@ use ts_rs::TS;
 use crate::envelope::Message;
 use crate::ids::{DeviceId, Timestamp};
 use crate::session::Capabilities;
+use crate::signin::DeviceForm;
 
 /// Device to server: list the devices waiting for approval.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
@@ -29,6 +30,8 @@ pub struct WaitingDevice {
     pub room: Option<String>,
     /// What the device can do.
     pub capabilities: Capabilities,
+    /// What the device is.
+    pub form: DeviceForm,
 }
 
 /// Server to device: the devices waiting for approval.

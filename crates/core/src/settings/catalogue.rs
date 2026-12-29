@@ -368,12 +368,6 @@ pub const SETTINGS: &[SettingDefinition] = &[
         ColumnType::Switch
     ),
     single!(
-        "any_browser_reaches_guest_assistant",
-        HOUSEHOLD,
-        "any_browser_reaches_guest_assistant",
-        ColumnType::Switch
-    ),
-    single!(
         "wallpaper_gallery_id",
         HOUSEHOLD_DEVICE,
         "wallpaper_gallery_id",

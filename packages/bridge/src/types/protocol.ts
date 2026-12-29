@@ -262,7 +262,7 @@ export type SessionRetry = Record<string, never>;
 
 export type DeviceKind = "personal" | "household";
 
-export type DeviceForm = "phone" | "tablet" | "desktop";
+export type DeviceForm = "phone" | "tablet" | "desktop" | "web_app" | "admin_panel";
 
 export type SignInEmail = { 
 /**
@@ -296,7 +296,7 @@ export type Register = {
  */
 kind: DeviceKind, 
 /**
- * What the device is: a phone, a tablet or a desktop.
+ * What the device is.
  */
 form: DeviceForm, 
 /**
@@ -556,7 +556,11 @@ room?: string,
 /**
  * What the device can do.
  */
-capabilities: Capabilities, };
+capabilities: Capabilities, 
+/**
+ * What the device is.
+ */
+form: DeviceForm, };
 
 export type WaitingDevices = { 
 /**
@@ -2159,7 +2163,7 @@ name: string,
  */
 kind: DeviceKind, 
 /**
- * Whether it is a phone, a tablet or a desktop. Absent when it never said.
+ * What the device is. Absent when it never said.
  */
 form?: DeviceForm, 
 /**

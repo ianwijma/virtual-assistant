@@ -1,4 +1,11 @@
-import { Desktop, DeviceMobile, DeviceTablet, Plus } from "@heem/assets/icons";
+import {
+  Browser,
+  Desktop,
+  DeviceMobile,
+  DeviceTablet,
+  Plus,
+  SlidersHorizontal,
+} from "@heem/assets/icons";
 import type {
   DeviceForm,
   DeviceKind,
@@ -20,6 +27,8 @@ const FORMS = {
   phone: { word: "phone", icon: DeviceMobile },
   tablet: { word: "tablet", icon: DeviceTablet },
   desktop: { word: "computer", icon: Desktop },
+  web_app: { word: "web app", icon: Browser },
+  admin_panel: { word: "admin panel", icon: SlidersHorizontal },
 };
 
 /** The words for a device: "Household tablet". One that never said its form is a "device". */

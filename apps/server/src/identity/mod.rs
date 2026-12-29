@@ -16,8 +16,8 @@ use std::sync::Arc;
 use heem_core::ports::clock::Clock;
 
 pub use clock::SystemClock;
-pub(crate) use device_forms::form_of_device;
 pub use device_forms::{desktops_in, phone_in};
+pub(crate) use device_forms::{form_from_text, form_of_device, form_text};
 pub use devices::{Device, DeviceRecord, NewDevice};
 pub use household::DEFAULT_HOUSEHOLD_NAME;
 pub use names::{LONGEST_NAME, name_fits, person_name_in};
