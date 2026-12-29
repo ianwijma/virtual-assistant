@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import { createBridge, type Envelope } from "@heem/bridge";
-import { SavedCopyClearFailure } from "@heem/bridge/saved-copy-worker";
 import {
   act,
   cleanup,
@@ -13,6 +12,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { App } from "./App";
 import type { CoreEvents } from "./bridge";
 import { browserPlatform } from "./browserPlatform";
+import { REMOVAL_WAIT_MS, WITHDRAW_WAIT_MS } from "./session";
 import { createTabPlace } from "./tabPlace";
 import { START_WAIT_MS } from "./WebApp";
 
@@ -224,6 +224,52 @@ test("a device that is not approved forgets that it waits", async () => {
   expect(loadAnew).toHaveBeenCalledOnce();
 });
 
+test("who stops waiting takes the request back, but does not wait long for home", async () => {
+  vi.useFakeTimers();
+  try {
+    const page = await openPage({
+      "device_copy.waiting_registration_read": waits,
+    });
+    await page.say(...welcome());
+    await press("Start over");
+    expect(page.bodiesOf("signin.withdraw")).toEqual([{ waiting_token: "t1" }]);
+    expect(page.loadAnew).not.toHaveBeenCalled();
+    // Home says nothing. The device does not announce itself any more.
+    await page.say(...welcome());
+    expect(page.bodiesOf("signin.register")).toHaveLength(1);
+    await act(() => vi.advanceTimersByTimeAsync(WITHDRAW_WAIT_MS));
+    expect(page.loadAnew).toHaveBeenCalledOnce();
+    expect(
+      page.bodiesOf("device_copy.waiting_registration_forget"),
+    ).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("after a removal nothing shows, and the page waits until that is stored", async () => {
+  vi.useFakeTimers();
+  try {
+    const forget = "device_copy.waiting_registration_forget";
+    const { say, answers, loadAnew } = await openPage({
+      "device_copy.identity_read": signedInAs,
+      [forget]: ["device_copy.read_failed", { reason: "full" }],
+    });
+    await say(...welcome("d1"));
+    await say(...welcome());
+    expect(screen.queryByText(/Ada|Casa Test/)).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(REMOVAL_WAIT_MS));
+    expect(title()).toBe("Heem could not save this");
+    expect(loadAnew).not.toHaveBeenCalled();
+
+    answers[forget] = ["device_copy.waiting_registration", {}];
+    await press("Try again");
+    expect(loadAnew).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("who stops waiting starts over only when that is stored", async () => {
   const { answers, loadAnew } = await openPage({
     "device_copy.waiting_registration_read": waits,
@@ -324,9 +370,9 @@ test("a damaged copy is cleared when the person says so", async () => {
     events.onOpenFailed({ reason: "damaged", message: "" }),
   );
   expect(clearCopy).not.toHaveBeenCalled();
-  clearCopy.mockRejectedValueOnce(new SavedCopyClearFailure("place_taken", ""));
+  clearCopy.mockRejectedValueOnce(new Error());
   await press("Reset this app");
-  expect(screen.getByRole("alert").textContent).toMatch(/another tab/);
+  expect(screen.getByRole("alert").textContent).toMatch(/did not clear it/);
   expect(loadAnew).not.toHaveBeenCalled();
   await press("Reset this app");
   expect(loadAnew).toHaveBeenCalledOnce();

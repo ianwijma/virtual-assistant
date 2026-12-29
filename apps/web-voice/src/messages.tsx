@@ -1,5 +1,4 @@
 // The pages of one message.
-import { SavedCopyClearFailure } from "@heem/bridge/saved-copy-worker";
 import { Button } from "@heem/ui";
 import { useEffect, useState } from "react";
 import { MessageLine, MessagePage } from "./MessagePage";
@@ -114,14 +113,10 @@ export function Damaged(props: {
     setProblem("");
     try {
       await props.onReset();
-    } catch (error) {
-      const isInOtherTab =
-        error instanceof SavedCopyClearFailure &&
-        error.reason === "place_taken";
+    } catch {
+      // A paused tab may stand in the way, and the browser does not say so.
       setProblem(
-        isInOtherTab
-          ? "It is not cleared: Heem is open in another tab. Close that tab, then reset again."
-          : "This browser did not clear it. Reset again.",
+        "This browser did not clear it. Close Heem in other tabs, then reset again.",
       );
       setIsResetting(false);
     }

@@ -18,6 +18,18 @@ import type { BrowserPlatform } from "./browserPlatform";
 /** The dots of a set-up that is taken up again while it waits for an admin. */
 const WAITING_STEPS = 4;
 
+/** How long home may take to answer that a request is taken back. */
+export const WITHDRAW_WAIT_MS = 3000;
+
+/**
+ * When it is asked again whether the removal is stored: after the core has made
+ * room for it, for which it takes some seconds itself.
+ */
+export const REMOVAL_WAIT_MS = 5000;
+
+const after = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /** Why a household device waits no more: an admin said no, or its invite ended. */
 export type RefusedWhy = "not_approved" | "invite";
 
@@ -73,6 +85,9 @@ export function followSignIn(
   let waitingSteps = WAITING_STEPS;
   let save: () => Promise<void> = async () => {};
   let isLeaving = false;
+  let isConnected = false;
+  // Home removed this browser: nothing that it says counts until a new page.
+  let isRemoved = false;
 
   const show = (next: View) => {
     view = next;
@@ -118,6 +133,34 @@ export function followSignIn(
     keepsRegistration(() =>
       bridge.request("device_copy.waiting_registration_forget", {}),
     );
+
+  /** Take the request back, where home can hear it. If not, it stays there. */
+  const takeBack = async (waiting_token: string) => {
+    if (!isConnected) return;
+    await Promise.race([
+      bridge.request("signin.withdraw", { waiting_token }).catch(() => {}),
+      after(WITHDRAW_WAIT_MS),
+    ]);
+  };
+
+  /**
+   * Home removed this browser. Nothing of the last person shows from now on, and
+   * the page begins again once the browser stored the removal: a new page would
+   * open the first screen before that. Forgetting is answered only then.
+   */
+  const leaveAfterRemoval = () => {
+    isRemoved = true;
+    show({ at: "starting" });
+    const isStored = () => forgetsWaiting().catch(() => false);
+    store(async () => {
+      if (!(await isStored())) {
+        await after(REMOVAL_WAIT_MS);
+        if (!(await isStored())) return false;
+      }
+      loadAnew();
+      return true;
+    });
+  };
 
   /** Announce the device that waits again: home knows nothing of it here. */
   const announce = async (registration: WaitingRegistration) => {
@@ -187,8 +230,7 @@ export function followSignIn(
     handlers.onConnection(welcome.household_name);
     if (welcome.device) openFirstScreen();
     else if (!rejectsDevice(welcome)) return;
-    // Home removed this browser. The core hides its copy from now on.
-    else if (view.at === "first") loadAnew();
+    else if (view.at === "first") leaveAfterRemoval();
     else if (waiting) void announce(waiting);
     else if (view.at === "starting" || view.at === "out_of_reach") {
       void lookWhetherToSetUp().catch(() => {});
@@ -209,10 +251,12 @@ export function followSignIn(
   };
 
   const hear = ({ type, body }: Envelope) => {
-    if (isLeaving) return;
+    if (isLeaving || isRemoved) return;
     if (type === "session.welcome") {
+      isConnected = true;
       onWelcome(body as Messages["session.welcome"]);
     } else if (type === "session.connect_failed") {
+      isConnected = false;
       handlers.onConnection(undefined);
       if (view.at === "starting") show({ at: "out_of_reach" });
     } else if (type === "setup.needed") {
@@ -266,13 +310,17 @@ export function followSignIn(
     keepWaiting,
     startOver() {
       if (view.at === "refused") return loadAnew();
+      // Pressed already.
+      if (!waiting) return;
+      const { waiting_token } = waiting;
       waiting = undefined;
-      store(async () => {
-        const isForgotten = await forgetsWaiting();
-        // The connection ends with the page, and its request with it.
-        if (isForgotten) loadAnew();
-        return isForgotten;
-      });
+      void takeBack(waiting_token).then(() =>
+        store(async () => {
+          const isForgotten = await forgetsWaiting();
+          if (isForgotten) loadAnew();
+          return isForgotten;
+        }),
+      );
     },
     saveAgain() {
       show({ at: "not_saved", isTrying: true });

@@ -48,6 +48,7 @@ export function openFakeCore(state: string, events: CoreEvents): Bridge {
       say("device_copy.waiting_registration", { registration: body }, id),
     "device_copy.waiting_registration_forget": (_, id) =>
       say("device_copy.waiting_registration", {}, id),
+    "signin.withdraw": (_, id) => say("signin.withdrawn", {}, id),
     "signin.methods_read": (_, id) =>
       say("signin.methods", { has_google: false }, id),
     "signin.email": (_, id) => say("signin.code_sent", {}, id),
