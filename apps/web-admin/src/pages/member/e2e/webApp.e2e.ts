@@ -26,10 +26,10 @@ test("the admin panel opens the web app at the household's address", async ({
     const opened = context.waitForEvent("page");
     await panel.getByRole("button", { name: "Open web app" }).click();
     const webApp = await opened;
-    await expect(webApp.getByText("Connected.")).toBeVisible();
-    await expect(
-      webApp.getByRole("heading", { name: "Lovelace" }),
-    ).toBeVisible();
+    // The set-up, which shows once the server has answered.
+    const isOpen = (page: Page) =>
+      expect(page.getByRole("heading", { name: "Hello" })).toBeVisible();
+    await isOpen(webApp);
     const { port } = new URL(server.origin);
     expect(webApp.url()).toBe(`https://heem.invalid:${port}/app/`);
 
@@ -52,11 +52,11 @@ test("the admin panel opens the web app at the household's address", async ({
       page.getByRole("heading", { name: "Heem is open in another tab" });
     const useHere = async (tab: Page, other: Page) => {
       await tab.getByRole("button", { name: "Use here" }).click();
-      await expect(tab.getByText("Connected.")).toBeVisible();
+      await isOpen(tab);
       await expect(inAnotherTab(other)).toBeVisible();
     };
     await expect(inAnotherTab(second)).toBeVisible();
-    await expect(webApp.getByText("Connected.")).toBeVisible();
+    await isOpen(webApp);
     await useHere(second, webApp);
     expect(await kept(second)).toBeNull();
     await useHere(webApp, second);
@@ -87,7 +87,7 @@ test("the admin panel opens the web app at the household's address", async ({
     const before = await holderTokens(second);
     expect(before).toHaveLength(1);
     await second.reload();
-    await expect(second.getByText("Connected.")).toBeVisible();
+    await isOpen(second);
     const after = await holderTokens(second);
     expect(after).toHaveLength(1);
     expect(after).not.toEqual(before);
