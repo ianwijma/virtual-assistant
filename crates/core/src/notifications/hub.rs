@@ -45,7 +45,7 @@ use super::records::{
     AnswerRecord, DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord,
     SourceRequestRecord, UnconfirmedMessage, UnconfirmedRecord,
 };
-use super::routing::{RoutingRule, only_for_owner, people_handed_to, route};
+use super::routing::{RoutingRule, a_rule_names, only_for_owner, people_handed_to, route};
 use super::schedule::{LocalCalendar, LocalTime, WeeklySchedule};
 use super::spoken::is_worth_speaking;
 
@@ -817,19 +817,6 @@ impl NotificationHub {
             also_to_desktops,
             &self.connected,
         );
-        if notification.feedback_report_key.is_some() {
-            // A rule may name the device of a member: that person has the report too. Who
-            // has it as an admin is asked again at each send.
-            let admins = self.directory.admins();
-            let members: Vec<PersonId> = routes
-                .iter()
-                .filter_map(|(device, _)| self.directory.person_of_device(device))
-                .filter(|person| !admins.contains(person))
-                .collect();
-            if let Some(stored) = self.notifications.get_mut(&id) {
-                stored.reached_people.extend(members);
-            }
-        }
         let mut out = Vec::new();
         self.list_in_web_apps(
             &id,
@@ -1236,7 +1223,7 @@ impl NotificationHub {
     /// `calendar` finds the end of a snooze until tomorrow morning.
     pub fn act(
         &mut self,
-        _device: &DeviceId,
+        device: &DeviceId,
         person: Option<&PersonId>,
         id: &NotificationId,
         action: NotificationAction,
@@ -1253,7 +1240,7 @@ impl NotificationHub {
         let allowed = match &stored.notification.owner {
             NotificationOwner::Household if is_report => person.is_some_and(|who| {
                 self.directory.admins().contains(who)
-                    || (opens && stored.reached_people.contains(who))
+                    || (opens && a_rule_names(&stored.notification, &self.rules, device, Some(who)))
             }),
             NotificationOwner::Household => true,
             NotificationOwner::Person { person: owner } => {
@@ -1903,16 +1890,14 @@ impl NotificationHub {
         }
         let mut notification = notification.clone();
         // A report is for an admin to review: nobody else learns which it is. Without a
-        // rule that names them they get nothing of it, also who was an admin before.
+        // rule that names this device or its person it gets nothing of it, also when they
+        // were an admin before.
         if notification.feedback_report_key.is_some() {
             let person = placement.person.as_ref();
             if !person.is_some_and(|person| self.directory.admins().contains(person)) {
-                let was_handed = |person: &PersonId| {
-                    self.notifications
-                        .get(&notification.notification_id)
-                        .is_some_and(|stored| stored.reached_people.contains(person))
-                };
-                if person.is_some_and(|person| !was_handed(person)) {
+                if person.is_some()
+                    && !a_rule_names(&notification, &self.rules, &placement.device, person)
+                {
                     return None;
                 }
                 notification.feedback_report_key = None;
@@ -2361,7 +2346,13 @@ impl NotificationHub {
         let Some(stored) = self.notifications.get(id) else {
             return;
         };
-        let targets = self.change_targets(stored);
+        let mut targets = self.change_targets(stored);
+        if stored.notification.feedback_report_key.is_some() {
+            // Somebody who was an admin before may still have it.
+            for person in self.directory.people() {
+                targets.extend(self.directory.devices_of(&person));
+            }
+        }
         let urgent = is_urgent_ring(&stored.notification);
         self.notifications.remove(id);
         self.possible_codes.remove(id);
@@ -3049,7 +3040,9 @@ mod tests {
         let report = |hub: &mut NotificationHub| {
             let mut report = new_notification(NotificationOwner::Household, "Feedback");
             report.feedback_report_key = Some("r1".to_owned());
-            assert!(hub.post(report, Timestamp(1), monday).1.is_empty());
+            let (id, out) = hub.post(report, Timestamp(1), monday);
+            assert!(out.is_empty());
+            id
         };
         report(&mut hub);
         hub.directory = household(false);
@@ -3059,7 +3052,8 @@ mod tests {
             hub.device_disconnected(&device(name));
         }
 
-        // Named by a rule, the same person gets it, without which report it is.
+        // A phone that a rule names gets it, without which report it is, also when its
+        // person was an admin at the post. Their web app is not named: it gets nothing.
         hub.set_rules(vec![RoutingRule {
             rule_id: "to-ian".to_owned(),
             owner: NotificationOwner::Household,
@@ -3068,7 +3062,11 @@ mod tests {
             targets: vec![RuleTarget::Device(device("phone"))],
             arrival: Arrival::Sound,
         }]);
-        report(&mut hub);
+        hub.directory = household(true);
+        let id = report(&mut hub);
+        hub.directory = household(false);
+        let to_web = hub.device_connected(&device("web"), Timestamp(3), monday);
+        assert!(to_web.is_empty());
         let sent = hub.device_connected(&device("phone"), Timestamp(3), monday);
         let [
             Outgoing {
@@ -3080,6 +3078,14 @@ mod tests {
             panic!("not one delivery: {sent:?}");
         };
         assert_eq!(delivered.notification.feedback_report_key, None);
+
+        // Deleted, it goes from every device: one may have it from before.
+        let removed: Vec<String> = hub
+            .remove_notification(&id)
+            .into_iter()
+            .map(|out| out.device.0)
+            .collect();
+        assert_eq!(removed, ["phone", "web"]);
     }
 
     #[test]

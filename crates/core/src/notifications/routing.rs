@@ -66,17 +66,21 @@ impl RoutingRule {
 
     /// Whether what and when match, whoever the owner is.
     fn matches(&self, notification: &Notification, at: LocalTime) -> bool {
-        let what = match &self.what {
-            RuleWhat::Everything => true,
-            RuleWhat::Source { source_name } => {
-                source_name.eq_ignore_ascii_case(&notification.source_name)
-            }
-        };
         let when = match &self.when {
             RuleWhen::Always => true,
             RuleWhen::Schedule(schedule) => schedule.contains(at),
         };
-        what && when
+        self.is_about(notification) && when
+    }
+
+    /// Whether what matches, at whatever time.
+    fn is_about(&self, notification: &Notification) -> bool {
+        match &self.what {
+            RuleWhat::Everything => true,
+            RuleWhat::Source { source_name } => {
+                source_name.eq_ignore_ascii_case(&notification.source_name)
+            }
+        }
     }
 
     /// Whether a target of the rule is still there. A rule whose devices and people were
@@ -95,6 +99,24 @@ impl RuleTarget {
             RuleTarget::Person(person) => directory.person_is_removed(person),
         }
     }
+}
+
+/// Whether a rule for this notification names this device or its person, at whatever time:
+/// what waited may be sent when the rule's own time is over.
+pub(super) fn a_rule_names(
+    notification: &Notification,
+    rules: &[RoutingRule],
+    device: &DeviceId,
+    person: Option<&PersonId>,
+) -> bool {
+    rules
+        .iter()
+        .filter(|rule| rule.owner == notification.owner && rule.is_about(notification))
+        .flat_map(|rule| &rule.targets)
+        .any(|target| match target {
+            RuleTarget::Device(named) => named == device,
+            RuleTarget::Person(named) => Some(named) == person,
+        })
 }
 
 /// The person who alone may get a notification, when it is a personal

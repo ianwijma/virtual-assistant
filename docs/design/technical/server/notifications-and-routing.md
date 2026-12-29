@@ -239,7 +239,9 @@ approvals and questions from an assistant. How it looks is in
   is sent to it as a change, which never alerts: at once when it is open, else
   when it opens. "Only into the history" above is about who is alerted: the
   lists still have it. The notification of a feedback report is in the lists of
-  the admins only, and only an admin can act on it.
+  the admins only, and only an admin can act on it. A device or a person that a
+  rule names gets it too, and can only open it. Who may have it is asked again
+  at each send, so it never reaches somebody who is no admin any more.
 - **A rule with only removed devices no longer counts** (decision 2268).
   The notification goes to the fallback, as when no rule matches. While
   the rule has another device or person left, it decides, without the
