@@ -63,6 +63,8 @@ export function coreSoundOf(worker: Worker): CoreSound {
 export interface SoundingCore {
   setSpeaker(speaker: ((what: ToSpeaker) => void) | undefined): void;
   speechHeard(round: number, samples: number): void;
+  /** For the connection of now: a frame goes out on no later one. */
+  setListening(isListening: boolean): void;
   microphoneFrame(bytes: Uint8Array): void;
   microphoneQuiet(): void;
 }
@@ -73,7 +75,10 @@ export function soundRequests(core: SoundingCore) {
   /** The time of listening the page allows. */
   let allowed: number | null = null;
   return (request: object) => {
-    if ("listening" in request) allowed = request.listening as number | null;
+    if ("listening" in request) {
+      allowed = request.listening as number | null;
+      core.setListening(allowed !== null);
+    }
     if ("microphoneQuiet" in request) core.microphoneQuiet();
     if (!("soundPort" in request)) return;
     joined?.close();
