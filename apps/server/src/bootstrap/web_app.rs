@@ -31,7 +31,7 @@ pub(crate) fn served_web_app_dir(configured: Option<PathBuf>) -> Option<PathBuf>
 
 /// The routes under `/app`, which serve the build in `dir`.
 pub(super) fn router(dir: PathBuf, state: AppState) -> Router {
-    // `/app/` is turned into its `index.html` before it gets here, so no other
+    // An address of a page is turned into `index.html` before it gets here, so no
     // folder gives a page or a redirect.
     let files = ServeDir::new(dir).append_index_html_on_directories(false);
     Router::new()
@@ -61,7 +61,7 @@ async fn open(State(state): State<AppState>, mut request: Request, next: Next) -
             // must not be answered with "no".
             request.headers_mut().remove(IF_MODIFIED_SINCE);
             request.headers_mut().remove(IF_UNMODIFIED_SINCE);
-            if path == "/app/" {
+            if is_page(&path) {
                 let mut parts = request.uri().clone().into_parts();
                 parts.path_and_query = Some(PathAndQuery::from_static("/app/index.html"));
                 if let Ok(uri) = Uri::from_parts(parts) {
@@ -83,6 +83,18 @@ async fn open(State(state): State<AppState>, mut request: Request, next: Next) -
         .headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static(keep));
     response
+}
+
+/// Whether this is the address of a page, such as `/app/` or `/app/lists`, and not
+/// of a file: the web app is one `index.html`, which finds its own way. A file has
+/// a dot in its name, so one that is gone is not answered with the page.
+fn is_page(path: &str) -> bool {
+    let Some(page) = path.strip_prefix("/app/") else {
+        return false;
+    };
+    let (folder, _) = page.split_once('/').unwrap_or((page, ""));
+    let (_, name) = page.rsplit_once('/').unwrap_or(("", page));
+    folder != "assets" && !name.contains('.')
 }
 
 /// Where this request belongs when it came to another address than the
