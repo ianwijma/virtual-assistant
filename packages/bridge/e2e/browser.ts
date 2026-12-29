@@ -20,6 +20,10 @@ export const test = playwrightTest.extend<{ browserType: BrowserType }>({
  * names it belongs here. Each browser has its own words for it. */
 const SERVER_ADDRESS = `${PAGE_ORIGIN.replace(/^https/, "wss")}/connection`;
 
+export function profilePath(profileName = "profile") {
+  return test.info().outputPath(profileName);
+}
+
 /**
  * Work in a browser whose profile is kept for the whole test. An error in a
  * page or its worker fails the test, and a failed test prints the console.
@@ -30,7 +34,7 @@ export async function inBrowser<T>(
   work: (context: BrowserContext) => Promise<T>,
   profileName = "profile",
 ): Promise<T> {
-  const profile = test.info().outputPath(profileName);
+  const profile = profilePath(profileName);
   const context = await browserType.launchPersistentContext(profile, {
     // The page has a certificate of its own. Chromium's flag covers the core's
     // worker, which opens the connection.
