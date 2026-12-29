@@ -39,11 +39,13 @@ Done when: The iPhone trusts the Linux computer over USB.
 
 ### iOS project and build
 
-- The Apple project in `gen/apple`, with the scene manifest and the texts
-  that ask for the microphone and the home network.
-- One widget extension in that project, with a placeholder. The parts on
-  alarms and on the widget each fill in their own folder of it, so they do
-  not change the project's targets at the same time.
+- The Apple project in `gen/apple`, with the scene manifest.
+- All that later parts need in `Info.plist`, so that they do not change it at
+  the same time: the texts that ask for the microphone, the home network,
+  alarms and the camera, and the background mode for audio.
+- One widget extension in that project, with two placeholders registered in
+  it: the timer that counts down, and the widget. The parts on alarms and on
+  the widget each fill in the folder of their own.
 - A workflow that builds an unsigned app on GitHub's macOS runner, on a
   pull request that changes the iOS project. It holds no secrets.
 - The shell in Rust builds for iOS: the opener plugin, which `open_page`
@@ -95,8 +97,7 @@ Done when: One command puts a build of GitHub on the iPhone, and it opens.
 
 ### First run on the iPhone
 
-- Everything joined: set-up with the QR code or a typed address, sign-in
-  and Chat.
+- Everything joined: set-up with a typed address, sign-in and Chat.
 - What does not work goes into issues, and this plan is corrected.
 
 Needs: The page on iPhone and iPad, Install from Linux
@@ -153,8 +154,8 @@ phone call came between.
 
 - Alarms and timers from the phone's own copy, through AlarmKit, with Stop
   and Snooze.
-- The permission for alarms, with its text in `Info.plist`. Without it
-  nothing rings, so Heem says so when the person refuses it.
+- The permission for alarms. Without it nothing rings, so Heem says so when
+  the person refuses it.
 - The view that AlarmKit needs to show a timer that counts down, in the
   widget extension. Without it such a timer may not ring.
 - What the person did reaches the server.
@@ -219,24 +220,27 @@ Done when: The iPad trusts the Linux computer over USB.
 ### Kiosk mode as a capability
 
 - A device says at sign-in, in its stated capabilities, whether the app can
-  hold it in kiosk mode. An iPad says that it cannot.
+  hold it in kiosk mode. A device that says nothing cannot, as with every
+  capability.
+- The Android app says that it can.
 - The server keeps that with the device and gives it to the admin panel with
   the device's details.
 
-Owns: the capability in `crates/protocol/src/session.rs`, and its lines in
-`apps/server`
+Owns: the capability in `crates/protocol/src/session.rs`, its lines in
+`apps/server`, and the Android app's stated capabilities in
+`apps/client/src-tauri`
 
 Needs: Nothing.
 
-Done when: A fake iPad and a fake Android tablet sign in, and the device's
-details tell them apart, also after the server was restarted.
+Done when: The Android app and a fake iPad sign in, and the device's details
+tell them apart, also after the server was restarted.
 
 ### Household iPad
 
 - The household screen with the wake word, and a screen that stays on.
 - Guided Access as the kiosk. The set-up explains how a person starts and
   ends it, as the app cannot.
-- The app states the capability. With it the admin panel hides the "Kiosk
+- An iPad does not state the capability. So the admin panel hides the "Kiosk
   mode" switch, and the tablet screen leaves out the swipe and the admin's
   code.
 - What a removed iPad shows while Guided Access still holds it.
@@ -256,8 +260,8 @@ conversation on the iPad.
 ### Room light with the camera
 
 - The camera as a light meter, calibrated over the day (decision 731).
-- The permission for the camera, with its text in `Info.plist`. Without it
-  the screen does not follow the light, and the settings say so.
+- The permission for the camera. Without it the screen does not follow the
+  light, and the settings say so.
 
 Owns: the light folder of the iOS project
 
@@ -288,7 +292,10 @@ Done when: The membership is active.
   part Notifications on iOS fills it in.
 - The distribution certificate, and the profiles for the app, with push, and
   for both extensions. The app and the notification extension share a place
-  for the key.
+  for the key. The app also gets the background mode for remote
+  notifications.
+- Apple's questions on encryption, which a build has to answer before it can
+  be tested. The owner gives the answers, as they are a legal statement.
 - The workflow signs and uploads. The certificate and the App Store Connect
   key are in a protected GitHub environment, and never reach a pull request
   from outside.
@@ -296,8 +303,8 @@ Done when: The membership is active.
   on the screen, for the relay's check. It never goes into the logs, as they
   can be sent with a bug report.
 
-Owns: `.github/workflows/ios.yml`, and the targets and entitlements of the
-Apple project
+Owns: `.github/workflows/ios.yml`, and the targets, the entitlements and
+`Info.plist` of the Apple project
 
 Needs: Pay for Apple's account
 
@@ -311,6 +318,12 @@ address from Apple.
   device is removed.
 - The form of an encrypted notification. Apple allows 4 KB in all, so a text
   that is too long is shortened before it is encrypted.
+- The form of an encrypted alarm change, for Apple's silent push. It holds the
+  alarm itself, so the iPhone needs no connection to home to apply it: its id
+  and version, when it rings, its repeats and its name, or that it was
+  removed, switched off, stopped or snoozed.
+- What the server gives the relay with each push: the push address, whether it
+  is an alert or a silent one, and the encrypted text.
 - The message with which an iPhone confirms which version of which alarm it
   has scheduled, or that it removed one. It sends it only after AlarmKit has
   accepted the change.
@@ -323,8 +336,8 @@ Owns: a file for push in `crates/protocol`, and the new lines in its
 
 Needs: Nothing.
 
-Done when: The messages are merged, with a fake iPhone that registers and
-confirms an alarm.
+Done when: The messages are merged, with a fake iPhone that registers, reads
+an alarm change and confirms it.
 
 ### Encrypted push from the server
 
@@ -344,6 +357,8 @@ nothing is sent.
 
 - A small service that passes encrypted notifications on to Apple. It keeps
   no text and cannot read any.
+- It sends the two kinds that Apple tells apart, each with the headers Apple
+  asks for: an alert, and a silent push.
 - It signs in to Apple with a push key of its own, for the app's confirmed
   identifier. The key stays on the relay.
 - Hosting it goes through a thread in the homelab project.
@@ -352,8 +367,8 @@ Owns: a new app in `apps`
 
 Needs: Signed builds through TestFlight, Encrypted push from the server
 
-Done when: Apple accepts a push from the owner's server, through the hosted
-relay, for the push address of a TestFlight build.
+Done when: Apple accepts an alert and a silent push from the owner's server,
+through the hosted relay, for the push address of a TestFlight build.
 
 ### Notifications on iOS
 
@@ -367,21 +382,28 @@ relay, for the push address of a TestFlight build.
 - The extension that decrypts the text on the iPhone, and shows only that
   there is something new when it cannot.
 - The actions of a notification.
+- Only the push makes the iPhone alert. What comes over the connection fills
+  the app's list and never makes a notification of the system. While Heem is
+  on the screen it shows its own card, and the app tells iOS not to show the
+  push as well. So there is one alert, whichever comes first.
 - The receipt goes to the server when the app next connects, and only once
   the app's own list holds the notification. The push and the delivery over
-  the connection carry the same delivery id, so the iPhone alerts once.
+  the connection carry the same delivery id, so the list holds it once.
 
 Owns: the notification folder of the iOS project
 
 Needs: Signed builds through TestFlight, Push relay
 
 Done when: A notification shows its text on a closed and locked iPhone without
-Tailscale. After the app was opened at home there was one alert, it is in the
-app's list once, and the server has the receipt.
+Tailscale, when the iPhone was unlocked since it started and its settings show
+previews on the lock screen. There is one alert, also when the connection
+brought the notification before the push. It is in the app's list once, and
+the server has the receipt.
 
 ### Alarms by push: the server
 
-- A silent push when an alarm is set, changed or removed on another device.
+- A silent push when an alarm is set, changed, switched on or off, removed,
+  stopped or snoozed on another device.
 - The server knows which version of its alarms an iPhone has confirmed, and
   keeps that in a table, so it still knows after a restart.
 - It tells the clients which iPhone has not confirmed an alarm yet, and tells
@@ -416,9 +438,11 @@ confirms to the real server.
 
 ### Alarms by push: the iPhone
 
-- A silent push sets, changes or removes the alarm in AlarmKit and confirms
-  it to the server when home can be reached. The app needs Apple's background
-  mode for remote notifications for it.
+- A silent push sets, changes, removes, stops or snoozes the alarm in AlarmKit
+  and confirms it to the server when home can be reached.
+- Away from home without Tailscale the iPhone cannot confirm. The alarm then
+  rings and the server's notification comes too. That is better than an alarm
+  nobody hears.
 - Apple may drop a push. So each time the app wakes or connects, it puts
   AlarmKit in step with all of the server's alarms, not only with the last
   change. Until then an alarm that was removed elsewhere can still ring.
@@ -427,11 +451,12 @@ Owns: the alarm folder of the iOS project
 
 Needs: Alarms on iOS, Notifications on iOS, Alarms by push: the server
 
-Done when: Each of these is seen by itself. After a push that arrived, the
-alarm rings on a closed iPhone without a second alert, and a removed one does
-not ring. With the app swiped away, so that the push is not handled, the
-notification comes. An alarm whose removal was dropped is gone after the next
-connection, and one that rings by then stops.
+Done when: Each of these is seen by itself. After a push that arrived at home,
+the alarm rings on a closed iPhone without a second alert, a removed one does
+not ring, and a stop on another device ends the ring. With the app swiped
+away, so that the push is not handled, the notification comes. An alarm whose
+removal was dropped is gone after the next connection, and one that rings by
+then stops.
 
 ## Stage 5: App Store, later
 

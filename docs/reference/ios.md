@@ -115,7 +115,11 @@ each piece of work is a judgement.
   background. The extension that fills in a text runs only for a push with
   an alert, and has about 30 seconds (verified). Either way the text cannot
   be fetched from home without Tailscale, so the push carries it encrypted
-  (decision 2574). Apple allows 4 KB for a push in all.
+  (decision 2574). Apple allows 4 KB for a push in all. An extension may hold
+  back an alert only with a permission Apple gives on request (verified), so
+  the design lets nothing but the push alert.
+- **Encryption.** Apple asks questions on it for each build before it can be
+  tested in TestFlight, or for a fixed answer in `Info.plist` (verified).
 - **The home network.** Extensions share the app's permission for it, and
   finding the server with Bonjour by its named service needs no special
   permission from Apple (verified).
@@ -159,6 +163,8 @@ each piece of work is a judgement.
 - [AlarmKit in an extension: no](https://developer.apple.com/forums/thread/863185)
   and [yes](https://blog.jacobstechtavern.com/p/apps-system-design)
 - [Recording in the background](https://github.com/thomaseude/t3code-voice/issues/6)
+- [Apple: holding back an alert](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.usernotifications.filtering)
+  and [encryption questions for a test build](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-export-compliance-information-for-beta-builds/)
 - [Apple: Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)
 - [Apple: iOS 27 SDK from April 2027](https://developer.apple.com/app-store/submitting/)
   and [Tauri on it](https://github.com/CrispStrobe/crispaudio/pull/38)
