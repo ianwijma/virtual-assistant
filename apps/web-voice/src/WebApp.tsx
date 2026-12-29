@@ -11,6 +11,7 @@ import {
   Damaged,
   FinishSetUp,
   NotApproved,
+  NotCleared,
   NotSaved,
   OutOfReach,
 } from "./messages";
@@ -31,7 +32,7 @@ export type WebAppCore = {
 };
 
 /** Why there is no core any more. Only loading the page anew gives another. */
-type Ended = "broken" | "not_saved" | "damaged";
+type Ended = "broken" | "not_saved" | "not_cleared" | "damaged";
 
 const endedBy: Record<
   Exclude<SavedCopyOpenFailure["reason"], "place_taken">,
@@ -134,7 +135,7 @@ export function WebApp({
           await clearBrowser(core.clearCopy);
         } catch (error) {
           console.warn("web app: the reset is still not finished", error);
-          endWith("not_saved");
+          endWith("not_cleared");
         }
         if (isDone) return undefined;
       }
@@ -180,6 +181,7 @@ export function WebApp({
           setSignedInDevice(deviceId);
           resetRules.onSignedIn();
         },
+        isResetUnderWay: resetRules.isNoted,
         onUnreadable: breakDown,
       });
       setOpened({
@@ -214,6 +216,7 @@ export function WebApp({
     );
   }
   if (ended === "not_saved") return <NotSaved onTryAgain={loadAnew} />;
+  if (ended === "not_cleared") return <NotCleared onTryAgain={loadAnew} />;
 
   const isBroken = ended === "broken";
   const tryAgain = () => {

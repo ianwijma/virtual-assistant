@@ -9,6 +9,7 @@ license.workspace = true
 # Outside a browser only the tests use anything, see src/lib.rs.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 futures.workspace = true
+futures-timer.workspace = true
 js-sys.workspace = true
 rsqlite-vfs.workspace = true
 rusqlite.workspace = true

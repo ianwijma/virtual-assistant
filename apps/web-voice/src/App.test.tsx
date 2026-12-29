@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import { createBridge, type Envelope } from "@heem/bridge";
-import { SavedCopyClearFailure } from "@heem/bridge/saved-copy-worker";
 import {
   act,
   cleanup,
@@ -13,6 +12,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { App } from "./App";
 import type { CoreEvents } from "./bridge";
 import { browserPlatform } from "./browserPlatform";
+import { REMOVAL_WAIT_MS, WITHDRAW_WAIT_MS } from "./session";
 import { createTabPlace } from "./tabPlace";
 import { START_WAIT_MS } from "./WebApp";
 
@@ -230,6 +230,52 @@ test("a device that is not approved forgets that it waits", async () => {
   expect(loadAnew).toHaveBeenCalledOnce();
 });
 
+test("who stops waiting takes the request back, but does not wait long for home", async () => {
+  vi.useFakeTimers();
+  try {
+    const page = await openPage({
+      "device_copy.waiting_registration_read": waits,
+    });
+    await page.say(...welcome());
+    await press("Start over");
+    expect(page.bodiesOf("signin.withdraw")).toEqual([{ waiting_token: "t1" }]);
+    expect(page.loadAnew).not.toHaveBeenCalled();
+    // Home says nothing. The device does not announce itself any more.
+    await page.say(...welcome());
+    expect(page.bodiesOf("signin.register")).toHaveLength(1);
+    await act(() => vi.advanceTimersByTimeAsync(WITHDRAW_WAIT_MS));
+    expect(page.loadAnew).toHaveBeenCalledOnce();
+    expect(
+      page.bodiesOf("device_copy.waiting_registration_forget"),
+    ).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("after a removal nothing shows, and the page waits until that is stored", async () => {
+  vi.useFakeTimers();
+  try {
+    const forget = "device_copy.waiting_registration_forget";
+    const { say, answers, loadAnew } = await openPage({
+      "device_copy.identity_read": signedInAs,
+      [forget]: ["device_copy.read_failed", { reason: "full" }],
+    });
+    await say(...welcome("d1"));
+    await say(...welcome());
+    expect(screen.queryByText(/Ada|Casa Test/)).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(REMOVAL_WAIT_MS));
+    expect(title()).toBe("Heem could not save this");
+    expect(loadAnew).not.toHaveBeenCalled();
+
+    answers[forget] = ["device_copy.waiting_registration", {}];
+    await press("Try again");
+    expect(loadAnew).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("who stops waiting starts over only when that is stored", async () => {
   const { answers, loadAnew } = await openPage({
     "device_copy.waiting_registration_read": waits,
@@ -330,9 +376,9 @@ test("a damaged copy is cleared when the person says so", async () => {
     events.onOpenFailed({ reason: "damaged", message: "" }),
   );
   expect(clearCopy).not.toHaveBeenCalled();
-  clearCopy.mockRejectedValueOnce(new SavedCopyClearFailure("place_taken", ""));
+  clearCopy.mockRejectedValueOnce(new Error());
   await press("Reset this app");
-  expect(screen.getByRole("alert").textContent).toMatch(/another tab/);
+  expect(screen.getByRole("alert").textContent).toMatch(/did not clear it/);
   expect(loadAnew).not.toHaveBeenCalled();
   await press("Reset this app");
   expect(loadAnew).toHaveBeenCalledOnce();
@@ -376,7 +422,7 @@ test("a reset without home clears what the web app keeps, and nothing of the adm
 
 test("a sign-out that is not cleared is only cleared again, also by a new page", async () => {
   const refuse = async () => {
-    throw new SavedCopyClearFailure("full", "");
+    throw new Error("full");
   };
   const { say, end, clearCopy, loadAnew, bodiesOf } = await openPage(
     {
@@ -399,7 +445,7 @@ test("a sign-out that is not cleared is only cleared again, also by a new page",
 
   // Loaded anew by hand: the old copy is not opened.
   const again = await openPage({}, vi.fn(refuse));
-  expect(title()).toBe("Heem could not save this");
+  expect(title()).toBe("This device could not be cleared");
   expect(again.open).not.toHaveBeenCalled();
   cleanup();
   const cleared = await openPage();
@@ -407,6 +453,35 @@ test("a sign-out that is not cleared is only cleared again, also by a new page",
   expect(cleared.open).toHaveBeenCalledOnce();
   cleanup();
   expect((await openPage()).clearCopy).not.toHaveBeenCalled();
+});
+
+test("a sign-out goes on when the core connects again and home knows it no more", async () => {
+  vi.useFakeTimers();
+  try {
+    // The core does not answer that the sign-in is forgotten.
+    const { say, end, clearCopy, loadAnew, bodiesOf } = await openPage(
+      {
+        "device_copy.identity_read": signedInAs,
+        "devices.revoke": ["devices.done", { device: "d1" }],
+      },
+      vi.fn(async () => {
+        throw new Error("full");
+      }),
+    );
+    await say(...welcome("d1"));
+    await end((events) => events.onOwnRemoval("removed"));
+    await confirm("Sign out", "Sign out");
+    await say("session.connect_failed", {});
+    await say(...welcome());
+    expect(bodiesOf("device_copy.waiting_registration_forget")).toEqual([]);
+    expect(clearCopy).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(clearCopy).toHaveBeenCalledOnce();
+    expect(screen.getByText(/This browser did not clear it/)).toBeTruthy();
+    expect(loadAnew).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("a household browser within reach of home asks for an admin first", async () => {

@@ -91,6 +91,7 @@ export function createResetRules({
 
   return {
     begin,
+    isNoted: () => isNoted,
     /** Home answered this device's own removal, or was asked for it. */
     onOwnRemoval(next: OwnRemovalAnswer) {
       answer = next;

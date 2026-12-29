@@ -1,4 +1,5 @@
 export * from "../assistantWindow/assistantWindowSettings";
+export * from "./appUpdate";
 export { bridgeSettingsStore, personOfDevice } from "./bridgeStore";
 export * from "./cardText";
 export * from "./commandKeys";
@@ -14,6 +15,7 @@ export {
   type SettingsViewProps,
 } from "./SettingsView";
 export * from "./store";
+export { useAppUpdate } from "./useAppUpdate";
 export { useCommandKeysStatus } from "./useCommandKeys";
 export { useHouseholdDevices } from "./useHouseholdDevices";
 export { useListeningNow } from "./useListeningNow";

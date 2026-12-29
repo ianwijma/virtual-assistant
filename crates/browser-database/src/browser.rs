@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use futures::channel::oneshot;
 use js_sys::{Array, Uint8Array};
 use rusqlite::Connection;
+use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::spawn_local;
 use web_sys::{IdbDatabase, IdbKeyRange, IdbObjectStore, IdbRequest};
@@ -18,8 +19,8 @@ use crate::DatabaseError;
 use crate::block_file::{BlockFile, BlocksToStore};
 use crate::database_file::{DatabaseFile, SaveRequest, SharedFile, lock_file};
 use crate::indexed_db::{
-    DATABASE_BLOCKS, DATABASE_SIZE, KEPT_FILES, Opener, RunningTransaction, SIZE_KEY,
-    StorageRequest, TransactionKind, delete_database, from_js, open_database, request_on,
+    DATABASE_BLOCKS, DATABASE_SIZE, EventCallback, KEPT_FILES, Opener, RunningTransaction,
+    SIZE_KEY, StorageRequest, TransactionKind, delete_database, from_js, open_database, request_on,
     start_transaction, stopped,
 };
 use crate::vfs;
@@ -35,10 +36,14 @@ struct Storage {
     database: IdbDatabase,
     opener: Opener,
     file: SharedFile,
+    /// Runs when another tab deletes the database. That waits for every tab
+    /// that has it open, so this one lets go of it, and of the place.
+    _on_version_change: EventCallback,
 }
 
 impl Drop for Storage {
     fn drop(&mut self) {
+        self.database.set_onversionchange(None);
         self.database.close();
     }
 }
@@ -80,12 +85,17 @@ impl BrowserDatabase {
     ///
     /// Where the browser cannot clear the stores, such as when one is missing,
     /// the whole IndexedDB database is deleted. That fails with
-    /// [`DatabaseError::PlaceTaken`] while another tab has it open.
+    /// [`DatabaseError::NoAnswer`] while a paused tab has it open.
     pub async fn clear_stored(name: &str) -> Result<(), DatabaseError> {
         let name = name.to_owned();
         in_own_task(async move {
             match clear_stores(&name).await {
-                Err(DatabaseError::NoStorage) => Err(DatabaseError::NoStorage),
+                // A delete would get no answer either.
+                Err(
+                    error @ (DatabaseError::NoStorage
+                    | DatabaseError::PlaceTaken
+                    | DatabaseError::NoAnswer),
+                ) => Err(error),
                 Err(_) => delete_database(&name).await,
                 Ok(()) => Ok(()),
             }
@@ -104,10 +114,26 @@ impl BrowserDatabase {
         self.answer(request)
     }
 
-    /// Empty the database and remove all kept files. The connection then sees
-    /// an empty database. When it fails everything is still there. Like
+    /// Empty the database and remove all kept files, also when there is no room
+    /// left. The connection then sees an empty database. Nothing else may use
+    /// the database meanwhile.
+    ///
+    /// When it fails everything is still there, or, where there was no room, the
+    /// browser may already have nothing left of it. Use the database no more
+    /// then: it still holds what the browser may not.
+    pub async fn clear(&self) -> Result<(), DatabaseError> {
+        match self.start_clear().await {
+            Err(DatabaseError::Full) => {}
+            done => return done,
+        }
+        self.run(TransactionKind::MakeRoom, clear_requests())
+            .await?;
+        self.start_clear().await
+    }
+
+    /// A clear that is stored with the saves, all or nothing. Like
     /// [`Self::save`], the call itself starts it.
-    pub fn clear(&self) -> impl Future<Output = Result<(), DatabaseError>> + use<> {
+    fn start_clear(&self) -> impl Future<Output = Result<(), DatabaseError>> + use<> {
         let request = lock_file(&self.storage.file).request_clear();
         self.answer(request)
     }
@@ -196,14 +222,22 @@ impl BrowserDatabase {
     pub async fn remove_folder(&self, folder: &str) -> Result<(), DatabaseError> {
         let folder = JsValue::from_str(folder);
         self.use_kept_files(TransactionKind::Write, move |files| {
-            // A key is `[folder, file name]`, and any array sorts after any text.
-            let first = Array::of1(&folder);
-            let last = Array::of2(&folder, &Array::new());
-            let whole_folder = IdbKeyRange::bound(&first, &last)?;
-            files.delete(&whole_folder)
+            delete_folder(files, &folder)
         })
         .await
         .map(drop)
+    }
+
+    /// The same for several folders, also when there is no room left for any
+    /// write.
+    pub async fn remove_folders_without_room(&self, folders: &[&str]) -> Result<(), DatabaseError> {
+        let requests = folders.iter().map(|folder| {
+            let folder = JsValue::from_str(folder);
+            request_on(KEPT_FILES, move |files| delete_folder(files, &folder))
+        });
+        self.run(TransactionKind::MakeRoom, requests.collect())
+            .await
+            .map(drop)
     }
 
     async fn use_kept_files(
@@ -211,6 +245,18 @@ impl BrowserDatabase {
         kind: TransactionKind,
         issue: impl FnOnce(&IdbObjectStore) -> Result<IdbRequest, JsValue> + 'static,
     ) -> Result<IdbRequest, DatabaseError> {
+        let mut requests = self.run(kind, vec![request_on(KEPT_FILES, issue)]).await?;
+        requests
+            .pop()
+            .map_or_else(|| stopped(oneshot::Canceled), Ok)
+    }
+
+    /// Run a transaction beside those of the saves.
+    async fn run(
+        &self,
+        kind: TransactionKind,
+        requests: Vec<StorageRequest>,
+    ) -> Result<Vec<IdbRequest>, DatabaseError> {
         // A clear that was asked for earlier goes first.
         loop {
             let clear = lock_file(&self.storage.file).wait_for_clear();
@@ -221,14 +267,14 @@ impl BrowserDatabase {
         if lock_file(&storage.file).place_is_taken() {
             return Err(DatabaseError::PlaceTaken);
         }
-        let running = storage.start(kind, vec![request_on(KEPT_FILES, issue)])?;
+        let running = storage.start(kind, requests)?;
         in_own_task(async move {
             let result = running.finished().await;
             if matches!(result, Err(DatabaseError::PlaceTaken)) {
                 let answers = lock_file(&storage.file).lose_place();
                 answers.tell();
             }
-            result?.pop().map_or_else(|| stopped(oneshot::Canceled), Ok)
+            result
         })
         .await
     }
@@ -242,19 +288,30 @@ impl Drop for BrowserDatabase {
 
 impl Storage {
     /// With an empty file. From here on, dropping it closes IndexedDB.
-    fn new(database: IdbDatabase, opener: Opener) -> Self {
+    fn new(database: IdbDatabase) -> Self {
+        let file = Arc::new(Mutex::new(DatabaseFile::new(BlockFile::default())));
+        let on_version_change: EventCallback = Closure::new({
+            let (database, file) = (database.clone(), file.clone());
+            move |_| {
+                // What runs is still finished.
+                database.close();
+                let answers = lock_file(&file).lose_place();
+                answers.tell();
+            }
+        });
+        database.set_onversionchange(Some(on_version_change.as_ref().unchecked_ref()));
         Self {
             database,
-            opener,
-            file: Arc::new(Mutex::new(DatabaseFile::new(BlockFile::default()))),
+            opener: Opener::one_by_one(),
+            file,
+            _on_version_change: on_version_change,
         }
     }
 
     /// Take the place of the newest opener, and read the whole database.
     async fn open(name: &str) -> Result<Self, DatabaseError> {
-        let database = open_database(name).await?;
-        let opener = Opener::new(&database).await;
-        let storage = Self::new(database, opener);
+        let mut storage = Self::new(open_database(name).await?);
+        storage.opener = Opener::new(&storage.database).await;
         let read_all = vec![
             request_on(DATABASE_SIZE, |sizes| sizes.get(&SIZE_KEY.into())),
             request_on(DATABASE_BLOCKS, |blocks| blocks.get_all_keys()),
@@ -284,7 +341,13 @@ impl Storage {
             .ok_or_else(|| {
                 DatabaseError::Damaged("the database in the browser's storage is damaged".into())
             })?;
-        *lock_file(&storage.file) = DatabaseFile::new(file);
+        {
+            let mut empty_file = lock_file(&storage.file);
+            if empty_file.place_is_taken() {
+                return Err(DatabaseError::PlaceTaken);
+            }
+            *empty_file = DatabaseFile::new(file);
+        }
         Ok(storage)
     }
 
@@ -322,12 +385,8 @@ impl Storage {
 /// Empty every store of `name` and take the place. IndexedDB is closed when this
 /// returns.
 async fn clear_stores(name: &str) -> Result<(), DatabaseError> {
-    let storage = Storage::new(open_database(name).await?, Opener::one_by_one());
-    let clear = |kind| {
-        let stores = [DATABASE_BLOCKS, DATABASE_SIZE, KEPT_FILES];
-        let requests = stores.map(|name| request_on(name, |store| store.clear()));
-        storage.start(kind, requests.into())
-    };
+    let storage = Storage::new(open_database(name).await?);
+    let clear = |kind| storage.start(kind, clear_requests());
     let cleared = clear(TransactionKind::TakePlace)?.finished().await;
     if !matches!(cleared, Err(DatabaseError::Full)) {
         return cleared.map(drop);
@@ -340,6 +399,24 @@ async fn clear_stores(name: &str) -> Result<(), DatabaseError> {
         .finished()
         .await
         .map(drop)
+}
+
+/// The requests that empty the database and remove the kept files. They need no
+/// room.
+fn clear_requests() -> Vec<StorageRequest> {
+    let stores = [DATABASE_BLOCKS, DATABASE_SIZE, KEPT_FILES];
+    stores
+        .map(|name| request_on(name, |store| store.clear()))
+        .into()
+}
+
+/// Delete all kept files of one folder.
+fn delete_folder(files: &IdbObjectStore, folder: &JsValue) -> Result<IdbRequest, JsValue> {
+    // A key is `[folder, file name]`, and any array sorts after any text.
+    let first = Array::of1(folder);
+    let last = Array::of2(folder, &Array::new());
+    let whole_folder = IdbKeyRange::bound(&first, &last)?;
+    files.delete(&whole_folder)
 }
 
 /// The requests of a write, with a copy of its blocks. The size goes last.

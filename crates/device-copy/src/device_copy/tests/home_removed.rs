@@ -83,11 +83,10 @@ async fn a_sign_in_without_a_person_counts_only_once_home_names_the_device() {
     assert!(store.kept_now().unwrap().is_some());
 }
 
-/// A browser without room undoes the mark. The page may not see Sam's copy
-/// again for that.
+/// In a browser without room. What the store does then is tested there.
 #[tokio::test]
 async fn a_removal_that_could_not_be_noted_hides_the_copy_all_the_same() {
-    let (copy, store, _dir) = full_copy();
+    let (copy, _store, _dir) = full_copy();
     let names_sam = async || {
         let identity: DeviceIdentity = ask(&copy, "device_copy.identity_read", json!({})).await;
         identity.person_id.is_some()
@@ -95,8 +94,6 @@ async fn a_removal_that_could_not_be_noted_hides_the_copy_all_the_same() {
     copy.on_server_text(&welcome(Some("d1")));
     assert!(names_sam().await);
     copy.on_server_text(&welcome(None));
-    let undo = "UPDATE signed_in_person SET home_removed_device = 0";
-    store.lock().unwrap().execute(undo, []).unwrap();
     assert!(!names_sam().await);
     copy.on_server_text(&welcome(Some("d1")));
     assert!(names_sam().await);

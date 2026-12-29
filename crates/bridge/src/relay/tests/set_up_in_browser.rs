@@ -1,8 +1,6 @@
 //! What the web app's relay does more: it holds a grant the browser did not
 //! store, and asks whether its tab may still connect.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use heem_core::fakes::{MemoryLastPage, MemorySignIn, memory_sync_stores};
 use heem_protocol::ids::PersonId;
 use heem_protocol::sync::Follow;
@@ -154,6 +152,44 @@ fn a_grant_that_is_not_stored_is_held_until_the_store_takes_it() {
             run_until_done(relay.run(bridge.ui()), script).await;
         });
     }
+}
+
+#[test]
+fn a_grant_that_was_kept_late_signs_in_no_later_connection() {
+    let network = Arc::new(FakeNetwork::new());
+    let mut relay = RelayCore::new(network.clone(), ADDRESS)
+        .with_sync(SyncClient::new(memory_sync_stores()))
+        .holding_unkept_grants();
+    relay.outbox_interval = Duration::from_millis(5);
+    let relay = Arc::new(relay);
+    let bridge = Bridge::new(relay.clone());
+    let got = collect(&bridge);
+    let granted = Granted {
+        credential: Credential("new".to_owned()),
+        device: DeviceId("d1".to_owned()),
+        person: None,
+        role: None,
+    };
+    // It was kept just as the connection before was lost.
+    lock(&relay.state).grant_kept_late = Envelope::new(MessageId(1), &granted).ok();
+    block_on(async {
+        let script = async {
+            wait_until(|| lock(&relay.state).ready.is_some()).await;
+            let mut server = network.take_server_end().unwrap();
+            assert_eq!(text(server.recv().await).kind, "session.hello");
+            // Several steps, before and after home says that it knows nobody.
+            Delay::new(Duration::from_millis(50)).await;
+            assert!(!lock(&relay.state).signed_in);
+            let welcome = r#"{"type":"session.welcome","id":1,"body":{"version":{"major":1,"minor":0},"server_version":"x","household_name":"h"}}"#;
+            server.send(Frame::Text(welcome.to_owned())).unwrap();
+            wait_until(|| count_of(&got, Welcome::TYPE) == 1).await;
+            Delay::new(Duration::from_millis(50)).await;
+            assert!(!lock(&relay.state).signed_in);
+            bridge.send(&from_ui(Ping::TYPE, 2)).await.unwrap();
+            assert_eq!(text(server.recv().await).kind, Ping::TYPE);
+        };
+        run_until_done(relay.run(bridge.ui()), script).await;
+    });
 }
 
 /// Gives these answers, one for each time it is asked.

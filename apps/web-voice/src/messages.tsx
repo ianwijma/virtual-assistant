@@ -1,5 +1,5 @@
 // The pages of one message.
-import { SavedCopyClearFailure } from "@heem/bridge/saved-copy-worker";
+import { couldNotClearBrowserWords } from "@heem/screens";
 import { Button } from "@heem/ui";
 import { useEffect, useState } from "react";
 import { MessageLine, MessagePage } from "./MessagePage";
@@ -101,6 +101,28 @@ export function NotSaved(props: {
   );
 }
 
+/**
+ * A reset or a sign-out was not finished, and this start could not finish it. The
+ * words are those of the installed app (`start-failed.html`).
+ */
+export function NotCleared({ onTryAgain }: { onTryAgain: () => void }) {
+  return (
+    <MessagePage
+      title="This device could not be cleared"
+      buttons={
+        <Button kind="primary" size="large" onClick={onTryAgain}>
+          Try again
+        </Button>
+      }
+    >
+      <MessageLine role="alert">
+        Some of what it held is still here, so Heem did not start. Try again, or
+        close Heem and open it again.
+      </MessageLine>
+    </MessagePage>
+  );
+}
+
 /** The saved copy is damaged. Only the person clears it (decision 2663). */
 export function Damaged(props: {
   onTryAgain: () => void;
@@ -114,15 +136,9 @@ export function Damaged(props: {
     setProblem("");
     try {
       await props.onReset();
-    } catch (error) {
-      const isInOtherTab =
-        error instanceof SavedCopyClearFailure &&
-        error.reason === "place_taken";
-      setProblem(
-        isInOtherTab
-          ? "It is not cleared: Heem is open in another tab. Close that tab, then reset again."
-          : "This browser did not clear it. Reset again.",
-      );
+    } catch {
+      // A paused tab may stand in the way, and the browser does not say so.
+      setProblem(couldNotClearBrowserWords);
       setIsResetting(false);
     }
   };

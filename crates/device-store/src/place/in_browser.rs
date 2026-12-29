@@ -3,6 +3,7 @@
 //! stored by a save, and undone when the browser refuses it.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,7 +14,10 @@ use heem_protocol::device_copy::DeviceCopySaveFailure;
 use rusqlite::Connection;
 use wasm_bindgen_futures::spawn_local;
 
-use super::{SaveFailureObserver, StoreError, StorePlace, WrittenFile, named_files};
+use super::{
+    FETCHED_FILES, SaveFailureObserver, StoreError, StorePlace, WrittenFile,
+    drop_rows_without_file, named_files,
+};
 
 impl From<DatabaseError> for StoreError {
     fn from(error: DatabaseError) -> Self {
@@ -30,7 +34,9 @@ fn reason_of(error: &DatabaseError) -> DeviceCopySaveFailure {
         DatabaseError::Full => DeviceCopySaveFailure::Full,
         DatabaseError::PlaceTaken => DeviceCopySaveFailure::PlaceTaken,
         DatabaseError::Damaged(_) => DeviceCopySaveFailure::Damaged,
-        DatabaseError::Other(_) => DeviceCopySaveFailure::Other,
+        // Not a lost place: the page then offers to try again, and does not start
+        // another core by itself.
+        DatabaseError::NoAnswer | DatabaseError::Other(_) => DeviceCopySaveFailure::Other,
     }
 }
 
@@ -73,26 +79,28 @@ impl SaveFailures {
     }
 }
 
-/// Remove the kept files no row names. A tab that was closed, or lost its place,
-/// between a file and its row leaves them. Only while nothing else is written.
-pub(crate) async fn remove_unnamed_files(
+/// Remove the kept files no row names, and the rows whose file is gone though
+/// home can send it again. A tab that was closed, or lost its place, between a
+/// file and its row leaves the first, and one that made room the second. Only
+/// while nothing else is written.
+pub(crate) async fn match_files_and_rows(
     database: &BrowserDatabase,
     connection: &Connection,
 ) -> Result<(), StoreError> {
     let named = named_files(connection)?;
-    let removed = async {
-        for file in database.kept_files().await? {
-            if !named.contains(&file) {
-                database.remove_file(&file.0, &file.1).await?;
-            }
+    let matched = async {
+        let kept: HashSet<_> = database.kept_files().await?.into_iter().collect();
+        drop_rows_without_file(connection, &kept)?;
+        for (folder, file_name) in kept.difference(&named) {
+            database.remove_file(folder, file_name).await?;
         }
-        Ok(())
+        Ok::<(), StoreError>(database.save().await?)
     };
-    match removed.await {
-        Err(error @ DatabaseError::PlaceTaken) => Err(error.into()),
+    match matched.await {
+        Err(error) if error.reason == DeviceCopySaveFailure::PlaceTaken => Err(error),
         // The next opening tries again.
         Err(error) => {
-            eprintln!("heem: device store: files no row names: {error}");
+            eprintln!("heem: files and rows that do not match: {error}");
             Ok(())
         }
         Ok(()) => Ok(()),
@@ -154,6 +162,11 @@ impl StorePlace for BrowserPlace {
     async fn saved(&self) -> Result<(), StoreError> {
         // The write itself started a save, which tells the observer.
         Ok(self.database.save().await?)
+    }
+
+    async fn make_room(&self) -> Result<(), StoreError> {
+        let folders = FETCHED_FILES.map(|(folder, ..)| folder);
+        Ok(self.database.remove_folders_without_room(&folders).await?)
     }
 
     async fn clear(&self) -> Result<(), StoreError> {

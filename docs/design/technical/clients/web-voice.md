@@ -129,13 +129,18 @@ after it was closed in between. See [pairing](../server/pairing.md).
 - **A page that is not set up shows only the set-up** (decision 2583). There
   is no way in for a visitor without it. A guest talks to a household
   device, which can be a web app that is set up.
-- **Set-up and reset end only when the browser really saved or cleared the
-  copy.** When that fails, the page says "Heem could not save this", that
-  the storage is full or blocked and that a private window can block it. It
-  gives a short list of what to do, and "Try again" (decision 2662).
+- **The set-up ends only when the browser really saved it.** When that fails,
+  the page says "Heem could not save this", that the storage is full or
+  blocked and that a private window can block it. It gives a short list of
+  what to do, and "Try again" (decision 2662).
+- **A reset and a sign-out end only when the browser really cleared the copy.**
+  When that fails, the page says "This browser did not clear it. Close other
+  tabs with Heem, then try again."
 - **A reset that is not finished is finished first.** The browser keeps a note
   of it until everything is cleared. A page that finds the note clears the
-  browser before it opens the copy, also in another tab.
+  browser before it opens the copy, also in another tab. When that fails too,
+  Heem does not start: the page says "This device could not be cleared", as in
+  [settings](../server/settings.md#reset), with "Try again".
 - **A saved copy that is damaged is cleared only when the person says so.**
   The page says "Heem cannot open what this browser saved", with "Try again"
   and "Reset this app" (decision 2663).

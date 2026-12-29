@@ -43,23 +43,42 @@ The page is in `packages/bridge/src/saved-copy-worker.ts`, the core in
   announces the device again with them; the core does not. They go in the
   write that keeps the sign-in.
 - **Another person pairs a browser that holds somebody's copy.** The core
-  ends, clears the whole copy and stores only the new sign-in. Then the page
+  ends, clears the whole copy, also without room, and stores only the new
+  sign-in. Then the page
   hears `startAgain` and loads anew. When the browser refuses, it hears
   `startAgainFailed`. Whatever goes wrong in between, the new sign-in never
   stands next to the first person's data: at worst the browser is not set up.
 - **Clearing does not open the copy.** `clearSavedCopy` runs in a worker of
   its own, for a reset, a sign-out and a damaged copy. It takes the place from
   any other tab, also a paused one, and works without room. Only when the
-  browser's own stores are broken does it delete the whole IndexedDB database,
-  which fails as `place_taken` while another tab has it open.
+  browser's own stores are broken does it delete the whole IndexedDB database.
+  Every tab that runs lets go of it for that. A paused tab does not: then it
+  fails as `other` after 10 seconds, and so does opening the copy until that
+  tab wakes or is closed. `place_taken` is only for a place that is lost, since
+  the page then starts another core by itself.
 - **One way to clear, in `apps/web-voice/src/reset`.** The page notes the reset
   in `localStorage`, closes its bridge, asks the browser whether this tab still
   has the place, and clears the copy. Then it removes its own keys from
   `localStorage` and `sessionStorage`, with the note, and loads anew. The admin
   panel's keys stay. A page that starts with a note clears first.
+- **What remains when a clearing fails:** the old copy stays stored, and no page
+  opens it while the note is there. Only when the browser refused the note too
+  can a page that is loaded anew open the old copy, unless the removal or the
+  forgotten sign-in was stored and hides it.
 - **The page keeps the worker's script in memory.** The server lets no browser
   store that file, so without home a new worker to clear the copy would not
   start.
+- **When home removed the browser and there is no room to note it,** the core
+  first deletes what home can send again: figures, photos of people and
+  wallpaper pictures. Nothing that waits to be sent is touched. It tries once
+  more after 3 seconds, as a browser may free the room a little later. If the
+  note is still refused, the copy stays hidden while the page is open, the page hears
+  `device_copy.save_failed`, and the note goes along with every later write.
+  What is left: a page that is closed before any write fits, and is opened
+  again without home, shows the copy until home is reached. So the page loads
+  anew only once the note is stored: `device_copy.waiting_registration_forget`
+  is answered then. Until that it shows nothing of the last person, and offers
+  "Try again" when it cannot be stored.
 - **A damaged copy has its own reason,** `damaged`: blocks are missing, or
   SQLite calls the file corrupt or no database, when the copy is opened. A
   damaged part that only a later read meets fails that read.

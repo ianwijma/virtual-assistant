@@ -5,6 +5,12 @@ export type {
   AssistantWindowSettings,
 } from "../assistantWindow/assistantWindowSettings";
 export type { CardSurroundings } from "../notifications/cardSurroundings";
+export type {
+  AppRelease,
+  AppUpdateApi,
+  AppUpdateStatus,
+  AppUpgrade,
+} from "../settings/appUpdate";
 export type { CardTextApi } from "../settings/cardText";
 export type {
   CommandKeysApi,

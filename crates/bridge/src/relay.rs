@@ -11,6 +11,7 @@
 //! answers the hello) reaches the UI without `re`.
 
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -311,7 +312,7 @@ enum KeptAgain {
 }
 
 /// What a device sends to be signed in (`pairing.md`, "The messages").
-const PAIRING_TYPES: [&str; 9] = [
+const PAIRING_TYPES: [&str; 10] = [
     SignInEmail::TYPE,
     SignInCode::TYPE,
     SignInInvite::TYPE,
@@ -320,6 +321,7 @@ const PAIRING_TYPES: [&str; 9] = [
     GoogleSignInCheck::TYPE,
     GoogleSignInCancel::TYPE,
     Register::TYPE,
+    heem_protocol::signin::Withdraw::TYPE,
     ListRooms::TYPE,
 ];
 
@@ -1574,6 +1576,8 @@ impl RelayCore {
         let mut outbox_check = Delay::new(self.outbox_interval);
         // Frames that arrived while the work on an earlier one was pending.
         let mut arrived: VecDeque<Frame> = VecDeque::new();
+        // Home has said on this connection who this device is.
+        let heard_home = AtomicBool::new(false);
         let interrupt = loop {
             let frame = match arrived.pop_front() {
                 Some(frame) => frame,
@@ -1584,7 +1588,12 @@ impl RelayCore {
                         Either::Right(_) => {
                             outbox_check.reset(self.outbox_interval);
                             let work = async {
-                                let kept_late = lock(&self.state).grant_kept_late.take();
+                                // Before that, one that is there can be of the
+                                // connection before.
+                                let kept_late = match heard_home.load(Ordering::SeqCst) {
+                                    true => lock(&self.state).grant_kept_late.take(),
+                                    false => None,
+                                };
                                 if let Some(grant) = kept_late {
                                     self.note_signed_in(
                                         &grant,
@@ -1664,6 +1673,9 @@ impl RelayCore {
                 }
                 self.settle_unkept_grant(&mut envelope, hello_had_credential)
                     .await;
+                if welcome_or_grant {
+                    heard_home.store(true, Ordering::SeqCst);
+                }
                 self.note_signed_in(&envelope, url, attempt, &connection, session_id);
                 let mut kept = true;
                 if let Some(Ok(granted)) = envelope.decode::<Granted>() {
@@ -1927,8 +1939,13 @@ impl RelayCore {
         let Some(Ok(welcome)) = envelope.decode::<Welcome>() else {
             return;
         };
-        if lock(&self.state).unkept_grant.is_none() {
-            return;
+        {
+            let mut state = lock(&self.state);
+            // It was for the connection before. This welcome tells for itself.
+            state.grant_kept_late = None;
+            if state.unkept_grant.is_none() {
+                return;
+            }
         }
         if welcome.device.is_none() {
             if hello_had_credential {

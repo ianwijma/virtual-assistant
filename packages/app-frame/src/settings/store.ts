@@ -5,6 +5,7 @@
 // apps/server/src/settings/service.rs.
 
 import {
+  ArrowDown,
   Bell,
   ChatCircle,
   Command,
@@ -184,6 +185,8 @@ export const settingsGroups: SettingsGroupDefinition[] = [
   { group_id: "about_you", label: "About you", icon: IdentificationCard },
   // The Feedback group has rows of its own (FeedbackSettings), no definitions.
   { group_id: "feedback", label: "Feedback", icon: ChatCircle },
+  // Desktop only, with rows of its own (UpdateRows), no definitions.
+  { group_id: "updates", label: "Updates", icon: ArrowDown },
   // The About group is its own page (the Licences screen), no definitions.
   { group_id: "about", label: "About", icon: Info },
   // Dangerous actions act at once, no definitions; always the last group.
