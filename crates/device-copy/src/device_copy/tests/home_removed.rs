@@ -83,6 +83,81 @@ async fn a_sign_in_without_a_person_counts_only_once_home_names_the_device() {
     assert!(store.kept_now().unwrap().is_some());
 }
 
+/// A browser without room undoes the mark. The page may not see Sam's copy
+/// again for that.
+#[tokio::test]
+async fn a_removal_that_could_not_be_noted_hides_the_copy_all_the_same() {
+    let (copy, store, _dir) = full_copy();
+    let names_sam = async || {
+        let identity: DeviceIdentity = ask(&copy, "device_copy.identity_read", json!({})).await;
+        identity.person_id.is_some()
+    };
+    copy.on_server_text(&welcome(Some("d1")));
+    assert!(names_sam().await);
+    copy.on_server_text(&welcome(None));
+    let undo = "UPDATE signed_in_person SET home_removed_device = 0";
+    store.lock().unwrap().execute(undo, []).unwrap();
+    assert!(!names_sam().await);
+    copy.on_server_text(&welcome(Some("d1")));
+    assert!(names_sam().await);
+}
+
+/// Without home, a browser knows from its copy as whom it is set up.
+#[tokio::test]
+async fn a_granted_device_knows_whose_it_is_after_a_restart_without_home() {
+    for person in [Some("sam"), None] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("device.sqlite");
+        let store = Arc::new(DeviceStore::open(&path).unwrap());
+        let copy = DeviceCopy::new(store.clone(), Arc::new(OfflineHost));
+        copy.on_server_text(&text_of(&Granted {
+            credential: heem_protocol::ids::Credential("credential".into()),
+            device: DeviceId("d1".into()),
+            person: person.map(|id| PersonId(id.into())),
+            role: None,
+        }));
+        sign_in(&store, "credential");
+
+        let store = Arc::new(DeviceStore::open(&path).unwrap());
+        let copy = DeviceCopy::new(store, Arc::new(OfflineHost));
+        let identity: DeviceIdentity = ask(&copy, "device_copy.identity_read", json!({})).await;
+        assert_eq!(identity.device_id, Some(DeviceId("d1".into())));
+        assert_eq!(identity.person_id, person.map(|id| PersonId(id.into())));
+        assert_eq!(identity.household, person.is_none().then_some(true));
+    }
+}
+
+/// The answers of a device that waits are the same on a new one and on one that
+/// home removed.
+#[tokio::test]
+async fn a_device_that_is_not_signed_in_keeps_the_registration_that_waits() {
+    use heem_protocol::device_copy::{DeviceCopyReadFailed, DeviceWaitingRegistration};
+
+    let save = "device_copy.waiting_registration_save";
+    let read = "device_copy.waiting_registration_read";
+    let asked = json!({ "waiting_token": "t1", "device_name": "Kitchen" });
+    let new_dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(DeviceStore::open(new_dir.path().join("device.sqlite")).unwrap());
+    let new_copy = Arc::new(DeviceCopy::new(store, Arc::new(OfflineHost)));
+    let (removed_copy, _store, _dir) = offline_copy();
+    removed_copy.on_server_text(&welcome(None));
+    for copy in [new_copy, removed_copy] {
+        let none: DeviceWaitingRegistration = ask(&copy, read, json!({})).await;
+        assert_eq!(none.registration, None);
+        let saved: DeviceWaitingRegistration = ask(&copy, save, asked.clone()).await;
+        let kept: DeviceWaitingRegistration = ask(&copy, read, json!({})).await;
+        assert_eq!(saved, kept);
+        assert_eq!(kept.registration.unwrap().waiting_token, "t1");
+        let forget = "device_copy.waiting_registration_forget";
+        let none: DeviceWaitingRegistration = ask(&copy, forget, json!({})).await;
+        assert_eq!(none.registration, None);
+    }
+
+    let (full, _store, _dir) = full_copy();
+    full.on_server_text(&welcome(None));
+    let _not_saved: DeviceCopyReadFailed = ask(&full, save, asked).await;
+}
+
 /// The step stays while the page is elsewhere, such as without home.
 #[tokio::test]
 async fn the_voice_step_is_left_until_the_page_says_that_it_is_done() {

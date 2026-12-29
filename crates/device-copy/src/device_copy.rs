@@ -35,6 +35,7 @@
 //!   late by the host, once the page's way in exists.
 
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -107,6 +108,8 @@ mod home_removed;
 /// When the copy was last up to date.
 mod last_up_to_date;
 use last_up_to_date::LastUpToDate;
+/// The registration of a household device that waits for an admin.
+mod waiting_registration;
 
 /// The wallpaper gallery assigned to this device.
 mod wallpaper;
@@ -280,6 +283,10 @@ pub struct DeviceCopy {
     wallpaper_wanted: Arc<Mutex<WallpaperWanted>>,
     /// An item another device sent here: the item, and the device it came from.
     clipboard_notice: Arc<Notice<(ClipboardItemId, DeviceId)>>,
+    /// Home said in this run that it does not know this device any more, and
+    /// nobody has paired it since. The store keeps that too, unless it has no
+    /// room: what the device holds is hidden then as well.
+    home_removed_now: AtomicBool,
     /// Home said that it does not know this device any more.
     home_removed_notice: Arc<Notice<()>>,
     /// The same, before the store keeps it.
@@ -345,6 +352,7 @@ impl DeviceCopy {
             wallpaper_notice: Arc::new(Notice::default()),
             wallpaper_wanted: Arc::default(),
             clipboard_notice: Arc::new(Notice::default()),
+            home_removed_now: AtomicBool::new(false),
             home_removed_notice: Arc::new(Notice::default()),
             removal_ahead_notice: Arc::new(Notice::default()),
             signed_in_notice: Arc::new(Notice::default()),
@@ -693,27 +701,33 @@ impl DeviceCopy {
         // The person of this device, for the people list (kept in memory: the
         // device store has no place for it). A sign-in without a person
         // clears it, and what was cached of the household goes with it.
-        let signed_in = match (envelope.decode::<Welcome>(), envelope.decode::<Granted>()) {
+        match (envelope.decode::<Welcome>(), envelope.decode::<Granted>()) {
             // A welcome that does not know the device (before sign-in, or
             // after its removal): no person is kept, and nothing says that
             // the device is the household's.
-            (Some(Ok(welcome)), _) if welcome.device.is_none() => {
-                self.forget_person();
-                None
+            (Some(Ok(welcome)), _) if welcome.device.is_none() => self.forget_person(),
+            (Some(Ok(welcome)), _) => {
+                self.signed_in_as(welcome.person);
+                self.keep_person();
+                self.ask_for_people();
             }
-            (Some(Ok(welcome)), _) => Some(welcome.person),
+            // The relay keeps the new sign-in right after this. The store
+            // writes all three together, or none of them.
             (_, Some(Ok(granted))) => {
                 self.store.keep_device_with_sign_in(&granted.device);
-                Some(granted.person)
+                self.store.keep_person_with_sign_in(granted.person.as_ref());
+                self.signed_in_as(granted.person);
+                self.ask_for_people();
             }
-            _ => None,
-        };
-        if let Some(person) = signed_in {
-            *lock(&self.own_person) = person;
-            *lock(&self.household) = None;
-            self.keep_person();
-            self.ask_for_people();
+            _ => {}
         }
+    }
+
+    /// Home told whose device this is.
+    fn signed_in_as(&self, person: Option<PersonId>) {
+        self.home_removed_now.store(false, Ordering::SeqCst);
+        *lock(&self.own_person) = person;
+        *lock(&self.household) = None;
     }
 
     /// Keep a delivered, changed or removed notification of the server in the
@@ -819,11 +833,16 @@ impl DeviceCopy {
         self.store.kept_now().ok().flatten().is_some()
     }
 
-    /// Keep the own person in the store, so it is known offline after a
-    /// restart. The relay keeps the sign-in just after it shows a grant to the
-    /// host: before the first one the person waits, and the store writes both
-    /// together. A device that home removed still holds the last sign-in: its
-    /// new person is written at once, which ends the removal.
+    /// Whether home removed this device and nobody has paired it since, also
+    /// when the store could not note that.
+    fn home_removed_device(&self) -> Result<bool, PortError> {
+        Ok(self.home_removed_now.load(Ordering::SeqCst) || self.store.home_removed_device()?)
+    }
+
+    /// Keep the own person of a welcome in the store, so it is known offline
+    /// after a restart. Without a kept sign-in the person waits, and the store
+    /// writes both together. On a device that home had removed this ends the
+    /// removal.
     fn keep_person(&self) {
         let person = lock(&self.own_person).clone();
         let holds_sign_in = self.store.last_kept_sign_in().ok().flatten().is_some();
@@ -847,7 +866,11 @@ impl DeviceCopy {
         if is_news {
             self.removal_ahead_notice.fire(());
         }
-        match self.store.mark_home_removed_device() {
+        let marked = self.store.mark_home_removed_device();
+        if !matches!(marked, Ok(false)) {
+            self.home_removed_now.store(true, Ordering::SeqCst);
+        }
+        match marked {
             Ok(true) => {
                 let notice = self.home_removed_notice.clone();
                 self.once_saved(move |saved| match saved {
@@ -1778,14 +1801,18 @@ impl DeviceCopyHost for DeviceCopy {
         if message.is::<DeviceLayoutRead>() {
             return self.answer_from_store(message).await;
         }
-        match self.store.home_removed_device() {
+        // It is about a device that is not signed in, so no sign-in hides it.
+        if let Some(reply) = waiting_registration::answer(&self.store, message).await {
+            return reply;
+        }
+        match self.home_removed_device() {
             Ok(false) => {}
             Ok(true) => return home_removed::answer(message),
             Err(error) => return read_failed(&error),
         }
         let reply = self.answer_from_store(message).await;
         // Home may have removed the device while this was read.
-        match self.store.home_removed_device() {
+        match self.home_removed_device() {
             Ok(false) => reply,
             Ok(true) => home_removed::answer(message),
             Err(error) => read_failed(&error),
@@ -1810,6 +1837,7 @@ impl DeviceCopyHost for DeviceCopy {
 
     async fn sign_in_forgotten(&self) {
         self.stop_feedback_sender();
+        self.home_removed_now.store(false, Ordering::SeqCst);
         *lock(&self.own_person) = None;
         *lock(&self.household) = None;
         lock(&self.last_up_to_date).forget();
@@ -2106,7 +2134,7 @@ fn household_timer(timer: &DeviceTimer) -> Option<HouseholdTimer> {
 #[cfg(test)]
 mod tests {
     use std::sync::LazyLock;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::AtomicUsize;
 
     use heem_bridge::relay::SessionId;
     use heem_protocol::Message;
