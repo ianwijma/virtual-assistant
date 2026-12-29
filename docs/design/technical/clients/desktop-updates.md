@@ -63,7 +63,7 @@ Status: agreed.
 
    | Form | How |
    |---|---|
-   | `.deb` | The computer asks for the person's password (polkit). A small script of the package, which only root can change, then copies the file, checks the copy again and installs it with `apt-get` |
+   | `.deb` | The computer asks for the person's password (polkit). A small script of the package, which only root can change, then copies the file, checks the copy itself and installs it with `apt-get` |
    | AppImage | It replaces its own file in one step. No password |
 
 4. Heem restarts by itself.
@@ -75,6 +75,10 @@ still works as before.", with "Try again".
 
 - **The checksum that GitHub keeps for the file must match,** and so must
   the `.sha256` file next to it. A file that does not match is deleted.
+- **The script that installs a `.deb` trusts nobody's word.** It gets the
+  checksum from GitHub itself, and takes only the package `heem`, in a
+  version newer than the installed one. Another program cannot use Heem's
+  password question to install something else.
 - **Downloads come from GitHub's own addresses only,** over HTTPS, also
   after a redirect.
 - **The packages are not signed yet.** Whoever takes over the GitHub
@@ -105,11 +109,17 @@ still works as before.", with "Try again".
   and from the last candidate to its release.
 - Verified in containers of Ubuntu 22.04 and 24.04, with small packages: the
   install script run with `pkexec` goes from `0.0.1~rc.7` over `rc.10` to the
-  release, brings in a new dependency, and refuses a wrong checksum.
+  release, and brings in a new dependency. It refuses another package under
+  Heem's name, a version that was never released, an older version, a link
+  and a pipe.
+- Verified by itself: the step that restarts Heem waits for the old process,
+  also for one that does not want to end.
 - Verified against GitHub: rc.7 is found from rc.5, downloaded and checked.
 - Assumed: the same in Eddy itself. It was not tried there yet.
-- Assumed: the password question on a real desktop, and the restart after
-  it. They were not tried yet.
+- Assumed: the password question on a real desktop, and the whole restart
+  after it. They were not tried yet.
+- Not built: a way back when a new AppImage does not start on a computer
+  ([issue 966](https://github.com/ianwijma/virtual-assistant/issues/966)).
 - Eddy still takes `0.0.10` for older than `0.0.9`. The update inside the
   app does not have this fault.
 
