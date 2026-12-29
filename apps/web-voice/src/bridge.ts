@@ -1,5 +1,9 @@
 import type { Bridge } from "@heem/bridge";
-import type { SavedCopyOpenFailure } from "@heem/bridge/saved-copy-worker";
+import {
+  clearSavedCopy,
+  createSavedCopyBridge,
+  type SavedCopyOpenFailure,
+} from "@heem/bridge/saved-copy-worker";
 import { capabilities } from "./browserPlatform/capabilities";
 
 /**
@@ -52,9 +56,6 @@ export async function openBridge(events: CoreEvents): Promise<Bridge> {
     const state = new URLSearchParams(window.location.search).get("state");
     return openFakeCore(state ?? "", events);
   }
-  const { createSavedCopyBridge } = await import(
-    "@heem/bridge/saved-copy-worker"
-  );
   const worker = newWorker();
   worker.addEventListener("error", events.onBroken);
   worker.addEventListener("messageerror", events.onBroken);
@@ -71,6 +72,5 @@ export async function openBridge(events: CoreEvents): Promise<Bridge> {
  * a `SavedCopyClearFailure` when the browser did not.
  */
 export async function clearCopy(): Promise<void> {
-  const { clearSavedCopy } = await import("@heem/bridge/saved-copy-worker");
   await clearSavedCopy(newWorker(), DATABASE_NAME);
 }

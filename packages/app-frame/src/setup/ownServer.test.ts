@@ -55,7 +55,5 @@ test("a home that stays away is told in one line", async () => {
     .request("signin.email", { email: "ada@example.org" })
     .catch(String);
   await vi.advanceTimersByTimeAsync(RECONNECT_WAIT_MS);
-  expect(await asked).toBe(
-    "The connection to the server was lost. Try again.",
-  );
+  expect(await asked).toBe("The connection to the server was lost. Try again.");
 });
