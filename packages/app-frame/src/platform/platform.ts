@@ -53,6 +53,11 @@ export interface AppPlatform {
    * it the page stays as it is.
    */
   loadAnew?(): void;
+  /**
+   * Each page has an address, and the person can go back and forward between
+   * them. Only a browser has this.
+   */
+  pageAddresses?: PageAddresses;
 
   /**
    * Opens a web address in the person's browser. Rejects when that failed, also
@@ -114,6 +119,30 @@ export interface AppPlatform {
   mainWindow?: MainWindow;
   launcher?: Launcher;
   otherWindows?: OtherWindows;
+}
+
+/** The addresses of the pages, such as `timeline` or `settings/look`. */
+export interface PageAddresses {
+  /** The address now. None at the start address. */
+  read(): string | undefined;
+  /**
+   * This page shows now. It comes after the page before it, or takes its place
+   * with `inPlace`. The address that is there already changes nothing.
+   */
+  show(address: string, inPlace: boolean): void;
+  /** The addresses the person can go back to, the nearest first. */
+  before(): readonly string[];
+  /** Goes that many pages back, without asking to leave this one. */
+  goBack(steps: number): void;
+  /** The person went back or forward. Returns the way to stop. */
+  onChange(listener: {
+    /**
+     * Asked before this page is left. `go` runs at once, or after an answer.
+     * Until then the address stays that of the page that shows.
+     */
+    leave(address: string | undefined, go: () => void): void;
+    goTo(address: string | undefined): void;
+  }): () => void;
 }
 
 /** The full screen of the app's window. A failure is only logged. */

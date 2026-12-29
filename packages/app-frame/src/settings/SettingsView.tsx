@@ -179,8 +179,25 @@ export type SettingsViewProps = {
   listeningApi?: ListeningApi;
   /** A listening draft to start with, for a preview. */
   initialListeningDraft?: ListeningDraft;
-  /** The group to open at start, for a preview. */
+  /** Called when the person was asked before leaving, and does not leave. */
+  onStay?: () => void;
+  /** The group to open at start, for a preview or an address. */
   initialGroupId?: string;
+  /**
+   * Show this group now, or without one what the settings open with: the list
+   * where the window is narrow. A new object asks again.
+   */
+  groupRequest?: { groupId?: string };
+  /**
+   * Told which group shows, or none on the list and until one is chosen.
+   * `byItself`: the person did not go there, such as when the window got wider.
+   */
+  onGroupShown?: (groupId: string | undefined, byItself: boolean) => void;
+  /**
+   * Goes back to the list as the browser does. False when it cannot, and the
+   * list then shows without it.
+   */
+  goBackToList?: () => boolean;
   /**
    * Leave out the Listening page of the Voice group (the phone has no
    * listening commands); the listening api is then never called.
@@ -317,7 +334,11 @@ export function SettingsView({
   assistantWindowApi,
   listeningApi,
   initialListeningDraft,
+  onStay,
   initialGroupId,
+  groupRequest,
+  onGroupShown,
+  goBackToList,
   hideListening = false,
   phoneSettingsApi,
   showOpeningScreen = false,
@@ -349,9 +370,8 @@ export function SettingsView({
   const [search, setSearch] = useState("");
   const [asking, setAsking] = useState(false);
   const [leaveAfterSave, setLeaveAfterSave] = useState(false);
-  const [chosenGroupId, setChosenGroupId] = useState(
-    initialGroupId ?? settingsGroups[0].group_id,
-  );
+  const [askedGroupId, setChosenGroupId] = useState(initialGroupId);
+  const chosenGroupId = askedGroupId ?? settingsGroups[0].group_id;
   const groupsNav = useRef<HTMLElement>(null);
   const backToList = useRef<HTMLDivElement>(null);
   // Where the focus was when the window crossed the width: a wide window has
@@ -368,6 +388,28 @@ export function SettingsView({
           : undefined;
     },
   );
+  // The way back on a page takes the place of that page, when no list came
+  // before it.
+  const isBackToList = useRef(false);
+  const goBackToListNow = useRef(goBackToList);
+  goBackToListNow.current = goBackToList;
+  const backToGroups = useCallback(() => {
+    if (goBackToListNow.current?.()) return;
+    isBackToList.current = true;
+    showList();
+  }, [showList]);
+  const shownGroupId = onList ? undefined : askedGroupId;
+  const wasNarrow = useRef(narrow);
+  const onGroupShownNow = useRef(onGroupShown);
+  onGroupShownNow.current = onGroupShown;
+  // `onList` too: also a page without a name of its own goes back to the list.
+  useEffect(() => {
+    const byItself =
+      wasNarrow.current !== narrow || (onList && isBackToList.current);
+    wasNarrow.current = narrow;
+    isBackToList.current = false;
+    onGroupShownNow.current?.(shownGroupId, byItself);
+  }, [shownGroupId, narrow, onList]);
   // The results of a search show under its field, in place of the list.
   const listOnly = onList && !search.trim();
   // It goes on to the other one. A focus that stays in view is left alone.
@@ -453,6 +495,19 @@ export function SettingsView({
     showPage();
   }, [openYourVoiceRequest, seenYourVoiceRequest, showPage]);
 
+  const [seenGroupRequest, setSeenGroupRequest] = useState(groupRequest);
+  useEffect(() => {
+    if (!groupRequest || groupRequest === seenGroupRequest) return;
+    setSeenGroupRequest(groupRequest);
+    setSearch("");
+    setAccentPageOpen(false);
+    setReportPage(undefined);
+    // The list keeps the group it came from, for the focus.
+    if (groupRequest.groupId === undefined && narrow) return showList();
+    setChosenGroupId(groupRequest.groupId);
+    showPage();
+  }, [groupRequest, seenGroupRequest, narrow, showList, showPage]);
+
   // Leaving the page "Your voice" while it records goes through the area's
   // "Stop recording?" sheet first: the area is told with `voiceLeaveRequest`
   // and calls `onVoiceLeaveAllowed` once Stop was chosen.
@@ -531,7 +586,7 @@ export function SettingsView({
       else if (phoneSettingsApi && voicePage === "listening")
         setChosenVoicePage(undefined);
       // A narrow page goes back to the list first. What was changed stays.
-      else if (narrow && !onList) leaveYourVoice(showList);
+      else if (narrow && !onList) leaveYourVoice(backToGroups);
       else if (saving) return;
       else if (hasUnsavedChanges) leaveYourVoice(() => setAsking(true));
       else leaveYourVoice(() => onLeave?.());
@@ -552,7 +607,7 @@ export function SettingsView({
     leaveYourVoice,
     narrow,
     onList,
-    showList,
+    backToGroups,
   ]);
 
   // After a Save from the leave sheet: leave only when nothing was refused or kept back.
@@ -560,7 +615,15 @@ export function SettingsView({
     if (!leaveAfterSave || saving) return;
     setLeaveAfterSave(false);
     if (settings.notSaved.length === 0 && !hasUnsavedChanges) onLeave?.();
-  }, [leaveAfterSave, saving, settings.notSaved, hasUnsavedChanges, onLeave]);
+    else onStay?.();
+  }, [
+    leaveAfterSave,
+    saving,
+    settings.notSaved,
+    hasUnsavedChanges,
+    onLeave,
+    onStay,
+  ]);
 
   const changedLabels = settingDefinitions
     .filter((definition) => definition.setting_key in settings.draft)
@@ -1035,7 +1098,7 @@ export function SettingsView({
           <div ref={backToList} className="flex flex-none px-4 pt-3">
             <BackLink
               className="min-h-control"
-              onClick={() => leaveYourVoice(showList)}
+              onClick={() => leaveYourVoice(backToGroups)}
             >
               Settings
             </BackLink>
@@ -1438,15 +1501,19 @@ export function SettingsView({
           setAsking(false);
           // After a failed save, stay in Settings.
           const isSaved = !hasChangedSettings || (await saveAll());
+          if (isSaved && !unsentReport) return setLeaveAfterSave(true);
+          onStay?.();
           if (unsentReport) openReportPage(unsentReport);
-          else if (isSaved) setLeaveAfterSave(true);
         }}
         onDiscard={() => {
           setAsking(false);
           discardAll();
           onLeave?.();
         }}
-        onStay={() => setAsking(false)}
+        onStay={() => {
+          setAsking(false);
+          onStay?.();
+        }}
       />
     </Ground>
   );

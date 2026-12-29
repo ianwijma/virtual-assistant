@@ -31,6 +31,12 @@ import {
   useTimersInSight,
 } from "./notifications";
 import {
+  addressOf,
+  pageAt,
+  stepsOutOfSettings,
+  stepsToGroupList,
+} from "./pageAddress";
+import {
   backStep,
   openAdminPanel,
   pressEscape,
@@ -226,6 +232,7 @@ export function AppFrame({
     watchTappedNotification,
     mainWindow,
     launcher,
+    pageAddresses: addresses,
   } = platform;
   const form = platform.registrationForm();
   const isWebApp = form === "web_app";
@@ -243,8 +250,12 @@ export function AppFrame({
   const hasOpeningScreen = phone || isWebApp;
   // The launcher has the areas: this window is the set-up and the settings.
   const onlySettings = launcher?.hasAreas ?? false;
+  // The page that the address asks for at start.
+  const [pageAtStart] = useState(
+    () => addresses && pageAt(addresses.read(), platform),
+  );
   const [screen, setScreen] = useState<Screen>(() =>
-    isSetUp ? "main" : startScreen(onlySettings),
+    isSetUp ? (pageAtStart?.screen ?? "main") : startScreen(onlySettings),
   );
   // The desktop names the window after what it shows.
   useEffect(
@@ -256,9 +267,57 @@ export function AppFrame({
   // main home, not to the set-up.
   const before = useRef<Screen[]>(screen === "settings" ? ["main"] : []);
   const goBack = () => {
-    if (onlySettings) closeWindow();
-    else setScreen(before.current.pop() ?? (isSetUp ? "main" : "setup"));
+    if (onlySettings) {
+      closeWindow();
+      return;
+    }
+    // The way back is that of the browser, so the two never go in a circle.
+    const steps = addresses && stepsOutOfSettings(addresses.before());
+    if (steps !== undefined) {
+      addresses?.goBack(steps);
+      return;
+    }
+    takePlace();
+    setScreen(before.current.pop() ?? (isSetUp ? "main" : "setup"));
   };
+
+  const [areaRequest, setAreaRequest] = useState<{ key: string; at: number }>();
+  const [openKey, setOpenKey] = useState(() =>
+    pageAtStart?.screen === "main"
+      ? pageAtStart.areaKey
+      : (areaAtStart ?? "overview"),
+  );
+  // As the screens said it last, before this page is drawn again.
+  const openKeyNow = useRef(openKey);
+  const followOpenKey = useCallback((key: string) => {
+    openKeyNow.current = key;
+    setOpenKey(key);
+  }, []);
+  const openArea = useCallback(
+    (key: string) => {
+      setAreaRequest({ key, at: Date.now() });
+      // The address never names the area before it on the way.
+      if (addresses) followOpenKey(key);
+    },
+    [addresses, followOpenKey],
+  );
+  const [groupRequest, setGroupRequest] = useState<
+    { groupId?: string } | undefined
+  >(() => (pageAtStart?.screen === "settings" ? pageAtStart : undefined));
+  const [shownGroupId, setShownGroupId] = useState(groupRequest?.groupId);
+  const groupIdNow = useRef(shownGroupId);
+  const followGroup = useCallback((groupId: string | undefined) => {
+    groupIdNow.current = groupId;
+    setShownGroupId(groupId);
+  }, []);
+  // The next address takes the place of the one that is there: nobody went
+  // anywhere. The count makes sure that it is looked at.
+  const isInPlace = useRef(true);
+  const [settled, setSettled] = useState(0);
+  const takePlace = useCallback(() => {
+    isInPlace.current = true;
+    setSettled((count) => count + 1);
+  }, []);
   const {
     cards,
     showCard,
@@ -323,7 +382,6 @@ export function AppFrame({
   };
   const leaveSettingsThenNow = useRef(leaveSettingsThen);
   leaveSettingsThenNow.current = leaveSettingsThen;
-  const [areaRequest, setAreaRequest] = useState<{ key: string; at: number }>();
   useEffect(() => {
     return launcher?.onCommand((request) => {
       // Before the set-up ends there is nothing to open.
@@ -344,9 +402,17 @@ export function AppFrame({
   // that runs, are asked about first.
   const unsaved = useRef(false);
   const [leaveRequest, setLeaveRequest] = useState(0);
-  const askToLeave = () => {
+  // Where the person goes once they are let out. Left out: back.
+  const afterLeave = useRef<() => void>(undefined);
+  const askToLeave = (go?: () => void) => {
+    afterLeave.current = go;
     if (unsaved.current) setLeaveRequest((count) => count + 1);
-    else goBack();
+    else leave();
+  };
+  const leave = () => {
+    const go = afterLeave.current ?? goBack;
+    afterLeave.current = undefined;
+    go();
   };
   const askToLeaveNow = useRef(askToLeave);
   askToLeaveNow.current = askToLeave;
@@ -364,7 +430,7 @@ export function AppFrame({
   const openPlayer = (playerId: string) => {
     leaveSettingsThen(() => {
       playback.showCard(playerId);
-      setAreaRequest({ key: "chat", at: Date.now() });
+      openArea("chat");
       setScreen("main");
     });
   };
@@ -374,7 +440,7 @@ export function AppFrame({
   const [callPlace, setCallPlace] = useState<HTMLElement | null>(null);
 
   // The phone and the web app: open the screen the person chose, once, when it is
-  // read. A `?area=` at start wins.
+  // read. A `?area=` at start wins, and so does an address.
   const {
     openingScreen,
     loaded: openingLoaded,
@@ -397,20 +463,21 @@ export function AppFrame({
     }),
     [settingsStore],
   );
-  const openedAtStart = useRef(false);
+  const openedAtStart = useRef(pageAtStart?.screen === "main");
+  // Until then an address that names no page stays.
+  const [isPageKnown, setIsPageKnown] = useState(pageAtStart !== undefined);
   useEffect(() => {
     if (!hasOpeningScreen || !openingLoaded || openedAtStart.current) return;
     openedAtStart.current = true;
-    if (areaAtStart === undefined) {
-      setAreaRequest({ key: openingScreen, at: Date.now() });
-    }
-  }, [hasOpeningScreen, openingLoaded, openingScreen]);
+    setIsPageKnown(true);
+    // Behind the settings too, when the address asked for those.
+    if (areaAtStart === undefined) openArea(openingScreen);
+  }, [hasOpeningScreen, openingLoaded, openingScreen, openArea]);
 
   // The phone's back button: close the sheet, leave Settings, go to the
   // opening screen, then the system leaves the app.
   const [sheetOpen, setSheetOpen] = useState(false);
   const areaSheetOpen = useSheetIsOpen();
-  const [openKey, setOpenKey] = useState(areaAtStart ?? "overview");
   const step = backStep({
     sheetOpen,
     cardListOpen,
@@ -474,6 +541,55 @@ export function AppFrame({
     identityKnown &&
     !unauthenticated &&
     household === true;
+  // The browser's Back and Forward. What asks before it is left asks here too.
+  const leaveForAddress = (address: string | undefined, go: () => void) => {
+    const staysInSettings = pageAt(address, platform)?.screen === "settings";
+    leaveSettingsThen(() =>
+      leaveSheets(() => {
+        if (screen === "settings" && !staysInSettings) askToLeave(go);
+        else go();
+      }),
+    );
+  };
+  const goToAddress = (address: string | undefined) => {
+    const page = pageAt(address, platform);
+    // What still is open holds nothing that is not saved.
+    dropSheets();
+    setListOpen(false);
+    takePlace();
+    if (page?.screen === "settings") {
+      setGroupRequest(page);
+      followGroup(page.groupId);
+    } else {
+      openedAtStart.current = true;
+      setIsPageKnown(true);
+      openArea(page?.areaKey ?? openingScreen);
+    }
+    setScreen(page?.screen ?? "main");
+  };
+  const addressNow = useRef({ leaveForAddress, goToAddress });
+  addressNow.current = { leaveForAddress, goToAddress };
+  useEffect(
+    () =>
+      addresses?.onChange({
+        leave: (address, go) => addressNow.current.leaveForAddress(address, go),
+        goTo: (address) => addressNow.current.goToAddress(address),
+      }),
+    [addresses],
+  );
+  const hasAddress = isPageKnown && screen !== "setup" && !kiosk;
+  useEffect(() => {
+    if (!addresses || !hasAddress) return;
+    addresses.show(
+      addressOf(
+        screen === "settings"
+          ? { screen, groupId: groupIdNow.current }
+          : { screen: "main", areaKey: openKeyNow.current },
+      ),
+      isInPlace.current,
+    );
+    isInPlace.current = false;
+  }, [addresses, hasAddress, screen, openKey, shownGroupId, settled]);
   // A desktop that lets no app place a window, such as GNOME on Wayland, has
   // every card in this page: also a ringing timer and a sent clipboard item.
   const ownCards =
@@ -650,7 +766,7 @@ export function AppFrame({
           ) : (
             <DesktopScreens
               bridge={notificationHub.bridge}
-              startArea={areaAtStart}
+              startArea={addresses ? openKey : areaAtStart}
               onOpenSettings={openSettings}
               enrolmentApp={phone ? "phone" : "desktop"}
               microphoneMute={microphoneMute}
@@ -673,7 +789,7 @@ export function AppFrame({
               areaRequest={areaRequest}
               sheetOpen={phone ? sheetOpen : undefined}
               onSheetOpenChange={phone ? setSheetOpen : undefined}
-              onOpenKeyChange={setOpenKey}
+              onOpenKeyChange={followOpenKey}
               links={personId !== undefined ? [adminLink] : undefined}
               onAddGithubToken={addGithubToken}
               onOpenPanelPage={openPanelPage}
@@ -713,9 +829,23 @@ export function AppFrame({
                   }
             }
             initialListeningDraft={initialListeningDraft}
-            initialGroupId={settingsGroupAtStart}
+            initialGroupId={groupRequest?.groupId ?? settingsGroupAtStart}
+            groupRequest={groupRequest}
+            onGroupShown={(groupId, byItself) => {
+              if (byItself && screen === "settings") takePlace();
+              followGroup(groupId);
+            }}
+            goBackToList={() => {
+              const steps = addresses && stepsToGroupList(addresses.before());
+              if (steps === undefined) return false;
+              addresses?.goBack(steps);
+              return true;
+            }}
             active={screen === "settings" && !cardListOpen}
-            onLeave={goBack}
+            onLeave={leave}
+            onStay={() => {
+              afterLeave.current = undefined;
+            }}
             ownWindow={
               phone || kiosk
                 ? undefined
@@ -723,7 +853,7 @@ export function AppFrame({
                     person: sidePersonOf(me),
                     onBack: onlySettings
                       ? undefined
-                      : () => leaveSettingsThen(askToLeave),
+                      : () => leaveSettingsThen(() => askToLeave()),
                     hasBackOnList: isWebApp,
                   }
             }
