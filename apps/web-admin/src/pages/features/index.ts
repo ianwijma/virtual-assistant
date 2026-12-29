@@ -6,6 +6,7 @@ import {
   Clipboard,
   CloudSun,
   EnvelopeSimple,
+  Gauge,
   House,
   Images,
   ListChecks,
@@ -25,6 +26,7 @@ import { ListsPage } from "./ListsPage";
 import { LiveInformationPage } from "./LiveInformationPage";
 import { RoutingPage } from "./RoutingPage";
 import { TimersPage } from "./TimersPage";
+import { UsagePage } from "./UsagePage";
 import { WallpapersPage } from "./WallpapersPage";
 
 export {
@@ -46,6 +48,7 @@ const SHOWN_FEATURE_PAGES = [
   "email",
   "clipboard",
   "live-information",
+  "usage",
 ];
 
 export type FeaturePageEntry = {
@@ -136,6 +139,13 @@ export const FEATURE_PAGES: FeaturePageEntry[] = [
     summary: "Where the web search and the weather come from.",
     icon: CloudSun,
     Page: LiveInformationPage,
+  },
+  {
+    name: "usage",
+    title: "Usage",
+    summary: "How much of each outside service is used.",
+    icon: Gauge,
+    Page: UsagePage,
   },
 ];
 

@@ -300,6 +300,14 @@ Status: agreed.
   The first two groups have a test button. It tries what is saved, so it
   waits while something is not saved. See
   [live information](../technical/modules/live-information.md).
+- **The Usage page has a group for each service that is set up,** in the
+  open: a line with a bar for every limit, how much is used at its end, and
+  "Starts again" with the time under it. A service that tells only what is
+  left has the amount without a bar. One that does not tell says why in a
+  quiet line. "Warn below" stands with Cartesia and Deepgram, the optional
+  "Admin key" with Cartesia, and "Warn at", in percent, in a last group
+  "Warnings". They are saved with the save bar. See
+  [usage limits](../technical/server/usage-limits.md).
 - **The Timers page names what is set at home and counts each person's
   reminders.** It has two groups:
   - "Household" has a row for every timer and alarm, and for the reminders

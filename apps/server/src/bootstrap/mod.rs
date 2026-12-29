@@ -305,6 +305,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         spawn_clipboard_expiry(state.clone()),
         log_expiry::spawn_log_expiry(state.clone()),
         spawn_update_check(state.clone()),
+        tokio::spawn(state.usage_limits.clone().run()),
         spawn_database_copy_removal(state.clone()),
         addresses.spawn(state.clone()),
         speech_reloads,

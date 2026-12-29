@@ -109,6 +109,16 @@ while IFS= read -r line; do
     *'"method":"thread/revert"'*)
       echo "{\"id\":$id,\"result\":{\"thread\":{\"id\":\"$thread\"}}}"
       ;;
+    # A file `no-plan` in the home: what the real tool answers without a plan.
+    *'"method":"account/rateLimits/read"'*)
+      if [ -f "$CODEX_HOME/no-plan" ]; then
+        echo "{\"id\":$id,\"error\":{\"code\":-32600,\"message\":\"codex account authentication required to read rate limits\"}}"
+        continue
+      fi
+      main='{"limitId":"codex","limitName":null,"primary":{"usedPercent":12,"windowDurationMins":300,"resetsAt":1798473600},"secondary":{"usedPercent":30,"windowDurationMins":10080,"resetsAt":null}}'
+      other='{"limitId":"a_model","limitName":"A model","primary":{"usedPercent":5,"windowDurationMins":1440,"resetsAt":null},"secondary":null}'
+      echo "{\"id\":$id,\"result\":{\"ordinaryUsageAllowed\":true,\"rateLimits\":$main,\"rateLimitsByLimitId\":{\"a_model\":$other,\"codex\":$main},\"accountId\":null}}"
+      ;;
     *'"method":"thread/unsubscribe"'*)
       echo "{\"id\":$id,\"result\":{}}"
       ;;

@@ -26,6 +26,7 @@
 mod rpc;
 #[cfg(test)]
 mod tests;
+mod usage;
 mod wire;
 
 use std::collections::HashMap;
@@ -45,6 +46,8 @@ use serde_json::{Value, json};
 use tokio::process::Command;
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use wire::{ThreadParams, ThreadResponse, TurnStartParams, TurnStartResponse};
+
+pub use usage::plan_usage;
 
 /// How long the process may stay unused before it is closed.
 const IDLE_TIMEOUT: Duration = Duration::from_secs(10 * 60);

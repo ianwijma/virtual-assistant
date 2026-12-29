@@ -54,6 +54,17 @@ while IFS= read -r line; do
       echo "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"args=$*\"}}}"
       echo '{"type":"result","subtype":"success","is_error":false,"result":"done"}'
       ;;
+    # How much of the plan is used. With a file "no-plan" in its home it answers as
+    # the real tool does when nobody is signed in with a plan.
+    *'"get_usage"'*)
+      echo '{"type":"system","subtype":"status"}'
+      if [ -e "$CLAUDE_CONFIG_DIR/no-plan" ]; then
+        limits='"rate_limits_available":false,"rate_limits":null'
+      else
+        limits='"rate_limits_available":true,"rate_limits":{"five_hour":{"utilization":86,"utilization_precise":86.4,"resets_at":"2026-12-28T16:00:00.123456+00:00"},"seven_day":{"utilization":41,"resets_at":null},"seven_day_opus":null,"model_scoped":[{"display_name":"Fable","utilization":7,"resets_at":null}],"extra_usage":{"is_enabled":false,"monthly_limit":null,"used_credits":null,"utilization":null}}'
+      fi
+      echo "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"heem-usage\",\"response\":{\"session\":{\"total_cost_usd\":0},\"subscription_type\":\"max\",$limits,\"behaviors\":null}}}"
+      ;;
     # A rewind writes the id it was asked to go back to, and says it did.
     # With a file "refuse-rewind" in its home it refuses, as the real tool
     # does. With a file "chatty-rewind" it never answers and keeps writing

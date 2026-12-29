@@ -85,6 +85,37 @@ fn fake_backend(dir: &Path, idle_timeout: Duration) -> CodexBackend {
     CodexBackend::new(config)
 }
 
+#[tokio::test]
+async fn the_plan_tells_its_windows_and_a_sign_in_without_one_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = fake_config(dir.path());
+    let ask = || super::plan_usage(&config.binary_path, &config.home_dir);
+    let limits = ask().await.unwrap();
+    let told: Vec<_> = limits
+        .iter()
+        .map(|limit| {
+            (
+                limit.limit_name.as_str(),
+                limit.starts_again_at.map(|at| at.0),
+            )
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("5 hours", Some(1_798_473_600_000)),
+            ("Week", None),
+            ("1 day, A model", None)
+        ]
+    );
+    // No thread was made, so nothing went to a model.
+    let log = std::fs::read_to_string(config.home_dir.join("log")).unwrap();
+    assert!(!log.contains("thread/start"));
+
+    std::fs::write(config.home_dir.join("no-plan"), "").unwrap();
+    assert_eq!(ask().await.unwrap_err().kind, PortErrorKind::Refused);
+}
+
 fn turn_end(reason: TurnEndReason) -> BackendEvent {
     BackendEvent::TurnEnded { reason }
 }
