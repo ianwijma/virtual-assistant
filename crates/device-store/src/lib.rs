@@ -41,6 +41,7 @@ pub mod system_calendar;
 pub mod timers;
 mod unconfirmed_receipts;
 pub mod waiting_feedback_reports;
+mod waiting_household_registration;
 mod wallpaper_pictures;
 
 #[cfg(test)]
@@ -64,10 +65,8 @@ use include_dir::{Dir, include_dir};
 use rusqlite::{Connection, OptionalExtension, params};
 use rusqlite_migration::Migrations;
 
-pub use place::SaveFailureObserver;
 use place::StorePlace;
-#[cfg(target_arch = "wasm32")]
-pub use place::in_browser::BrowserOpenError;
+pub use place::{SaveFailureObserver, StoreError};
 pub use store_connection::StoreConnection;
 
 static MIGRATION_FILES: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/src/migrations");
@@ -156,14 +155,29 @@ fn make_private(_path: &Path) -> std::io::Result<()> {
 }
 
 /// Bring a new connection to the latest migration.
-fn migrate(connection: &mut Connection) -> Result<(), PortError> {
+fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
     // The lines of a list go with their list.
-    connection
-        .pragma_update(None, "foreign_keys", "ON")
-        .map_err(port_error)?;
-    MIGRATIONS
-        .to_latest(connection)
-        .map_err(|e| PortError::other(format!("device store migration: {e}")))
+    connection.pragma_update(None, "foreign_keys", "ON")?;
+    Ok(MIGRATIONS.to_latest(connection)?)
+}
+
+/// Read what every start begins with. A read that fails later only fails that
+/// read; without these there is no telling whose copy it is, so a browser does
+/// not open a copy in which they are damaged.
+#[cfg(any(test, target_arch = "wasm32"))]
+fn read_what_a_start_needs(connection: &Connection) -> Result<(), StoreError> {
+    for table in [
+        "kept_sign_in",
+        "signed_in_device",
+        "signed_in_person",
+        "waiting_household_registration",
+        "last_page",
+    ] {
+        let mut statement = connection.prepare(&format!("SELECT * FROM {table}"))?;
+        let mut rows = statement.query([])?;
+        while rows.next()?.is_some() {}
+    }
+    Ok(())
 }
 
 /// The SQLite database on the device. Clones share one connection.
@@ -182,6 +196,9 @@ pub struct DeviceStore {
     /// Another person pairs this device: the store answers nothing until the
     /// next start has cleared it. See [`DeviceStore::close`].
     closed: Arc<AtomicBool>,
+    /// Home said in this run that it does not know this device, and nobody has
+    /// paired it since. See [`DeviceStore::mark_home_removed_device`].
+    home_removed_now: Arc<AtomicBool>,
     /// See [`DeviceStore::keep_person_with_sign_in`]. Taken after the
     /// connection.
     waiting_person: Arc<Mutex<Option<Option<PersonId>>>>,
@@ -243,7 +260,7 @@ impl DeviceStore {
     /// The functions that are not async only start to store what they write:
     /// call this before you say that it is saved.
     pub async fn saved(&self) -> Result<(), PortError> {
-        self.place.saved().await
+        Ok(self.place.saved().await?)
     }
 
     /// The kept sign-in, read at once. None once home has removed the device,
@@ -279,25 +296,44 @@ impl DeviceStore {
     /// the latest migration. It is taken from whoever had it open, such as an
     /// older tab.
     #[cfg(target_arch = "wasm32")]
-    pub async fn open_in_browser(name: &str) -> Result<Self, BrowserOpenError> {
+    pub async fn open_in_browser(name: &str) -> Result<Self, StoreError> {
         let database = heem_browser_database::BrowserDatabase::open(name).await?;
         let mut connection = database.connect()?;
         migrate(&mut connection)?;
+        read_what_a_start_needs(&connection)?;
         database.save().await?;
-        place::in_browser::remove_unnamed_files(&database, &connection).await?;
+        place::in_browser::match_files_and_rows(&database, &connection).await?;
+        let closed: Arc<AtomicBool> = Arc::default();
+        let place = place::in_browser::BrowserPlace::new(database, closed.clone());
         // The browser has no threads, so `Send` and `Sync` do not matter.
         #[allow(clippy::arc_with_non_send_sync)]
-        let place = Arc::new(place::in_browser::BrowserPlace::new(database));
+        let place = Arc::new(place);
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
             place,
             reset_generation: Arc::new(AtomicU64::new(0)),
-            closed: Arc::default(),
+            closed,
+            home_removed_now: Arc::default(),
             waiting_person: Arc::default(),
             waiting_device: Arc::default(),
             timer_folds: Arc::default(),
             outbox_observer: Arc::default(),
         })
+    }
+
+    /// Whether somebody else, such as a newer tab, has the store by now. The
+    /// browser is asked, since a tab that was paused has not heard of it.
+    #[cfg(target_arch = "wasm32")]
+    pub async fn is_taken(&self) -> bool {
+        self.place.is_taken().await
+    }
+
+    /// Clear the store called `name` in this browser without opening it: also
+    /// one that is damaged, or for which there is no room left. It is taken from
+    /// whoever has it open. Nothing of it is left once this returns.
+    #[cfg(target_arch = "wasm32")]
+    pub async fn clear_in_browser(name: &str) -> Result<(), StoreError> {
+        Ok(heem_browser_database::BrowserDatabase::clear_stored(name).await?)
     }
 
     /// Open (or create) the file and bring it to the latest migration.
@@ -322,6 +358,7 @@ impl DeviceStore {
             place: Arc::new(place::on_disk::FolderOnDisk(folder)),
             reset_generation: Arc::new(AtomicU64::new(0)),
             closed: Arc::default(),
+            home_removed_now: Arc::default(),
             waiting_person: Arc::default(),
             waiting_device: Arc::default(),
             timer_folds: Arc::default(),
@@ -341,7 +378,11 @@ impl DeviceStore {
     /// The connection, also of a closed store.
     fn lock_also_closed(&self) -> Result<StoreConnection<'_>, PortError> {
         let connection = self.connection.lock().map_err(poisoned)?;
-        Ok(StoreConnection::new(connection, &*self.place))
+        Ok(StoreConnection::new(
+            connection,
+            &*self.place,
+            &self.home_removed_now,
+        ))
     }
 
     /// The connection. An error once the store is closed. What is changed
@@ -382,20 +423,56 @@ impl DeviceStore {
         person: Option<&PersonId>,
         signed_in_at_ms: i64,
     ) -> Result<(), PortError> {
+        self.home_removed_now.store(false, Ordering::SeqCst);
         let mut connection = self.lock_also_closed()?;
-        let transaction = connection.transaction().map_err(port_error)?;
-        write_kept_sign_in(&transaction, sign_in)?;
-        signed_in_device::write_signed_in_device(&transaction, device, signed_in_at_ms)?;
-        signed_in_device::write_signed_in_person(&transaction, person)?;
-        // The set-up goes on with the step for recording a voice, which only a
-        // person's own device has.
-        let page = match person {
-            Some(_) => VOICE_STEP_PAGE,
-            None => "main",
-        };
-        write_last_page(&transaction, page)?;
-        transaction.commit().map_err(port_error)
+        write_for_next_start(&mut connection, sign_in, device, person, signed_in_at_ms)
     }
+
+    /// On a closed store in a browser: clear everything it holds, and keep only
+    /// the new sign-in for the next start. Done means that both are really
+    /// stored. When the clear fails, everything is still there and the new
+    /// sign-in is not, or, in a full browser, nothing is there any more. When it
+    /// stops after that, the browser is not set up.
+    #[cfg(any(test, target_arch = "wasm32"))]
+    pub async fn clear_for_next_start(
+        &self,
+        sign_in: &KeptSignIn,
+        device: &DeviceId,
+        person: Option<&PersonId>,
+        signed_in_at_ms: i64,
+    ) -> Result<(), StoreError> {
+        self.place.clear().await?;
+        self.home_removed_now.store(false, Ordering::SeqCst);
+        {
+            // One lock, so that the tables and the sign-in go out in one save.
+            let mut connection = self.lock_also_closed()?;
+            migrate(&mut connection)?;
+            write_for_next_start(&mut connection, sign_in, device, person, signed_in_at_ms)?;
+        }
+        self.place.saved().await
+    }
+}
+
+/// The new sign-in in place of the old one, for the next start.
+fn write_for_next_start(
+    connection: &mut Connection,
+    sign_in: &KeptSignIn,
+    device: &DeviceId,
+    person: Option<&PersonId>,
+    signed_in_at_ms: i64,
+) -> Result<(), PortError> {
+    let transaction = connection.transaction().map_err(port_error)?;
+    write_kept_sign_in(&transaction, sign_in)?;
+    signed_in_device::write_signed_in_device(&transaction, device, signed_in_at_ms)?;
+    signed_in_device::write_signed_in_person(&transaction, person)?;
+    // The set-up goes on with the step for recording a voice, which only a
+    // person's own device has.
+    let page = match person {
+        Some(_) => VOICE_STEP_PAGE,
+        None => "main",
+    };
+    write_last_page(&transaction, page)?;
+    transaction.commit().map_err(port_error)
 }
 
 /// The page location that opens the voice step of the set-up, until the page
@@ -405,8 +482,10 @@ pub const VOICE_STEP_PAGE: &str = "setup_voice";
 /// What the page says then. The main screens are kept in its place.
 const VOICE_STEP_DONE_PAGE: &str = "setup_voice_done";
 
-/// Replaces the kept sign-in, on the caller's connection or transaction.
+/// Replaces the kept sign-in, on the caller's connection or transaction. A
+/// device that keeps one does not wait for an admin any more.
 fn write_kept_sign_in(connection: &Connection, sign_in: &KeptSignIn) -> Result<(), PortError> {
+    waiting_household_registration::forget_waiting_registration(connection)?;
     connection
         .execute(
             "INSERT OR REPLACE INTO kept_sign_in \
@@ -826,8 +905,6 @@ impl DeviceStore {
             signed_in_device::write_signed_in_device(&transaction, device, now)?;
         }
         transaction.commit().map_err(port_error)?;
-        *self.waiting_person() = None;
-        *self.waiting_device() = None;
         Ok(switched)
     }
 
@@ -861,9 +938,18 @@ impl SignInStore for DeviceStore {
     /// differs from the kept one empties the sync state, in the same transaction.
     /// With no kept sign-in, or the same server and key, the state stays. The
     /// person of the sign-in, told just before, is written with it and stays.
+    /// When it is not stored, that person and the device wait on, so that the
+    /// same sign-in can be kept later.
     async fn keep(&self, sign_in: KeptSignIn) -> Result<(), PortError> {
+        let person = self.waiting_person().clone();
+        let device = self.waiting_device().clone();
         let switched = self.replace_sign_in(&sign_in)?;
         self.saved().await?;
+        // Unless a newer sign-in told its own meanwhile.
+        self.waiting_person()
+            .take_if(|now| Some(&*now) == person.as_ref());
+        self.waiting_device()
+            .take_if(|now| Some(&*now) == device.as_ref());
         if switched {
             self.tell_outbox_changed();
             // The new sign-in is kept, also when an old file stays behind.
@@ -890,6 +976,7 @@ impl SignInStore for DeviceStore {
             *self.waiting_device() = None;
         }
         self.saved().await?;
+        self.home_removed_now.store(false, Ordering::SeqCst);
         self.tell_outbox_changed();
         self.remove_personal_files().await
     }
@@ -921,6 +1008,7 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
         "timer_applied_positions",
         "signed_in_device",
         "signed_in_person",
+        "waiting_household_registration",
         "own_voice_recorded",
         "sign_in_refusals",
         // The server tells them again after the next sign-in.
@@ -979,11 +1067,10 @@ impl LastPageStore for DeviceStore {
     /// None once home has removed the device: the page then starts with the
     /// set-up. It is still there for the same person.
     async fn kept(&self) -> Result<Option<String>, PortError> {
-        let connection = self.lock()?;
-        if signed_in_device::home_removed_device_in(&connection)? {
+        if self.home_removed_device()? {
             return Ok(None);
         }
-        connection
+        self.lock()?
             .query_row(
                 "SELECT page_location FROM last_page WHERE id = 1",
                 [],

@@ -263,6 +263,8 @@ location: string, };
 
 export type ForgetSignIn = Record<string, never>;
 
+export type KeepSignInAgain = Record<string, never>;
+
 export type SessionRetry = Record<string, never>;
 
 export type DeviceKind = "personal" | "household";
@@ -349,6 +351,8 @@ person?: PersonId,
  * server still checks every request.
  */
 role?: Role, };
+
+export type SignInNotSaved = Record<string, never>;
 
 export type RefusedReason = "wrong" | "expired" | "too_many_tries" | "not_approved" | "setup_not_finished";
 
@@ -5637,13 +5641,51 @@ export type DeviceCopyReadFailed = {
  */
 reason: string, };
 
-export type DeviceCopySaveFailure = "full" | "no_storage" | "place_taken" | "other";
+export type DeviceCopySaveFailure = "full" | "no_storage" | "place_taken" | "damaged" | "other";
 
 export type DeviceCopySaveFailed = { 
 /**
  * Why it could not be stored.
  */
 reason: DeviceCopySaveFailure, };
+
+export type WaitingRegistration = { 
+/**
+ * The secret of `signin.waiting`, for the next `signin.register`.
+ */
+waiting_token: string, 
+/**
+ * The name the device was given.
+ */
+device_name: string, 
+/**
+ * The room it was given.
+ */
+room_name?: string, };
+
+export type DeviceWaitingRegistrationSave = { 
+/**
+ * The secret of `signin.waiting`.
+ */
+waiting_token: string, 
+/**
+ * The name the device was given.
+ */
+device_name: string, 
+/**
+ * The room it was given.
+ */
+room_name?: string, };
+
+export type DeviceWaitingRegistrationRead = Record<string, never>;
+
+export type DeviceWaitingRegistrationForget = Record<string, never>;
+
+export type DeviceWaitingRegistration = { 
+/**
+ * Absent when none waits.
+ */
+registration?: WaitingRegistration, };
 
 export type DeviceTimersRead = Record<string, never>;
 
@@ -7241,6 +7283,7 @@ export type Messages = {
   "session.connect_failed": ConnectFailed,
   "session.page_location": PageLocation,
   "session.forget_sign_in": ForgetSignIn,
+  "session.keep_sign_in_again": KeepSignInAgain,
   "session.retry": SessionRetry,
   "signin.email": SignInEmail,
   "signin.code_sent": CodeSent,
@@ -7250,6 +7293,7 @@ export type Messages = {
   "signin.register": Register,
   "signin.waiting": WaitingForApproval,
   "signin.granted": Granted,
+  "signin.not_saved": SignInNotSaved,
   "signin.refused": Refused,
   "admin_confirmation.request_code": AdminConfirmationRequestCode,
   "admin_confirmation.code_requested": AdminConfirmationCodeRequested,
@@ -7555,6 +7599,10 @@ export type Messages = {
   "device_copy.figure_package_changed": DeviceFigurePackageChanged,
   "device_copy.read_failed": DeviceCopyReadFailed,
   "device_copy.save_failed": DeviceCopySaveFailed,
+  "device_copy.waiting_registration_save": DeviceWaitingRegistrationSave,
+  "device_copy.waiting_registration_read": DeviceWaitingRegistrationRead,
+  "device_copy.waiting_registration_forget": DeviceWaitingRegistrationForget,
+  "device_copy.waiting_registration": DeviceWaitingRegistration,
   "device_copy.timers_read": DeviceTimersRead,
   "device_copy.timers": DeviceTimers,
   "device_copy.timers_changed": DeviceTimersChanged,

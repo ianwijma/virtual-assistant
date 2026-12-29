@@ -2282,6 +2282,7 @@ name = "heem-browser-database"
 version = "0.0.1-rc.7"
 dependencies = [
  "futures",
+ "futures-timer",
  "js-sys",
  "rsqlite-vfs",
  "rusqlite",

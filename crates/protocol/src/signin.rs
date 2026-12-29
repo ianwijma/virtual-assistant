@@ -149,6 +149,18 @@ impl Message for Granted {
     const TYPE: &'static str = "signin.granted";
 }
 
+/// Core to page, never sent by the server: the device was granted, and the sign-in
+/// could not be stored. It comes in place of `signin.granted`, as the answer to the
+/// same request. The core holds the grant and starts no sync until
+/// `session.keep_sign_in_again` worked.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct SignInNotSaved {}
+
+impl Message for SignInNotSaved {
+    const TYPE: &'static str = "signin.not_saved";
+}
+
 /// Why a code or invite was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]

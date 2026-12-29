@@ -667,7 +667,10 @@ async fn lists_are_folded_from_sync_and_answered_offline() {
         ended_shares: vec![],
     };
     for _ in 0..100 {
-        lists = one.ui.ask("device_copy.lists_read", json!({})).await;
+        // The notice first: a read takes saved events in too, and tells nobody.
+        if fired.load(Ordering::SeqCst) > 0 {
+            lists = one.ui.ask("device_copy.lists_read", json!({})).await;
+        }
         if lists.lists.iter().any(|list| list.lines.len() == 2) {
             break;
         }

@@ -5,7 +5,23 @@ export type WorkerPost =
   | string
   | { failed: string; error: string }
   | { tabStorage: string }
-  | { openFailed: { reason: string; message: string } };
+  | { openFailed: WorkerFailure }
+  | { cleared: true }
+  | { clearFailed: WorkerFailure }
+  | CoreNotice;
+
+/** A failure of the saved copy, with its `DeviceCopySaveFailure` as reason. */
+export interface WorkerFailure {
+  reason: string;
+  /** The same in words, for a log. */
+  message: string;
+}
+
+/** What the core of the web app tells beside the messages of the bridge. */
+export type CoreNotice =
+  | { startAgain: true }
+  | { startAgainFailed: { reason: string } }
+  | { ownRemoval: string };
 
 /** The core, as far as a worker uses it. */
 interface RunningCore {
@@ -28,10 +44,13 @@ export function postToPage(message: WorkerPost) {
 /**
  * Run a core in this worker. It is opened once the wasm is loaded and the
  * page's first message, `{ init: ... }`, is in. `open` gets what is in `init`.
+ * When it gives no core, the worker has done all it was asked for.
  */
 export function runCore(
   loadWasm: () => Promise<unknown>,
-  open: (init: unknown) => RunningCore | Promise<RunningCore>,
+  open: (
+    init: unknown,
+  ) => RunningCore | undefined | Promise<RunningCore | undefined>,
 ) {
   let core: RunningCore | undefined;
   // Text that arrives before the core exists waits here, in order.

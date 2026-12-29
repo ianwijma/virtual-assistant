@@ -1,10 +1,14 @@
 //! The device's own id, kept so it survives a restart.
 
+use std::sync::atomic::Ordering;
+
 use heem_core::ports::PortError;
+use heem_protocol::device_copy::DeviceCopySaveFailure;
 use heem_protocol::ids::{DeviceId, PersonId};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::{DeviceStore, port_error};
+use super::place::FETCHED_FILES;
+use super::{DeviceStore, StoreError, port_error};
 
 /// The id of the person the device is signed in as, empty for a household
 /// device. None when nothing is kept, or home has removed the device.
@@ -34,6 +38,16 @@ pub(super) fn home_removed_device_in(connection: &Connection) -> Result<bool, Po
             row.get(0)
         })
         .map_err(port_error)
+}
+
+/// Mark the kept person as of a device that home removed. False when there is
+/// none, or it is marked already.
+pub(super) fn write_home_removed(connection: &Connection) -> rusqlite::Result<bool> {
+    let changed = connection.execute(
+        "UPDATE signed_in_person SET home_removed_device = 1 WHERE home_removed_device = 0",
+        [],
+    )?;
+    Ok(changed > 0)
 }
 
 /// Write the device's id, on the caller's connection or transaction.
@@ -117,32 +131,66 @@ impl DeviceStore {
     /// none for a household device. None is kept as an empty id, so that a
     /// device with nothing kept is never taken for a household device.
     pub fn keep_signed_in_person(&self, person: Option<&PersonId>) -> Result<(), PortError> {
+        self.home_removed_now.store(false, Ordering::SeqCst);
         write_signed_in_person(&*self.lock()?, person)
     }
 
     /// Home answered without knowing this device: until somebody pairs it, it
     /// behaves as not signed in, and what it holds is hidden. The person stays,
     /// to compare with who pairs the device next. True when it was not so yet.
+    ///
+    /// It holds for this run at once. For the next one it has to be stored: see
+    /// [`Self::store_home_removal`]. A mark that is undone goes along with every
+    /// later write.
     pub fn mark_home_removed_device(&self) -> Result<bool, PortError> {
-        self.lock()?
-            .execute(
-                "UPDATE signed_in_person SET home_removed_device = 1 \
-                 WHERE home_removed_device = 0",
-                [],
-            )
-            .map(|changed| changed > 0)
-            .map_err(port_error)
+        let marked = write_home_removed(&*self.lock()?);
+        // Nobody was signed in, or it is marked already.
+        if !matches!(marked, Ok(false)) {
+            self.home_removed_now.store(true, Ordering::SeqCst);
+        }
+        marked.map_err(port_error)
+    }
+
+    /// Wait until the mark is stored. When the browser has no room for it, the
+    /// files that home can send again go first. Nothing that waits to be sent is
+    /// touched. False when somebody paired the device meanwhile.
+    ///
+    /// After an error the mark holds for this run only, until a later write is
+    /// stored.
+    pub async fn store_home_removal(&self) -> Result<bool, StoreError> {
+        match self.place.saved().await {
+            Err(error) if error.reason == DeviceCopySaveFailure::Full => {}
+            Err(error) => return Err(error),
+            Ok(()) => return Ok(self.home_removed_now.load(Ordering::SeqCst)),
+        }
+        self.place.make_room().await?;
+        let still_removed = self.home_removed_now.load(Ordering::SeqCst);
+        {
+            let mut connection = self.lock()?;
+            let transaction = connection.transaction()?;
+            for (_, table, _) in FETCHED_FILES {
+                transaction.execute(&format!("DELETE FROM {table}"), [])?;
+            }
+            if still_removed {
+                write_home_removed(&transaction)?;
+            }
+            transaction.commit()?;
+        }
+        self.place.saved().await?;
+        Ok(still_removed)
     }
 
     /// Whether home removed this device and nobody has paired it since, or it
     /// is not known whose kept sign-in this is.
     pub fn home_removed_device(&self) -> Result<bool, PortError> {
-        home_removed_device_in(&*self.lock()?)
+        let connection = self.lock()?;
+        Ok(self.home_removed_now.load(Ordering::SeqCst) || home_removed_device_in(&connection)?)
     }
 
     /// The person home told before the sign-in is kept: written together with
     /// it, so that it is never there without its person.
     pub fn keep_person_with_sign_in(&self, person: Option<&PersonId>) {
+        self.home_removed_now.store(false, Ordering::SeqCst);
         *self.waiting_person() = Some(person.cloned());
     }
 
@@ -175,6 +223,17 @@ impl DeviceStore {
             .map_err(port_error)
     }
 
+    /// Whether what the store holds may stay for whom a sign-in grant names, none
+    /// for a household device: nobody was signed in, or it is the same person,
+    /// or a household device again. Otherwise all of it is cleared first.
+    pub fn may_stay_for(&self, person: Option<&PersonId>) -> Result<bool, PortError> {
+        if self.last_kept_sign_in()?.is_none() {
+            return Ok(true);
+        }
+        let person = person.map_or("", |person| person.0.as_str());
+        Ok(self.last_person_id()?.is_some_and(|last| last == person))
+    }
+
     /// The kept person of this device.
     pub fn signed_in_person(&self) -> Result<Option<PersonId>, PortError> {
         Ok(self
@@ -189,7 +248,11 @@ impl DeviceStore {
     }
 
     fn kept_person_id(&self) -> Result<Option<String>, PortError> {
-        kept_person_id_in(&*self.lock()?)
+        let connection = self.lock()?;
+        if self.home_removed_now.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        kept_person_id_in(&connection)
     }
 
     /// The kept id with its sign-in time, when this device has signed in. None
