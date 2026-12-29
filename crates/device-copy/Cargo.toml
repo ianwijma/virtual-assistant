@@ -26,6 +26,8 @@ uuid.workspace = true
 uuid = { workspace = true, features = ["js"] }
 
 [dev-dependencies]
+heem-bridge = { workspace = true, features = ["test-support"] }
+heem-device-store = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 tokio.workspace = true
 

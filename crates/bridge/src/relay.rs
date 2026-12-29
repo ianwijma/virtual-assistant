@@ -551,9 +551,9 @@ impl Eq for SessionSender {}
 
 impl SessionSender {
     /// A handle on `connection`, ready and signed in, for tests of the host.
-    #[cfg(test)]
-    #[allow(dead_code)] // used by the UniFFI module's tests, in the next pull request
-    pub(crate) fn for_test(connection: Arc<dyn Connection>) -> Self {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn for_test(connection: Arc<dyn Connection>) -> Self {
         let session = SessionId(1);
         let state = State {
             ready: Some(connection.clone()),

@@ -71,7 +71,7 @@ use heem_protocol::device_copy::{
 };
 use heem_protocol::feedback::DeviceFeedbackFile;
 use heem_protocol::ids::{
-    AssistantId, ChangeId, DeviceId, LogId, PersonId, PictureId, Seq, Version,
+    AssistantId, ChangeId, DeviceId, LogId, PersonId, PictureId, Seq, Timestamp, Version,
 };
 use heem_protocol::layouts::LayoutUpdate;
 use heem_protocol::notifications::{
@@ -288,7 +288,14 @@ pub struct DeviceCopy {
     signed_in_notice: Arc<Notice<()>>,
     /// Held while the person's choice for a refused change is carried out.
     refused_choice: futures::lock::Mutex<()>,
+    /// When a failed save last made the pages read again.
+    read_again_told_at: Mutex<Option<Timestamp>>,
 }
+
+/// How soon after it the pages are not told to read again for another failed
+/// save. A read can write, so with a full place each new read would fail and
+/// ask for the next one.
+const READ_AGAIN_WAIT_MS: i64 = 5_000;
 
 impl DeviceCopy {
     pub fn new(store: Arc<DeviceStore>, host: Arc<dyn Host>) -> Self {
@@ -325,6 +332,33 @@ impl DeviceCopy {
             removal_ahead_notice: Arc::new(Notice::default()),
             signed_in_notice: Arc::new(Notice::default()),
             refused_choice: futures::lock::Mutex::new(()),
+            read_again_told_at: Mutex::default(),
+        }
+    }
+
+    /// A save failed and what it wrote is undone, but the pages may have read
+    /// it already: tell them to read everything again. At most once per
+    /// [`READ_AGAIN_WAIT_MS`].
+    pub fn tell_to_read_again(&self) {
+        let at = now();
+        {
+            let mut told_at = lock(&self.read_again_told_at);
+            if told_at.is_some_and(|told_at| at.0 - told_at.0 < READ_AGAIN_WAIT_MS) {
+                return;
+            }
+            *told_at = Some(at);
+        }
+        self.lists_notice.fire(());
+        self.timers_notice.fire();
+        self.settings_notice.fire(Vec::new());
+        self.sync_state_notice.fire(());
+        self.people_notice.fire(());
+        self.wallpaper_notice.fire(());
+        for layout in self.layouts.held_message().layouts {
+            self.layouts_notice.fire(layout.screen);
+        }
+        for figure in self.store.assistant_figures() {
+            self.figure_notice.fire(figure.assistant_id);
         }
     }
 
@@ -1540,10 +1574,13 @@ impl DeviceCopy {
                     eprintln!("heem: could not forget the ended shares: {error}");
                 }
             }
-            // Events saved by an earlier run are folded in before the read.
-            let folded = device_lists::fold_saved(&self.store, &self.sync).await;
+            // Events saved by an earlier run are folded in before the read. When
+            // that fails, the rows that stand are answered.
+            if let Err(error) = device_lists::fold_saved(&self.store, &self.sync).await {
+                eprintln!("heem: could not take in the saved list events: {error}");
+            }
             let person = self.person_now();
-            return match folded.and_then(|_| device_lists::read(&self.store, person.as_ref())) {
+            return match device_lists::read(&self.store, person.as_ref()) {
                 Ok(lists) => DeviceCopyReply::of(&lists),
                 Err(error) => read_failed(&error),
             };
@@ -1681,7 +1718,11 @@ impl DeviceCopyHost for DeviceCopy {
     }
 
     fn sign_in_kept(&self) {
-        self.tell_once_saved(&self.signed_in_notice, ());
+        let notice = self.signed_in_notice.clone();
+        self.once_saved(move |saved| match saved {
+            Ok(()) => notice.fire(()),
+            Err(error) => eprintln!("heem: the sign-in was not kept: {error}"),
+        });
     }
 
     async fn sign_in_connected(&self) {
@@ -2668,6 +2709,75 @@ mod tests {
             delivery_ids: ids(&["d1", "d3"]),
         }));
         assert_eq!(store.unconfirmed_receipts().unwrap(), ids(&["d2", "d4"]));
+    }
+
+    /// [`offline_copy`] in a place that takes no save any more.
+    fn full_copy() -> (Arc<DeviceCopy>, Arc<DeviceStore>, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = DeviceStore::open(dir.path().join("device.sqlite")).unwrap();
+        store.keep_person_with_sign_in(Some(&PersonId("p1".into())));
+        sign_in(&store, "credential");
+        store.refuse_saves();
+        let store = Arc::new(store);
+        let copy = DeviceCopy::new(store.clone(), Arc::new(OfflineHost));
+        (Arc::new(copy), store, dir)
+    }
+
+    #[tokio::test]
+    async fn a_list_write_that_is_not_stored_is_answered_as_not_saved() {
+        use heem_protocol::device_copy::{DeviceListCreate, DeviceListSaved};
+
+        // The same write is saved in a place that takes it.
+        for full in [false, true] {
+            let (copy, _store, _dir) = if full { full_copy() } else { offline_copy() };
+            let told = Arc::new(AtomicUsize::new(0));
+            copy.lists_notice().set({
+                let told = told.clone();
+                move |()| {
+                    told.fetch_add(1, Ordering::SeqCst);
+                }
+            });
+            let create = DeviceListCreate {
+                list_name: "Camping".into(),
+                list_kind: "checklist".into(),
+                private: false,
+            };
+            let create = Envelope::new(MessageId(1), &create).unwrap();
+            let reply = copy.answer(&create).await.unwrap();
+            let saved: DeviceListSaved = serde_json::from_value(reply.body).unwrap();
+            assert_eq!(saved.saved, !full);
+            assert_eq!(told.load(Ordering::SeqCst), usize::from(!full));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_notification_that_is_not_stored_sends_no_receipt() {
+        use heem_bridge::relay::SessionSender;
+        use heem_core::fakes::FakeNetwork;
+        use heem_core::ports::network::Network;
+        use heem_protocol::notifications::NotificationRemoved;
+
+        let network = FakeNetwork::new();
+        for (full, delivery) in [(false, "d1"), (true, "d2")] {
+            let (copy, store, _dir) = if full { full_copy() } else { offline_copy() };
+            let connection = network.connect("wss://home.local").await.unwrap();
+            let mut server = network.take_server_end().unwrap();
+            let sender = SessionSender::for_test(Arc::from(connection));
+            copy.on_session_event(&SessionEvent::Started(sender));
+            copy.on_server_text(&text_of(&NotificationRemoved {
+                notification_id: heem_protocol::notifications::NotificationId("n1".into()),
+                delivery_id: DeliveryId(delivery.to_owned()),
+            }));
+            if full {
+                // Nothing was started: the refusal is known before this returns.
+                assert!(server.try_recv().is_none());
+                assert!(store.unconfirmed_receipts().unwrap().is_empty());
+            } else {
+                // The same message does send one when it is stored.
+                let sent = tokio::time::timeout(Duration::from_secs(5), server.recv());
+                assert!(sent.await.unwrap().is_some());
+            }
+        }
     }
 
     #[tokio::test]

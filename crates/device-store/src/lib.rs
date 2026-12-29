@@ -228,6 +228,14 @@ impl DeviceStore {
         self.place.observe_save_failures(Box::new(observer));
     }
 
+    /// For the tests of other crates: from now on every save is refused, as in
+    /// a full browser. Nothing is undone.
+    #[cfg(all(not(target_arch = "wasm32"), feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn refuse_saves(&mut self) {
+        self.place = Arc::new(place::refusing::RefusingPlace::default());
+    }
+
     /// Wait until everything written so far is really stored. An error means
     /// that it is undone. On a disk it is stored already.
     ///

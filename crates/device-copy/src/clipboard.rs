@@ -82,10 +82,12 @@ pub(crate) async fn answer(
     message: &Envelope,
 ) -> Option<Result<Option<DeviceCopyReply>, PortError>> {
     if let Some(Ok(request)) = message.decode::<ClipboardDeviceHistoryRead>() {
-        // Events saved by an earlier run are folded in before the read.
-        let history = fold_saved(store, sync)
-            .await
-            .and_then(|_| device::read(store, &request));
+        // Events saved by an earlier run are folded in before the read. When
+        // that fails, the rows that stand are answered.
+        if let Err(error) = fold_saved(store, sync).await {
+            eprintln!("heem: could not take in the saved clipboard events: {error}");
+        }
+        let history = device::read(store, &request);
         return Some(history.map(|history| DeviceCopyReply::of(&history)));
     }
     if let Some(Ok(request)) = message.decode::<ClipboardDevicePin>() {

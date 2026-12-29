@@ -89,7 +89,11 @@ impl WasmBridge {
         store.observe_save_failures({
             let relay = relay.clone();
             let ui = ui.clone();
-            move |reason| relay.tell_ui(&ui, &DeviceCopySaveFailed { reason })
+            let copy = copy.clone();
+            move |reason| {
+                relay.tell_ui(&ui, &DeviceCopySaveFailed { reason });
+                copy.tell_to_read_again();
+            }
         });
         tell_page_of_changes(&relay, &ui, &copy);
         // Before the relay runs: a sync takes the timers in too, and the two

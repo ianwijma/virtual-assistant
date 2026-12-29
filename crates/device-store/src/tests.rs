@@ -4,7 +4,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures::executor::block_on;
 use heem_core::fakes::{FakeClock, MemoryEventLog};
-use heem_core::ports::PortError;
 use heem_core::ports::storage::{
     KeptSignIn, LastPageStore, OutboxStore, ReadPositionStore, SavedEventStore, SignInStore,
 };
@@ -20,7 +19,7 @@ use tempfile::TempDir;
 
 use super::chosen_microphones::StoredMicrophone;
 use super::lists::{StoredList, StoredListItem};
-use super::place::{SaveFailureObserver, StorePlace, WrittenFile};
+use super::place::refusing::RefusingPlace;
 use super::signed_in_device::SignedInGeneration;
 use super::waiting_feedback_reports::WaitingFeedbackReport;
 use super::{DeviceStore, MIGRATIONS};
@@ -1197,56 +1196,6 @@ fn the_files_that_rows_name_are_known() {
         named.into_iter().collect::<Vec<_>>(),
         [("person_photos".to_owned(), "p1.photo".to_owned())]
     );
-}
-
-/// A place that refuses its saves, as a full browser does, once those it still
-/// takes are used up.
-#[derive(Default)]
-struct RefusingPlace {
-    changes_told: AtomicUsize,
-    saves_taken: AtomicUsize,
-}
-
-#[async_trait::async_trait]
-impl StorePlace for RefusingPlace {
-    fn database_changed(&self) {
-        self.changes_told.fetch_add(1, Ordering::SeqCst);
-    }
-
-    async fn saved(&self) -> Result<(), PortError> {
-        let takes_it = |left: usize| left.checked_sub(1);
-        self.saves_taken
-            .try_update(Ordering::SeqCst, Ordering::SeqCst, takes_it)
-            .map(drop)
-            .map_err(|_| PortError::other("full"))
-    }
-
-    fn when_saved(&self, _then: Box<dyn FnOnce()>) {}
-
-    fn observe_save_failures(&self, _observer: Box<dyn SaveFailureObserver>) {}
-
-    async fn write_file(
-        &self,
-        _folder: &str,
-        _file_name: &str,
-        _content: &[u8],
-    ) -> Result<Box<dyn WrittenFile>, PortError> {
-        Err(PortError::other("full"))
-    }
-
-    async fn read_file(&self, _: &str, _: &str) -> Result<Option<Vec<u8>>, PortError> {
-        Ok(None)
-    }
-
-    async fn remove_file(&self, _: &str, _: &str) -> Result<(), PortError> {
-        Ok(())
-    }
-
-    fn drop_file(&self, _: &str, _: &str) {}
-
-    async fn remove_folder(&self, _: &str) -> Result<(), PortError> {
-        Ok(())
-    }
 }
 
 #[test]
