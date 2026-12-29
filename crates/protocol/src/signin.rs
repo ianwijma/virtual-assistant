@@ -161,6 +161,8 @@ pub enum RefusedReason {
     TooManyTries,
     /// An admin did not approve the device.
     NotApproved,
+    /// The first set-up of the server is not finished, so no web app is signed in.
+    SetupNotFinished,
 }
 
 /// Server to device: the code or invite was refused.

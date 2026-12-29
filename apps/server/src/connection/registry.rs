@@ -12,6 +12,7 @@ use heem_protocol::permission::PermissionDenied;
 use heem_protocol::signin::{Granted, RefusedReason};
 use heem_protocol::{Envelope, MessageId};
 use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::watch;
 
 use super::device_control::DeviceCommandWaiters;
 use crate::conversation::ReplySink;
@@ -27,8 +28,6 @@ pub enum Command {
     Granted {
         /// The credential, device and person.
         message: Granted,
-        /// The invite code the device used, so a stale grant can give it back.
-        invite: Option<String>,
         /// The id of the message the grant answers.
         re: MessageId,
     },
@@ -72,11 +71,28 @@ struct Entry {
     commands: UnboundedSender<Command>,
 }
 
+/// Which device a connection is or waits to be, kept until the connection has ended, also
+/// when nothing is sent to it any more.
+struct Claim {
+    device: Option<DeviceId>,
+    /// Turns true when a newer connection of the same web app takes this one's place. The
+    /// connection's task holds a receiver until it has ended.
+    replaced: watch::Sender<bool>,
+}
+
+/// Whether no newer connection took this one's place.
+fn holds_its_place(claims: &HashMap<ConnectionId, Claim>, connection: ConnectionId) -> bool {
+    claims
+        .get(&connection)
+        .is_some_and(|claim| !*claim.replaced.borrow())
+}
+
 /// The live connections, by connection and by device.
 #[derive(Default)]
 pub struct Registry {
     next: AtomicU64,
     entries: Mutex<HashMap<ConnectionId, Entry>>,
+    claims: Mutex<HashMap<ConnectionId, Claim>>,
     /// The device commands that wait for the device's outcome.
     pub device_commands: DeviceCommandWaiters,
     /// The devices that are asked what goes with a report.
@@ -103,7 +119,83 @@ impl Registry {
                 commands,
             },
         );
+        self.claims.lock().unwrap().insert(
+            id,
+            Claim {
+                device: None,
+                replaced: watch::Sender::new(false),
+            },
+        );
         id
+    }
+
+    /// What tells a connection that it was replaced. Its task keeps this until it has
+    /// ended: that is what [`Self::take_place_of`]'s caller waits for.
+    pub fn replaced_signal(&self, connection: ConnectionId) -> watch::Receiver<bool> {
+        match self.claims.lock().unwrap().get(&connection) {
+            Some(claim) => claim.replaced.subscribe(),
+            None => watch::channel(true).1,
+        }
+    }
+
+    /// Say which device a connection is or waits to be now. A replaced connection keeps
+    /// what it had, so it is found until it has ended.
+    pub fn set_claim(&self, connection: ConnectionId, device: Option<&DeviceId>) {
+        if let Some(claim) = self.claims.lock().unwrap().get_mut(&connection)
+            && !*claim.replaced.borrow()
+            && claim.device.as_ref() != device
+        {
+            claim.device = device.cloned();
+        }
+    }
+
+    /// A web app works on one connection (decision 2580): this connection claims the
+    /// device that `device` finds, and every other one that claims it is told to end.
+    /// Await `closed()` on each before this one becomes the device; none when `device`
+    /// finds none. `None`: a newer connection took this one's place already.
+    ///
+    /// `device` runs as in [`Self::unless_replaced`], so what it finds still holds when
+    /// the others are told.
+    pub fn take_place_of<E>(
+        &self,
+        connection: ConnectionId,
+        device: impl FnOnce() -> Result<Option<DeviceId>, E>,
+    ) -> Result<Option<Vec<watch::Sender<bool>>>, E> {
+        let mut claims = self.claims.lock().unwrap();
+        if !holds_its_place(&claims, connection) {
+            return Ok(None);
+        }
+        let Some(device) = device()? else {
+            return Ok(Some(Vec::new()));
+        };
+        if let Some(own) = claims.get_mut(&connection) {
+            own.device = Some(device.clone());
+        }
+        let older = claims
+            .iter()
+            .filter(|(id, claim)| **id != connection && claim.device.as_ref() == Some(&device))
+            .map(|(_, claim)| {
+                claim.replaced.send_replace(true);
+                claim.replaced.clone()
+            })
+            .collect();
+        Ok(Some(older))
+    }
+
+    /// Run `change`, unless a newer connection took this one's place. None can while it
+    /// runs. `change` must not call the registry.
+    pub fn unless_replaced<T>(
+        &self,
+        connection: ConnectionId,
+        change: impl FnOnce() -> T,
+    ) -> Option<T> {
+        let claims = self.claims.lock().unwrap();
+        holds_its_place(&claims, connection).then(change)
+    }
+
+    /// A connection has ended: it claims nothing any more. The last thing about it.
+    pub fn release(&self, connection: ConnectionId) {
+        self.claims.lock().unwrap().remove(&connection);
     }
 
     /// Say which host the connection was opened to.
@@ -370,5 +462,41 @@ impl ReplySink for ConnectionSink {
 
     fn events_changed(&self) {
         self.registry.wake_all();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::sync::mpsc::unbounded_channel;
+
+    use super::*;
+
+    #[test]
+    fn a_connection_is_found_until_it_has_ended_not_only_while_it_is_routed_to() {
+        let registry = Registry::new();
+        let device = DeviceId("browser".into());
+        let older = registry.register(unbounded_channel().0);
+        registry.set_claim(older, Some(&device));
+        // Nothing is sent to it any more, and it has not ended yet.
+        registry.remove(older, |_| {});
+        let older_ones = |connection| {
+            let found = || Ok::<_, ()>(Some(device.clone()));
+            let older = registry.take_place_of(connection, found).unwrap();
+            older.map(|older| older.len())
+        };
+        let newer = registry.register(unbounded_channel().0);
+        assert_eq!(older_ones(newer), Some(1));
+        // Told to end, it keeps its claim whatever it is by then.
+        registry.set_claim(older, None);
+        let third = registry.register(unbounded_channel().0);
+        assert_eq!(older_ones(third), Some(2));
+        // The one that was replaced meanwhile takes nobody's place, and changes nothing.
+        assert_eq!(older_ones(newer), None);
+        assert_eq!(registry.unless_replaced(newer, || ()), None);
+        assert_eq!(registry.unless_replaced(third, || ()), Some(()));
+        registry.release(older);
+        registry.release(newer);
+        let last = registry.register(unbounded_channel().0);
+        assert_eq!(older_ones(last), Some(1));
     }
 }

@@ -139,7 +139,12 @@ idle_screen?: boolean,
  * It is the admin panel in a browser. Nobody talks to it, so the server sends
  * it no assistants, no figures and no state of a voice.
  */
-admin_panel?: boolean, };
+admin_panel?: boolean, 
+/**
+ * It is the web app in a browser. It works on one connection at a time, and
+ * until the first set-up of the server is finished it is only told that.
+ */
+web_app?: boolean, };
 
 export type Hello = { 
 /**
@@ -345,7 +350,7 @@ person?: PersonId,
  */
 role?: Role, };
 
-export type RefusedReason = "wrong" | "expired" | "too_many_tries" | "not_approved";
+export type RefusedReason = "wrong" | "expired" | "too_many_tries" | "not_approved" | "setup_not_finished";
 
 export type Refused = { 
 /**

@@ -134,16 +134,21 @@ impl WaitingDevices {
         token: &str,
         live: LiveConnection,
     ) -> Result<Option<WaitingRequest>, PortError> {
+        let request = self.request_of_token(token)?;
+        Ok(request.inspect(|request| self.link(&request.device, live)))
+    }
+
+    /// A copy of the request that belongs to a waiting token, without taking it over.
+    pub fn request_of_token(&self, token: &str) -> Result<Option<WaitingRequest>, PortError> {
         let hash = hash_credential(&Credential(token.to_string()));
-        let request = self.db.with(|c| {
+        self.db.with(|c| {
             c.query_row(
                 &format!("SELECT {COLUMNS} FROM waiting_devices WHERE waiting_token_hash = ?1"),
                 [&hash],
                 read_request,
             )
             .optional()
-        })?;
-        Ok(request.inspect(|request| self.link(&request.device, live)))
+        })
     }
 
     /// A copy of a request, when it is stored.

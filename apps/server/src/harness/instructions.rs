@@ -152,6 +152,8 @@ fn device_section(capabilities: &Capabilities) -> String {
         idle_screen,
         // Nobody talks to an assistant there.
         admin_panel: _,
+        // What it can do is in the fields above.
+        web_app: _,
     } = capabilities;
 
     let mut phrases: Vec<String> = Vec::new();
