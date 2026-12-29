@@ -734,6 +734,15 @@ async fn an_admin_tries_an_app_password_before_it_is_stored() {
     smtp.set_mood(SmtpMood::RefusesSignIn);
     let answer = world.send(&admin, tried(imap.port)).await;
     assert_eq!(answer.body["outcome"], "refused");
+    // A refusal is told at once, though the other server never says a word.
+    let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let answer = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        world.send(&admin, tried(silent.local_addr().unwrap().port())),
+    )
+    .await
+    .expect("it waited for the silent server");
+    assert_eq!(answer.body["outcome"], "refused");
     assert!(smtp.messages().is_empty());
     assert!(world.vault.names().is_empty());
 }

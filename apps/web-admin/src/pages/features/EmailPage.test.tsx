@@ -3,6 +3,7 @@
 import { HeemIconProvider } from "@heem/assets/icons";
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -98,6 +99,42 @@ it("tries a new Gmail mailbox, says what is wrong, and saves it when it works", 
     smtpSecurity: "tls",
     newAppPassword: "abcdefghijklmnop",
   });
+});
+
+it("locks a new Gmail mailbox while it is tried, also a choice that is open", async () => {
+  const fake = createFakeFeaturesInterface();
+  const saveMailbox = vi.fn(fake.saveMailbox);
+  let answer: (outcome: "works") => void = () => {};
+  const tryMailSignIn = () =>
+    new Promise<"works">((resolve) => {
+      answer = resolve;
+    });
+  const user = show({ ...fake, saveMailbox, tryMailSignIn });
+  await user.click(
+    await screen.findByRole("button", { name: "Add a mailbox" }),
+  );
+  await user.click(await screen.findByRole("button", { name: "Use Gmail" }));
+  await user.type(screen.getByLabelText("Gmail address"), "ada@gmail.com");
+  await user.type(screen.getByLabelText("App password"), "abcdefghijklmnop");
+  const owner = screen.getByRole("combobox", { name: "Belongs to" });
+  await user.click(owner);
+  const [, someone] = await screen.findAllByRole("option");
+  // Pressed without closing the list first, as a script or a fast finger does.
+  fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  await waitFor(() => expect(owner.matches(":disabled")).toBe(true));
+  fireEvent.click(someone as HTMLElement);
+  for (const locked of [
+    screen.getByLabelText("Gmail address"),
+    screen.getByLabelText("App password"),
+    screen.getByRole("button", { name: "Use another mail account" }),
+  ]) {
+    expect(locked.matches(":disabled")).toBe(true);
+  }
+  expect(owner.textContent).toContain("Household");
+  answer("works");
+  await screen.findByText("Connected");
+  expect(saveMailbox.mock.calls[0]?.[0].ownerPersonId).toBeNull();
+  expect(owner.textContent).toContain("Household");
 });
 
 it("goes back from Gmail to another provider, and keeps what was typed", async () => {

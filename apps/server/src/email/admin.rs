@@ -42,31 +42,28 @@ async fn try_sign_in(message: EmailSignInTry) -> EmailSignInOutcome {
         has_app_password: true,
     };
     let password = message.app_password.as_str();
+    // Each says whether its server works. A refusal is the error, as it ends the other
+    // one too: it is known then, whatever a slow server still says.
     let read = async {
         match watch::sign_in(&mailbox, password).await {
             Ok(session) => {
                 watch::sign_out(session);
-                EmailSignInOutcome::Works
+                Ok(true)
             }
-            Err(error) if error.message == watch::LOGIN_REFUSED => EmailSignInOutcome::Refused,
-            Err(_) => EmailSignInOutcome::Unreachable,
+            Err(error) if error.message == watch::LOGIN_REFUSED => Err(()),
+            Err(_) => Ok(false),
         }
     };
     let send = async {
         match send::try_sign_in(&mailbox, password).await {
-            Ok(()) => EmailSignInOutcome::Works,
-            Err(SendFailure::SignInRefused) => EmailSignInOutcome::Refused,
-            Err(_) => EmailSignInOutcome::Unreachable,
+            Ok(()) => Ok(true),
+            Err(SendFailure::SignInRefused) => Err(()),
+            Err(_) => Ok(false),
         }
     };
-    let Ok(outcomes) = timeout(TRY_LIMIT, async { tokio::join!(read, send) }).await else {
-        return EmailSignInOutcome::Unreachable;
-    };
-    match outcomes {
-        (EmailSignInOutcome::Works, EmailSignInOutcome::Works) => EmailSignInOutcome::Works,
-        (EmailSignInOutcome::Refused, _) | (_, EmailSignInOutcome::Refused) => {
-            EmailSignInOutcome::Refused
-        }
+    match timeout(TRY_LIMIT, async { tokio::try_join!(read, send) }).await {
+        Ok(Ok((true, true))) => EmailSignInOutcome::Works,
+        Ok(Err(())) => EmailSignInOutcome::Refused,
         _ => EmailSignInOutcome::Unreachable,
     }
 }

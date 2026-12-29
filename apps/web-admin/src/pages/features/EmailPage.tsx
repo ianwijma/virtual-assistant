@@ -179,9 +179,15 @@ function ShortGmail({
         <GmailSteps passwordField="App password" onUseOther={onUseOther} />
       </SettingsLine>
       <SettingsLine>
-        <OwnerSelect draft={draft} onChange={onChange} people={people} />
+        <OwnerSelect
+          draft={draft}
+          onChange={onChange}
+          people={people}
+          disabled={isConnecting}
+        />
         <Field
           label="Gmail address"
+          disabled={isConnecting}
           placeholder="name@gmail.com"
           autoComplete="off"
           spellCheck={false}
@@ -191,6 +197,7 @@ function ShortGmail({
         <Field
           label="App password"
           type="password"
+          disabled={isConnecting}
           autoComplete="new-password"
           placeholder="The 16 letters from Google"
           message={
@@ -253,13 +260,20 @@ function OwnerSelect({
   onChange,
   people,
   saved,
+  disabled,
 }: ViewProps<MailboxDraft> & {
   people: WatchedMailboxes["people"];
   saved?: Mailbox;
+  /**
+   * A save is on its way. Said here too: the list of a choice that is open
+   * lies outside the form, and stays open when only the form is disabled.
+   */
+  disabled: boolean;
 }) {
   return (
     <Select
       label="Belongs to"
+      disabled={disabled}
       changed={
         saved !== undefined && saved.ownerPersonId !== draft.ownerPersonId
       }
@@ -289,7 +303,7 @@ export function MailboxView({
   onConnect,
   isConnected = false,
 }: ViewProps<MailboxDraft> & {
-  /** The Gmail account that was typed is being tried. */
+  /** What was typed is being saved, and a new Gmail account is tried first. */
   isConnecting?: boolean;
   /** Tries the Gmail account that was typed, and saves it when it works. */
   onConnect?: () => void;
@@ -402,6 +416,7 @@ export function MailboxView({
             onChange={onChange}
             people={people}
             saved={saved}
+            disabled={isConnecting}
           />
           <Field
             label="Email address"
@@ -837,6 +852,10 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
     FORM_NAME,
   );
   const { saved, saving, clearProblem, showProblem } = state;
+  // A list that is closing still takes a press, with what it knew when it was
+  // open. So a change is refused here too, by what is true now.
+  const isSaving = useRef(saving);
+  isSaving.current = saving;
   const mailbox = watched?.mailboxes.find((one) => one.mailboxKey === chosen);
   const guard = useLeaveGuard(
     state,
@@ -966,7 +985,9 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
                     ? undefined
                     : (saved as MailboxDraft)
                 }
-                onChange={onChange}
+                onChange={(next) => {
+                  if (!isSaving.current) onChange(next);
+                }}
                 people={watched?.people ?? []}
                 backgroundModel={watched?.backgroundModel ?? null}
                 removing={removingKey === draft.mailboxKey}
