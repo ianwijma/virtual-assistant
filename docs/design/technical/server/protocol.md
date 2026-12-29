@@ -311,7 +311,8 @@ messages:
   default household assistant does not exist yet, so a reload during the
   first set-up returns to the set-up. A [web app](pairing.md#the-web-app)
   that is not signed in gets it too until then, and sends the person to the
-  admin panel.
+  admin panel. So for a web app the first set-up is finished once that
+  assistant exists: the address is chosen by then, and only speech is left.
 - `setup.mail_account`: the set-up sends the mail account the server
   sends its codes from. Encryption is on unless the message turns it off.
 - `setup.household`: the set-up sends the household's name
@@ -323,7 +324,8 @@ messages:
   English in place of a language the interface does not have. Sent again,
   the last one counts. Reading: it also holds
   [the household's address](networking.md#the-households-address)
-  (`household_address`).
+  (`household_address`), which is fixed once the default household
+  assistant exists. After that another address is refused.
 - `setup.saved`: the server's answer when it kept what was sent.
 - `setup.refused`: the server's answer when it did not. The reasons are:
   - `already_set_up`: the server has an admin already, and the sender is

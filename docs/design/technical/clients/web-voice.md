@@ -54,9 +54,11 @@ reach what the other stores. They are kept apart in the build:
 - **The service worker belongs to `/app` only.** It never answers for the
   admin panel, the connection or the certificate page.
 - **The way back uses the same one-time link as the phone,** for the admin
-  panel itself, About you, Help and the review of a report. The tab is
-  opened at the touch itself, or the page changes in the same tab, since a
-  browser blocks a tab that opens later.
+  panel itself, About you, Help and the review of a report. Only a personal
+  page gets such a link, for its own person. A household page has "For an
+  admin", as on the tablet. The tab is opened at the touch itself, or the
+  page changes in the same tab, since a browser blocks a tab that opens
+  later. A new tab gets nothing of what the first one stored.
 - **It listens only when that is switched on in the web app,** also when the
   browser already allows the microphone for this address.
 
@@ -66,9 +68,10 @@ The web app works in one tab of a browser at a time (decision 2580). That
 tab has the connection, the microphone, the saved copy and the timers.
 Another tab says "Heem is open in another tab", with the button "Use here",
 which moves the web app to it. That also works when the browser paused the
-other tab: the server ends the old connection, and the new tab starts only
-after that. A tab that wakes up first checks that it still has its place
-and its sign-in, before it shows or sends anything.
+other tab, and without home: the browser itself keeps which tab has the
+place. When home can be reached, the server ends the old connection before
+it takes the new one. A tab that wakes up first checks that it still has
+its place and its sign-in, before it shows, saves, rings or sends anything.
 
 One browser holds one set-up per address, and this rule holds per address
 too: the web app at the Tailscale address is a device of its own. To change
@@ -103,12 +106,13 @@ after it was closed in between. See [pairing](../server/pairing.md).
 - **A shared computer is explained** (decision 2581). The saved copy stays
   in the browser when the page is closed, so anyone who uses the same
   browser can open it. The set-up of a personal page says so, and says to
-  sign out when done.
+  sign out when done, at each address where the web app was set up.
 - **When home removed the device,** the page hides its copy as soon as it
   hears that, and keeps it hidden at the next start without home.
-- **While the first set-up of the server is not finished,** the page says
-  "Finish setting up Heem" and leads to the admin panel. No browser is set
-  up before that, since the household's address may still change.
+- **While the household's address is not fixed yet,** in the first set-up of
+  the server, the page says "Finish setting up Heem" and leads to the admin
+  panel. No browser is set up before that. See
+  [pairing](../server/pairing.md#the-web-app).
 - **A page that is not set up shows only the set-up** (decision 2583). There
   is no way in for a visitor without it. A guest talks to a household
   device, which can be a web app that is set up.
@@ -133,7 +137,8 @@ voice need home, as on every client.
   load it, and changes that wait are kept. When the server is the older one,
   after a step back, the page says so, goes on with its copy and holds its
   changes until home is ready again. The page asks which version the server
-  has before it syncs, in a way that also works when the two cannot connect.
+  has before it syncs, with a plain request that needs no sign-in and never
+  comes from the saved page.
   See [versions](../server/protocol.md#versions).
 - **A timer rings only while the page is open.** A closed page cannot ring.
   A page in the background may be paused by the browser, and sound may need
@@ -183,6 +188,10 @@ Who wants them at any time installs the app.
   nothing goes through another company. Where a browser cannot show them,
   the list in the page still has them. A browser that paused the page may
   show one late.
+- **They say the title and the text,** as the app does (decision 2585). The
+  computer or phone may hide them on its lock screen. A household page does
+  not use them: it is made to be in view, and shows its cards in the page
+  by the rules of a household device.
 - **They are switched on with a button** in Notifications, since a browser
   asks for leave only after a touch. When the person refused, the page says
   how to allow them later.

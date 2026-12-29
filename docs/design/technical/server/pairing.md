@@ -253,9 +253,10 @@ browser, and it is set up like any other device.
    closed when an admin approves it still gets the right form.
 4. **A browser is always set up first** (decision 2583). Until then it
    reaches no assistant, also not a guest assistant.
-5. **No web app is set up before the first set-up of the server is
-   finished.** The server tells a browser that is not signed in whether it
-   is, also when the first admin already exists.
+5. **No web app is set up before the household's address is fixed** in the
+   first set-up of the server. Until then the server tells a browser that is
+   not signed in so, also when the first admin already exists. See
+   [the set-up messages](protocol.md#the-set-up-messages).
 
 ## Removing a device
 

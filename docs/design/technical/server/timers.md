@@ -63,13 +63,15 @@ Status: draft. Only the outline is decided.
   fell due while it was down, once.**
 - **If the device that should ring is off or unreachable, it falls back
   like a notification.** It goes to the phone of the person who set it.
-  If nobody was recognised, it goes to the other household devices. A
+  If nobody was recognised, or that person has no phone, it goes to the
+  other household devices. A
   device that holds its own copy still rings by itself when only the
   server is unreachable.
 - **"The household devices" are the household devices that are connected
   when it rings.** The server cannot list devices that are not connected.
   If none is connected, it goes to the device it was set on, which gets
-  it when it comes back.
+  it when it comes back. A web app gets no ring back: it shows the timer as
+  missed from its own copy, as below.
 - **A reminder set when nobody was recognised** goes to the household
   devices of the device it was set on.
 - **Module tools:** `set_timer`, `set_alarm` and `set_reminder`, one set

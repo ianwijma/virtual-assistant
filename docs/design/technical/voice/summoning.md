@@ -55,9 +55,10 @@ Every decision to wake or to ignore is logged with its reason, stored in a
 table in the server's database, and shown in the [admin panel](../clients/web-admin.md).
 
 Any client can be typed to. In a signed-in personal session, typing
-skips steps 1 and 2, because the owner is known. A guest who types on a
-web app that is not set up stays a guest, and the server's permission
-check applies guest permissions. See [the web
+skips steps 1 and 2, because the owner is known. Who types on a household
+device is a guest, unless the device recognises them, and the server's
+permission check applies guest permissions. A browser that is not set up
+reaches no assistant (decision 2583). See [the web
 app](../clients/web-voice.md).
 
 ## Why it is designed this way

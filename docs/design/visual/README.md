@@ -271,7 +271,7 @@ The boards in `examples/`:
 | [character-viewer.html](examples/character-viewer.html) | One character at a time on the whole screen, in any art style, light or dark, to turn round and look at closely | A sketching tool |
 | [chibi-kit.js](examples/chibi-kit.js) | With `chibi-designs-2.js` to `-4.js`, which hold the later designs: the kit that draws the character boards from simple three-dimensional parts, with [character-board.css](examples/character-board.css). It loads three.js from the network | A sketching tool |
 | [logo-board-2.html](examples/logo-board-2.html) | Four variants each of two logo marks, with the name and as app icons | Chosen from |
-| [voice-page-board.html](examples/voice-page-board.html) | Four designs of the voice page for a guest | Chosen from |
+| [voice-page-board.html](examples/voice-page-board.html) | Four designs of the voice page for a guest | Dropped: a browser is always set up first (decision 2583) |
 | [desktop-notification-board.html](examples/desktop-notification-board.html) | Five ways a notification appears on the desktop | Chosen from |
 | [admin-log-board.html](examples/admin-log-board.html) | Four designs of the request timeline in the admin panel | Chosen from |
 | [setup-board.html](examples/setup-board.html) | Four designs of the first-run setup | Chosen from; a second round follows |
