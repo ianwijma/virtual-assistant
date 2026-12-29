@@ -1,11 +1,12 @@
 // Development only: the cards while the screen is shared and their settings, for
-// pictures. Open /src/notifications/preview/hidden.html?picture=cards (or
-// settings) on the client's dev server.
+// pictures. Open
+// /@fs/<repository>/packages/app-frame/src/notifications/preview/hidden.html?picture=cards
+// (or settings) on the client's dev server.
 import { HeemIconProvider } from "@heem/assets/icons";
 import { NotificationStack, SettingsGroup } from "@heem/ui";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import "../../styles.css";
+import "../../../../../apps/client/src/styles.css";
 import {
   CardTextSettings,
   NewSignInBanner,

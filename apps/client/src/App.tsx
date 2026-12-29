@@ -1,4 +1,9 @@
-import { AppFrame, startAppFrame } from "./AppFrame";
+import {
+  AppFrame,
+  type NotificationFeed,
+  startAppFrame,
+} from "@heem/app-frame";
+import { previewFromUrl } from "@heem/app-frame/settings";
 import {
   assistantApart,
   openAssistantWindow,
@@ -8,8 +13,6 @@ import { windowPeer } from "./chat/windowPeer";
 import { devNotificationFeed } from "./devFeed";
 import { areasInLauncher } from "./launcher/launcherHost";
 import { useWindowPlayback } from "./media/useWindowPlayback";
-import type { NotificationFeed } from "./notifications";
-import { previewFromUrl } from "./settings";
 import { platform } from "./tauriPlatform";
 import { cardsApart } from "./tauriPlatform/cards";
 

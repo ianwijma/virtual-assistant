@@ -1,3 +1,4 @@
+import type { AreaRequest } from "@heem/app-frame/screens";
 import {
   Bell,
   ChatCircle,
@@ -16,7 +17,6 @@ import {
 } from "@heem/assets/icons";
 import type { HouseholdList } from "@heem/bridge";
 import { type ListedConversation, listSlotKey } from "@heem/screens";
-import type { AreaRequest } from "../screens";
 
 /** The lists the launcher itself draws, besides its first page. */
 export type LauncherListView =

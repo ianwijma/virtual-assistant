@@ -1,7 +1,7 @@
 import type {
   ComputerComfort,
   ComputerComfortApi,
-} from "../tablet/computerComfort";
+} from "@heem/app-frame/platform";
 
 /**
  * The commands of apps/client/src-tauri/src/computer_comfort. A browser has

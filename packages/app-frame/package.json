@@ -1,0 +1,46 @@
+{
+  "name": "@heem/app-frame",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./assistant": "./src/windows/assistant.ts",
+    "./cards": "./src/windows/cards.ts",
+    "./feed.fake": "./src/notifications/feed.fake.ts",
+    "./figure": "./src/screens/AssistantFigure.tsx",
+    "./launcher": "./src/windows/launcher.ts",
+    "./phone": "./src/phone/index.ts",
+    "./platform": "./src/platform/index.ts",
+    "./platform.fake": "./src/platform/platform.fake.tsx",
+    "./screens": "./src/screens/index.ts",
+    "./settings": "./src/settings/index.ts",
+    "./setup": "./src/setup/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@heem/assets": "workspace:*",
+    "@heem/bridge": "workspace:*",
+    "@heem/figure-view": "workspace:*",
+    "@heem/screens": "workspace:*",
+    "@heem/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "jsdom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "vite": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  }
+}

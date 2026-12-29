@@ -1,4 +1,4 @@
-import type { ResetApi } from "../settings/resetApi";
+import type { ResetApi } from "@heem/app-frame/platform";
 
 /** The commands of apps/client/src-tauri/src/reset/mod.rs. */
 export function tauriResetApi(): ResetApi {

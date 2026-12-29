@@ -1,8 +1,8 @@
+import { PlatformProvider } from "@heem/app-frame/platform";
 import { HeemIconProvider } from "@heem/assets/icons";
 import { ReducedMotionProvider } from "@heem/ui";
 import { createRoot } from "react-dom/client";
 import { keepPageLogLines } from "./appLogLines";
-import { PlatformProvider } from "./platform/PlatformProvider";
 import "./safe-area.css";
 import "./styles.css";
 import { readBarSizes } from "./tauriPlatform/barSizes";

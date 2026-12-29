@@ -1,6 +1,6 @@
+import { openAdminPanel } from "@heem/app-frame/phone";
 import type { Bridge } from "@heem/bridge";
 import { invoke } from "@tauri-apps/api/core";
-import { openAdminPanel } from "../phone";
 
 /**
  * Opens a page of the admin panel in the browser of this computer, by its

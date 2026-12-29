@@ -1,4 +1,4 @@
-import type { MicrophoneApi, MicrophoneInput } from "../settings/microphone";
+import type { MicrophoneApi, MicrophoneInput } from "@heem/app-frame/platform";
 
 /** The commands of apps/client/src-tauri/src/microphone.rs. */
 export function tauriMicrophoneApi(): MicrophoneApi {

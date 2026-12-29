@@ -27,7 +27,7 @@ export type BundledLayoutScreenProps = {
   /** Our screen's name: `timers`, `lists`, or `list` for one open list. */
   screen: "timers" | "lists" | "list";
   /**
-   * Pass the notification hub's bridge (apps/client notificationHub) so rings
+   * Pass the notification hub's bridge (app-frame notificationHub) so rings
    * that arrived before the screen opened are replayed.
    */
   bridge: Bridge;

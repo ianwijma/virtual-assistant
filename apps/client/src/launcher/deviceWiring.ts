@@ -1,10 +1,10 @@
-import type { Bridge } from "@heem/bridge";
 import {
   type CommandKeysApi,
   fakeCommandKeysApi,
   fakeListeningApi,
   type ListeningApi,
-} from "../settings";
+} from "@heem/app-frame/settings";
+import type { Bridge } from "@heem/bridge";
 import { tauriCommandKeysApi } from "../tauriPlatform/commandKeys";
 import { tauriListeningApi } from "../tauriPlatform/listening";
 

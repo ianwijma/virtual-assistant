@@ -1,10 +1,10 @@
 // The assistant's own window, as the pages reach it: the commands and events of
 // apps/client/src-tauri/src/assistant_window behind small functions.
-import { onDesktopEvent } from "../tauriPlatform/desktopEvent";
 import type {
   AssistantWindowApi,
   AssistantWindowSettings,
-} from "./assistantWindowSettings";
+} from "@heem/app-frame/platform";
+import { onDesktopEvent } from "../tauriPlatform/desktopEvent";
 
 /** The three sizes. Mirrors `WindowSize` of the desktop. */
 export type WindowSize = "bar" | "small" | "large";

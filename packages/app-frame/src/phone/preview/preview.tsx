@@ -1,5 +1,6 @@
 // Development only: screens that need a server, with fixed words, for pictures.
-// Open /src/phone/preview/preview.html?view=call on the client's dev server.
+// Open /@fs/<repository>/packages/app-frame/src/phone/preview/preview.html?view=call
+// on the client's dev server.
 // The views: figure, call, stage, sheet, menu, card and card-done. With
 // `&server=0.0.1-rc.5` the server runs another version than the app.
 import { HeemIconProvider } from "@heem/assets/icons";
@@ -14,8 +15,8 @@ import {
 } from "@heem/ui";
 import { createRoot } from "react-dom/client";
 import butterfly from "../../../../../figures/butterfly/package/butterfly.zip?url";
-import "../../safe-area.css";
-import "../../styles.css";
+import "../../../../../apps/client/src/safe-area.css";
+import "../../../../../apps/client/src/styles.css";
 import { AssistantFigure } from "../../screens/AssistantFigure";
 
 /**

@@ -1,3 +1,4 @@
+export * from "../assistantWindow/assistantWindowSettings";
 export { bridgeSettingsStore, personOfDevice } from "./bridgeStore";
 export * from "./cardText";
 export * from "./commandKeys";

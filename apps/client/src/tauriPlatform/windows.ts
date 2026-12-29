@@ -1,4 +1,9 @@
 // The windows of the desktop app, as the main window and the areas reach them.
+import type {
+  Launcher,
+  MainWindow,
+  OtherWindows,
+} from "@heem/app-frame/platform";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -13,7 +18,6 @@ import {
   openLauncherAfterSetUp,
   requestPinnedAreas,
 } from "../launcher/launcherHost";
-import type { Launcher, MainWindow, OtherWindows } from "../platform/platform";
 
 export const tauriMainWindow: MainWindow = {
   tellShown(isSettings) {
