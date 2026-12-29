@@ -3,8 +3,11 @@ import { ReducedMotionProvider } from "@heem/ui";
 import "./styles.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { openBridge, PLACE_LOCK_NAME } from "./bridge";
+import { clearCopy, openBridge, PLACE_LOCK_NAME } from "./bridge";
+import { browserPlatform } from "./browserPlatform";
 import { createTabPlace } from "./tabPlace";
+
+const core = { open: openBridge, clearCopy };
 
 // No StrictMode: the bridge is opened once.
 const root = document.getElementById("root");
@@ -16,11 +19,7 @@ if (root) {
     <div className="min-h-[100dvh] bg-bg text-text">
       <ReducedMotionProvider reduced={false}>
         <HeemIconProvider>
-          <App
-            place={place}
-            open={openBridge}
-            reload={() => window.location.reload()}
-          />
+          <App place={place} core={core} platform={browserPlatform} />
         </HeemIconProvider>
       </ReducedMotionProvider>
     </div>,

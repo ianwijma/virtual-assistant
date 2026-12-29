@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { createBridge } from "@heem/bridge";
+import { createBridge, type Envelope } from "@heem/bridge";
+import { SavedCopyClearFailure } from "@heem/bridge/saved-copy-worker";
 import {
   act,
   cleanup,
@@ -8,148 +9,362 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
-import { App, START_WAIT_MS } from "./App";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { App } from "./App";
+import type { CoreEvents } from "./bridge";
+import { browserPlatform } from "./browserPlatform";
 import { createTabPlace } from "./tabPlace";
+import { START_WAIT_MS } from "./WebApp";
 
 afterEach(cleanup);
 
-// Without Web Locks: the tab has its place at once.
-const newPlace = () => createTabPlace(undefined, "place");
+// jsdom has no matchMedia or ResizeObserver; the components ask for them.
+beforeAll(() => {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }) as unknown as MediaQueryList;
+});
 
-const envelope = (type: string, body: unknown) =>
-  JSON.stringify({ type, id: 1, body });
-const welcome = envelope("session.welcome", { household_name: "Casa Test" });
-const failed = envelope("session.connect_failed", {});
+type Message = [type: string, body: object];
 
-/** A page whose core says `early` before the page listens. */
-async function openPage(early: string[] = []) {
+const registration = {
+  waiting_token: "t1",
+  device_name: "Kitchen tablet",
+  room_name: "Kitchen",
+};
+const ofAda = { device_id: "d1", person_id: "ada" };
+const signedInAs: Message = ["device_copy.identity", ofAda];
+const waits: Message = ["device_copy.waiting_registration", { registration }];
+
+/** What the core answers in a browser that is not set up. */
+const notSetUp: Record<string, Message> = {
+  "device_copy.identity_read": ["device_copy.identity", {}],
+  "device_copy.waiting_registration_read": [
+    "device_copy.waiting_registration",
+    {},
+  ],
+  "device_copy.waiting_registration_save": waits,
+  "device_copy.waiting_registration_forget": [
+    "device_copy.waiting_registration",
+    {},
+  ],
+  "device_copy.people_read": [
+    "device_copy.people",
+    { people: [{ person_id: "ada", name: "Ada", has_photo: false }] },
+  ],
+};
+
+/** A page on a core with these answers, which can change. */
+async function openPage(changed: Record<string, Message> = {}) {
+  const answers: Record<string, Message> = { ...notSetUp, ...changed };
   let receive: (text: string) => void = () => {};
-  let breakDown = () => {};
-  let failToOpen = (_reason: "no_storage" | "place_taken") => {};
-  const reload = vi.fn();
-  const close = vi.fn();
-  const bridge = () =>
-    createBridge({
-      start: (give) => {
-        receive = give;
+  let events: CoreEvents | undefined;
+  const sent: Envelope[] = [];
+  const loadAnew = vi.fn();
+  const clearCopy = vi.fn(async () => {});
+  const give = ([type, body]: Message, re?: number) =>
+    receive(JSON.stringify({ type, id: 1, body, re }));
+  const open = vi.fn(async (given: CoreEvents) => {
+    events = given;
+    return createBridge({
+      start: (listener) => {
+        receive = listener;
       },
-      post: () => {},
-      close,
+      post: (text) => {
+        const message = JSON.parse(text) as Envelope;
+        sent.push(message);
+        const answer = answers[message.type];
+        if (answer) queueMicrotask(() => give(answer, message.id));
+      },
+      close: () => {},
     });
-  // The bridge of the next core: made ahead, so that it can already speak.
-  let ready: ReturnType<typeof bridge> | undefined = bridge();
-  for (const text of early) receive(text);
-  const open = vi.fn<Parameters<typeof App>[0]["open"]>(
-    async (onBroken, onOpenFailed) => {
-      breakDown = onBroken;
-      failToOpen = (reason) => onOpenFailed({ reason, message: "none" });
-      const made = ready ?? bridge();
-      ready = undefined;
-      return made;
-    },
-  );
+  });
   await act(async () => {
-    render(<App place={newPlace()} open={open} reload={reload} />);
+    render(
+      <App
+        // Without Web Locks: the tab has its place at once.
+        place={createTabPlace(undefined, "place")}
+        core={{ open, clearCopy }}
+        platform={{ ...browserPlatform, loadAnew }}
+      />,
+    );
   });
   return {
-    reload,
-    close,
     open,
-    say: (text: string) => act(() => receive(text)),
-    breakDown: () => act(() => breakDown()),
-    failToOpen: (reason: "no_storage" | "place_taken" = "no_storage") =>
-      act(() => failToOpen(reason)),
+    loadAnew,
+    clearCopy,
+    answers,
+    say: (...message: Message) => act(async () => give(message)),
+    end: (how: (events: CoreEvents) => void) =>
+      act(async () => events && how(events)),
+    bodiesOf: (type: string) =>
+      sent.filter((one) => one.type === type).map(({ body }) => body),
   };
 }
 
-const away = () => screen.queryByText(/Home cannot be reached/);
+const welcome = (device?: string): Message => [
+  "session.welcome",
+  {
+    version: { major: 1, minor: 0 },
+    server_version: "1",
+    household_name: "Casa Test",
+    device,
+  },
+];
+const title = () => screen.queryByRole("heading")?.textContent;
+const press = (name: string) =>
+  act(async () => {
+    fireEvent.click(screen.getByRole("button", { name }));
+  });
 
-test("the page follows the connection to its server", async () => {
-  const { say } = await openPage();
-  expect(screen.getByRole("status").textContent).toBe("Connecting…");
+test("the set-up shows once home has nothing left to set up itself", async () => {
+  const { say, answers } = await openPage();
+  expect(title()).toBe("Heem");
+  await say("session.connect_failed", {});
+  expect(title()).toBe("Home cannot be reached");
 
-  say(welcome);
-  expect(screen.getByRole("heading").textContent).toBe("Casa Test");
-  expect(screen.getByRole("status").textContent).toBe("Connected.");
-  say(failed);
-  expect(away()).not.toBeNull();
-  say(welcome);
-  expect(away()).toBeNull();
+  // The answer that says so was lost with its connection.
+  await say(...welcome());
+  expect(title()).toBe("Home cannot be reached");
+  answers["signin.methods_read"] = ["signin.methods", { has_google: false }];
+  await say(...welcome());
+  expect(title()).toBe("Hello");
+  await press("Get started");
+  expect(title()).toBe("Whose device is this?");
 });
 
-test("a connection that was mended before the page listened is connected", async () => {
-  await openPage([failed, welcome]);
+test("before the first set-up of home is finished there is only a message", async () => {
+  const { say, loadAnew } = await openPage();
+  await say(...welcome());
+  await say("setup.needed", { mail_account_set: false });
+  expect(title()).toBe("Finish setting up Heem");
+  await say("signin.methods", { has_google: false });
+  expect(title()).toBe("Finish setting up Heem");
+  expect(loadAnew).not.toHaveBeenCalled();
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  expect(loadAnew).toHaveBeenCalledOnce();
+});
+
+test("a browser that is set up opens without home, until home removed it", async () => {
+  const { say, loadAnew, bodiesOf } = await openPage({
+    "device_copy.identity_read": signedInAs,
+  });
+  expect(screen.getByText("Set up for Ada.")).toBeTruthy();
+  expect(bodiesOf("session.page_location")).toEqual([
+    { location: "setup_voice_done" },
+  ]);
+  await say("session.connect_failed", {});
+  expect(screen.getByText("Home cannot be reached.")).toBeTruthy();
+  await say(...welcome("d1"));
+  expect(title()).toBe("Casa Test");
   expect(screen.getByRole("status").textContent).toBe("Connected.");
+  expect(loadAnew).not.toHaveBeenCalled();
+  await say(...welcome());
+  expect(loadAnew).toHaveBeenCalledOnce();
+});
+
+test("a device that waits announces itself on each connection", async () => {
+  const { say, answers, bodiesOf } = await openPage({
+    "device_copy.waiting_registration_read": waits,
+  });
+  expect(title()).toBe("Waiting for approval");
+  await say(...welcome());
+  await say("session.connect_failed", {});
+  expect(title()).toBe("Waiting for approval");
+  // Home lost the request, and gives the new one another token.
+  await say(...welcome());
+  await say("signin.waiting", { waiting_token: "t2" });
+  await say(...welcome());
+  const announced = bodiesOf("signin.register");
+  expect(announced).toMatchObject(
+    ["t1", "t1", "t2"].map((waiting_token) => ({
+      kind: "household",
+      form: "web_app",
+      name: "Kitchen tablet",
+      room: "Kitchen",
+      waiting_token,
+      capabilities: { web_app: true, always_on: true },
+    })),
+  );
+  expect(bodiesOf("device_copy.waiting_registration_save")).toEqual([
+    { ...registration, waiting_token: "t2" },
+  ]);
+
+  answers["device_copy.identity_read"] = [
+    "device_copy.identity",
+    { device_id: "d1", household: true },
+  ];
+  await say("signin.granted", { credential: "c", device: "d1" });
+  expect(screen.getByText("Set up as a household device.")).toBeTruthy();
+});
+
+test("a device that is not approved forgets that it waits", async () => {
+  const { say, bodiesOf, loadAnew } = await openPage({
+    "device_copy.waiting_registration_read": waits,
+  });
+  await say(...welcome());
+  await say("signin.refused", { reason: "not_approved" });
+  expect(title()).toBe("An admin did not approve this device");
+  expect(bodiesOf("device_copy.waiting_registration_forget")).toHaveLength(1);
+  // Home ended the connection. It is not announced again.
+  await say(...welcome());
+  expect(bodiesOf("signin.register")).toHaveLength(1);
+  await press("Start over");
+  expect(loadAnew).toHaveBeenCalledOnce();
+});
+
+test("who stops waiting starts over only when that is stored", async () => {
+  const { answers, loadAnew } = await openPage({
+    "device_copy.waiting_registration_read": waits,
+    "device_copy.waiting_registration_forget": [
+      "device_copy.read_failed",
+      { reason: "full" },
+    ],
+  });
+  await press("Start over");
+  expect(title()).toBe("Heem could not save this");
+  expect(loadAnew).not.toHaveBeenCalled();
+  answers["device_copy.waiting_registration_forget"] = [
+    "device_copy.waiting_registration",
+    {},
+  ];
+  await press("Try again");
+  expect(loadAnew).toHaveBeenCalledOnce();
+});
+
+test("a household device joins without email, and waits once that is stored", async () => {
+  const { say, answers, bodiesOf } = await openPage({
+    "signin.methods_read": ["signin.methods", { has_google: false }],
+    "signin.register": ["signin.waiting", { waiting_token: "t1" }],
+    "device_copy.waiting_registration_save": [
+      "device_copy.read_failed",
+      { reason: "full" },
+    ],
+  });
+  await say(...welcome());
+  await press("Get started");
+  expect(screen.queryByText(/Do others use this browser/)).not.toBeNull();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("radio", { name: /Household/ }));
+  });
+  expect(screen.queryByText(/Do others use this browser/)).toBeNull();
+  await press("Continue");
+  expect(title()).toBe("How do you want to join?");
+  await press("Continue");
+  fireEvent.change(screen.getByLabelText("Device name"), {
+    target: { value: "Kitchen tablet" },
+  });
+  fireEvent.change(screen.getByLabelText("Room"), {
+    target: { value: "Kitchen" },
+  });
+  await press("Continue");
+  expect(bodiesOf("rooms.list")).toEqual([]);
+  expect(title()).toBe("Heem could not save this");
+  answers["device_copy.waiting_registration_save"] = waits;
+  await press("Try again");
+  expect(title()).toBe("Waiting for approval");
+  expect(bodiesOf("device_copy.waiting_registration_save")).toEqual([
+    registration,
+    registration,
+  ]);
+});
+
+test("a sign-in that is not stored is stored again, and then the set-up is over", async () => {
+  const { say, answers, bodiesOf } = await openPage();
+  await say(...welcome());
+  await say("signin.not_saved", {});
+  expect(title()).toBe("Heem could not save this");
+  answers["session.keep_sign_in_again"] = ["signin.not_saved", {}];
+  await press("Try again");
+  expect(title()).toBe("Heem could not save this");
+  expect(bodiesOf("session.page_location")).toEqual([]);
+
+  answers["session.keep_sign_in_again"] = [
+    "signin.granted",
+    { credential: "c", device: "d1", person: "ada" },
+  ];
+  answers["device_copy.identity_read"] = signedInAs;
+  await press("Try again");
+  expect(screen.getByText("Set up for Ada.")).toBeTruthy();
+});
+
+test.each([
+  ["full", "Heem could not save this"],
+  ["no_storage", "Heem could not save this"],
+  ["damaged", "Heem cannot open what this browser saved"],
+  ["place_taken", "Heem is open in another tab"],
+  ["other", "Home cannot be reached"],
+] as const)("a copy that does not open (%s) is told", async (reason, words) => {
+  const { end, open, loadAnew } = await openPage();
+  await end((events) => events.onOpenFailed({ reason, message: "" }));
+  expect(title()).toBe(words);
+  if (reason === "place_taken") {
+    await press("Use here");
+    expect(open).toHaveBeenCalledTimes(2);
+  } else {
+    await press("Try again");
+    expect(loadAnew).toHaveBeenCalledOnce();
+  }
+});
+
+test("a damaged copy is cleared when the person says so", async () => {
+  const { end, clearCopy, loadAnew } = await openPage();
+  await end((events) =>
+    events.onOpenFailed({ reason: "damaged", message: "" }),
+  );
+  expect(clearCopy).not.toHaveBeenCalled();
+  clearCopy.mockRejectedValueOnce(new SavedCopyClearFailure("place_taken", ""));
+  await press("Reset this app");
+  expect(screen.getByRole("alert").textContent).toMatch(/another tab/);
+  expect(loadAnew).not.toHaveBeenCalled();
+  await press("Reset this app");
+  expect(loadAnew).toHaveBeenCalledOnce();
+});
+
+test("after another person took over, the page begins again", async () => {
+  const taken = await openPage();
+  await taken.end((events) => events.onStartAgain());
+  expect(taken.loadAnew).toHaveBeenCalledOnce();
+  cleanup();
+  const lost = await openPage();
+  await lost.end((events) => events.onStartAgainFailed());
+  expect(title()).toBe("Heem could not save this");
 });
 
 test("a server that stays silent is told after a while, and may still answer", async () => {
   vi.useFakeTimers();
   try {
-    const { say, reload } = await openPage();
+    const { say, loadAnew } = await openPage({
+      "device_copy.identity_read": signedInAs,
+    });
     act(() => vi.advanceTimersByTime(START_WAIT_MS));
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(reload).toHaveBeenCalledOnce();
-    say(welcome);
-    expect(away()).toBeNull();
-    cleanup();
-
-    await openPage([welcome]);
-    act(() => vi.advanceTimersByTime(START_WAIT_MS));
-    expect(away()).toBeNull();
+    await press("Try again");
+    expect(loadAnew).toHaveBeenCalledOnce();
+    await say(...welcome("d1"));
+    expect(screen.getByRole("status").textContent).toBe("Connected.");
   } finally {
     vi.useRealTimers();
   }
 });
 
-test("a core that does not run is told, and tried again with a new page", async () => {
-  const { breakDown, reload, say, close } = await openPage();
-  breakDown();
-  expect(away()).not.toBeNull();
-  expect(close).toHaveBeenCalled();
-  // A dead bridge takes no sends, so it is not heard any more either.
-  say(welcome);
-  expect(away()).not.toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  expect(reload).toHaveBeenCalledOnce();
-
-  cleanup();
-  const { failToOpen } = await openPage();
-  failToOpen();
-  expect(away()).not.toBeNull();
-
-  cleanup();
-  await act(async () => {
-    render(
-      <App
-        place={newPlace()}
-        open={() => Promise.reject(new Error())}
-        reload={reload}
-      />,
-    );
-  });
-  expect(away()).not.toBeNull();
-});
-
 test("a tab whose saved copy was taken stops, until Use here", async () => {
-  const { say, close, open } = await openPage([welcome]);
-  say(envelope("device_copy.save_failed", { reason: "place_taken" }));
-  expect(screen.getByRole("heading").textContent).toBe(
-    "Heem is open in another tab",
-  );
-  expect(close).toHaveBeenCalledOnce();
-  expect(open).toHaveBeenCalledOnce();
-
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Use here" }));
+  const { say, open } = await openPage({
+    "device_copy.identity_read": signedInAs,
   });
+  await say("device_copy.save_failed", { reason: "place_taken" });
+  expect(title()).toBe("Heem is open in another tab");
+  await press("Use here");
   expect(open).toHaveBeenCalledTimes(2);
-  say(welcome);
-  expect(screen.getByRole("status").textContent).toBe("Connected.");
-});
-
-test("a core that finds the copy taken as it opens is not broken", async () => {
-  const { failToOpen } = await openPage();
-  failToOpen("place_taken");
-  expect(screen.queryByRole("button", { name: "Use here" })).not.toBeNull();
+  expect(screen.getByText("Set up for Ada.")).toBeTruthy();
 });

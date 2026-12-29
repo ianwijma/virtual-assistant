@@ -1,0 +1,110 @@
+import { type Bridge, createBridge, type Envelope } from "@heem/bridge";
+import type { CoreEvents } from "./bridge";
+
+/** The code that this home takes, mailed or as an invite. */
+const RIGHT_CODE = "123456";
+
+/**
+ * Stands in for the core and its home on the dev server and in tests.
+ * `?state=` says how the browser is: not set up when it is left out, or one of
+ * `unfinished`, `away`, `personal`, `household`, `waiting`, `refused`, `full`,
+ * `not_saved` (at the end of the set-up) and `damaged`.
+ */
+export function openFakeCore(state: string, events: CoreEvents): Bridge {
+  let receive: (text: string) => void = () => {};
+  let nextId = 1;
+  let trySaving = 0;
+  const say = (type: string, body: unknown, re?: number) => {
+    const envelope: Envelope = { type, id: nextId++, body, re };
+    queueMicrotask(() => receive(JSON.stringify(envelope)));
+  };
+  const isSetUp = state === "personal" || state === "household";
+  const registration = {
+    waiting_token: "token",
+    device_name: "Kitchen tablet",
+    room_name: "Kitchen",
+  };
+  const granted = { credential: "secret", device: "device" };
+  let identity: object = isSetUp ? { device_id: "device" } : {};
+  if (state === "personal") identity = { ...identity, person_id: "ada" };
+  if (state === "household") identity = { ...identity, household: true };
+
+  const answers: Record<string, (body: never, id: number) => void> = {
+    "device_copy.identity_read": (_, id) =>
+      say("device_copy.identity", identity, id),
+    "device_copy.people_read": (_, id) =>
+      say(
+        "device_copy.people",
+        { people: [{ person_id: "ada", name: "Ada", has_photo: false }] },
+        id,
+      ),
+    "device_copy.waiting_registration_read": (_, id) =>
+      say(
+        "device_copy.waiting_registration",
+        state === "waiting" || state === "refused" ? { registration } : {},
+        id,
+      ),
+    "device_copy.waiting_registration_save": (body, id) =>
+      say("device_copy.waiting_registration", { registration: body }, id),
+    "device_copy.waiting_registration_forget": (_, id) =>
+      say("device_copy.waiting_registration", {}, id),
+    "signin.methods_read": (_, id) =>
+      say("signin.methods", { has_google: false }, id),
+    "signin.email": (_, id) => say("signin.code_sent", {}, id),
+    "signin.code": ({ code }: { code: string }, id) => checkCode(code, id),
+    "signin.invite": ({ code }: { code: string }, id) => checkCode(code, id),
+    "rooms.list": (_, id) =>
+      say("rooms.listed", { rooms: [{ room: "1", room_name: "Study" }] }, id),
+    "signin.register": ({ kind }: { kind: string }, id) => {
+      if (state === "refused") {
+        say("signin.refused", { reason: "not_approved" }, id);
+      } else if (kind === "household") {
+        say("signin.waiting", { waiting_token: "token" }, id);
+      } else if (state === "not_saved") say("signin.not_saved", {}, id);
+      else grant(id);
+    },
+    "session.keep_sign_in_again": (_, id) => {
+      // The second try is stored.
+      if (++trySaving > 1) grant(id);
+      else setTimeout(() => say("signin.not_saved", {}, id), 500);
+    },
+  };
+  const checkCode = (code: string, id: number) =>
+    code === RIGHT_CODE
+      ? say("signin.accepted", {}, id)
+      : say("signin.refused", { reason: "wrong" }, id);
+  const grant = (id: number) => {
+    identity = { device_id: "device", person_id: "ada" };
+    say("signin.granted", { ...granted, person: "ada" }, id);
+  };
+
+  if (state === "damaged" || state === "full") {
+    queueMicrotask(() => events.onOpenFailed({ reason: state, message: "" }));
+  }
+  const bridge = createBridge({
+    start(give) {
+      receive = give;
+    },
+    post(text) {
+      const { type, body, id } = JSON.parse(text) as Envelope;
+      answers[type]?.(body as never, id);
+    },
+    close() {
+      receive = () => {};
+    },
+  });
+  if (state === "away") {
+    say("session.connect_failed", { reason: "", failure: "unreachable" });
+  } else {
+    say("session.welcome", {
+      version: { major: 1, minor: 0 },
+      server_version: "dev",
+      household_name: "Casa Voorbeeld",
+      ...(isSetUp ? { device: "device" } : {}),
+    });
+    if (state === "unfinished") {
+      say("setup.needed", { mail_account_set: false });
+    }
+  }
+  return bridge;
+}
