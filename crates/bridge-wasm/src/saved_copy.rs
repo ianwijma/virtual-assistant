@@ -96,8 +96,7 @@ impl WasmBridge {
             }
         });
         tell_page_of_changes(&relay, &ui, &copy);
-        // Before the relay runs: a sync takes the timers in too, and the two
-        // must not run at the same time.
+        // Events that an earlier run saved and did not take in.
         copy.fold_saved_timers().await;
         wasm_bindgen_futures::spawn_local(async move {
             copy.keep_up_to_date_time_each_minute().await;

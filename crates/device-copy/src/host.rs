@@ -39,7 +39,7 @@ pub trait Host: SendOutsideWasm + SyncOutsideWasm {
     fn confirms_notifications(&self) -> bool;
 
     /// Whether the saved copy takes the timer events in itself, after each sync
-    /// that brings events. False: what rings the timers does, with
+    /// that brings events and before the page reads the timers. False: what rings the timers does, with
     /// [`fold_timer_events`](crate::fold_timer_events).
     fn copy_folds_timers(&self) -> bool;
 

@@ -16,8 +16,8 @@
 //! - Lists are folded from the saved list events into the device's list tables
 //!   (after a sync, and before a read), and read from there.
 //! - Timers are read from the device's timer tables. What rings the timers fills
-//!   them; on a host that rings nothing the copy does so itself, after a sync
-//!   and at the start. A read the store cannot answer gets
+//!   them; on a host that rings nothing the copy does so itself, after a sync,
+//!   at the start and before a read. A read the store cannot answer gets
 //!   `device_copy.read_failed`.
 //! - People: on every sign-in, and on every read while connected, the core asks
 //!   the server for the household's people (`people.household_read`) and keeps
@@ -71,7 +71,7 @@ use heem_protocol::device_copy::{
 };
 use heem_protocol::feedback::DeviceFeedbackFile;
 use heem_protocol::ids::{
-    AssistantId, ChangeId, DeviceId, LogId, PersonId, PictureId, Seq, Timestamp, Version,
+    AssistantId, ChangeId, DeviceId, LogId, PersonId, PictureId, Seq, Version,
 };
 use heem_protocol::layouts::LayoutUpdate;
 use heem_protocol::notifications::{
@@ -288,14 +288,31 @@ pub struct DeviceCopy {
     signed_in_notice: Arc<Notice<()>>,
     /// Held while the person's choice for a refused change is carried out.
     refused_choice: futures::lock::Mutex<()>,
-    /// When a failed save last made the pages read again.
-    read_again_told_at: Mutex<Option<Timestamp>>,
+    /// Held while the copy folds the timers: two folds at once would take the
+    /// same events in.
+    timer_fold: futures::lock::Mutex<()>,
+    /// Whether failed saves made the pages read again just now.
+    read_again: Mutex<ReadAgain>,
+    /// [`READ_AGAIN_WAIT`] but in tests.
+    read_again_wait: Duration,
 }
 
-/// How soon after it the pages are not told to read again for another failed
-/// save. A read can write, so with a full place each new read would fail and
-/// ask for the next one.
-const READ_AGAIN_WAIT_MS: i64 = 5_000;
+/// How long after a notice to read again the next one goes at the soonest.
+const READ_AGAIN_WAIT: Duration = Duration::from_secs(5);
+
+/// Where [`DeviceCopy::tell_to_read_again`] is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReadAgain {
+    /// The next failed save is told at once.
+    Quiet,
+    /// The pages were told less than [`READ_AGAIN_WAIT`] ago.
+    Told,
+    /// The same, and a save failed since: that is told at the end of the wait.
+    FailedSince,
+    /// That was told less than [`READ_AGAIN_WAIT`] ago. A save that fails now
+    /// is not told.
+    ToldLate,
+}
 
 impl DeviceCopy {
     pub fn new(store: Arc<DeviceStore>, host: Arc<dyn Host>) -> Self {
@@ -332,22 +349,55 @@ impl DeviceCopy {
             removal_ahead_notice: Arc::new(Notice::default()),
             signed_in_notice: Arc::new(Notice::default()),
             refused_choice: futures::lock::Mutex::new(()),
-            read_again_told_at: Mutex::default(),
+            timer_fold: futures::lock::Mutex::new(()),
+            read_again: Mutex::new(ReadAgain::Quiet),
+            read_again_wait: READ_AGAIN_WAIT,
         }
     }
 
     /// A save failed and what it wrote is undone, but the pages may have read
-    /// it already: tell them to read everything again. At most once per
-    /// [`READ_AGAIN_WAIT_MS`].
-    pub fn tell_to_read_again(&self) {
-        let at = now();
+    /// it already: tell them to read everything again. Failures within
+    /// [`READ_AGAIN_WAIT`] after that are told together at the end of it.
+    ///
+    /// A read can write, so in a full place each notice makes new failures. It
+    /// ends because those after the late notice are not told: one failure
+    /// from outside gives two notices at most.
+    pub fn tell_to_read_again(self: &Arc<Self>) {
         {
-            let mut told_at = lock(&self.read_again_told_at);
-            if told_at.is_some_and(|told_at| at.0 - told_at.0 < READ_AGAIN_WAIT_MS) {
-                return;
+            let mut read_again = lock(&self.read_again);
+            match *read_again {
+                ReadAgain::Quiet => *read_again = ReadAgain::Told,
+                ReadAgain::Told => {
+                    *read_again = ReadAgain::FailedSince;
+                    return;
+                }
+                ReadAgain::FailedSince | ReadAgain::ToldLate => return,
             }
-            *told_at = Some(at);
         }
+        self.fire_all_notices();
+        let copy = self.clone();
+        self.host.start_task(Box::pin(async move {
+            Delay::new(copy.read_again_wait).await;
+            let failed_since = {
+                let mut read_again = lock(&copy.read_again);
+                let failed_since = *read_again == ReadAgain::FailedSince;
+                *read_again = if failed_since {
+                    ReadAgain::ToldLate
+                } else {
+                    ReadAgain::Quiet
+                };
+                failed_since
+            };
+            if failed_since {
+                copy.fire_all_notices();
+                Delay::new(copy.read_again_wait).await;
+                *lock(&copy.read_again) = ReadAgain::Quiet;
+            }
+        }));
+    }
+
+    /// Make the pages read everything again.
+    fn fire_all_notices(&self) {
         self.lists_notice.fire(());
         self.timers_notice.fire();
         self.settings_notice.fire(Vec::new());
@@ -1083,23 +1133,27 @@ impl DeviceCopy {
     /// copy folds the timers: it calls this once before the relay runs, for
     /// events that an earlier run saved and did not take in.
     pub async fn fold_saved_timers(&self) {
-        match self.fold_timers().await {
-            Ok(true) => {
-                let notice = self.timers_notice.clone();
-                self.once_saved(move |saved| {
-                    if let Err(error) = saved {
-                        eprintln!("heem: the timers were not kept: {error}");
-                    }
-                    notice.fire();
-                });
-            }
-            Ok(false) => {}
-            Err(error) => eprintln!("heem: could not fold the timers: {error}"),
+        if self.fold_timers().await {
+            let notice = self.timers_notice.clone();
+            self.once_saved(move |saved| {
+                if let Err(error) = saved {
+                    eprintln!("heem: the timers were not kept: {error}");
+                }
+                notice.fire();
+            });
         }
     }
 
-    /// True when a timer the person sees changed.
-    async fn fold_timers(&self) -> Result<bool, PortError> {
+    /// True when a timer the person sees changed. A failure is logged.
+    async fn fold_timers(&self) -> bool {
+        let _one_at_a_time = self.timer_fold.lock().await;
+        self.try_fold_timers().await.unwrap_or_else(|error| {
+            eprintln!("heem: could not fold the timers: {error}");
+            false
+        })
+    }
+
+    async fn try_fold_timers(&self) -> Result<bool, PortError> {
         let Some(generation) = self.store.signed_in_generation()? else {
             return Ok(false);
         };
@@ -1108,8 +1162,10 @@ impl DeviceCopy {
         let folded =
             fold_timer_events(&self.store, &self.sync, &generation, now(), &calendar, None).await;
         // A log that failed leaves what the logs before it changed.
-        let changed = self.store.load_timers()? != before;
-        folded.map(|_| changed)
+        if let Err(error) = folded {
+            eprintln!("heem: could not fold all the timers: {error}");
+        }
+        Ok(self.store.load_timers()? != before)
     }
 
     /// The people of the household as the server last told them. Before any
@@ -1561,6 +1617,18 @@ impl DeviceCopy {
             return DeviceCopyReply::of(&self.file_feedback(file).await);
         }
         if message.is::<DeviceTimersRead>() {
+            // Events that were saved and not taken in, such as when the
+            // connection ended in between, are folded in before the read.
+            if self.host.copy_folds_timers() && self.fold_timers().await {
+                let notice = self.timers_notice.clone();
+                // The other pages. Not when it was refused: each read they do
+                // would fold, fail and tell them again.
+                self.once_saved(move |saved| {
+                    if saved.is_ok() {
+                        notice.fire();
+                    }
+                });
+            }
             return match self.timers() {
                 Ok(timers) => DeviceCopyReply::of(&timers),
                 Err(error) => read_failed(&error),
@@ -2234,7 +2302,62 @@ mod tests {
 
         copy.fold_saved_timers().await;
         assert_eq!(told.load(Ordering::SeqCst), 2);
+
+        // The connection ended before `sync_handled`: the read takes it in, and
+        // only the first one tells the other pages.
+        let read = Envelope::new(MessageId(2), &DeviceTimersRead {}).unwrap();
+        copy.sync.on_events(set(3, "rice")).await.unwrap();
+        for _ in 0..2 {
+            let reply = copy.answer(&read).await.unwrap();
+            let timers: DeviceTimers = serde_json::from_value(reply.body).unwrap();
+            assert_eq!(timers.timers.len(), 3);
+            assert_eq!(told.load(Ordering::SeqCst), 3);
+        }
         assert!(OutboxStore::waiting(&*store).await.unwrap().is_empty());
+
+        // In a full place the read tells nobody: they would read, and so fold,
+        // again without end.
+        let (full, store, _dir) = full_copy();
+        store
+            .keep_signed_in_device(&DeviceId("d1".into()), 0)
+            .unwrap();
+        full.timers_notice()
+            .set(|| panic!("told of a refused fold"));
+        // Written, and refused: this place undoes nothing.
+        let _ = full.sync.on_events(set(1, "eggs")).await;
+        let _ = ReadPositionStore::set(&*store, &LogId::Household, Seq(1)).await;
+        let reply = full.answer(&read).await.unwrap();
+        let timers: DeviceTimers = serde_json::from_value(reply.body).unwrap();
+        assert_eq!(timers.timers.len(), 1);
+    }
+
+    /// Here each read that a notice asks for writes, and that save is refused
+    /// too, as in a browser that stays full.
+    #[tokio::test]
+    async fn a_second_failed_save_is_told_once_and_later() {
+        let (copy, store, _dir) = full_copy();
+        let told = Arc::new(AtomicUsize::new(0));
+        copy.lists_notice().set({
+            let told = told.clone();
+            let copy = Arc::downgrade(&copy);
+            move |()| {
+                told.fetch_add(1, Ordering::SeqCst);
+                if store.saved().now_or_never().unwrap().is_err() {
+                    copy.upgrade().unwrap().tell_to_read_again();
+                }
+            }
+        });
+        copy.tell_to_read_again();
+        copy.tell_to_read_again();
+        assert_eq!(told.load(Ordering::SeqCst), 1);
+
+        // Long enough for several waits: it is told once more, and it ends.
+        tokio::time::sleep(copy.read_again_wait * 6).await;
+        assert_eq!(told.load(Ordering::SeqCst), 2);
+
+        // A later failure is told at once again.
+        copy.tell_to_read_again();
+        assert_eq!(told.load(Ordering::SeqCst), 3);
     }
 
     #[tokio::test]
@@ -2719,7 +2842,8 @@ mod tests {
         sign_in(&store, "credential");
         store.refuse_saves();
         let store = Arc::new(store);
-        let copy = DeviceCopy::new(store.clone(), Arc::new(OfflineHost));
+        let mut copy = DeviceCopy::new(store.clone(), Arc::new(OfflineHost));
+        copy.read_again_wait = Duration::from_millis(300);
         (Arc::new(copy), store, dir)
     }
 
