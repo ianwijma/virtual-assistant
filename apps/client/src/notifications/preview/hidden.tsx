@@ -1,21 +1,26 @@
 // Development only: the cards while the screen is shared and their settings, for
-// pictures. Open
-// /@fs/<repository>/packages/app-frame/src/notifications/preview/hidden.html?picture=cards
-// (or settings) on the client's dev server.
+// pictures. Open /src/notifications/preview/hidden.html?picture=cards (or
+// settings) on the client's dev server.
 import { HeemIconProvider } from "@heem/assets/icons";
 import { NotificationStack, SettingsGroup } from "@heem/ui";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../../../apps/client/src/styles.css";
+import "../../styles.css";
+import type { CardDetail } from "../../../../../packages/app-frame/src/notifications/cardDetail";
+import {
+  sampleQuestion,
+  sampleReminder,
+} from "../../../../../packages/app-frame/src/notifications/feed.fake";
+import { cardEntry } from "../../../../../packages/app-frame/src/notifications/NotificationCards";
+import { ringingEntry } from "../../../../../packages/app-frame/src/notifications/ringingTimers";
 import {
   CardTextSettings,
   NewSignInBanner,
-} from "../../settings/CardTextSettings";
-import { type CardTextStatus, fakeCardTextApi } from "../../settings/cardText";
-import type { CardDetail } from "../cardDetail";
-import { sampleQuestion, sampleReminder } from "../feed.fake";
-import { cardEntry } from "../NotificationCards";
-import { ringingEntry } from "../ringingTimers";
+} from "../../../../../packages/app-frame/src/settings/CardTextSettings";
+import {
+  type CardTextStatus,
+  fakeCardTextApi,
+} from "../../../../../packages/app-frame/src/settings/cardText";
 
 const desktop = "linear-gradient(135deg, #5b7fa6, #9a86b8)";
 

@@ -1,6 +1,5 @@
 // Development only: the tablet's idle screen and speaker chip from fixed fake
-// values, for screenshots. Open
-// /@fs/<repository>/packages/app-frame/src/tablet/preview/preview.html?state=day
+// values, for screenshots. Open /src/tablet/preview/preview.html?state=day
 // (day, dark, asleep, recognised or guest) on the client's dev server. With
 // `&no-microphone` the idle screen of a computer whose microphone is gone.
 import { HeemIconProvider } from "@heem/assets/icons";
@@ -9,12 +8,12 @@ import { AssistantScreen, IdleScreen } from "@heem/screens";
 import { ReducedMotionProvider } from "@heem/ui";
 import { useEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../../../apps/client/src/safe-area.css";
-import "../../../../../apps/client/src/styles.css";
-import { microphoneMissingWords } from "../../settings/microphone";
-import { TabletSpeakerChip } from "../TabletSpeakerChip";
-import { useGlanceBars } from "../useGlanceBars";
-import { useSpeakerChip } from "../useSpeakerChip";
+import "../../safe-area.css";
+import "../../styles.css";
+import { microphoneMissingWords } from "../../../../../packages/app-frame/src/settings/microphone";
+import { TabletSpeakerChip } from "../../../../../packages/app-frame/src/tablet/TabletSpeakerChip";
+import { useGlanceBars } from "../../../../../packages/app-frame/src/tablet/useGlanceBars";
+import { useSpeakerChip } from "../../../../../packages/app-frame/src/tablet/useSpeakerChip";
 
 const noon = new Date(2026, 11, 18, 12, 41, 0);
 const night = new Date(2026, 11, 18, 23, 12, 0);
