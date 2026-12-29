@@ -170,6 +170,7 @@ test("after a reload on the provider step, a changed address is said and Back sh
   keepTyped("setup/provider", "ollama");
   keepTyped("setup/model", "llama3");
   keepTyped("setup/household-address", "home-a.lan");
+  keepTyped("setup/seen-household-address", "home-a.lan");
   const sent: Record<string, unknown>[] = [];
   let suggest = () => {};
   const bridge = {
@@ -202,18 +203,44 @@ test("after a reload on the provider step, a changed address is said and Back sh
       </HeemIconProvider>
     </ReducedMotionProvider>
   );
-  const view = render(step("home-a.lan"));
-  suggest = () => view.rerender(step("home-b.lan"));
+  // The server has another one already: the tab still sends what it showed.
+  const view = render(step("home-b.lan"));
   await press("Continue");
   await screen.findByText(/was changed to home-b\.lan in another window/);
   expect(sent[0]?.household_address).toBe("home-a.lan");
 
+  // A third one, not shown here: Continue sends the one the line names.
+  suggest = () => view.rerender(step("home-c.lan"));
+  view.rerender(step("home-c.lan"));
+  await press("Continue");
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[1]?.household_address).toBe("home-b.lan");
+
   await press("Back");
   await screen.findByRole("heading", { name: "Your household" });
-  expect(address().value).toBe("home-b.lan");
+  expect(address().value).toBe("home-c.lan");
   // Not further back than this.
   expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
   vi.unstubAllEnvs();
+});
+
+test("a tab that showed no address yet goes to the household step first", () => {
+  render(
+    <ReducedMotionProvider reduced>
+      <HeemIconProvider>
+        <SetupScreen
+          bridge={createBridge(createFakeServerTransport())}
+          assistants={createFakeAssistantInterface()}
+          mailAccountSet
+          suggestedHouseholdAddress="home-b.lan"
+          resume={{ step: 4, householdName: "", device: "mock-device" }}
+          onDone={() => {}}
+        />
+      </HeemIconProvider>
+    </ReducedMotionProvider>,
+  );
+  expect(screen.getByRole("heading", { name: "Your household" })).toBeTruthy();
+  expect(address().value).toBe("home-b.lan");
 });
 
 test("once the AI provider is saved, Back shows the saved address, read-only", async () => {

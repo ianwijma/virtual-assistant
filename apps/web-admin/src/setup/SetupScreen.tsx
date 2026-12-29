@@ -88,7 +88,17 @@ export function SetupScreen(props: {
   resume?: { step: number; householdName: string; device?: string };
 }) {
   const { bridge, assistants, onDone, resume, mailAccountSet } = props;
-  const [step, setStep] = useState(resume?.step ?? 0);
+  // The household's address as the admin last saw it in this tab: saved by the
+  // household step, or named when another window changed it. Kept over a reload,
+  // so the AI provider never fixes one that this tab did not show.
+  const [seenAddress, setSeenAddress] = useTyped<string | undefined>(
+    "setup/seen-household-address",
+    undefined,
+  );
+  // Without one, the address is shown before the AI provider fixes it.
+  const [step, setStep] = useState(
+    resume?.step === 4 && seenAddress === undefined ? 3 : (resume?.step ?? 0),
+  );
   // What is typed is kept for the tab, until the set-up is done: for a step the
   // person goes back to, and for a page the phone's browser loads again.
   const [language, setLanguage] = useTyped("setup/language", "en");
@@ -106,8 +116,6 @@ export function SetupScreen(props: {
     "setup/household-address",
     undefined,
   );
-  // The address as the household step saved it.
-  const [savedAddress, setSavedAddress] = useState<string>();
   const [household, setHousehold] = useState<Household | undefined>();
   const [device, setDevice] = useState<string | undefined>(resume?.device);
 
@@ -196,10 +204,10 @@ export function SetupScreen(props: {
         address={typedAddress ?? props.suggestedHouseholdAddress ?? ""}
         onAddressChange={setTypedAddress}
         // The saved AI provider has fixed it.
-        fixedAddress={household && savedAddress}
+        fixedAddress={household && seenAddress}
         onBack={back}
         onContinue={(address) => {
-          setSavedAddress(address.trim());
+          setSeenAddress(address.trim());
           next();
         }}
       />
@@ -226,20 +234,22 @@ export function SetupScreen(props: {
           };
           // The real server makes the default assistant when it saves the
           // AI provider. The mock stands in for it with the fake interface.
-          // After a reload: the stored one, as `setup.needed` said.
-          const address = savedAddress ?? props.suggestedHouseholdAddress ?? "";
           try {
             setHousehold(
               !import.meta.env.DEV
-                ? await saveAiProviderOnServer(bridge, learned, address, key)
+                ? await saveAiProviderOnServer(
+                    bridge,
+                    learned,
+                    seenAddress ?? "",
+                    key,
+                  )
                 : await saveAiProvider(assistants, learned),
             );
-            // Fixed now: the household step shows it, also after a reload.
-            setSavedAddress(address);
           } catch (error) {
-            // The household step then shows the server's address.
+            // The line names the new one, so Continue takes that and no later
+            // one. The household step shows the server's.
             if (error instanceof HouseholdAddressChanged) {
-              setSavedAddress(undefined);
+              setSeenAddress(error.stored);
               setTypedAddress(undefined);
             }
             throw error;

@@ -384,7 +384,7 @@ const PROVIDER_REFUSED_LINES: Record<string, string> = {
 /** The server stores another household address than this window saw. */
 export class HouseholdAddressChanged extends Error {
   /** `stored`: the address the server has now. Named, since Continue takes it. */
-  constructor(stored: string) {
+  constructor(readonly stored: string) {
     super(
       `The address of your home was changed to ${stored} in another window. Go back if that is not right.`,
     );
@@ -415,8 +415,9 @@ export async function saveAiProviderOnServer(
       reason: string;
       detail?: string;
     };
-    if (reason === "household_address_changed") {
-      throw new HouseholdAddressChanged(detail ?? "another one");
+    // The server always names the stored address here.
+    if (reason === "household_address_changed" && detail) {
+      throw new HouseholdAddressChanged(detail);
     }
     throw new Error(
       PROVIDER_REFUSED_LINES[reason] ??
