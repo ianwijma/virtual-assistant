@@ -319,10 +319,19 @@ Status: draft. Only the outline is decided.
   notifications are switched on (decision 2635). It is an ordinary
   notification, which a phone may show without a sound, so it does not count
   as a ring: the ring still goes to the other devices as above.
+- **How the server knows which web apps are closed.** The one the alarm was
+  set for is closed when it is not connected, or did not report its ring
+  within 10 seconds. At the due moment the server also asks every other
+  connected personal web app of the person whether its page is awake. One that
+  does not answer within the same 10 seconds counts as closed. One that
+  answers shows nothing: it is open, and the alarm is not its own.
+- **That notification is only a push.** It is no delivery that waits to be
+  confirmed, so it is not sent again when a web app connects. What a page
+  shows or rings after it opens is as above.
 - **Quiet hours do not hold that notification back** (decision 2636). It is
   not sent for an occurrence that was stopped, snoozed or changed before
-  that, and it is thrown away after 5 minutes. After a snooze it comes again
-  when the snooze ends. See
+  that, nor later than 5 minutes after the due moment. After a snooze it comes
+  again when the snooze ends. See
   [a web app that is closed](notifications-and-routing.md#a-web-app-that-is-closed).
 - **Heem says so when it is set.** A timer or an alarm set on a personal web
   app, by hand or through an assistant, comes with a line that this device

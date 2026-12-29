@@ -441,11 +441,12 @@ service of the browser's maker, without a relay of the project.
 - **It is sent when the page does not take the notification itself:** at once
   when the web app is not connected, and after 10 seconds when it is
   connected and did not confirm, as the browser may have paused it.
-- **Once for each delivery.** It carries the delivery id. The page and its
-  service worker share one stored list of the ids that alerted, so whichever
-  is second does not alert again. A push that comes second still has to show
-  something: it takes the place of the first notification, without a sound
-  where the browser allows that.
+- **Either the page alerts or the push does, and the server decides which.**
+  Where push is on, the page stores a delivery and confirms it, and alerts
+  only when the server's answer says that no push was sent. The server marks
+  a delivery as pushed before it sends the push. From then on the push alone
+  alerts, also when it arrives late, and the page only puts the notification
+  in its list. When no push service took the push, the mark goes away.
 - **A push does not confirm anything:** the delivery stays unconfirmed until
   the page has stored it. The limit of 128 below does not hold a push back.
 - **Quiet hours and snoozes hold it back** as they hold any delivery, except
@@ -454,8 +455,9 @@ service of the browser's maker, without a relay of the project.
 - **The server looks again right before each send, also when it tries
   again:** the device is still signed in, and the notification is not settled,
   snoozed or deleted. For an alarm the same occurrence is still due.
-- **A push has a short life.** The browser's service throws it away after 5
-  minutes for a timer or an alarm, and after a day for the rest. A newer push
+- **A push has a short life.** It ends 5 minutes after the due moment for a
+  timer or an alarm, and a day after the first try for the rest. Each try
+  gives the browser's service only the time that is left. A newer push
   of the same notification replaces one that still waits there. One that the
   service already passed on cannot be called back, so a phone may show an
   alarm that was stopped a moment before.

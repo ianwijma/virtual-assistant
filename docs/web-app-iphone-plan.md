@@ -30,8 +30,8 @@ These are small. The thread of the slice takes them along.
 |---|---|
 | 6. Set up in the browser | In Safari on an iPhone or iPad it shows the pane of [Heem on the Home Screen](#heem-on-the-home-screen) before the choice screen. Only this slice makes the set-up |
 | 7. The personal app | How its pages get their addresses follows what the try finds: moving between pages may make iOS ask for the microphone again |
-| 8. Notifications while it is open | Its service worker is written so that push can be added to it, and the ids that alerted are kept where the page and the worker both reach them. Its line "never to a closed page" no longer holds (decision 2630) |
-| 9. Sound in the browser | The microphone is opened once and kept while the page is visible, so iOS asks once for each start. A phone call that takes the microphone is recovered from |
+| 8. Notifications while it is open | Its service worker is written so that push can be added to it. Its line "never to a closed page" no longer holds (decision 2630) |
+| 9. Sound in the browser | The microphone is opened once and kept while the page is visible, so that iOS asks as rarely as it can. How often that is, the try finds out. A phone call that takes the microphone is recovered from |
 | 11. The household screen | It is also tried on an iPad, on the Home Screen |
 | 14. Tested as a whole | It waits for the parts below, and an iPhone is one of the real devices |
 
@@ -121,8 +121,11 @@ The server part, merged before the page.
 - The contact address that a push has to name is the project's page, never a
   person's email address.
 - A push service that is busy or away is tried again with a growing wait, for
-  as long as the push may live: 5 minutes for a timer or an alarm, a day for
-  the rest. Before each try the server checks that it is still wanted.
+  as long as the push may live: 5 minutes from the due moment for a timer or
+  an alarm, a day for the rest. Before each try the server checks that it is
+  still wanted.
+- The answer to a confirmed delivery says whether a push was sent for it, so
+  that the page knows whether to alert.
 
 Owns: a push folder in `apps/server/src/notifications`, its migration, and a
 file of its own in `crates/protocol/src`.
@@ -141,23 +144,25 @@ refused.
   notification.
 - Every push shows something: browsers take the permission away from a page
   that stays silent.
-- The page and the worker share one stored list of the ids that alerted. It
-  does not alert twice, whether the push or the page was first. The page
-  stores the notification, and only that counts as received.
-- The worker keeps the text it showed, so a touch also shows it without home.
+- Either the page alerts or the push does, never both. The page alerts only
+  when the server says that no push was sent. The page stores the
+  notification, and only that counts as received.
+- The worker keeps the text it showed, so a touch can show it without home.
+- When iOS opens Heem without saying what was touched, the newest is on top.
 - The page takes down what was settled elsewhere when it opens.
 - Each time it opens, the page checks that the server still has the right
   address for this browser.
-- Reset and Sign out end push in the browser and take down what still shows,
-  before they are finished, also without home.
+- Reset, also without home, and Sign out end push in the browser, in the
+  order of [settings](design/technical/server/settings.md#reset).
 - The set-up at the Tailscale address says to switch notifications on in one
   of the two, since both would show each one.
 
 Owns: the service worker and the notification settings in `apps/web-voice`.
 
 Done when: With Heem closed on an iPhone and in Chrome on a computer, a
-notification shows on both, once. A touch shows that notification, also with
-the server off, and it is not told again. After a reset without home, a
+notification shows on both, once, and is not told again. A touch opens Heem
+at that notification, or with it on top where iOS does not say what was
+touched. After a reset without home, a
 notification for the last person no longer shows in that browser.
 
 ### Alarms on a closed web app
@@ -165,6 +170,9 @@ notification for the last person no longer shows in that browser.
 - When an alarm or a timer that was set for a web app is due and that web app
   is closed, every closed web app of the person gets one notification
   (decision 2635), also in quiet hours (decision 2636).
+- At the due moment the server asks the person's connected web apps whether
+  their page is awake. One without an answer within 10 seconds counts as
+  closed.
 - A stop, a snooze or a change takes back what was not sent yet.
 - Other devices ring by the rules that hold now (decision 2591).
 - When a person sets one on a web app, by hand or by asking, Heem says that
@@ -199,8 +207,8 @@ does so right after unlocking.
 ### Tried on iPhone and iPad
 
 - The whole way on a real iPhone: certificate, Home Screen, set-up, chat,
-  talking, a notification and an alarm while closed, without home, and at
-  the Tailscale address.
+  talking, a notification and an alarm while closed, a touch on a
+  notification with the server off, and at the Tailscale address.
 - The household form on an iPad: the screen stays on, it hears the wake word,
   and what a person has to touch after a restart. Guided Access can hold the
   iPad in Heem; a person starts it by hand.

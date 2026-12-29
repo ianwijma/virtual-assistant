@@ -206,14 +206,16 @@ in every browser that can (decision 2630).
   It then works away from home too, without Tailscale. A touch opens the web
   app that got it, at the address it was set up at. Away from home that one
   may not reach home: it then opens from its saved copy and shows the text of
-  the notification, and says that home cannot be reached.
+  the notification, and says that home cannot be reached. When iOS does not
+  say what was touched, the newest is on top.
 - **Inside the page they are the same as in the app:** the same list, cards
   and actions.
 - **The browser's own notifications are used too** (decision 2582), when the
   person allows them. They show while the page is open but not in view, and
   while it is closed. An open page makes them itself, through its service
-  worker since most phone browsers want that, so nothing goes through
-  another company then. Where a browser cannot show them,
+  worker since most phone browsers want that. Nothing goes through another
+  company then, unless the browser paused the page. Where a browser cannot
+  show them,
   the list in the page still has them. A browser that paused the page may
   show one late.
 - **They say the title and the text,** as the app does (decision 2585). The
@@ -226,8 +228,8 @@ in every browser that can (decision 2630).
 - **They belong to the person who is signed in.** One is taken away when it
   is settled, and all of them at a reset, a sign-out or when home removed
   the device. A closed page cannot take one away: it does so when it opens.
-  A reset or a sign-out ends push in the browser itself, also without home,
-  so nothing of the last person arrives there. See
+  A reset, also without home, and a sign-out end push in the browser itself,
+  so nothing of the last person shows there. See
   [settings](../server/settings.md#reset).
 - **A notification counts as received once it is stored** in the saved copy.
   One that was shown while the page was closed is stored when it opens. When
