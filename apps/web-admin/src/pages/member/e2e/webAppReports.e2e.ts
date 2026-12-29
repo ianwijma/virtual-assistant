@@ -75,9 +75,13 @@ test("a report written in the web app reaches home", async ({ browser }) => {
         mimeType: "image/png",
         buffer: PICTURE,
       });
+      // One that cannot be read is left out, and Send works without it.
+      await expect(webApp.getByAltText("Attachment 1")).toBeVisible();
       await button(webApp, "Send").click();
       await expect(webApp.getByText(/^Suggestion sent\./)).toBeVisible();
       await isInPanel(panel, "A darker clock");
+      await panel.getByText("A darker clock").first().click();
+      await expect(panel.getByAltText("Picture 1")).toBeVisible();
     });
 
     await test.step("one written while home is away, once home is back", async () => {
