@@ -187,7 +187,7 @@ function startScreen(onlySettings: boolean): Screen {
 
 export type AppFrameProps = Pick<
   DesktopScreensProps,
-  "assistantWindow" | "onReachHome" | "playback" | "onCard"
+  "assistantWindow" | "onReachHome" | "playback" | "onCard" | "callNotice"
 > & {
   /**
    * The app around the frame has the set-up itself: the frame shows the main
@@ -214,6 +214,7 @@ export function AppFrame({
   playback,
   onCard,
   assistantWindow,
+  callNotice,
   initialListeningDraft,
 }: AppFrameProps) {
   const {
@@ -804,6 +805,7 @@ export function AppFrame({
               microphoneMute={microphoneMute}
               assistantWindow={assistantWindow}
               onReachHome={onReachHome}
+              callNotice={callNotice}
               playback={playback}
               onCard={onCard}
               onOpenPlayer={openPlayer}
@@ -930,7 +932,8 @@ export function AppFrame({
                 personId === undefined ? ["reset"] : ["reset", "sign_out"],
             }}
             hideDesktopOnly={!isComputerApp}
-            hideSounds={!platform.canTalk}
+            // A browser plays none of these sounds.
+            hideSounds={!platform.canTalk || isWebApp}
             showOpeningScreen={hasOpeningScreen}
             showVibration={phone && deviceForm() === "phone"}
             // A household device has no person it could be about.

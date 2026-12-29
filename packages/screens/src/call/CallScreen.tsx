@@ -7,6 +7,7 @@ import {
   type CallState,
 } from "@heem/ui";
 import type { ReactNode } from "react";
+import { useQuiet } from "../quiet/QuietProvider";
 import { useUnfold } from "./useUnfold";
 
 export type CallScreenProps = {
@@ -51,6 +52,8 @@ export function CallScreen({
   onEnd,
 }: CallScreenProps) {
   const figureRef = useUnfold<HTMLDivElement>();
+  // The call has no `QuietTop`: the out-of-reach banner is not for it.
+  const { notice } = useQuiet();
   return (
     <div className="absolute inset-[0px] flex flex-col pt-[calc(var(--s-4)+var(--safe-top,0px))] pr-[var(--safe-right,0px)] pb-[calc(var(--s-16)+var(--s-8)+var(--safe-bottom,0px))] pl-[var(--safe-left,0px)]">
       {/* Above the figure, so that the chip's menu lies over it. */}
@@ -64,6 +67,7 @@ export function CallScreen({
         {speakerChip ? (
           <div className="mt-2 flex justify-center">{speakerChip}</div>
         ) : null}
+        {notice ? <div className="mt-2">{notice}</div> : null}
         <div className="absolute top-[0px] right-3">
           <CallCaptionsButton on={captionsOn} onClick={onToggleCaptions} />
         </div>

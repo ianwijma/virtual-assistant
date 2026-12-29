@@ -1,8 +1,8 @@
-import type { Bridge } from "@heem/bridge";
 import {
   clearSavedCopy,
   createSavedCopyBridge,
   type OwnRemovalAnswer,
+  type SavedCopyBridge,
   type SavedCopyOpenFailure,
 } from "@heem/bridge/saved-copy-worker";
 import { capabilities } from "./browserPlatform/capabilities";
@@ -96,7 +96,7 @@ async function fetchWorkerScript() {
  *
  * Rejects when the core cannot run.
  */
-export async function openBridge(events: CoreEvents): Promise<Bridge> {
+export async function openBridge(events: CoreEvents): Promise<SavedCopyBridge> {
   if (import.meta.env.DEV) {
     const { openFakeCore } = await import("./fakeCore");
     const state = new URLSearchParams(window.location.search).get("state");

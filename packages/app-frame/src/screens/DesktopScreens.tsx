@@ -201,6 +201,11 @@ export type DesktopScreensProps = {
    * The screens then say so, and "Try again" calls this.
    */
   onReachHome?: () => void;
+  /**
+   * Why talking does not work, for the top of whatever shows the call. Given
+   * only during a call.
+   */
+  callNotice?: ReactNode;
   /** The one playback of the app, kept above every page. */
   playback: MediaPlayback;
   /** Called for each card that arrives. */
@@ -260,6 +265,7 @@ export function DesktopScreens({
   microphoneMute,
   assistantWindow,
   onReachHome,
+  callNotice,
   playback,
   onCard,
   onOpenPlayer,
@@ -270,6 +276,7 @@ export function DesktopScreens({
 }: DesktopScreensProps) {
   const {
     canTalk,
+    hearsWakeWord = true,
     leftOutAreas,
     openCardPage,
     openEmailInMail,
@@ -788,7 +795,13 @@ export function DesktopScreens({
   const person = householdDevice ? undefined : sidePerson;
   const coveredCall =
     covered && foldedCall && coveredCallPlace
-      ? createPortal(<FoldedCall {...foldedCall} />, coveredCallPlace)
+      ? createPortal(
+          <>
+            {callNotice ? <div className="mb-2">{callNotice}</div> : null}
+            <FoldedCall {...foldedCall} />
+          </>,
+          coveredCallPlace,
+        )
       : null;
 
   const onOpen = (key: string) => {
@@ -805,6 +818,7 @@ export function DesktopScreens({
         bridge={bridge}
         bannerElsewhere={householdDevice}
         onReachHome={onReachHome}
+        notice={callNotice}
       >
         <CardHost parts={cardHostParts}>
           <StageScreen
@@ -860,6 +874,7 @@ export function DesktopScreens({
           notifications={notifications}
           assistantName={assistantName}
           canTalk={canTalk}
+          wakeHintShown={hearsWakeWord}
           onTalk={() =>
             assistantWindow
               ? assistantWindow.open()
@@ -967,7 +982,7 @@ export function DesktopScreens({
             onDraftChange={emailWords.setDraft}
             onEnd={spokenOpen ? endConversation : undefined}
             speakerChip={speakerChip}
-            wakeHintShown={wakeHintShown}
+            wakeHintShown={(wakeHintShown ?? true) && hearsWakeWord}
           />
         )
       ) : openKey === "chat" ? (
@@ -1090,6 +1105,7 @@ export function DesktopScreens({
       bridge={bridge}
       bannerElsewhere={householdDevice}
       onReachHome={onReachHome}
+      notice={callNotice}
     >
       <CardHost parts={cardHostParts}>
         {layout}

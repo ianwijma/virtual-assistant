@@ -1,9 +1,19 @@
-import { type Bridge, createBridge, type Envelope } from "@heem/bridge";
+import { createBridge, type Envelope } from "@heem/bridge";
+import type { CoreSound } from "@heem/bridge/core-sound";
+import type { SavedCopyBridge } from "@heem/bridge/saved-copy-worker";
 import type { CoreEvents } from "./bridge";
 import { answerFakeWords, fakeHomeAnswers, sayFakeHome } from "./fakeHome";
 
 /** The code that this home takes, mailed or as an invite. */
 const RIGHT_CODE = "123456";
+
+/** Nobody speaks here, and what the page hears goes nowhere. */
+const silentSound: CoreSound = {
+  join() {},
+  leave() {},
+  listen() {},
+  microphoneQuiet() {},
+};
 
 /**
  * Stands in for the core and its home on the dev server and in tests.
@@ -14,7 +24,10 @@ const RIGHT_CODE = "123456";
  * `household_away` and `waiting_away` are the same without home. What a personal
  * browser shows is in `fakeHome.ts`.
  */
-export function openFakeCore(asked: string, events: CoreEvents): Bridge {
+export function openFakeCore(
+  asked: string,
+  events: CoreEvents,
+): SavedCopyBridge {
   const isAway = asked.endsWith("away");
   const state = asked.replace(/_away$/, "");
   let receive: (text: string) => void = () => {};
@@ -161,5 +174,5 @@ export function openFakeCore(asked: string, events: CoreEvents): Bridge {
     }
     if (state === "personal") sayFakeHome(say, isAway);
   });
-  return bridge;
+  return { ...bridge, sound: silentSound };
 }

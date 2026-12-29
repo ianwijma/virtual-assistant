@@ -3,7 +3,8 @@ import { useQuiet } from "./QuietProvider";
 
 /**
  * The wait line or the banner, for the top of a page column. Never both. The
- * wait line is drawn bare, so a `TopDock` can inset it.
+ * wait line is drawn bare, so a `TopDock` can inset it. A notice of the app
+ * comes under them.
  */
 export function QuietTop({
   bannerRef,
@@ -14,12 +15,18 @@ export function QuietTop({
   className?: string;
 }) {
   const quiet = useQuiet();
-  if (quiet.bannerShown) {
-    return (
-      <div ref={bannerRef} className={`flex-none ${className ?? ""}`}>
+  const waitLine = quiet.waitLineShown ? (
+    <WaitLine className="flex-none" />
+  ) : null;
+  if (!quiet.bannerShown && !quiet.notice) return waitLine;
+  return (
+    <div ref={bannerRef} className={`flex-none ${className ?? ""}`}>
+      {quiet.bannerShown ? (
         <OutOfReachBanner savedAt={quiet.savedAt} onTryAgain={quiet.tryAgain} />
-      </div>
-    );
-  }
-  return quiet.waitLineShown ? <WaitLine className="flex-none" /> : null;
+      ) : (
+        waitLine
+      )}
+      {quiet.notice}
+    </div>
+  );
 }

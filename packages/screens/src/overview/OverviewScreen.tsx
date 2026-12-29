@@ -30,6 +30,8 @@ export type OverviewScreenProps = {
   onTalk: () => void;
   /** False where a person can only type: the card on top then says so. */
   canTalk?: boolean;
+  /** The card on top says the wake word. Default true. */
+  wakeHintShown?: boolean;
   widthClass: WidthClass;
   /** The signed-in person: a notification they have not seen is new. */
   personId: string;
@@ -74,6 +76,7 @@ export function OverviewScreen({
   assistantName,
   onTalk,
   canTalk = true,
+  wakeHintShown = true,
   widthClass,
   personId,
   now,
@@ -143,9 +146,11 @@ export function OverviewScreen({
           description={
             away
               ? "Home cannot be reached."
-              : canTalk
-                ? `Tap or say “Hey ${assistantName}”`
-                : "Type a message"
+              : !canTalk
+                ? "Type a message"
+                : wakeHintShown
+                  ? `Tap or say “Hey ${assistantName}”`
+                  : "Tap to talk"
           }
         />
         {quiet ? (

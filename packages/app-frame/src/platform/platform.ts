@@ -32,6 +32,11 @@ export interface AppPlatform {
    * typing stays.
    */
   canTalk: boolean;
+  /**
+   * Whether this device hears the wake word now. When not, no screen says that
+   * it can be spoken. Left out: it does.
+   */
+  hearsWakeWord?: boolean;
   /** The keys of areas that this app does not have, in no menu and on no bar. */
   leftOutAreas?: readonly string[];
   /** The form this device registers with, asked when it does. */
