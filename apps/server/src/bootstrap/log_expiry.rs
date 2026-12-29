@@ -1,5 +1,6 @@
 //! Removing the old rows of the logs: the request timelines, the summoning log,
-//! the admin access log and the audit log of the settings.
+//! the admin access log and the audit log of the settings. The rejected requests to
+//! join that nobody came back for go in the same passes.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,12 +16,15 @@ use super::AppState;
 use crate::access_log::AccessLog;
 use crate::audit::SqliteAuditLog;
 use crate::db::Database;
+use crate::pairing::WaitingDevices;
 use crate::summoning::{HEARD_WORDS_KEPT_MS, SqliteSummoningLog};
 use crate::voice::VoiceTimelines;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// How long a row of a log is kept: one year.
 const LOGS_KEPT_MS: i64 = 365 * DAY_MS;
+/// How long a rejected request to join is kept for its device to come back.
+const REJECTED_REQUEST_KEPT_MS: i64 = 90 * DAY_MS;
 /// How often the old rows are removed.
 const LOG_EXPIRY_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// A clock that is this much further than it should be is not believed at once.
@@ -176,8 +180,9 @@ fn store_last_pass(database: &Database, passed_at: Timestamp) -> Result<(), Port
     })
 }
 
-/// The logs whose rows are kept for a year.
+/// The logs whose rows are kept for a year, and the rejected requests to join.
 struct ExpiringLogs {
+    waiting: WaitingDevices,
     timelines: VoiceTimelines,
     summoning: SqliteSummoningLog,
     access: AccessLog,
@@ -187,6 +192,7 @@ struct ExpiringLogs {
 impl ExpiringLogs {
     fn new(database: Database, clock: Arc<dyn Clock>) -> Self {
         Self {
+            waiting: WaitingDevices::new(database.clone(), clock.clone()),
             timelines: VoiceTimelines::new(database.clone(), clock.clone()),
             summoning: SqliteSummoningLog::new(database.clone()),
             access: AccessLog::new(database.clone(), clock),
@@ -217,6 +223,16 @@ impl ExpiringLogs {
         .await;
         remove_in_steps("setting changes", || {
             self.audit.remove_older_than(limit, ROWS_PER_STEP)
+        })
+        .await;
+        let rejected_limit = Timestamp(
+            limit
+                .0
+                .saturating_add(LOGS_KEPT_MS - REJECTED_REQUEST_KEPT_MS),
+        );
+        remove_in_steps("rejected requests to join", || {
+            self.waiting
+                .remove_rejected_before(rejected_limit, ROWS_PER_STEP)
         })
         .await;
     }
@@ -311,6 +327,30 @@ mod tests {
         clock.advance(HOUR_MS as u64);
         expiry.pass().await;
         assert_eq!(count(&database, "request_timelines"), 1);
+    }
+
+    #[tokio::test]
+    async fn a_rejected_request_goes_after_90_days_and_no_other() {
+        let (mut expiry, clock, database) = expiry_with(&[], Some(START - HOUR_MS));
+        for (device, rejected_at) in [
+            ("old", Some(START - 91 * DAY_MS)),
+            ("new", Some(START - 89 * DAY_MS)),
+            ("waits", None),
+        ] {
+            database
+                .with(|c| {
+                    c.execute(
+                        "INSERT INTO waiting_devices (device_id, device_name, capabilities_json,
+                             device_form, waiting_token_hash, requested_at, rejected_at)
+                         VALUES (?1, ?1, '{}', 'tablet', ?1, 1, ?2)",
+                        rusqlite::params![device, rejected_at],
+                    )
+                })
+                .unwrap();
+        }
+        expiry.pass().await;
+        hourly_passes(&mut expiry, &clock, 1).await;
+        assert_eq!(count(&database, "waiting_devices"), 2);
     }
 
     #[tokio::test]

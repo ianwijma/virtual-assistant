@@ -76,7 +76,7 @@ use heem_protocol::setup::{
 };
 use heem_protocol::signin::{
     CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
-    SignInCode, SignInEmail, SignInInvite, WaitingForApproval,
+    SignInCode, SignInEmail, SignInInvite, WaitingForApproval, Withdraw, Withdrawn,
 };
 use heem_protocol::speaker::{ReportWrongMatch, SpeakerChipId};
 use heem_protocol::sync::{Accepted, Follow, NOT_ALLOWED, Push, ReadTo, RefusedChange};
@@ -578,6 +578,12 @@ impl Session {
         &self,
         envelope: &Envelope,
     ) -> Result<Option<Vec<watch::Sender<bool>>>, PortError> {
+        // Looked up without the claim lock first, which every connection shares: most
+        // messages sign no web app in.
+        if self.web_app_signed_in_by(envelope)?.is_none() {
+            return Ok(Some(Vec::new()));
+        }
+        // And again under it, so what is found still holds when the others are told.
         self.state
             .connections
             .take_place_of(self.connection, || self.web_app_signed_in_by(envelope))
@@ -1049,6 +1055,11 @@ impl Session {
             Register::TYPE => {
                 if let Some(Ok(register)) = envelope.decode::<Register>() {
                     self.on_register(re, register).await?;
+                }
+            }
+            Withdraw::TYPE => {
+                if let Some(Ok(withdraw)) = envelope.decode::<Withdraw>() {
+                    self.on_withdraw(re, &withdraw).await?;
                 }
             }
             InvitePerson::TYPE => {
@@ -3218,7 +3229,7 @@ impl Session {
                 .state
                 .waiting_devices
                 .get(&earlier)?
-                .is_some_and(|request| !request.approved)
+                .is_some_and(|request| request.is_waiting())
         {
             self.state.waiting_devices.remove(&earlier)?;
         }
@@ -3235,6 +3246,15 @@ impl Session {
         if let Some(token) = &register.waiting_token
             && let Some(request) = self.state.waiting_devices.take_over(token, live.clone())?
         {
+            // An admin rejected it, and the device did not hear it: it is told now, and
+            // forgets its token, so the request is done with.
+            if request.rejected {
+                self.state.waiting_devices.remove(&request.device)?;
+                let reason = RefusedReason::NotApproved;
+                self.reply(re, &Refused { reason });
+                self.closing = true;
+                return Ok(());
+            }
             // The stored form stays, whatever this announcement says.
             self.device_form = Some(request.form);
             if !request.approved {
@@ -3297,6 +3317,7 @@ impl Session {
                 form: register.form,
                 invite: self.invite.clone(),
                 approved: false,
+                rejected: false,
             },
             live,
         )?;
@@ -3358,6 +3379,77 @@ impl Session {
             self.send(&self.setup_needed()?);
         }
         self.send_assistants()
+    }
+
+    /// "Start over" on a device that waits: its request is taken back. It asks by its
+    /// waiting token, before or after a sign-in, and learns nothing from the answer.
+    async fn on_withdraw(&mut self, re: MessageId, withdraw: &Withdraw) -> Result<(), PortError> {
+        let removed_device = {
+            let _held = self.state.write_lock.clone().lock_owned().await;
+            // A newer tab of a web app may have taken this one's place meanwhile, and
+            // none can while the request and its device are taken out.
+            let taken = self.state.connections.unless_replaced(self.connection, || {
+                self.take_back_request(&withdraw.waiting_token)
+            });
+            let Some(taken) = taken else {
+                self.closing = true;
+                return Ok(());
+            };
+            let request = taken?;
+            if let Some(request) = &request
+                && self.waiting_device.as_ref() == Some(&request.device)
+            {
+                self.waiting_device = None;
+            }
+            // Approved meanwhile: its device was registered, and goes too.
+            let removed_device = request
+                .filter(|request| request.approved)
+                .map(|request| request.device);
+            if let Some(device) = &removed_device {
+                self.forget_removed_device(device);
+            }
+            removed_device
+        };
+        self.reply(re, &Withdrawn {});
+        if let Some(device) = &removed_device {
+            self.state.connections.close_device(device);
+            self.tell_voice_state_after_removal();
+        }
+        Ok(())
+    }
+
+    /// Take out the request of a waiting token. One that was approved had its device
+    /// registered, which never came for its credential: that is undone, as for a grant
+    /// that was never delivered, and the invite gets its use back. Must not call the
+    /// connections' registry.
+    fn take_back_request(&self, token: &str) -> Result<Option<WaitingRequest>, PortError> {
+        let Some(request) = self.state.waiting_devices.request_of_token(token)? else {
+            return Ok(None);
+        };
+        // The request first: without it the invite's use is never given back twice.
+        self.state.waiting_devices.remove(&request.device)?;
+        if request.approved {
+            self.state
+                .identity
+                .undo_device_with_invite(&request.device, request.invite.as_deref())?;
+        }
+        Ok(Some(request))
+    }
+
+    /// Drop what is kept for a registered device that was removed. Under the write lock.
+    fn forget_removed_device(&self, device: &DeviceId) {
+        self.state.confirmation_codes.forget(device);
+        self.state.notifications.device_revoked(device);
+    }
+
+    /// The wake words a person records may have changed with a removed device.
+    fn tell_voice_state_after_removal(&self) {
+        crate::enrolment::send_voice_state_to_connected_people(
+            &self.state.connections,
+            &self.state.assistants,
+            &self.state.identity,
+            &*self.state.voice_store,
+        );
     }
 
     // What an admin does
@@ -3498,7 +3590,7 @@ impl Session {
             };
             // The request stays stored until the registration has worked.
             let request = match self.state.waiting_devices.get(&approve.device)? {
-                Some(request) if !request.approved => request,
+                Some(request) if request.is_waiting() => request,
                 _ => {
                     self.deny(re, "that device is not waiting for approval");
                     return Ok(());
@@ -3598,14 +3690,15 @@ impl Session {
             }
             if device.is_some() {
                 self.state.identity.revoke_device(&revoke.device)?;
-                self.state.confirmation_codes.forget(&revoke.device);
-                self.state.notifications.device_revoked(&revoke.device);
+                self.forget_removed_device(&revoke.device);
                 // A device that was approved while away may still have its request.
                 self.state.waiting_devices.remove(&revoke.device)?;
                 None
             } else {
+                // The request stays, marked: a device that does not hear this now is
+                // told when it comes back with its token.
                 let live = self.state.waiting_devices.live_connection(&revoke.device);
-                if self.state.waiting_devices.remove(&revoke.device)?.is_some() {
+                if self.state.waiting_devices.reject(&revoke.device)? {
                     Some(live)
                 } else {
                     self.deny(re, "there is no such device");
@@ -3629,13 +3722,7 @@ impl Session {
         }
         self.reply(re, &DeviceDone {});
         if was_registered {
-            // The wake words a person records may have changed with the device.
-            crate::enrolment::send_voice_state_to_connected_people(
-                &self.state.connections,
-                &self.state.assistants,
-                &self.state.identity,
-                &*self.state.voice_store,
-            );
+            self.tell_voice_state_after_removal();
         }
         Ok(())
     }

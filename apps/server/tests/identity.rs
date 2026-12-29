@@ -22,7 +22,7 @@ use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::setup::{SetupAiProvider, SetupHousehold, SetupNeeded, SetupSaved};
 use heem_protocol::signin::{
     CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
-    SignInCode, SignInEmail, SignInInvite, WaitingForApproval,
+    SignInCode, SignInEmail, SignInInvite, WaitingForApproval, Withdraw, Withdrawn,
 };
 use heem_protocol::sync::{Change, Events, Follow, NOT_ALLOWED, Push, PushResult};
 use heem_server::RunningServer;
@@ -1242,6 +1242,102 @@ async fn a_grant_that_is_lost_is_given_again_until_the_device_says_hello_with_it
     let mut tablet = TestClient::connect(&server).await;
     tablet.hello(None).await;
     let _: WaitingForApproval = tablet.ask(&register(Some(token))).await;
+
+    server.shutdown().await;
+}
+
+/// A household tablet announcing itself.
+fn tablet_register(waiting_token: Option<String>) -> Register {
+    Register {
+        kind: DeviceKind::Household,
+        form: DeviceForm::Tablet,
+        name: "Tablet".to_string(),
+        room: None,
+        capabilities: Capabilities::default(),
+        waiting_token,
+    }
+}
+
+#[tokio::test]
+async fn a_device_rejected_while_it_was_away_is_told_once_when_it_is_back() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    let mut tablet = TestClient::connect(&server).await;
+    tablet.hello(None).await;
+    let waiting: WaitingForApproval = tablet.ask(&tablet_register(None)).await;
+    drop(tablet);
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let listed: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+    let device = listed.devices[0].device.clone();
+    let _: DeviceDone = admin
+        .ask(&RevokeDevice {
+            device: device.clone(),
+        })
+        .await;
+    let listed: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+    assert!(listed.devices.is_empty());
+    let _: PermissionDenied = admin.ask(&ApproveDevice { device }).await;
+
+    let mut tablet = TestClient::connect(&server).await;
+    tablet.hello(None).await;
+    let announce = tablet_register(Some(waiting.waiting_token.clone()));
+    let refused: Refused = tablet.ask(&announce).await;
+    assert_eq!(refused.reason, RefusedReason::NotApproved);
+    tablet.expect_closed().await;
+    // The request went with that answer: the token is one the server does not know.
+    let mut tablet = TestClient::connect(&server).await;
+    tablet.hello(None).await;
+    let _: WaitingForApproval = tablet.ask(&announce).await;
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_request_that_is_taken_back_goes_also_after_an_approval() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    let withdraw = |waiting_token: &str| Withdraw {
+        waiting_token: waiting_token.to_string(),
+    };
+
+    // While it waits.
+    let mut tablet = TestClient::connect(&server).await;
+    tablet.hello(None).await;
+    let waiting: WaitingForApproval = tablet.ask(&tablet_register(None)).await;
+    let _: Withdrawn = tablet.ask(&withdraw(&waiting.waiting_token)).await;
+    let listed: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+    assert!(listed.devices.is_empty());
+    let _: Withdrawn = tablet.ask(&withdraw("not a token")).await;
+
+    // After an approval that the device never heard of: its device goes too.
+    let created: DeviceInviteCreated = admin
+        .ask(&CreateDeviceInvite {
+            max_devices: None,
+            valid_until: None,
+        })
+        .await;
+    let _: SignInAccepted = tablet.ask(&SignInInvite { code: created.code }).await;
+    let waiting: WaitingForApproval = tablet.ask(&tablet_register(None)).await;
+    let listed: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+    let _: DeviceDone = admin
+        .ask(&ApproveDevice {
+            device: listed.devices[0].device.clone(),
+        })
+        .await;
+    let (granted, _) = tablet.expect::<Granted>().await;
+    drop(tablet);
+    let mut tablet = TestClient::connect(&server).await;
+    tablet.hello(None).await;
+    let _: Withdrawn = tablet.ask(&withdraw(&waiting.waiting_token)).await;
+    let invites: DeviceInvitesListed = admin.ask(&ListDeviceInvites {}).await;
+    assert_eq!(invites.invites[0].devices_added, 0);
+    let mut removed = TestClient::connect(&server).await;
+    let welcome = removed.hello(Some(&granted.credential)).await;
+    assert_eq!(welcome.device, None);
 
     server.shutdown().await;
 }
