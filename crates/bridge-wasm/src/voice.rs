@@ -31,6 +31,9 @@ pub struct BrowserVoice {
     /// The connection the page listens for. A call ends with its connection, and
     /// the page may hear of that only after the next one is there.
     listening_for: Cell<Option<SessionId>>,
+    /// The connection a call of this page is on. The relay says so itself, so a
+    /// page that is late cannot send the sound of a call that is over.
+    call_on: Cell<Option<SessionId>>,
     link: OnceCell<(Weak<RelayCore>, Ui)>,
 }
 
@@ -41,13 +44,17 @@ impl BrowserVoice {
             speaker: RefCell::new(None),
             session: Cell::new(None),
             listening_for: Cell::new(None),
+            call_on: Cell::new(None),
             link: OnceCell::new(),
         }
     }
 
     /// Called once, when the relay that this voice listens to is made.
-    pub fn connect(&self, relay: &Arc<RelayCore>, ui: Ui) {
+    pub fn connect(self: &Arc<Self>, relay: &Arc<RelayCore>, ui: Ui) {
         let _ = self.link.set((Arc::downgrade(relay), ui));
+        let voice = self.clone();
+        // It runs under the relay's lock: it only notes this.
+        relay.on_call(move |is_on| voice.call_on.set(voice.session.get().filter(|_| is_on)));
     }
 
     pub fn on_session_event(&self, event: &SessionEvent) {
@@ -98,7 +105,10 @@ impl BrowserVoice {
     }
 
     pub fn on_microphone_frame(&self, bytes: Vec<u8>) {
-        let is_heard = self.session.get().is_some() && self.listening_for == self.session;
+        let session = self.session.get();
+        let is_heard = session.is_some()
+            && self.listening_for.get() == session
+            && self.call_on.get() == session;
         if is_heard && bytes.len() == MICROPHONE_FRAME_BYTES {
             self.send_sound(bytes);
         }
