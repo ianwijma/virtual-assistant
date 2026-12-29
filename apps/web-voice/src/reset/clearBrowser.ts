@@ -43,9 +43,14 @@ export function isResetNoted(): boolean {
 /**
  * Clear all that the web app keeps in this browser. Rejects when the browser did
  * not clear the copy: the rest then stays too, with the note.
+ * `forgetPerson` takes what of the person is outside those, before the note goes.
  */
-export async function clearBrowser(clearCopy: () => Promise<void>) {
+export async function clearBrowser(
+  clearCopy: () => Promise<void>,
+  forgetPerson: () => Promise<void>,
+) {
   await clearCopy();
+  await forgetPerson();
   for (const kind of ["localStorage", "sessionStorage"] as const) {
     const storage = storageOf(kind);
     for (const key of Object.keys(storage ?? {})) {
