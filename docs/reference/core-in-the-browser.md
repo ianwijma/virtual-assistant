@@ -24,8 +24,8 @@ IndexedDB and answers `device_copy.*` with the same code as the installed app
 (`crates/device-store`, `crates/device-copy`). `crates/bridge-wasm` fills in
 what the browser does itself: its tasks, `fetch` for the files of home, and the
 console for its log lines. Timers are kept up to date there, and do not ring
-yet. The page at `/app` runs on this core. It cannot be set up yet: it shows
-whether it is connected to its server.
+yet. The page at `/app` runs on this core and sets a browser up with it. After
+that it has only a simple first screen.
 
 ## The web app's core and its page
 
