@@ -1,6 +1,11 @@
 //! The device store: SQLite on the device, behind the core's typed stores.
 //! Each store keeps its state in a table of its own, so the outbox, the read
 //! positions, the saved events, the sign-in and the last page survive a restart.
+
+// Must stay the first `mod`: its `eprintln!` shadows the standard one below it.
+#[macro_use]
+mod log_lines;
+pub use log_lines::observe_log_lines;
 pub mod batch_timers;
 pub mod chosen_microphones;
 pub mod clipboard;

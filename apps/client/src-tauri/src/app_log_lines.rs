@@ -4,7 +4,7 @@
 //! The crate-local `eprintln!` below shadows the standard one, so every line the
 //! app logs is also kept, with no change to the call. That works only because
 //! `lib.rs` declares this module with `#[macro_use]` before every other `mod`.
-//! Lines of other crates do not come here. The page sends its errors with
+//! Of the other crates only the device store's lines come here. The page sends its errors with
 //! [`app_log_lines_keep`] (`apps/client/src/appLogLines.ts`).
 
 use std::collections::VecDeque;
@@ -52,11 +52,12 @@ pub fn recent() -> Vec<String> {
     lines.iter().cloned().collect()
 }
 
-/// Note that the app started, and keep the message and place of every panic
-/// before doing what was done before. Asked again, it does nothing.
+/// Note that the app started, and keep the device store's lines and the message
+/// and place of every panic, before doing what was done before. Asked again, it does nothing.
 pub fn keep_panics() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
+        heem_device_store::observe_log_lines(keep);
         eprintln!("heem: version {} started", heem_bridge::APP_VERSION);
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |panic| {

@@ -205,8 +205,9 @@ Storage, network, clock and sound are filled in by each platform.
   (desktop, phone and tablet) back the stores with dedicated SQLite
   tables with proper columns, in a crate of their own,
   `crates/device-store`, so the saved copy, the outbox and the
-  positions survive a restart. The browser fills the same stores in with
-  its tab storage. Each of the five stores keeps its state in a table of
+  positions survive a restart. The web app uses the same crate, with the
+  browser's IndexedDB under it (decision 2628). The admin panel fills the
+  sign-in and the last page in with its tab storage. Each of the five stores keeps its state in a table of
   its own on the device; nothing that must survive a restart is kept
   only in memory in an app, and the in-memory fakes are never the store
   of a running Tauri app. See
