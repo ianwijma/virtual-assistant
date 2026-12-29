@@ -185,7 +185,13 @@ async function fillStorage(): Promise<void> {
   /** Whether there was room for it. */
   const keepFile = (name: string, size: number) =>
     new Promise<boolean>((resolve, reject) => {
-      const transaction = database.transaction("kept_files", "readwrite");
+      let transaction = database.transaction("kept_files", "readwrite");
+      // After a write for which there was no room, the next one in Firefox may
+      // only delete. It does that once (`begin_transaction` in the core).
+      if (transaction.mode !== "readwrite") {
+        transaction.abort();
+        transaction = database.transaction("kept_files", "readwrite");
+      }
       transaction.oncomplete = () => resolve(true);
       transaction.onabort = () => {
         const { error } = transaction;
