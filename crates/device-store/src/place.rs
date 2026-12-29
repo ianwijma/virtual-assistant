@@ -62,6 +62,10 @@ pub(crate) trait StorePlace: SendOutsideWasm + SyncOutsideWasm {
     /// Remove a file. It is no error when there is none.
     async fn remove_file(&self, folder: &str, file_name: &str) -> Result<(), PortError>;
 
+    /// The same without an answer, for a caller that holds the store's lock. On
+    /// a disk the file is gone when this returns.
+    fn drop_file(&self, folder: &str, file_name: &str);
+
     /// Remove a folder with all its files. It is no error when there is none.
     /// On a disk, a folder that stays behind is only logged.
     async fn remove_folder(&self, folder: &str) -> Result<(), PortError>;

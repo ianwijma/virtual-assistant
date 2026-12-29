@@ -1,7 +1,7 @@
 // A change to a list, made through the web app's core on a real server: it is
 // stored in the browser first, waits there while home is away, also over a
 // restart and in another tab, and arrives once home is back.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import {
   startTestServer,
   type TestServer,
@@ -9,11 +9,12 @@ import {
 import {
   ask,
   expectStored,
-  freezeTab,
   inBrowser,
   openTab,
+  pauseTab,
   received,
   send,
+  test,
 } from "./browser";
 import { SERVER_PORT } from "./page-address";
 
@@ -112,11 +113,13 @@ async function expectAccepted(tab: Page, listId: string, lines: string[]) {
     .toEqual(lines);
 }
 
-test("a change to a list waits in the browser until home is back", async () => {
+test("a change to a list waits in the browser until home is back", async ({
+  browserType,
+}) => {
   test.setTimeout(240_000);
   const server = await startTestServer({ httpsPort: SERVER_PORT });
   try {
-    const listId = await inBrowser(async (context) => {
+    const listId = await inBrowser(browserType, async (context) => {
       const tab = await openTab(context);
 
       const listId =
@@ -160,14 +163,14 @@ test("a change to a list waits in the browser until home is back", async () => {
       return listId;
     });
 
-    await inBrowser(async (context) => {
+    await inBrowser(browserType, async (context) => {
       const older = await openTab(context);
       await test.step("after a restart of the browser, it still waits", () =>
         expectLines(older, listId, [WITH_HOME, WITHOUT_HOME], 1));
 
       const newer =
         await test.step("a second tab goes on with the copy", async () => {
-          await freezeTab(context, older);
+          await pauseTab(older);
           const newer = await openTab(context);
           await expectLines(newer, listId, [WITH_HOME, WITHOUT_HOME], 1);
           await addLine(newer, listId, IN_SECOND_TAB);
@@ -198,16 +201,20 @@ test("a change to a list waits in the browser until home is back", async () => {
     });
 
     await test.step("another browser gets the lines from the server", () =>
-      inBrowser(async (context) => {
-        const tab = await openTab(context);
-        await expectConnected(tab);
-        await signIn(tab, server);
-        await expectAccepted(tab, listId, [
-          WITH_HOME,
-          WITHOUT_HOME,
-          IN_SECOND_TAB,
-        ]);
-      }, "another-browser"));
+      inBrowser(
+        browserType,
+        async (context) => {
+          const tab = await openTab(context);
+          await expectConnected(tab);
+          await signIn(tab, server);
+          await expectAccepted(tab, listId, [
+            WITH_HOME,
+            WITHOUT_HOME,
+            IN_SECOND_TAB,
+          ]);
+        },
+        "another-browser",
+      ));
   } finally {
     await server.stop();
   }

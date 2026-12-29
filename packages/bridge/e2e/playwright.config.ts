@@ -12,6 +12,12 @@ export default defineConfig({
   workers: 1,
   timeout: 60_000,
   expect: { timeout: 20_000 },
+  // Firefox ends a transaction in its own way, see indexed_db.rs of
+  // heem-browser-database.
+  projects: [
+    { name: "chromium", use: { browserName: "chromium" } },
+    { name: "firefox", use: { browserName: "firefox" } },
+  ],
   webServer: {
     command: "bun run e2e:serve",
     cwd: "..",

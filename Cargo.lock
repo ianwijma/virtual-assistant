@@ -2288,6 +2288,7 @@ dependencies = [
  "rsqlite-vfs",
  "rusqlite",
  "sqlite-wasm-rs",
+ "uuid",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

@@ -3,7 +3,6 @@
 //! What writes to the browser's storage runs in a task of its own, so a caller
 //! that stops waiting does not stop the write.
 
-use std::cell::Cell;
 use std::future::Future;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -19,8 +18,8 @@ use crate::DatabaseError;
 use crate::block_file::{BlockFile, BlocksToStore};
 use crate::database_file::{DatabaseFile, SaveRequest, SharedFile, lock_file};
 use crate::indexed_db::{
-    DATABASE_BLOCKS, DATABASE_SIZE, KEPT_FILES, RunningTransaction, SIZE_KEY, TransactionMode,
-    from_js, open_database, start_transaction, stopped,
+    DATABASE_BLOCKS, DATABASE_SIZE, KEPT_FILES, Opener, RunningTransaction, SIZE_KEY,
+    TransactionKind, from_js, open_database, start_transaction, stopped,
 };
 use crate::vfs;
 
@@ -33,7 +32,7 @@ pub struct BrowserDatabase {
 /// What a write needs until it has ended, also when the database is dropped.
 struct Storage {
     database: IdbDatabase,
-    holder_number: f64,
+    opener: Opener,
     file: SharedFile,
 }
 
@@ -115,7 +114,7 @@ impl BrowserDatabase {
     /// The folder and the name of every kept file.
     pub async fn kept_files(&self) -> Result<Vec<(String, String)>, DatabaseError> {
         let request = self
-            .use_kept_files(TransactionMode::Read, |files| files.get_all_keys())
+            .use_kept_files(TransactionKind::Read, |files| files.get_all_keys())
             .await?;
         let keys: Array = request.result().map_err(from_js)?.unchecked_into();
         let files = keys.iter().filter_map(|key| {
@@ -132,7 +131,7 @@ impl BrowserDatabase {
         file_name: &str,
         content: &[u8],
     ) -> Result<(), DatabaseError> {
-        self.use_kept_files(TransactionMode::Write, |files| {
+        self.use_kept_files(TransactionKind::Write, |files| {
             files.put_with_key(&Uint8Array::from(content), &file_key(folder, file_name))
         })
         .await
@@ -146,7 +145,7 @@ impl BrowserDatabase {
         file_name: &str,
     ) -> Result<Option<Vec<u8>>, DatabaseError> {
         let request = self
-            .use_kept_files(TransactionMode::Read, |files| {
+            .use_kept_files(TransactionKind::Read, |files| {
                 files.get(&file_key(folder, file_name))
             })
             .await?;
@@ -156,7 +155,7 @@ impl BrowserDatabase {
 
     /// Remove a kept file. It is no error when there is none.
     pub async fn remove_file(&self, folder: &str, file_name: &str) -> Result<(), DatabaseError> {
-        self.use_kept_files(TransactionMode::Write, |files| {
+        self.use_kept_files(TransactionKind::Write, |files| {
             files.delete(&file_key(folder, file_name))
         })
         .await
@@ -165,7 +164,7 @@ impl BrowserDatabase {
 
     /// Remove all kept files of one folder.
     pub async fn remove_folder(&self, folder: &str) -> Result<(), DatabaseError> {
-        self.use_kept_files(TransactionMode::Write, |files| {
+        self.use_kept_files(TransactionKind::Write, |files| {
             // A key is `[folder, file name]`, and any array sorts after any text.
             let folder = JsValue::from_str(folder);
             let first = Array::of1(&folder);
@@ -179,7 +178,7 @@ impl BrowserDatabase {
 
     async fn use_kept_files(
         &self,
-        mode: TransactionMode,
+        kind: TransactionKind,
         issue: impl FnOnce(&IdbObjectStore) -> Result<IdbRequest, JsValue>,
     ) -> Result<IdbRequest, DatabaseError> {
         // A clear that was asked for earlier goes first.
@@ -192,7 +191,7 @@ impl BrowserDatabase {
         if lock_file(&storage.file).place_is_taken() {
             return Err(DatabaseError::PlaceTaken);
         }
-        let running = storage.start(mode, |transaction| {
+        let running = storage.start(kind, |transaction| {
             issue(&transaction.object_store(KEPT_FILES)?)
         })?;
         in_own_task(async move {
@@ -217,22 +216,15 @@ impl Storage {
     /// Take the place of the newest opener, and read the whole database.
     async fn open(name: &str) -> Result<Self, DatabaseError> {
         let database = open_database(name).await?;
+        let opener = Opener::new(&database).await;
         // From here on, dropping it closes IndexedDB.
-        let mut storage = Self {
+        let storage = Self {
             database,
-            holder_number: 0.0,
+            opener,
             file: Arc::new(Mutex::new(DatabaseFile::new(BlockFile::default()))),
         };
-        let holder_number = Rc::new(Cell::new(0.0));
-        let raised = holder_number.clone();
-        let (size, block_numbers, blocks) = start_transaction(
-            &storage.database,
-            TransactionMode::Write,
-            move |holder, holder_store| {
-                raised.set(holder.unwrap_or(0.0) + 1.0);
-                holder_store.set(raised.get()).map(drop)
-            },
-            |transaction| {
+        let (size, block_numbers, blocks) = storage
+            .start(TransactionKind::TakePlace, |transaction| {
                 let block_store = transaction.object_store(DATABASE_BLOCKS)?;
                 Ok((
                     transaction
@@ -241,11 +233,9 @@ impl Storage {
                     block_store.get_all_keys()?,
                     block_store.get_all()?,
                 ))
-            },
-        )?
-        .finished()
-        .await?;
-        storage.holder_number = holder_number.get();
+            })?
+            .finished()
+            .await?;
 
         let size = size.result().map_err(from_js)?.as_f64().unwrap_or(0.0) as u64;
         let block_numbers: Array = block_numbers.result().map_err(from_js)?.unchecked_into();
@@ -267,21 +257,12 @@ impl Storage {
         Ok(storage)
     }
 
-    /// Start a transaction that is undone when a newer opener has the place.
     fn start<T>(
         &self,
-        mode: TransactionMode,
+        kind: TransactionKind,
         issue: impl FnOnce(&IdbTransaction) -> Result<T, JsValue>,
     ) -> Result<RunningTransaction<T>, DatabaseError> {
-        let ours = self.holder_number;
-        let check_holder = move |holder, _: &_| {
-            if holder == Some(ours) {
-                Ok(())
-            } else {
-                Err(DatabaseError::PlaceTaken)
-            }
-        };
-        start_transaction(&self.database, mode, check_holder, issue)
+        start_transaction(&self.database, kind, &self.opener, issue)
     }
 
     /// Begin the next write if one is due and none runs. Its end begins the
@@ -292,7 +273,7 @@ impl Storage {
             let Some(write) = file.begin_write() else {
                 return;
             };
-            storage.start(TransactionMode::Write, |transaction| {
+            storage.start(TransactionKind::Write, |transaction| {
                 issue_write(transaction, &write)
             })
         };
