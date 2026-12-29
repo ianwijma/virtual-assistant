@@ -1775,6 +1775,29 @@ Done when: On an installed server, the link in the admin panel opens an empty pa
 
 Design: [web app](design/technical/clients/web-voice.md#where-it-opens), [networking](design/technical/server/networking.md#the-households-address).
 
+### Web app 6: set up in the browser
+
+A building thread. Slice 6 of [the web app plan](https://artifact.wijma.cloud/page/uqvy0o27), which keeps the state of these slices in place of the Heem Build Plan.
+
+- The choice screen: personal or household, without a search for the server.
+- Personal: a code by email or from an admin, or Google. A note explains a shared computer.
+- Household: wait for an admin, also after a restart, or type an invite.
+- The page runs on the saved copy, which keeps the sign-in and the choice.
+- One tab works at a time, for each address. Another tab offers "Use here", also when the browser paused the first one, and without home. The server ends the old connection first.
+- Until the first set-up of the server is finished, the page only leads to the admin panel, and the server signs in no web app.
+- Reset, sign out, and hiding the copy when home removed the device.
+- Set-up and reset end only when the browser really saved or cleared the copy. Otherwise: "Try again". A damaged copy can be reset.
+- Several pull requests: the server, the switch to the saved copy, the set-up, one tab at a time, then reset.
+- Not in it: recording a voice (slice 10), and the app's own screens (slice 7). After the set-up there is only a simple first screen.
+
+Owns: `apps/web-voice`, the web app's side of `crates/bridge-wasm` and `packages/bridge`. It also changes `packages/app-frame/src/setup`, `crates/device-store`, `crates/device-copy` and `apps/server/src/connection`.
+
+Needs: The server knows a web app, Web app 3, A saved copy in the browser, Web app 5.
+
+Done when: A browser is set up in either form, is still set up after a restart, and can be reset, also without home.
+
+Design: [web app](design/technical/clients/web-voice.md#personal-or-household), [pairing](design/technical/server/pairing.md#the-web-app), [Google sign-in](design/technical/server/google-sign-in.md), [settings](design/technical/server/settings.md#reset).
+
 ### Clipboard
 
 A building thread.

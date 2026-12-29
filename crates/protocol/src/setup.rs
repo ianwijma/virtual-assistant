@@ -22,7 +22,9 @@ pub enum MailSecurity {
 
 /// Server to device: the server has no admin yet, so set-up is open.
 ///
-/// Sent after `session.welcome` on a connection without a credential.
+/// Sent after `session.welcome` on a connection without a credential. The web app gets
+/// it until the first set-up is finished, only as that fact: with no suggested address,
+/// and with `mail_account_set` false whatever the server has.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct SetupNeeded {
     /// Whether the mail account is already saved.
