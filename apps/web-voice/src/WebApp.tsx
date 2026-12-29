@@ -8,6 +8,7 @@ import type { CoreEvents } from "./bridge";
 import type { BrowserPlatform } from "./browserPlatform";
 import { type Connection, FirstScreen } from "./FirstScreen";
 import {
+  CouldNotStart,
   Damaged,
   FinishSetUp,
   NotApproved,
@@ -18,7 +19,7 @@ import {
 import { clearBrowser, isResetNoted, noteReset } from "./reset/clearBrowser";
 import { createResetRules } from "./reset/resetRules";
 import { SettingsPage } from "./SettingsPage";
-import { followSignIn, type Session, type View } from "./session";
+import { followSignIn, type Session, type SetUpAs, type View } from "./session";
 import type { TabPlace } from "./tabPlace";
 
 /** How long the first welcome may take, as in the admin panel. */
@@ -66,6 +67,7 @@ export function WebApp({
   const [householdName, setHouseholdName] = useState<string>();
   const [connection, setConnection] = useState<Connection>("connecting");
   const [view, setView] = useState<View>({ at: "starting" });
+  const [isUpdateNeeded, setIsUpdateNeeded] = useState(false);
   const [ended, setEnded] = useState<Ended>();
   const [opened, setOpened] = useState<{
     bridge: Bridge;
@@ -73,6 +75,8 @@ export function WebApp({
   }>();
   // Set while home has this browser signed in on the open connection.
   const [signedInDevice, setSignedInDevice] = useState<string>();
+  // As the first screen last had it, for a clearing that outlives that screen.
+  const [setUpAs, setSetUpAs] = useState<SetUpAs>();
   const [isInSettings, setIsInSettings] = useState(false);
   // The core is closed for a reset or a sign-out.
   const [isClearing, setIsClearing] = useState(false);
@@ -114,7 +118,18 @@ export function WebApp({
       resetRules.stop();
       return true;
     };
+    /** Close the core and keep the place, to clear the browser. */
+    const closeToClear = () => {
+      if (!end()) return;
+      isClosedToClear = true;
+      setIsClearing(true);
+    };
     const endWith = (why: Ended) => {
+      // A reset that is noted needs no core: it goes on, and says how it ends.
+      if (resetRules.isNoted()) {
+        closeToClear();
+        return;
+      }
       if (!end()) return;
       // A damaged copy is cleared here, so no other tab opens it meanwhile.
       if (why !== "damaged") place.free(turn);
@@ -127,10 +142,7 @@ export function WebApp({
     };
     // Once it has closed the core itself, this may be tried again.
     const restart = async () => {
-      if (end()) {
-        isClosedToClear = true;
-        setIsClearing(true);
-      }
+      closeToClear();
       if (!isClosedToClear) throw new Error("the core ended before the reset");
       await clearAndLoadAnew();
     };
@@ -173,15 +185,28 @@ export function WebApp({
           if (isDone) return;
           if (next.at === "first") {
             isHousehold = next.setUpAs?.kind === "household";
+            setSetUpAs(next.setUpAs);
           }
           setView(next);
         },
         onConnection: (name) => {
-          if (name !== undefined) setHouseholdName(name);
-          setConnection(name === undefined ? "away" : "connected");
           setSignedInDevice(undefined);
-          if (name === undefined) resetRules.onNoConnection();
-          else core.prepareClearing();
+          if (name === undefined) {
+            setConnection("away");
+            resetRules.onNoConnection();
+            return;
+          }
+          setHouseholdName(name);
+          setConnection("connected");
+          setIsUpdateNeeded(false);
+          core.prepareClearing();
+        },
+        // Home signs nobody in then, so for a reset it is out of reach.
+        onUpdateNeeded: () => {
+          setConnection("away");
+          setIsUpdateNeeded(true);
+          setSignedInDevice(undefined);
+          resetRules.onNoConnection();
         },
         onSignedIn: (deviceId) => {
           setSignedInDevice(deviceId);
@@ -225,37 +250,39 @@ export function WebApp({
   if (ended === "not_saved") return <NotSaved onTryAgain={loadAnew} />;
   if (ended === "not_cleared") return <NotCleared onTryAgain={loadAnew} />;
 
-  const isBroken = ended === "broken";
+  if (ended === "broken") return <CouldNotStart onTryAgain={loadAnew} />;
+
   const tryAgain = () => {
-    if (isBroken || connection === "silent") loadAnew();
+    // The server has the page that fits it.
+    if (isUpdateNeeded || connection === "silent") loadAnew();
     else {
       const address = window.location.host;
       opened?.bridge.send("session.connect", { address });
     }
   };
-  const isAway = isBroken || connection === "away" || connection === "silent";
+  const isAway = connection === "away" || connection === "silent";
+
+  const canSet = opened !== undefined && setUpAs !== undefined;
+  // Whatever home said last, a clearing stays in view until it has worked.
+  if (canSet && (isClearing || (isInSettings && view.at === "first"))) {
+    return (
+      <SettingsPage
+        bridge={opened.bridge}
+        runner={opened.resetRunner}
+        isHousehold={setUpAs.kind === "household"}
+        signedInDevice={signedInDevice}
+        isClearing={isClearing}
+        onBack={() => setIsInSettings(false)}
+      />
+    );
+  }
 
   if (view.at === "first") {
-    const { setUpAs } = view;
-    // Without a core only a new page can say whether an admin has to confirm.
-    const canSet = opened !== undefined && setUpAs !== undefined && !isBroken;
-    if (canSet && (isInSettings || isClearing)) {
-      return (
-        <SettingsPage
-          bridge={opened.bridge}
-          runner={opened.resetRunner}
-          isHousehold={setUpAs.kind === "household"}
-          signedInDevice={signedInDevice}
-          isClearing={isClearing}
-          onBack={() => setIsInSettings(false)}
-        />
-      );
-    }
     return (
       <FirstScreen
         householdName={householdName}
-        connection={isBroken ? "away" : connection}
-        setUpAs={setUpAs}
+        connection={connection}
+        setUpAs={view.setUpAs}
         onTryAgain={tryAgain}
         onOpenSettings={canSet ? () => setIsInSettings(true) : undefined}
       />
@@ -267,14 +294,31 @@ export function WebApp({
         step={view.steps - 1}
         steps={view.steps}
         notice={isAway ? <OutOfReachBanner onTryAgain={tryAgain} /> : undefined}
-        onStartOver={isBroken ? undefined : () => session.current?.startOver()}
+        problem={
+          view.isWithdrawalLost && !isAway
+            ? "Home did not answer. Try again."
+            : undefined
+        }
+        // Only home can take the request back.
+        onStartOver={
+          connection === "connected"
+            ? () => session.current?.startOver()
+            : undefined
+        }
       />
     );
   }
   if (view.at === "finish_set_up") {
-    return <FinishSetUp openPage={platform.openPage} loadAnew={loadAnew} />;
+    return (
+      <FinishSetUp
+        openPage={platform.openPage}
+        loadAnew={loadAnew}
+        onLookAgain={() => session.current?.lookAgain()}
+      />
+    );
   }
-  if (isBroken || view.at === "out_of_reach") {
+  // A set-up on a page that does not fit the server cannot go on.
+  if (view.at === "out_of_reach" || (view.at === "set_up" && isUpdateNeeded)) {
     return <OutOfReach onTryAgain={tryAgain} />;
   }
   if (view.at === "not_saved") {

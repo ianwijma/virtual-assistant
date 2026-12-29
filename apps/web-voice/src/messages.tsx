@@ -1,7 +1,7 @@
 // The pages of one message.
 import { couldNotClearBrowserWords } from "@heem/screens";
 import { Button } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MessageLine, MessagePage } from "./MessagePage";
 import type { RefusedWhy } from "./session";
 
@@ -37,14 +37,36 @@ export function OutOfReach({ onTryAgain }: { onTryAgain: () => void }) {
   );
 }
 
+/** The core does not run, or it broke: only a new page gives another. */
+export function CouldNotStart({ onTryAgain }: { onTryAgain: () => void }) {
+  return (
+    <MessagePage
+      title="Heem could not start"
+      buttons={
+        <Button kind="primary" size="large" onClick={onTryAgain}>
+          Try again
+        </Button>
+      }
+    >
+      <MessageLine role="alert">
+        Close Heem in other tabs, then try again.
+      </MessageLine>
+    </MessagePage>
+  );
+}
+
+/** How often a page in view looks whether the first set-up is finished. */
+export const LOOK_AGAIN_MS = 5000;
+
 /**
- * The first set-up of the server is not finished. The page looks again when the
- * person comes back to it. It loads anew, since the server may then send it on to
- * the household's address.
+ * The first set-up of the server is not finished. The page looks again from time
+ * to time while it is in view, and loads anew when the person comes back to it:
+ * the server may then send it on to the household's address.
  */
 export function FinishSetUp(props: {
   openPage: (url: string) => Promise<void>;
   loadAnew: () => void;
+  onLookAgain: () => void;
 }) {
   const { openPage, loadAnew } = props;
   useEffect(() => {
@@ -54,6 +76,14 @@ export function FinishSetUp(props: {
     document.addEventListener("visibilitychange", look);
     return () => document.removeEventListener("visibilitychange", look);
   }, [loadAnew]);
+  const lookAgain = useRef(props.onLookAgain);
+  lookAgain.current = props.onLookAgain;
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") lookAgain.current();
+    }, LOOK_AGAIN_MS);
+    return () => clearInterval(timer);
+  }, []);
   return (
     <MessagePage
       title="Finish setting up Heem"

@@ -26,6 +26,8 @@ export interface OwnServer {
    * code or an invite that was accepted on another.
    */
   connection(): Promise<number>;
+  /** Go on with a new connection, which knows nothing of what was accepted. */
+  connectAnew(): void;
   /** Follow the connection. Gives the way to stop. */
   follow(): () => void;
 }
@@ -73,6 +75,11 @@ export function createOwnServer(bridge: Bridge): OwnServer {
   return {
     bridge: { ...bridge, request },
     connection,
+    connectAnew() {
+      isConnected = false;
+      tell(asked);
+      bridge.send("session.connect", { address: window.location.host });
+    },
     follow() {
       const stops = [
         bridge.on("session.connect_failed", () => {

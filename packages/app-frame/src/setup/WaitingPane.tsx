@@ -1,5 +1,5 @@
 import { Desktop } from "@heem/assets/icons";
-import { Loader } from "@heem/ui";
+import { Banner, Loader } from "@heem/ui";
 import type { ReactNode } from "react";
 import { SetupPane } from "./Pane";
 
@@ -9,6 +9,8 @@ export function WaitingPane(props: {
   steps: number;
   /** In place of the loader, such as that home cannot be reached. */
   notice?: ReactNode;
+  /** One line about what did not work, while the waiting goes on. */
+  problem?: string;
   /** The person can stop waiting. Left out: they cannot. */
   onStartOver?: () => void;
 }) {
@@ -30,6 +32,7 @@ export function WaitingPane(props: {
           <Loader />
         </div>
       )}
+      {props.problem ? <Banner kind="error">{props.problem}</Banner> : null}
     </SetupPane>
   );
 }
