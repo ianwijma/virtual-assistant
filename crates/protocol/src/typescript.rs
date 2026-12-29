@@ -625,6 +625,8 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceSettingsChanged>();
     o.message::<device_copy::DeviceFigurePackageChanged>();
     o.message::<device_copy::DeviceCopyReadFailed>();
+    o.plain::<device_copy::DeviceCopySaveFailure>();
+    o.message::<device_copy::DeviceCopySaveFailed>();
     o.message::<device_copy::DeviceTimersRead>();
     o.message::<device_copy::DeviceTimers>();
     o.message::<device_copy::DeviceTimersChanged>();

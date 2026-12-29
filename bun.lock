@@ -124,6 +124,7 @@
         "@tauri-apps/api": "catalog:",
       },
       "devDependencies": {
+        "@playwright/test": "catalog:",
         "@types/react": "catalog:",
         "@types/react-dom": "catalog:",
         "@vitejs/plugin-react": "catalog:",

@@ -5632,6 +5632,14 @@ export type DeviceCopyReadFailed = {
  */
 reason: string, };
 
+export type DeviceCopySaveFailure = "full" | "no_storage" | "place_taken" | "other";
+
+export type DeviceCopySaveFailed = { 
+/**
+ * Why it could not be stored.
+ */
+reason: DeviceCopySaveFailure, };
+
 export type DeviceTimersRead = Record<string, never>;
 
 export type DeviceTimers = { 
@@ -7541,6 +7549,7 @@ export type Messages = {
   "device_copy.settings_changed": DeviceSettingsChanged,
   "device_copy.figure_package_changed": DeviceFigurePackageChanged,
   "device_copy.read_failed": DeviceCopyReadFailed,
+  "device_copy.save_failed": DeviceCopySaveFailed,
   "device_copy.timers_read": DeviceTimersRead,
   "device_copy.timers": DeviceTimers,
   "device_copy.timers_changed": DeviceTimersChanged,

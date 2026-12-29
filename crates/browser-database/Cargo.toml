@@ -1,0 +1,30 @@
+[package]
+name = "heem-browser-database"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# Outside a browser only the tests use anything, see src/lib.rs.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+futures.workspace = true
+js-sys.workspace = true
+rsqlite-vfs.workspace = true
+rusqlite.workspace = true
+# rusqlite links this SQLite in a browser. Named here for its `wasm-bindgen`
+# feature, which brings the clock and the random numbers.
+sqlite-wasm-rs.workspace = true
+# `js` gives uuid the random numbers of the browser.
+uuid = { workspace = true, features = ["js"] }
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+futures.workspace = true
+rsqlite-vfs.workspace = true
+rusqlite.workspace = true
+
+[lints]
+workspace = true

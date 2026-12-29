@@ -36,7 +36,9 @@ futures-timer = { version = "3.0.4", features = ["wasm-bindgen"] }
 getrandom = "0.4.3"
 heem-ai = { path = "crates/ai" }
 heem-bridge = { path = "crates/bridge" }
+heem-browser-database = { path = "crates/browser-database" }
 heem-core = { path = "crates/core" }
+heem-device-store = { path = "crates/device-store" }
 heem-echo = { path = "crates/echo" }
 heem-figure = { path = "crates/figure" }
 heem-modules = { path = "crates/modules" }
@@ -68,6 +70,8 @@ rcgen = { version = "0.14.10", default-features = false, features = ["pem", "rin
 # Finds what looks like a key in a log line (MIT OR Apache-2.0).
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
+# The callbacks of a SQLite VFS, for the database in a browser (MIT).
+rsqlite-vfs = "0.2.0"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 rusqlite_migration = { version = "2.9.0", features = ["from-directory"] }
 rustls = { version = "0.23.46", default-features = false, features = ["logging", "ring", "std", "tls12"] }
@@ -78,6 +82,8 @@ sha2 = "0.11.3"
 sherpa-onnx = "2.0.3"
 socket2 = "0.6.5"
 sonora = "0.3.0"
+# The SQLite that rusqlite uses in a browser (MIT, SQLite is public domain).
+sqlite-wasm-rs = { version = "0.6.3", features = ["wasm-bindgen"] }
 subtle = "2.6.1"
 tailscale = "0.7.1"
 tar = { version = "0.4.46", default-features = false }
@@ -100,7 +106,7 @@ wasm-bindgen-futures = "0.4.80"
 wayland-client = { version = "0.31.15", features = ["dlopen", "system"] }
 wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
 wayland-protocols-plasma = { version = "0.3.12", features = ["client"] }
-web-sys = { version = "0.3.107", features = ["BinaryType", "Event", "MessageEvent", "WebSocket"] }
+web-sys = { version = "0.3.107", features = ["BinaryType", "DomException", "Event", "IdbDatabase", "IdbFactory", "IdbIndex", "IdbIndexParameters", "IdbKeyRange", "IdbObjectStore", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "MessageEvent", "WebSocket"] }
 # X11 in pure Rust (MIT OR Apache-2.0): no libxcb needed.
 x11rb = { version = "0.13.2", default-features = false }
 # Stored (uncompressed) zips only: the figure package is a stored zip.

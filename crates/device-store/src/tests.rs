@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures::executor::block_on;
 use heem_core::fakes::{FakeClock, MemoryEventLog};
+use heem_core::ports::PortError;
 use heem_core::ports::storage::{
     KeptSignIn, LastPageStore, OutboxStore, ReadPositionStore, SavedEventStore, SignInStore,
 };
@@ -18,6 +20,7 @@ use tempfile::TempDir;
 
 use super::chosen_microphones::StoredMicrophone;
 use super::lists::{StoredList, StoredListItem};
+use super::place::{SaveFailureObserver, StorePlace, WrittenFile};
 use super::signed_in_device::SignedInGeneration;
 use super::waiting_feedback_reports::WaitingFeedbackReport;
 use super::{DeviceStore, MIGRATIONS};
@@ -356,8 +359,6 @@ fn session(log: &Arc<MemoryEventLog>, device: &str) -> SyncSession {
 
 #[test]
 fn figure_files_survive_a_restart_and_a_damaged_zip_is_fetched_again() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
     use heem_core::figures::port::{FetchError, FigurePackageFetch};
     use heem_core::figures::{FigureFiles, PackageSource, ShippedFigures, package_hash};
     use heem_protocol::figure_files::{AssistantFigure, AssistantFigures, FigurePackageRef};
@@ -1032,7 +1033,7 @@ fn the_clean_up_removes_only_old_packages_of_figures_no_assistant_shows() {
     let store = open(&path);
     let keep = |hash_byte: &str, figure_id: &str, version: &str| {
         let package_hash = hash_byte.repeat(32);
-        FigurePackageStore::keep(
+        block_on(FigurePackageStore::keep(
             &*store,
             StoredFigurePackage {
                 package_hash: package_hash.clone(),
@@ -1040,7 +1041,7 @@ fn the_clean_up_removes_only_old_packages_of_figures_no_assistant_shows() {
                 figure_version: version.to_string(),
             },
             vec![1, 2, 3],
-        );
+        ));
         package_hash
     };
     let assigned = keep("aa", "axolotl", "2");
@@ -1075,12 +1076,12 @@ fn the_clean_up_removes_only_old_packages_of_figures_no_assistant_shows() {
     }
     let file_of = |hash: &String| dir.path().join(format!("figures/{hash}.zip"));
 
-    store.remove_unused_figure_packages_at(now, &Default::default());
+    block_on(store.remove_unused_figure_packages_at(now, &Default::default()));
 
-    assert!(store.stored(&assigned).is_some());
-    assert!(store.stored(&earlier_version).is_some());
-    assert!(store.stored(&recent_unshown).is_some());
-    assert!(store.stored(&old_unshown).is_none());
+    assert!(block_on(store.stored(&assigned)).is_some());
+    assert!(block_on(store.stored(&earlier_version)).is_some());
+    assert!(block_on(store.stored(&recent_unshown)).is_some());
+    assert!(block_on(store.stored(&old_unshown)).is_none());
     assert!(!file_of(&old_unshown).exists());
     assert!(file_of(&assigned).exists());
     assert!(file_of(&earlier_version).exists());
@@ -1097,7 +1098,7 @@ fn the_clean_up_keeps_the_package_in_use_and_one_earlier_version_of_a_shown_figu
     let store = open(&path);
     let keep = |hash_byte: &str, version: &str| {
         let package_hash = hash_byte.repeat(32);
-        FigurePackageStore::keep(
+        block_on(FigurePackageStore::keep(
             &*store,
             StoredFigurePackage {
                 package_hash: package_hash.clone(),
@@ -1105,7 +1106,7 @@ fn the_clean_up_keeps_the_package_in_use_and_one_earlier_version_of_a_shown_figu
                 figure_version: version.to_string(),
             },
             vec![1, 2, 3],
-        );
+        ));
         package_hash
     };
     let assigned = keep("aa", "3");
@@ -1139,14 +1140,15 @@ fn the_clean_up_keeps_the_package_in_use_and_one_earlier_version_of_a_shown_figu
     }
     let file_of = |hash: &String| dir.path().join(format!("figures/{hash}.zip"));
 
-    store.remove_unused_figure_packages_at(now, &[in_flight.clone()].into_iter().collect());
+    let in_use = [in_flight.clone()].into_iter().collect();
+    block_on(store.remove_unused_figure_packages_at(now, &in_use));
 
     assert!(file_of(&assigned).exists());
     assert!(file_of(&earlier).exists());
     assert!(file_of(&in_flight).exists());
     assert!(!file_of(&older).exists());
-    assert!(store.stored(&older).is_none());
-    assert!(store.stored(&earlier).is_some());
+    assert!(block_on(store.stored(&older)).is_none());
+    assert!(block_on(store.stored(&earlier)).is_some());
 }
 
 #[test]
@@ -1156,7 +1158,7 @@ fn a_kept_figure_package_comes_back_and_an_unknown_one_does_not() {
     let (_dir, path) = store_file();
     let store = open(&path);
     let package_hash = "ab".repeat(32);
-    FigurePackageStore::keep(
+    block_on(FigurePackageStore::keep(
         &*store,
         StoredFigurePackage {
             package_hash: package_hash.clone(),
@@ -1164,7 +1166,119 @@ fn a_kept_figure_package_comes_back_and_an_unknown_one_does_not() {
             figure_version: "1".to_string(),
         },
         vec![1, 2, 3],
+    ));
+    assert_eq!(block_on(store.stored(&package_hash)), Some(vec![1, 2, 3]));
+    assert_eq!(block_on(store.stored(&"cd".repeat(32))), None);
+}
+
+#[test]
+fn a_file_that_stays_behind_on_a_disk_does_not_fail_a_sign_out() {
+    let (dir, path) = store_file();
+    let store = open(&path);
+    // Not a folder, so removing it as one fails.
+    std::fs::write(dir.path().join("person_photos"), b"in the way").unwrap();
+    block_on(SignInStore::forget(&*store)).unwrap();
+    assert!(dir.path().join("person_photos").exists());
+}
+
+#[test]
+fn the_files_that_rows_name_are_known() {
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let sign_in = KeptSignIn {
+        address: "wss://a".to_string(),
+        server_key_fingerprint: None,
+        credential: Credential("c".to_string()),
+    };
+    block_on(SignInStore::keep(&*store, sign_in)).unwrap();
+    assert!(block_on(store.keep_person_photo(None, "p1", "image/png", &[1])).unwrap());
+    let named = super::place::named_files(&store.lock().unwrap()).unwrap();
+    assert_eq!(
+        named.into_iter().collect::<Vec<_>>(),
+        [("person_photos".to_owned(), "p1.photo".to_owned())]
     );
-    assert_eq!(store.stored(&package_hash), Some(vec![1, 2, 3]));
-    assert_eq!(store.stored(&"cd".repeat(32)), None);
+}
+
+/// A place that refuses its saves, as a full browser does, once those it still
+/// takes are used up.
+#[derive(Default)]
+struct RefusingPlace {
+    changes_told: AtomicUsize,
+    saves_taken: AtomicUsize,
+}
+
+#[async_trait::async_trait]
+impl StorePlace for RefusingPlace {
+    fn database_changed(&self) {
+        self.changes_told.fetch_add(1, Ordering::SeqCst);
+    }
+
+    async fn saved(&self) -> Result<(), PortError> {
+        let takes_it = |left: usize| left.checked_sub(1);
+        self.saves_taken
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, takes_it)
+            .map(drop)
+            .map_err(|_| PortError::other("full"))
+    }
+
+    fn when_saved(&self, _then: Box<dyn FnOnce()>) {}
+
+    fn observe_save_failures(&self, _observer: Box<dyn SaveFailureObserver>) {}
+
+    async fn write_file(
+        &self,
+        _folder: &str,
+        _file_name: &str,
+        _content: &[u8],
+    ) -> Result<Box<dyn WrittenFile>, PortError> {
+        Err(PortError::other("full"))
+    }
+
+    async fn read_file(&self, _: &str, _: &str) -> Result<Option<Vec<u8>>, PortError> {
+        Ok(None)
+    }
+
+    async fn remove_file(&self, _: &str, _: &str) -> Result<(), PortError> {
+        Ok(())
+    }
+
+    fn drop_file(&self, _: &str, _: &str) {}
+
+    async fn remove_folder(&self, _: &str) -> Result<(), PortError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_write_that_is_not_stored_is_an_error_and_is_not_told_or_sent() {
+    block_on(async {
+        let (_dir, path) = store_file();
+        let place = Arc::new(RefusingPlace::default());
+        let mut store = DeviceStore::open(&path).unwrap();
+        store.place = place.clone();
+        let told = Arc::new(AtomicUsize::new(0));
+        store.observe_outbox({
+            let told = told.clone();
+            move || {
+                told.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+
+        // Only a change is stored, not a read.
+        assert!(store.kept_now().unwrap().is_none());
+        assert_eq!(place.changes_told.load(Ordering::SeqCst), 0);
+        assert!(store.add(change("c1")).await.is_err());
+        assert_eq!(place.changes_told.load(Ordering::SeqCst), 1);
+
+        assert!(store.waiting().await.is_err());
+        assert!(SignInStore::forget(&store).await.is_err());
+        assert_eq!(told.load(Ordering::SeqCst), 0);
+
+        // One that is stored is told at once, whatever fails after it.
+        place.saves_taken.store(1, Ordering::SeqCst);
+        store.add(change("c2")).await.unwrap();
+        assert_eq!(told.load(Ordering::SeqCst), 1);
+        assert!(store.add(change("c3")).await.is_err());
+        assert_eq!(told.load(Ordering::SeqCst), 1);
+    });
 }

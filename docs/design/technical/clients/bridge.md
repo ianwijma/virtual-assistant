@@ -50,7 +50,7 @@ Status: draft. The first version is built.
 |---|---|---|
 | The interface in Rust | `crates/bridge` | Built natively and for the browser |
 | The Tauri glue | `crates/bridge`, behind a Cargo feature | Off by default, since CI has no WebKitGTK. The desktop shell switches it on |
-| The browser binding | `crates/bridge-wasm` | The same interface as WebAssembly. Its build is written into `packages/bridge/wasm` and is not kept in git |
+| The browser binding | `crates/bridge-wasm` | The same interface as WebAssembly. Its build for the admin panel is written into `packages/bridge/wasm`. The one for the web app, with the saved copy (Cargo feature `saved-copy`), goes into `packages/bridge/wasm-app`. Neither is kept in git |
 | The TypeScript side | `packages/bridge` | The interface the screens use, with three adapters |
 | The demo | `packages/bridge/demo` | A plain page and a small Tauri app that send one message round. The Tauri app is outside the Cargo workspace. Removed once the desktop shell and the admin panel exist |
 

@@ -1,5 +1,6 @@
 import { type Bridge, createBridge } from "./bridge";
 import type { DeliveryId, Envelope } from "./types/protocol";
+import { workerTransport } from "./worker-transport";
 
 const TAB_KEY = "heem.tab";
 
@@ -27,59 +28,21 @@ function writeTab(text: string) {
  * posts `{ tabStorage: text }` after every change.
  */
 export function createWorkerBridge(worker: Worker): Bridge {
-  let onMessage: ((event: MessageEvent) => void) | undefined;
-  let onBroken: ((event: Event) => void) | undefined;
-  // Messages arrive only after `createBridge` returned, so `bridge` is set.
-  const bridge: Bridge = createBridge({
-    start(receive, fail, rejected) {
-      onMessage = (event) => {
-        const data: unknown = event.data;
-        if (typeof data === "string") {
-          receive(data);
-          const deliveryId = notificationDeliveryId(data);
-          if (deliveryId !== undefined) {
-            bridge.send("notifications.received", {
-              delivery_ids: [deliveryId],
-            });
-          }
-        } else if (
-          typeof data === "object" &&
-          data !== null &&
-          typeof (data as { tabStorage?: unknown }).tabStorage === "string"
-        ) {
-          writeTab((data as { tabStorage: string }).tabStorage);
-        } else if (
-          typeof data === "object" &&
-          data !== null &&
-          typeof (data as { failed?: unknown }).failed === "string"
-        ) {
-          // The core refused one send: `{ failed: text, error }`.
-          rejected(
-            (data as { failed: string }).failed,
-            new Error((data as { error?: string }).error ?? "send failed"),
-          );
-        }
-      };
-      // An uncaught error in the worker (also a failed start) kills the bridge.
-      onBroken = (event) => fail(event);
-      worker.addEventListener("message", onMessage);
-      worker.addEventListener("error", onBroken);
-      worker.addEventListener("messageerror", onBroken);
-      // Before any bridge text.
-      worker.postMessage({ init: { tabStorage: readTab() } });
+  const transport = workerTransport(
+    worker,
+    { tabStorage: readTab() },
+    (notice) => {
+      if (typeof notice.tabStorage === "string") writeTab(notice.tabStorage);
     },
-    post(text) {
-      worker.postMessage(text);
-    },
-    close() {
-      if (onMessage) worker.removeEventListener("message", onMessage);
-      if (onBroken) {
-        worker.removeEventListener("error", onBroken);
-        worker.removeEventListener("messageerror", onBroken);
+    (text) => {
+      const deliveryId = notificationDeliveryId(text);
+      if (deliveryId !== undefined) {
+        bridge.send("notifications.received", { delivery_ids: [deliveryId] });
       }
-      worker.terminate();
     },
-  });
+  );
+  // Messages arrive only after `createBridge` returned, so `bridge` is set.
+  const bridge: Bridge = createBridge(transport);
   return bridge;
 }
 
