@@ -5,7 +5,7 @@ use futures::channel::mpsc::{UnboundedSender, unbounded};
 use futures::stream::StreamExt;
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, Stream, boxed};
-use heem_protocol::audio::AudioFrame;
+use heem_protocol::audio::{AudioFrame, SPEECH_SAMPLE_RATE};
 use serde::Deserialize;
 use tokio_tungstenite::tungstenite::Message;
 
@@ -143,7 +143,7 @@ fn speak_request(voice: &Voice, clause: &Clause) -> String {
         "voice": { "mode": "id", "id": voice.id },
         "language": voice.language,
         "context_id": format!("clause-{}", clause.id),
-        "output_format": { "container": "raw", "encoding": "pcm_s16le", "sample_rate": 16_000 },
+        "output_format": { "container": "raw", "encoding": "pcm_s16le", "sample_rate": SPEECH_SAMPLE_RATE },
         "add_timestamps": true,
         "continue": false,
     })
@@ -228,7 +228,7 @@ mod tests {
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD;
     use heem_core::ports::text_to_speech::TimingSource;
-    use heem_protocol::audio::FRAME_SAMPLES;
+    use heem_protocol::audio::SPEECH_FRAME_SAMPLES;
 
     use super::*;
 
@@ -237,8 +237,9 @@ mod tests {
         let clause = Clause {
             id: 1,
             text: "Hello there".to_string(),
+            ..Clause::default()
         };
-        let bytes: Vec<u8> = (0..FRAME_SAMPLES as i16 + 100)
+        let bytes: Vec<u8> = (0..SPEECH_FRAME_SAMPLES as i16 + 100)
             .flat_map(i16::to_le_bytes)
             .collect();
         let chunk = format!(r#"{{"type":"chunk","data":"{}"}}"#, STANDARD.encode(bytes));
@@ -268,6 +269,7 @@ mod tests {
         let clause = Clause {
             id: 1,
             text: "Hello there friend".to_string(),
+            ..Clause::default()
         };
         let mut spoken = SpokenClause::default();
         spoken.absorb(
@@ -292,10 +294,12 @@ mod tests {
         let voice = Voice {
             id: "abc".to_string(),
             language: "en".to_string(),
+            ..Voice::default()
         };
         let clause = Clause {
             id: 7,
             text: "Hi".to_string(),
+            ..Clause::default()
         };
         let request: serde_json::Value =
             serde_json::from_str(&speak_request(&voice, &clause)).expect("json");
@@ -318,10 +322,12 @@ mod tests {
         let voice = Voice {
             id: LIVE_TEST_VOICE.to_string(),
             language: "en".to_string(),
+            ..Voice::default()
         };
         let clauses = futures::stream::iter([Clause {
             id: 1,
             text: "Hello, this is a short test of the cloud voice.".to_string(),
+            ..Clause::default()
         }]);
         let mut chunks = speech.speak(voice, boxed(clauses)).await.expect("connect");
         let mut all = Vec::new();

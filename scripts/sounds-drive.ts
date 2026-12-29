@@ -1,6 +1,6 @@
 /// <reference types="node" />
 // The desktop half of the "Sounds and vibration" proof. Run by
-// scripts/desktop-screens-proof.sh with DRIVE=1 SCENARIO=sounds, which starts
+// scripts/desktop-screens-proof.sh with SCENARIO=sounds, which starts
 // the server, the stub AI, Xvfb, tauri-driver, and a null sink the app alone
 // plays on (the machine's default sink is never changed).
 //

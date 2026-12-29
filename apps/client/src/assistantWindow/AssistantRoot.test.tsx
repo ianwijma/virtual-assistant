@@ -50,10 +50,10 @@ vi.mock("../settings/desktopEvent", () => ({
 }));
 // The figure needs a graphics card and the built figure core.
 vi.mock("../screens/AssistantFigure", () => ({ AssistantFigure: () => null }));
-vi.mock("../launcher/settingsWiring", async () => {
+vi.mock("../launcher/deviceWiring", async () => {
   const { fakeListeningApi } = await import("../settings");
   return {
-    wireSettings: () => ({
+    wireDevice: () => ({
       deviceOwner: new Promise(() => {}),
       listeningApi: fakeListeningApi(),
     }),

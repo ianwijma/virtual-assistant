@@ -34,7 +34,7 @@ the vendor tools. The vault holds only the auth key, which is used once.
 ## The household's address
 
 The household has one address that everything builds on: a number address or
-a proper domain name. It is chosen at the beginning (decision 2449).
+a proper domain name. It is chosen at the beginning (decision 2551).
 
 - Reading: it is chosen in the first set-up of the server. The set-up
   suggests the number address the server has now, with the advice to keep
@@ -51,7 +51,7 @@ a proper domain name. It is chosen at the beginning (decision 2449).
 - **The installed apps use it too,** and still try the other addresses they
   know.
 - **Moving to a new address comes later,** for every client (decision
-  2450). It is
+  2552). It is
   [issue 907](https://github.com/ianwijma/virtual-assistant/issues/907).
 
 ## Finding home at home and away

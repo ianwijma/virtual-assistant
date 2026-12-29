@@ -11,6 +11,7 @@ import {
 } from "@heem/figure-view";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { type SeenCards, whereFrom } from "../chat/seenCards";
+import { followVoiceState } from "./lastVoiceState";
 
 /** The size the figure and its stand-in are drawn at. */
 const figureSize = { height: "min(40dvh, 320px)", aspectRatio: "1" };
@@ -109,9 +110,9 @@ function useLoadedFigure(
 
 /**
  * The assistant's figure, driven by the server: `voice.state` sets what it
- * is doing and `character.tag` plays the tags of the reply. Its mouth follows
- * the speech the device plays. Without a package, or when it cannot be drawn,
- * a soft shape stands in.
+ * is doing, `voice.closed` ends that, and `character.tag` plays the tags of
+ * the reply. Its mouth follows the speech the device plays. Without a package,
+ * or when it cannot be drawn, a soft shape stands in.
  */
 export function AssistantFigure({
   bridge,
@@ -220,7 +221,9 @@ export function AssistantFigure({
         };
         reportRef.current();
         stops.push(
-          bridge.on("voice.state", (body) => {
+          // Also what it does already: a figure is made when a conversation
+          // starts, and loads for longer than the first state takes.
+          followVoiceState(bridge, (body) => {
             made.setVoiceState(body);
             if (body.state !== "speaking") made.clearSpeechHeard();
           }),

@@ -1,6 +1,7 @@
 //! The message types every Rust binary imports.
 
 pub mod a2ui;
+pub mod about_you;
 pub mod admin;
 pub mod admin_confirmation;
 pub mod admin_logs;
@@ -10,6 +11,7 @@ pub mod calendar_date;
 pub mod call;
 pub mod character;
 pub mod clipboard;
+pub mod conversations;
 pub mod device_control;
 pub mod device_copy;
 pub mod devices;
@@ -22,6 +24,7 @@ pub mod figure;
 pub mod figure_files;
 pub mod glance;
 pub mod health;
+pub mod help;
 pub mod ids;
 pub mod layouts;
 pub mod lists;

@@ -470,12 +470,13 @@ test("the section stays while an action works, without a connection too", async 
 });
 
 test("a reconnect drops the confirmation, and a code answer from before it", async () => {
+  const welcome = { server_version: "1", household_name: "Home" };
   const { bridge, request, emit } = fakeBridge();
   render(settings(bridge));
   await confirmAsAdmin();
   await screen.findByRole("button", { name: /Reset this app/ });
   // The page never saw the connection go: only the new welcome.
-  await emit("session.welcome");
+  await emit("session.welcome", welcome);
   expect(action(/Reset this app/)).toBeNull();
 
   const answered = request.getMockImplementation();
@@ -488,7 +489,7 @@ test("a reconnect drops the confirmation, and a code answer from before it", asy
     return answered?.(type, body) as never;
   });
   await confirmAsAdmin();
-  await emit("session.welcome");
+  await emit("session.welcome", welcome);
   await act(async () => answer());
   expect(action(/Reset this app/)).toBeNull();
   expect(row()).not.toBeNull();

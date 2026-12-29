@@ -1,6 +1,7 @@
 import { Banner, SaveBar, type SaveBarProps } from "@heem/ui";
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { createPortal } from "react-dom";
+import { useUnsavedForm } from "./unsavedForm";
 
 /**
  * The place for the save bar of the open page. `null` until it is drawn,
@@ -44,6 +45,17 @@ export function PageSaveBar({
   problem?: string;
 }) {
   const slot = useContext(SaveSlot);
+  useUnsavedForm(
+    bar.changeCount > 0
+      ? {
+          isSaving: bar.saving ?? false,
+          save: () => {
+            bar.onSave?.();
+            return undefined;
+          },
+        }
+      : undefined,
+  );
   const shown = (
     <>
       {problem ? (

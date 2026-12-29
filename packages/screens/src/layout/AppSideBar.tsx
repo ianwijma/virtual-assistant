@@ -3,6 +3,7 @@ import {
   Banner,
   FoldedCallCard,
   type FoldedCallCardProps,
+  type HeemVersions,
   SideBar,
   type SideBarEntry,
   type SideBarGroup,
@@ -25,6 +26,8 @@ export type AppSideBarProps = {
   foldedCall?: Omit<FoldedCallCardProps, "rail">;
   /** What changing the pinned four adds to their group. Left out: they cannot be changed. */
   pinEditing?: Partial<SideBarGroup>;
+  /** The version, at the very foot. */
+  version?: HeemVersions;
 };
 
 const entryOf = (area: TabArea | AllAreasLink): SideBarEntry => ({
@@ -44,6 +47,7 @@ export function AppSideBar({
   rail,
   foldedCall,
   pinEditing,
+  version,
 }: AppSideBarProps) {
   // The rail has no room for a sentence: AppLayout shows it there.
   const linkError = rail ? undefined : links.find((link) => link.error)?.error;
@@ -57,6 +61,7 @@ export function AppSideBar({
       className="h-full"
       selectedId={openKey}
       person={person}
+      version={version}
       abovePerson={
         foldedCall || linkError ? (
           <>

@@ -4,8 +4,8 @@ The phone and tablet app in a browser, so that nobody has to install
 anything. Part of [the clients design](README.md).
 
 Status: draft. The web app is part of the first release, as a personal and
-as a household device (decision 2441). It replaces the voice page, which
-was the talking screen only (decision 2442). How it looks is in
+as a household device (decision 2544). It replaces the voice page, which
+was the talking screen only (decision 2545). How it looks is in
 [the visual design of the web app](../../visual/voice-page.md).
 
 ## What it is
@@ -18,15 +18,15 @@ is not a design of its own. Like the app, it is one app in two forms:
 | Household, the main use | The household screen in a room, made for talking, as on the [household tablet](household-tablet.md) |
 | Personal | The full app: talking, Overview, Timeline, lists, timers and settings, as on a person's phone |
 
-It is for devices the app does not support, such as a TV, and for people
-who do not want to install the app.
+It is for devices the app does not support, and for people who do not want
+to install the app.
 
 ## Where it opens
 
-- **At `/app` on the server's own address** (decision 2447). The admin
+- **At `/app` on the server's own address** (decision 2549). The admin
   panel stays where it is. The server serves both, so the page knows its
   server and does not search for it.
-- **The admin panel has a link to it** (decision 2448).
+- **The admin panel has a link to it** (decision 2550).
   Reading: it is called "Open web app".
 - **A browser ties the page to the address it was opened at.** The sign-in,
   the saved copy and changes that wait belong to that address.
@@ -40,7 +40,7 @@ who do not want to install the app.
 
 ## The certificate
 
-It works as for the admin panel (decision 2444). The plain HTTP address
+It works as for the admin panel (decision 2547). The plain HTTP address
 serves the page with the household's own certificate and the steps to
 install it, and a link to the HTTPS address. See
 [networking](../server/networking.md#ports-and-addresses).
@@ -69,7 +69,7 @@ and waits for an admin's approval. See [pairing](../server/pairing.md).
 
 ## While home cannot be reached
 
-The web app keeps working, like the app (decision 2443). It keeps a saved
+The web app keeps working, like the app (decision 2546). It keeps a saved
 copy in the browser, writes there first, and sends what waits when home is
 back. See [data and sync](../server/data-and-sync.md). The assistant and
 voice need home, as on every client.
@@ -99,20 +99,9 @@ voice need home, as on every client.
 - **A person can also chat by typing,** to keep things quiet. The
   assistant then answers in text and does not speak.
 
-## On a TV
-
-A TV only shows things (decision 2445): the clock, the timers, the figure
-and the cards. It is controlled by voice where it has a microphone and the
-browser gives the page access to it, and otherwise from another device. The
-screens are not made for the remote.
-
-- Reading: an admin sets "Only show" for the device in the admin panel. It
-  hides every button. The set-up itself is done once with whatever the TV's
-  browser offers.
-
 ## Notifications
 
-A personal page shows notifications only while it is open (decision 2446).
+A personal page shows notifications only while it is open (decision 2548).
 Notifications to a closed page would go through Google, Apple or Mozilla.
 Who wants them at any time installs the app.
 
@@ -136,9 +125,7 @@ Assumed, needing a build to confirm:
 - Detecting the wake word on the server scales to several pages on a
   low-power box.
 - The figure runs well enough through WebGL 2 in the browser of a tablet
-  of about four years old, and in that of a TV.
-- The browser of a TV can open the page. Whether a TV can install the
-  household's certificate was not tested.
+  of about four years old.
 
 ## Open questions
 
@@ -149,9 +136,6 @@ Assumed, needing a build to confirm:
 - When and how is the household's address chosen?
   Reading: in the first set-up of the server, and the web app always opens
   at it. See [networking](../server/networking.md#the-households-address).
-  (To confirm.)
-- How does a page know that it only shows things, as on a TV?
-  Reading: an admin sets "Only show" for that device in the admin panel.
   (To confirm.)
 - What is the link in the admin panel called?
   Reading: "Open web app". (To confirm.)

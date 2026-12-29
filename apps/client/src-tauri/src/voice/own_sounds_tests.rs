@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use heem_bridge::relay::SessionId;
 use heem_core::ports::sound::{PlaybackPosition, SoundIn, SoundOut};
 use heem_core::ports::{PortError, Stream, boxed};
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::audio::{AudioFrame, SPEECH_FRAME_SAMPLES};
 use heem_protocol::push_to_talk::PushToTalkChange;
 use heem_protocol::voice::{DeviceState, Played};
 use tokio::time::MissedTickBehavior;
@@ -79,10 +79,7 @@ impl SoundIn for SilentMicrophone {
             interval,
             |mut interval| async {
                 interval.tick().await;
-                let frame = AudioFrame {
-                    samples: vec![0; FRAME_SAMPLES],
-                };
-                Some((frame, interval))
+                Some((AudioFrame::silence(), interval))
             },
         )))
     }
@@ -135,7 +132,7 @@ async fn reply_with_tone(with_tone: bool) -> Outcome {
             // here all of it is heard, so its last 20 ms, never the own sound.
             assert_eq!(loudness.is_none(), played.playback_stopped);
             if let Some(loudness) = loudness {
-                let last = loudness.from_sample + FRAME_SAMPLES as u64;
+                let last = loudness.from_sample + SPEECH_FRAME_SAMPLES as u64;
                 assert_eq!(last, played.samples_played);
                 assert_eq!(loudness.loudness, [0.055]);
             }
@@ -144,7 +141,7 @@ async fn reply_with_tone(with_tone: bool) -> Outcome {
     switch.set(true);
     let own_sounds = switch.own_sounds();
     for _ in 0..3 {
-        inbox.on_server_binary(vec![7; FRAME_SAMPLES * 2]);
+        inbox.on_server_binary(vec![7; SPEECH_FRAME_SAMPLES * 2]);
     }
     if with_tone {
         own_sounds.play(OwnSoundKind::Listening, vec![1000; 500]);
@@ -169,7 +166,7 @@ async fn an_own_sound_leaves_the_replys_reports_and_stops_unchanged() {
     let with = reply_with_tone(true).await;
     assert_eq!(with.reports, without.reports);
     let stop = Played {
-        samples_played: 3 * FRAME_SAMPLES as u64,
+        samples_played: 3 * SPEECH_FRAME_SAMPLES as u64,
         output_delay_ms: 0,
         playback_stopped: true,
     };
@@ -181,9 +178,9 @@ async fn an_own_sound_leaves_the_replys_reports_and_stops_unchanged() {
     );
     // The reply speaker got the reply only, and was stopped once; the own
     // speaker got the tone (padded to whole frames) and was never stopped.
-    assert_eq!(with.reply.played().len(), 3 * FRAME_SAMPLES);
+    assert_eq!(with.reply.played().len(), 3 * SPEECH_FRAME_SAMPLES);
     assert_eq!(with.reply.stops(), 1);
-    assert_eq!(with.own.played().len(), 2 * FRAME_SAMPLES);
+    assert_eq!(with.own.played().len(), 2 * SPEECH_FRAME_SAMPLES);
     assert_eq!(with.own.stops(), 0);
     assert!(without.own.played().is_empty());
 }
@@ -199,7 +196,7 @@ async fn an_own_sound_is_in_the_far_end_and_clips_when_mixed() {
     assert_eq!(frame.samples[100], 0);
 
     let loud = AudioFrame {
-        samples: vec![i16::MAX; FRAME_SAMPLES],
+        samples: vec![i16::MAX; SPEECH_FRAME_SAMPLES],
     };
     assert_eq!(mixed(loud, &frame).samples[0], i16::MAX);
 }
@@ -262,8 +259,8 @@ impl SoundOut for ControlledSpeaker {
 fn what_was_heard_while_the_microphone_was_closed_is_not_fed_when_it_opens() {
     // The reply's far end.
     let mut far_end = FarEnd::default();
-    far_end.queued(&[5; 3 * FRAME_SAMPLES]);
-    let heard_while_closed = 2 * FRAME_SAMPLES as u64;
+    far_end.queued(&[5; 3 * SPEECH_FRAME_SAMPLES]);
+    let heard_while_closed = 2 * SPEECH_FRAME_SAMPLES as u64;
     far_end.catch_up(heard_while_closed);
     // Still queued, not heard: it stays and comes when it is heard.
     let frame = far_end.frame(heard_while_closed + 100);
@@ -278,10 +275,14 @@ async fn the_own_speaker_drops_a_sound_heard_while_the_microphone_was_closed() {
     let speaker = Arc::new(ControlledSpeaker::default());
     let mut own = OwnSpeaker::new(speaker.clone());
     let now = Instant::now();
-    own.play(OwnSoundKind::Listening, vec![900; 2 * FRAME_SAMPLES], now)
-        .await;
+    own.play(
+        OwnSoundKind::Listening,
+        vec![900; 2 * SPEECH_FRAME_SAMPLES],
+        now,
+    )
+    .await;
     // All of it heard, no capture open.
-    speaker.set_position(2 * FRAME_SAMPLES as u64);
+    speaker.set_position(2 * SPEECH_FRAME_SAMPLES as u64);
     own.catch_up();
     assert!(own.far_end_frame().samples.iter().all(|&s| s == 0));
 }
@@ -295,40 +296,48 @@ async fn sounds_played_with_no_capture_open_do_not_pile_up_in_the_reference() {
         own.play_while(
             false,
             OwnSoundKind::Listening,
-            vec![900; FRAME_SAMPLES],
+            vec![900; SPEECH_FRAME_SAMPLES],
             now,
         )
         .await;
         // Heard in full before the next alert.
-        speaker.set_position(round * FRAME_SAMPLES as u64);
+        speaker.set_position(round * SPEECH_FRAME_SAMPLES as u64);
     }
     own.play_while(
         false,
         OwnSoundKind::Listening,
-        vec![900; FRAME_SAMPLES],
+        vec![900; SPEECH_FRAME_SAMPLES],
         now,
     )
     .await;
     // Only the last, still unheard, sound is held.
-    assert_eq!(own.reference_len(), FRAME_SAMPLES);
+    assert_eq!(own.reference_len(), SPEECH_FRAME_SAMPLES);
 }
 
 #[test]
 fn a_tone_that_starts_partway_through_a_frame_ends_with_it() {
     let mut far_end = FarEnd::default();
-    far_end.queued(&[700; FRAME_SAMPLES]);
+    far_end.queued(&[700; SPEECH_FRAME_SAMPLES]);
     // The tone has been heard for 80 samples when the frame comes.
     let frame = far_end.frame_ending_with_sound(80);
-    assert!(frame.samples[..FRAME_SAMPLES - 80].iter().all(|&s| s == 0));
-    assert_eq!(frame.samples[FRAME_SAMPLES - 80..], [700; 80]);
+    assert!(
+        frame.samples[..SPEECH_FRAME_SAMPLES - 80]
+            .iter()
+            .all(|&s| s == 0)
+    );
+    assert_eq!(frame.samples[SPEECH_FRAME_SAMPLES - 80..], [700; 80]);
     // The rest follows from the start of the next frame, and the tone
     // goes on without the silence moving it.
-    let next = far_end.frame_ending_with_sound(FRAME_SAMPLES as u64);
+    let next = far_end.frame_ending_with_sound(SPEECH_FRAME_SAMPLES as u64);
     assert_eq!(
-        next.samples[..FRAME_SAMPLES - 80],
-        [700; FRAME_SAMPLES - 80]
+        next.samples[..SPEECH_FRAME_SAMPLES - 80],
+        [700; SPEECH_FRAME_SAMPLES - 80]
     );
-    assert!(next.samples[FRAME_SAMPLES - 80..].iter().all(|&s| s == 0));
+    assert!(
+        next.samples[SPEECH_FRAME_SAMPLES - 80..]
+            .iter()
+            .all(|&s| s == 0)
+    );
 }
 
 #[tokio::test]
@@ -336,7 +345,7 @@ async fn a_notification_is_dropped_until_the_earlier_one_is_all_heard() {
     let speaker = Arc::new(ControlledSpeaker::default());
     let mut own = OwnSpeaker::new(speaker.clone());
     let now = Instant::now();
-    let notification = vec![800; 3 * FRAME_SAMPLES];
+    let notification = vec![800; 3 * SPEECH_FRAME_SAMPLES];
     own.play(OwnSoundKind::Notification, notification.clone(), now)
         .await;
     let one = speaker.handed();
@@ -345,14 +354,14 @@ async fn a_notification_is_dropped_until_the_earlier_one_is_all_heard() {
     own.play(OwnSoundKind::Notification, notification.clone(), now)
         .await;
     assert_eq!(speaker.handed(), one);
-    own.play(OwnSoundKind::Listening, vec![1; FRAME_SAMPLES], now)
+    own.play(OwnSoundKind::Listening, vec![1; SPEECH_FRAME_SAMPLES], now)
         .await;
-    assert_eq!(speaker.handed(), one + FRAME_SAMPLES as u64);
+    assert_eq!(speaker.handed(), one + SPEECH_FRAME_SAMPLES as u64);
     // All of the earlier notification heard: the next one plays.
     speaker.set_position(one);
     own.play(OwnSoundKind::Notification, notification, now)
         .await;
-    assert_eq!(speaker.handed(), 2 * one + FRAME_SAMPLES as u64);
+    assert_eq!(speaker.handed(), 2 * one + SPEECH_FRAME_SAMPLES as u64);
     assert_eq!(speaker.stops(), 0);
 }
 
@@ -361,7 +370,7 @@ async fn a_second_speaker_that_does_not_move_is_stopped_and_used_anew() {
     let speaker = Arc::new(ControlledSpeaker::default());
     let mut own = OwnSpeaker::new(speaker.clone());
     let start = Instant::now();
-    let notification = vec![800; 3 * FRAME_SAMPLES];
+    let notification = vec![800; 3 * SPEECH_FRAME_SAMPLES];
     own.play(OwnSoundKind::Notification, notification.clone(), start)
         .await;
     // Nothing is heard: before 2 s it waits, the notification is dropped.
@@ -372,7 +381,7 @@ async fn a_second_speaker_that_does_not_move_is_stopped_and_used_anew() {
     )
     .await;
     assert_eq!(speaker.stops(), 0);
-    assert_eq!(speaker.handed(), 3 * FRAME_SAMPLES as u64);
+    assert_eq!(speaker.handed(), 3 * SPEECH_FRAME_SAMPLES as u64);
     // Past 2 s the speaker is stopped, and the notification plays anew.
     own.play(
         OwnSoundKind::Notification,
@@ -381,5 +390,5 @@ async fn a_second_speaker_that_does_not_move_is_stopped_and_used_anew() {
     )
     .await;
     assert_eq!(speaker.stops(), 1);
-    assert_eq!(speaker.handed(), 3 * FRAME_SAMPLES as u64);
+    assert_eq!(speaker.handed(), 3 * SPEECH_FRAME_SAMPLES as u64);
 }

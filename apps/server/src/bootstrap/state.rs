@@ -7,9 +7,11 @@ use heem_core::approvals::SettledApproval;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::PermissionCheck;
 use heem_core::settings::{CHAT_HISTORY_ADVANCED_MODE, SettingOwner};
+use heem_modules::about_person::tools as about_person_tools;
 use heem_modules::clipboard::tools as clipboard_tools;
 use heem_modules::device::tools as device_tools;
 use heem_modules::feedback::feedback_tools;
+use heem_modules::help::tools as help_tools;
 use heem_modules::lists::tools as list_tools;
 use heem_modules::live_information::tools as live_information_tools;
 use heem_modules::media::tools as media_tools;
@@ -27,12 +29,14 @@ use super::device_control::RegistryDeviceCommands;
 use super::notifications::{
     HouseholdCalendar, RegistryDeviceSender, TableDirectory, household_way_of_talking,
 };
+use super::panel_pages::RegistryPanelPages;
 use super::speech::models_dir;
 use super::spoken_notifications::VoiceSpeechPath;
 use super::voice::{build_summoner, default_wake_sensitivity};
 use super::voice_session::VoiceWiring;
 use super::{ServerConfig, StartError};
 use crate::a2ui::CardService;
+use crate::about_you::AboutPeople;
 use crate::access_log::AccessLog;
 use crate::admin::Admin;
 use crate::admin_logs::AdminLogs;
@@ -46,7 +50,7 @@ use crate::db::event_log::SqliteEventLog;
 use crate::email::{BackgroundModels, EmailService, email_tools};
 use crate::enrolment::speaker::{SpeakerReports, TurnSpeakers};
 use crate::enrolment::{DatabaseVoiceStore, DatabaseWrongMatchLog, WrongMatchReporter};
-use crate::feedback::{FeedbackService, GitHubIssues, ServerLogAttachments};
+use crate::feedback::{FeedbackService, GitHubIssues, LiveReportAttachments};
 use crate::figures::FigureCatalog;
 use crate::harness::instructions::DeviceElsewhere;
 use crate::harness::who_talks::WhoTalks;
@@ -276,10 +280,14 @@ impl AppState {
         let feedback = Arc::new(FeedbackService::new(
             database.clone(),
             clock.clone(),
-            Arc::new(ServerLogAttachments),
+            Arc::new(LiveReportAttachments::new(
+                connections.clone(),
+                identity.clone(),
+            )),
             notifications.clone(),
             vault.clone(),
             Arc::new(github),
+            &config.data_dir,
         ));
         // A clone shares the providers put in later with the conversations.
         let providers = AiProviders::new(vault.clone());
@@ -309,9 +317,15 @@ impl AppState {
             connections.clone(),
             move || search_calendar.zone_name(),
         ));
+        let about_people = AboutPeople::new(database.clone(), clock.clone());
         let mut gateway = Gateway::new(permissions.clone());
         for tool in base_tools(lists.clone())
             .into_iter()
+            .chain(about_person_tools(Arc::new(about_people.clone())))
+            .chain(help_tools(Arc::new(RegistryPanelPages::new(
+                connections.clone(),
+                identity.clone(),
+            ))))
             .chain(list_tools(lists.clone()))
             .chain(media_tools(media.clone()))
             .chain(live_information_tools(live_information.clone()))
@@ -366,6 +380,7 @@ impl AppState {
         conversations.set_who_talks(Box::new(move |from| {
             WhoTalks::read(
                 &known_people,
+                &about_people,
                 &from.actor.device,
                 from.actor.person.as_ref(),
                 from.speaker_is_known,
@@ -399,6 +414,10 @@ impl AppState {
             Arc::new(ConversationApprovalTurns::new(settled_sender)),
         )?);
         conversations.set_tool_input_watcher(cards.clone());
+        let shown_cards = cards.clone();
+        conversations.set_unsent_on_cards(Box::new(move |conversation_id, actor| {
+            shown_cards.unsent_on_cards(conversation_id, actor)
+        }));
         conversations.set_approval_asker(Arc::new(TurnApprovalAsker::new(
             approvals.clone(),
             identity.clone(),

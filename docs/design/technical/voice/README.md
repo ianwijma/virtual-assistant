@@ -62,7 +62,8 @@ project works and is the starting point here. The detail is in
   runs on Android and iOS. The local voices (Piper, Kokoro) are run
   directly with `ort`, with espeak-ng making the phonemes, so that their
   timings can be read. See [text to speech](text-to-speech.md#local-voices).
-- **Audio format:** 16 kHz, one channel, 16-bit, in 20 ms frames, sent as
+- **Audio format:** 16 kHz from the microphone and 24 kHz for the
+  assistant's speech, one channel, 16-bit, in 20 ms frames, sent as
   binary messages on the device's connection. A binary message carries
   only the samples, little-endian 16-bit, one 20 ms frame, with no
   header. A device sends one microphone stream, and the server tells
@@ -187,15 +188,19 @@ the person started and stopped speaking, when each call to a provider or
 a tool was made and when its answer came back, how long a cloud voice
 took to arrive, and when the first sound was played. It is shown per
 request in the [admin panel](../clients/web-admin.md), as in the earlier
-voice assistant. It records timings, and does not need to record what was
-said. It is how latency is understood and improved.
+voice assistant. It is how latency is understood and improved. It records
+timings, and where in the conversation the words are, not the words
+themselves. A typed request has a timeline too, with fewer steps.
 
 Each request's timeline is stored in the database, with its steps, so
 that the admin panel's timeline view can show it.
 
 A stored timeline records the device and the person the request came
 from, so the Admin pages: logs can filter on them. The tables are keyed by
-`request_timeline_id`, and the building thread chooses their columns.
+`request_timeline_id`, and the building thread chooses their columns. Two of
+them are `request_timeline_conversations`, the entry of the conversation that
+holds the words, and `request_timeline_tool_calls`, one row for each use of a
+tool with its name, start, end and outcome.
 
 Stored timelines are kept for 1 year, like the other logs. An older one is
 deleted with its steps and its screens.

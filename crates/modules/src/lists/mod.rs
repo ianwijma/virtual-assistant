@@ -717,7 +717,8 @@ impl Tool for Remember {
     fn spec(&self) -> ToolSpec {
         spec(
             "lists.remember",
-            "Remember something as a note of the person asking, for example a recipe or an idea.",
+            "Remember something as a note of the person asking, for example a recipe or an idea. \
+             Something about the person themselves goes to `about_person.remember`.",
             json!({
                 "type": "object",
                 "properties": {

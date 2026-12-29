@@ -25,7 +25,8 @@ tags, no code fence and no surface() line. Give each statement its own line.";
 const INTRODUCTION: &str = "Show a card in the chat on the person's screen: a choice, a form, a \
 picture or a summary. Use one without being asked for a list, a comparison, steps, or three or \
 more facts, and say one short line next to it. A button with Event(...) sends the person's answer back to you, with what \
-they entered. The words you say are the spoken form of the card.";
+they entered. A card on which they choose or enter something always needs one; when you leave it \
+out, a Done button with the event `done` is added. The words you say are the spoken form of the card.";
 
 /// The catalogues, loaded once.
 pub(super) struct Catalogues {

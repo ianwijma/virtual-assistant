@@ -453,7 +453,7 @@ every kind and source (decision 1717).
   copy: it confirms each message as soon as the page has it, so the server
   keeps nothing for it. The web app keeps a copy: it confirms once its
   store in the browser has written the message, and it alerts only while
-  its page is open (decision 2446).
+  its page is open (decision 2548).
 - **Settled anywhere, the phone takes its system notification down**
   (decision 1719). A change that moves a notification to Settled, on
   another device or on the phone itself, is handled on the phone as a

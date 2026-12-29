@@ -747,6 +747,15 @@ impl NotificationService {
         Ok(())
     }
 
+    /// The feedback report a notification is about. None when it is about none, or is
+    /// gone. Only an admin may be told.
+    pub fn feedback_report_of(
+        &self,
+        notification: &NotificationId,
+    ) -> Result<Option<String>, PortError> {
+        self.store.feedback_report(notification)
+    }
+
     /// Post the notice that a new version of the server is ready, to one
     /// person. It is answered with the `accept` or `skip_version` action.
     pub fn post_update_notice(&self, person: PersonId, title: &str, body: &str) -> NotificationId {
@@ -1188,6 +1197,20 @@ impl NotificationService {
     pub(super) fn send_built(&self, sends: Vec<(DeviceId, Envelope)>) {
         for (device, envelope) in sends {
             self.devices.send(&device, envelope);
+        }
+    }
+
+    /// Send a message that is not a notification to every connected device of
+    /// every admin. A device that is away does not get it later.
+    pub fn send_to_admins<M: Message>(&self, message: &M) {
+        for admin in self.directory.admins() {
+            for device in self.directory.devices_of(&admin) {
+                let id = self.message_ids.lock().unwrap().next();
+                match wrap(id, message) {
+                    Ok(envelope) => self.devices.send(&device, envelope),
+                    Err(error) => tracing::error!("cannot build a message for admins: {error}"),
+                }
+            }
         }
     }
 

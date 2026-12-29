@@ -25,6 +25,7 @@ use heem_protocol::admin::{
     TestProvider, TestTranscription, TestVoice, TranscriptionTested, VoiceTested, WakePhrase,
     WriteSettings,
 };
+use heem_protocol::audio::AudioFrame;
 use heem_protocol::devices::{DeviceDone, RevokeDevice};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{DeviceId, PersonId};
@@ -106,6 +107,7 @@ fn draft(name: &str, owner: AssistantOwner) -> AssistantDraft {
         devices: DeviceChoice::All,
         listen_after_wake_ms: None,
         strictness_percent: None,
+        elevenlabs_voice: None,
     }
 }
 
@@ -287,7 +289,7 @@ async fn an_admin_uses_providers_speech_vault_and_settings() {
         .set_speech_engines(heem_server::admin::SpeechEngines {
             text_to_speech: Some(Arc::new(FakeTextToSpeech::new())),
             speech_to_text: Some(Arc::new(FakeSpeechToText::new("hello there", 1))),
-            voice_id: None,
+            ..Default::default()
         });
     let written: SettingsWritten = w
         .admin
@@ -306,17 +308,17 @@ async fn an_admin_uses_providers_speech_vault_and_settings() {
             voice_id: "amy".to_string(),
             language: "nl".to_string(),
             sentence: Some("one two three".to_string()),
+            elevenlabs_voice: None,
         })
         .await;
     assert_eq!(voice.frames.len(), 3);
     let heard: TranscriptionTested = w
         .admin
         .ask(&TestTranscription {
-            provider_name: None,
             language: "nl".to_string(),
+            frames: vec![AudioFrame::silence(); 3],
         })
         .await;
-    assert!(heard.works);
     assert_eq!(heard.transcript, "hello there");
 
     // The set-up's speech step is stored as the household's values.
@@ -724,6 +726,7 @@ async fn a_member_gets_only_their_own_things() {
             voice_id: "amy".to_string(),
             language: "en".to_string(),
             sentence: None,
+            elevenlabs_voice: None,
         },
     )
     .await;

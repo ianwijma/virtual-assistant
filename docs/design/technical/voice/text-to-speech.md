@@ -26,11 +26,22 @@ assistant, where this part works. It is to be confirmed in Rust.
 - **The Piper voice "lessac" is not used.** It is trained on restricted
   data.
 - The first cloud providers are ElevenLabs and Cartesia.
-- **ElevenLabs speaks with Flash v2.5** (`eleven_flash_v2_5`) by default,
-  as a setting. It was the fastest in the timing research (200 ms to
-  first sound against 546 ms for v4 turbo, see
-  [tag timing](../../../reference/tag-timing.md)). Cartesia uses
-  `sonic-3`.
+- **ElevenLabs speaks with v4 Turbo** (`eleven_v4_turbo`) by default. On
+  28 December 2026 it gave its first sound after 232 ms, against 242 ms
+  for Flash v2.5 and 1064 ms for v4 (the middle of three short sentences
+  on the development machine). It costs the same as Flash, and it can
+  laugh and whisper. Cartesia uses `sonic-3`.
+- **Each assistant has its own ElevenLabs settings:** the model, how
+  steady the voice is (stability) and how close it stays to the original
+  (similarity). Only what an admin moved is stored and sent. With neither
+  moved the voice speaks with its own values at ElevenLabs. With one moved
+  ElevenLabs uses its usual value for the other: 50% stability, 75%
+  similarity.
+- **Speech is 24 kHz from the voice to the speaker,** and the microphone
+  stays at 16 kHz. At 16 kHz a voice loses everything above 8 kHz and
+  sounds dull next to the company's own website. A device brings the
+  speech to the rate of its speaker with a filter, never by drawing
+  straight lines between the samples, which adds false tones.
 - Each [assistant](assistants.md) has its own voice.
 - English first, built so that other languages can be added.
 - **Speech is produced on the server only, for now.** Devices play the
@@ -266,6 +277,15 @@ Assumed, needing a build to confirm:
 - Kokoro sounds the same with espeak-ng's phonemes as with misaki. It was
   not compared by ear.
 
+## Later
+
+- **Designing a voice:** an admin describes a voice in words, and an
+  assistant gets it. ElevenLabs offers this.
+- **Sound effects** made by ElevenLabs, for timers and stories.
+
+Each is a piece of work of its own.
+
 ## Open questions
 
-None at the moment.
+None at the moment. A reading is under "To confirm" in
+[the open questions](../../../open-questions.md#cloud-voices-and-live-transcription).

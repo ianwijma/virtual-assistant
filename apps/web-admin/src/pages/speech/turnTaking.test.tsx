@@ -62,7 +62,7 @@ function server(denied: string[] = []) {
       return {
         type: "speech.voices_listed",
         id: 1,
-        body: { voices: [], cloud_providers: [] },
+        body: { voices: [], cloud_providers: [], transcription_providers: [] },
       };
     },
   } as unknown as Bridge;

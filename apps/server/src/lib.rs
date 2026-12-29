@@ -1,6 +1,7 @@
 //! The Heem server.
 
 pub mod a2ui;
+pub mod about_you;
 pub mod access_log;
 pub mod admin;
 pub mod admin_logs;

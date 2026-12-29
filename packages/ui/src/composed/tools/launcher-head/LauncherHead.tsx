@@ -1,4 +1,4 @@
-import { SquaresFour } from "@heem/assets/icons";
+import { CaretLeft, SquaresFour } from "@heem/assets/icons";
 import {
   type HTMLAttributes,
   type KeyboardEvent,
@@ -42,6 +42,10 @@ export type LauncherHeadProps = {
   onAllChosen?: () => void;
   /** Esc with no words and no area: close the launcher. */
   onClose?: () => void;
+  /** A view is open: a Back button stands before the line. */
+  onBack?: () => void;
+  /** What is under the head takes the keyboard: Tab goes on into it. */
+  tabGoesOn?: boolean;
   /** Talking: the compact chat bar takes the line's place and the chips go. It is the conversation's own part. */
   chatBar?: ReactNode;
   /** The server is waited for: the thin line shows over the hairline. */
@@ -75,6 +79,8 @@ export function LauncherHead({
   onAreaChange,
   onAllChosen,
   onClose,
+  onBack,
+  tabGoesOn,
   chatBar,
   waiting,
   waitStill,
@@ -129,6 +135,7 @@ export function LauncherHead({
       event.shiftKey,
       // The talking view has no chips: Tab is left to the chat bar.
       chatBar ? 0 : chipCount,
+      tabGoesOn,
     );
     if (next === undefined) return;
     event.preventDefault();
@@ -160,13 +167,33 @@ export function LauncherHead({
       >
         {chatBar ?? (
           <>
-            <Search
-              launcher
-              value={words}
-              onValueChange={setWords}
-              placeholder={open ? open.placeholder : placeholder}
-              className={resting ? "caret-transparent!" : undefined}
-            />
+            <div className="flex items-center">
+              {onBack ? (
+                <Button
+                  kind="quiet"
+                  size="small"
+                  iconOnly
+                  aria-label="Back"
+                  icon={<CaretLeft />}
+                  onClick={() => {
+                    onBack();
+                    focusLine();
+                  }}
+                  className="ml-3 flex-none"
+                />
+              ) : null}
+              <Search
+                launcher
+                value={words}
+                onValueChange={setWords}
+                placeholder={open ? open.placeholder : placeholder}
+                className={cx(
+                  "min-w-[0] flex-1",
+                  onBack ? "pl-2!" : undefined,
+                  resting ? "caret-transparent!" : undefined,
+                )}
+              />
+            </div>
             <ChipRow aria-label="Areas" className="px-2! pt-1! pb-2!">
               {areas.map((one, place) => (
                 <ChoiceChip

@@ -134,7 +134,7 @@ Status: draft. Only the outline is decided.
   device that holds its own copy right away: the server wakes those devices.
 - **Which devices hold their own copy of timers:** every device with a
   device store, which are the desktop client, the phone, the tablet and
-  the web app (decisions 2356 and 2443), not the admin panel. A household
+  the web app (decisions 2356 and 2546), not the admin panel. A household
   device does, and a personal device whose form is phone, tablet, desktop
   or web app. The web app rings only
   while its page is open.

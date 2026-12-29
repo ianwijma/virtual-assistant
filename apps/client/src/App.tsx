@@ -1,5 +1,9 @@
 import { Monitor } from "@heem/assets/icons";
-import { createResetRunner, watchQuietState } from "@heem/screens";
+import {
+  createResetRunner,
+  useHeemVersions,
+  watchQuietState,
+} from "@heem/screens";
 import {
   type AllAreasLink,
   dropSheets,
@@ -9,8 +13,9 @@ import {
   useSheetIsOpen,
 } from "@heem/ui";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShownAccent } from "./accent/useShownAccent";
 import {
   assistantApart,
@@ -27,7 +32,11 @@ import {
   tauriEnrolmentRecorder,
 } from "./enrolment/tauriEnrolment";
 import { useVoiceRecorded } from "./enrolment/useVoiceRecorded";
-import { onLauncherCommand } from "./launcher/launcherHost";
+import {
+  areasInLauncher,
+  onLauncherCommand,
+  openLauncherAfterSetUp,
+} from "./launcher/launcherHost";
 import { useWindowPlayback } from "./media/useWindowPlayback";
 import { createNotificationHub } from "./notificationHub";
 import {
@@ -50,10 +59,15 @@ import {
   isPhone,
   openAdminPanel,
   pressEscape,
+  reportOfNotification,
   useBackButton,
   useOpeningScreen,
+  watchTappedNotification,
 } from "./phone";
 import { DesktopScreens } from "./screens";
+import { watchVoiceState } from "./screens/lastVoiceState";
+import { sidePersonOf } from "./screens/sidePerson";
+import { usePeople } from "./screens/usePeople";
 import { useSession, watchSession } from "./screens/useSession";
 import {
   bridgeSettingsStore,
@@ -79,6 +93,7 @@ import {
   useListeningNow,
   useMicrophoneMute,
 } from "./settings";
+import { closedWindow } from "./settings/closedWindow";
 import { deviceForm } from "./setup/device-form";
 import { followSession, voiceStepDoneLocation } from "./setup/followSession";
 import { SetupScreen } from "./setup/SetupScreen";
@@ -105,15 +120,21 @@ const desktopNotificationSound =
 // phone's only (see `open_page.rs`).
 const openBrowser = (url: string): Promise<void> =>
   phone ? openUrl(url) : invoke("open_page", { url });
-// The admin adds a GitHub token on the admin panel's page "Feedback".
-const addGithubToken = async () => {
+// How long a touch on a report's notification waits for the server.
+const REPORT_WAIT_MS = 60_000;
+/** Opens a page of the admin panel, and gives why that failed. */
+const openPanelPage = async (page: string) => {
   const result = await openAdminPanel(
     notificationHub.bridge,
     openBrowser,
-    "features/feedback",
+    page,
   );
   return result.ok ? undefined : result.error;
 };
+// The admin adds a GitHub token on the admin panel's page "Feedback".
+const addGithubToken = () => openPanelPage("feedback");
+// What the assistants know about a person is on a page of the admin panel.
+const openAboutYou = () => openPanelPage("about-you");
 // One subscription to the notification messages feeds the card shelf and the
 // Overview list, so a notification sent before the screens mount reaches both.
 const notificationHub = createNotificationHub(bridge);
@@ -121,6 +142,7 @@ const notificationHub = createNotificationHub(bridge);
 // screens mount: the session facts listen from the start too. The screens get
 // the hub's bridge, so the store is watched on that same one.
 watchSession(notificationHub.bridge);
+watchVoiceState(notificationHub.bridge);
 watchQuietState(notificationHub.bridge);
 // The feed of the cards this page draws. On a personal desktop the cards have a
 // window of their own (CardsRoot), so there are none here. The fake feed is for
@@ -229,9 +251,31 @@ const settingsStore = bridgeSettingsStore(bridge, deviceOwner, personOwner);
 const areaAtStart =
   new URLSearchParams(location.search).get("area") ?? undefined;
 
+// The launcher has the areas: this window is the set-up and the settings.
+const onlySettings = areasInLauncher;
+/**
+ * Closes this window. A sign-out or a reset runs in its page: while it works the
+ * window stays, for some seconds, and while it waits for home or for a restart
+ * the window only goes out of sight. Closed for good, it would stay half done.
+ */
+const { close: closeWindow } = closedWindow(resetRunner, {
+  close: (isBusy) => {
+    invoke("main_window_close", { isBusy }).catch((error) =>
+      console.warn("the window could not be closed", error),
+    );
+  },
+  show: () => {
+    invoke("main_window_show_again").catch((error) =>
+      console.warn("the window could not come back", error),
+    );
+  },
+});
+
 /** `?view=settings` or `?view=main` opens that screen at start. */
 function startScreen(): Screen {
   const view = new URLSearchParams(location.search).get("view");
+  // This window has no areas then.
+  if (view === "main" && onlySettings) return "setup";
   return view === "settings" || view === "main" ? view : "setup";
 }
 
@@ -239,11 +283,21 @@ function startScreen(): Screen {
 export function App(props: { walk?: boolean }) {
   const walk = props.walk ?? false;
   const [screen, setScreen] = useState<Screen>(startScreen);
+  // The desktop names the window after what it shows.
+  useEffect(() => {
+    if (inMock || phone) return;
+    invoke("main_window_shows", { settings: screen === "settings" }).catch(
+      (error) => console.warn("the window could not be named", error),
+    );
+  }, [screen]);
   // The screens to go back to, the last one on top. A window built straight
   // into the settings (by the launcher, for a paired person) goes back to the
   // main home, not to the set-up.
   const before = useRef<Screen[]>(screen === "settings" ? ["main"] : []);
-  const goBack = () => setScreen(before.current.pop() ?? "setup");
+  const goBack = () => {
+    if (onlySettings) closeWindow();
+    else setScreen(before.current.pop() ?? "setup");
+  };
   const {
     cards,
     showCard,
@@ -260,8 +314,17 @@ export function App(props: { walk?: boolean }) {
   // The shared screens mount from the start (hidden): they listen for the
   // session's welcome, which comes before the set-up ends.
   const [reached, setReached] = useState<ReadonlySet<Screen>>(
-    () => new Set([screen, "main"]),
+    () => new Set(onlySettings ? [screen] : [screen, "main"]),
   );
+  // The set-up is over. Where the launcher has the areas it opens now, and this
+  // window goes away.
+  const openMain = () => {
+    if (!onlySettings) return setScreen("main");
+    bridge.send("session.page_location", { location: "main" });
+    openLauncherAfterSetUp();
+  };
+  const openMainNow = useRef(openMain);
+  openMainNow.current = openMain;
   if (!reached.has(screen)) {
     setReached(new Set([...reached, screen]));
   }
@@ -297,7 +360,7 @@ export function App(props: { walk?: boolean }) {
   const [areaRequest, setAreaRequest] = useState<{ key: string; at: number }>();
   useEffect(() => {
     if (inMock) return;
-    return onLauncherCommand((request) => {
+    return onLauncherCommand("main", (request) => {
       // Before the set-up ends there is nothing to open.
       if (screenNow.current === "setup") return;
       if (request.command === "open_settings") {
@@ -312,10 +375,31 @@ export function App(props: { walk?: boolean }) {
     });
   }, []);
 
+  // The window of the settings is closed: what is not saved, and a recording
+  // that runs, are asked about first.
+  const unsaved = useRef(false);
+  const [leaveRequest, setLeaveRequest] = useState(0);
+  const askToLeave = () => {
+    if (unsaved.current) setLeaveRequest((count) => count + 1);
+    else goBack();
+  };
+  const askToLeaveNow = useRef(askToLeave);
+  askToLeaveNow.current = askToLeave;
+  useEffect(() => {
+    if (!onlySettings) return;
+    const stop = getCurrentWindow().onCloseRequested((event) => {
+      // This page closes it, so that nothing is lost or left half done.
+      event.preventDefault();
+      if (screenNow.current !== "settings") closeWindow();
+      else leaveSettingsThenNow.current(() => askToLeaveNow.current());
+    });
+    return () => void stop.then((stopListening) => stopListening());
+  }, []);
+
   // Above every page, so that music goes on in Settings too.
   const { playback, onCard } = useWindowPlayback(
     notificationHub.bridge,
-    "main",
+    onlySettings ? "settings" : "main",
   );
   const musicPlayer = useMusicPlayer(playback);
   // The small playing row was touched: back to the player's card in Chat.
@@ -399,7 +483,11 @@ export function App(props: { walk?: boolean }) {
     unauthenticated,
     assistants,
   } = useSession(notificationHub.bridge);
+  const version = useHeemVersions(notificationHub.bridge);
   const voiceRecorded = useVoiceRecorded(notificationHub.bridge);
+  // At the foot of the settings' side bar.
+  const people = usePeople(notificationHub.bridge, personId ?? "");
+  const me = people.find((entry) => entry.personId === personId);
   const householdDevices = useHouseholdDevices(
     notificationHub.bridge,
     personId,
@@ -468,23 +556,50 @@ export function App(props: { walk?: boolean }) {
   );
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminError, setAdminError] = useState<string>();
+  const openPanel = useCallback((page?: string) => {
+    setAdminBusy(true);
+    setAdminError(undefined);
+    void openAdminPanel(notificationHub.bridge, openBrowser, page).then(
+      (result) => {
+        setAdminBusy(false);
+        if (!result.ok) setAdminError(result.error);
+      },
+    );
+  }, []);
   const adminLink: AllAreasLink = {
     key: "admin-panel",
     label: "Admin panel",
     icon: Monitor,
     busy: adminBusy,
     error: adminError,
-    onPress: () => {
-      setAdminBusy(true);
-      setAdminError(undefined);
-      void openAdminPanel(notificationHub.bridge, openBrowser).then(
-        (result) => {
-          setAdminBusy(false);
-          if (!result.ok) setAdminError(result.error);
-        },
-      );
-    },
+    onPress: () => openPanel(),
   };
+  // On a phone a report is reviewed in the admin panel: a touch on its
+  // notification opens the browser there, once the server can sign it in.
+  const [tapped, setTapped] = useState<{
+    notificationId: string;
+    at: number;
+  }>();
+  useEffect(() => {
+    if (!phone) return;
+    return watchTappedNotification((notificationId) =>
+      setTapped({ notificationId, at: Date.now() }),
+    );
+  }, []);
+  useEffect(() => {
+    if (!tapped || !signedIn) return;
+    setTapped(undefined);
+    // Not a browser out of nowhere, when home is only reached much later.
+    const isLate = () => Date.now() - tapped.at > REPORT_WAIT_MS;
+    if (isLate()) return;
+    reportOfNotification(notificationHub.bridge, tapped.notificationId).then(
+      (reportKey) => {
+        if (reportKey && !isLate()) openPanel(`feedback/${reportKey}`);
+      },
+      // The connection was lost: Heem is open, and its list has the row.
+      () => {},
+    );
+  }, [tapped, signedIn, openPanel]);
 
   // Only the set-up is left for the main screens; a visit to Settings stays.
   const [onlyVoiceStep, setOnlyVoiceStep] = useState(false);
@@ -495,8 +610,9 @@ export function App(props: { walk?: boolean }) {
       followSession(bridge, {
         inSetup: () => screenNow.current === "setup",
         toVoiceStep: () => setOnlyVoiceStep(true),
-        toMain: () =>
-          setScreen((current) => (current === "setup" ? "main" : current)),
+        toMain: () => {
+          if (screenNow.current === "setup") openMainNow.current();
+        },
         // The page holds what it showed of the last person in many places, so
         // it loads anew. The mock's welcome never names a device.
         startAgain: () => {
@@ -546,7 +662,7 @@ export function App(props: { walk?: boolean }) {
               });
             }}
             onFinished={() => {
-              if (!startsAgain.current) setScreen("main");
+              if (!startsAgain.current) openMain();
             }}
           />
         </div>
@@ -591,6 +707,12 @@ export function App(props: { walk?: boolean }) {
               onOpenKeyChange={setOpenKey}
               links={personId !== undefined ? [adminLink] : undefined}
               onAddGithubToken={addGithubToken}
+              onOpenPanelPage={openPanelPage}
+              onOpenReport={
+                phone
+                  ? (reportKey) => openPanel(`feedback/${reportKey}`)
+                  : undefined
+              }
             />
           )}
         </div>
@@ -599,6 +721,7 @@ export function App(props: { walk?: boolean }) {
         <div className={slot("settings")}>
           <SettingsView
             store={phone ? watchedStore : settingsStore}
+            version={version}
             householdDevices={householdDevices}
             assistants={assistants}
             leaveGate={leaveGate}
@@ -625,6 +748,20 @@ export function App(props: { walk?: boolean }) {
             initialGroupId={settingsGroupAtStart}
             active={screen === "settings" && !cardListOpen}
             onLeave={goBack}
+            ownWindow={
+              phone || kiosk
+                ? undefined
+                : {
+                    person: sidePersonOf(me),
+                    onBack: onlySettings
+                      ? undefined
+                      : () => leaveSettingsThen(askToLeave),
+                  }
+            }
+            leaveRequest={leaveRequest}
+            onUnsavedChanges={(next) => {
+              unsaved.current = next;
+            }}
             playingRow={
               musicPlayer || callLive ? (
                 <div className="flex flex-col gap-2">
@@ -659,6 +796,8 @@ export function App(props: { walk?: boolean }) {
             hideDesktopOnly={phone}
             showOpeningScreen={phone}
             showVibration={phone && deviceForm() === "phone"}
+            // A household device has no person it could be about.
+            onOpenAboutYou={personId === undefined ? undefined : openAboutYou}
             // The household tablet files no reports from its settings.
             feedback={
               kiosk

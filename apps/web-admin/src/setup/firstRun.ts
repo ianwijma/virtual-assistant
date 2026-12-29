@@ -1,5 +1,6 @@
 import type { Bridge, MailSecurity, Role, SetupNeeded } from "@heem/bridge";
 import { askWithLimit } from "@heem/screens/waits";
+import type { Place } from "../address";
 import { nameOf } from "../pages/member/memberCalls";
 import type { AssistantInterface, MadeAssistant } from "./assistants";
 
@@ -145,13 +146,11 @@ export type Opened = {
   householdName: string;
   /** This browser's own device; absent on the mock. */
   device?: string;
-  /** After a reload: the person whose page was open. */
-  personId?: string;
+  /** The place to open at, from the address. None: the landing page. */
+  place?: Place;
   /** The signed-in person and their role, from the welcome or the grant. */
   person?: string;
   role?: Role;
-  /** After a reload: the features page that was open, by its key. */
-  featureName?: string;
   /** What the set-up learned; only right after the set-up. */
   household?: Household;
 };

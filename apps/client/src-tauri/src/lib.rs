@@ -181,9 +181,15 @@ fn main_window<'a, M: Manager<tauri::Wry>>(
     let window = WebviewWindowBuilder::new(manager, "main", WebviewUrl::App(page.into()));
     #[cfg(desktop)]
     let window = window
-        .title("Heem")
+        .title(launcher::main_window_title(page.contains("view=settings")))
         .inner_size(960.0, 640.0)
         .decorations(true);
+    #[cfg(desktop)]
+    let window = if launcher::has_the_areas(manager) {
+        window.initialization_script(launcher::AREAS_IN_LAUNCHER_SCRIPT)
+    } else {
+        window
+    };
     // The cards have a window of their own: this page draws none.
     #[cfg(desktop)]
     let window = match manager.get_webview_window(card_window::CARDS_WINDOW) {
@@ -702,7 +708,7 @@ fn settle_in_for_person(store: &DeviceStore) {
 }
 
 /// Whether this start goes on with the voice step of the set-up.
-#[cfg(target_os = "linux")]
+#[cfg(desktop)]
 fn voice_step_is_left(store: &DeviceStore) -> bool {
     let page = futures::executor::block_on(LastPageStore::kept(store));
     page.is_ok_and(|page| page.as_deref() == Some(storage::VOICE_STEP_PAGE))
@@ -742,6 +748,8 @@ fn feed_listening(mut taps: VoiceTaps, app: tauri::AppHandle) -> VoiceTaps {
         let app = app.clone();
         taps.text = Some(Box::new(move |message, stored| {
             text(message, stored);
+            #[cfg(target_os = "linux")]
+            linux::tray::on_server_text(&app, message);
             if let Some(control) = app.try_state::<listening::ListeningControl>() {
                 listening::conversation::on_server_text(&control, message);
             }
@@ -1046,7 +1054,7 @@ pub fn run() {
                 #[cfg(desktop)]
                 if window.label() == "main" {
                     card_window::main_window_gone(window.app_handle());
-                    heem_bridge::tauri::main_window_gone(window.app_handle());
+                    heem_bridge::tauri::begin_without_a_main_window(window.app_handle());
                 }
             }
         });
@@ -1068,7 +1076,7 @@ pub fn run() {
     // First of the plugins: a second start hands its command line to this
     // process and quits. `--toggle-microphone` opens or closes the microphone,
     // `--toggle-mute` mutes or unmutes it, `--open-launcher` opens the launcher.
-    // Without a flag the main window comes forward.
+    // Without a flag the app comes forward: the launcher, or the main window.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
         if argv
@@ -1151,11 +1159,15 @@ pub fn run() {
                 // Also before the main window, which keeps the assistant's
                 // page where there is no such window.
                 assistant_window::create(app);
+                // The launcher's own window, hidden, so its page listens from
+                // the start. The main window has no areas when this one does.
+                launcher::create_launcher_window(app)?;
             }
             // A start at login opens no window. The tray, the launcher and a
             // second start open it. With nobody signed in the window opens: a
             // sign-out starts the app again with the same flag. So it does with
             // the voice step left, after another person paired the computer.
+            // Once the set-up is done the launcher opens in its place.
             #[cfg(target_os = "linux")]
             let in_tray = linux::login_start::started_in_tray()
                 && app.try_state::<Arc<DeviceStore>>().is_some_and(|store| {
@@ -1163,7 +1175,13 @@ pub fn run() {
                 });
             #[cfg(not(target_os = "linux"))]
             let in_tray = false;
-            if !in_tray {
+            #[cfg(desktop)]
+            let opens_launcher = launcher::stands_for_the_app(app);
+            #[cfg(not(desktop))]
+            let opens_launcher = false;
+            if in_tray || opens_launcher {
+                heem_bridge::tauri::begin_without_a_main_window(app.handle());
+            } else {
                 build_main_window(app, &page)?;
             }
             #[cfg(target_os = "linux")]
@@ -1174,12 +1192,13 @@ pub fn run() {
                     linux::keep_awake::start(&window);
                 }
             }
-            // The launcher's own window, hidden, so its page listens from the start.
             #[cfg(desktop)]
             if !household {
-                launcher::create_launcher_window(app)?;
-                app.state::<command_keys::EarlyRequests>()
-                    .launcher_ready(app.handle());
+                let requests = app.state::<command_keys::EarlyRequests>();
+                if !in_tray && opens_launcher {
+                    requests.app_started();
+                }
+                requests.launcher_ready(app.handle());
             }
             Ok(())
         });
@@ -1249,7 +1268,13 @@ pub fn run() {
         launcher::launcher_action_used,
         launcher::launcher_hide,
         launcher::launcher_hand_over,
+        launcher::launcher_after_set_up,
+        launcher::launcher_page_listens,
+        launcher::main_window_close,
+        launcher::main_window_show_again,
+        launcher::main_window_shows,
         launcher::launcher_set_size,
+        launcher::launcher_keep_size,
         media_relay::media_relay_address,
         media_relay::media_relay_youtube_address,
         stated_capabilities::device_capabilities,

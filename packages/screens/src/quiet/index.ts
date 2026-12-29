@@ -1,7 +1,12 @@
 export { AdminReach, useRefreshCount } from "./AdminReach";
 export { AdminWaitLine } from "./AdminWaitLine";
 export { AwayFrame } from "./AwayFrame";
-export { type Quiet, QuietProvider, useQuiet } from "./QuietProvider";
+export {
+  type Quiet,
+  QuietFramed,
+  QuietProvider,
+  useQuiet,
+} from "./QuietProvider";
 export { QuietTop } from "./QuietTop";
 export {
   type QuietState,

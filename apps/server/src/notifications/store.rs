@@ -59,6 +59,15 @@ impl SqliteNotificationStore {
         self.save_with(records, |_| Ok(()))
     }
 
+    /// The feedback report a notification is about, if it is about one.
+    pub fn feedback_report(
+        &self,
+        notification: &NotificationId,
+    ) -> Result<Option<String>, PortError> {
+        self.db
+            .with(|connection| feedback_report_of(connection, &notification.0))
+    }
+
     /// Replace what is saved with `records`, and run `also` in the same
     /// transaction: both are stored, or neither.
     pub fn save_with(

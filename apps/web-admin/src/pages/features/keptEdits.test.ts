@@ -15,9 +15,9 @@ const report = {
     { factKey: "f2", label: "Version", value: "1" },
   ],
   logLines: [{ lineKey: "l1", text: "A secret line" }],
+  pictures: [{ pictureKey: "picture-0", width: 4, height: 3 }],
   shownRevision: 3,
   repository: "a/b",
-  newIssueLink: "",
   sendState: "waiting",
 } satisfies FeedbackReports["reports"][number];
 
@@ -25,7 +25,12 @@ test("of a report only the keys of what was removed are kept", () => {
   const saved: FeedbackReports = { reports: [report] };
   const draft = {
     reports: [
-      { ...report, attachedFacts: [report.attachedFacts[1]], logLines: [] },
+      {
+        ...report,
+        attachedFacts: [report.attachedFacts[1]],
+        logLines: [],
+        pictures: [],
+      },
     ],
   };
   const kept = keptFeedbackEdits.editsOf(saved, draft);

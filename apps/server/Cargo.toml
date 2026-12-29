@@ -25,6 +25,7 @@ heem-protocol = { workspace = true }
 heem-voice = { workspace = true }
 hostname = { workspace = true }
 if-addrs = { workspace = true }
+image = { workspace = true }
 include_dir = { workspace = true }
 jiff = { workspace = true }
 lettre = { workspace = true }
@@ -33,6 +34,7 @@ md-5 = { workspace = true }
 mdns-sd = { workspace = true }
 minisign-verify = { workspace = true }
 rcgen = { workspace = true }
+regex = { workspace = true }
 reqwest = { workspace = true }
 rusqlite = { workspace = true }
 rusqlite_migration = { workspace = true }

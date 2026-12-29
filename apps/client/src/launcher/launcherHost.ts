@@ -4,7 +4,13 @@
 import { openAssistantWindow } from "../assistantWindow/assistantWindow";
 import { onWindowMessage, tellWindows } from "../windowMessages";
 
-/** What the launcher asks of the main window. */
+/**
+ * The launcher has every area, as on a person's own computer: the main window is
+ * then the set-up, and after it the window of the settings.
+ */
+export const areasInLauncher = "__HEEM_AREAS_IN_LAUNCHER__" in globalThis;
+
+/** What a part of the app asks to open. */
 export type LauncherCommand =
   | { command: "open_area"; area_key: string }
   | { command: "open_settings" };
@@ -22,14 +28,20 @@ export type LauncherHost = {
   onFocusLost(listener: () => void): () => void;
   /** Give the window the size of the open view, centred. */
   setSize(size: { width: number; height: number }): void;
+  /** A person gave the window this size. */
+  keepSize(size: { width: number; height: number }): void;
+  /** The app is about to give the window this size, fitted to its screen. */
+  onSizing(
+    listener: (size: { width: number; height: number }) => void,
+  ): () => void;
 };
 
 /** The narrow size of the launcher list (LAUNCHER_NARROW_SIZE in launcher.rs). */
 export const launcherListSize = { width: 440, height: 500 };
 /** The clipboard view: the list with a preview beside it (540 wide on the launcher mock-up). */
 export const launcherWideSize = { width: 540, height: 500 };
-/** The settings view: the "Three columns" board (C) of the settings window. */
-export const launcherSettingsSize = { width: 930, height: 460 };
+/** An area, such as the lists: a column of all of them, and the open one. */
+export const launcherAreaSize = { width: 760, height: 560 };
 
 /** The event the desktop sends to the launcher page when the key opened it. */
 const OPEN_EVENT = "launcher-open";
@@ -37,19 +49,26 @@ const OPEN_EVENT = "launcher-open";
 const COMMAND_EVENT = "launcher-command";
 /** The event the desktop sends to the launcher page when its window lost the focus. */
 const FOCUS_LOST_EVENT = "launcher-focus-lost";
+/** The event the desktop sends before it gives the launcher window a size. */
+const SIZING_EVENT = "launcher-sizing";
 
-/** Wait for the event module, listen, and give back the way to stop. */
+/**
+ * Wait for the event module, listen, and give back the way to stop.
+ * `onListening`: from now on nothing is missed.
+ */
 function listenTo<Payload>(
   event: string,
   listener: (payload: Payload) => void,
+  onListening?: () => void,
 ): () => void {
   let stopped = false;
   let stop: (() => void) | undefined;
   import("@tauri-apps/api/event")
     .then(({ listen }) => listen<Payload>(event, (e) => listener(e.payload)))
     .then((unlisten) => {
-      if (stopped) unlisten();
-      else stop = unlisten;
+      if (stopped) return unlisten();
+      stop = unlisten;
+      onListening?.();
     })
     .catch((error) => console.warn("launcher: could not listen", error));
   return () => {
@@ -80,13 +99,29 @@ export function tauriLauncherHost(): LauncherHost {
       return listenTo<null>(OPEN_EVENT, listener);
     },
     onFocusLost(listener) {
-      return listenTo<null>(FOCUS_LOST_EVENT, listener);
+      // The window can be there before this page, and lose the focus unheard.
+      return listenTo<null>(FOCUS_LOST_EVENT, listener, () => {
+        invokeCommand("launcher_page_listens").catch((error) =>
+          console.warn("launcher: could not say that it listens", error),
+        );
+      });
     },
     setSize({ width, height }) {
-      // The desktop resizes and centres it: the window is not resizable by
-      // hand, and a window manager may ignore a plain move.
+      // The desktop resizes and centres it: a window manager may ignore a
+      // plain move.
       invokeCommand("launcher_set_size", { width, height }).catch((error) =>
         console.warn("launcher: could not resize", error),
+      );
+    },
+    keepSize({ width, height }) {
+      invokeCommand("launcher_keep_size", { width, height }).catch((error) =>
+        console.warn("launcher: could not keep the size", error),
+      );
+    },
+    onSizing(listener) {
+      return listenTo<{ width: number; height: number }>(
+        SIZING_EVENT,
+        listener,
       );
     },
   };
@@ -105,27 +140,47 @@ export function memoryLauncherHost(): LauncherHost {
       return () => {};
     },
     setSize() {},
+    keepSize() {},
+    onSizing() {
+      return () => {};
+    },
   };
 }
 
-/** The main window listens for what the launcher hands over. */
+/**
+ * What was asked of this window. An event reaches every page that listens, so
+ * each takes only what is its own: an area goes to the window that has them, the
+ * settings to the main window.
+ */
 export function onLauncherCommand(
+  own: "main" | "launcher",
   listener: (command: LauncherCommand) => void,
 ): () => void {
-  return listenTo<LauncherCommand>(COMMAND_EVENT, listener);
+  return listenTo<LauncherCommand>(COMMAND_EVENT, (asked) => {
+    const isForLauncher = asked.command === "open_area" && areasInLauncher;
+    if (isForLauncher === (own === "launcher")) listener(asked);
+  });
 }
 
-/** The event the main window sends to the launcher when the four chips change. */
+/** The set-up is over: the launcher opens and the main window goes away. */
+export function openLauncherAfterSetUp() {
+  invokeCommand("launcher_after_set_up").catch((error) =>
+    console.warn("launcher: could not open after the set-up", error),
+  );
+}
+
+/** The event that every window hears when the four pinned areas change. */
 const PINNED_AREAS_EVENT = "pinned-areas-changed";
 
 /**
- * The main window tells the launcher its four pinned areas changed. Only in
- * the desktop app; in a browser there is no launcher window to tell.
+ * This window tells the others that the four pinned areas changed: the launcher
+ * shows them as chips, and the main window on its bar where that has the areas.
+ * Only in the desktop app; in a browser there is no other window to tell.
  */
 export function announcePinnedAreas(keys: readonly string[]) {
   if (!("__TAURI_INTERNALS__" in window)) return;
   import("@tauri-apps/api/event")
-    .then(({ emitTo }) => emitTo("launcher", PINNED_AREAS_EVENT, keys))
+    .then(({ emit }) => emit(PINNED_AREAS_EVENT, keys))
     .catch((error) => console.warn("launcher: could not send chips", error));
 }
 
@@ -186,7 +241,7 @@ export function onPinnedAreasRequest(
   });
 }
 
-/** The launcher hears the main window's four pinned areas. */
+/** Hear the four pinned areas when a window changed them, also this one. */
 export function onPinnedAreasChanged(
   listener: (keys: string[]) => void,
 ): () => void {

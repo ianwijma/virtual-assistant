@@ -26,9 +26,10 @@ pub struct FileFeedback {
     pub device_report_key: String,
     /// A bug report or a suggestion.
     pub kind: FeedbackKind,
-    /// What the person wrote. Never changed later.
+    /// What the person wrote. Kept as it is: an admin's edit is kept beside it.
     pub words: String,
-    /// The version of the app.
+    /// The version of the app. The admin panel leaves it empty: it comes with
+    /// the server, which fills in its own version.
     pub app_version: String,
     /// For example `linux`, `android`.
     pub platform: String,
@@ -36,7 +37,20 @@ pub struct FileFeedback {
     pub device_type: String,
     /// The app's own recent log lines, oldest first.
     pub app_log_lines: Vec<String>,
+    /// The pictures the person added, as base64 of a JPEG or PNG file, at most
+    /// [`REPORT_PICTURES_MAX`]. The server keeps only what is seen in them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub pictures_base64: Vec<String>,
 }
+
+/// The most pictures of one report.
+pub const REPORT_PICTURES_MAX: usize = 4;
+
+/// The most bytes of one picture file. A page makes its pictures smaller first. A
+/// whole report has to go out within the time one message may take, also over a
+/// phone's connection away from home.
+pub const REPORT_PICTURE_BYTES_MAX: usize = 500_000;
 
 impl Message for FileFeedback {
     const TYPE: &'static str = "feedback.file";
@@ -69,6 +83,46 @@ impl Message for FeedbackRefused {
     const TYPE: &'static str = "feedback.refused";
 }
 
+/// Server to one device: a person made a report by talking to an assistant on it.
+/// The app says what goes with the report, with `feedback.device_described`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct DescribeReportDevice {
+    /// Names this question, so the answer can say which one it answers.
+    pub description_key: String,
+}
+
+impl Message for DescribeReportDevice {
+    const TYPE: &'static str = "feedback.describe_device";
+}
+
+/// Device to server: the app, and its own recent log lines. Answers
+/// `feedback.describe_device`, on the same connection.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ReportDeviceDescribed {
+    /// The key of the question.
+    pub description_key: String,
+    /// The version of the app.
+    pub app_version: String,
+    /// For example `linux`, `android`.
+    pub platform: String,
+    /// The app's own recent log lines, oldest first.
+    pub app_log_lines: Vec<String>,
+}
+
+impl Message for ReportDeviceDescribed {
+    const TYPE: &'static str = "feedback.device_described";
+}
+
+/// Server to the devices of every admin: a report came in, or one was sent or
+/// marked as reported. A page that lists the reports reads them again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ReportsChanged {}
+
+impl Message for ReportsChanged {
+    const TYPE: &'static str = "feedback.reports_changed";
+}
+
 /// Page to the app's own core: file a report. The server never gets this.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct DeviceFeedbackFile {
@@ -85,6 +139,10 @@ pub struct DeviceFeedbackFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub replaces_device_report_key: Option<String>,
+    /// The pictures the person added, as in `feedback.file`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub pictures_base64: Vec<String>,
 }
 
 impl Message for DeviceFeedbackFile {

@@ -2,24 +2,32 @@
 
 use std::collections::HashSet;
 use std::fmt;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::{FEEDBACK_REPOSITORY, SettingOwner};
 use heem_modules::feedback::{FeedbackFiler, FiledReport, ReportKey, ReportKind};
+use heem_protocol::feedback::ReportsChanged;
 use heem_protocol::ids::PersonId;
 use heem_protocol::people::Role as PersonRole;
 use rusqlite::Transaction;
 use sha2::{Digest, Sha256};
 
 use super::github::{CreateIssueError, IssueTracker, TokenCheck};
-use super::preview::{DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview, new_issue_link};
-use super::store::{
-    AttachmentContent, LogRemoval, NewReport, ReportEdit, ReportStatus, ReportSummary, SentIssue,
-    SqliteFeedbackStore, StoredReport,
+use super::pictures::{CleanPicture, PictureFolder};
+use super::preview::{
+    DEVICE_TYPE_FACT_LABEL, IssuePreview, PICTURES_COMING, PICTURES_FAILED, build_preview,
+    in_place_of_the_line, new_issue_link, title_fits, with_pictures,
 };
+use super::store::{
+    AttachmentContent, LogRemoval, NewPicture, NewReport, PictureUpload, ReportEdit, ReportStatus,
+    ReportSummary, SentIssue, SqliteFeedbackStore, StoredReport,
+};
+use super::without_secrets::without_secrets;
 use super::{DEFAULT_FEEDBACK_REPOSITORY, github_token_secret_name};
 use crate::db::Database;
 use crate::identity::Identity;
@@ -28,12 +36,27 @@ use crate::notifications::NotificationService;
 use crate::settings::SqliteSettingStore;
 use crate::vault::{Vault, VaultError};
 
-/// What is attached to a report. The real source is not decided yet.
+/// What a device says of itself for a report. What is not known is left out.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DeviceDetails {
+    /// The version of the app.
+    pub app_version: Option<String>,
+    /// For example `linux`, `android`.
+    pub platform: Option<String>,
+    /// For example `Phone`, `Desktop`.
+    pub device_type: Option<String>,
+    /// The app's own recent log lines, oldest first.
+    pub app_log_lines: Vec<String>,
+}
+
+/// What is attached to a report.
+#[async_trait::async_trait]
 pub trait ReportAttachments: Send + Sync {
-    /// The facts: app version, platform and device type, as label and value.
-    fn facts(&self, actor: &Actor) -> Vec<(String, String)>;
-    /// The recent log lines.
-    fn recent_logs(&self, actor: &Actor) -> Vec<String>;
+    /// The device a person made a report on by talking to an assistant. It may
+    /// have to be asked, so this can take a few seconds.
+    async fn device_details(&self, actor: &Actor) -> DeviceDetails;
+    /// The server's own recent log lines, oldest first.
+    fn server_log_lines(&self) -> Vec<String>;
 }
 
 /// How many of an app's own log lines a report keeps: the last ones.
@@ -45,8 +68,11 @@ const TITLE_CHARS_MAX: usize = 80;
 /// The most characters kept of the person's words.
 const WORDS_CHARS_MAX: usize = 4_000;
 
+/// The most characters of a title an admin writes. GitHub takes 256.
+const EDITED_TITLE_CHARS_MAX: usize = 200;
+
 /// The most characters kept of one log line sent by an app.
-const LOG_LINE_CHARS_MAX: usize = 180;
+pub(super) const LOG_LINE_CHARS_MAX: usize = 180;
 
 /// The most characters kept of the app version, the platform and the device type.
 const FACT_CHARS_MAX: usize = 100;
@@ -70,7 +96,23 @@ pub struct AppReport {
     pub device_type: String,
     /// The app's own recent log lines, oldest first.
     pub app_log_lines: Vec<String>,
+    /// The pictures the person added, made anew.
+    pub pictures: Vec<CleanPicture>,
 }
+
+/// What came of a send.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SentReport {
+    /// The issue.
+    pub issue: SentIssue,
+    /// Why the pictures of the report are not in it.
+    pub pictures_problem: Option<String>,
+}
+
+/// How long storing the pictures of an issue may take, and after that saying in
+/// the issue that it failed. An admin waits for it.
+const PICTURES_WAIT: Duration = Duration::from_secs(40);
+const PICTURES_FAILED_WAIT: Duration = Duration::from_secs(10);
 
 /// Stores a report in the transaction it is given, and says whether it was new.
 pub type KeepReport<'a> = dyn FnMut(&Transaction<'_>) -> rusqlite::Result<bool> + 'a;
@@ -87,6 +129,9 @@ pub trait ReportNotifier: Send + Sync {
         report_key: &str,
         keep: &mut KeepReport<'_>,
     ) -> Result<(), PortError>;
+
+    /// Tell the devices of the admins to read the list of reports again.
+    fn reports_changed(&self);
 }
 
 impl ReportNotifier for NotificationService {
@@ -99,6 +144,10 @@ impl ReportNotifier for NotificationService {
     ) -> Result<(), PortError> {
         self.post_feedback_report(title, body, report_key, keep)
     }
+
+    fn reports_changed(&self) {
+        self.send_to_admins(&ReportsChanged {});
+    }
 }
 
 /// Why a report could not be changed or sent.
@@ -110,8 +159,10 @@ pub enum FeedbackError {
     NotAnAdmin,
     /// The report is already sent, or is being sent.
     AlreadySent,
-    /// The report has no words.
+    /// The report has no words, or an edit leaves it without a title or words.
     NoWords,
+    /// The title of an edit is longer than GitHub takes.
+    TitleTooLong,
     /// The app's key for the report is empty or too long.
     BadDeviceReportKey,
     /// The report changed after the preview was looked at.
@@ -136,7 +187,8 @@ impl fmt::Display for FeedbackError {
             Self::NotFound => write!(f, "there is no such report"),
             Self::NotAnAdmin => write!(f, "only an admin may do this"),
             Self::AlreadySent => write!(f, "the report is already sent"),
-            Self::NoWords => write!(f, "the report has no words"),
+            Self::NoWords => write!(f, "the report has no title or no words"),
+            Self::TitleTooLong => write!(f, "the title is too long for GitHub"),
             Self::BadDeviceReportKey => write!(f, "the report's key is empty or too long"),
             Self::ReportChanged => write!(f, "the report changed; look at the preview again"),
             Self::NoGitHubToken => write!(f, "the admin has no GitHub token"),
@@ -170,6 +222,8 @@ pub struct ReportReview {
     pub report: StoredReport,
     /// The address of the issue, once it is sent.
     pub issue_url: Option<String>,
+    /// Why the pictures of the report are not in that issue.
+    pub pictures_problem: Option<String>,
     /// Whether this admin has stored a GitHub token.
     pub has_github_token: bool,
     /// GitHub's page for a new issue with the report filled in.
@@ -212,6 +266,7 @@ pub struct FeedbackService {
     notifier: Arc<dyn ReportNotifier>,
     vault: Vault,
     tracker: Arc<dyn IssueTracker>,
+    picture_folder: PictureFolder,
     /// The reports being sent now. Kept in memory: after a restart a report
     /// still marked `sending` has an unknown outcome.
     sending: Mutex<HashSet<String>>,
@@ -221,7 +276,7 @@ pub struct FeedbackService {
 }
 
 impl FeedbackService {
-    /// A service over the database.
+    /// A service over the database, with the picture files in the data folder.
     pub fn new(
         db: Database,
         clock: Arc<dyn Clock>,
@@ -229,8 +284,9 @@ impl FeedbackService {
         notifier: Arc<dyn ReportNotifier>,
         vault: Vault,
         tracker: Arc<dyn IssueTracker>,
+        data_dir: &Path,
     ) -> Self {
-        Self {
+        let service = Self {
             store: SqliteFeedbackStore::new(db.clone()),
             settings: SqliteSettingStore::new(db.clone()),
             identity: Identity::new(db, clock.clone()),
@@ -239,8 +295,25 @@ impl FeedbackService {
             notifier,
             vault,
             tracker,
+            picture_folder: PictureFolder::new(data_dir),
             sending: Mutex::new(HashSet::new()),
             changing_tokens: Mutex::new(()),
+        };
+        service.finish_what_a_stop_left();
+        service
+    }
+
+    /// A server that stops half way leaves picture files without a report, and
+    /// pictures that were on their way into an issue. Nothing runs yet here.
+    fn finish_what_a_stop_left(&self) {
+        // Without the names nothing is deleted.
+        match self.store.picture_file_names() {
+            Ok(kept) => self.picture_folder.delete_all_but(&kept),
+            Err(error) => tracing::warn!("the pictures of reports were not read: {error}"),
+        }
+        let failure = "the server stopped while it added them";
+        if let Err(error) = self.store.fail_stopped_uploads(failure, self.clock.now().0) {
+            tracing::warn!("stopped uploads of pictures were not noted: {error}");
         }
     }
 
@@ -274,6 +347,72 @@ impl FeedbackService {
             report_key,
             review_revision,
             position,
+            &person,
+            self.clock.now().0,
+        )?)
+    }
+
+    /// Leave a picture out of the issue, or put it back.
+    pub fn set_picture_removed(
+        &self,
+        report_key: &str,
+        review_revision: i64,
+        position: i64,
+        is_removed: bool,
+        admin: &Actor,
+    ) -> Result<(), FeedbackError> {
+        let person = admin_person(admin)?;
+        let removed = is_removed.then_some((person.as_str(), self.clock.now().0));
+        edited(
+            self.store
+                .set_picture_removed(report_key, review_revision, position, removed)?,
+        )
+    }
+
+    /// The JPEG file of one picture, exactly as it goes into the issue. Admins only.
+    pub fn picture(
+        &self,
+        report_key: &str,
+        position: i64,
+        admin: &Actor,
+    ) -> Result<Vec<u8>, FeedbackError> {
+        admin_person(admin)?;
+        let report = self
+            .store
+            .report(report_key)?
+            .ok_or(FeedbackError::NotFound)?;
+        let picture = report
+            .pictures
+            .iter()
+            .find(|picture| picture.position == position)
+            .ok_or(FeedbackError::NotFound)?;
+        Ok(self.picture_folder.read(&picture.file_name)?)
+    }
+
+    /// Change the title and the words of the issue. What the person wrote is kept
+    /// beside it.
+    pub fn edit_text(
+        &self,
+        report_key: &str,
+        review_revision: i64,
+        title: &str,
+        words: &str,
+        admin: &Actor,
+    ) -> Result<(), FeedbackError> {
+        let person = admin_person(admin)?;
+        let title = cut_chars(title.trim(), EDITED_TITLE_CHARS_MAX);
+        let words = cut_chars(words.trim(), WORDS_CHARS_MAX);
+        if title.is_empty() || words.is_empty() {
+            return Err(FeedbackError::NoWords);
+        }
+        if !title_fits(&title) {
+            return Err(FeedbackError::TitleTooLong);
+        }
+        edited(self.store.edit_text(
+            report_key,
+            review_revision,
+            &title,
+            &words,
             &person,
             self.clock.now().0,
         )?)
@@ -353,6 +492,7 @@ impl FeedbackService {
             preview: build_preview(&report, &repository),
             new_issue_link: new_issue_link(&report, &repository),
             issue_url: self.store.issue_url(report_key)?,
+            pictures_problem: self.store.pictures_problem(report_key)?,
             has_github_token: self.vault.get(&github_token_secret_name(&person)).is_some(),
             is_send_uncertain,
             log_undo: self.store.last_log_removal(report_key)?,
@@ -369,7 +509,7 @@ impl FeedbackService {
         review_revision: i64,
         previewed_repository: &str,
         admin: &Actor,
-    ) -> Result<SentIssue, FeedbackError> {
+    ) -> Result<SentReport, FeedbackError> {
         let person = admin_person(admin)?;
         let token = self
             .vault
@@ -414,11 +554,17 @@ impl FeedbackService {
         repository: &str,
         person: &str,
         token: &str,
-    ) -> Result<SentIssue, FeedbackError> {
+    ) -> Result<SentReport, FeedbackError> {
         let preview = build_preview(report, repository);
+        let has_pictures = report.pictures.iter().any(|picture| !picture.removed);
+        let body = if has_pictures {
+            with_pictures(&preview.body, PICTURES_COMING)
+        } else {
+            preview.body.clone()
+        };
         let issue = self
             .tracker
-            .create_issue(&preview.repository, token, &preview.title, &preview.body)
+            .create_issue(&preview.repository, token, &preview.title, &body)
             .await
             .map_err(|error| match error {
                 CreateIssueError::NotCreated(error) => FeedbackError::Tracker(error),
@@ -431,9 +577,145 @@ impl FeedbackService {
                 self.clock.now().0,
                 &preview.repository,
                 &issue,
+                has_pictures,
             )
             .map_err(FeedbackError::SendUncertain)?;
-        Ok(issue)
+        self.notifier.reports_changed();
+        let pictures_problem = if has_pictures {
+            self.add_pictures(report, repository, token, issue.number)
+                .await
+        } else {
+            None
+        };
+        Ok(SentReport {
+            issue,
+            pictures_problem,
+        })
+    }
+
+    /// Try again to put the pictures of a sent report into its issue. Refused when
+    /// they are in it, or when that runs now.
+    pub async fn add_pictures_again(
+        &self,
+        report_key: &str,
+        admin: &Actor,
+    ) -> Result<SentReport, FeedbackError> {
+        let person = admin_person(admin)?;
+        let token = self
+            .vault
+            .get(&github_token_secret_name(&person))
+            .ok_or(FeedbackError::NoGitHubToken)?;
+        // Noted before the state is read, so only one of two tries goes on.
+        if !self.sending.lock().unwrap().insert(report_key.to_owned()) {
+            return Err(FeedbackError::AlreadySent);
+        }
+        let _in_flight = InFlight {
+            sending: &self.sending,
+            report_key,
+        };
+        let report = self
+            .store
+            .report(report_key)?
+            .ok_or(FeedbackError::NotFound)?;
+        let sent = self.store.sent_issue(report_key)?;
+        let has_failed = self.store.pictures_problem(report_key)?.is_some();
+        let Some((repository, issue)) = sent.filter(|_| has_failed) else {
+            return Err(FeedbackError::AlreadySent);
+        };
+        self.store
+            .set_picture_upload(report_key, &PictureUpload::Running, self.clock.now().0)?;
+        let pictures_problem = self
+            .add_pictures(&report, &repository, &token, issue.number)
+            .await;
+        Ok(SentReport {
+            issue,
+            pictures_problem,
+        })
+    }
+
+    /// Put the pictures that were not removed into the issue, and keep how that
+    /// went. Gives why they are not in it. The issue stays then, and says so.
+    async fn add_pictures(
+        &self,
+        report: &StoredReport,
+        repository: &str,
+        token: &str,
+        issue_number: u64,
+    ) -> Option<String> {
+        let adding = async {
+            // Asked every time, just before they go: it can have become public.
+            if !self.tracker.is_private(repository, token).await? {
+                return Err(PortError::refused(format!(
+                    "{repository} is not private, and pictures go only to a private repository"
+                )));
+            }
+            let jpegs = report
+                .pictures
+                .iter()
+                .filter(|picture| !picture.removed)
+                .map(|picture| self.picture_folder.read(&picture.file_name))
+                .collect::<Result<Vec<_>, _>>()?;
+            let addresses = self
+                .tracker
+                .store_pictures(repository, token, issue_number, &jpegs)
+                .await?;
+            let shown: Vec<String> = addresses
+                .iter()
+                .enumerate()
+                .map(|(position, address)| format!("![Picture {}]({address})", position + 1))
+                .collect();
+            // Somebody may have changed the issue since it was made.
+            let text = self
+                .tracker
+                .issue_text(repository, token, issue_number)
+                .await?;
+            // An earlier try whose end was not heard may have put them there.
+            if shown.iter().all(|picture| text.contains(picture)) {
+                return Ok(());
+            }
+            let shown = shown.join("\n\n");
+            let text =
+                in_place_of_the_line(&text, &shown).unwrap_or_else(|| with_pictures(&text, &shown));
+            self.tracker
+                .edit_issue(repository, token, issue_number, &text)
+                .await
+        };
+        let added = tokio::time::timeout(PICTURES_WAIT, adding)
+            .await
+            .unwrap_or_else(|_| Err(PortError::unavailable("GitHub took too long")));
+        let problem = added.err().map(|error| error.message);
+        if let Some(problem) = &problem {
+            tracing::warn!("the pictures of an issue were not added: {problem}");
+            let telling = async {
+                let text = self
+                    .tracker
+                    .issue_text(repository, token, issue_number)
+                    .await?;
+                match in_place_of_the_line(&text, PICTURES_FAILED) {
+                    Some(told) if told != text => {
+                        self.tracker
+                            .edit_issue(repository, token, issue_number, &told)
+                            .await
+                    }
+                    _ => Ok(()),
+                }
+            };
+            let _ = tokio::time::timeout(PICTURES_FAILED_WAIT, telling).await;
+        }
+        let upload = match &problem {
+            Some(problem) => PictureUpload::Failed(problem.clone()),
+            None => PictureUpload::Added,
+        };
+        // When this is not kept it reads as stopped after a restart, and a new try
+        // finds the pictures in the issue.
+        if let Err(error) =
+            self.store
+                .set_picture_upload(&report.report_key, &upload, self.clock.now().0)
+        {
+            tracing::warn!("how the pictures of an issue went was not kept: {error}");
+        }
+        self.notifier.reports_changed();
+        problem
     }
 
     /// Take a report off the ones that wait: the admin filed it on GitHub by
@@ -441,15 +723,34 @@ impl FeedbackService {
     /// while a send runs.
     pub fn mark_reported(&self, report_key: &str, admin: &Actor) -> Result<(), FeedbackError> {
         let person = admin_person(admin)?;
+        self.take_off(report_key, |now| {
+            self.store.mark_reported(report_key, &person, now)
+        })
+    }
+
+    /// Take a sent report off whose pictures could not be put into the issue: the
+    /// issue stays without them. Not while they are on their way again.
+    pub fn leave_pictures_out(&self, report_key: &str, admin: &Actor) -> Result<(), FeedbackError> {
+        admin_person(admin)?;
+        self.take_off(report_key, |now| {
+            self.store.leave_pictures_out(report_key, now)
+        })
+    }
+
+    /// Take a report off the list with `change`, which says whether there was
+    /// something to change at this time.
+    fn take_off(
+        &self,
+        report_key: &str,
+        change: impl FnOnce(i64) -> Result<bool, PortError>,
+    ) -> Result<(), FeedbackError> {
         // Held over the change, so no send starts meanwhile.
         let sending = self.sending.lock().unwrap();
         if sending.contains(report_key) {
             return Err(FeedbackError::AlreadySent);
         }
-        if self
-            .store
-            .mark_reported(report_key, &person, self.clock.now().0)?
-        {
+        if change(self.clock.now().0)? {
+            self.notifier.reports_changed();
             return Ok(());
         }
         Err(match self.store.report(report_key)? {
@@ -462,7 +763,10 @@ impl FeedbackService {
     pub async fn github_token_state(&self, admin: &Actor) -> Result<TokenState, FeedbackError> {
         let person = admin_person(admin)?;
         let check = match self.vault.get(&github_token_secret_name(&person)) {
-            Some(token) => Some(self.tracker.check_token(&token).await),
+            Some(token) => {
+                let repository = self.repository()?;
+                Some(self.tracker.check_token(&repository, &token).await)
+            }
             None => None,
         };
         self.token_state(check)
@@ -481,7 +785,8 @@ impl FeedbackService {
         if token.is_empty() || !token.chars().all(|character| character.is_ascii_graphic()) {
             return Err(FeedbackError::TokenNotAccepted);
         }
-        let check = self.tracker.check_token(token).await;
+        let repository = self.repository()?;
+        let check = self.tracker.check_token(&repository, token).await;
         match check {
             TokenCheck::NotAccepted => return Err(FeedbackError::TokenNotAccepted),
             TokenCheck::LacksRight { .. } => return Err(FeedbackError::TokenLacksRight),
@@ -580,8 +885,8 @@ fn admin_person(actor: &Actor) -> Result<String, FeedbackError> {
 #[async_trait::async_trait]
 impl FeedbackFiler for FeedbackService {
     async fn file(&self, actor: &Actor, report: FiledReport) -> Result<ReportKey, PortError> {
-        let facts = self.attachments.facts(actor);
-        self.keep_and_announce(new_id(), actor, &report, facts, Vec::new())
+        let details = self.attachments.device_details(actor).await;
+        self.keep_and_announce(new_id(), actor, &report, details, &[])
     }
 }
 
@@ -604,61 +909,67 @@ impl FeedbackService {
         }
         let report_key = app_report_key(&actor.device.0, &report.device_report_key);
         let title = title_from_words(&words);
-        let facts = vec![
-            (
-                "App version".to_string(),
-                cut_chars(&report.app_version, FACT_CHARS_MAX),
-            ),
-            (
-                "Platform".to_string(),
-                cut_chars(&report.platform, FACT_CHARS_MAX),
-            ),
-            (
-                DEVICE_TYPE_FACT_LABEL.to_string(),
-                cut_chars(&report.device_type, FACT_CHARS_MAX),
-            ),
-        ];
-        let skipped = report
-            .app_log_lines
-            .len()
-            .saturating_sub(APP_LOG_LINES_KEPT);
-        let app_log_lines = report
-            .app_log_lines
-            .into_iter()
-            .skip(skipped)
-            .map(|line| format!("[app] {}", cut_chars(&line, LOG_LINE_CHARS_MAX)))
-            .collect();
+        let details = DeviceDetails {
+            app_version: Some(report.app_version),
+            platform: Some(report.platform),
+            device_type: Some(report.device_type),
+            app_log_lines: report.app_log_lines,
+        };
+        let pictures = report.pictures;
         let report = FiledReport {
             kind: report.kind,
             title,
             words,
         };
-        self.keep_and_announce(report_key, actor, &report, facts, app_log_lines)
+        self.keep_and_announce(report_key, actor, &report, details, &pictures)
             .map_err(FeedbackError::Store)
     }
 
-    /// Store a report with its facts and log lines, and tell the admins. The server's own
-    /// log lines follow the given ones, each marked `[server]`. A report already kept
-    /// under `report_key` is left as it is, and the admins are not told again.
+    /// Store a report with what is known of its device and with the server's
+    /// version and log lines, and tell the admins. Each log line is marked `[app]`
+    /// or `[server]`. A report already kept under `report_key` is left as it is,
+    /// and the admins are not told again.
     fn keep_and_announce(
         &self,
         report_key: String,
         actor: &Actor,
         report: &FiledReport,
-        facts: Vec<(String, String)>,
-        log_lines: Vec<String>,
+        details: DeviceDetails,
+        pictures: &[CleanPicture],
     ) -> Result<ReportKey, PortError> {
         let FiledReport { kind, title, words } = report;
         let kind = *kind;
         let name = self.display_name(actor);
+        let facts = [
+            ("App version", details.app_version),
+            ("Platform", details.platform),
+            (DEVICE_TYPE_FACT_LABEL, details.device_type),
+            ("Server version", Some(crate::update::running_version())),
+        ];
         let mut attachments: Vec<AttachmentContent> = facts
             .into_iter()
-            .map(|(label, value)| AttachmentContent::Fact { label, value })
+            .filter_map(|(label, value)| {
+                Some(AttachmentContent::Fact {
+                    label: label.to_string(),
+                    value: cut_chars(&value?, FACT_CHARS_MAX),
+                })
+            })
             .collect();
-        attachments.extend(log_lines.into_iter().map(AttachmentContent::LogLine));
-        attachments.extend(self.attachments.recent_logs(actor).into_iter().map(|line| {
-            AttachmentContent::LogLine(format!("[server] {}", cut_chars(&line, LOG_LINE_CHARS_MAX)))
-        }));
+        let marked = |source: &str, line: &str| {
+            AttachmentContent::LogLine(format!(
+                "[{source}] {}",
+                // Before the cut, which could hide what a key looks like.
+                cut_chars(&without_secrets(line), LOG_LINE_CHARS_MAX)
+            ))
+        };
+        let skipped = details
+            .app_log_lines
+            .len()
+            .saturating_sub(APP_LOG_LINES_KEPT);
+        let app_lines = details.app_log_lines.iter().skip(skipped);
+        attachments.extend(app_lines.map(|line| marked("app", line)));
+        let server_lines = self.attachments.server_log_lines();
+        attachments.extend(server_lines.iter().map(|line| marked("server", line)));
         let new_report = NewReport {
             report_key: &report_key,
             kind,
@@ -673,11 +984,51 @@ impl FeedbackService {
             ReportKind::BugReport => format!("Bug report from {name}"),
             ReportKind::Suggestion => format!("Suggestion from {name}"),
         };
+        // The files come first: a row never names one that is not there.
+        let mut written = WrittenPictures {
+            folder: &self.picture_folder,
+            pictures: Vec::new(),
+            kept: false,
+        };
+        for picture in pictures {
+            written.pictures.push(NewPicture {
+                file_name: self.picture_folder.write(&picture.jpeg)?,
+                width: picture.width,
+                height: picture.height,
+            });
+        }
+        let mut is_new = false;
         self.notifier
             .report_filed(&heading, title, &report_key, &mut |transaction| {
-                SqliteFeedbackStore::insert_report(transaction, &new_report, &attachments)
+                is_new = SqliteFeedbackStore::insert_report(
+                    transaction,
+                    &new_report,
+                    &attachments,
+                    &written.pictures,
+                )?;
+                Ok(is_new)
             })?;
+        written.kept = is_new;
+        self.notifier.reports_changed();
         Ok(ReportKey(report_key))
+    }
+}
+
+/// The picture files of a report that is being stored. Dropped before the report
+/// is kept, or when it was there already, they are deleted again.
+struct WrittenPictures<'a> {
+    folder: &'a PictureFolder,
+    pictures: Vec<NewPicture>,
+    kept: bool,
+}
+
+impl Drop for WrittenPictures<'_> {
+    fn drop(&mut self) {
+        if !self.kept {
+            for picture in &self.pictures {
+                self.folder.delete(&picture.file_name);
+            }
+        }
     }
 }
 
@@ -706,7 +1057,7 @@ fn title_from_words(words: &str) -> String {
 }
 
 /// The first `max` characters of `text`; never splits a character.
-fn cut_chars(text: &str, max: usize) -> String {
+pub(super) fn cut_chars(text: &str, max: usize) -> String {
     match text.char_indices().nth(max) {
         Some((cut, _)) => text[..cut].to_string(),
         None => text.to_string(),

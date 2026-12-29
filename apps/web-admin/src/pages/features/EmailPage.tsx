@@ -20,9 +20,11 @@ import {
   Surface,
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { NEW_ITEM } from "../../address";
 import { PHONE_QUERY, useMedia } from "../../frame/useMedia";
 import { GMAIL, GmailSteps, passwordToSend } from "../../mail/gmail";
 import { keptFormAfter } from "../../typed/keptTyped";
+import { useOpenItem } from "../../useOpenItem";
 import { emailTextLine, NO_BACKGROUND_MODEL } from "../ai/api";
 import { nameAndEmail } from "../member/memberCalls";
 import {
@@ -576,7 +578,7 @@ function MailboxColumn({
 }
 
 /** Stands for the mailbox that is being added where a key would be. */
-const ADDING = "adding";
+const ADDING = NEW_ITEM;
 
 const FORM_NAME = "features/email/";
 
@@ -591,7 +593,8 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
   const [watched, setWatched] = useState<WatchedMailboxes>();
   // A mailbox's key, or `ADDING`. None: the page before a mailbox is chosen.
   // After a reload the one with unsaved changes is open again.
-  const [chosen, setChosen] = useState<string | undefined>(
+  const [chosen, setChosen] = useOpenItem(
+    props,
     () => keptFormAfter(FORM_NAME) || undefined,
   );
   const [removingKey, setRemovingKey] = useState<string>();

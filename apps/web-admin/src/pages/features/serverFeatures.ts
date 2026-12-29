@@ -6,6 +6,7 @@ import type {
   DatabaseCopies,
   Envelope,
   GithubTokenState,
+  ReportPictureRead,
   ReportPreviewed,
   ReportSent,
   ReportsListed,
@@ -17,6 +18,7 @@ import type {
   WallpaperGallerySaved,
   WallpaperPictureAdded,
 } from "@heem/bridge";
+import { PICTURES_WAIT_MS, pictureAddress } from "@heem/screens";
 import { CONNECTION_LOST, unlessLost } from "../../models/modelStates";
 import { listPeopleOnServer } from "../../setup/firstRun";
 import { refusalLine } from "../member/memberCalls";
@@ -31,8 +33,11 @@ import {
   type FeedbackReport,
   type FeedbackReports,
   type FeedbackSent,
+  type FilledInIssue,
   type GithubToken,
   isNewKey,
+  type SentIssue,
+  type WaitingReports,
   type WallpaperGalleries,
   type WallpaperGallery,
 } from "./features";
@@ -61,7 +66,17 @@ function dayOf(timestamp: number): string {
 /** Another admin changed the report after the page read it. */
 class ChangedElsewhere extends Error {}
 
-function createFeedback(bridge: Bridge) {
+/** How long the server may take to create an issue and store its pictures. */
+const SEND_WAIT_MS = 90_000;
+
+const issueOf = (
+  sent: Pick<ReportPreviewed, "issue_url" | "pictures_problem">,
+): SentIssue => ({
+  issueLink: sent.issue_url,
+  picturesProblem: sent.pictures_problem,
+});
+
+function createFeedback(bridge: Bridge, connection: Bridge) {
   // Every report as it was read, by key and revision: a save works out its
   // changes against what the page showed, never against a newer read.
   const shown = new Map<string, FeedbackReport>();
@@ -69,17 +84,25 @@ function createFeedback(bridge: Bridge) {
     `${report.reportKey}@${report.shownRevision}`;
 
   async function load(): Promise<FeedbackReports> {
+    return { reports: (await readWaiting([])).newReports };
+  }
+
+  async function readWaiting(shownKeys: string[]): Promise<WaitingReports> {
     const listed = (await ask(
       bridge,
       "feedback.list",
       {},
       "feedback.reports",
     )) as ReportsListed;
-    const open = listed.reports.filter((one) => one.status !== "sent");
-    const reports = await Promise.all(
-      open.map(async (one) => reportOf(one, await previewOf(one.report_key))),
+    const open = listed.reports.filter(
+      (one) => one.status !== "sent" || one.is_missing_pictures,
     );
-    return { reports };
+    const newReports = await Promise.all(
+      open
+        .filter((one) => !shownKeys.includes(one.report_key))
+        .map(async (one) => reportOf(one, await previewOf(one.report_key))),
+    );
+    return { reportKeys: open.map((one) => one.report_key), newReports };
   }
 
   async function previewOf(reportKey: string): Promise<ReportPreviewed> {
@@ -107,7 +130,7 @@ function createFeedback(bridge: Bridge) {
       reportKey: one.report_key,
       kind: one.kind === "bug_report" ? "bug" : "idea",
       senderName: one.filed_by_name,
-      title: preview.title,
+      title: preview.written_title,
       sentOn: dayOf(one.filed_at),
       words: preview.words,
       attachedFacts: kept
@@ -123,45 +146,79 @@ function createFeedback(bridge: Bridge) {
           lineKey: `line-${line.position}`,
           text: line.attachment_text,
         })),
+      pictures: preview.report_pictures
+        .filter((picture) => !picture.is_removed)
+        .map(({ picture_position, width, height }) => ({
+          pictureKey: `picture-${picture_position}`,
+          width,
+          height,
+        })),
       repository: preview.repository,
-      newIssueLink: preview.new_issue_link,
       sendState: preview.is_send_uncertain
         ? "uncertain"
-        : preview.report_status === "sending"
-          ? "sending"
-          : "waiting",
+        : preview.report_status === "waiting_for_review"
+          ? "waiting"
+          : preview.report_status,
+      issueLink: preview.issue_url,
+      picturesProblem: preview.pictures_problem,
     };
     shown.set(shownKey(report), report);
     return report;
   }
 
+  /** A report the page shows, as a newer read of it says. */
+  const reportNow = (reportKey: string, now: ReportPreviewed) =>
+    reportOf(
+      {
+        report_key: reportKey,
+        kind: now.report_kind,
+        filed_by_name: now.filed_by_name,
+        filed_at: now.filed_at,
+      },
+      now,
+    );
+
+  async function readFilledInIssue(
+    report: FeedbackReport,
+  ): Promise<FilledInIssue> {
+    const now = await previewOf(report.reportKey);
+    const isAsShown =
+      now.report_status === "waiting_for_review" &&
+      Number(now.review_revision) === report.shownRevision &&
+      now.repository === report.repository;
+    if (isAsShown) return { link: now.new_issue_link };
+    return {
+      report: reportNow(report.reportKey, now),
+      problem:
+        "The report changed, so GitHub was not opened. This is how it is now.",
+    };
+  }
+
   async function send(report: FeedbackReport): Promise<FeedbackSent> {
-    const answer = await bridge.request("feedback.send", {
-      report_key: report.reportKey,
-      // The generated type has a bigint here; the wire has a number.
-      review_revision: (report.shownRevision ?? 0) as never,
-      previewed_repository: report.repository,
-    });
+    // On the connection itself: `bridge` gives up long before GitHub is done.
+    const answer = await unlessLost(
+      connection,
+      () =>
+        connection.request("feedback.send", {
+          report_key: report.reportKey,
+          // The generated type has a bigint here; the wire has a number.
+          review_revision: (report.shownRevision ?? 0) as never,
+          previewed_repository: report.repository,
+        }),
+      SEND_WAIT_MS,
+    );
     if (answer.type === "feedback.sent") {
-      return { sent: true, issueLink: (answer.body as ReportSent).issue_url };
+      return { sent: true, ...issueOf(answer.body as ReportSent) };
     }
     const { reason, detail } = (answer.body ?? {}) as Partial<AdminRefused>;
     // What the server holds now says whether it can be sent again.
     const now = await previewOf(report.reportKey);
     if (now.report_status === "sent") {
-      return { sent: true, issueLink: now.issue_url };
+      return { sent: true, ...issueOf(now) };
     }
     return {
       sent: false,
-      report: reportOf(
-        {
-          report_key: report.reportKey,
-          kind: now.report_kind,
-          filed_by_name: now.filed_by_name,
-          filed_at: now.filed_at,
-        },
-        now,
-      ),
+      report: reportNow(report.reportKey, now),
       problem: now.is_send_uncertain
         ? "GitHub gave no answer."
         : reason === "report_changed"
@@ -174,21 +231,44 @@ function createFeedback(bridge: Bridge) {
     };
   }
 
-  async function markReported(reportKey: string): Promise<void> {
-    const answer = await bridge.request("feedback.mark_reported", {
-      report_key: reportKey,
-    });
-    if (answer.type === "feedback.edited") return;
-    if (
-      answer.type === "admin.refused" &&
-      (answer.body as AdminRefused).reason === "already_sent"
-    ) {
-      throw new Error("This report is being sent, or was sent already.");
-    }
-    throw new Error(
-      refusalLine(answer) ?? "The server did not answer as expected.",
+  async function addPictures(reportKey: string): Promise<SentIssue> {
+    const answer = await unlessLost(
+      connection,
+      () =>
+        connection.request("feedback.add_pictures", { report_key: reportKey }),
+      SEND_WAIT_MS,
     );
+    if (answer.type === "feedback.sent") {
+      return issueOf(answer.body as ReportSent);
+    }
+    const { reason } = (answer.body ?? {}) as Partial<AdminRefused>;
+    if (reason === "no_git_hub_token") {
+      throw new Error("You have no GitHub token any more. Add one first.");
+    }
+    // Another admin was first: what the server holds says how it is.
+    if (reason === "already_sent") return issueOf(await previewOf(reportKey));
+    throw new Error(refusalLine(answer) ?? "The pictures were not added.");
   }
+
+  /** Take a report off the list. `tooLate`: what to say when it changed since. */
+  const takeOff =
+    (
+      type: "feedback.mark_reported" | "feedback.leave_pictures_out",
+      tooLate: string,
+    ) =>
+    async (reportKey: string): Promise<void> => {
+      const answer = await bridge.request(type, { report_key: reportKey });
+      if (answer.type === "feedback.edited") return;
+      if (
+        answer.type === "admin.refused" &&
+        (answer.body as AdminRefused).reason === "already_sent"
+      ) {
+        throw new Error(tooLate);
+      }
+      throw new Error(
+        refusalLine(answer) ?? "The server did not answer as expected.",
+      );
+    };
 
   const positionOfKey = (key: string) => Number(key.split("-")[1]);
 
@@ -197,15 +277,28 @@ function createFeedback(bridge: Bridge) {
     // revision that left each report at.
     const acked = new Set<string>();
     const moved = new Map<string, number>();
+    if (feedback.reports.some((one) => !one.title.trim() || !one.words.trim()))
+      throw new Error("A report needs a title and words.");
     try {
-      await removeTrimmed(feedback, acked, moved);
+      await saveEdits(feedback, acked, moved);
     } catch (error) {
       if (error instanceof ChangedElsewhere) {
         const stored = await load();
-        throw new PartialSaveError(error.message, stored, stored);
+        // Only the report that somebody else changed is shown anew. The edits
+        // of the others stay, on the revision this save left them at.
+        const reports = stored.reports.map((now) => {
+          const mine = feedback.reports.find(
+            (one) => one.reportKey === now.reportKey,
+          );
+          const revision = moved.get(now.reportKey) ?? mine?.shownRevision;
+          return mine && revision === now.shownRevision
+            ? { ...mine, shownRevision: revision }
+            : now;
+        });
+        throw new PartialSaveError(error.message, stored, { reports });
       }
       if (acked.size === 0) throw error;
-      // Part of the trim is stored: that is what Discard must show. The rest
+      // Part of the edits is stored: that is what Discard must show. The rest
       // stays in the draft.
       const message = error instanceof Error ? error.message : String(error);
       const stillThere = (reportKey: string, key: string) =>
@@ -214,14 +307,20 @@ function createFeedback(bridge: Bridge) {
         moved.get(report.reportKey) ?? report.shownRevision;
       const reports = feedback.reports.map((draft) => {
         const before = shown.get(shownKey(draft)) ?? draft;
+        const text = acked.has(`${before.reportKey}/text`) ? draft : before;
         const stored = {
           ...before,
+          title: text.title,
+          words: text.words,
           shownRevision: revisionNow(draft),
           attachedFacts: before.attachedFacts.filter((fact) =>
             stillThere(before.reportKey, fact.factKey),
           ),
           logLines: before.logLines.filter((line) =>
             stillThere(before.reportKey, line.lineKey),
+          ),
+          pictures: before.pictures.filter((picture) =>
+            stillThere(before.reportKey, picture.pictureKey),
           ),
         };
         shown.set(shownKey(stored), stored);
@@ -242,7 +341,7 @@ function createFeedback(bridge: Bridge) {
     return load();
   }
 
-  async function removeTrimmed(
+  async function saveEdits(
     feedback: FeedbackReports,
     acked: Set<string>,
     moved: Map<string, number>,
@@ -250,29 +349,37 @@ function createFeedback(bridge: Bridge) {
     for (const draft of feedback.reports) {
       const report = shown.get(shownKey(draft));
       if (!report) continue;
-      const gone = (
-        before: { factKey?: string; lineKey?: string }[],
-        after: { factKey?: string; lineKey?: string }[],
-      ) =>
-        before
-          .map((one) => one.factKey ?? one.lineKey ?? "")
-          .filter(
-            (key) => !after.some((one) => (one.factKey ?? one.lineKey) === key),
-          )
+      type Part = { factKey?: string; lineKey?: string; pictureKey?: string };
+      const keyOf = (part: Part) =>
+        part.factKey ?? part.lineKey ?? part.pictureKey ?? "";
+      const gone = (before: Part[], after: Part[]) => {
+        const left = new Set(after.map(keyOf));
+        return before
+          .map(keyOf)
+          .filter((key) => !left.has(key))
           .map(positionOfKey);
+      };
       const factPositions = gone(report.attachedFacts, draft.attachedFacts);
       const linePositions = gone(report.logLines, draft.logLines);
+      const picturePositions = gone(report.pictures, draft.pictures);
       const done = (key: string) => acked.add(`${report.reportKey}/${key}`);
       let revision = report.shownRevision ?? 0;
       // Each change the server makes moves the report one revision on.
       const change = async (
-        type: "feedback.remove_attachment" | "feedback.remove_logs",
-        position?: number,
+        type:
+          | "feedback.edit_text"
+          | "feedback.remove_attachment"
+          | "feedback.remove_logs"
+          | "feedback.set_picture_removed",
+        what:
+          | { title: string; words: string }
+          | { position?: number }
+          | { picture_position: number; is_removed: true } = {},
       ) => {
         const answer = await bridge.request(type, {
           report_key: report.reportKey,
           review_revision: revision,
-          ...(position === undefined ? {} : { position }),
+          ...what,
         } as never);
         if (
           answer.type === "admin.refused" &&
@@ -290,16 +397,28 @@ function createFeedback(bridge: Bridge) {
         revision += 1;
         moved.set(report.reportKey, revision);
       };
+      if (draft.title !== report.title || draft.words !== report.words) {
+        const { title, words } = draft;
+        await change("feedback.edit_text", { title, words });
+        done("text");
+      }
       for (const position of factPositions) {
-        await change("feedback.remove_attachment", position);
+        await change("feedback.remove_attachment", { position });
         done(`fact-${position}`);
+      }
+      for (const picture_position of picturePositions) {
+        await change("feedback.set_picture_removed", {
+          picture_position,
+          is_removed: true,
+        });
+        done(`picture-${picture_position}`);
       }
       if (draft.logLines.length === 0 && linePositions.length > 0) {
         await change("feedback.remove_logs");
         for (const position of linePositions) done(`line-${position}`);
       } else {
         for (const position of linePositions) {
-          await change("feedback.remove_attachment", position);
+          await change("feedback.remove_attachment", { position });
           done(`line-${position}`);
         }
       }
@@ -309,8 +428,36 @@ function createFeedback(bridge: Bridge) {
   return {
     loadFeedback: load,
     saveFeedback: save,
+    watchFeedback: (onChange: () => void) =>
+      bridge.on("feedback.reports_changed", onChange),
+    readWaitingReports: readWaiting,
+    readReportPicture: async (reportKey: string, pictureKey: string) => {
+      const report_key = reportKey;
+      const picture_position = positionOfKey(pictureKey);
+      const read = await unlessLost(
+        connection,
+        () =>
+          ask(
+            connection,
+            "feedback.read_picture",
+            { report_key, picture_position },
+            "feedback.picture",
+          ),
+        PICTURES_WAIT_MS,
+      );
+      return pictureAddress(read as ReportPictureRead);
+    },
     sendFeedback: send,
-    markFeedbackReported: markReported,
+    addFeedbackPictures: addPictures,
+    readFilledInIssue,
+    markFeedbackReported: takeOff(
+      "feedback.mark_reported",
+      "This report is being sent, or was sent already.",
+    ),
+    leaveFeedbackPicturesOut: takeOff(
+      "feedback.leave_pictures_out",
+      "Someone tried the pictures again. Open this page again to see how it went.",
+    ),
   };
 }
 
@@ -320,7 +467,7 @@ const TOKEN_REFUSED: Partial<Record<AdminRefused["reason"], string>> = {
   token_not_accepted:
     "GitHub does not know this token. Copy it again, or make a new one.",
   token_lacks_right:
-    "This token may not create issues. Make a new one with public_repo ticked.",
+    "This token cannot open the repository for the reports. Make a new one, and pick that repository.",
 };
 
 function createGithubToken(bridge: Bridge) {
@@ -1140,7 +1287,7 @@ export function createServerFeaturesInterface(
   };
   const household = createHousehold(bridge);
   const routing = createRouting(bridge);
-  const feedback = createFeedback(bridge);
+  const feedback = createFeedback(bridge, connection);
   const githubToken = createGithubToken(bridge);
   const wallpapers = createWallpapers(bridge);
   const backups = createBackups(bridge);
@@ -1155,7 +1302,9 @@ export function createServerFeaturesInterface(
     ...feedback,
     saveFeedback: changing(feedback.saveFeedback),
     sendFeedback: changing(feedback.sendFeedback),
+    addFeedbackPictures: changing(feedback.addFeedbackPictures),
     markFeedbackReported: changing(feedback.markFeedbackReported),
+    leaveFeedbackPicturesOut: changing(feedback.leaveFeedbackPicturesOut),
     readGithubToken: githubToken.readGithubToken,
     saveGithubToken: changing(githubToken.saveGithubToken),
     removeGithubToken: changing(githubToken.removeGithubToken),

@@ -387,7 +387,7 @@ None of this holds stages 1 to 3, except the first item.
 ## Left out of the first release
 
 The [web app](design/technical/clients/web-voice.md) is in the first
-release since decision 2441. Its packages are not written yet.
+release since decision 2544. Its packages are not written yet.
 
 As the design already says: macOS, Windows and iOS,
 sealed data and the password manager, a children's role, smart-home

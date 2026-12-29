@@ -100,8 +100,9 @@ export function useCardSurroundings(): CardSurroundings {
 }
 
 /**
- * The main window tells the desktop whether the person has its Timers area in
- * front of them: it is open, and the window has the focus. Returns the same.
+ * The window with the areas (the launcher, or the main window where that has
+ * them) tells the desktop whether the person has its Timers area in front of
+ * them: it is open, and the window has the focus. Returns the same.
  */
 export function useTimersInSight(timersOpen: boolean): boolean {
   const [focused, setFocused] = useState(() => document.hasFocus());

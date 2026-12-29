@@ -30,6 +30,20 @@ use crate::pairing::Place;
 /// dropped after this, which also ends the growth of its (unbounded) command queue.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// A message of more bytes than this gets extra time: as long as it needs on the
+/// slowest line that is still used, in bytes a second. The app gives its own large
+/// messages the same (`native_network.rs` in the bridge).
+const SMALL_MESSAGE: usize = 64 * 1024;
+const SLOWEST_LINE: f64 = 16.0 * 1024.0;
+
+/// How long a message of this many bytes may take.
+fn write_timeout(bytes: usize) -> Duration {
+    if bytes <= SMALL_MESSAGE {
+        return WRITE_TIMEOUT;
+    }
+    WRITE_TIMEOUT + Duration::from_secs_f64(bytes as f64 / SLOWEST_LINE)
+}
+
 /// The route handler: upgrade the request to a WebSocket and serve it.
 pub async fn upgrade(
     State(state): State<AppState>,
@@ -113,8 +127,27 @@ async fn serve(state: AppState, place: Place, host: Option<String>, mut socket: 
 /// Send one frame. `false` when it failed or took too long: the connection must
 /// then stop.
 async fn send_bounded(socket: &mut WebSocket, message: Message) -> bool {
+    let bytes = match &message {
+        Message::Text(text) => text.len(),
+        Message::Binary(bytes) => bytes.len(),
+        _ => 0,
+    };
     matches!(
-        tokio::time::timeout(WRITE_TIMEOUT, socket.send(message)).await,
+        tokio::time::timeout(write_timeout(bytes), socket.send(message)).await,
         Ok(Ok(()))
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_large_message_gets_more_time() {
+        assert_eq!(write_timeout(0), WRITE_TIMEOUT);
+        assert_eq!(write_timeout(SMALL_MESSAGE), WRITE_TIMEOUT);
+        // The largest picture of a report, as base64.
+        let picture = write_timeout(670_000);
+        assert!(picture > Duration::from_secs(50) && picture < Duration::from_secs(52));
+    }
 }

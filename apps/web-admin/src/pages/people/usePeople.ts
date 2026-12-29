@@ -9,11 +9,16 @@ function messageOf(error: unknown): string {
  * What the People list and page need: the people, the removed ones, the photo
  * addresses, the chosen person, and a `reload` for after a change.
  */
-export function usePeople(api: PeopleApi, enabled = true) {
+export function usePeople(
+  api: PeopleApi,
+  enabled = true,
+  /** The person whose page is open at the start, when the list has them. */
+  openAtStart?: string,
+) {
   const [people, setPeople] = useState<PersonEntry[]>([]);
   const [removed, setRemoved] = useState<PersonEntry[]>([]);
   const [photos, setPhotos] = useState<Record<string, string>>({});
-  const [chosen, setChosen] = useState<string | undefined>();
+  const [chosen, setChosen] = useState(openAtStart);
   const [problem, setProblem] = useState("");
   // Only the newest request may set the state.
   const latest = useRef(0);
@@ -28,7 +33,11 @@ export function usePeople(api: PeopleApi, enabled = true) {
         setPeople(listed);
         setRemoved(gone);
         setProblem("");
-        setChosen((current) => current ?? listed[0]?.id);
+        setChosen((current) =>
+          [...listed, ...gone].some((one) => one.id === current)
+            ? current
+            : listed[0]?.id,
+        );
         // The list does not say who has a photo: ask for each one not asked yet.
         for (const one of [...listed, ...gone]) {
           if (known.current.has(one.id)) continue;

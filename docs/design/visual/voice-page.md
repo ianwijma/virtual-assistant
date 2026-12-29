@@ -23,8 +23,6 @@ Status: the design is that of the app.
   household device. See [admin panel](admin-panel.md).
 - **Where a guest gets in without pairing, a quiet link on the page leads
   to the set-up.** See [pairing](../technical/server/pairing.md#the-web-app).
-- **On a TV it only shows things:** the clock, the timers, the figure and
-  the cards, without buttons.
 
 ## Open questions
 

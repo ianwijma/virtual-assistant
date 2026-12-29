@@ -1,12 +1,13 @@
 //! Speech to text and text to speech by cloud providers.
 //!
 //! - [`DeepgramSpeechToText`]: Deepgram's live websocket.
+//! - [`ElevenLabsWriter`] and [`DeepgramWriter`]: the text of a request.
 //! - [`ElevenLabsTextToSpeech`]: ElevenLabs' streaming endpoint with timestamps.
 //! - [`CartesiaTextToSpeech`]: Cartesia's websocket with word timestamps.
 //! - [`elevenlabs_voices`] and [`cartesia_voices`]: the voices a key gives.
 //!
-//! All three speak and listen in 16 kHz mono 16-bit sound, so nothing is
-//! resampled. They need a tokio runtime. A failure before the sound starts is an
+//! They speak at 24 kHz and listen at 16 kHz, in mono 16-bit sound, so nothing
+//! is resampled. They need a tokio runtime. A failure before the sound starts is an
 //! `Err`; a failure on the way ends the output stream. No error message holds
 //! the API key.
 
@@ -16,6 +17,7 @@ mod elevenlabs;
 mod frames;
 mod voices;
 mod websocket;
+mod writers;
 
 use std::future::Future;
 use std::sync::Arc;
@@ -27,8 +29,11 @@ use crate::cancel::OutputDropped;
 
 pub use cartesia::CartesiaTextToSpeech;
 pub use deepgram::DeepgramSpeechToText;
-pub use elevenlabs::ElevenLabsTextToSpeech;
+pub use elevenlabs::{
+    DEFAULT_ELEVENLABS_MODEL, ELEVENLABS_MODELS, ElevenLabsTextToSpeech, elevenlabs_model_expresses,
+};
 pub use voices::{CloudVoice, cartesia_voices, elevenlabs_voices};
+pub use writers::{DeepgramWriter, ElevenLabsWriter};
 
 /// Told why a voice stopped on the way, which its stream of sound cannot say. The reason
 /// never holds the key.

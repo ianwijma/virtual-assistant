@@ -64,7 +64,7 @@ test("an approval that is read back has Approve and Deny, no reply field", async
           active
           assistantName="Juno"
           personName="Ada"
-          onOpenArea={() => {}}
+          onOpenAssistant={() => {}}
           onOpenSettings={() => {}}
           onClose={() => {}}
         />
@@ -131,7 +131,7 @@ test("a chat message whose application takes a reply can be replied to", async (
           signedIn
           assistantName="Juno"
           personName="Ada"
-          onOpenArea={() => {}}
+          onOpenAssistant={() => {}}
           onOpenSettings={() => {}}
           onClose={() => {}}
         />
@@ -176,7 +176,18 @@ test("a chat message whose application takes a reply can be replied to", async (
     )?.set?.call(field, "On my way");
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await key(field, "Enter");
+  // Back without sending, and another one read: the words wait with their own.
+  await key(field, "Escape");
+  await press("Build done");
+  expect(page.querySelector("[data-reply]")).toBeNull();
+  await key(line, "Escape");
+  await press("Sam");
+  const again = page.querySelector<HTMLTextAreaElement>(
+    "[data-reply] textarea",
+  );
+  if (!again) throw new Error("no reply field");
+  expect(again.value).toBe("On my way");
+  await key(again, "Enter");
   expect(sent).toContainEqual({
     type: "notifications.acted",
     body: {
@@ -236,7 +247,7 @@ test("a reply to an email is shown once more, and stays when it was not sent", a
           assistantName="Juno"
           personId="p1"
           personName="Ada"
-          onOpenArea={() => {}}
+          onOpenAssistant={() => {}}
           onOpenSettings={() => {}}
           onClose={() => {}}
         />
@@ -318,6 +329,17 @@ test("a reply to an email is shown once more, and stays when it was not sent", a
   await result("mail_server_failed");
   expect(field()?.value).toBe("Noon is fine");
   expect(page.textContent).toContain("Not sent: the mail server");
+  // Emptied by the person: the words do not come back.
+  await type("");
+  await act(async () =>
+    page
+      .querySelector<HTMLElement>('[data-launcher-head] [aria-label="Back"]')
+      ?.click(),
+  );
+  expect(field()).toBeNull();
+  await press("Carol");
+  expect(field()?.value).toBe("");
+  await type("Noon is fine");
 
   // Again, and it is sent: back to the list.
   await enter();
@@ -395,7 +417,7 @@ test("Ctrl K in the clipboard opens the item's actions and no other panel", asyn
             active={active}
             assistantName="Juno"
             personName="Ada"
-            onOpenArea={() => {}}
+            onOpenAssistant={() => {}}
             onOpenSettings={() => {}}
             onClose={() => {}}
           />
@@ -426,5 +448,39 @@ test("Ctrl K in the clipboard opens the item's actions and no other panel", asyn
   (document.activeElement as HTMLElement).blur();
   await show(true);
   expect(panels[0]?.contains(document.activeElement)).toBe(true);
+  const pressEscape = (from: Element) =>
+    act(async () => {
+      from.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+  const back = () =>
+    page.querySelector<HTMLElement>('[data-launcher-head] [aria-label="Back"]');
+  // Esc closes the panel alone; the clipboard stays.
+  await pressEscape(document.activeElement as Element);
+  expect(page.querySelector("[data-action-panel]")).toBeNull();
+  expect(back()).toBeTruthy();
+  // With the keyboard outside the search line, Esc goes back to the actions.
+  (document.activeElement as HTMLElement).blur();
+  await pressEscape(document.body);
+  expect(back()).toBeNull();
+  // The Back button does the same.
+  const again = [...page.querySelectorAll<HTMLElement>("*")].find(
+    (element) =>
+      element.children.length === 0 && element.textContent === "Clipboard",
+  );
+  if (!again) throw new Error("no Clipboard to open again");
+  await act(async () => again.click());
+  // It opened: its item is there, and so is the button.
+  expect(page.textContent).toContain("Oat milk");
+  const button = back();
+  if (!button) throw new Error("no Back button");
+  await act(async () => button.click());
+  expect(back()).toBeNull();
+  expect(page.textContent).not.toContain("Oat milk");
   await act(async () => root.unmount());
 });

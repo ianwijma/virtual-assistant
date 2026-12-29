@@ -1,6 +1,7 @@
 //! The admin panel's messages. `connection` hands every message of a signed-in
 //! device to [`Admin::handle`]; each area adds its arm and its own file.
 
+mod about_you;
 mod assistants;
 mod clipboard;
 mod codes;
@@ -34,7 +35,9 @@ use heem_core::ports::permission::Actor;
 use heem_protocol::admin::{AdminRefused, AdminRefusedReason, ListedVoice};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
+use tokio::sync::Semaphore;
 
+use crate::about_you::AboutPeople;
 use crate::access_log::AccessLog;
 use crate::assistants::AssistantStore;
 use crate::clipboard::ClipboardService;
@@ -51,8 +54,8 @@ use crate::summoning::Summoner;
 use crate::timers::TimerService;
 use crate::vault::Vault;
 use crate::vendor_tools::VendorTools;
-use crate::voice::CloudVoices;
-pub use speech::{SpeechEngines, VoiceLoader};
+use crate::voice::{CloudVoices, MakeWriter, real_writers};
+pub use speech::{ParakeetEngine, SpeechEngines, VoiceLoader};
 
 /// What the admin handlers need. Each area adds a field only for a service
 /// that is not here yet.
@@ -98,6 +101,8 @@ pub struct Admin {
     /// The lists, read for the admin. A handle on the same tables the list
     /// service uses; built here from the database and the clock.
     list_store: SqliteListStore,
+    /// What the assistants know about each person.
+    about_people: AboutPeople,
     /// The timer service, set once it is built. Until then the timers read is
     /// refused.
     timers: OnceLock<Arc<TimerService>>,
@@ -115,6 +120,10 @@ pub struct Admin {
     summoner: OnceLock<Arc<Mutex<Summoner>>>,
     /// Loads a voice that is not saved yet, for a voice test.
     voice_loader: Mutex<Option<VoiceLoader>>,
+    /// Held by the test that listens to an admin: one at a time.
+    speech_tests: Arc<Semaphore>,
+    /// Makes the writer of the cloud company that a speech test goes to.
+    make_writer: Mutex<MakeWriter>,
     ids: Mutex<MessageIds>,
 }
 
@@ -149,6 +158,7 @@ impl Admin {
             voices: Mutex::new(Vec::new()),
             cloud_voices: CloudVoices::new(vault.clone()),
             list_store: SqliteListStore::new(database.clone(), clock.clone()),
+            about_people: AboutPeople::new(database.clone(), clock.clone()),
             timers: OnceLock::new(),
             clipboard: OnceLock::new(),
             lists: OnceLock::new(),
@@ -156,6 +166,8 @@ impl Admin {
             notifications: OnceLock::new(),
             summoner: OnceLock::new(),
             voice_loader: Mutex::new(None),
+            speech_tests: Arc::new(Semaphore::new(1)),
+            make_writer: Mutex::new(real_writers()),
             vault,
             feedback,
             sign_in_codes,
@@ -209,21 +221,33 @@ impl Admin {
             "speech.list_voices"
             | "speech.test_voice"
             | "speech.test_transcription"
+            | "speech.test_wake_word"
             | "speech.try_wake_phrase" => self.handle_speech(actor, envelope).await,
             "favourites.list" | "favourites.add" | "favourites.remove" => {
                 self.handle_favourites(actor, envelope)
             }
+            "about_you.read"
+            | "about_you.save_details"
+            | "about_you.add_fact"
+            | "about_you.change_fact"
+            | "about_you.remove_fact" => self.handle_about_you(actor, envelope),
             "setup.speech" => self.handle_setup_speech(actor, envelope).await,
             "modules.list" => self.handle_modules(actor, envelope),
             "vault.list_names" | "vault.set" | "vault.remove" => self.handle_vault(actor, envelope),
             "settings.read" | "settings.write" => self.handle_settings(actor, envelope).await,
             "feedback.list"
+            | "feedback.find_report"
             | "feedback.preview"
             | "feedback.send"
+            | "feedback.add_pictures"
+            | "feedback.leave_pictures_out"
             | "feedback.set_token"
             | "feedback.read_token"
             | "feedback.remove_token"
             | "feedback.mark_reported"
+            | "feedback.edit_text"
+            | "feedback.read_picture"
+            | "feedback.set_picture_removed"
             | "feedback.remove_attachment"
             | "feedback.restore_attachment"
             | "feedback.remove_logs"
@@ -242,6 +266,7 @@ impl Admin {
             "rooms.list" | "rooms.rename" | "rooms.remove" => self.handle_rooms(actor, envelope),
             "signin.code_issue" | "signin.code_for_device" => self.handle_codes(actor, envelope),
             "admin_link.create" => self.handle_quick_link(actor, envelope),
+            "admin_link.read" => self.handle_read_link(actor, envelope),
             "timers.household_read" => self.handle_timers(actor, envelope),
             "lists.household_read" | "lists.household_names_read" => {
                 self.handle_lists(actor, envelope)

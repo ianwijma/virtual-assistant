@@ -60,6 +60,13 @@ pub struct CatalogueModel {
     pub voice_id: Option<String>,
     /// For a voice: the name people see.
     pub voice_name: Option<String>,
+    /// For a model that not every server needs: the value of the setting
+    /// `speech_to_text_provider` that uses it. It is downloaded only then.
+    pub used_by_provider: Option<String>,
+    /// For an archive: the files the engine loads from its folder. Without
+    /// all of them the model cannot be used.
+    #[serde(default)]
+    pub engine_files: Vec<String>,
     pub download_files: Vec<DownloadFile>,
 }
 
@@ -93,7 +100,7 @@ mod tests {
     #[test]
     fn the_catalogue_parses_with_unique_keys() {
         let models = catalogue_models();
-        assert_eq!(models.len(), 4);
+        assert_eq!(models.len(), 5);
         let keys: HashSet<_> = models.iter().map(|model| &model.model_key).collect();
         assert_eq!(keys.len(), models.len());
         for model in &models {
@@ -122,6 +129,13 @@ mod tests {
                     model.model_key
                 );
             }
+            let is_archive = |file: &DownloadFile| file.unpack == Unpack::TarBz2;
+            assert_eq!(
+                model.download_files.iter().any(is_archive),
+                !model.engine_files.is_empty(),
+                "{}",
+                model.model_key
+            );
             assert_eq!(
                 model.model_kind == ModelKind::Voice,
                 model.voice_id.is_some(),

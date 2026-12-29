@@ -6,13 +6,10 @@ use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::sync::{Mutex, OnceLock};
 
-use heem_core::ports::permission::Actor;
 use tracing::field::{Field, Visit};
 use tracing::{Event, Subscriber};
 use tracing_subscriber::Layer;
 use tracing_subscriber::layer::Context;
-
-use super::service::ReportAttachments;
 
 /// How many of the latest log lines are kept.
 pub const SERVER_LOG_LINES_KEPT: usize = 100;
@@ -79,17 +76,4 @@ pub fn recent_server_log_lines() -> Vec<String> {
         .iter()
         .cloned()
         .collect()
-}
-
-/// A report gets the server's recent log lines and no facts of its own.
-pub struct ServerLogAttachments;
-
-impl ReportAttachments for ServerLogAttachments {
-    fn facts(&self, _actor: &Actor) -> Vec<(String, String)> {
-        Vec::new()
-    }
-
-    fn recent_logs(&self, _actor: &Actor) -> Vec<String> {
-        recent_server_log_lines()
-    }
 }

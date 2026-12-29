@@ -1,9 +1,13 @@
 //! The typed conversation: a person types, the assistant answers, and the reply
 //! streams back to the device as it grows.
 
+mod kept;
+#[cfg(test)]
+mod kept_tests;
 mod on_device;
 mod output;
 pub mod providers;
+mod request_notes;
 mod spoken;
 pub mod store;
 #[cfg(test)]
@@ -24,11 +28,13 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
 use heem_modules::Gateway;
 use heem_protocol::Envelope;
+use heem_protocol::conversations::ChosenConversation;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use heem_protocol::session::Capabilities;
 use heem_protocol::voice::Typed;
 use serde_json::Value;
 
+pub use kept::NO_SUCH_CONVERSATION;
 pub use providers::{AiProviders, OPENROUTER, OPENROUTER_VAULT_SECRET_NAME};
 pub use spoken::{SpokenEnding, SpokenTurn};
 use store::ConversationStore;
@@ -36,10 +42,12 @@ pub(crate) use used_tools::TimedOutTools;
 pub use used_tools::{ToolsToldCheck, UsedTools};
 pub use vendor_turn::{VendorTurn, VendorTurnStart, VendorTurns};
 
+use crate::a2ui::UnsentOnCards;
 use crate::assistants::AssistantStore;
 use crate::db::Database;
 use crate::harness::instructions::DeviceElsewhere;
 use crate::harness::who_talks::WhoTalks;
+use crate::voice::VoiceTimelines;
 
 /// A conversation stops this long after its last entry: its unanswered approvals run out
 /// (decision 1504), and a typed one is over. One that is open by voice goes on until that
@@ -169,6 +177,8 @@ pub struct PersonsWords {
     pub shown_text: Option<String>,
     /// The email the words point at, read into the turn.
     pub opened_email: Option<OpenedEmail>,
+    /// The conversation they chose. `None`: the one that goes on, or a new one.
+    pub conversation: Option<ChosenConversation>,
 }
 
 /// An email the person pointed at. The turn holds it as a reading by
@@ -249,6 +259,10 @@ pub type HouseholdWayOfTalking = Box<dyn Fn() -> Option<String> + Send + Sync>;
 /// What the server knows of who a turn is from.
 pub type FindWhoTalks = Box<dyn Fn(&TurnOrigin) -> WhoTalks + Send + Sync>;
 
+/// What stands on the open cards of a conversation that was not sent, by its id and who
+/// speaks in it now.
+pub type FindUnsentOnCards = Box<dyn Fn(&str, &Actor) -> Option<UnsentOnCards> + Send + Sync>;
+
 /// Runs typed turns and saves the conversations.
 pub struct Conversations {
     assistants: Arc<AssistantStore>,
@@ -260,6 +274,7 @@ pub struct Conversations {
     device_elsewhere: OnceLock<FindDeviceElsewhere>,
     household_way_of_talking: OnceLock<HouseholdWayOfTalking>,
     who_talks: OnceLock<FindWhoTalks>,
+    unsent_on_cards: OnceLock<FindUnsentOnCards>,
     on_devices: on_device::DeviceConversations,
     locks: Mutex<HashMap<SpeakerKey, Arc<tokio::sync::Mutex<()>>>>,
     approval_asker: OnceLock<Arc<dyn ApprovalAsker>>,
@@ -269,6 +284,10 @@ pub struct Conversations {
     tool_input_watcher: OnceLock<Arc<dyn ToolInputWatcher>>,
     tools_told_check: OnceLock<ToolsToldCheck>,
     vendor_used_tools: used_tools::VendorUsedTools,
+    /// Where a typed request is kept for the request list. The voice loop keeps
+    /// the spoken ones.
+    timelines: VoiceTimelines,
+    waiting_notes: request_notes::WaitingNotes,
 }
 
 impl Conversations {
@@ -284,12 +303,15 @@ impl Conversations {
             assistants,
             providers,
             gateway,
-            store: ConversationStore::new(db, clock.clone()),
+            store: ConversationStore::new(db.clone(), clock.clone()),
+            timelines: VoiceTimelines::new(db, clock.clone()),
+            waiting_notes: request_notes::WaitingNotes::default(),
             clock,
             calendar: OnceLock::new(),
             device_elsewhere: OnceLock::new(),
             household_way_of_talking: OnceLock::new(),
             who_talks: OnceLock::new(),
+            unsent_on_cards: OnceLock::new(),
             on_devices: on_device::DeviceConversations::default(),
             locks: Mutex::new(HashMap::new()),
             approval_asker: OnceLock::new(),
@@ -313,6 +335,12 @@ impl Conversations {
     /// model the zone and the time there. Set once; a second call changes nothing.
     pub fn set_device_elsewhere(&self, find: FindDeviceElsewhere) {
         let _ = self.device_elsewhere.set(find);
+    }
+
+    /// Who knows what stands on the open cards of a conversation: its next turn hears
+    /// it. Set once; a second call changes nothing.
+    pub fn set_unsent_on_cards(&self, find: FindUnsentOnCards) {
+        let _ = self.unsent_on_cards.set(find);
     }
 
     /// How the household wants its assistants to talk, read for every turn. Set once; a
@@ -433,6 +461,7 @@ impl Conversations {
             store::NewEntry {
                 role: heem_core::ports::ai::ChatRole::Assistant,
                 text: sentence.to_string(),
+                shown_text: None,
                 tool_calls: Vec::new(),
                 tool_call_id: None,
                 device: device.clone(),
@@ -474,6 +503,7 @@ impl Conversations {
             told_text: typed.text.clone(),
             shown_text: Some(typed.text),
             opened_email: None,
+            conversation: typed.conversation,
         };
         let speaker = self
             .speaker_turn(&typed.assistant, from.actor.person.as_ref())
@@ -534,7 +564,7 @@ impl Conversations {
             .assistants
             .get(assistant)?
             .ok_or_else(|| PortError::refused("the assistant does not exist"))?;
-        if turn::refusal(from, &found).is_some() {
+        if turn::refusal(&from.actor, &found).is_some() {
             return Err(PortError::refused(
                 "the assistant does not serve this answer",
             ));
@@ -556,7 +586,11 @@ impl Conversations {
         let earlier_saved_until = self.store.last_entry_at(conversation)?;
         let saved = self.store.append_answer(
             conversation,
-            turn::entry(from, ChatRole::User, told_text.to_string()),
+            store::NewEntry {
+                // A press shows no line.
+                shown_text: Some(String::new()),
+                ..turn::entry(from, ChatRole::User, told_text.to_string())
+            },
             marks,
             note,
         )?;

@@ -861,8 +861,10 @@ fn a_sign_out_drops_the_waiting_reports_and_their_lines() {
             written_at: Timestamp(5),
             app_log_lines: vec!["first".to_string(), "second".to_string()],
         };
+        let pictures = ["AAEC".to_string(), "AwQF".to_string()];
+        let keep = || store.keep_waiting_feedback_report(&report, &pictures, None);
         // Without a sign-in nothing is written.
-        assert!(!store.keep_waiting_feedback_report(&report, None).unwrap());
+        assert!(!keep().unwrap());
         SignInStore::keep(
             &*store,
             KeptSignIn {
@@ -873,15 +875,23 @@ fn a_sign_out_drops_the_waiting_reports_and_their_lines() {
         )
         .await
         .unwrap();
-        assert!(store.keep_waiting_feedback_report(&report, None).unwrap());
-        assert_eq!(store.waiting_feedback_reports().unwrap(), [report]);
+        assert!(keep().unwrap());
+        assert_eq!(
+            store.waiting_feedback_reports().unwrap(),
+            std::slice::from_ref(&report)
+        );
+        assert_eq!(
+            store.waiting_feedback_report_pictures("report-1").unwrap(),
+            pictures
+        );
         SignInStore::forget(&*store).await.unwrap();
         let rows: i64 = store
             .lock()
             .unwrap()
             .query_row(
                 "SELECT (SELECT count(*) FROM waiting_feedback_reports) \
-                 + (SELECT count(*) FROM waiting_feedback_report_log_lines)",
+                 + (SELECT count(*) FROM waiting_feedback_report_log_lines) \
+                 + (SELECT count(*) FROM waiting_feedback_report_pictures)",
                 [],
                 |row| row.get(0),
             )

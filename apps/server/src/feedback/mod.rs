@@ -5,11 +5,14 @@
 //!
 //! The service is built in `bootstrap::AppState`, and its tools are registered there.
 
+mod device_description;
 mod github;
+mod pictures;
 mod preview;
 mod server_log_lines;
 mod service;
 mod store;
+mod without_secrets;
 
 #[cfg(test)]
 mod tests;
@@ -19,19 +22,24 @@ mod tests;
 #[cfg(debug_assertions)]
 pub(crate) const TEST_GITHUB_URL_VARIABLE: &str = "HEEM_TEST_GITHUB_URL";
 
+pub use device_description::{DeviceDescriptions, LiveReportAttachments};
 pub use github::{CreateIssueError, GitHubIssue, GitHubIssues, IssueTracker, TokenCheck};
-pub use preview::{DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview, new_issue_link};
+// What an assistant's tool files a report with, also for the tests of the app.
+pub use heem_modules::feedback::{FeedbackFiler, FiledReport, ReportKind};
+pub use pictures::{CleanPicture, PictureProblem, clean_pictures};
+pub use preview::{
+    DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview, new_issue_link, one_line_title,
+};
 pub use server_log_lines::{
-    SERVER_LOG_LINES_KEPT, ServerLogAttachments, ServerLogLineLayer, recent_server_log_lines,
-    server_log_layer,
+    SERVER_LOG_LINES_KEPT, ServerLogLineLayer, recent_server_log_lines, server_log_layer,
 };
 pub use service::{
-    AppReport, FeedbackError, FeedbackService, KeepReport, ReportAttachments, ReportNotifier,
-    ReportReview, TokenState,
+    AppReport, DeviceDetails, FeedbackError, FeedbackService, KeepReport, ReportAttachments,
+    ReportNotifier, ReportReview, SentReport, TokenState,
 };
 pub use store::{
     AttachmentContent, LogRemoval, ReportStatus, ReportSummary, SentIssue, SqliteFeedbackStore,
-    StoredAttachment, StoredReport,
+    StoredAttachment, StoredPicture, StoredReport,
 };
 
 /// The repository reports go to when the setting is not set.

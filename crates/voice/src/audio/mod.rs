@@ -10,7 +10,7 @@ pub mod wav;
 #[cfg(any(test, feature = "device-sound"))]
 mod workers;
 
-pub use frames::{join_frames, to_frames};
+pub use frames::{join_frames, speech_as_heard, to_frames, to_speech_frames};
 pub use resample::{LinearResampler, resample};
 pub use wav::{WavAudio, read_wav, write_wav};
 

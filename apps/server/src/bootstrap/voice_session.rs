@@ -27,9 +27,10 @@ use heem_protocol::signin::{DeviceForm, DeviceKind};
 use heem_protocol::speaker::{SpeakerGuest, SpeakerRecognised};
 use heem_protocol::voice::{Closed, DeviceState, Speaker as LineSpeaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
+use heem_voice::cloud::{DEFAULT_ELEVENLABS_MODEL, elevenlabs_model_expresses};
 use heem_voice::stream::{
-    AnnouncementEnd, AnswerOutcome, AnswerStart, InterruptionSettings, KeptSpeech, SpeechGate,
-    SpeechOrigin, SummonCheck, SummonVerdict, VoiceAssistant,
+    AnnouncementEnd, AnswerOutcome, AnswerStart, InterruptionSettings, KeptSpeech, RequestWriter,
+    SpeechGate, SpeechOrigin, SummonCheck, SummonVerdict, VoiceAssistant,
 };
 use heem_voice::wake::{WakeMatch, WakeSensitivity, best_match};
 use rusqlite::OptionalExtension;
@@ -52,7 +53,9 @@ use crate::summoning::{
     SummoningState,
 };
 use crate::tags::{attach, log_context};
-use crate::voice::{RequestScreens, VoiceParts, VoiceSession, VoiceSink, VoiceTimelines};
+use crate::voice::{
+    CloudCompany, RequestScreens, VoiceParts, VoiceSession, VoiceSink, VoiceTimelines,
+};
 
 /// The language heard when the household has not set one. The same as the admin speech test.
 const DEFAULT_SPEECH_LANGUAGE: &str = "en";
@@ -129,6 +132,8 @@ pub struct VoiceWiring {
     sessions: Mutex<HashMap<DeviceId, (ConnectionId, Arc<SessionLink>)>>,
     /// Who knows the cards shown in the requests, for their timelines.
     request_screens: OnceLock<Arc<dyn RequestScreens>>,
+    /// Writes down the requests in the cloud, when the household chose that.
+    request_writer: OnceLock<Arc<dyn RequestWriter>>,
     /// Counts the ticks, so the settings are not read at each of them.
     ticks: AtomicU64,
 }
@@ -173,8 +178,14 @@ impl VoiceWiring {
             wake_sensitivity,
             sessions: Mutex::new(HashMap::new()),
             request_screens: OnceLock::new(),
+            request_writer: OnceLock::new(),
             ticks: AtomicU64::new(0),
         }
+    }
+
+    /// Have the requests written down by the company the household chooses. Set once.
+    pub fn set_request_writer(&self, writer: Arc<dyn RequestWriter>) {
+        let _ = self.request_writer.set(writer);
     }
 
     /// The device's connection closed, after its voice session was closed: the summoner
@@ -468,9 +479,11 @@ impl VoiceWiring {
             gate: (engines.speech_gate)(),
             clock: self.clock.clone(),
             interruption: turn_taking.interruption,
+            request_writer: self.request_writer.get().cloned(),
             timelines: {
                 let timelines = VoiceTimelines::new(self.database.clone(), self.clock.clone())
-                    .with_origin(device, person);
+                    .with_origin(device, person)
+                    .with_details(self.conversations.clone());
                 match self.request_screens.get() {
                     Some(screens) => timelines.with_screens(screens.clone()),
                     None => timelines,
@@ -886,15 +899,38 @@ fn current_guest_policy(
 }
 
 /// The assistant's voice, else the household's, else the default.
-fn voice_for(settings: &SqliteSettingStore, assistant: &Assistant) -> Voice {
+fn voice_for(
+    settings: &SqliteSettingStore,
+    assistants: &AssistantStore,
+    assistant: &Assistant,
+) -> Voice {
     let id = assistant
         .voice_id
         .clone()
         .unwrap_or_else(|| household_text(settings, SPEECH_VOICE, DEFAULT_SPEECH_VOICE));
+    let elevenlabs = assistants
+        .elevenlabs_settings(&assistant.id)
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, "cannot read how the voice of an assistant speaks");
+            None
+        });
     Voice {
         id,
         language: assistant.language.clone(),
+        elevenlabs,
     }
+}
+
+/// Whether a voice can laugh, whisper and so on.
+fn voice_expresses(voice: &Voice) -> bool {
+    let model_name = voice
+        .elevenlabs
+        .as_ref()
+        .map_or(DEFAULT_ELEVENLABS_MODEL, |settings| &settings.model_name);
+    matches!(
+        CloudCompany::of_voice(&voice.id),
+        Some((CloudCompany::ElevenLabs, _))
+    ) && elevenlabs_model_expresses(model_name)
 }
 
 /// A text setting of the household, or `fallback` when it is not set.
@@ -1003,6 +1039,8 @@ struct ConversationVoiceAssistant {
     state_sink: Arc<DeviceStateSink>,
     /// The spoken turn that waits to be finished.
     pending: Mutex<Option<SpokenEnding>>,
+    /// The request that was dropped before its answer could start.
+    unanswered_request: Mutex<Option<String>>,
     /// The model was told in this turn what a notification said.
     told_of_notification: AtomicBool,
     /// Where the answering assistant's voice and figure are read, for each answer.
@@ -1036,6 +1074,7 @@ impl ConversationVoiceAssistant {
             policy,
             state_sink,
             pending: Mutex::new(None),
+            unanswered_request: Mutex::new(None),
             told_of_notification: AtomicBool::new(false),
             assistants,
             settings: SqliteSettingStore::new(database),
@@ -1192,6 +1231,10 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         }
     }
 
+    fn take_unanswered_request(&self) -> Option<String> {
+        self.unanswered_request.lock().unwrap().take()
+    }
+
     async fn answer(&self, request_text: String) -> Result<AnswerStart, PortError> {
         // An earlier answer that was never finished ended without being heard.
         let earlier = self.pending.lock().unwrap().take();
@@ -1229,10 +1272,11 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             }
         };
         let voice = match &record {
-            Some(record) => voice_for(&self.settings, record),
+            Some(record) => voice_for(&self.settings, &self.assistants, record),
             None => Voice {
                 id: household_text(&self.settings, SPEECH_VOICE, DEFAULT_SPEECH_VOICE),
                 language: household_text(&self.settings, SPEECH_LANGUAGE, DEFAULT_SPEECH_LANGUAGE),
+                ..Voice::default()
             },
         };
         // A refused voice never reaches the model: the fixed refusal is the answer, and
@@ -1289,6 +1333,9 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         if self.summoner.lock().unwrap().may_listen_on(device) {
             offer = offer.with_converse();
         }
+        if voice_expresses(&voice) {
+            offer = offer.with_voice_expressions();
+        }
         let context = match &record {
             Some(record) => log_context(record),
             None => TagLogContext {
@@ -1339,6 +1386,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
                     heard_text: String::new(),
                 })
                 .await;
+            *self.unanswered_request.lock().unwrap() = Some(turn.request_id);
             return Err(PortError::unavailable("the request is no longer answered"));
         };
         *self.pending.lock().unwrap() = Some(turn.ending);
@@ -1460,7 +1508,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             .assistants
             .assigned_to(device)
             .is_ok_and(|assigned| assigned.iter().any(|one| one.assistant == speaker.id));
-        let voice = voice_for(&self.settings, &speaker);
+        let voice = voice_for(&self.settings, &self.assistants, &speaker);
         self.state_sink.begin_answer_of(&speaker.id);
         let follow_up_assistant = if on_device {
             speaker.id
@@ -2610,6 +2658,24 @@ impl SummonCheck for SummonerCheck {
 
     fn speech_origin(&self) -> SpeechOrigin {
         self.summoner.lock().unwrap().speech_origin(&self.device)
+    }
+
+    fn is_spoken_to(&self) -> bool {
+        matches!(
+            self.state_now(),
+            SummoningState::Listening | SummoningState::FollowUp
+        )
+    }
+
+    fn is_answered(&self) -> bool {
+        self.state_now() == SummoningState::Thinking
+    }
+
+    fn request_in(&self, heard_text: &str) -> String {
+        match self.wake_phrase_in(heard_text) {
+            Some(found) => text_after(heard_text, found.heard_at.end),
+            None => heard_text.to_string(),
+        }
     }
 
     async fn check_said(&self, heard_text: &str, speech: KeptSpeech<'_>) -> SummonVerdict {
@@ -4500,6 +4566,31 @@ mod tests {
             SpokenNotice::card_reply("It is done.".into(), check.assistant.clone(), reply_for);
         check.link().announcing.hand_over(notice);
         ended
+    }
+
+    #[tokio::test]
+    async fn a_cards_reply_is_said_on_ones_own_device_when_no_conversation_is_open() {
+        let (check, summoner, state_sink, _sent, _) =
+            rig_with_matcher(Some(PersonId("ana".into())), Arc::new(TwoVoices));
+        ana_lives_here(&check, "member");
+        store_kitchen(&check);
+        let (side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(1));
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+        assert!(!summoner.lock().unwrap().conversation_open(&kitchen()));
+        // As noted at the press on a personal device: no conversation, and nobody matched.
+        let (notice, mut ended) = SpokenNotice::card_reply(
+            "It is done.".into(),
+            check.assistant.clone(),
+            CardReplyFor {
+                ends_before: summoner.lock().unwrap().ends_pressed(&kitchen()),
+                conversation_serial: None,
+                recognised: None,
+            },
+        );
+        check.link().announcing.hand_over(notice);
+        assert!(side.start_announcement().await.is_some(), "it is said");
+        side.finish_announcement(AnnouncementEnd::Spoken).await;
+        assert_eq!(ended.try_recv().unwrap(), AnnouncementEnd::Spoken);
     }
 
     #[tokio::test]

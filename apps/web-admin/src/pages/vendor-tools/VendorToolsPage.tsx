@@ -12,6 +12,7 @@ import {
   SettingsLine,
 } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useUnsavedForm } from "../../frame/unsavedForm";
 import { keptTyped } from "../../typed/keptTyped";
 import { useKeptWhileOpen } from "../../typed/useTyped";
 import { TOOL_TITLES, type VendorToolsApi } from "./api";
@@ -95,21 +96,41 @@ function ToolCard(props: {
     const startedOn = connection;
     setWorkingOn(startedOn);
     setProblem("");
-    action().then(
+    // Whether the server took it.
+    return action().then(
       (changed) => {
-        if (latestConnection.current !== startedOn) return;
+        if (latestConnection.current !== startedOn) return false;
         before?.();
         onState(changed);
         setWorkingOn(null);
+        return true;
       },
       (error: unknown) => {
-        if (latestConnection.current !== startedOn) return;
+        if (latestConnection.current !== startedOn) return false;
         setProblem(messageOf(error));
         setWorkingOn(null);
         onRefused();
+        return false;
       },
     );
   };
+
+  const sendCode = async () => {
+    const code = pastedCode.trim();
+    if (attemptId === null || code === "") return false;
+    setPastedCode("");
+    return run(() => api.sendCode(toolName, attemptId, code));
+  };
+  useUnsavedForm(
+    pastedCode.trim() === ""
+      ? undefined
+      : {
+          name: "The pasted code",
+          saveLabel: "Send",
+          isSaving: false,
+          save: sendCode,
+        },
+  );
 
   const installed = state.installed_version !== null;
   const downloading = install.type === "downloading";
@@ -227,13 +248,7 @@ function ToolCard(props: {
                     kind="primary"
                     waiting={working}
                     disabled={pastedCode.trim() === ""}
-                    onClick={() => {
-                      const code = pastedCode.trim();
-                      setPastedCode("");
-                      run(() =>
-                        api.sendCode(toolName, signIn.sign_in_attempt_id, code),
-                      );
-                    }}
+                    onClick={sendCode}
                   >
                     Send
                   </Button>

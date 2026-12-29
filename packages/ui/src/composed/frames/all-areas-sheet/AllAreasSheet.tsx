@@ -5,6 +5,7 @@ import { Icon, IconBox } from "../../../core/icon/Icon";
 import { cx } from "../../../core/shared/hooks";
 import { Sheet, SheetLayer } from "../sheet/Sheet";
 import type { TabArea } from "../tab-bar/TabBar";
+import { type HeemVersions, VersionLine } from "../version-line/VersionLine";
 
 export type AllAreasTileProps = {
   area: TabArea;
@@ -148,6 +149,8 @@ export type AllAreasSheetProps = {
   still?: boolean;
   /** The button that was touched: the sheet grows out of it and shrinks back. */
   origin?: HTMLElement | null;
+  /** The version, under the tiles. */
+  version?: HeemVersions;
   className?: string;
 };
 
@@ -175,6 +178,7 @@ export function AllAreasSheet({
   open,
   still,
   origin,
+  version,
   className,
 }: AllAreasSheetProps) {
   const heading =
@@ -238,6 +242,9 @@ export function AllAreasSheet({
                 </Banner>
               ) : null,
             )}
+        {version && !editing ? (
+          <VersionLine {...version} className="items-center pt-1" />
+        ) : null}
       </Sheet>
     </SheetLayer>
   );

@@ -178,7 +178,8 @@ with four fields:
   and a notification arrived.
 - `voice.closed` says the conversation has closed. It is sent however the
   conversation closes: by a long silence, by a goodbye, two minutes after
-  the last message of a typed one, or with End.
+  the last message of a typed one, or with End. The device then counts as
+  idle: after End no `voice.state` follows.
 - **A call has three messages from the device:** `call.start`, which names
   the assistant, `call.mute`, with `muted` true or false, and `call.end`.
   The server answers with `voice.state`, `voice.text` and `voice.closed`.
@@ -195,8 +196,36 @@ with four fields:
   order with the microphone frames, on the same connection, so the
   request is the sound between the pressed and the released. It names no
   assistant. It has no reply of its own.
-- A conversation has no id of its own: a device is in one conversation at
-  a time.
+- A device is in one conversation at a time. `voice.text` does not name it.
+- **A person's kept conversations have messages of their own,** and only
+  the person's own devices get them. A household device is denied, also
+  while it recognises somebody, and so is a guest.
+  - `conversations.list` gives the person's own, newest first, with the
+    assistant, the first words and when something was last said. They come
+    in pages of 30; `after` names the last one of the page before. One
+    whose assistant was removed, or does not answer the person on this
+    device any more, has `can_go_on` false: it can only be read, and words
+    for it are denied with that reason.
+  - `conversations.read` gives the lines of one as the person saw them, in
+    pages of 50, the newest page first; `before_line` asks for earlier
+    ones. The numbers are those of `voice.text`.
+  - Another person's conversation is refused with the same words as one
+    that does not exist.
+- **Typed words can choose their conversation:** `voice.typed` has
+  `conversation`, which is `new`, or `kept` with an id. The words then go
+  on in an old conversation however long ago it ended, or start a new one
+  while another goes on. The choice travels with the words, so the server
+  keeps none. The server names the conversation in a
+  `conversations.entered` before the lines, and sends `voice.closed` first
+  when the device showed another one. It answers the words (`re`), so an app
+  with several windows knows which words went there; every window hears it.
+- **Words that are not taken are denied,** also when too many wait already,
+  so the device can give them back to the person.
+- **Without a choice the words go into the conversation the device shows,**
+  while that one goes on, also when another device of the person started a
+  newer one. Otherwise they go into the person's newest one that goes on, or
+  a new one. The device is told in the same way when that is not the one it
+  showed.
 - A device is not told that a tool is called: it sees the reply, and the
   tool's effect through sync. A person who has the advanced mode on is
   the exception: the server names the tools that were used, for the
@@ -215,7 +244,9 @@ with four fields:
 ### Playback position and stopping speech
 
 - **A binary audio message carries only the samples,** little-endian
-  16-bit, one 20 ms frame per message, with no header. A device sends
+  16-bit, one 20 ms frame per message, with no header: 640 bytes at
+  16 kHz from a microphone, and 960 bytes at 24 kHz of speech. Places in
+  an answer count its samples of speech. A device sends
   one microphone stream. The server tells the clauses of its speech apart
   by counting samples against the playback position, so speech needs no
   clause number.

@@ -10,11 +10,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { useMotionTokens } from "../../../motion";
 import { Button } from "../../../core/button/Button";
 import { Icon } from "../../../core/icon/Icon";
 import { cx } from "../../../core/shared/hooks";
 import { Glass, Scrim } from "../../../core/surface/Surface";
+import { useMotionTokens } from "../../../motion";
 import { LeaveSheetLayer } from "../leave-sheet/LeaveSheet";
 import { type FocusLayer, removeFocusLayer } from "./layer-stack";
 import { addOpenSheet } from "./open-sheets";
@@ -161,7 +161,7 @@ export function Sheet({
           ? "gap-[var(--sheet-gap)] [--sheet-gap:var(--s-4)]"
           : "gap-[var(--sheet-gap)] [--sheet-gap:var(--s-3)]",
         lower
-          ? "max-h-[85%] rounded-b-none border-b-0 pb-6"
+          ? "max-h-[85%] rounded-b-none border-b-0 pb-[calc(var(--s-6)+var(--safe-bottom,0px))]"
           : cx("max-h-full", widths[kind]),
         className,
       )}
@@ -621,7 +621,10 @@ export function SheetLayer({
         onKeyDownCapture={question.goOn}
         className={cx(
           "absolute inset-[0px] z-[5] flex justify-center",
-          lower ? "items-end p-[0px]" : "items-center p-3",
+          // The dimming reaches under the system bars, the sheet stays clear.
+          lower
+            ? "items-end pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[0px] pl-[var(--safe-left,0px)]"
+            : "items-center pt-[max(var(--s-3),var(--safe-top,0px))] pr-[max(var(--s-3),var(--safe-right,0px))] pb-[max(var(--s-3),var(--safe-bottom,0px))] pl-[max(var(--s-3),var(--safe-left,0px))]",
           className,
         )}
       >

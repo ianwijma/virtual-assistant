@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The real app. Its main window closes and a timer rings: the card shows at the top
+# The real app. Its launcher closes and a timer rings: the card shows at the top
 # right and takes no keyboard. While the screen is shared it hides the label of the
 # timer. The computer locks and unlocks, which switches the extension off and on:
 # the card goes, and comes back in its place. A click stops the ring.
@@ -27,13 +27,12 @@ if [ "$was" != 2 ]; then
   cp ~/app.log /tmp/app.log
   finish_proof
 fi
-until_true 40 "[ \"\$(focused)\" = Heem ]"
-sleep 4
-with_window Heem "w.delete(global.display.get_current_time_roundtrip())"
-sleep 1
+# The app opens the launcher, which closes when another window gets the keyboard.
+sleep 8
+echo "note after the start the keyboard is in: $(focused)"
 with_window Typing "w.activate(global.display.get_current_time_roundtrip())"
-sleep 0.5
-check "the app lives on without its main window" "kill -0 $pid && [ \"\$(focused)\" = Typing ]"
+sleep 1
+check "the app lives on with every window closed" "kill -0 $pid && [ \"\$(focused)\" = Typing ]"
 check "no card before the ring" "[ -z \"\$(card_place)\" ]"
 point_at 200 400
 until_true 60 "[ -n \"\$(card_place)\" ]"

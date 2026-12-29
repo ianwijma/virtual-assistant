@@ -42,11 +42,12 @@ impl TextToSpeech for FakeTextToSpeech {
                 .collect();
             SpeechChunk {
                 clause: clause.id,
-                frames: vec![AudioFrame::silence(); words.len()],
+                frames: vec![AudioFrame::speech_silence(); words.len()],
                 last: true,
                 restarts: false,
                 timings: Some(ClauseTimings {
                     words,
+                    expressions: Vec::new(),
                     source: TimingSource::Voice,
                 }),
             }

@@ -6,28 +6,31 @@ import type {
 } from "@heem/bridge";
 import { useCallback, useRef, useState } from "react";
 import type { ReportFailure } from "./ReportForm";
+import { withAdded } from "./ReportPictures";
 
 /** Longer than the core waits for home. */
 const ANSWER_WAIT_MS = 20_000;
 
 export type ReportDraft = {
   words: string;
+  /** Each the base64 of a JPEG. */
+  pictures: readonly string[];
+  /** Pictures that were picked are not ready yet. */
+  preparing?: boolean;
   sending?: boolean;
   failure?: ReportFailure;
 };
 
 type Drafts = Record<FeedbackKind, ReportDraft>;
 
-const noDrafts: Drafts = {
-  bug_report: { words: "" },
-  suggestion: { words: "" },
-};
+const empty: ReportDraft = { words: "", pictures: [] };
+const noDrafts: Drafts = { bug_report: empty, suggestion: empty };
 
 async function ask(
   bridge: Bridge,
   deviceForm: DeviceForm,
   kind: FeedbackKind,
-  words: string,
+  { words, pictures }: ReportDraft,
   key: string,
   replacedKey: string | undefined,
 ): Promise<FeedbackOutcome> {
@@ -40,6 +43,7 @@ async function ask(
         words,
         device_form: deviceForm,
         replaces_device_report_key: replacedKey,
+        pictures_base64: [...pictures],
       }),
       new Promise<undefined>((resolve) => {
         timer = window.setTimeout(resolve, ANSWER_WAIT_MS);
@@ -65,17 +69,23 @@ function keptWords(words: string): string {
   return Array.from(trimmed).slice(0, 4000).join("");
 }
 
+/** Whether two drafts are the same report to home. */
+const isSame = (one: ReportDraft, other: ReportDraft) =>
+  keptWords(one.words) === keptWords(other.words) &&
+  one.pictures.length === other.pictures.length &&
+  one.pictures.every((picture, index) => picture === other.pictures[index]);
+
 /**
- * The words of each report, and sending them to the app's core. The same words
- * keep their report key, so that home keeps one report however often Send is
- * pressed; changed words get a new one.
+ * The words and pictures of each report, and sending them to the app's core. The
+ * same ones keep their report key, so that home keeps one report however often
+ * Send is pressed; changed ones get a new one.
  */
 export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
   const [drafts, setDrafts] = useState(noDrafts);
   /** The kind that was just sent. */
   const [sent, setSent] = useState<FeedbackKind>();
   const keys = useRef<
-    Partial<Record<FeedbackKind, { words: string; key: string }>>
+    Partial<Record<FeedbackKind, { draft: ReportDraft; key: string }>>
   >({});
   const busy = useRef(new Set<FeedbackKind>());
   // Goes up on a reset, so a late answer changes nothing.
@@ -87,33 +97,69 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
   // keeps that report, so a Send of changed words takes its place.
   const refused = useRef<Partial<Record<FeedbackKind, string>>>({});
 
-  const change = useCallback((kind: FeedbackKind, draft: ReportDraft) => {
-    // Emptied: what is written next is another report.
-    if (!draft.words.trim()) delete refused.current[kind];
-    setDrafts((before) => ({ ...before, [kind]: draft }));
+  // Only what changes, over what the draft holds at that moment.
+  const change = useCallback(
+    (kind: FeedbackKind, changed: Partial<ReportDraft>) => {
+      // Emptied: what is written next is another report.
+      if (changed.words?.trim() === "") delete refused.current[kind];
+      setDrafts((before) => ({
+        ...before,
+        [kind]: { ...before[kind], ...changed },
+      }));
+    },
+    [],
+  );
+
+  /** Add pictures once they are ready. What is typed meanwhile stays. */
+  const addPictures = useCallback(
+    async (kind: FeedbackKind, adding: Promise<readonly string[]>) => {
+      const started = round.current;
+      change(kind, { preparing: true });
+      const added = await adding;
+      if (started !== round.current) return;
+      setDrafts((before) => ({
+        ...before,
+        [kind]: {
+          ...before[kind],
+          pictures: withAdded(before[kind].pictures, added),
+          preparing: false,
+        },
+      }));
+    },
+    [change],
+  );
+
+  const removePicture = useCallback((kind: FeedbackKind, index: number) => {
+    setDrafts((before) => ({
+      ...before,
+      [kind]: {
+        ...before[kind],
+        pictures: before[kind].pictures.filter((_, other) => other !== index),
+      },
+    }));
   }, []);
 
   /** True when the report left and the page that sent it still shows. */
   const send = useCallback(
-    async (kind: FeedbackKind, words: string): Promise<boolean> => {
-      if (busy.current.has(kind) || !words.trim()) return false;
+    async (kind: FeedbackKind, draft: ReportDraft): Promise<boolean> => {
+      const { words, pictures, preparing } = draft;
+      if (busy.current.has(kind) || preparing || !words.trim()) return false;
       let kept = keys.current[kind];
-      const same = keptWords(words);
-      if (kept?.words !== same) {
-        kept = { words: same, key: crypto.randomUUID() };
+      if (!kept || !isSame(kept.draft, draft)) {
+        kept = { draft, key: crypto.randomUUID() };
         keys.current[kind] = kept;
       }
       busy.current.add(kind);
       const started = round.current;
       const sentFrom = visit.current;
       setSent(undefined);
-      change(kind, { words, sending: true });
+      change(kind, { words, pictures, sending: true, failure: undefined });
       const refusedKey = refused.current[kind];
       const outcome = await ask(
         bridge,
         deviceForm,
         kind,
-        words,
+        draft,
         kept.key,
         refusedKey === kept.key ? undefined : refusedKey,
       );
@@ -122,11 +168,9 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
       if (outcome.type === "sent" || outcome.type === "waiting") {
         delete keys.current[kind];
         delete refused.current[kind];
-        // The accepted words go; words changed since stay.
+        // What was accepted goes; what was changed since stays.
         setDrafts((before) =>
-          before[kind].words === words
-            ? { ...before, [kind]: { words: "" } }
-            : before,
+          isSame(before[kind], draft) ? { ...before, [kind]: empty } : before,
         );
         // A form opened again is left alone, and gets no line.
         if (sentFrom !== visit.current) return false;
@@ -135,24 +179,25 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
         return true;
       }
       if (outcome.type !== "refused") {
-        change(kind, { words, failure: "unreachable" });
+        const failure = "unreachable";
+        change(kind, { words, pictures, sending: false, failure });
         return false;
       }
       // A page that was left shows nothing. The core keeps its report, so the
-      // words go from the form; words changed since stay.
+      // draft goes from the form; what was changed since stays.
       if (sentFrom !== visit.current) {
         delete keys.current[kind];
         delete refused.current[kind];
         setDrafts((before) => ({
           ...before,
-          [kind]: {
-            words: before[kind].words === words ? "" : before[kind].words,
-          },
+          [kind]: isSame(before[kind], draft)
+            ? empty
+            : { words: before[kind].words, pictures: before[kind].pictures },
         }));
         return false;
       }
       refused.current[kind] = kept.key;
-      change(kind, { words, failure: "refused" });
+      change(kind, { words, pictures, sending: false, failure: "refused" });
       return false;
     },
     [bridge, deviceForm, change],
@@ -179,5 +224,15 @@ export function useFileFeedback(bridge: Bridge, deviceForm: DeviceForm) {
     setSent(undefined);
   }, []);
 
-  return { drafts, sent, change, send, clearSent, reset, leavePage };
+  return {
+    drafts,
+    sent,
+    change,
+    addPictures,
+    removePicture,
+    send,
+    clearSent,
+    reset,
+    leavePage,
+  };
 }

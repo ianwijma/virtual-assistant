@@ -18,7 +18,7 @@ One look for every screen the system has:
 | [Phone app](../technical/clients/mobile.md), personal | A person's phone | Touch, notifications, a quick talk to an assistant |
 | [Phone app](../technical/clients/mobile.md), household | A tablet or a phone in a room, in kiosk mode | Reading from across a room, anyone using it, guests included |
 | [Admin panel](../technical/clients/web-admin.md) | A browser | Many settings, logs and timelines |
-| [Web app](../technical/clients/web-voice.md) | A browser, also that of a TV | The same as the phone app, personal or household |
+| [Web app](../technical/clients/web-voice.md) | A browser | The same as the phone app, personal or household |
 | [Described screens](../technical/a2ui.md) | Inside every client | Screens that an assistant composes |
 
 Every client is drawn from one component library, written in React and

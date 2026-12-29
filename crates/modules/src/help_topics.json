@@ -1,0 +1,394 @@
+[
+  {
+    "topic_key": "assistant_language",
+    "question": "How do I change the language of an assistant?",
+    "answer": "On the page Assistants, choose the assistant. Under Identity is Language. Then press Save.",
+    "page_name": "Assistants",
+    "is_for_admins": false,
+    "member_answer": "You can change it for an assistant of your own: on the page Assistants, choose it. Under Identity is Language. Then press Save. An admin changes the household's assistants.",
+    "member_page_name": "Assistants",
+    "named_labels": {
+      "web-admin/src/pages/assistants": ["Identity", "Language"]
+    }
+  },
+  {
+    "topic_key": "assistant_voice",
+    "question": "How do I give an assistant another voice?",
+    "answer": "On the page Assistants, choose the assistant and pick a Voice under Identity. Then press Save. An assistant without a voice of its own uses the Household voice, which is on the page Speech, under Talking.",
+    "page_name": "Assistants",
+    "is_for_admins": true,
+    "named_labels": {
+      "web-admin/src/pages/assistants": ["Identity"],
+      "web-admin/src/pages/speech": ["Voice", "Household voice", "Talking"]
+    }
+  },
+  {
+    "topic_key": "wake_phrase",
+    "question": "How do I change the words that wake an assistant?",
+    "answer": "On the page Assistants, choose the assistant. Under Identity are its Wake phrases. Type a new one in the field there, press Add, and then Save.",
+    "page_name": "Assistants",
+    "is_for_admins": false,
+    "member_answer": "You can change them for an assistant of your own: on the page Assistants, choose it. Under Identity are its Wake phrases. Type a new one in the field there, press Add, and then Save. An admin changes the household's assistants.",
+    "member_page_name": "Assistants",
+    "named_labels": {
+      "web-admin/src/pages/assistants": ["Identity", "Wake phrases", "Add"]
+    }
+  },
+  {
+    "topic_key": "way_of_talking",
+    "question": "How do I make an assistant answer shorter, longer or differently?",
+    "answer": "For one assistant: on the page Assistants, choose it. Way of talking says how long its answers are, and Personality who it is. For the others: Way of talking on the page Household. An assistant with words of its own does not follow those. Then press Save.",
+    "page_name": "Assistants",
+    "is_for_admins": false,
+    "member_answer": "You can change it for an assistant of your own: on the page Assistants, choose it. Way of talking says how long its answers are, and Personality who it is. Then press Save. While Way of talking is empty, it follows the household's words, which an admin sets.",
+    "member_page_name": "Assistants",
+    "named_labels": {
+      "web-admin/src/pages/assistants": ["Way of talking", "Personality"],
+      "web-admin/src/pages/features/HomePage": ["Way of talking"]
+    }
+  },
+  {
+    "topic_key": "assistant_figure",
+    "question": "How do I give an assistant another figure?",
+    "answer": "On the page Assistants, choose the assistant. Under Identity is Figure. Then press Save.",
+    "page_name": "Assistants",
+    "is_for_admins": false,
+    "member_answer": "You can change it for an assistant of your own: on the page Assistants, choose it. Under Identity is Figure. Then press Save. An admin changes the household's assistants.",
+    "member_page_name": "Assistants",
+    "named_labels": {
+      "web-admin/src/pages/assistants": ["Identity", "Figure"]
+    }
+  },
+  {
+    "topic_key": "add_an_assistant",
+    "question": "How do I make another assistant?",
+    "answer": "On the page Assistants, press Add an assistant. Give it a Name. Type a phrase under Wake phrases and press Add. Then press Save.",
+    "page_name": "Assistants",
+    "is_for_admins": false,
+    "member_answer": "On the page Assistants, press Add an assistant. Give it a Name. Type a phrase under Wake phrases and press Add. Switch on your devices under Assigned to: at first it is on none. Then press Save.",
+    "member_page_name": "Assistants",
+    "named_labels": {
+      "web-admin/src/pages/assistants": [
+        "Add an assistant",
+        "Name",
+        "Wake phrases",
+        "Add",
+        "Assigned to"
+      ]
+    }
+  },
+  {
+    "topic_key": "ai_provider_and_model",
+    "question": "How do I choose the AI model an assistant thinks with?",
+    "answer": "First set up the company on the page AI providers: Sign in, or fill in its Key or Address and press Save. Then choose the assistant on the page Assistants. Under Brain, choose the Provider and then a Model, and press Save.",
+    "page_name": "AI providers",
+    "is_for_admins": true,
+    "named_labels": {
+      "web-admin/src/pages/assistants": ["Provider", "Brain"],
+      "web-admin/src/pages/ai": ["Sign in", "Key", "Address", "Model"]
+    }
+  },
+  {
+    "topic_key": "claude_or_chatgpt_subscription",
+    "question": "How do I use a Claude or ChatGPT subscription?",
+    "answer": "On the page AI tools, press Install at Claude Code or Codex, and then Sign in. Then choose the assistant on the page Assistants. Under Brain, choose it as Provider, choose a Model, and press Save.",
+    "page_name": "AI tools",
+    "is_for_admins": true,
+    "named_labels": {
+      "web-admin/src/pages/ai": ["Model"],
+      "web-admin/src/pages/vendor-tools": ["Install", "Sign in"],
+      "web-admin/src/pages/assistants": ["Provider", "Brain"]
+    }
+  },
+  {
+    "topic_key": "what_assistants_know_about_me",
+    "question": "What do the assistants know about me?",
+    "answer": "What you wrote, or asked an assistant to remember, is on your page About you. You can add, change and remove it there. You can also tell an assistant: remember that I do not eat meat. Besides that they know your name, and the room of the device you talk to.",
+    "page_name": "About you",
+    "is_for_admins": false,
+    "named_labels": {}
+  },
+  {
+    "topic_key": "my_name",
+    "question": "How do I change my name?",
+    "answer": "On the page People, choose yourself, change Name and press Save. What the assistants call you can be another name: that is What to call you, on the page About you.",
+    "page_name": "People",
+    "is_for_admins": false,
+    "member_answer": "On the page Profile, change Name and press Save. What the assistants call you can be another name: that is What to call you, on the page About you.",
+    "member_page_name": "Profile",
+    "named_labels": {
+      "web-admin/src/pages/people": ["Name"],
+      "web-admin/src/pages/aboutYou": ["What to call you"]
+    }
+  },
+  {
+    "topic_key": "invite_a_person",
+    "question": "How do I add somebody to the household?",
+    "answer": "On the page People, press Invite a person. Fill in their email address and press Send invite.",
+    "page_name": "People",
+    "is_for_admins": true,
+    "named_labels": {
+      "web-admin/src/pages/people": ["Invite a person", "Send invite"]
+    }
+  },
+  {
+    "topic_key": "add_a_household_device",
+    "question": "How do I add a tablet or another device of the household?",
+    "answer": "On the page Devices, press Invite a household device and then Make invite. Type the code on the new device. A device that asked to join by itself is on that page under Waiting for approval: choose it and press Approve.",
+    "page_name": "Devices",
+    "is_for_admins": true,
+    "named_labels": {
+      "web-admin/src/pages/devices": [
+        "Invite a household device",
+        "Make invite",
+        "Waiting for approval",
+        "Approve"
+      ]
+    }
+  },
+  {
+    "topic_key": "room_of_a_device",
+    "question": "How do I say in which room a device is?",
+    "answer": "On the page Devices, choose the device. Under This device is Room. Then press Save.",
+    "page_name": "Devices",
+    "is_for_admins": false,
+    "member_answer": "You can change it for a device of your own: on the page Devices, choose it. Under This device is Room. Then press Save. An admin changes the devices of the household.",
+    "member_page_name": "Devices",
+    "named_labels": {
+      "web-admin/src/pages/devices": ["This device", "Room"]
+    }
+  },
+  {
+    "topic_key": "my_voice",
+    "question": "How do I let Heem recognise my voice, or delete my voice?",
+    "answer": "In the settings of the app on your own phone or computer: Voice, then Your voice. You record it there. Once it is recorded, Delete my voice is there too: press it, and then Delete.",
+    "is_for_admins": false,
+    "named_labels": {
+      "client/src/settings": ["Voice", "Your voice"],
+      "screens/src/enrolment": ["Delete my voice", "Delete"]
+    }
+  },
+  {
+    "topic_key": "talk_key",
+    "question": "How do I talk without saying the wake word?",
+    "answer": "On a computer you can hold a key and talk. In the settings of the app on that computer: Voice, then Listening. Choose the key under Push-to-talk, and press Save.",
+    "is_for_admins": false,
+    "named_labels": {
+      "client/src/settings": ["Voice", "Listening", "Push-to-talk"]
+    }
+  },
+  {
+    "topic_key": "listen_for_the_wake_word",
+    "question": "How do I switch listening for the wake word on or off on my phone or computer?",
+    "answer": "In the settings of the app on that phone or computer: Voice, then Listening. On a computer it is Listen for the wake word, and then Save. On a phone the switches are under Hears the wake word, and count at once.",
+    "is_for_admins": false,
+    "named_labels": {
+      "client/src/settings": [
+        "Voice",
+        "Listening",
+        "Listen for the wake word",
+        "Hears the wake word"
+      ]
+    }
+  },
+  {
+    "topic_key": "did_not_wake",
+    "question": "Why did a device not wake, or wake by itself?",
+    "answer": "The page Summoning shows when a device heard a wake word or nearly heard one, and what it did then. When it heard nothing like one, there is no line. How easily devices wake is on the page Speech, under Wake word: Household sensitivity, and the devices that have a value of their own and do not follow it. Press Save after a change.",
+    "page_name": "Summoning",
+    "is_for_admins": true,
+    "named_labels": {
+      "web-admin/src/pages/speech": ["Wake word", "Household sensitivity"]
+    }
+  },
+  {
+    "topic_key": "slow_answer",
+    "question": "Why was an answer slow?",
+    "answer": "The page Requests lists the requests. Choose one to see its steps, and how long each step took.",
+    "page_name": "Requests",
+    "is_for_admins": true,
+    "named_labels": {}
+  },
+  {
+    "topic_key": "colours",
+    "question": "How do I change the colours?",
+    "answer": "For one phone or computer: in the settings of the app there, under Look, at Accent. For the household: on the page Appearance, at Household accent. Then press Save. A device or a person with colours of their own does not follow the household.",
+    "page_name": "Appearance",
+    "is_for_admins": false,
+    "member_answer": "In the settings of the app on your phone or computer, under Look, at Accent. Then press Save. An admin chooses the colours of the household.",
+    "named_labels": {
+      "client/src/settings": ["Look", "Accent"],
+      "web-admin/src/pages/household": ["Household accent"]
+    }
+  },
+  {
+    "topic_key": "light_or_dark",
+    "question": "How do I make the app light or dark?",
+    "answer": "In the settings of the app, under Look, at Light and dark. Then press Save. It counts for that device only.",
+    "is_for_admins": false,
+    "named_labels": {
+      "client/src/settings": ["Look", "Light and dark"]
+    }
+  },
+  {
+    "topic_key": "text_size",
+    "question": "How do I make the words in a conversation larger?",
+    "answer": "In the settings of the app, under Look, at Chat text size. Then press Save. It counts for that device only.",
+    "is_for_admins": false,
+    "named_labels": {
+      "client/src/settings": ["Look", "Chat text size"]
+    }
+  },
+  {
+    "topic_key": "sounds",
+    "question": "How do I turn the sounds of the app off?",
+    "answer": "In the settings of the app, under Sound: Sounds of a conversation and Other sounds. Then press Save. It counts for that device only. A timer or an alarm always rings.",
+    "is_for_admins": false,
+    "named_labels": {
+      "client/src/settings": [
+        "Sound",
+        "Sounds of a conversation",
+        "Other sounds"
+      ]
+    }
+  },
+  {
+    "topic_key": "quiet_hours",
+    "question": "How do I get no notifications at night?",
+    "answer": "On the page Notifications, choose the person and press Add quiet hours. Choose the hours, press Done and then Save. What goes to that person's own devices waits until the hours end. A device of the household can still show it at night. Timers and alarms still ring.",
+    "page_name": "Notifications",
+    "is_for_admins": true,
+    "named_labels": {
+      "web-admin/src/pages/features/RoutingPage": ["Add quiet hours"],
+      "web-admin/src/pages/features/routingSheets": ["Done"]
+    }
+  },
+  {
+    "topic_key": "where_notifications_go",
+    "question": "How do I choose which device gets my notifications?",
+    "answer": "On the page Notifications, choose the person and press Add a rule. Choose what goes where, press Done and then Save.",
+    "page_name": "Notifications",
+    "is_for_admins": true,
+    "named_labels": {
+      "web-admin/src/pages/features/RoutingPage": ["Add a rule"],
+      "web-admin/src/pages/features/routingSheets": ["Done"]
+    }
+  },
+  {
+    "topic_key": "after_an_answer",
+    "question": "How long does an assistant keep listening after an answer?",
+    "answer": "For the devices of the household: on the page Conversations, at After an answer and Closes after a silence of. One of them can have its own value, on the page Devices. Your own phone or computer does not follow the household: choose it on the page Devices, and then After an answer. Then press Save.",
+    "page_name": "Conversations",
+    "is_for_admins": false,
+    "member_answer": "For your own phone or computer: on the page Devices, choose it, and then After an answer. Then press Save. An admin chooses it for the devices of the household.",
+    "member_page_name": "Devices",
+    "named_labels": {
+      "web-admin/src/pages/features/ConversationsPage": [
+        "After an answer",
+        "Closes after a silence of"
+      ],
+      "web-admin/src/pages/devices": ["After an answer"]
+    }
+  },
+  {
+    "topic_key": "time_zone",
+    "question": "The time is wrong. Where do I set it?",
+    "answer": "On the page Household, at Time zone. Then press Save. That is the time at home. A phone or computer that is somewhere else also tells the assistant its own time.",
+    "page_name": "Household",
+    "is_for_admins": true,
+    "named_labels": {
+      "web-admin/src/pages/features/HomePage": ["Time zone"]
+    }
+  },
+  {
+    "topic_key": "weather",
+    "question": "How do I set up the weather at home?",
+    "answer": "On the page Live information, type your town under Your town, and press Choose at the right one. Choose a Weather service under Weather, and fill in what it asks for. Then press Save.",
+    "page_name": "Live information",
+    "is_for_admins": true,
+    "named_labels": {
+      "web-admin/src/pages/features/LiveInformationPage": [
+        "Your town",
+        "Choose",
+        "Weather service",
+        "Weather"
+      ]
+    }
+  },
+  {
+    "topic_key": "web_search",
+    "question": "How do I let assistants search the web?",
+    "answer": "It needs a SearXNG server of your own, whose settings allow answers in JSON. On the page Live information, under Web search, fill in the Address of SearXNG and press Save.",
+    "page_name": "Live information",
+    "is_for_admins": true,
+    "named_labels": {
+      "web-admin/src/pages/features/LiveInformationPage": [
+        "Web search",
+        "Address of SearXNG"
+      ]
+    }
+  },
+  {
+    "topic_key": "email",
+    "question": "How do I let Heem watch for new emails?",
+    "answer": "On the page Email, press Add a mailbox, fill it in and press Save. For Gmail, press Use Gmail first: it fills in the servers and shows how to make an app password.",
+    "page_name": "Email",
+    "is_for_admins": true,
+    "named_labels": {
+      "web-admin/src/pages/features/EmailPage": ["Add a mailbox", "Use Gmail"]
+    }
+  },
+  {
+    "topic_key": "wallpapers",
+    "question": "How do I show my own pictures on a device?",
+    "answer": "Only a device of the household shows them, such as a tablet on the wall, and not your own phone or computer. On the page Wallpapers, press Make a gallery. Add the Pictures, choose the Devices that show them, and press Save.",
+    "page_name": "Wallpapers",
+    "is_for_admins": true,
+    "named_labels": {
+      "web-admin/src/pages/features/WallpapersPage": [
+        "Make a gallery",
+        "Pictures",
+        "Devices"
+      ]
+    }
+  },
+  {
+    "topic_key": "clipboard_history",
+    "question": "How long is what I copied kept?",
+    "answer": "That is one setting for everyone: on the page Clipboard, at Keep history. Then press Save.",
+    "page_name": "Clipboard",
+    "is_for_admins": true,
+    "named_labels": {
+      "web-admin/src/pages/features/ClipboardPage": ["Keep history"]
+    }
+  },
+  {
+    "topic_key": "backups",
+    "question": "Is there a copy of my household's data?",
+    "answer": "Heem makes a copy before each update, and only then. They are on the page Backups, under Copies. Backups that you make yourself are not in that list.",
+    "page_name": "Backups",
+    "is_for_admins": true,
+    "named_labels": {
+      "web-admin/src/pages/features/BackupsPage": ["Copies"]
+    }
+  },
+  {
+    "topic_key": "report_a_bug",
+    "question": "How do I report a bug or suggest something?",
+    "answer": "You can tell an assistant. Or in the settings of the app, under Feedback: Report a bug for something that does not work, and Suggest a feature for something you would like. Write it down and press Send. An admin looks at it before it is sent on.",
+    "is_for_admins": false,
+    "named_labels": {
+      "client/src/settings": ["Feedback"],
+      "screens/src/feedback": ["Report a bug", "Suggest a feature", "Send"]
+    }
+  },
+  {
+    "topic_key": "sign_out",
+    "question": "How do I sign out of the app?",
+    "answer": "In the settings of the app, under Dangerous actions, press Sign out. Type Sign out in the field and press the button Sign out to confirm. That removes the device from the household, and what the app keeps on it.",
+    "is_for_admins": false,
+    "named_labels": {
+      "screens/src/danger": ["Dangerous actions", "Sign out"]
+    }
+  }
+]

@@ -9,6 +9,8 @@ use heem_protocol::admin::{
     AdminRefused, AdminRefusedReason, SettingOwner, SettingValue, SettingsWritten,
     TestTranscription, TestVoice, VoiceTested, WriteSettings,
 };
+use heem_protocol::audio::{AudioFrame, SAMPLE_RATE};
+use heem_voice::audio::{f32_to_i16, i16_to_f32, read_wav, resample, to_frames};
 use serde_json::json;
 
 const VOICE: &str = "en_US-ljspeech-medium";
@@ -38,6 +40,7 @@ async fn both_tests_are_refused(admin: &mut TestClient) {
             voice_id: VOICE.to_string(),
             language: "en".to_string(),
             sentence: None,
+            elevenlabs_voice: None,
         })
         .await;
     let (refused, _) = admin.expect::<AdminRefused>().await;
@@ -45,8 +48,8 @@ async fn both_tests_are_refused(admin: &mut TestClient) {
 
     admin
         .send(&TestTranscription {
-            provider_name: None,
             language: "en".to_string(),
+            frames: vec![AudioFrame::silence(); 3],
         })
         .await;
     let (refused, _) = admin.expect::<AdminRefused>().await;
@@ -110,15 +113,22 @@ async fn the_real_engines_speak_and_hear() {
         .await;
     assert!(written.denied.is_empty());
 
-    // The engines load in the background: the transcription test, which needs
-    // both of them, is refused until they are there. (The voice test would
-    // load the voice itself meanwhile, which slows both down.)
+    // The recording that comes with the speech model.
+    let clip =
+        std::path::Path::new(&models).join("sherpa-onnx-moonshine-tiny-en-int8/test_wavs/0.wav");
+    let clip = read_wav(&clip).unwrap();
+    let samples = resample(&i16_to_f32(&clip.samples), clip.sample_rate, SAMPLE_RATE);
+    let frames = to_frames(&f32_to_i16(&samples));
+
+    // The engines load in the background: the transcription test is refused
+    // until they are there. (The voice test would load the voice itself
+    // meanwhile, which slows both down.)
     let mut heard = None;
     for _ in 0..300 {
         admin
             .send(&TestTranscription {
-                provider_name: None,
                 language: "en".to_string(),
+                frames: frames.clone(),
             })
             .await;
         let envelope = admin.next_envelope().await.expect("the connection closed");
@@ -130,15 +140,18 @@ async fn the_real_engines_speak_and_hear() {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
     let heard = heard.expect("the engines never loaded");
-    assert_eq!(heard["works"], true, "nothing was heard");
-    let transcript = heard["transcript"].as_str().unwrap().to_lowercase();
-    assert!(transcript.contains("assistant"), "heard: {transcript}");
+    let transcript = heard["transcript"].as_str().unwrap();
+    assert!(
+        transcript.split_whitespace().count() > 3,
+        "heard: {transcript}"
+    );
 
     let spoken: VoiceTested = admin
         .ask(&TestVoice {
             voice_id: VOICE.to_string(),
             language: "en".to_string(),
             sentence: Some("Hello there.".to_string()),
+            elevenlabs_voice: None,
         })
         .await;
     assert!(!spoken.frames.is_empty());
@@ -149,6 +162,7 @@ async fn the_real_engines_speak_and_hear() {
             voice_id: "kokoro:af_bella".to_string(),
             language: "en".to_string(),
             sentence: Some("Hello there.".to_string()),
+            elevenlabs_voice: None,
         })
         .await;
     assert!(!preview.frames.is_empty());

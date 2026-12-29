@@ -7,6 +7,7 @@ import type {
   AssistantRecord,
   Bridge,
   DeviceChoice,
+  ElevenLabsVoice,
   WakePhrase,
 } from "@heem/bridge";
 import type { ProviderName } from "../ai/api";
@@ -75,6 +76,11 @@ export type Assistant = {
    * follows the server's default. Only an admin changes it.
    */
   strictnessPercent: number | null;
+  /**
+   * How it speaks with a voice of ElevenLabs; `null` follows the server's
+   * default. Only an admin changes it.
+   */
+  elevenLabsVoice: ElevenLabsVoice | null;
 };
 
 /** What is sent to add an assistant: everything but its id. */
@@ -207,6 +213,9 @@ function toDraft(
     ...(assistant.strictnessPercent === null
       ? {}
       : { strictness_percent: assistant.strictnessPercent }),
+    ...(assistant.elevenLabsVoice === null
+      ? {}
+      : { elevenlabs_voice: assistant.elevenLabsVoice }),
   };
 }
 
@@ -249,6 +258,7 @@ function fromRecord(
         ? { kind: "all" }
         : { kind: "chosen", deviceIds: record.devices.devices },
     strictnessPercent: record.strictness_percent ?? null,
+    elevenLabsVoice: record.elevenlabs_voice ?? null,
   };
 }
 
@@ -405,6 +415,7 @@ export function createFakeAssistantsApi(
       owner: { kind: "household" },
       devices: { kind: "all" },
       strictnessPercent: null,
+      elevenLabsVoice: null,
     },
   ];
   const people: AssistantPerson[] = [
