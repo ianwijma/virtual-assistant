@@ -229,6 +229,9 @@ pub enum DeviceCopySaveFailure {
     /// The copy was opened somewhere else, such as in a newer tab. This one can
     /// not read or write it any more.
     PlaceTaken,
+    /// What the browser kept is damaged: nobody can read it any more. Only
+    /// clearing it helps.
+    Damaged,
     /// Anything else.
     Other,
 }
@@ -243,6 +246,77 @@ pub struct DeviceCopySaveFailed {
 
 impl Message for DeviceCopySaveFailed {
     const TYPE: &'static str = "device_copy.save_failed";
+}
+
+// ---------------------------------------------------------------------------
+// A household device that waits for an admin.
+// ---------------------------------------------------------------------------
+
+/// What a household device announces itself with again while it waits for an
+/// admin, also after a restart.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WaitingRegistration {
+    /// The secret of `signin.waiting`, for the next `signin.register`.
+    pub waiting_token: String,
+    /// The name the device was given.
+    pub device_name: String,
+    /// The room it was given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub room_name: Option<String>,
+}
+
+/// Page to core: keep the registration that waits, in place of an earlier one.
+/// Answered with [`DeviceWaitingRegistration`] once it is really stored, or with
+/// `device_copy.read_failed` when it is not kept, also since the device is
+/// signed in by now. It goes by itself with the sign-in.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceWaitingRegistrationSave {
+    /// The secret of `signin.waiting`.
+    pub waiting_token: String,
+    /// The name the device was given.
+    pub device_name: String,
+    /// The room it was given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub room_name: Option<String>,
+}
+
+impl Message for DeviceWaitingRegistrationSave {
+    const TYPE: &'static str = "device_copy.waiting_registration_save";
+}
+
+/// Page to core: read the registration that waits. Answered with
+/// [`DeviceWaitingRegistration`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceWaitingRegistrationRead {}
+
+impl Message for DeviceWaitingRegistrationRead {
+    const TYPE: &'static str = "device_copy.waiting_registration_read";
+}
+
+/// Page to core: the device waits no more, such as after a refusal. Answered as
+/// [`DeviceWaitingRegistrationSave`] is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct DeviceWaitingRegistrationForget {}
+
+impl Message for DeviceWaitingRegistrationForget {
+    const TYPE: &'static str = "device_copy.waiting_registration_forget";
+}
+
+/// Core to page: the registration the device keeps now.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceWaitingRegistration {
+    /// Absent when none waits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub registration: Option<WaitingRegistration>,
+}
+
+impl Message for DeviceWaitingRegistration {
+    const TYPE: &'static str = "device_copy.waiting_registration";
 }
 
 // ---------------------------------------------------------------------------

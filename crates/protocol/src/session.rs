@@ -302,6 +302,17 @@ impl Message for ForgetSignIn {
     const TYPE: &'static str = "session.forget_sign_in";
 }
 
+/// UI to its own core, never sent to the server: try again to store the sign-in of
+/// `signin.not_saved`. Answered with the `signin.granted` that was held back, or with
+/// `signin.not_saved`. The request fails when the core holds no such sign-in.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct KeepSignInAgain {}
+
+impl Message for KeepSignInAgain {
+    const TYPE: &'static str = "session.keep_sign_in_again";
+}
+
 /// UI to its own core, never sent to the server: try the last signed-in server
 /// again now, without waiting for the next try.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
