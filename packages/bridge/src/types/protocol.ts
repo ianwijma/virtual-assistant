@@ -4515,6 +4515,48 @@ kept_for_days: number | null,
  */
 app_password: string | null, };
 
+export type EmailSignInTry = { 
+/**
+ * The server that is read.
+ */
+imap_host: string, 
+/**
+ * The port of the server that is read.
+ */
+imap_port: number, 
+/**
+ * How the server that is read is reached.
+ */
+imap_security: ImapSecurity, 
+/**
+ * The server that sends replies.
+ */
+smtp_host: string, 
+/**
+ * The port of the server that sends replies.
+ */
+smtp_port: number, 
+/**
+ * How the server that sends replies is reached.
+ */
+smtp_security: SmtpSecurity, 
+/**
+ * The name to sign in with.
+ */
+login_name: string, 
+/**
+ * The app password.
+ */
+app_password: string, };
+
+export type EmailSignInOutcome = "works" | "refused" | "unreachable";
+
+export type EmailSignInTried = { 
+/**
+ * How it went.
+ */
+outcome: EmailSignInOutcome, };
+
 export type EmailMailboxRemove = { 
 /**
  * The mailbox to remove.
@@ -4825,6 +4867,253 @@ export type TownsFound = {
  * The towns, 8 at most.
  */
 towns: Array<TownSummary>, };
+
+export type UsageService = "claude_code" | "codex" | "openrouter" | "elevenlabs" | "cartesia" | "deepgram";
+
+export type UsageUnit = "characters" | "credits" | "dollars";
+
+export type UsageAmount = { "type": "percent", 
+/**
+ * How much is used, from 0 to 100.
+ */
+used_percent: number, } | { "type": "out_of", 
+/**
+ * How much is used. It can be more than the limit.
+ */
+used_amount: number, 
+/**
+ * The limit itself.
+ */
+limit_amount: number, 
+/**
+ * What both count.
+ */
+unit: UsageUnit, } | { "type": "left", 
+/**
+ * How much is left. It can be below zero.
+ */
+left_amount: number, 
+/**
+ * What it counts.
+ */
+unit: UsageUnit, };
+
+export type UsageLimit = { 
+/**
+ * Tells it from the service's other limits, and stays the same.
+ */
+limit_key: string, 
+/**
+ * Its name for people, such as "5 hours".
+ */
+limit_name: string, 
+/**
+ * How far it is.
+ */
+amount: UsageAmount, 
+/**
+ * When it starts again. None: the service does not tell, or it never does.
+ */
+starts_again_at: Timestamp | null, };
+
+export type ServiceUsage = { 
+/**
+ * The service.
+ */
+service_name: UsageService, 
+/**
+ * Its limits, as it told them last.
+ */
+limits: Array<UsageLimit>, 
+/**
+ * When it told them. None: it has not told any.
+ */
+told_at: Timestamp | null, 
+/**
+ * Why it does not tell, or why the last try failed, in one sentence.
+ */
+problem: string | null, };
+
+export type UsageLimitsRead = Record<string, never>;
+
+export type UsageBalanceWarning = { 
+/**
+ * The service.
+ */
+service_name: UsageService, 
+/**
+ * The amount, in what the service counts.
+ */
+warn_below_amount: number, };
+
+export type UsageLimitsSettingsWrite = { 
+/**
+ * From which percentage the admins are warned, 1 to 99. None: only when a limit
+ * is reached.
+ */
+warn_at_percent: number | null, 
+/**
+ * The warnings for what is left. A service that is not in it has none.
+ */
+balance_warnings: Array<UsageBalanceWarning>, 
+/**
+ * A new admin key for Cartesia. Absent: the stored one stays. Empty: it is removed.
+ */
+cartesia_admin_key?: string, };
+
+export type UsageLimitsState = { 
+/**
+ * The services that are set up.
+ */
+services: Array<ServiceUsage>, 
+/**
+ * The services are being asked now: read again in a moment.
+ */
+is_asking: boolean, 
+/**
+ * From which percentage the admins are warned. None: only when a limit is reached.
+ */
+warn_at_percent: number | null, 
+/**
+ * The warnings for what is left, also of a service that is not in `services` now.
+ */
+balance_warnings: Array<UsageBalanceWarning>, 
+/**
+ * Whether an admin key for Cartesia is stored. The key itself is never sent.
+ */
+has_cartesia_admin_key: boolean, };
+
+export type SignInMethodsRead = Record<string, never>;
+
+export type SignInMethods = { 
+/**
+ * Google is set up.
+ */
+has_google: boolean, };
+
+export type GoogleSignInStart = Record<string, never>;
+
+export type GoogleCode = { 
+/**
+ * A secret of this device: it asks with it how the attempt stands, also on a later
+ * connection. Never shown.
+ */
+attempt_token: string, 
+/**
+ * The code to type.
+ */
+user_code: string, 
+/**
+ * The address of Google's page.
+ */
+verification_url: string, 
+/**
+ * How long the code works from now on, in milliseconds. Not a time, as the clock of
+ * the device can be wrong.
+ */
+valid_for_ms: number, };
+
+export type GoogleSignInCheck = { 
+/**
+ * The token of the [`GoogleCode`].
+ */
+attempt_token: string, };
+
+export type GoogleSignInCancel = { 
+/**
+ * The token of the [`GoogleCode`].
+ */
+attempt_token: string, };
+
+export type GoogleWaiting = Record<string, never>;
+
+export type GoogleRefusedReason = "not_set_up" | "denied" | "expired" | "unknown_account" | "account_taken" | "too_many_tries" | "unavailable";
+
+export type GoogleRefused = { 
+/**
+ * Why.
+ */
+reason: GoogleRefusedReason, };
+
+export type GoogleAccount = { 
+/**
+ * Google's own id of the account, which never changes.
+ */
+google_account_id: string, 
+/**
+ * Its email address when it was linked.
+ */
+account_email: string, 
+/**
+ * When it was linked.
+ */
+linked_at: Timestamp, };
+
+export type GoogleAccountsRead = Record<string, never>;
+
+export type GoogleAccounts = { 
+/**
+ * Google is set up. When it is not, nothing can be linked.
+ */
+is_set_up: boolean, 
+/**
+ * The accounts, the first linked first.
+ */
+accounts: Array<GoogleAccount>, };
+
+export type GoogleAccountLink = Record<string, never>;
+
+export type GoogleAccountLinkCheck = { 
+/**
+ * The token of the [`GoogleCode`].
+ */
+attempt_token: string, };
+
+export type GoogleAccountLinkCancel = { 
+/**
+ * The token of the [`GoogleCode`].
+ */
+attempt_token: string, };
+
+export type GoogleAccountUnlink = { 
+/**
+ * The account.
+ */
+google_account_id: string, };
+
+export type GoogleSettingsRead = Record<string, never>;
+
+export type GoogleSettingsWrite = { 
+/**
+ * The id of the app. None: nobody signs in with Google, and the secret goes too.
+ */
+client_id: string | null, 
+/**
+ * A new secret of the app. Absent: the stored one stays.
+ */
+client_secret?: string, };
+
+export type GoogleSettings = { 
+/**
+ * The id of the app.
+ */
+client_id: string | null, 
+/**
+ * Whether a secret is stored. The secret itself is never sent.
+ */
+has_client_secret: boolean, };
+
+export type GoogleSettingsTest = Record<string, never>;
+
+export type GoogleSettingsTested = { 
+/**
+ * Google accepts the app.
+ */
+works: boolean, 
+/**
+ * What Google said, in one sentence.
+ */
+detail: string, };
 
 export type MediaSourceKind = "open_subsonic" | "jellyfin" | "youtube";
 
@@ -7152,6 +7441,8 @@ export type Messages = {
   "email.mailboxes.list": EmailMailboxesList,
   "email.mailboxes": EmailMailboxes,
   "email.mailbox.set": EmailMailboxSet,
+  "email.sign_in.try": EmailSignInTry,
+  "email.sign_in.tried": EmailSignInTried,
   "email.mailbox.remove": EmailMailboxRemove,
   "email.login_code.get": EmailLoginCodeGet,
   "email.login_code": EmailLoginCode,
@@ -7173,6 +7464,28 @@ export type Messages = {
   "live_information.tested": LiveInformationTested,
   "live_information.towns_find": TownsFind,
   "live_information.towns_found": TownsFound,
+  "usage_limits.read": UsageLimitsRead,
+  "usage_limits.settings_write": UsageLimitsSettingsWrite,
+  "usage_limits.state": UsageLimitsState,
+  "signin.methods_read": SignInMethodsRead,
+  "signin.methods": SignInMethods,
+  "signin.google_start": GoogleSignInStart,
+  "signin.google_code": GoogleCode,
+  "signin.google_check": GoogleSignInCheck,
+  "signin.google_cancel": GoogleSignInCancel,
+  "signin.google_waiting": GoogleWaiting,
+  "signin.google_refused": GoogleRefused,
+  "google_accounts.read": GoogleAccountsRead,
+  "google_accounts.list": GoogleAccounts,
+  "google_accounts.link": GoogleAccountLink,
+  "google_accounts.link_check": GoogleAccountLinkCheck,
+  "google_accounts.link_cancel": GoogleAccountLinkCancel,
+  "google_accounts.unlink": GoogleAccountUnlink,
+  "google_sign_in.settings_read": GoogleSettingsRead,
+  "google_sign_in.settings_write": GoogleSettingsWrite,
+  "google_sign_in.settings": GoogleSettings,
+  "google_sign_in.test": GoogleSettingsTest,
+  "google_sign_in.tested": GoogleSettingsTested,
   "media.sources.list": MediaSourcesList,
   "media.sources.listed": MediaSourcesListed,
   "media.source.connect": MediaSourceConnect,

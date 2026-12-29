@@ -3,6 +3,7 @@ import {
   Button,
   Field,
   Select,
+  SettingsGrid,
   SettingsGroup,
   SettingsLine,
 } from "@heem/ui";
@@ -15,6 +16,8 @@ import {
   type HomeSettings,
 } from "./features";
 import { useDraft } from "./useDraft";
+import { hourOptionsWith } from "./WeekWindows";
+import { minuteOfTime, timeOfMinute } from "./weekSchedule";
 
 /** The line under the time zone. */
 function zoneLine(timeZone: string): string {
@@ -36,6 +39,23 @@ export function HomeView({
   /** Why the server refused the zone in the field, or an empty string. */
   zoneProblem: string;
 }) {
+  const night = (
+    label: string,
+    field: "digestNightStartsMinute" | "digestNightEndsMinute",
+  ) => {
+    const time = timeOfMinute(draft[field]);
+    return (
+      <Select
+        label={label}
+        options={hourOptionsWith(time)}
+        value={time}
+        changed={draft[field] !== saved[field]}
+        onValueChange={(value) =>
+          onChange({ ...draft, [field]: minuteOfTime(value) })
+        }
+      />
+    );
+  };
   return (
     <>
       <SettingsGroup
@@ -73,6 +93,15 @@ export function HomeView({
             </Banner>
           ) : null}
         </SettingsLine>
+      </SettingsGroup>
+      <SettingsGroup
+        heading="Digest emails"
+        sentence="People who get one every hour get none at night. The first one after it holds everything."
+      >
+        <SettingsGrid>
+          {night("The night starts at", "digestNightStartsMinute")}
+          {night("The night ends at", "digestNightEndsMinute")}
+        </SettingsGrid>
       </SettingsGroup>
       <SettingsGroup
         heading="How assistants talk"

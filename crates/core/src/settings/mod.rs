@@ -60,6 +60,18 @@ pub const NOTIFICATION_ROUTING_RULES: &str = "notification_routing_rules";
 /// Whether a person's chat says which tools an answer used, and that a card was composed.
 pub const CHAT_HISTORY_ADVANCED_MODE: &str = "chat_history_advanced_mode";
 
+/// How often a person gets the digest email: `off`, `hourly` or `daily`. Not set is off.
+pub const DIGEST_FREQUENCY: &str = "digest_frequency";
+
+/// When a person's daily digest comes, as a minute of the day at home.
+pub const DIGEST_DAILY_MINUTE: &str = "digest_daily_minute";
+
+/// From which minute of the day at home nobody gets an hourly digest.
+pub const DIGEST_NIGHT_STARTS_MINUTE: &str = "digest_night_starts_minute";
+
+/// From which minute of the day at home the hourly digest comes again.
+pub const DIGEST_NIGHT_ENDS_MINUTE: &str = "digest_night_ends_minute";
+
 /// Comfort setting of a household device: the volume.
 pub const VOLUME: &str = "volume";
 

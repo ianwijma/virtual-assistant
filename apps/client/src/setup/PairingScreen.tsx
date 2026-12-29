@@ -1,5 +1,11 @@
-import { Envelope } from "@heem/assets/icons";
+import { Envelope, Lock } from "@heem/assets/icons";
 import type { Bridge } from "@heem/bridge";
+import {
+  GoogleCodeBox,
+  OPEN_GOOGLE,
+  useGoogleCode,
+  useHasGoogle,
+} from "@heem/screens";
 import { Banner, Code, Field } from "@heem/ui";
 import { useRef, useState } from "react";
 import { SetupPane } from "./Pane";
@@ -18,8 +24,10 @@ export function PairingScreen(props: {
   onEmailChange: (email: string) => void;
   onBack: () => void;
   onSignedIn: () => void;
+  /** Opens an address in the person's browser. */
+  openPage: (url: string) => Promise<void>;
 }) {
-  const { bridge, email, walk } = props;
+  const { bridge, email, walk, openPage } = props;
   // The refused walk gives a wrong code first.
   const refusedWalk = walkVariant === "refused";
   const [code, setCode] = useState(
@@ -32,6 +40,9 @@ export function PairingScreen(props: {
   const [codeProblem, setCodeProblem] = useState("");
   const [refused, setRefused] = useState(false);
   const latestCheck = useRef(0);
+  const hasGoogle = useHasGoogle(bridge, !walk);
+  const google = useGoogleCode(bridge, "signIn", props.onSignedIn);
+  const [pageProblem, setPageProblem] = useState("");
 
   const sendEmail = async () => {
     setWaiting(true);
@@ -89,6 +100,29 @@ export function PairingScreen(props: {
     walkKey === "retry" ? 3000 : undefined,
   );
 
+  if (google.code) {
+    const { verification_url } = google.code;
+    return (
+      <SetupPane
+        step={props.step}
+        steps={props.steps}
+        symbol={Lock}
+        title="Sign in with Google"
+        lead="Type this code on Google's page, here or on another device. Then come back."
+        onBack={google.stop}
+        continueLabel={OPEN_GOOGLE}
+        onContinue={() => {
+          openPage(verification_url).catch(() =>
+            setPageProblem("The page did not open. Go to it yourself."),
+          );
+        }}
+      >
+        <GoogleCodeBox code={google.code} />
+        {pageProblem ? <Banner kind="error">{pageProblem}</Banner> : null}
+      </SetupPane>
+    );
+  }
+
   if (codeSent) {
     return (
       <SetupPane
@@ -128,8 +162,23 @@ export function PairingScreen(props: {
       continueOff={!email.includes("@")}
       waiting={waiting}
       onContinue={sendEmail}
+      otherWay={
+        hasGoogle
+          ? {
+              label: "Sign in with Google",
+              waiting: google.isStarting,
+              onClick: () => {
+                setProblem("");
+                setPageProblem("");
+                void google.start();
+              },
+            }
+          : undefined
+      }
     >
-      {problem && <Banner kind="error">{problem}</Banner>}
+      {problem || google.problem ? (
+        <Banner kind="error">{problem || google.problem}</Banner>
+      ) : null}
       <Field
         label="Email"
         type="email"

@@ -192,6 +192,18 @@ impl SignInLimits {
         true
     }
 
+    /// Count one ask for a code of Google, together with the mailed codes of this place.
+    /// There is no address yet to count.
+    pub fn ask_google(&self, place: Place) -> bool {
+        let now = self.clock.monotonic_ms();
+        let mut kept = self.kept();
+        if kept.asks_per_place.is_full(&place, now) {
+            return false;
+        }
+        kept.asks_per_place.add(place, now);
+        true
+    }
+
     /// The code that was just asked for could not be mailed: it does not count.
     pub fn code_was_not_sent(&self, place: Place, email: &str) {
         let email = email_key(email);

@@ -47,11 +47,13 @@ use crate::connection::{ConfirmationCodes, Registry};
 use crate::conversation::{AiProviders, Conversations};
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
+use crate::digest_email::DigestService;
 use crate::email::{BackgroundModels, EmailService, email_tools};
 use crate::enrolment::speaker::{SpeakerReports, TurnSpeakers};
 use crate::enrolment::{DatabaseVoiceStore, DatabaseWrongMatchLog, WrongMatchReporter};
 use crate::feedback::{FeedbackService, GitHubIssues, LiveReportAttachments};
 use crate::figures::FigureCatalog;
+use crate::google_sign_in::GoogleSignIn;
 use crate::harness::instructions::DeviceElsewhere;
 use crate::harness::who_talks::WhoTalks;
 use crate::identity::{Identity, Permissions, SystemClock};
@@ -68,6 +70,7 @@ use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::summoning::{SqliteSummoningLog, Summoner};
 use crate::timers::{TableCopyHolders, TimerService, TimersEventLog};
 use crate::update::{SqliteUpdateStateStore, UpdateService};
+use crate::usage_limits::{USAGE_LIMITS_SOURCE, UsageLimitsService};
 use crate::vault::Vault;
 use crate::vendor_tools::VendorTools;
 use crate::vendor_tools::install::HttpReleaseSource;
@@ -125,6 +128,8 @@ pub struct AppState {
     pub timers: Arc<TimerService>,
     /// The watched mailboxes and their emails.
     pub email: Arc<EmailService>,
+    /// What each person missed, by email once an hour or a day.
+    pub digests: Arc<DigestService>,
     /// The connected music servers and YouTube key, and the stream addresses.
     pub media: Arc<MediaService>,
     /// The web search and the weather.
@@ -158,6 +163,10 @@ pub struct AppState {
     pub wallpapers: Arc<WallpaperService>,
     /// The vendors' AI tools: installing them and signing in.
     pub vendor_tools: Arc<VendorTools>,
+    /// How much of the outside services is used.
+    pub usage_limits: Arc<UsageLimitsService>,
+    /// Signing in with Google, and the accounts people linked.
+    pub google_sign_in: Arc<GoogleSignIn>,
     /// The tool server the vendor tools call our tools through. Stopped at shutdown.
     pub tool_server: Arc<ToolServer>,
     /// The turns of the assistants on a vendor's tool. Closed at shutdown.
@@ -304,6 +313,14 @@ impl AppState {
                 providers.clone(),
                 clock.clone(),
             )),
+        ));
+        let digests = Arc::new(DigestService::new(
+            database.clone(),
+            identity.clone(),
+            notifications.clone(),
+            vault.clone(),
+            clock.clone(),
+            notification_calendar.clone(),
         ));
         let media = Arc::new(MediaService::new(
             Arc::new(SqliteMediaSourceStore::new(database.clone())),
@@ -491,6 +508,39 @@ impl AppState {
             config.data_dir.clone(),
         ));
         admin.set_vendor_tools(vendor_tools.clone());
+        let usage_calendar = notification_calendar.clone();
+        let (usage_notifications, usage_people) = (notifications.clone(), identity.clone());
+        let usage_limits = Arc::new(UsageLimitsService::new(
+            database.clone(),
+            vault.clone(),
+            vendor_tools.clone(),
+            connections.clone(),
+            clock.clone(),
+            move || usage_calendar.zone_name(),
+            move |title, text, mark_told| {
+                let admins = usage_people
+                    .list_people()?
+                    .into_iter()
+                    .filter(|person| person.role == heem_protocol::people::Role::Admin)
+                    .map(|admin| admin.id)
+                    .collect();
+                usage_notifications.post_to_people_from(
+                    admins,
+                    USAGE_LIMITS_SOURCE,
+                    title,
+                    text,
+                    mark_told,
+                )
+            },
+        ));
+        let google_sign_in = Arc::new(GoogleSignIn::new(
+            database.clone(),
+            vault.clone(),
+            identity.clone(),
+            notifications.clone(),
+            connections.clone(),
+            clock.clone(),
+        ));
         let update = Arc::new(UpdateService::new(
             &config,
             Arc::new(SqliteUpdateStateStore::new(database.clone())),
@@ -584,6 +634,8 @@ impl AppState {
             admin_logs,
             wallpapers,
             vendor_tools,
+            usage_limits,
+            google_sign_in,
             tool_server,
             vendor_turns,
             update,
@@ -628,6 +680,7 @@ impl AppState {
             clipboard,
             timers,
             email,
+            digests,
             media,
             live_information,
             lists,

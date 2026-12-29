@@ -170,7 +170,7 @@ fn code_words(text: &str, most_runs: usize) -> Vec<(String, bool)> {
 /// place. It may not when it could hold a login code: a code-like word, in
 /// groups or not, while the email has a code or its check did not finish;
 /// for an email without a code, such a word after code wording.
-pub(super) fn may_show(text: &str, check: &CodeCheck) -> bool {
+pub(crate) fn may_show(text: &str, check: &CodeCheck) -> bool {
     // The groups joined, and each group on its own.
     let code_like = code_words(text, usize::MAX)
         .iter()
@@ -195,6 +195,26 @@ pub(super) fn may_show(text: &str, check: &CodeCheck) -> bool {
         }
     };
     !(doubt && code_like)
+}
+
+/// Whether a text that somebody else wrote may go out by email: not when it could hold a
+/// login code. Stricter than [`may_show`], as what is sent cannot be taken back: a digit of
+/// any script next to one of the words for a code is enough to hold it back. Of a text from
+/// an email nobody looked at for a code (`was_checked` false), a digit or such a word alone
+/// is enough.
+pub(crate) fn may_leave_the_house(text: &str, was_checked: bool) -> bool {
+    let lower = text.to_lowercase();
+    let names_a_code = CODE_PHRASES.iter().any(|phrase| {
+        // "code is" and "code:" are about the word "code".
+        let word = phrase.trim_end_matches(':').trim_end_matches(" is");
+        lower.contains(word)
+    });
+    let has_digit = text.chars().any(char::is_numeric);
+    if was_checked {
+        !(names_a_code && has_digit)
+    } else {
+        !names_a_code && !has_digit
+    }
 }
 
 /// Whether two runs are groups of one code: 2 to 4 digits or capitals on both

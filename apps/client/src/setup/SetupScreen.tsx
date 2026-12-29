@@ -59,6 +59,11 @@ const HOME_WAIT_MS = 15_000;
 // Longer than the core takes to give up on an address that does not answer.
 const ANSWER_WITHIN_MS = 15_000;
 
+/** Without the app around it, a page opens in a tab. */
+const openTab = async (url: string) => {
+  window.open(url, "_blank", "noopener");
+};
+
 type Pane =
   | "welcome"
   | "server"
@@ -87,6 +92,8 @@ export function SetupScreen(props: {
   onlyVoiceStep?: boolean;
   /** Home has signed this device in: that step can begin. */
   signedIn?: boolean;
+  /** Opens an address in the person's browser. */
+  openPage?: (url: string) => Promise<void>;
   /**
    * The voice step shows, or home has the voice already. It is offered once,
    * also when the app closes now.
@@ -315,6 +322,7 @@ export function SetupScreen(props: {
         onEmailChange={setEmail}
         onBack={() => setPane("kind")}
         onSignedIn={() => setPane("device")}
+        openPage={props.openPage ?? openTab}
       />
     );
   }

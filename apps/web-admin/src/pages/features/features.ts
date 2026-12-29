@@ -9,6 +9,8 @@
 import type {
   ClipboardHistoryLimit,
   EmailNotificationLevel,
+  EmailSignInOutcome,
+  ServiceUsage,
   SmtpSecurity,
   Weekday,
 } from "@heem/bridge";
@@ -386,6 +388,16 @@ export type HomeSettings = {
   zoneFromDevice: boolean;
   /** How every assistant without its own words talks. */
   wayOfTalking: string;
+  /** No hourly digest email from this minute of the day. */
+  digestNightStartsMinute: number;
+  /** Until this one. */
+  digestNightEndsMinute: number;
+};
+
+/** The night while an admin has not chosen one: 22:00 to 07:00, as on the server. */
+export const DEFAULT_DIGEST_NIGHT = {
+  digestNightStartsMinute: 22 * 60,
+  digestNightEndsMinute: 7 * 60,
 };
 
 // Live information.
@@ -418,7 +430,45 @@ export type LiveInformation = {
 
 export type LiveInformationKind = "web_search" | "weather";
 
+export type UsageService = ServiceUsage["service_name"];
+
+/** When the admins are warned about a limit. */
+export type UsageSettings = {
+  /** In percent, as it is typed. Empty: only when a limit is reached. */
+  warnAtPercent: string;
+  /** What is left at Cartesia, in credits, as it is typed. Empty: no warning. */
+  warnBelowCartesia: string;
+  /** What is left at Deepgram, in dollars, as it is typed. Empty: no warning. */
+  warnBelowDeepgram: string;
+  /** Whether a key is stored. The key is never given back. */
+  hasCartesiaAdminKey: boolean;
+  /** What was typed for the key. Empty: the stored one stays. */
+  newCartesiaAdminKey: string;
+};
+
+/** What the services told, and the settings. */
+export type UsageNow = {
+  services: ServiceUsage[];
+  /** The server is asking them now: look again in a moment. */
+  isAsking: boolean;
+  settings: UsageSettings;
+};
+
+/** The household's own app at Google, with which people sign in to Heem. */
+export type GoogleApp = {
+  /** Empty: nobody signs in with Google. */
+  clientId: string;
+  /** Whether a secret is stored. It is never given back. */
+  hasClientSecret: boolean;
+  /** What was typed for the secret. Empty: the stored one stays. */
+  newClientSecret: string;
+};
+
 export interface FeaturesInterface {
+  loadGoogleApp(): Promise<GoogleApp>;
+  saveGoogleApp(draft: GoogleApp): Promise<GoogleApp>;
+  /** Asks Google about the stored app. */
+  testGoogleApp(): Promise<{ works: boolean; line: string }>;
   listRoutingPeople(): Promise<RoutingPerson[]>;
   loadRouting(personEmail: string): Promise<PersonRouting>;
   saveRouting(
@@ -475,6 +525,8 @@ export interface FeaturesInterface {
   loadTimers(): Promise<HouseholdTimers>;
   loadLists(): Promise<HouseholdLists>;
   loadMailboxes(): Promise<WatchedMailboxes>;
+  /** Whether both mail servers take the login name and the typed app password. */
+  tryMailSignIn(draft: MailboxDraft): Promise<EmailSignInOutcome>;
   /** Adds a mailbox (no `saved`), or changes the one the page showed as `saved`. */
   saveMailbox(
     draft: MailboxDraft,
@@ -508,6 +560,9 @@ export interface FeaturesInterface {
   ): Promise<{ works: boolean; line: string }>;
   /** The towns with a name that starts like this, the largest first. */
   findTowns(nameStart: string): Promise<Town[]>;
+  loadUsage(): Promise<UsageNow>;
+  /** `saved` is what the page was made from: only what differs is changed. */
+  saveUsage(draft: UsageSettings, saved: UsageSettings): Promise<UsageNow>;
 }
 
 /** A small gradient picture as a data address, so no binary file is needed. */
@@ -907,6 +962,95 @@ const SEED_LIVE_INFORMATION: LiveInformation = {
   town: { townId: 1, townName: "Utrecht", place: "NL" },
 };
 
+/** Usage limits around now, so that the times on the page are believable. */
+function seedUsage(): UsageNow {
+  const now = Date.now();
+  const hour = 60 * 60 * 1000;
+  const percent = (used_percent: number) =>
+    ({ type: "percent", used_percent }) as const;
+  return {
+    services: [
+      {
+        service_name: "claude_code",
+        limits: [
+          {
+            limit_key: "five_hour",
+            limit_name: "5 hours",
+            amount: percent(86),
+            starts_again_at: now + 2 * hour,
+          },
+          {
+            limit_key: "seven_day",
+            limit_name: "Week",
+            amount: percent(41),
+            starts_again_at: now + 70 * hour,
+          },
+        ],
+        told_at: now,
+        problem: null,
+      },
+      {
+        service_name: "codex",
+        limits: [
+          {
+            limit_key: "codex:primary",
+            limit_name: "Week",
+            amount: percent(12),
+            starts_again_at: now + 110 * hour,
+          },
+        ],
+        told_at: now,
+        problem: null,
+      },
+      {
+        service_name: "elevenlabs",
+        limits: [
+          {
+            limit_key: "characters",
+            limit_name: "Characters",
+            amount: {
+              type: "out_of",
+              used_amount: 62_300,
+              limit_amount: 100_000,
+              unit: "characters",
+            },
+            starts_again_at: now + 400 * hour,
+          },
+        ],
+        told_at: now,
+        problem: null,
+      },
+      {
+        service_name: "cartesia",
+        limits: [],
+        told_at: null,
+        problem: "Cartesia tells what is left only with an admin key.",
+      },
+      {
+        service_name: "deepgram",
+        limits: [
+          {
+            limit_key: "balance:home",
+            limit_name: "Money left",
+            amount: { type: "left", left_amount: 41.2, unit: "dollars" },
+            starts_again_at: null,
+          },
+        ],
+        told_at: now,
+        problem: null,
+      },
+    ],
+    isAsking: false,
+    settings: {
+      warnAtPercent: "80",
+      warnBelowCartesia: "",
+      warnBelowDeepgram: "10",
+      hasCartesiaAdminKey: false,
+      newCartesiaAdminKey: "",
+    },
+  };
+}
+
 /** One stored value: load gives a copy, save stores a copy and gives it back. */
 function makeStore<T>(seed: T) {
   let stored = structuredClone(seed);
@@ -955,8 +1099,15 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     timeZone: "Europe/Amsterdam",
     zoneFromDevice: true,
     wayOfTalking: BUILT_IN_WAY_OF_TALKING,
+    ...DEFAULT_DIGEST_NIGHT,
   });
   const liveInformation = makeStore(SEED_LIVE_INFORMATION);
+  const usage = makeStore(seedUsage());
+  const googleApp = makeStore<GoogleApp>({
+    clientId: "",
+    hasClientSecret: false,
+    newClientSecret: "",
+  });
 
   return {
     async listRoutingPeople() {
@@ -1046,6 +1197,7 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     loadTimers: timers.load,
     loadLists: lists.load,
     loadMailboxes: mailboxes.load,
+    tryMailSignIn: async () => "works",
     async saveMailbox({ newAppPassword, ...draft }) {
       const mailboxKey =
         draft.mailboxKey ?? newKey().replace("new-", "stored-");
@@ -1103,5 +1255,28 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
       SEED_TOWNS.filter((town) =>
         town.townName.toLowerCase().startsWith(nameStart.toLowerCase()),
       ),
+    loadGoogleApp: googleApp.load,
+    saveGoogleApp: ({ clientId, hasClientSecret, newClientSecret }) =>
+      googleApp.save({
+        clientId,
+        hasClientSecret:
+          clientId !== "" && (hasClientSecret || newClientSecret !== ""),
+        newClientSecret: "",
+      }),
+    testGoogleApp: async () => ({
+      works: true,
+      line: "Google knows this client ID.",
+    }),
+    loadUsage: usage.load,
+    saveUsage: ({ newCartesiaAdminKey, ...next }) =>
+      usage.change((current) => ({
+        ...current,
+        settings: {
+          ...next,
+          newCartesiaAdminKey: "",
+          hasCartesiaAdminKey:
+            next.hasCartesiaAdminKey || newCartesiaAdminKey !== "",
+        },
+      })),
   };
 }

@@ -18,6 +18,13 @@ export function passwordToSend(host: string, password: string): string {
     : password;
 }
 
+/** What to say when Gmail did not take the app password. */
+export function gmailRefusal(password: string): string {
+  return /^[a-z]{16}$/i.test(password.replace(/\s/g, ""))
+    ? "Google did not accept this. Check the address, or make a new app password."
+    : "Google did not accept this. This looks like your own password: an app password has 16 letters.";
+}
+
 function OutsideLink(props: { href: string; children: ReactNode }) {
   return (
     <Link href={props.href} target="_blank" rel="noopener noreferrer">

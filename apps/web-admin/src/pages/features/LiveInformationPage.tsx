@@ -32,7 +32,7 @@ const OPENWEATHER_KEYS = "https://home.openweathermap.org/api_keys";
 const MET_NORWAY_TERMS = "https://api.met.no/doc/TermsOfService";
 const GEONAMES = "https://www.geonames.org";
 
-function OutsideLink(props: { href: string; children: string }) {
+export function OutsideLink(props: { href: string; children: string }) {
   return (
     <Link href={props.href} target="_blank" rel="noopener noreferrer">
       {props.children}
@@ -45,7 +45,7 @@ function messageOf(error: unknown): string {
 }
 
 /** Tries what is stored, and says how it went. */
-function TestLine(props: {
+export function TestLine(props: {
   label: string;
   /** Something is not saved: the test would try the old settings. */
   unsaved: boolean;

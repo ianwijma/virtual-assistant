@@ -41,10 +41,12 @@ import {
   type WallpaperGalleries,
   type WallpaperGallery,
 } from "./features";
+import { createGoogleApp } from "./serverGoogleApp";
 import { createHomeSettings } from "./serverHome";
 import { createLiveInformation } from "./serverLiveInformation";
 import { createMailboxes } from "./serverMailboxes";
 import { createRouting } from "./serverRouting";
+import { createUsage } from "./serverUsage";
 import { PartialSaveError } from "./useDraft";
 import {
   hasOtherPictures,
@@ -1291,11 +1293,13 @@ export function createServerFeaturesInterface(
   const githubToken = createGithubToken(bridge);
   const wallpapers = createWallpapers(bridge);
   const backups = createBackups(bridge);
-  const mailboxes = createMailboxes(bridge);
+  const mailboxes = createMailboxes(bridge, connection);
   const clipboard = createClipboard(bridge);
   const conversations = createConversations(bridge);
   const home = createHomeSettings(bridge);
   const liveInformation = createLiveInformation(bridge);
+  const usage = createUsage(bridge);
+  const googleApp = createGoogleApp(bridge);
   return {
     ...routing,
     saveRouting: changing(routing.saveRouting),
@@ -1327,5 +1331,9 @@ export function createServerFeaturesInterface(
     saveHome: changing(home.saveHome),
     ...liveInformation,
     saveLiveInformation: changing(liveInformation.saveLiveInformation),
+    ...usage,
+    saveUsage: changing(usage.saveUsage),
+    ...googleApp,
+    saveGoogleApp: changing(googleApp.saveGoogleApp),
   };
 }

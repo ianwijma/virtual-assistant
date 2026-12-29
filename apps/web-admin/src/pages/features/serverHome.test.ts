@@ -41,13 +41,16 @@ it("shows the built-in words, and stores only words of the household's own", asy
     timeZone: "",
     zoneFromDevice: false,
     wayOfTalking: BUILT_IN_WAY_OF_TALKING,
+    digestNightStartsMinute: 1320,
+    digestNightEndsMinute: 420,
   });
 
-  const own = { ...first, wayOfTalking: "Rhyme." };
+  const own = { ...first, wayOfTalking: "Rhyme.", digestNightEndsMinute: 0 };
   expect(await home.saveHome(own, first)).toEqual(own);
-  await home.saveHome(first, own);
+  await home.saveHome({ ...first, digestNightEndsMinute: 0 }, own);
   expect(Object.fromEntries(stored)).toEqual({
     assistant_way_of_talking: null,
+    digest_night_ends_minute: 0,
   });
 });
 

@@ -119,6 +119,7 @@ import {
   PersonPage,
   usePeople,
 } from "../pages/people";
+import { GoogleAccountsGroup } from "../pages/people/GoogleAccountsGroup";
 import { SPEECH_FORM, SpeechPage } from "../pages/speech";
 import {
   createFakeSpeechApi,
@@ -1103,6 +1104,11 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
                 photo={peopleState.photos[person.id]}
                 onChanged={peopleState.reload}
                 onPhotoUploaded={peopleState.refreshPhoto}
+                ownGroup={
+                  person.id === opened.person ? (
+                    <GoogleAccountsGroup bridge={bridge} />
+                  ) : undefined
+                }
               />
             ) : destination === "People" && mockPerson ? (
               <>

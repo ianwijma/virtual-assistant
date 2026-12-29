@@ -80,6 +80,12 @@ Status: agreed.
   1092). A member who is not an admin uses the same admin pages, with what they
   have no access to left out: pages, list entries, fields and actions.
   There is no separate design for a member's pages (decision 1093).
+- **"Sign in with Google" stands under Continue** on that card, and on the
+  one of the apps, once an admin has set Google up. It opens a card with the
+  address of Google's page, the code in large letters with "Copy the code",
+  "Open Google" as the primary button and the quiet link "Use my email". The
+  card goes on by itself. See
+  [signing in with Google](../technical/server/google-sign-in.md).
 - **The setup of a new device is the same design.** A phone, a tablet or
   a desktop that joins the household is set up with the same panes, in
   the density of that device.
@@ -137,6 +143,12 @@ Status: agreed.
   admin can hand it to a person or type it on a device. Once the code is
   used it is never shown again (decision 1516). Only an admin makes a
   sign-in code for a new device; a signed-in app never shows one.
+- **The digest email is chosen in a group "Digest email":** Off, Every hour
+  or Every day, and a time in half-hour steps for every day. It is on a
+  member's own settings, saved with the save bar, and on the page of a
+  person, where it acts at once. The night without an hourly one is two
+  times on the Household page. See
+  [the digest email](../technical/server/digest-email.md).
 - **The pictures of a gallery change every 5 minutes at first,** set per
   gallery from one minute to a day. Photos in the common formats can be
   added; for now they are kept as uploaded, and each covers the whole
@@ -246,11 +258,15 @@ Status: agreed.
   with the save bar. "Remove this mailbox" is a dangerous action at the
   end.
   - A new mailbox has a "Use Gmail" button, as the first-run set-up has.
-    It fills in both of Gmail's servers and shows the same three steps to
-    make an app password. "Use another mail account" puts back what was
-    typed for the two servers before. A line of help stands under the app
-    password and the servers, and for Gmail under the login name. Other
-    mail providers get no steps of their own.
+    It leaves only "Belongs to", "Gmail address" and "App password", under
+    the same three steps to make an app password (decision 2567). "Connect"
+    takes the place of the save bar: it tries the account at once. When it
+    is refused, one line says what is wrong, such as that an app password
+    has 16 letters. When it works, the mailbox opens with "Connected" at the
+    top, and everything else can be changed there. "Use another mail
+    account" puts back what was typed before.
+  - For another provider a line of help stands under the app password and
+    the servers. It gets no steps of its own.
   - A household mailbox has no choice for what a notification shows, only
     the line that it says "New email".
   - "With summary" warns when no model for background work is set, since
@@ -300,6 +316,21 @@ Status: agreed.
   The first two groups have a test button. It tries what is saved, so it
   waits while something is not saved. See
   [live information](../technical/modules/live-information.md).
+- **The Usage page has a group for each service that is set up,** in the
+  open: a line with a bar for every limit, how much is used at its end, and
+  "Starts again" with the time under it. A service that tells only what is
+  left has the amount without a bar. One that does not tell says why in a
+  quiet line. "Warn below" stands with Cartesia and Deepgram, the optional
+  "Admin key" with Cartesia, and "Warn at", in percent, in a last group
+  "Warnings". They are saved with the save bar. See
+  [usage limits](../technical/server/usage-limits.md).
+- **The Google sign-in page has the four steps to do at Google,** until a
+  client ID is saved, then the fields "Client ID" and "Client secret" and a
+  test button. They are saved with the save bar.
+- **A person's own page has the group "Google accounts"** once Google is set
+  up: a row for each linked account with "Remove", and "Link a Google
+  account", which shows the same code in its place. An admin does not see it
+  on the page of somebody else.
 - **The Timers page names what is set at home and counts each person's
   reminders.** It has two groups:
   - "Household" has a row for every timer and alarm, and for the reminders

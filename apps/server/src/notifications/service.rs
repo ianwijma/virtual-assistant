@@ -838,22 +838,7 @@ impl NotificationService {
     ) -> NotificationId {
         let now = self.clock.now();
         let at = self.calendar.local_time(now);
-        let new = NewNotification {
-            owner: NotificationOwner::Person { person },
-            kind: NotificationKind::Notification,
-            source_name: source_name.to_owned(),
-            title: title.to_owned(),
-            body: body.to_owned(),
-            needs_answer: false,
-            forwarded_from: None,
-            arrival_override: None,
-            timer_ring: None,
-            has_login_code: false,
-            approval_view: None,
-            list_ref: None,
-            feedback_report_key: None,
-            also_to_desktops: false,
-        };
+        let new = plain_notification(person, source_name, title, body);
         let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
         let (id, out) = hub.post(new, now, at);
@@ -862,6 +847,41 @@ impl NotificationService {
         drop(hub);
         self.send_envelopes(sends);
         id
+    }
+
+    /// Post the same plain notification to several people, to all of them or to none.
+    /// `mark_posted` notes the post in the same transaction as the notifications. When the
+    /// save fails nothing is sent or noted, and the caller may try again.
+    pub fn post_to_people_from(
+        &self,
+        people: Vec<PersonId>,
+        source_name: &str,
+        title: &str,
+        body: &str,
+        mark_posted: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<()>,
+    ) -> Result<(), PortError> {
+        let now = self.clock.now();
+        let at = self.calendar.local_time(now);
+        let _order = self.send_order.lock().unwrap();
+        let mut hub = self.hub.lock().unwrap();
+        let mut posted = Vec::new();
+        let mut sends = Vec::new();
+        for person in people {
+            let new = plain_notification(person, source_name, title, body);
+            let (id, out) = hub.post(new, now, at);
+            posted.push(id);
+            sends.extend(self.envelopes(out));
+        }
+        let saved = self.store.save_with(&hub.export(), mark_posted);
+        if saved.is_err() {
+            for id in &posted {
+                hub.withdraw(id);
+            }
+            return saved;
+        }
+        drop(hub);
+        self.send_envelopes(sends);
+        saved
     }
 
     /// Post the notification of a new email, with an id that was made before.
@@ -1243,6 +1263,31 @@ impl NotificationService {
             feedback_report_key: None,
             also_to_desktops: false,
         }
+    }
+}
+
+/// A notification of one person that only informs.
+fn plain_notification(
+    person: PersonId,
+    source_name: &str,
+    title: &str,
+    body: &str,
+) -> NewNotification {
+    NewNotification {
+        owner: NotificationOwner::Person { person },
+        kind: NotificationKind::Notification,
+        source_name: source_name.to_owned(),
+        title: title.to_owned(),
+        body: body.to_owned(),
+        needs_answer: false,
+        forwarded_from: None,
+        arrival_override: None,
+        timer_ring: None,
+        has_login_code: false,
+        approval_view: None,
+        list_ref: None,
+        feedback_report_key: None,
+        also_to_desktops: false,
     }
 }
 

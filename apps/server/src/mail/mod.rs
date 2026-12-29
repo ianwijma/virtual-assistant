@@ -1,7 +1,9 @@
-//! Outgoing mail: the account the server sends sign-in codes from.
+//! Outgoing mail: the account the server sends sign-in codes and digests from.
 
 use std::fmt;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use lettre::address::Envelope;
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{Address, AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
@@ -79,9 +81,32 @@ pub enum MailError {
     Address(String),
     /// The mail could not be built.
     Message(String),
-    /// The mail server could not be reached or refused the mail. Holds the
-    /// server's answer as text.
+    /// The mail server could not be reached, or its answer did not come. Holds what
+    /// went wrong as text. The mail may have gone out.
     Server(String),
+    /// The mail server refused the mail or the sign-in: it did not go out.
+    Refused {
+        /// The server's answer.
+        answer: String,
+        /// Trying the same again will not help.
+        is_permanent: bool,
+    },
+}
+
+impl MailError {
+    /// Whether the mail certainly did not go out.
+    pub fn did_not_go_out(&self) -> bool {
+        !matches!(self, Self::Server(_))
+    }
+
+    /// Whether trying the same again will not help.
+    pub fn is_permanent(&self) -> bool {
+        match self {
+            Self::Address(_) | Self::Message(_) => true,
+            Self::Server(_) => false,
+            Self::Refused { is_permanent, .. } => *is_permanent,
+        }
+    }
 }
 
 impl fmt::Display for MailError {
@@ -89,7 +114,9 @@ impl fmt::Display for MailError {
         match self {
             Self::Address(reason) => write!(f, "email address: {reason}"),
             Self::Message(reason) => write!(f, "mail: {reason}"),
-            Self::Server(answer) => write!(f, "mail server: {answer}"),
+            Self::Server(answer) | Self::Refused { answer, .. } => {
+                write!(f, "mail server: {answer}")
+            }
         }
     }
 }
@@ -137,6 +164,84 @@ async fn send_code(
             "the code is not letters and digits".into(),
         ));
     }
+    // Everything here is plain ASCII.
+    let rest = format!(
+        "Subject: {subject}\r\n\
+         MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\
+         Content-Transfer-Encoding: 7bit\r\n\r\n\
+         {text}"
+    );
+    deliver(account, to_address, mail_name, &rest).await
+}
+
+/// A mail with words in it, as a plain text and as a page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Letter {
+    /// The part of the Message-ID before the `@`: letters, digits and hyphens. The same for
+    /// each try to send this letter.
+    pub message_name: String,
+    /// The subject, in plain ASCII.
+    pub subject: String,
+    /// The words for a mail program that shows no pages.
+    pub plain_text: String,
+    /// The page.
+    pub html: String,
+}
+
+/// Send a letter. The addresses are as for [`send_sign_in_code`].
+pub async fn send_letter(
+    account: &MailAccount,
+    to_address: &str,
+    letter: &Letter,
+) -> Result<(), MailError> {
+    let is_one_line = |text: &str| text.chars().all(|c| c == ' ' || c.is_ascii_graphic());
+    let is_name = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    if !is_one_line(&letter.subject) || !letter.message_name.chars().all(is_name) {
+        return Err(MailError::Message(
+            "a header of the letter is not plain".into(),
+        ));
+    }
+    let domain = account
+        .from_address
+        .rsplit_once('@')
+        .map_or("localhost", |(_, domain)| domain);
+    let name = &letter.message_name;
+    // The letters are in base64, so no line of them can be the boundary.
+    let rest = format!(
+        "Subject: {}\r\nMessage-ID: <{name}@{domain}>\r\nAuto-Submitted: auto-generated\r\n\
+         MIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"={name}\"\r\n\r\n\
+         --={name}\r\n{}\r\n--={name}\r\n{}\r\n--={name}--\r\n",
+        letter.subject,
+        encoded_part("text/plain", &letter.plain_text),
+        encoded_part("text/html", &letter.html),
+    );
+    deliver(account, to_address, "digest", &rest).await
+}
+
+/// One part of a letter, with its headers.
+fn encoded_part(content_type: &str, text: &str) -> String {
+    /// The longest line a mail may have in base64.
+    const LINE: usize = 76;
+    let encoded = STANDARD.encode(text);
+    // Base64 is ASCII, so each piece is whole.
+    let lines: Vec<_> = encoded
+        .as_bytes()
+        .chunks(LINE)
+        .map(String::from_utf8_lossy)
+        .collect();
+    format!(
+        "Content-Type: {content_type}; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n{}",
+        lines.join("\r\n")
+    )
+}
+
+/// Hand one mail to the mail server. `rest` is all after the first headers.
+async fn deliver(
+    account: &MailAccount,
+    to_address: &str,
+    mail_name: &str,
+    rest: &str,
+) -> Result<(), MailError> {
     let from: Address = account
         .from_address
         .parse()
@@ -147,12 +252,9 @@ async fn send_code(
     let envelope = Envelope::new(Some(from.clone()), vec![to.clone()])
         .map_err(|e| MailError::Message(e.to_string()))?;
     // Built by hand: lettre's message builder pulls in a crate (quoted_printable)
-    // under a licence our check does not allow. Everything here is plain ASCII.
+    // under a licence our check does not allow.
     let message = format!(
-        "From: <{from}>\r\nTo: <{to}>\r\nDate: {}\r\nSubject: {subject}\r\n\
-         MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\
-         Content-Transfer-Encoding: 7bit\r\n\r\n\
-         {text}",
+        "From: <{from}>\r\nTo: <{to}>\r\nDate: {}\r\n{rest}",
         mail_date_now()
     );
 
@@ -186,5 +288,14 @@ async fn send_code(
         .send_raw(&envelope, message.as_bytes())
         .await
         .map(|_| ())
-        .map_err(|e| MailError::Server(e.to_string()))
+        .map_err(|e| {
+            if e.is_permanent() || e.is_transient() {
+                MailError::Refused {
+                    answer: e.to_string(),
+                    is_permanent: e.is_permanent(),
+                }
+            } else {
+                MailError::Server(e.to_string())
+            }
+        })
 }

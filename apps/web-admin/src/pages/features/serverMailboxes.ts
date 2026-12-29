@@ -2,9 +2,12 @@ import type {
   Bridge,
   EmailMailboxes,
   EmailMailboxSet,
+  EmailSignInOutcome,
+  EmailSignInTried,
   MailboxSettings,
   RemovedPeopleListed,
 } from "@heem/bridge";
+import { unlessLost } from "../../models/modelStates";
 import { listPeopleOnServer } from "../../setup/firstRun";
 import { canDoBackgroundWork, createServerAiProvidersApi } from "../ai/api";
 import { nameOf } from "../member/memberCalls";
@@ -138,7 +141,11 @@ async function peopleFor(
   ];
 }
 
-export function createMailboxes(bridge: Bridge) {
+/** Longer than the server gives two mail servers to answer. */
+const TRY_WAIT_MS = 30_000;
+
+/** `connection`: the bridge without the limit on how long an answer takes. */
+export function createMailboxes(bridge: Bridge, connection: Bridge) {
   // A change answers with the mailboxes only: the rest is as last read.
   let around: Omit<WatchedMailboxes, "mailboxes"> = {
     people: [],
@@ -184,6 +191,32 @@ export function createMailboxes(bridge: Bridge) {
         backgroundModel,
       };
       return withAround(mailboxes);
+    },
+
+    async tryMailSignIn(typed: MailboxDraft): Promise<EmailSignInOutcome> {
+      const draft = trimmed(typed);
+      check(draft);
+      const tried = await unlessLost(
+        connection,
+        () =>
+          ask(
+            connection,
+            "email.sign_in.try",
+            {
+              imap_host: draft.imapHost,
+              imap_port: draft.imapPort,
+              imap_security: "tls",
+              smtp_host: draft.smtpHost,
+              smtp_port: draft.smtpPort,
+              smtp_security: draft.smtpSecurity,
+              login_name: draft.loginName,
+              app_password: draft.newAppPassword,
+            },
+            "email.sign_in.tried",
+          ),
+        TRY_WAIT_MS,
+      );
+      return (tried as EmailSignInTried).outcome;
     },
 
     async saveMailbox(typed: MailboxDraft, saved?: Mailbox) {
