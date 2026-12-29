@@ -171,16 +171,16 @@ it ends by waiting for an admin's approval.
 
 Waiting lasts until an admin decides:
 
-- **The request is stored until an admin approves or refuses it,** also
-  through a lost connection and a restart of the server. A device that
-  loses the connection announces itself again when it is back, and takes
-  over its own request.
+- **The request is stored until an admin approves or refuses it,** or the
+  device takes it back, also through a lost connection and a restart of
+  the server. A device that loses the connection announces itself again
+  when it is back, and takes over its own request.
 - **Stored requests have no time limit and no limit on their number.**
 - **A secret waiting token shows which request is the device's own.**
   The server gives it to the device with `signin.waiting`. The device
   keeps it and sends it with `signin.register` when it announces itself
   again. The server keeps only the token's hash. An announcement without
-  the token, or with a wrong one, is a new request.
+  the token, or with one the server does not know, is a new request.
 - **Approval is granted on the device's connection:** the server sends
   `signin.granted` to the waiting device. An admin can approve a request
   while its device is away; the device is then granted as soon as it
@@ -196,6 +196,14 @@ Waiting lasts until an admin decides:
 - **A device that an admin does not approve** is told with
   `signin.refused` and the reason `not_approved`, and its connection is
   closed.
+- **A rejection is remembered** (decision 2664). The request stays, in no
+  list and using no invite, so a device that was away is told the same
+  when it announces itself again with its token, and then the request goes.
+  One that nobody comes back for goes after 90 days.
+- **"Start over" takes the request back** (decision 2665): the device sends
+  `signin.withdraw` with its waiting token, and the request goes from the
+  admin's list. When it was approved meanwhile, the device that was
+  registered for it is removed too, and the invite gets its use back.
 
 An invite, as a code or a QR code, is the other way to do steps 1 and 2.
 It carries the server's address, so it also works when the server is not
@@ -327,6 +335,9 @@ Signing in a device uses these messages, in the envelope of
   not used up yet: a use is counted when an admin approves the device, so
   a device whose connection drops before the last pane sends the same
   invite again.
+- A device that waits sends `signin.withdraw` with its `waiting_token` to
+  take its request back, before or after a sign-in, on any connection. The
+  server answers `signin.withdrawn`, also for a token it does not know.
 - For the room's suggestions the device sends `rooms.list`, and the
   server answers `rooms.listed` with the household's rooms, each with
   its key and its name. The household's rooms are rows of a `rooms`

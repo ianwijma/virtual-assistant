@@ -7,7 +7,7 @@ use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_protocol::MessageId;
 use heem_protocol::devices::WaitingDevice;
-use heem_protocol::ids::{Credential, DeviceId};
+use heem_protocol::ids::{Credential, DeviceId, Timestamp};
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::DeviceForm;
 use rusqlite::{OptionalExtension, Row, params};
@@ -45,10 +45,19 @@ pub struct WaitingRequest {
     pub invite: Option<String>,
     /// Whether an admin approved it while the device was away.
     pub approved: bool,
+    /// Whether an admin rejected it. It stays until the device has heard that.
+    pub rejected: bool,
 }
 
-const COLUMNS: &str =
-    "device_id, device_name, room, capabilities_json, invite_code, approved_at, device_form";
+impl WaitingRequest {
+    /// Whether no admin has decided on it yet.
+    pub fn is_waiting(&self) -> bool {
+        !self.approved && !self.rejected
+    }
+}
+
+const COLUMNS: &str = "device_id, device_name, room, capabilities_json, invite_code, approved_at, \
+     device_form, rejected_at";
 
 fn read_request(row: &Row<'_>) -> rusqlite::Result<WaitingRequest> {
     let capabilities_json: String = row.get(3)?;
@@ -71,6 +80,7 @@ fn read_request(row: &Row<'_>) -> rusqlite::Result<WaitingRequest> {
         capabilities,
         invite: row.get(4)?,
         approved: row.get::<_, Option<i64>>(5)?.is_some(),
+        rejected: row.get::<_, Option<i64>>(7)?.is_some(),
     })
 }
 
@@ -180,19 +190,51 @@ impl WaitingDevices {
         }
     }
 
-    /// Mark a request as approved. `false` when it is not stored or was
-    /// approved already.
+    /// Mark a request as approved. `false` when none waits for this device.
     pub fn mark_approved(&self, device: &DeviceId) -> Result<bool, PortError> {
         let now = self.clock.now().0;
         self.db
             .with(|c| {
                 c.execute(
                     "UPDATE waiting_devices SET approved_at = ?2
-                     WHERE device_id = ?1 AND approved_at IS NULL",
+                     WHERE device_id = ?1 AND approved_at IS NULL AND rejected_at IS NULL",
                     params![device.0, now],
                 )
             })
             .map(|changed| changed > 0)
+    }
+
+    /// Mark a request as rejected and drop its live link. The request stays, for a
+    /// device that did not hear it. `false` when none waits for this device.
+    pub fn reject(&self, device: &DeviceId) -> Result<bool, PortError> {
+        let now = self.clock.now().0;
+        let rejected = self.db.with(|c| {
+            c.execute(
+                "UPDATE waiting_devices SET rejected_at = ?2
+                 WHERE device_id = ?1 AND approved_at IS NULL AND rejected_at IS NULL",
+                params![device.0, now],
+            )
+        })? > 0;
+        if rejected {
+            self.live.lock().unwrap().remove(device);
+        }
+        Ok(rejected)
+    }
+
+    /// Remove rejected requests from before `limit`, at most `rows` of them: nobody came
+    /// back for those. Says how many went.
+    pub fn remove_rejected_before(
+        &self,
+        limit: Timestamp,
+        rows: usize,
+    ) -> Result<usize, PortError> {
+        self.db.with(|c| {
+            c.execute(
+                "DELETE FROM waiting_devices WHERE device_id IN
+                     (SELECT device_id FROM waiting_devices WHERE rejected_at < ?1 LIMIT ?2)",
+                params![limit.0, rows as i64],
+            )
+        })
     }
 
     /// Take a request out, with its live link, when it is stored.
@@ -216,12 +258,12 @@ impl WaitingDevices {
     }
 
     /// The devices that wait for a decision, as the list message shows them.
-    /// An approved request is not in it.
+    /// An approved or rejected request is not in it.
     pub fn list(&self) -> Result<Vec<WaitingDevice>, PortError> {
         self.db.with(|c| {
             let mut statement = c.prepare(&format!(
                 "SELECT {COLUMNS} FROM waiting_devices
-                 WHERE approved_at IS NULL ORDER BY device_id"
+                 WHERE approved_at IS NULL AND rejected_at IS NULL ORDER BY device_id"
             ))?;
             let requests = statement.query_map([], read_request)?;
             requests
@@ -242,7 +284,6 @@ impl WaitingDevices {
 #[cfg(test)]
 mod tests {
     use heem_core::fakes::FakeClock;
-    use heem_protocol::ids::Timestamp;
     use tokio::sync::mpsc::unbounded_channel;
 
     use super::*;
@@ -268,6 +309,7 @@ mod tests {
             form: DeviceForm::WebApp,
             invite: None,
             approved: false,
+            rejected: false,
         }
     }
 

@@ -260,11 +260,12 @@ struct State {
 }
 
 /// What a device sends to be signed in (`pairing.md`, "The messages").
-const PAIRING_TYPES: [&str; 5] = [
+const PAIRING_TYPES: [&str; 6] = [
     SignInEmail::TYPE,
     SignInCode::TYPE,
     SignInInvite::TYPE,
     Register::TYPE,
+    heem_protocol::signin::Withdraw::TYPE,
     ListRooms::TYPE,
 ];
 

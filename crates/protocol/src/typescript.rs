@@ -105,6 +105,8 @@ pub fn protocol_ts() -> String {
     o.message::<signin::SignInInvite>();
     o.message::<signin::Register>();
     o.message::<signin::WaitingForApproval>();
+    o.message::<signin::Withdraw>();
+    o.message::<signin::Withdrawn>();
     o.message::<signin::Granted>();
     o.plain::<signin::RefusedReason>();
     o.message::<signin::Refused>();
