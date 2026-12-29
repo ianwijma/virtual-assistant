@@ -25,6 +25,7 @@ base64 = "0.22.1"
 bzip2 = "0.6.1"
 # Reads `cargo metadata` for the licence list (MIT).
 cargo_metadata = "0.23.1"
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 claxon = "0.4.3"
 cmake = "0.1.58"
 cpal = "0.18.2"
@@ -92,6 +93,7 @@ tracing-subscriber = "0.3.23"
 ts-rs = "12.0.1"
 # UniFFI (MPL-2.0): the Kotlin bindings of the phone's voice service.
 uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaffolding"] }
+uuid = { version = "1.29.3", default-features = false, features = ["v4"] }
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4.80"
 # Wayland (all MIT). `dlopen` loads libwayland at run time, so CI builds without its dev package.

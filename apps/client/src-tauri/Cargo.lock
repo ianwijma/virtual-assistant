@@ -2291,6 +2291,7 @@ dependencies = [
  "gtk",
  "heem-bridge",
  "heem-core",
+ "heem-device-store",
  "heem-figure",
  "heem-protocol",
  "heem-server",
@@ -2302,7 +2303,6 @@ dependencies = [
  "hyper-util",
  "image",
  "include_dir",
- "jiff 0.2.46",
  "libloading 0.9.1",
  "mdns-sd",
  "png",
@@ -2310,7 +2310,6 @@ dependencies = [
  "raw-window-handle",
  "reqwest",
  "rusqlite",
- "rusqlite_migration",
  "serde",
  "serde_json",
  "sha2",
@@ -2342,6 +2341,23 @@ dependencies = [
  "serde_json",
  "sha2",
  "toml",
+]
+
+[[package]]
+name = "heem-device-store"
+version = "0.0.1-rc.7"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "heem-core",
+ "heem-protocol",
+ "include_dir",
+ "jiff 0.2.46",
+ "rusqlite",
+ "rusqlite_migration",
+ "serde",
+ "serde_json",
+ "uuid",
 ]
 
 [[package]]

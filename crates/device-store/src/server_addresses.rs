@@ -28,7 +28,7 @@ fn kind_of(text: &str) -> ServerAddressKind {
 }
 
 /// The kind of an address the server did not tell, from what it says itself.
-pub(crate) fn kind_of_address(address: &str) -> ServerAddressKind {
+pub fn kind_of_address(address: &str) -> ServerAddressKind {
     if let Ok(socket) = address.parse::<SocketAddr>() {
         return ServerAddressKind::of_ip(socket.ip());
     }

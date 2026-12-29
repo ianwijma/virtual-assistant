@@ -203,8 +203,8 @@ Storage, network, clock and sound are filled in by each platform.
   sign-in details and last page. Each has a fake for tests. There is no
   generic key-value store, except for a cache. The Tauri clients
   (desktop, phone and tablet) back the stores with dedicated SQLite
-  tables with proper columns, in a storage module of their own in
-  `apps/client/src-tauri`, so the saved copy, the outbox and the
+  tables with proper columns, in a crate of their own,
+  `crates/device-store`, so the saved copy, the outbox and the
   positions survive a restart. The browser fills the same stores in with
   its tab storage. Each of the five stores keeps its state in a table of
   its own on the device; nothing that must survive a restart is kept

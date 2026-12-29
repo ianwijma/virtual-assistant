@@ -1,6 +1,7 @@
 //! The device store: SQLite on the device, behind the core's typed stores.
 //! Each store keeps its state in a table of its own, so the outbox, the read
 //! positions, the saved events, the sign-in and the last page survive a restart.
+pub mod batch_timers;
 pub mod chosen_microphones;
 pub mod clipboard;
 mod closed_cards;
@@ -9,22 +10,22 @@ mod delivered_notifications;
 #[cfg(target_os = "linux")]
 mod ended_source_requests;
 mod figure_packages;
-#[cfg(desktop)]
 mod heard_microphones;
 mod held_screen_layouts;
 pub mod installed_applications;
 pub mod launcher_action_uses;
 pub mod lists;
 mod person_photos;
-#[cfg(any(target_os = "android", test))]
 pub mod phone_settings;
 pub mod refused_changes;
+pub mod refused_values;
 pub mod room_light_readings;
 mod saved_copy_freshness;
 mod server_addresses;
-pub(crate) use server_addresses::kind_of_address;
+pub use server_addresses::kind_of_address;
 pub mod setting_values;
 pub mod signed_in_device;
+pub mod system_calendar;
 pub mod timers;
 mod unconfirmed_receipts;
 pub mod waiting_feedback_reports;
@@ -36,7 +37,7 @@ mod tests;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use heem_core::ports::PortError;
 use heem_core::ports::storage::{
@@ -51,14 +52,23 @@ use include_dir::{Dir, include_dir};
 use rusqlite::{Connection, OptionalExtension, params};
 use rusqlite_migration::Migrations;
 
-static MIGRATION_FILES: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/src/storage/migrations");
+static MIGRATION_FILES: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/src/migrations");
 
 /// Every migration, loaded from the `migrations` folder. A new folder is picked up without wiring.
 static MIGRATIONS: LazyLock<Migrations<'static>> = LazyLock::new(|| {
     Migrations::from_directory(&MIGRATION_FILES).expect("the migrations folder is valid")
 });
 
-pub(crate) fn port_error(error: rusqlite::Error) -> PortError {
+/// The time now.
+pub fn now() -> Timestamp {
+    let elapsed = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    Timestamp(i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// A failed SQLite call, as the core's ports report it.
+pub fn port_error(error: rusqlite::Error) -> PortError {
     PortError::other(format!("device store: {error}"))
 }
 
@@ -241,7 +251,7 @@ impl DeviceStore {
     }
 
     /// The connection. An error once the store is closed.
-    pub(crate) fn lock(&self) -> Result<MutexGuard<'_, Connection>, PortError> {
+    pub fn lock(&self) -> Result<MutexGuard<'_, Connection>, PortError> {
         let connection = self.connection.lock().map_err(poisoned)?;
         if self.closed.load(Ordering::SeqCst) {
             return Err(PortError::other("device store: closed"));
@@ -387,7 +397,7 @@ fn insert_outbox_change(connection: &Connection, change: &Change) -> Result<(), 
                 based_on,
                 change.kind,
                 fields,
-                crate::timers::now().0,
+                now().0,
                 change.creates_record
             ],
         )
@@ -462,7 +472,7 @@ impl OutboxStore for DeviceStore {
         let _fold = self.timer_fold();
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
-        let refused_at = crate::timers::now();
+        let refused_at = now();
         for answer in &refused {
             refused_changes::keep_refused(&transaction, answer, refused_at)?;
         }
@@ -688,7 +698,7 @@ impl SignInStore for DeviceStore {
         }
         let device = self.waiting_device().clone();
         if let Some(device) = &device {
-            let now = crate::timers::now().0;
+            let now = now().0;
             signed_in_device::write_signed_in_device(&transaction, device, now)?;
         }
         transaction.commit().map_err(port_error)?;
