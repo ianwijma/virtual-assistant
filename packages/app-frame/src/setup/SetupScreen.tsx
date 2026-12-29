@@ -389,7 +389,14 @@ export function SetupScreen(props: {
         way={joinWay}
         onWayChange={setJoinWay}
         onBack={goBack}
-        onContinue={goOn}
+        onContinue={() => {
+          // The server would count the invite that it took on this connection.
+          if (joinWay === "ask" && inviteConnection.current !== undefined) {
+            inviteConnection.current = undefined;
+            ownServer?.connectAnew();
+          }
+          goOn();
+        }}
       />
     );
   }
