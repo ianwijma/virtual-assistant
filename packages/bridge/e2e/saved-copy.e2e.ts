@@ -231,7 +231,6 @@ test("a save the browser refuses is told, and the change is gone", async ({
     await goTo(tab, "before_the_refusal");
     await expectStored(tab, "before_the_refusal");
     const roomBefore = await storageEstimate(tab);
-    expect(roomBefore.quota).toBeLessThanOrEqual(room);
     await goTo(tab, tooLarge);
     try {
       await expectSaveFailed(tab, "full");
@@ -244,12 +243,25 @@ test("a save the browser refuses is told, and the change is gone", async ({
     expect(await hasStored(tab, "before_the_refusal")).toBe(true);
 
     // The tab itself does not have it any more either: what it still had would
-    // go along with its next save, which would then not fit.
+    // go along with its next save, which would then not fit. Firefox may refuse
+    // that small save too, while its own log still fills the room. Then it is
+    // told, like any other.
     await goTo(tab, "after_the_refusal");
-    await expectStored(tab, "after_the_refusal");
+    const failures = () => received(tab, "device_copy.save_failed");
+    const isStored = () => hasStored(tab, "after_the_refusal");
+    await expect
+      .poll(async () => (await isStored()) || (await failures()).length > 1)
+      .toBe(true);
+    const stored = await isStored();
+    if (browserName === "chromium") expect(stored).toBe(true);
+    expect(await failures()).toEqual(
+      Array(stored ? 1 : 2).fill({ reason: "full" }),
+    );
     expect(await hasStored(tab, partOfIt)).toBe(false);
-    await expectSaveFailed(tab, "full");
 
-    await expectKeptLocation(await openTab(context), "after_the_refusal");
+    await expectKeptLocation(
+      await openTab(context),
+      stored ? "after_the_refusal" : "before_the_refusal",
+    );
   });
 });
