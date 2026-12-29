@@ -2,10 +2,7 @@
 // stored in the browser first, waits there while home is away, also over a
 // restart and in another tab, and arrives once home is back.
 import { expect, type Page } from "@playwright/test";
-import {
-  startTestServer,
-  type TestServer,
-} from "../../../apps/web-admin/src/pages/member/e2e/testServer";
+import { startTestServer } from "../../../apps/web-admin/src/pages/member/e2e/testServer";
 import {
   ask,
   expectStored,
@@ -16,148 +13,12 @@ import {
   send,
   test,
 } from "./browser";
+import { expectConnected, setUpHome, signIn } from "./home";
 import { SERVER_PORT } from "./page-address";
-
-const EMAIL = "ada@example.org";
 
 const WITH_HOME = "tea, written with home";
 const WITHOUT_HOME = "milk, written without home";
 const IN_SECOND_TAB = "bread, written in a second tab";
-
-async function expectConnected(tab: Page) {
-  await expect
-    .poll(() => received(tab, "session.welcome"), "the server's welcome")
-    .not.toHaveLength(0);
-}
-
-/**
- * Send these messages to the server on a connection of their own, each after the
- * answer to the one before. Gives the types of the answers. The core of the web
- * app sends nothing but the sign-in until it is signed in, so the first set-up
- * goes this way, as it does from the admin panel. `signin.code` gets the code
- * that `mailedCode` gives.
- */
-async function askServer(
-  tab: Page,
-  messages: { type: string; body: object }[],
-  mailedCode: () => Promise<string>,
-) {
-  await tab.exposeFunction("mailedCode", mailedCode);
-  return tab.evaluate(async (messages) => {
-    const { mailedCode } = window as unknown as {
-      mailedCode: () => Promise<string>;
-    };
-    const socket = new WebSocket(`wss://${location.host}/connection`);
-    const answers: string[] = [];
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const sendNext = async () => {
-          const message = messages[answers.length];
-          if (!message) return resolve();
-          const { type } = message;
-          const body =
-            type === "signin.code"
-              ? { ...message.body, code: await mailedCode() }
-              : message.body;
-          socket.send(JSON.stringify({ type, id: answers.length + 1, body }));
-        };
-        socket.onopen = sendNext;
-        socket.onmessage = ({ data }) => {
-          if (typeof data !== "string") return;
-          const { type, re } = JSON.parse(data);
-          if (re !== answers.length + 1) return;
-          answers.push(type);
-          sendNext();
-        };
-        socket.onclose = () =>
-          reject(new Error(`the server hung up after: ${answers.join(", ")}`));
-      });
-    } finally {
-      socket.close();
-    }
-    return answers;
-  }, messages);
-}
-
-/** The whole first set-up: the server signs in no web app before that. */
-async function setUpHome(tab: Page, server: TestServer) {
-  const address = "casa.invalid";
-  const answers = await askServer(
-    tab,
-    [
-      {
-        type: "session.hello",
-        body: {
-          version: { major: 1, minor: 0 },
-          app_version: "test",
-          capabilities: { screen: true, text_input: true },
-        },
-      },
-      {
-        type: "setup.mail_account",
-        body: {
-          host: "127.0.0.1",
-          port: server.mail.port,
-          security: "none",
-          username: "",
-          password: "",
-          from_address: "heem@example.org",
-        },
-      },
-      {
-        type: "setup.household",
-        body: {
-          household_name: "Casa Test",
-          interface_language: "en",
-          household_address: address,
-          household_address_confirmed: true,
-        },
-      },
-      // The first admin: only they may finish the set-up.
-      { type: "signin.email", body: { email: EMAIL } },
-      { type: "signin.code", body: { email: EMAIL } },
-      {
-        type: "setup.ai_provider",
-        body: {
-          assistant_name: "Heem",
-          language: "en",
-          provider_name: "openrouter",
-          model_name: "",
-          api_key: "sk-test-key",
-          household_address: address,
-        },
-      },
-    ],
-    () => server.mail.codeTo(EMAIL, 0),
-  );
-  expect(answers).toEqual([
-    "session.welcome",
-    "setup.saved",
-    "setup.saved",
-    "signin.code_sent",
-    "signin.accepted",
-    "setup.saved",
-  ]);
-}
-
-/** Sign this browser in as a web app of the person, with a mailed code. */
-async function signIn(tab: Page, server: TestServer) {
-  const mailsBefore = server.mail.countTo(EMAIL);
-  await ask(tab, "signin.email", { email: EMAIL }, "signin.code_sent");
-  const code = await server.mail.codeTo(EMAIL, mailsBefore);
-  await ask(tab, "signin.code", { email: EMAIL, code }, "signin.accepted");
-  await ask(
-    tab,
-    "signin.register",
-    {
-      kind: "personal",
-      form: "web_app",
-      name: "Browser",
-      capabilities: { screen: true, text_input: true },
-    },
-    "signin.granted",
-  );
-}
 
 async function addLine(tab: Page, listId: string, text: string) {
   const added = await ask(

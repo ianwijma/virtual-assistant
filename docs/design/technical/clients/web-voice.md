@@ -211,6 +211,12 @@ voice need home, as on every client.
   for as long as the browser keeps the connection. Phone browsers often end
   it: then the call ends too, and the page says so. The page listens again
   when it is visible, or offers a button where the browser wants a touch.
+- **It lets go of the microphone at the end of a call** (decision 2686), so
+  that the browser's sign for it goes away. An iPhone and an iPad keep it
+  while the page is visible, since iOS asks again each time it is opened.
+  Outside a call nothing is sent, unless the page listens for the wake word.
+- **The assistant finishes its answer when the page is hidden** (decision
+  2687), where the browser allows that.
 - **A personal page takes every voice as its owner's** (decision 2587), as
   every personal device that is unlocked. A page cannot listen on a locked
   device. A household page matches voices, as the household tablet does.
@@ -220,8 +226,13 @@ voice need home, as on every client.
 - **Voice starts with a touch.** With that touch the page asks for the
   microphone and gets leave to play sound. A household page asks for it
   again after a restart when the browser wants that.
-- **Without a microphone or sound, chat stays.** The page says what is
-  missing and how to allow it.
+- **Without a microphone or sound, chat stays.** A bar says what is wrong and
+  what to do, with one button (decision 2688). There is one for a refused
+  microphone, no microphone, a microphone another app took, no trusted
+  certificate, and no sound. The call stays open meanwhile: the person can
+  type in it, and the button goes on with the same call.
+- **While the browser plays nothing, speech counts as heard,** so that the
+  conversation goes on in words.
 - **The sound uses the same frames and playback reports as the other
   clients.** See
   [the protocol](../server/protocol.md#playback-position-and-stopping-speech).
@@ -349,16 +360,3 @@ Assumed, needing a build to confirm:
   Does it go away?
   Reading: only when the page opens, since a browser does not let a closed
   page do something unseen.
-- When does the web app let go of the microphone after a call?
-  Suggested answer: when the call ends, so that the browser's sign for the
-  microphone goes away. Only on an iPhone and an iPad does it keep it while
-  the page is visible, since iOS would ask again for the next call. Outside a
-  call nothing is sent, unless the page listens for the wake word.
-- The assistant is speaking and the page is hidden. Does it go on?
-  Suggested answer: yes, it finishes its answer where the browser allows
-  that. Only the microphone is let go of.
-- What does the web app say when talking does not work?
-  Suggested answer: a bar with one sentence on what is wrong, one on what to
-  do, "You can still type." and one button. There is one for a refused
-  microphone, no microphone, a microphone another app took, no trusted
-  certificate, and no sound. The words are shown in a picture.

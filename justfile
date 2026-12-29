@@ -168,7 +168,8 @@ e2e: admin-panel web-app
     bun run --filter @heem/web-admin e2e:people
 
 # Test the saved copy of the web app in a browser, on a page of its own, with a
-# real server and without one.
+# real server and without one, and a spoken conversation. That one downloads the
+# speech models (200 MB), and keeps them in the folder HEEM_VOICE_MODELS if set.
 e2e-saved-copy: wasm-bundle-app
     cargo build -p heem-server --bin heem-server
     PLAYWRIGHT_SKIP_BROWSER_GC=1 bun run --filter @heem/bridge e2e:browser

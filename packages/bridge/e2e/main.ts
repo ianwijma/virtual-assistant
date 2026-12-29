@@ -74,7 +74,7 @@ worker.addEventListener("error", ({ message, filename, lineno }) => {
   console.error(`error in the worker: ${message} (${filename}:${lineno})`);
 });
 
-const bridge = createSavedCopyBridge(
+export const bridge = createSavedCopyBridge(
   worker,
   {
     databaseName: DATABASE_NAME,

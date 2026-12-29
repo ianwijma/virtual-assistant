@@ -34,6 +34,8 @@ export async function inBrowser<T>(
   work: (context: BrowserContext) => Promise<T>,
   profileName = "profile",
   expectedError?: RegExp,
+  /** Only for Chromium. */
+  chromiumArguments: string[] = [],
 ): Promise<T> {
   const isExpected = (line: string) => expectedError?.test(line) ?? false;
   const profile = profilePath(profileName);
@@ -42,7 +44,9 @@ export async function inBrowser<T>(
     // worker, which opens the connection.
     ignoreHTTPSErrors: true,
     args:
-      browserType.name() === "chromium" ? ["--ignore-certificate-errors"] : [],
+      browserType.name() === "chromium"
+        ? ["--ignore-certificate-errors", ...chromiumArguments]
+        : [],
   });
   const consoleLines: string[] = [];
   const errors: string[] = [];
@@ -72,9 +76,9 @@ export async function inBrowser<T>(
 }
 
 /** A new tab with the bridge started. It takes the copy from an older one. */
-export async function openTab(context: BrowserContext) {
+export async function openTab(context: BrowserContext, path = "/") {
   const page = await context.newPage();
-  await page.goto(PAGE_ORIGIN);
+  await page.goto(PAGE_ORIGIN + path);
   await page.waitForFunction(() => window.savedCopy !== undefined);
   return page;
 }
