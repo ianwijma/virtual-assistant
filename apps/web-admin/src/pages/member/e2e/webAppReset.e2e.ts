@@ -4,9 +4,11 @@ import { expect, type Page, test } from "@playwright/test";
 import { ADMIN, ask, setUp, signIn } from "./panelSteps";
 import { startTestServer } from "./testServer";
 import {
+  area,
   heading,
   isSetUpAsPersonal,
   setUpAsPersonal,
+  tryAgain,
   webAppAddress,
 } from "./webAppSteps";
 
@@ -22,7 +24,8 @@ test.use({
 
 /** Opens the settings and confirms one of the dangerous actions. */
 async function confirm(webApp: Page, action: string, word: string) {
-  await webApp.getByRole("button", { name: "Settings" }).click();
+  await area(webApp, "Settings").click();
+  await webApp.getByRole("button", { name: "Dangerous actions" }).click();
   await webApp.getByRole("button", { name: action }).click();
   await webApp.getByPlaceholder("Type it here").fill(word);
   await webApp.getByRole("button", { name: action }).click();
@@ -72,7 +75,7 @@ test("a personal browser is signed out, and reset without home", async ({
       // The page keeps the script that clears it, for when home is away.
       await webApp.waitForLoadState("networkidle");
       await server.stopForNow();
-      await expect(webApp.getByText("Home cannot be reached.")).toBeVisible();
+      await expect(tryAgain(webApp)).toBeVisible();
       await confirm(webApp, "Reset this app", "Reset");
       // It loads anew once it is cleared, which without home shows nothing.
       await expect(heading(webApp, "Settings")).toHaveCount(0);

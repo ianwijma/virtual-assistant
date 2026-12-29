@@ -13,6 +13,7 @@ export {
 export {
   FeedbackSettings,
   type FeedbackSettingsProps,
+  isReportInPage,
 } from "./FeedbackSettings";
 export {
   type ReportFailure,

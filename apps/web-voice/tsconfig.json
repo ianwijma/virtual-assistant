@@ -1,5 +1,10 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "jsx": "react-jsx", "types": ["vite/client"] },
-  "include": ["src", "vite.config.ts", "vite.worker.config.ts"]
+  "include": [
+    "src",
+    "vite.config.ts",
+    "vite.worker.config.ts",
+    "../../packages/figure-view/src/wasm-module.d.ts"
+  ]
 }

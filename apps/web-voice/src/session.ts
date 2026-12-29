@@ -6,7 +6,6 @@ import {
 import type {
   Bridge,
   DeviceIdentity,
-  DevicePeople,
   DeviceWaitingRegistration,
   Envelope,
   Messages,
@@ -33,10 +32,8 @@ const after = (ms: number) =>
 /** Why a household device waits no more: an admin said no, or its invite ended. */
 export type RefusedWhy = "not_approved" | "invite";
 
-/** Whose the browser is set up as. No name: home has not told it yet. */
-export type SetUpAs =
-  | { kind: "household" }
-  | { kind: "personal"; personName?: string };
+/** Whose the browser is set up as. */
+export type SetUpAs = "household" | "personal";
 
 /** What the page shows. */
 export type View =
@@ -78,7 +75,9 @@ export type Session = {
  * when the core says that the browser stored the sign-in, and the waiting shows
  * only once it is stored.
  *
- * Nothing is heard after the bridge is closed.
+ * Nothing is heard after the bridge is closed. Call it as soon as the bridge is
+ * open: it keeps what comes itself until it knows what this browser kept. The
+ * bridge does not, once the frame listens too.
  */
 export function followSignIn(
   bridge: Bridge,
@@ -231,32 +230,13 @@ export function followSignIn(
     if (view.at === "finish_set_up") loadAnew();
   };
 
-  const nameOf = async (personId: string) => {
-    const answer = await bridge.request("device_copy.people_read", {});
-    if (answer.type !== "device_copy.people") return undefined;
-    const { people } = answer.body as DevicePeople;
-    return people.find(({ person_id }) => person_id === personId)?.name;
-  };
-
-  /** Whose device it is: known without home, but for the person's name. */
+  /** Whose device it is: known without home. */
   const readSetUpAs = async () => {
     const answer = await bridge.request("device_copy.identity_read", {});
     if (answer.type !== "device_copy.identity" || view.at !== "first") return;
     const { person_id, household } = answer.body as DeviceIdentity;
-    if (household) {
-      show({ at: "first", setUpAs: { kind: "household" } });
-    } else if (person_id) {
-      // A name that shows already stays until there is another.
-      const before = view.setUpAs;
-      show({
-        at: "first",
-        setUpAs: before?.kind === "personal" ? before : { kind: "personal" },
-      });
-      const personName = await nameOf(person_id);
-      if (personName && view.at === "first") {
-        show({ at: "first", setUpAs: { kind: "personal", personName } });
-      }
-    }
+    if (household) show({ at: "first", setUpAs: "household" });
+    else if (person_id) show({ at: "first", setUpAs: "personal" });
   };
 
   const openFirstScreen = () => {
@@ -348,6 +328,13 @@ export function followSignIn(
     }
   };
 
+  // What came before it is known what this browser kept.
+  let early: Envelope[] | undefined = [];
+  bridge.subscribe((envelope) => {
+    if (early) early.push(envelope);
+    else hear(envelope);
+  });
+
   /** What this browser kept, before anything that home says is heard. */
   const start = async () => {
     const [identity, registration] = await Promise.all([
@@ -366,8 +353,9 @@ export function followSignIn(
       waiting = (registration.body as DeviceWaitingRegistration).registration;
       if (waiting) show({ at: "waiting", steps: waitingSteps, isAnnounced });
     }
-    // The bridge kept what came until now.
-    bridge.subscribe(hear);
+    const kept = early ?? [];
+    early = undefined;
+    for (const envelope of kept) hear(envelope);
   };
   // It rejects only when the bridge is closed.
   void start().catch(() => {});

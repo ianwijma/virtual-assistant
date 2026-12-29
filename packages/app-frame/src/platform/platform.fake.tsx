@@ -6,6 +6,7 @@ import type { AppPlatform } from "./platform";
 export function fakePlatform(parts: Partial<AppPlatform> = {}): AppPlatform {
   return {
     isPhoneApp: false,
+    canTalk: true,
     registrationForm: () => "desktop",
     capabilities: async () => ({ screen: true, text_input: true }),
     appSendsReceipts: false,

@@ -146,8 +146,8 @@ export type DesktopScreensProps = {
    */
   onOpenPanelPage?: OpenPanelPage;
   /**
-   * Opens a feedback report somewhere else than in this app: a phone has no
-   * review of its own.
+   * Opens a feedback report somewhere else than in this app: a phone and a web
+   * app have no review of their own.
    */
   onOpenReport?: (reportKey: string) => void;
   /** A chip beside the assistant's name on the assistant screen (wide). */
@@ -195,6 +195,11 @@ export type DesktopScreensProps = {
     /** That window owns the conversation: Chat here is its mirror. */
     peer?: ConversationPeer;
   };
+  /**
+   * Given while home cannot be reached in a way that the session does not tell.
+   * The screens then say so, and "Try again" calls this.
+   */
+  onReachHome?: () => void;
   /** The one playback of the app, kept above every page. */
   playback: MediaPlayback;
   /** Called for each card that arrives. */
@@ -253,6 +258,7 @@ export function DesktopScreens({
   enrolmentApp = "desktop",
   microphoneMute,
   assistantWindow,
+  onReachHome,
   playback,
   onCard,
   onOpenPlayer,
@@ -261,7 +267,8 @@ export function DesktopScreens({
   onLiveChange,
   onUncover,
 }: DesktopScreensProps) {
-  const { openCardPage, openEmailInMail } = usePlatform();
+  const { canTalk, leftOutAreas, openCardPage, openEmailInMail } =
+    usePlatform();
   // A page a card points at. The address may be private, so a failure is told
   // without it.
   const openPage = useCallback(
@@ -316,10 +323,12 @@ export function DesktopScreens({
   // An assistant with a window of its own has no area here.
   const ownAreas = useMemo(
     () =>
-      assistantWindow
-        ? screenAreas.filter((area) => area.key !== "assistant")
-        : screenAreas,
-    [assistantWindow],
+      screenAreas.filter(
+        ({ key }) =>
+          !(assistantWindow && key === "assistant") &&
+          !leftOutAreas?.includes(key),
+      ),
+    [assistantWindow, leftOutAreas],
   );
   // A list or an area that is gone falls back to the default of its place.
   const barKeys = useMemo(() => {
@@ -409,7 +418,7 @@ export function DesktopScreens({
   // Reports are reviewed on the desktop only (decision 2044).
   const review = useFeedbackReview(
     bridge,
-    enrolmentApp === "desktop",
+    enrolmentApp === "desktop" && !onOpenReport,
     onAddGithubToken,
   );
   const advanced = useAdvancedHistory(bridge, session.personId);
@@ -698,6 +707,7 @@ export function DesktopScreens({
   );
   const time = call.startedAt ? callTimeLabel(now - call.startedAt) : undefined;
   const startCall = () => {
+    if (!canTalk) return;
     // Its own window has the conversation.
     if (assistantWindow) assistantWindow.open(true);
     else if (start()) setOpenKey("assistant");
@@ -763,7 +773,11 @@ export function DesktopScreens({
 
   if (stageOn) {
     return (
-      <QuietProvider bridge={bridge} bannerElsewhere={householdDevice}>
+      <QuietProvider
+        bridge={bridge}
+        bannerElsewhere={householdDevice}
+        onReachHome={onReachHome}
+      >
         <CardHost parts={cardHostParts}>
           <StageScreen
             {...callProps}
@@ -817,8 +831,11 @@ export function DesktopScreens({
         <OverviewScreen
           notifications={notifications}
           assistantName={assistantName}
+          canTalk={canTalk}
           onTalk={() =>
-            assistantWindow ? assistantWindow.open() : setOpenKey("assistant")
+            assistantWindow
+              ? assistantWindow.open()
+              : setOpenKey(canTalk ? "assistant" : "chat")
           }
           widthClass={widthClass}
           personId={personId}
@@ -907,10 +924,15 @@ export function DesktopScreens({
               ) : undefined
             }
             widthClass={widthClass}
-            onStartCall={startCall}
+            onStartCall={canTalk ? startCall : undefined}
             unreachable={!session.signedIn}
             chatShown={assistantChat}
-            onToggleChat={() => setAssistantChat((shown) => !shown)}
+            onToggleChat={() =>
+              // Narrow there is no column beside the figure.
+              widthClass === "narrow"
+                ? setOpenKey("chat")
+                : setAssistantChat((shown) => !shown)
+            }
             entries={conversation.entries}
             onSend={emailWords.send}
             draft={emailWords.draft}
@@ -952,7 +974,7 @@ export function DesktopScreens({
           draft={emailWords.draft}
           onDraftChange={emailWords.setDraft}
           notice={chatNotice}
-          onCall={session.signedIn ? startCall : undefined}
+          onCall={canTalk && session.signedIn ? startCall : undefined}
           foldedCall={foldedInChat && !covered ? foldedCall : undefined}
           textSize={chatTextSize}
         />
@@ -1029,7 +1051,11 @@ export function DesktopScreens({
     </AppLayout>
   );
   return (
-    <QuietProvider bridge={bridge} bannerElsewhere={householdDevice}>
+    <QuietProvider
+      bridge={bridge}
+      bannerElsewhere={householdDevice}
+      onReachHome={onReachHome}
+    >
       <CardHost parts={cardHostParts}>
         {layout}
         {emailSheet}

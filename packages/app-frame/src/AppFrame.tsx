@@ -91,11 +91,13 @@ export function startAppFrame(bridge: Bridge, platform: AppPlatform) {
   // A main window made again gets the latest session state at once, before the
   // screens mount: the session facts listen from the start too. The screens get
   // the hub's bridge, so the store is watched on that same one.
-  watchSession(notificationHub.bridge);
+  const session = watchSession(notificationHub.bridge);
   watchVoiceState(notificationHub.bridge);
   watchQuietState(notificationHub.bridge);
-  /** Opens a page of the admin panel, and gives why that failed. */
-  const openPanelPage = async (page: string) => {
+  /** Opens the admin panel, or a page of it, and gives why that failed. */
+  const openPanelPage = async (page?: string) => {
+    // Nobody would answer: a browser would show an empty tab until then.
+    if (!session.facts.signedIn) return "Home cannot be reached.";
     const result = await openAdminPanel(
       notificationHub.bridge,
       platform.openPage,
@@ -178,8 +180,13 @@ function startScreen(onlySettings: boolean): Screen {
 
 export type AppFrameProps = Pick<
   DesktopScreensProps,
-  "assistantWindow" | "playback" | "onCard"
+  "assistantWindow" | "onReachHome" | "playback" | "onCard"
 > & {
+  /**
+   * The app around the frame has the set-up itself: the frame shows the main
+   * screens from the start, also without home, and never its own set-up.
+   */
+  isSetUp?: boolean;
   /** Goes through the set-up by itself. */
   walk?: boolean;
   /** What `startAppFrame` gave: the same object as long as the page lives. */
@@ -193,8 +200,10 @@ export type AppFrameProps = Pick<
 /** The set-up (five panes), then the shared screens. */
 export function AppFrame({
   walk = false,
+  isSetUp = false,
   wiring,
   feed,
+  onReachHome,
   playback,
   onCard,
   assistantWindow,
@@ -214,14 +223,29 @@ export function AppFrame({
   const platform = usePlatform();
   const {
     isPhoneApp: phone,
-    openPage,
     watchTappedNotification,
     mainWindow,
     launcher,
   } = platform;
+  const form = platform.registrationForm();
+  const isWebApp = form === "web_app";
+  // The installed app on a computer.
+  const isComputerApp = !phone && !isWebApp;
+  // What this app is called in the settings and on a report.
+  const shownForm = isWebApp
+    ? "web_app"
+    : isComputerApp
+      ? "desktop"
+      : form === "tablet"
+        ? "tablet"
+        : "phone";
+  // The person chooses the screen that it opens on.
+  const hasOpeningScreen = phone || isWebApp;
   // The launcher has the areas: this window is the set-up and the settings.
   const onlySettings = launcher?.hasAreas ?? false;
-  const [screen, setScreen] = useState<Screen>(() => startScreen(onlySettings));
+  const [screen, setScreen] = useState<Screen>(() =>
+    isSetUp ? "main" : startScreen(onlySettings),
+  );
   // The desktop names the window after what it shows.
   useEffect(
     () => mainWindow?.tellShown(screen === "settings"),
@@ -233,7 +257,7 @@ export function AppFrame({
   const before = useRef<Screen[]>(screen === "settings" ? ["main"] : []);
   const goBack = () => {
     if (onlySettings) closeWindow();
-    else setScreen(before.current.pop() ?? "setup");
+    else setScreen(before.current.pop() ?? (isSetUp ? "main" : "setup"));
   };
   const {
     cards,
@@ -349,8 +373,8 @@ export function AppFrame({
   const [callLive, setCallLive] = useState(false);
   const [callPlace, setCallPlace] = useState<HTMLElement | null>(null);
 
-  // The phone: open the screen the person chose, once, when it is read. A
-  // `?area=` at start wins.
+  // The phone and the web app: open the screen the person chose, once, when it is
+  // read. A `?area=` at start wins.
   const {
     openingScreen,
     loaded: openingLoaded,
@@ -375,12 +399,12 @@ export function AppFrame({
   );
   const openedAtStart = useRef(false);
   useEffect(() => {
-    if (!phone || !openingLoaded || openedAtStart.current) return;
+    if (!hasOpeningScreen || !openingLoaded || openedAtStart.current) return;
     openedAtStart.current = true;
     if (areaAtStart === undefined) {
       setAreaRequest({ key: openingScreen, at: Date.now() });
     }
-  }, [phone, openingLoaded, openingScreen]);
+  }, [hasOpeningScreen, openingLoaded, openingScreen]);
 
   // The phone's back button: close the sheet, leave Settings, go to the
   // opening screen, then the system leaves the app.
@@ -441,7 +465,6 @@ export function AppFrame({
   };
   // The kiosk is asked for only once the server or the stored identity says
   // that this is a household device.
-  const form = deviceForm();
   const awaitingIdentity =
     screen !== "setup" && form !== "desktop" && !identityKnown;
   // Every household device does all that a household tablet does (decision
@@ -500,14 +523,12 @@ export function AppFrame({
     (page?: string) => {
       setAdminBusy(true);
       setAdminError(undefined);
-      void openAdminPanel(notificationHub.bridge, openPage, page).then(
-        (result) => {
-          setAdminBusy(false);
-          if (!result.ok) setAdminError(result.error);
-        },
-      );
+      void openPanelPage(page).then((problem) => {
+        setAdminBusy(false);
+        setAdminError(problem);
+      });
     },
-    [notificationHub, openPage],
+    [openPanelPage],
   );
   const adminLink: AllAreasLink = {
     key: "admin-panel",
@@ -517,8 +538,9 @@ export function AppFrame({
     error: adminError,
     onPress: () => openPanel(),
   };
-  // On a phone a report is reviewed in the admin panel: a touch on its
-  // notification opens the browser there, once the server can sign it in.
+  // On a phone and in a web app a report is reviewed in the admin panel. On a
+  // phone a touch on its notification opens the browser there, once the server
+  // can sign it in.
   const [tapped, setTapped] = useState<{
     notificationId: string;
     at: number;
@@ -633,6 +655,7 @@ export function AppFrame({
               enrolmentApp={phone ? "phone" : "desktop"}
               microphoneMute={microphoneMute}
               assistantWindow={assistantWindow}
+              onReachHome={onReachHome}
               playback={playback}
               onCard={onCard}
               onOpenPlayer={openPlayer}
@@ -640,10 +663,13 @@ export function AppFrame({
               coveredCallPlace={callPlace}
               onLiveChange={setCallLive}
               onUncover={() => leaveSettingsThen(() => setScreen("main"))}
-              onOpenYourVoice={() => {
-                setYourVoiceRequest((count) => count + 1);
-                openSettings();
-              }}
+              onOpenYourVoice={
+                platform.enrolment &&
+                (() => {
+                  setYourVoiceRequest((count) => count + 1);
+                  openSettings();
+                })
+              }
               areaRequest={areaRequest}
               sheetOpen={phone ? sheetOpen : undefined}
               onSheetOpenChange={phone ? setSheetOpen : undefined}
@@ -652,9 +678,9 @@ export function AppFrame({
               onAddGithubToken={addGithubToken}
               onOpenPanelPage={openPanelPage}
               onOpenReport={
-                phone
-                  ? (reportKey) => openPanel(`feedback/${reportKey}`)
-                  : undefined
+                isComputerApp
+                  ? undefined
+                  : (reportKey) => openPanel(`feedback/${reportKey}`)
               }
             />
           )}
@@ -663,7 +689,7 @@ export function AppFrame({
       {reached.has("settings") && (
         <div className={slot("settings")}>
           <SettingsView
-            store={phone ? watchedStore : settingsStore}
+            store={hasOpeningScreen ? watchedStore : settingsStore}
             version={version}
             householdDevices={householdDevices}
             assistants={assistants}
@@ -679,11 +705,9 @@ export function AppFrame({
               kiosk
                 ? undefined
                 : {
-                    device: !phone
-                      ? "desktop"
-                      : form === "tablet"
-                        ? "tablet"
-                        : "phone",
+                    // A web app is drawn as the device that its browser is on.
+                    device: shownForm === "web_app" ? deviceForm() : shownForm,
+                    previewTitle: isWebApp ? "This web app" : undefined,
                     householdAccent,
                     accentWhenFollowing,
                   }
@@ -700,6 +724,7 @@ export function AppFrame({
                     onBack: onlySettings
                       ? undefined
                       : () => leaveSettingsThen(askToLeave),
+                    hasBackOnList: isWebApp,
                   }
             }
             leaveRequest={leaveRequest}
@@ -735,12 +760,15 @@ export function AppFrame({
             }
             dangerous={{
               ...dangerous,
+              // A web app has words of its own for what did not work.
+              form: isWebApp ? form : undefined,
               // A household device has no person to sign out.
               actions:
                 personId === undefined ? ["reset"] : ["reset", "sign_out"],
             }}
-            hideDesktopOnly={phone}
-            showOpeningScreen={phone}
+            hideDesktopOnly={!isComputerApp}
+            hideSounds={!platform.canTalk}
+            showOpeningScreen={hasOpeningScreen}
             showVibration={phone && deviceForm() === "phone"}
             // A household device has no person it could be about.
             onOpenAboutYou={personId === undefined ? undefined : openAboutYou}
@@ -750,11 +778,7 @@ export function AppFrame({
                 ? undefined
                 : {
                     bridge: notificationHub.bridge,
-                    deviceForm: !phone
-                      ? "desktop"
-                      : form === "tablet"
-                        ? "tablet"
-                        : "phone",
+                    deviceForm: shownForm,
                     open: screen === "settings",
                   }
             }

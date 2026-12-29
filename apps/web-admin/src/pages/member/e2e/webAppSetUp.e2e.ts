@@ -1,9 +1,10 @@
 /// <reference types="node" />
-import type { WaitingDevices } from "@heem/bridge";
+import type { HouseholdLists, WaitingDevices } from "@heem/bridge";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { ask, next, setUp } from "./panelSteps";
 import { startTestServer } from "./testServer";
 import {
+  area,
   heading,
   isSetUpAsPersonal,
   setUpAsPersonal,
@@ -79,6 +80,37 @@ test("a browser is set up as a personal and as a household device", async ({
       await webApp.close();
       webApp = await openWebApp(personal);
       await isSetUpAsPersonal(webApp);
+    });
+
+    await test.step("a list that is made there reaches home", async () => {
+      await area(webApp, "Lists").click();
+      await webApp.getByRole("button", { name: "New list" }).click();
+      const sheet = webApp.getByRole("dialog", { name: "New list" });
+      await sheet.getByLabel("Name").fill("Weekend trip");
+      await sheet.getByRole("button", { name: "Create" }).click();
+      const listsAtHome = async () => {
+        const { body } = await ask(panel, "lists.household_read", {});
+        return (body as HouseholdLists).lists.map((one) => one.list_name);
+      };
+      await expect.poll(listsAtHome).toContain("Weekend trip");
+    });
+
+    await test.step("its link opens the admin panel in a tab that gets nothing of this one", async () => {
+      await webApp.evaluate(() => sessionStorage.setItem("of-this-tab", "1"));
+      const opened = personal.waitForEvent("page");
+      await area(webApp, "Admin panel").click();
+      const linked = await opened;
+      // Signed in, without a code.
+      await expect(
+        linked.getByRole("button", { name: "Open web app" }),
+      ).toBeVisible();
+      expect(
+        await linked.evaluate(() => ({
+          copied: sessionStorage.getItem("of-this-tab"),
+          hasOpener: window.opener !== null,
+        })),
+      ).toEqual({ copied: null, hasOpener: false });
+      await linked.close();
     });
 
     await test.step("household, approved while the page was closed", async () => {

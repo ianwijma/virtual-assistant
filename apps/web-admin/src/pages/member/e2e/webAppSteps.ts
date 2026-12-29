@@ -12,12 +12,20 @@ export const heading = (page: Page, name: string) =>
 export const webAppAddress = (server: TestServer) =>
   `https://heem.invalid:${new URL(server.origin).port}/app/`;
 
-/** The first screen of a personal browser that home has signed in. */
+/** An area in the side bar of a personal browser. */
+export const area = (webApp: Page, name: string) =>
+  webApp.getByRole("button", { name, exact: true });
+
+/** On the banner that says that home cannot be reached. */
+export const tryAgain = (webApp: Page) =>
+  webApp.getByRole("button", { name: "Try again" });
+
+/** The app's own screens, in a personal browser that home has signed in. */
 export async function isSetUpAsPersonal(webApp: Page) {
-  // With the person's name once they have one.
-  await expect(webApp.getByText(/^Set up (for|as a personal)/)).toBeVisible();
-  await expect(webApp.getByText("Connected.")).toBeVisible();
-  await expect(heading(webApp, "Lovelace")).toBeVisible();
+  await expect(area(webApp, "Overview")).toBeVisible();
+  // The wait line stands there until home has answered.
+  await expect(webApp.getByRole("progressbar")).toHaveCount(0);
+  await expect(tryAgain(webApp)).toHaveCount(0);
 }
 
 /** From the start of the set-up, as the admin's own device. */
