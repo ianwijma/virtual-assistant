@@ -74,7 +74,8 @@ which screen it opens on, in the settings of the app on that device.
   it:** `call.start`, `call.mute` and `call.end`. See
   [the protocol](../server/protocol.md).
 - **A widget starts a conversation** (decision 2632). A touch on it opens
-  Heem, and the assistant listens at once. How it looks is not designed yet.
+  Heem, and the assistant listens at once. On a locked phone the person
+  unlocks it first (decision 2638). How it looks is not designed yet.
   See [the plan](../../../web-app-iphone-plan.md#widget-design).
 - **A touch on a clipboard item copies it to the phone.** Holding it
   opens the item, with its whole content and where and when it was
@@ -326,10 +327,6 @@ dependency under the GPL that lacks such a permission. See
 
 ## Open questions
 
-- Does the widget also start listening on a locked phone, and is it in the
-  first release?
-  Reading: the phone asks to be unlocked first, and then Heem listens. It is
-  in the first release, like the rest of its plan.
 - Which component is the assistant's card on top of the Overview? The
   phone design and the components page show it, but no component is
   named for it. The screens package draws it with a notification row for

@@ -149,9 +149,9 @@ voice need home, as on every client.
 - **A timer rings only while the page is open.** A closed page cannot ring.
   A page in the background may be paused by the browser, and sound may need
   one touch on the page first. Then the ring goes to another device after
-  10 seconds (decision 2591), see [timers](../server/timers.md). A closed
-  personal page gets one notification when it is due, and Heem says so when
-  the timer or alarm is set (decision 2631).
+  10 seconds (decision 2591), see [timers](../server/timers.md). The person's
+  closed web apps get one notification when it is due, and Heem says so when
+  the timer or alarm is set (decisions 2631 and 2635).
 - **A browser may delete the copy.** Safari may do so after 7 days on which
   the browser was used but nobody touched this site. A web app that is
   opened from the Home Screen keeps its own copy, for which this does not
@@ -203,8 +203,10 @@ in every browser that can (decision 2630).
   notification, when, and about how long it is. The page says so where
   notifications are switched on.
 - **The home server needs the internet for that,** and so does the device.
-  It then works away from home too, without Tailscale. Opening Heem there
-  still needs Tailscale.
+  It then works away from home too, without Tailscale. A touch opens the web
+  app that got it, at the address it was set up at. Away from home that one
+  may not reach home: it then opens from its saved copy and shows the text of
+  the notification, and says that home cannot be reached.
 - **Inside the page they are the same as in the app:** the same list, cards
   and actions.
 - **The browser's own notifications are used too** (decision 2582), when the
@@ -224,8 +226,9 @@ in every browser that can (decision 2630).
 - **They belong to the person who is signed in.** One is taken away when it
   is settled, and all of them at a reset, a sign-out or when home removed
   the device. A closed page cannot take one away: it does so when it opens.
-  After a sign-out, a reset or a removal the server sends that browser
-  nothing any more.
+  A reset or a sign-out ends push in the browser itself, also without home,
+  so nothing of the last person arrives there. See
+  [settings](../server/settings.md#reset).
 - **A notification counts as received once it is stored** in the saved copy.
   One that was shown while the page was closed is stored when it opens. When
   the page opens again, it catches up without telling the same thing twice.
@@ -284,9 +287,6 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- A closed web app gets one notification for an alarm that is due. The owner
-  was asked about the iPhone. Does it hold for the other browsers too?
-  Reading: yes, for every closed personal web app with notifications on.
 - A person set up the web app at the household's address and at the Tailscale
   address on one phone. Which one notifies?
   Reading: each one where it was switched on. The page advises to switch it

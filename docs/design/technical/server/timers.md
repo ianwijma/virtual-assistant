@@ -313,12 +313,16 @@ Status: draft. Only the outline is decided.
   that person has no phone or was not recognised. Without any of these it
   shows on the page as missed, and rings there once as soon as the page can
   make a sound again.
-- **A personal web app that is closed also gets one notification** when a
-  timer or an alarm of its own is due (decision 2631), where notifications
-  are switched on. It is an ordinary notification, which a phone may show
-  without a sound, so it does not count as a ring: the ring still goes to the
-  other devices as above. It is not sent for one that was stopped or settled
-  before that. See
+- **A closed web app gets one notification** when a timer or an alarm that
+  was set for a personal web app is due and that web app is closed (decision
+  2631). It goes to every closed personal web app of that person where
+  notifications are switched on (decision 2635). It is an ordinary
+  notification, which a phone may show without a sound, so it does not count
+  as a ring: the ring still goes to the other devices as above.
+- **Quiet hours do not hold that notification back** (decision 2636). It is
+  not sent for an occurrence that was stopped, snoozed or changed before
+  that, and it is thrown away after 5 minutes. After a snooze it comes again
+  when the snooze ends. See
   [a web app that is closed](notifications-and-routing.md#a-web-app-that-is-closed).
 - **Heem says so when it is set.** A timer or an alarm set on a personal web
   app, by hand or through an assistant, comes with a line that this device
@@ -326,6 +330,10 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
+- An alarm was set for another device, such as an Android phone. Do the
+  person's closed web apps get the notification for it too?
+  Reading: no, only for one that was set for a web app. The other device
+  rings by itself.
 - How does the Timers admin page say that an alarm is off, now that every
   alarm is in it by name (decisions 2316 and 2318)?
   Reading: on the alarm's own row, which is dimmed and says "Alarm, off".

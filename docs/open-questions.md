@@ -791,11 +791,11 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      Reading: a button at the foot of the menu, above "Report a bug or
      idea", as in the picture. It stays in sight while the list scrolls.
      (from decision 2612) [admin panel]
-142. A closed web app gets one notification for an alarm that is due. The
-     owner was asked about the iPhone. Does it hold for the other browsers
-     too?
-     Reading: yes, for every closed personal web app with notifications on.
-     (from decision 2631) [web app]
+142. An alarm was set for another device, such as an Android phone. Do the
+     person's closed web apps get the notification for it too?
+     Reading: no, only for one that was set for a web app. The other device
+     rings by itself.
+     (from decision 2635) [timers]
 143. A person set up the web app at the household's address and at the
      Tailscale address on one phone. Which one notifies?
      Reading: each one where it was switched on. The page advises to switch
@@ -806,19 +806,11 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      Reading: only when the page opens, since a browser does not let a closed
      page do something unseen.
      (from decision 2630) [web app]
-145. Does a personal notification that matches no rule also go to a closed
-     web app, next to the open ones of decision 2586?
-     Reading: yes, where the person switched notifications on there. The same
-     holds for the household's notifications and the web apps of the admins.
-     (from decision 2630) [notifications and routing]
-146. When does the server count a web app as closed?
+145. When does the server count a web app as closed?
      Reading: when it is not connected, or did not confirm within 10 seconds.
+     It cannot tell a closed page from one that is open without home. That
+     page may ring by itself and get the notification too.
      (from decision 2630) [notifications and routing]
-147. Does the Android widget also start listening on a locked phone, and is
-     it in the first release?
-     Reading: the phone asks to be unlocked first, and then Heem listens. It
-     is in the first release, like the rest of its plan.
-     (from decisions 2632 and 2633) [mobile]
 
 ## 1. Now
 

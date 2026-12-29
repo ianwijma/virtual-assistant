@@ -437,7 +437,11 @@ household.
 - **Reset** clears those choices too, and also works without home.
 
 The phone has none of those three choices, so there the only difference
-is that Reset works without home. A personal web app follows the phone.
+is that Reset works without home. A personal web app follows the phone. It
+also ends push in the browser itself and takes down the notifications that
+still show, before the reset or the sign-out is finished, also without home.
+Otherwise the next person at that browser could read what the server still
+sends. When the browser refuses, it was not cleared, as below.
 
 **When home has not answered a Sign out within 10 seconds** and the person
 presses Keep, the row closes and the sign-out goes on. The closed row says

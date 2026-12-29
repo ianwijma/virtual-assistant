@@ -129,7 +129,7 @@ glass panel, on the graphics card. See
 | Desktop launcher on Linux | Inside the window, one canvas that blurs on the graphics card, not CSS `backdrop-filter`, which WebKitGTK draws on the processor and which on a transparent window with an NVIDIA card is unreliable. The desktop behind the launcher is blurred by a crate of our own that asks the desktop for it; one Tauri app does this, and we have not built it | Verified from documentation, and on the owner's machine for the trial; the launcher is not built. See [desktop](desktop.md) |
 | Desktop on macOS and Windows | Tauri's built-in window effects: a blurred material on macOS, Acrylic on Windows 11 | After the first release |
 | Android | The system web view | Verified from documentation; not built |
-| iOS | Not yet looked into | After the first release |
+| iPhone and iPad | The browser, with the web app | Not tried |
 | Browser | The browser | Verified from documentation |
 
 There are three glass levels per device: clear, thicker and solid. The
@@ -217,7 +217,7 @@ what holds the UI.
 | Client | Shell |
 |---|---|
 | Desktop | Tauri 2. The Rust core runs natively inside it |
-| Phone and tablet | Tauri 2, in the same project as the desktop client: one project that builds for Linux and Android, and for macOS, Windows and iOS later. On Android the screens are drawn by the system web view |
+| Phone and tablet | Tauri 2, in the same project as the desktop client: one project that builds for Linux and Android, and for macOS and Windows later. On Android the screens are drawn by the system web view |
 | Admin panel | A web application, served by the server. The Rust data layer runs in the page, compiled to WebAssembly, and speaks the message interface to the server over a WebSocket |
 | Web app | A web page, served by the server at `/app`, that runs the same Rust core in the browser as the admin panel, with a store that lasts. See [web app](web-voice.md) |
 

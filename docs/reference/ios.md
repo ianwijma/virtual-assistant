@@ -16,10 +16,11 @@ knowledge that was not checked. Nothing was built or tried on an iPhone.
 | Push to a closed page | Only for a web app on the Home Screen. No Apple account for developers is needed. It asks for leave after a touch | Verified |
 | What a push may do | It must show a notification. A page that does not loses its push | Verified |
 | Microphone | Works, but a web app on the Home Screen asks again at every start. Settings has no switch to allow it for good. Open at WebKit without an answer (bug 327237) | Reported |
-| Addresses after a `#` | Changing them makes iOS ask for the microphone again (bug 215884) | Reported |
+| Moving between pages in the app | Made iOS ask for the microphone again before iOS 14.5 (bug 215884). One person reports it again in 2026 | Reported, to try |
+| A touch on a notification | May bring the app to the front without telling the page what was touched. Open at WebKit, up to iOS 27.2 (bug 268797) | Reported, to try |
 | Storage | Apart from Safari's, and not cleared after 7 days as Safari's is | Reported |
 | Screen that stays on | From iOS 18.4 on the Home Screen | Reported |
-| Adding to the Home Screen | By hand, from the share menu. A page cannot offer it with a button | Reported |
+| Adding to the Home Screen | By hand, from the share menu, with "Open as Web App" left on. A page cannot offer it with a button | Reported |
 | Widget, shortcuts on the icon, share sheet | Not for a web app | Reported; the widget is assumed |
 | Work in the background | No background sync | Reported |
 | Own certificate | Needs the profile and a switch in the settings under Certificate Trust Settings. Safari has no way past the warning without it | Reported |
@@ -178,7 +179,10 @@ For the web app:
   and [declarative web push](https://webkit.org/blog/16535/meet-declarative-web-push/)
 - [What a web app can do on iOS](https://firt.dev/notes/pwa-ios/)
 - WebKit bugs [327237](https://bugs.webkit.org/show_bug.cgi?id=327237) and
-  [215884](https://bugs.webkit.org/show_bug.cgi?id=215884), on the microphone
+  [215884](https://bugs.webkit.org/show_bug.cgi?id=215884), on the
+  microphone, and [268797](https://bugs.webkit.org/show_bug.cgi?id=268797), on
+  a touch on a notification
+- [Apple: open a website as an app](https://support.apple.com/en-az/guide/iphone/iphea86e5236/26/ios/26)
 - [Trusting an own certificate](https://homelabrouter.com/trust-internal-ca-certificate-devices/)
   and [no way past the warning](https://doc-kurento.readthedocs.io/en/latest/knowledge/selfsigned_certs.html)
 

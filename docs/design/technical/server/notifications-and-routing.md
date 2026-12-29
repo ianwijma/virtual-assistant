@@ -221,8 +221,8 @@ approvals and questions from an assistant. How it looks is in
   never lost. A personal one goes to its owner's phone, and to each personal
   [web app](../clients/web-voice.md#notifications) of theirs that is open at
   that moment (decision 2586), or closed with
-  [notifications switched on](#a-web-app-that-is-closed), with or without a
-  phone. With neither it goes
+  [notifications switched on](#a-web-app-that-is-closed) (decision 2637),
+  with or without a phone. With neither it goes
   only into the history. A personal approval that goes to the
   person's own devices reaches their desktops too. A household one goes to
   the phone and the same personal web apps of every admin and into the
@@ -285,8 +285,8 @@ approvals and questions from an assistant. How it looks is in
   a rule names one of them. See [approvals](approvals.md).
 - **A notification a tool sends to a device** belongs to the person the
   device belongs to, or to the household for a household device. A
-  household item that no rule matches goes to the phone and the open
-  personal web apps of every admin, with a sound, as the fallback says.
+  household item that no rule matches goes to the phone and the personal web
+  apps of every admin, with a sound, as the fallback says.
 - **An announcement is a notification that arrives spoken.** Sent to a
   person, it goes where that person's rules send it, but is spoken. See
   [modules](../modules/README.md). See
@@ -432,21 +432,42 @@ that can (decision 2630). The server sends them as Web Push, through the
 service of the browser's maker, without a relay of the project.
 
 - **Only where the person switched it on.** The browser then gives an
-  address of its own for that web app, which the server keeps with the
-  device. A household web app does not use it.
+  address of its own for that web app and two keys to encrypt with, which
+  the server keeps with the signed-in device. A household web app does not
+  use it. The address and the keys are secrets: they are in no log.
+- **The page checks this each time it opens,** and hands in a new address
+  when the browser changed it, or takes the old one back when the person
+  withdrew the permission.
 - **It is sent when the page does not take the notification itself:** at once
   when the web app is not connected, and after 10 seconds when it is
   connected and did not confirm, as the browser may have paused it.
-- **Once for each delivery.** It carries the delivery id, so the page does
-  not alert again for one that was shown. A push does not confirm anything:
-  the delivery stays unconfirmed until the page has stored it. The limit of
-  128 below does not hold a push back.
-- **Quiet hours and snoozes hold it back** as they hold any delivery. A
+- **Once for each delivery.** It carries the delivery id. The page and its
+  service worker share one stored list of the ids that alerted, so whichever
+  is second does not alert again. A push that comes second still has to show
+  something: it takes the place of the first notification, without a sound
+  where the browser allows that.
+- **A push does not confirm anything:** the delivery stays unconfirmed until
+  the page has stored it. The limit of 128 below does not hold a push back.
+- **Quiet hours and snoozes hold it back** as they hold any delivery, except
+  for a [timer or an alarm](timers.md), which quiet hours never hold. A
   change or a removal sends no push, since every push has to show something.
+- **The server looks again right before each send, also when it tries
+  again:** the device is still signed in, and the notification is not settled,
+  snoozed or deleted. For an alarm the same occurrence is still due.
+- **A push has a short life.** The browser's service throws it away after 5
+  minutes for a timer or an alarm, and after a day for the rest. A newer push
+  of the same notification replaces one that still waits there. One that the
+  service already passed on cannot be called back, so a phone may show an
+  alarm that was stopped a moment before.
 - **What it says is encrypted for that one browser:** the title, the text,
   cut to what fits in about 4 KB, and the ids the page needs.
+- **A touch opens Heem at that notification.** The service worker keeps the
+  text it showed, so the page can show it without home too. iOS may open Heem
+  without saying what was touched (reported), so the page then shows what is
+  new on top.
 - **The server sends only to the known services** of Apple, Google, Mozilla
-  and Microsoft. An address that no longer exists is deleted.
+  and Microsoft, checks that at each send, and follows no redirect. An
+  address that no longer exists is deleted.
 
 ## Devices confirm what they received
 
@@ -641,10 +662,8 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-- Does a personal notification that matches no rule also go to a closed web
-  app, next to the open ones of decision 2586?
-  Reading: yes, where the person switched notifications on there. The same
-  holds for the household's notifications and the web apps of the admins.
 - When does the server count a web app as closed?
-  Reading: when it is not connected, or did not confirm within 10 seconds.
+  Reading: when it is not connected, or did not confirm within 10 seconds. It
+  cannot tell a closed page from one that is open without home. That page
+  may ring by itself and get the notification too.
 
