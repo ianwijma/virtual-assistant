@@ -33,7 +33,7 @@ apps/
   server/      # Rust
   client/      # the web app, with the one Tauri 2 project in src-tauri/
   web-admin/   # TypeScript, with the core built for the browser
-  web-voice/   # TypeScript; empty until after the first release
+  web-voice/   # the web app at /app; TypeScript, with the core built for the browser
 figures/       # the figure build scripts
 xtask/         # Rust build steps, created when the first one is needed
 docs/
@@ -281,7 +281,7 @@ building.
 | WebSocket | `axum` on the server, `tokio-tungstenite` in the native client, `gloo-net` in the browser | MIT or Apache-2.0 |
 | HTTP | `axum` and `tower-http` | MIT |
 | Types to TypeScript | `serde` and `ts-rs` | MIT |
-| SQLite | `rusqlite`, with `sqlite-wasm-rs` only for the voice page after the first release, if that page keeps data | MIT |
+| SQLite | `rusqlite`, with `sqlite-wasm-rs` only for the web app | MIT |
 | Migrations | `rusqlite_migration` | Apache-2.0 |
 | mDNS | `mdns-sd` | Apache-2.0 or MIT |
 | TLS | `rustls`, `rcgen` | Apache-2.0, ISC or MIT |

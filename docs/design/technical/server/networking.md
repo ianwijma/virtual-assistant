@@ -31,9 +31,41 @@ An embedded Tailscale keeps its node state (keys, login) in its own
 state folder inside the data folder, in the library's own format, like
 the vendor tools. The vault holds only the auth key, which is used once.
 
+## The household's address
+
+The household has one address that everything builds on: a number address or
+a proper domain name. It is chosen at the beginning (decision 2551).
+
+- Reading: it is chosen in the first set-up of the server. The set-up
+  suggests the number address the server has now, with the advice to keep
+  it fixed in the router. Or an admin enters a domain name they own that
+  leads to the server. It is part of the household pane, travels as
+  `household_address` in `setup.household`, and is kept as a household
+  setting. It is fixed once the AI provider is saved, the step after it,
+  which makes the default assistant. From then on browsers can be set up,
+  and the same message does not change the address.
+- Reading: at home the [web app](../clients/web-voice.md) always opens at
+  it. The link in the admin panel leads to `/app` at the household's
+  address, and `/app` at another address of the server sends the browser on
+  to it, with the HTTPS port the server uses.
+- **The Tailscale address is the exception** (decision 2579). `/app` opened
+  there stays there, and so do the links of an admin panel or a certificate
+  page that is open there. The household's address may not be reachable from
+  away.
+- **The server's certificate names it,** next to the addresses of the
+  machine. When it is chosen, the server serves a new certificate at once.
+- **The installed apps use it too,** and still try the other addresses they
+  know.
+- **Moving to a new address comes later,** for every client (decision
+  2552). It is
+  [issue 907](https://github.com/ianwijma/virtual-assistant/issues/907).
+
 ## Finding home at home and away
 
-A device that is set up once keeps finding home by itself.
+A device that is set up once keeps finding home by itself. This holds for
+the installed apps. A browser ties the web app and all it keeps to the one
+address it was opened at. See
+[web app](../clients/web-voice.md#where-it-opens).
 
 - **The server tells its addresses** to every signed-in device, with
   `session.server_addresses`: after each sign-in, and to all of them when
@@ -77,16 +109,17 @@ A device that is set up once keeps finding home by itself.
 
 ## When home cannot be reached
 
-A desktop client or a phone or tablet app that reaches the server by
-none of its addresses works from its saved copy, keeps what can wait in its
+A desktop client, a phone or tablet app or a web app that reaches the
+server by none of its addresses works from its saved copy, keeps what can wait in its
 outbox and says that home is out of reach. The admin panel stores no household data
 or system setting in the browser, only session-related things in the
 tab's temporary storage, and says that the server cannot be reached. See [data and sync](data-and-sync.md).
 
 ## Ports and addresses
 
-- **HTTPS on port 443** serves the admin panel and the connection, at
-  the path `/connection`.
+- **HTTPS on port 443** serves the admin panel, the
+  [web app](../clients/web-voice.md) at the path `/app`, and the
+  connection at the path `/connection`.
 - **Plain HTTP on port 80** serves one page only: the certificate of the
   server's own certificate authority as a download, with the steps to
   trust it, and a link to the HTTPS address. This is where a browser
@@ -114,15 +147,13 @@ tab's temporary storage, and says that the server cannot be reached. See [data a
   name of its own with a public certificate, as Plex does. The project
   runs the small DNS service this needs. It is optional for a household,
   and the server's own certificate authority stays the way without it.
-- **A browser that is not set up** can reach the guest assistant when the
-  household setting allows guest access. Voice is a separate condition:
-  it needs HTTPS that the browser already trusts, which means the
-  server's own certificate installed on that device. The voice page comes
-  after the first release; the admin panel is the browser client of the
-  first release. A guest on a browser
+- **The certificate comes over plain HTTP, without a code to compare**
+  (decision 2584). Somebody on the home network could hand out a false one.
+  That is accepted for now, for the admin panel and the web app alike.
+- **Voice in a browser** needs HTTPS that the browser already trusts, which
+  means the server's own certificate installed on that device. A browser
   without it gets no microphone. A certificate that browsers already
-  trust, which the public name per household gives, lifts that. See
-  [pairing](pairing.md).
+  trust, which the public name per household gives, lifts that.
 
 ## Verified and assumed
 
@@ -138,6 +169,9 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
+- When and how is the household's address chosen?
+  Reading: in the first set-up of the server, as written under
+  [the household's address](#the-households-address). (To confirm.)
 - A device that is connected over Tailscale comes back home. When does it
   change to the home address?
   Reading: as soon as home answers there, but not in the middle of a

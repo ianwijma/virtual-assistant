@@ -13,15 +13,15 @@ Status: draft.
 | Phone and tablet app | [mobile.md](mobile.md) | One app, set up as personal or as household | Android; iOS after, planned for |
 | Household tablet | [household-tablet.md](household-tablet.md) | The app as a household device, in a room: in kiosk mode, or full screen on a computer | Android and Linux; iOS after |
 | Admin panel | [web-admin.md](web-admin.md) | A web application | Yes |
-| Voice page | [web-voice.md](web-voice.md) | The app's talking screen in a browser | No, after the first release |
+| Web app | [web-voice.md](web-voice.md) | The phone and tablet app in a browser, set up as personal or as household | Yes |
 
 ## Rules for every client
 
 - **It is a device of the server.** It holds one connection, sends events
   up and offers abilities down. See [protocol](../server/protocol.md).
 - **A client with local storage is never blocked by the server.** The
-  desktop client and the phone and tablet app write locally first and
-  sync in the background. See [data and sync](../server/data-and-sync.md).
+  desktop client, the phone and tablet app and the web app write locally
+  first and sync in the background. See [data and sync](../server/data-and-sync.md).
 - **Without the server, their local features keep working.** Whatever
   lives on the device itself still works, including data that was already
   synced. Anything that needs the assistant, voice or another device
@@ -219,7 +219,7 @@ what holds the UI.
 | Desktop | Tauri 2. The Rust core runs natively inside it |
 | Phone and tablet | Tauri 2, in the same project as the desktop client: one project that builds for Linux and Android, and for macOS, Windows and iOS later. On Android the screens are drawn by the system web view |
 | Admin panel | A web application, served by the server. The Rust data layer runs in the page, compiled to WebAssembly, and speaks the message interface to the server over a WebSocket |
-| Voice page (later) | A web page that runs the same Rust core in the browser as the admin panel. See [voice page](web-voice.md) |
+| Web app | A web page, served by the server at `/app`, that runs the same Rust core in the browser as the admin panel, with a store that lasts. See [web app](web-voice.md) |
 
 - **The UI reaches the core through the bridge,** the one message
   interface. See [the bridge](bridge.md).

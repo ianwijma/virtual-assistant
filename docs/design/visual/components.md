@@ -625,7 +625,7 @@ Drawn on [the approval view page](components/composed/approval-view.html).
   words.** The Captions button at the top right turns on a line of the
   assistant's words above the buttons. The folded call is a glass header
   with the animated face view, the name and small Mute and End buttons.
-- **The round buttons are regular on a phone and on the voice page, large on
+- **The round buttons are regular on a phone and in the web app, large on
   a tablet and small in the folded call.** The captions button is the same
   size as the others on its screen.
 - **While home cannot be reached only Chat works.** Mute, End and Captions
@@ -1174,7 +1174,7 @@ What is decided about each is drawn on its page in
   ground,** and the word under it says Muted.
 - **The word under a round button always sits on a small glass ground,**
   over our backdrop as well as over a photo.
-- **The Talk button of the voice page is a pill with the word.** It is
+- **The Talk button of the web app is a pill with the word.** It is
   the round button's one wide form, and as high as a control.
 - **The dots of a set-up show three things:** a step that is done is
   filled, the step now is longer, and a step to come is an open ring.

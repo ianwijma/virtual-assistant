@@ -136,8 +136,8 @@ There are two kinds of device:
   The request to join reaches every admin as an approval in
   [Notifications](notifications-and-routing.md).
 - **A new device is set up in five panes,** with the same design as the
-  first-run setup, and a sixth on a person's own phone or computer for
-  recording their voice, which can be skipped. See
+  first-run setup, and a sixth on a person's own phone, computer or web app
+  for recording their voice, which can be skipped. See
   [pairing](pairing.md#the-five-steps-of-setting-up-a-device).
 - **The page of a device** holds its name, its room and its kind (an
   admin changes the name and the room, never the kind), its
@@ -214,8 +214,9 @@ general question, ask for a joke, report a bug.
 - **A wrong match is reported,** by touch or by voice, not corrected.
   The conversation carries on as a guest. See
   [speaker identification](../voice/speaker-identification.md).
-- **Whether any browser may reach the guest assistant** is a household
-  setting. See [pairing](pairing.md).
+- **A guest always talks to a device that is set up.** A browser that is not
+  set up reaches no assistant (decision 2583). See
+  [pairing](pairing.md#the-web-app).
 
 This is done with **guest assistants**. "Guest" is a setting of an
 assistant:

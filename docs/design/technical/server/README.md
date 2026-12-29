@@ -13,7 +13,7 @@ home, on the home network, and needs no internet. It is written fresh in
 Rust as one self-contained binary that also runs on low-power ARM.
 
 Every other part is a device of the server: the desktop client, the phone
-and tablet app, the admin panel and the voice page.
+and tablet app, the admin panel and the web app.
 
 ## Responsibilities
 

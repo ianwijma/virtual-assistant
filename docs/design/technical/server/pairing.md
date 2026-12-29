@@ -19,7 +19,7 @@ Status: draft. The rules it builds on are in
 2. If none is found, the person types the server's address, or scans a QR
    code that holds it.
    On a guest network the app says that the Wi-Fi keeps devices apart.
-3. A browser cannot search the network. The voice page and the admin panel
+3. A browser cannot search the network. The web app and the admin panel
    are opened by their address.
 
 A QR code or an invite carries the server's address and the fingerprint
@@ -41,7 +41,7 @@ shows in the welcome and in the list of servers an app finds.
 
 Every client sets up a new device with the same five panes, as the
 first-run setup of the server does, in the density of that device. A
-sixth pane follows on a person's own phone or computer, for recording
+sixth pane follows on a person's own phone, computer or web app, for recording
 their voice, which can be skipped. See
 [the admin panel](../../visual/admin-panel.md).
 
@@ -56,8 +56,8 @@ their voice, which can be skipped. See
 5. **The last pane:** the device's name, its room and, except on the
    desktop, the microphone.
 
-**The sixth pane,** only on a person's own phone or computer, is where
-they record their voice or choose "Not now". It is left out when the
+**The sixth pane,** only on a person's own phone, computer or web app, is
+where they record their voice or choose "Not now". It is left out when the
 server already has their voice. It is not on a household device. See
 [voice enrolment](../../visual/voice-enrolment.md#where-it-is).
 
@@ -234,30 +234,29 @@ since anybody can send one.
   restart gives a fresh allowance, which nobody on the network can cause.
   How often one code was tried in all is stored with the code.
 
-## A voice page
+## The web app
 
-The voice page comes after the first release. It is the app's talking
-screen in a browser, and it is set up like any other device.
+The [web app](../clients/web-voice.md) is the phone and tablet app in a
+browser, and it is set up like any other device.
 
 1. The page is opened by its address. A browser that is not set up shows
    the same choice screen as other devices: personal or household.
-2. Personal follows steps 2 to 5 of a personal device. The credential is
+2. Personal follows steps 2 to 5 of a personal device, with a code or with
+   Google. The credential is
    kept in the browser's storage, and so is how the page was set up. It
    can be reset from the page. If the browser's data is cleared, the
    page is set up again with a code, like any device that lost its
    credential.
 3. Household follows steps 2 to 5 of a household device, or uses an
    invite that is typed in.
-4. **A household can allow any browser to reach its guest assistant.**
-   This is a household setting, off at first: a voice page is set up
-   before use, until an admin allows any browser. Where it is on, a
-   browser that is not set up can reach the guest assistant, and a
-   quiet link on the page leads to the set-up. Where it is off, the page
-   must be set up first. See [settings](settings.md).
-   With the server's own certificate authority, a guest on a browser that
-   has not installed the certificate gets no microphone. A public name
-   per household would lift that, see
-   [certificates](networking.md#certificates).
+   The server keeps the form with the request that waits, so a page that is
+   closed when an admin approves it still gets the right form.
+4. **A browser is always set up first** (decision 2583). Until then it
+   reaches no assistant, also not a guest assistant.
+5. **No web app is set up before the household's address is fixed** in the
+   first set-up of the server. Until then the server tells a browser that is
+   not signed in so, also when the first admin already exists. See
+   [the set-up messages](protocol.md#the-set-up-messages).
 
 ## Removing a device
 
@@ -310,7 +309,10 @@ Signing in a device uses these messages, in the envelope of
   room and its capabilities. For a household device this is its
   announcement. A household device that announces itself again also
   sends its waiting token. The app also says its form there: phone,
-  tablet or desktop. The server keeps it with the device, so it knows
+  tablet or desktop. The web app says that it is the web app, whatever it
+  runs on, so it is never taken for a person's phone. The admin panel says
+  that it is the admin panel, so it is never taken for a phone or for a
+  device that holds timers. The server keeps it with the device, so it knows
   which device is a person's phone (see
   [notifications and routing](notifications-and-routing.md)). The
   package "Device form at sign-in" builds it.

@@ -21,8 +21,8 @@ The recording step in motion is on
   apps.
 - **The app's first set-up has a step for it,** which a person can skip
   with "Not now". It is the last step, right after the pane with the
-  device's name and room (decision 1957), on a person's own phone or
-  computer. The set-up has six dots. It is left out when the server
+  device's name and room (decision 1957), on a person's own phone,
+  computer or web app. The set-up has six dots. It is left out when the server
   already has their voice.
 - **The set-up waits up to 2 seconds for the voice's state** (decision
   1958). When none has arrived, the step is left out and the set-up
@@ -97,10 +97,10 @@ The recording step in motion is on
   It is the same setting as in Sound. The phone uses the system's
   microphone.
 - **The last screen makes a plain promise:** "Juno knows your voice now"
-  and "On shared devices, your assistants can now recognise you. On your
-  own phone and tablet, the wake word now works for you alone, and your own
-  computer listens on after an answer." The drawn screens still have the
-  older words, from before decision 2441.
+  and "On shared devices, your assistants can now recognise you. Your own
+  phone and tablet can now listen while they are locked, for your voice
+  alone, and your own computer listens on after an answer." The drawn
+  screens still have the older words, from before decisions 2441 and 2587.
 
 ### A voice that is recorded
 

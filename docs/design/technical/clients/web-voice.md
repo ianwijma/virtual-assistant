@@ -1,60 +1,233 @@
-# Voice page
+# Web app
 
-The app's talking screen in a browser, for talking to an assistant from
-any device with one. Part of [the clients design](README.md).
+The phone and tablet app in a browser, so that nobody has to install
+anything. Part of [the clients design](README.md).
 
-Status: draft. The voice page comes after the first release. The app for
-phones and tablets is the first way to talk to an assistant. The look is
-in [the visual design of the voice page](../../visual/voice-page.md).
+Status: draft. The web app is part of the first release, as a personal and
+as a household device (decision 2544). It replaces the voice page, which
+was the talking screen only (decision 2545). How it looks is in
+[the visual design of the web app](../../visual/voice-page.md).
 
 ## What it is
 
-A quick way to reach an assistant from a browser. It is not a design of
-its own: it is the talking screen of the [phone and tablet app](mobile.md)
-in a browser, with the same call and stage, the same controls, the same
-set-up screen and the same reset in its settings. On a wide screen the page
-is the stage. See [the clients](README.md).
+One web page that is the [phone and tablet app](mobile.md) in a browser. It
+is not a design of its own. Like the app, it is one app in two forms:
 
-## Why it comes after the first release
+| Set up as | What it is |
+|---|---|
+| Household, the main use | The household screen in a room, made for talking, as on the [household tablet](household-tablet.md) |
+| Personal | The full app: talking, Overview, Timeline, lists, timers and settings, as on a person's phone |
 
-- **A browser cannot keep listening for the wake word.** A page works only
-  while it is visible, and the server detects the wake word from streamed
-  audio. A native app can listen with the screen off.
-- **The app is the product.** Notifications, kiosk mode, the share
-  sheet and timers while home cannot be reached need the app.
-- **A smaller first release.** The page is nice to have, not needed to
-  start.
+It is for devices the app does not support, and for people who do not want
+to install the app.
 
-The first release still proves that the core builds and runs in a
-browser, through the [admin panel](web-admin.md).
+## Where it opens
 
-## What the first release lacks
+- **At `/app` on the server's own address** (decision 2549). The admin
+  panel stays where it is. The server serves both, so the page knows its
+  server and does not search for it.
+- **The admin panel has a link to it** (decision 2550).
+  Reading: it is called "Open web app".
+- **A browser ties the page to the address it was opened at.** The sign-in,
+  the saved copy and changes that wait belong to that address.
+  Reading: at home the web app always opens at
+  [the household's address](../server/networking.md#the-households-address).
+  When that changes, each browser is set up again, until moving to a new
+  address is built.
+- **Away from home it opens at the server's Tailscale address** (decision
+  2579), when the household's address cannot be reached from there. The
+  browser sees that as another web app: it is set up a second time, with
+  its own sign-in and its own saved copy. Back home the person opens the
+  household's address again. The install guide says where to find the
+  Tailscale address.
+- **A public domain comes later.** The same page on a domain of the project
+  would need no certificate to be installed. That is
+  [issue 905](https://github.com/ianwijma/virtual-assistant/issues/905).
 
-Without the voice page, the first release has no way to talk to an
-assistant from a browser. A guest with only a browser cannot talk to a
-guest assistant.
+## Next to the admin panel
 
-The first release accepts this gap and says so. It offers no way in, such
-as a typed chat in the browser.
+The web app and the admin panel share one address, so the browser lets each
+reach what the other stores. They are kept apart in the build:
 
-## Design
+- **Each has its own sign-in, storage and reset.** The link in the admin
+  panel opens `/app` and hands over no sign-in.
+- **The service worker belongs to `/app` only.** It never answers for the
+  admin panel, the connection or the certificate page.
+- **The way back uses the same one-time link as the phone,** for the admin
+  panel itself, About you, Help and the review of a report. Only a personal
+  page gets such a link, for its own person. A household page has "For an
+  admin", as on the tablet. The tab is opened at the touch itself, or the
+  page changes in the same tab, since a browser blocks a tab that opens
+  later. A new tab gets nothing of what the first one stored.
+- **It listens only when that is switched on in the web app,** also when the
+  browser already allows the microphone for this address.
 
-- **It is a web page in TypeScript,** drawn with the same component
-  library as the app and the admin panel. See [the clients](README.md).
-- **It runs the same Rust core as the admin panel,** compiled for the
-  browser. Permissions are part of the one message interface, so the same
-  core serves both. See
-  [the Rust core in a browser](../../../reference/core-in-the-browser.md).
+## One tab at a time
+
+The web app works in one tab of a browser at a time (decision 2580). That
+tab has the connection, the microphone, the saved copy and the timers.
+Another tab says "Heem is open in another tab", with the button "Use here",
+which moves the web app to it. That also works when the browser paused the
+other tab, and without home: the browser itself keeps which tab has the
+place. When home can be reached, the server ends the old connection before
+it takes the new one. A tab that wakes up first checks that it still has
+its place and its sign-in, before it shows, saves, rings or sends anything.
+
+One browser holds one set-up per address, and this rule holds per address
+too: the web app at the Tailscale address is a device of its own. To change
+between personal and household it is reset first. Another profile of the
+browser is another device.
+
+## The certificate
+
+It works as for the admin panel (decision 2547). The plain HTTP address
+serves the page with the household's own certificate and the steps to
+install it, and a link to the HTTPS address. See
+[networking](../server/networking.md#ports-and-addresses).
+
+A browser that does not trust the certificate first shows a warning. Where
+the browser lets a person go past it, the page opens, but it is not relied
+on for the microphone or for opening without home. Some browsers do not let
+a person past it.
+
+## Personal or household
+
+When the page is first opened, the person chooses to use it as a personal
+or as a household device, with the same choice screen and the same set-up
+as in the [phone app](mobile.md), without the search for the server. A
+personal page is signed in with a code, mailed or made by an admin, or with
+[Google](../server/google-sign-in.md) where that is set up. A household page
+joins as a household device does and waits for an admin's approval, also
+after it was closed in between. See [pairing](../server/pairing.md).
+
+- **The page remembers how it was set up,** in that browser. Reset and Sign
+  out follow the rules of the phone, or of the household tablet. See
+  [settings](../server/settings.md#reset).
+- **A shared computer is explained** (decision 2581). The saved copy stays
+  in the browser when the page is closed, so anyone who uses the same
+  browser can open it. The set-up of a personal page says so, and says to
+  sign out when done, at each address where the web app was set up.
+- **When home removed the device,** the page hides its copy as soon as it
+  hears that, and keeps it hidden at the next start without home.
+- **While the household's address is not fixed yet,** in the first set-up of
+  the server, the page says "Finish setting up Heem" and leads to the admin
+  panel. No browser is set up before that. See
+  [pairing](../server/pairing.md#the-web-app).
+- **A page that is not set up shows only the set-up** (decision 2583). There
+  is no way in for a visitor without it. A guest talks to a household
+  device, which can be a web app that is set up.
+- **Set-up and reset end only when the browser really saved or cleared the
+  copy.** When that fails, the page says so and offers "Try again".
+
+## While home cannot be reached
+
+The web app keeps working, like the app (decision 2546). It keeps a saved
+copy in the browser, writes there first, and sends what waits when home is
+back. See [data and sync](../server/data-and-sync.md). The assistant and
+voice need home, as on every client.
+
+- **The page itself is kept in the browser too,** by a service worker with
+  a cache, so that it opens without home. That needs a trusted certificate
+  and one earlier visit while home could be reached. The page says that it
+  works without home only once the whole page and the first copy are stored.
+- **A save that fails is told.** When the browser blocks the storage or it
+  is full, the page says so and does not show the change as waiting.
+- **The page is replaced as a whole.** The parts of one version are kept
+  and used together. When the server has a newer version, the page offers to
+  load it, and changes that wait are kept. When the server is the older one,
+  after a step back, the page says so, goes on with its copy and holds its
+  changes until home is ready again. The page asks which version the server
+  has before it syncs, with a plain request that needs no sign-in and never
+  comes from the saved page.
+  See [versions](../server/protocol.md#versions).
+- **A timer rings only while the page is open.** A closed page cannot ring.
+  A page in the background may be paused by the browser, and sound may need
+  one touch on the page first. Then the ring goes to another device, see
+  [timers](../server/timers.md).
+- **A browser may delete the copy.** Safari may do so after 7 days on which
+  the browser was used but nobody touched this site. A web app that is
+  opened from the Home Screen keeps its own copy, for which this does not
+  hold. A change that was not sent yet is lost with the copy, and the page
+  is set up again.
+
+## Voice and chat
+
 - **The page streams audio to the server,** and the server detects the wake
-  word. The page stays small. See [wake word](../voice/wake-word.md).
-- **It shows the assistant's figure and any screen the assistant
-  presents,** as the app does.
+  word. See [wake word](../voice/wake-word.md).
+- **It listens only while the page is visible.** Browsers differ in what a
+  hidden page may do, so the web app does not listen there. A page that
+  becomes hidden lets go of the microphone. A call stays open, as if muted,
+  for as long as the browser keeps the connection. Phone browsers often end
+  it: then the call ends too, and the page says so. The page listens again
+  when it is visible, or offers a button where the browser wants a touch.
+- **A personal page takes every voice as its owner's** (decision 2587), as
+  every personal device that is unlocked. A page cannot listen on a locked
+  device. A household page matches voices, as the household tablet does.
+- **A household page asks the browser to keep the screen on** while it is
+  visible. Where the browser refuses, the page says to change the time after
+  which the device turns its screen off.
+- **Voice starts with a touch.** With that touch the page asks for the
+  microphone and gets leave to play sound. A household page asks for it
+  again after a restart when the browser wants that.
+- **Without a microphone or sound, chat stays.** The page says what is
+  missing and how to allow it.
+- **The sound uses the same frames and playback reports as the other
+  clients.** See
+  [the protocol](../server/protocol.md#playback-position-and-stopping-speech).
+- By default the household form is spoken to.
+- **A button opens the conversation as text.** It shows what has been said
+  so far. The person's final text is added when their turn has ended.
+- **A person can also chat by typing,** to keep things quiet. The
+  assistant then answers in text and does not speak.
+
+## Notifications
+
+A personal page shows notifications only while it is open (decision 2548).
+Notifications to a closed page would go through Google, Apple or Mozilla.
+Who wants them at any time installs the app.
+
+- **They come to every personal web app that is open** (decision 2586), next
+  to the person's phone, unless a rule of the person says otherwise. See
+  [notifications and routing](../server/notifications-and-routing.md).
+- **Inside the page they are the same as in the app:** the same list, cards
+  and actions.
+- **The browser's own notifications are used too** (decision 2582), when the
+  person allows them. Reading: they show while the page is open but not in
+  view, and never from a closed page (decision 2548). The page makes them
+  itself, through its service worker since most phone browsers want that, so
+  nothing goes through another company. Where a browser cannot show them,
+  the list in the page still has them. A browser that paused the page may
+  show one late.
+- **They say the title and the text,** as the app does (decision 2585). The
+  computer or phone may hide them on its lock screen. A household page does
+  not use them: it is made to be in view, and shows its cards in the page
+  by the rules of a household device.
+- **They are switched on with a button** in Notifications, since a browser
+  asks for leave only after a touch. When the person refused, the page says
+  how to allow them later.
+- **They belong to the person who is signed in.** One is taken away when it
+  is settled, and all of them at a reset, a sign-out or when home removed
+  the device.
+- **A notification counts as received once it is stored** in the saved copy.
+  When the page opens again, it catches up without telling the same thing
+  twice.
+
+## How it is built
+
+- **It is a web page in TypeScript,** drawn with the same component library
+  and the same shared screens as the app. See [the clients](README.md).
+- **It runs the same Rust core as the admin panel,** compiled for the
+  browser, with a store that lasts. See
+  [the Rust core in a browser](../../../reference/core-in-the-browser.md).
 - **The character is drawn as in every client,** with three.js and
   `@pixiv/three-vrm` on a canvas, through WebGL 2, with the pose from the
-  Rust core. See [the figure framework](../figure/README.md).
-- **It works only while the page is visible.**
-- **Browsers require HTTPS** for the microphone. See
-  [networking](../server/networking.md).
+  Rust core. See [the figure framework](../figure/README.md). Where the
+  browser cannot draw it, a still picture takes its place, and the buttons,
+  the captions and the chat keep working.
+- **What needs the installed app is left out:** kiosk mode, being a target
+  in the share sheet of other apps, listening with the screen off, and
+  alarms while the app is closed. A setting the browser cannot carry out,
+  such as the brightness of the screen, is not shown.
 
 ## Verified and assumed
 
@@ -65,36 +238,24 @@ Assumed, needing a build to confirm:
 - The figure runs well enough through WebGL 2 in the browser of a tablet
   of about four years old.
 
-## Personal or household
-
-When the page is opened, the person chooses to use it as a personal
-device or as a household device, with the same choice screen and the same
-set-up as in the [phone app](mobile.md). A personal page is signed in with
-an email address and a code, and a household page joins as a household
-device does and waits for an admin's approval. See
-[pairing](../server/pairing.md).
-
-- **The page remembers how it was set up,** in that browser. It can be
-  reset from the page.
-- **A page that is not set up shows the choice screen first.** The
-  exception is a household that allows any browser to reach its guest
-  assistant: there a guest reaches it without set-up, and a quiet link on
-  the page leads to the set-up. Voice also needs HTTPS that this browser
-  already trusts. That holds either when the household's own certificate is
-  installed on that device, or, once it exists after the first release,
-  through the household's own public name and certificate. Without it the guest can type but not talk. See
-  [identity and sharing](../server/identity-and-sharing.md).
-
-## Voice and chat
-
-The page folds as the app does: the call, and the call folded into a chat.
-
-- By default the page is spoken to.
-- **A button opens the conversation as text.** It shows what has been said
-  so far. The person's final text is added when their turn has ended.
-- **A person can also chat by typing,** to keep things quiet. The
-  assistant then answers in text and does not speak.
-
 ## Open questions
 
-None at the moment.
+- A timer is due on a web app that cannot make a sound. What happens?
+  Reading: after 10 seconds it rings where it would for any device that is
+  off: on the phone of the person who set it, or on the other household
+  devices when that person has no phone or was not recognised. Without any of
+  these it shows on the page as missed, and rings there once as soon as the
+  page can make a sound again. (To confirm.)
+- When and how is the household's address chosen?
+  Reading: in the first set-up of the server, and at home the web app
+  always opens at it. See [networking](../server/networking.md#the-households-address).
+  (To confirm.)
+- What is the link in the admin panel called?
+  Reading: "Open web app". (To confirm.)
+- What does the household form show besides talking?
+  Reading: the same as the household tablet: the idle screen, talking, and
+  the household's lists and timers. (To confirm.)
+- "Browsers should be able to send notifications, and we should be using
+  that": when does the web app use them?
+  Reading: while the page is open but not in view. Never from a closed page.
+  (To confirm.)

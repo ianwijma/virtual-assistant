@@ -2125,7 +2125,7 @@ A building thread (decision 1617). Mostly a front-end package: the server alread
 - The household tablet gets it too (decision 1626): the same section in its settings, with reset and sign out, shown after an admin's code. While home cannot be reached it shows to everyone with both rows, and Sign out is greyed out and says "Needs home". The Sign out row says "Removes this tablet from the household." Five wrong admin codes block the tablet for 10 minutes. A refusal for lack of a valid admin code clears nothing and asks for the code again.
 - A phone and a desktop set up as a household device follow the rule of the household tablet (decisions 2183 and 2189).
 - A device that cannot be cleared shows the page of [settings](design/technical/server/settings.md#reset), with "Try again", and also "Reset this app" when a Sign out is stuck on damaged stored data.
-- The voice page gets it with its own package, after the first release.
+- The web app gets it with its own package.
 
 Owns: `packages/screens/src/danger`, `apps/client/src-tauri/src/reset`, `apps/server/src/connection` (the admin code check and the tablet's own removal only), a protocol file of its own in `crates/protocol/src` for that check.
 

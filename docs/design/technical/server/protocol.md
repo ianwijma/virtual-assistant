@@ -309,7 +309,10 @@ messages:
 - `setup.needed`: while the server has no admin, the server sends it
   after the welcome. It also sends it to a returning admin while the
   default household assistant does not exist yet, so a reload during the
-  first set-up returns to the set-up.
+  first set-up returns to the set-up. A [web app](pairing.md#the-web-app)
+  that is not signed in gets it too until then, and sends the person to the
+  admin panel. So for a web app the first set-up is finished once that
+  assistant exists: the address is chosen by then, and only speech is left.
 - `setup.mail_account`: the set-up sends the mail account the server
   sends its codes from. Encryption is on unless the message turns it off.
 - `setup.household`: the set-up sends the household's name
@@ -319,7 +322,10 @@ messages:
   the household's interface language, a
   [setting](settings.md#the-settings) like the others, and keeps
   English in place of a language the interface does not have. Sent again,
-  the last one counts.
+  the last one counts. Reading: it also holds
+  [the household's address](networking.md#the-households-address)
+  (`household_address`), which is fixed once the default household
+  assistant exists. After that another address is refused.
 - `setup.saved`: the server's answer when it kept what was sent.
 - `setup.refused`: the server's answer when it did not. The reasons are:
   - `already_set_up`: the server has an admin already, and the sender is
@@ -389,6 +395,9 @@ own.
 
 ## Versions
 
+These rules hold from the first release on. Before it, nothing is kept
+compatible, and a page or an app of another major version is asked to update.
+
 - **The aim is to stay compatible, backwards and forwards.** Adding a
   message or a field never breaks anything; a device or a server ignores
   what it does not know.
@@ -446,8 +455,8 @@ at all, the assistant hears "no answer" after 5 seconds. See
 ## Timers and lists on the wire
 
 - A device that holds its own copy of timers is one with a device store:
-  the desktop client and the household tablet, not the web clients. The
-  device kind decides, so `hello` carries nothing extra for it. See
+  the desktop client, the phone and tablet app and the web app, not the
+  admin panel. The device kind and its stated form decide, so `hello` carries nothing extra for it. See
   [timers](timers.md).
 - The admin read messages for timers and lists are in `timers.rs` and
   `lists.rs`. They are request and reply, not sync, and the server

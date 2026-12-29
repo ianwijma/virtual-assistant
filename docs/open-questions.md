@@ -618,6 +618,52 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     Reading: no. The reply is taken back at once and does not go out later.
     (from the review of #895) [notifications and routing]
 
+### The web app
+
+114. What is the link in the admin panel called? The owner: "Open Web App or
+     something like that".
+     Reading: "Open web app".
+     (from decision 2550) [web app]
+115. What does the household form of the web app show besides talking
+     (decision 2545)?
+     Reading: the same as the household tablet: the idle screen, talking,
+     and the household's lists and timers.
+     (from decision 2545) [web app]
+116. When and how is the household's address chosen (decision 2551)?
+     Reading: in the first set-up of the server. It suggests the number
+     address it has now, with the advice to keep that fixed in the router,
+     or an admin enters a domain name they own that leads to the server.
+     At home the web app always opens at the chosen address, also when
+     somebody opens `/app` at another one. Only the Tailscale address stays
+     as it is (decision 2579).
+     (from the review of #906) [web app] [networking]
+117. A timer is due on a web app that cannot make a sound, because the
+     browser paused the page or blocked its sound. What happens?
+     Reading: after 10 seconds it rings where it would for any device that is
+     off: on the phone of the person who set it, or on the other household
+     devices when that person has no phone or was not recognised.
+     Without any of these it shows on the page as missed, and rings there
+     once as soon as the page can make a sound again.
+     (from the review of #906) [web app] [timers]
+118. "Browsers should be able to send notifications, and we should be using
+     that": when does the web app use them (decisions 2548 and 2582)?
+     Reading: while the page is open but not in view. Never from a closed
+     page, since that would go through Google, Apple or Mozilla.
+     (from decision 2582) [web app]
+119. "We can always assume the person who has the phone unlocked is the person
+     whose account it belongs to": what of a phone that is unlocked while the
+     app is closed, and of a phone that listens on after an answer?
+     Reading: only the lock decides, so with the app closed every voice
+     counts too, and no recorded voice is needed. Listening on after an
+     answer stays off until the owner turns it on, and still needs their
+     recorded voice, so that a television ends it, as on a computer. A
+     personal web app does the same.
+     (from decision 2587) [summoning] [phone and tablet app]
+120. Does a notification of the household also go to the open web apps of the
+     admins, as a personal one does (decision 2586)?
+     Reading: yes, next to their phones.
+     (from decision 2586) [notifications and routing]
+
 ### The size of the launcher
 
 98. A person can now give the launcher another size. How small can it get,
@@ -1042,8 +1088,6 @@ detail.
 
 ### The clients
 
-40. How does a person reach the settings of the voice page, which has no
-    menu? [visual voice page]
 
 ### The mockups
 
@@ -1053,6 +1097,9 @@ detail.
 [wake word]: design/technical/voice/wake-word.md
 [speaker identification]: design/technical/voice/speaker-identification.md
 [notifications]: design/technical/server/notifications-and-routing.md
+[notifications and routing]: design/technical/server/notifications-and-routing.md
+[lists and timers]: design/visual/lists-and-timers.md
+[described screens]: design/technical/a2ui.md
 [ai providers]: design/technical/server/ai-providers.md
 [modules]: design/technical/modules/README.md
 [bridge]: design/technical/clients/bridge.md
@@ -1061,7 +1108,7 @@ detail.
 [mobile]: design/technical/clients/mobile.md
 [admin panel]: design/technical/clients/web-admin.md
 [web admin]: design/technical/clients/web-admin.md
-[voice page]: design/technical/clients/web-voice.md
+[web app]: design/technical/clients/web-voice.md
 [feedback]: design/technical/server/feedback.md
 [kick-off]: implementation-kickoff.md
 [licensing]: design/technical/licensing-and-hardware.md
@@ -1114,7 +1161,6 @@ detail.
 [visual tablet]: design/visual/tablet.md
 [visual lists and timers]: design/visual/lists-and-timers.md
 [visual admin panel]: design/visual/admin-panel.md
-[visual voice page]: design/visual/voice-page.md
 [visual voice enrolment]: design/visual/voice-enrolment.md
 [talking screens]: design/visual/talking-screens.md
 [harness]: design/technical/harness/README.md

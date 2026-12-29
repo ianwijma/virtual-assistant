@@ -59,7 +59,7 @@ Where it lives:
 
 The output is one theme, a style sheet of CSS custom properties, used by
 every client: the desktop client, the phone and tablet app, the admin
-panel and the voice page.
+panel and the web app.
 
 The components are styled with Tailwind CSS. From the same source the
 generator also writes a Tailwind theme that points at the custom

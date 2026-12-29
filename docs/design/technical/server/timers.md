@@ -63,13 +63,15 @@ Status: draft. Only the outline is decided.
   fell due while it was down, once.**
 - **If the device that should ring is off or unreachable, it falls back
   like a notification.** It goes to the phone of the person who set it.
-  If nobody was recognised, it goes to the other household devices. A
+  If nobody was recognised, or that person has no phone, it goes to the
+  other household devices. A
   device that holds its own copy still rings by itself when only the
   server is unreachable.
 - **"The household devices" are the household devices that are connected
   when it rings.** The server cannot list devices that are not connected.
   If none is connected, it goes to the device it was set on, which gets
-  it when it comes back.
+  it when it comes back. For a timer or an alarm a web app gets no ring back:
+  it rings from its own copy, as below. A reminder does wait for it.
 - **A reminder set when nobody was recognised** goes to the household
   devices of the device it was set on.
 - **Module tools:** `set_timer`, `set_alarm` and `set_reminder`, one set
@@ -133,16 +135,30 @@ Status: draft. Only the outline is decided.
   record. A timer the assistant sets or cancels reaches the copy of each
   device that holds its own copy right away: the server wakes those devices.
 - **Which devices hold their own copy of timers:** every device with a
-  device store, which are the desktop client, the phone and the tablet,
-  not the web clients (decision 2356). A household device does, and a
-  personal device that stated its form: the apps do so, a page in a
-  browser does not.
+  device store, which are the desktop client, the phone, the tablet and
+  the web app (decisions 2356 and 2546), not the admin panel. A household
+  device does, and a personal device whose form is phone, tablet, desktop
+  or web app. The web app rings only
+  while its page is open.
 - **A phone or tablet must say that it rang.** It may not have the alarm
   yet, run an older app, or be kept from ringing by Android. Without its
   report within 10 seconds of the moment, the server delivers the ring to
   it as a notification, which rings the same. When it is not connected the
   ring waits for it, and goes to no other device. An alarm that rings
   twice is better than one that nobody hears.
+- **A web app may be connected and still make no sound:** the browser can
+  pause a page in the background or block its sound. Reading: it reports a
+  ring only once the sound plays. Without its report within 10 seconds of
+  the moment, the server treats it as a device that is not connected, as it
+  does a closed page, and the ring falls back as for any device that is off:
+  to the phone of the person who set it, or to the other household devices
+  when that person has no phone or was not recognised. Those can be other
+  web apps that are open. The server never sends it back to the silent page.
+  When there is none of these, it shows on the page as missed. As soon as
+  the page can make a sound again it rings there once, unless it rang on
+  another device or somebody stopped it. One that repeats then rings at its
+  next time, as on any device that is back. A timer that was set without
+  home has no other device to fall back to until home knows about it.
 - **A device reports a ring only once it is heard,** and the phone does not
   ring again for one that rings, waits or was stopped there.
 - **A late report never takes a snooze away.** A ring that was snoozed on
@@ -168,9 +184,11 @@ Status: draft. Only the outline is decided.
   timer id and its due time. The device's report on reconnect settles the
   server's other rings of that occurrence.
 - **A device that holds its own copy always rings from its own copy,**
-  also while it is connected. The server never sends a computer a timer ring,
-  and a phone or tablet only the late one above. It falls back to other devices only when that device is not connected. The
-  owner's words: "the device's timer, because you are at the device".
+  also while it is connected. For a timer that rings on a
+  computer or a web app, the server never sends that device the ring itself,
+  and a phone or tablet only the late one above. It falls back to other
+  devices only when that device is not connected, or is a web app that did
+  not report in time. The owner's words: "the device's timer, because you are at the device".
 - **The desktop app rings timers from its own copy.** The package "Timer
   and list messages" wires the device tables, the event apply, the due
   runner and the `timer.rang_on_device` report into the desktop app, in a
@@ -299,3 +317,7 @@ Status: draft. Only the outline is decided.
   Reading: no, only a person whose reminders are counted. Timers and
   alarms are household things, which decision 1376 does not log. (To
   confirm.)
+- A timer is due on a web app that cannot make a sound. What happens?
+  Reading: after 10 seconds it rings where it would for any device that is
+  off. Otherwise it shows as missed, and rings once when the page can make a
+  sound again. (To confirm.)

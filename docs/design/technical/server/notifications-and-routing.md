@@ -218,15 +218,18 @@ approvals and questions from an assistant. How it looks is in
   email address, for example, can be routed to every household device and to people's own
   devices.
 - **There is always a fallback.** A notification that matches no rule is
-  never lost. A personal one goes to its owner's phone, or only into
-  the history when they have no phone. A personal approval that goes to the
-  person's own devices reaches their desktops too. A household one goes to the phone
-  of every admin and into the history. The notification of a
+  never lost. A personal one goes to its owner's phone, and to each personal
+  [web app](../clients/web-voice.md#notifications) of theirs that is open at
+  that moment (decision 2586), with or without a phone. With neither it goes
+  only into the history. A personal approval that goes to the
+  person's own devices reaches their desktops too. Reading: a household one
+  goes to the phone and the open personal web apps of every admin and into
+  the history. The notification of a
   [feedback report](feedback.md) goes to every admin's own desktops as
   well as their phone, as a report is reviewed on a desktop; a rule that
   matches decides alone, and household devices never get it (decision
-  2059). A device's form (phone, tablet or
-  desktop) is said by the app when it signs in, and the server keeps it
+  2059). A device's form (phone, tablet,
+  desktop or web app) is said by the app when it signs in, and the server keeps it
   with the device. That is how the server knows a person's phone. See
   [pairing](pairing.md#the-messages).
 - **A rule with only removed devices no longer counts** (decision 2268).
@@ -280,8 +283,8 @@ approvals and questions from an assistant. How it looks is in
   a rule names one of them. See [approvals](approvals.md).
 - **A notification a tool sends to a device** belongs to the person the
   device belongs to, or to the household for a household device. A
-  household item that no rule matches goes to the phone of every admin,
-  with a sound, as the fallback says.
+  household item that no rule matches goes to the phone and the open
+  personal web apps of every admin, with a sound, as the fallback says.
 - **An announcement is a notification that arrives spoken.** Sent to a
   person, it goes where that person's rules send it, but is spoken. See
   [modules](../modules/README.md). See
@@ -449,9 +452,11 @@ every kind and source (decision 1717).
   It confirms a change once it has updated the
   system notification, if that is still posted, and a removal once it has
   taken the system notification down, if there was one. The desktop app's
-  copy on the phone does not confirm. A browser, such as the admin panel,
-  keeps no copy: it confirms each message as soon as the page has it, so
-  the server keeps nothing for it.
+  copy on the phone does not confirm. The admin panel keeps no
+  copy: it confirms each message as soon as the page has it, so the server
+  keeps nothing for it. The web app keeps a copy: it confirms once its
+  store in the browser has written the message, and it alerts only while
+  its page is open (decision 2548).
 - **Settled anywhere, the phone takes its system notification down**
   (decision 1719). A change that moves a notification to Settled, on
   another device or on the phone itself, is handled on the phone as a
@@ -613,5 +618,7 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-None at the moment.
+- Does a notification of the household also go to the open web apps of the
+  admins, as a personal one does (decision 2586)?
+  Reading: yes, next to their phones. (To confirm.)
 

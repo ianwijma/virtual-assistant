@@ -386,7 +386,10 @@ None of this holds stages 1 to 3, except the first item.
 
 ## Left out of the first release
 
-As the design already says: the voice page, macOS, Windows and iOS,
+The [web app](design/technical/clients/web-voice.md) is in the first
+release since decision 2544. Its packages are not written yet.
+
+As the design already says: macOS, Windows and iOS,
 sealed data and the password manager, a children's role, smart-home
 control, long-term memory, other languages, and speech on devices. Also
 several accounts on one desktop, with the account switch and the
