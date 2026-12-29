@@ -13,16 +13,20 @@ export type ToSpeaker =
 export type FromSoundPort =
   /** 20 ms of the microphone: mono 16-bit at 16 kHz, little-endian. */
   | ArrayBuffer
+  /** The frames after this one belong to this time of listening. */
+  | { listening: number }
   /** How many samples of speech were played in this round. */
   | { round: number; heardSamples: number };
 
 /**
  * What the page asks of the worker, beside the messages of the bridge.
  * `soundPort` is the other end of the worklet's port, or null when there is no
- * speaker any more.
+ * speaker any more. `listening` is the time of listening whose frames count, or
+ * null for none.
  */
 type SoundRequest =
   | { soundPort: MessagePort | null }
+  | { listening: number | null }
   | { microphoneQuiet: true };
 
 /** The page's way to the sound of its core. */
@@ -31,8 +35,15 @@ export interface CoreSound {
   join(port: MessagePort): void;
   leave(): void;
   /**
-   * The microphone is not heard from now on, so that the server ends the turn.
-   * Call it before the `call.mute` that goes with it.
+   * Only the frames of this time of listening go out, which the worklet names
+   * with the same number. Without one none do, also none that are still on their
+   * way: frames and messages take different ways, so a late frame would come
+   * after the mute or the end of the call.
+   */
+  listen(listening: number | undefined): void;
+  /**
+   * Send silence, so that the server ends the turn. Call it before the
+   * `call.mute` that goes with it.
    */
   microphoneQuiet(): void;
 }
@@ -43,6 +54,7 @@ export function coreSoundOf(worker: Worker): CoreSound {
   return {
     join: (port) => ask({ soundPort: port }, [port]),
     leave: () => ask({ soundPort: null }),
+    listen: (listening) => ask({ listening: listening ?? null }),
     microphoneQuiet: () => ask({ microphoneQuiet: true }),
   };
 }
@@ -58,7 +70,10 @@ export interface SoundingCore {
 /** In the worker: does what the page asks. Any other message is passed over. */
 export function soundRequests(core: SoundingCore) {
   let joined: MessagePort | undefined;
+  /** The time of listening the page allows. */
+  let allowed: number | null = null;
   return (request: object) => {
+    if ("listening" in request) allowed = request.listening as number | null;
     if ("microphoneQuiet" in request) core.microphoneQuiet();
     if (!("soundPort" in request)) return;
     joined?.close();
@@ -68,10 +83,13 @@ export function soundRequests(core: SoundingCore) {
       core.setSpeaker(undefined);
       return;
     }
+    /** The time of listening the frames of this port belong to. */
+    let current: number | undefined;
     port.onmessage = ({ data }: MessageEvent<FromSoundPort>) => {
       if (data instanceof ArrayBuffer) {
-        core.microphoneFrame(new Uint8Array(data));
-      } else core.speechHeard(data.round, data.heardSamples);
+        if (current === allowed) core.microphoneFrame(new Uint8Array(data));
+      } else if ("listening" in data) current = data.listening;
+      else core.speechHeard(data.round, data.heardSamples);
     };
     core.setSpeaker((what) => port.postMessage(what));
   };

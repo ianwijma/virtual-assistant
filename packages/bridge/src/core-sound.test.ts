@@ -29,12 +29,26 @@ test("the worklet's port joins the speaker and the microphone with the core", as
   page.join(port2);
   speaker?.(1);
   speaker?.(new Uint8Array([1, 2]));
+  page.listen(1);
+  worklet.postMessage({ listening: 1 });
   worklet.postMessage(new Uint8Array([3, 4]).buffer);
   worklet.postMessage({ round: 1, heardSamples: 480 });
   await settle();
   expect(played).toEqual([1, new Uint8Array([1, 2])]);
   expect(core.microphoneFrame).toHaveBeenCalledWith(new Uint8Array([3, 4]));
   expect(core.speechHeard).toHaveBeenCalledWith(1, 480);
+
+  // Still on its way when the person muted, and also when they unmute at once.
+  core.microphoneFrame.mockClear();
+  worklet.postMessage(new Uint8Array([5]).buffer);
+  page.listen(undefined);
+  page.listen(2);
+  await settle();
+  expect(core.microphoneFrame).not.toHaveBeenCalled();
+  worklet.postMessage({ listening: 2 });
+  worklet.postMessage(new Uint8Array([6]).buffer);
+  await settle();
+  expect(core.microphoneFrame).toHaveBeenCalledOnce();
 
   // A message for somebody else changes nothing.
   onRequest({ workerState: 1 });
