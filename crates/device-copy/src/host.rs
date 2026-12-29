@@ -38,6 +38,11 @@ pub trait Host: SendOutsideWasm + SyncOutsideWasm {
     /// service of a phone once the notification shows.
     fn confirms_notifications(&self) -> bool;
 
+    /// Whether the saved copy takes the timer events in itself, after each sync
+    /// that brings events. False: what rings the timers does, with
+    /// [`fold_timer_events`](crate::fold_timer_events).
+    fn copy_folds_timers(&self) -> bool;
+
     /// Answer a message about the clipboard that needs the system itself: a
     /// paste, writing a secret, and opening or saving an item. None: it is not
     /// such a message, or the host cannot do it.

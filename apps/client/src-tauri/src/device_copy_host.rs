@@ -47,6 +47,11 @@ impl Host for AppHost {
         cfg!(not(target_os = "android"))
     }
 
+    /// The timers runner does, about once a second.
+    fn copy_folds_timers(&self) -> bool {
+        false
+    }
+
     async fn answer_system_clipboard(
         &self,
         store: &DeviceStore,

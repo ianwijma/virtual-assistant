@@ -8,10 +8,14 @@ import type { Envelope, Messages } from "../src/types/protocol";
 
 export const DATABASE_NAME = "heem-test-copy";
 
+const ANSWER_WAIT_MS = 15_000;
+
 declare global {
   interface Window {
     savedCopy: {
       send(type: string, body: unknown): void;
+      /** Send, and wait for the answer. It fails when none comes. */
+      ask(type: string, body: unknown): Promise<Envelope>;
       /** Every message of the core, oldest first. */
       received: Envelope[];
       openFailures: SavedCopyOpenFailure[];
@@ -81,6 +85,14 @@ window.savedCopy = {
   send: (type, body) => {
     bridge.send(type as keyof Messages, body as never);
   },
+  ask: (type, body) =>
+    Promise.race([
+      bridge.request(type as keyof Messages, body as never),
+      new Promise<never>((_, reject) => {
+        const noAnswer = () => reject(new Error(`no answer came to ${type}`));
+        setTimeout(noAnswer, ANSWER_WAIT_MS);
+      }),
+    ]),
   received,
   openFailures,
   pulses,

@@ -28,6 +28,7 @@ use heem_core::figures::port::{
 use heem_core::figures::{FigureFiles, ShippedFigures, package_hash};
 use heem_core::ports::PortError;
 use heem_core::ports::storage::KeptSignIn;
+use heem_device_copy::{clipboard_content_route, person_photo_route, wallpaper_picture_route};
 use heem_protocol::Envelope;
 use heem_protocol::figure_files::{
     AssistantFigures, FIGURE_PACKAGE_MAX_BYTES, FigurePackageRef, figure_package_path,
@@ -188,9 +189,6 @@ impl SnapshotFetcher {
     }
 }
 
-/// The largest photo the server keeps: 2 MB.
-const PHOTO_MAX_BYTES: usize = 2 * 1024 * 1024;
-
 impl SnapshotFetcher {
     /// One wallpaper picture: `GET /wallpapers/pictures/{picture_id}` with the
     /// credential. Its media type and bytes, or none when the server has no
@@ -199,20 +197,12 @@ impl SnapshotFetcher {
         &self,
         picture_id: &str,
     ) -> Result<Option<(String, Vec<u8>)>, PortError> {
-        // An id is a plain token: nothing that could change the path.
-        if picture_id.is_empty()
-            || !picture_id
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        {
+        let Some(route) = wallpaper_picture_route(picture_id) else {
             return Ok(None);
-        }
+        };
         let mut response = self
             .client
-            .get(format!(
-                "https://{}/wallpapers/pictures/{picture_id}",
-                self.origin
-            ))
+            .get(format!("https://{}{}", self.origin, route.path))
             .bearer_auth(&self.credential)
             .send()
             .await
@@ -238,7 +228,7 @@ impl SnapshotFetcher {
             .await
             .map_err(|e| PortError::unavailable(e.to_string()))?
         {
-            if body.len() + chunk.len() > heem_protocol::wallpapers::WALLPAPER_PICTURE_MAX_BYTES {
+            if body.len() + chunk.len() > route.max_bytes {
                 return Err(PortError::other("the wallpaper picture is too large"));
             }
             body.extend_from_slice(&chunk);
@@ -253,17 +243,12 @@ impl SnapshotFetcher {
         &self,
         person_id: &str,
     ) -> Result<Option<(String, Vec<u8>)>, PortError> {
-        // An id is a plain token: nothing that could change the path.
-        if person_id.is_empty()
-            || !person_id
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        {
+        let Some(route) = person_photo_route(person_id) else {
             return Ok(None);
-        }
+        };
         let mut response = self
             .client
-            .get(format!("https://{}/people/{person_id}/photo", self.origin))
+            .get(format!("https://{}{}", self.origin, route.path))
             .bearer_auth(&self.credential)
             .send()
             .await
@@ -277,7 +262,7 @@ impl SnapshotFetcher {
                 response.status()
             )));
         }
-        check_length(response.content_length(), PHOTO_MAX_BYTES)?;
+        check_length(response.content_length(), route.max_bytes)?;
         let content_type = response
             .headers()
             .get(reqwest::header::CONTENT_TYPE)
@@ -290,7 +275,7 @@ impl SnapshotFetcher {
             .await
             .map_err(|e| PortError::unavailable(e.to_string()))?
         {
-            push_chunk(&mut body, &chunk, PHOTO_MAX_BYTES)?;
+            push_chunk(&mut body, &chunk, route.max_bytes)?;
         }
         Ok(Some((content_type, body)))
     }
@@ -299,19 +284,8 @@ impl SnapshotFetcher {
 impl SnapshotFetcher {
     /// The address of the bytes of a clipboard item. The id is a plain token.
     fn clipboard_content_url(&self, clipboard_item_id: &str) -> Result<String, PortError> {
-        if clipboard_item_id.is_empty()
-            || !clipboard_item_id
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        {
-            return Err(PortError::other("clipboard content: not an id"));
-        }
-        Ok(format!(
-            "https://{}{}",
-            self.origin,
-            heem_protocol::clipboard::CLIPBOARD_CONTENT_ROUTE
-                .replace("{clipboard_item_id}", clipboard_item_id)
-        ))
+        let route = clipboard_content_route(clipboard_item_id)?;
+        Ok(format!("https://{}{}", self.origin, route.path))
     }
 
     /// Send the bytes of a clipboard item: `PUT /clipboard/contents/{id}` with the
@@ -346,8 +320,7 @@ impl SnapshotFetcher {
         &self,
         clipboard_item_id: &str,
     ) -> Result<Option<Vec<u8>>, PortError> {
-        let limit = usize::try_from(heem_protocol::clipboard::MAX_CLIPBOARD_CONTENT_BYTES)
-            .unwrap_or(usize::MAX);
+        let limit = clipboard_content_route(clipboard_item_id)?.max_bytes;
         let mut response = self
             .client
             .get(self.clipboard_content_url(clipboard_item_id)?)

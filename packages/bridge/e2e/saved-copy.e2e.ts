@@ -1,12 +1,14 @@
 // The web app's core keeps its state in the browser: after a restart, with a
 // second tab, and when the browser refuses a save. No server runs behind it.
+import { expect, type Page, test } from "@playwright/test";
 import {
-  type BrowserContext,
-  chromium,
-  expect,
-  type Page,
-  test,
-} from "@playwright/test";
+  expectStored,
+  hasStored,
+  inBrowser,
+  openTab,
+  received,
+  send,
+} from "./browser";
 import { PAGE_ORIGIN } from "./page-address";
 
 const MEGABYTE = 1024 * 1024;
@@ -15,79 +17,9 @@ const MEGABYTE = 1024 * 1024;
  * down to one a second, which is not frozen. */
 const FROZEN_MS = 3000;
 
-/** The one error that belongs here: no server runs behind the page. */
-const EXPECTED_ERROR = /^WebSocket connection to /;
-
-/**
- * Work in a browser whose profile is kept for the whole test. An error in a
- * page or its worker fails the test, and a failed test prints the console.
- */
-async function inBrowser(work: (context: BrowserContext) => Promise<void>) {
-  const profile = test.info().outputPath("profile");
-  const context = await chromium.launchPersistentContext(profile);
-  const consoleLines: string[] = [];
-  const errors: string[] = [];
-  context.on("page", (page) => {
-    page.on("console", (message) => {
-      const line = `${message.type()}: ${message.text()}`;
-      consoleLines.push(line);
-      if (message.type() === "error" && !EXPECTED_ERROR.test(message.text())) {
-        errors.push(line);
-      }
-    });
-    page.on("pageerror", (error) => {
-      consoleLines.push(`uncaught: ${error}`);
-      errors.push(`uncaught: ${error}`);
-    });
-  });
-  try {
-    await work(context);
-    expect(errors, "errors in the browser").toEqual([]);
-  } catch (error) {
-    console.log("The console of the browser:", consoleLines);
-    throw error;
-  } finally {
-    await context.close();
-  }
-}
-
-/** A new tab with the bridge started. It takes the copy from an older one. */
-async function openTab(context: BrowserContext) {
-  const page = await context.newPage();
-  await page.goto(PAGE_ORIGIN);
-  await page.waitForFunction(() => window.savedCopy !== undefined);
-  return page;
-}
-
-function send(page: Page, type: string, body: unknown) {
-  return page.evaluate(([type, body]) => window.savedCopy.send(type, body), [
-    type,
-    body,
-  ] as const);
-}
-
-/** The bodies of the messages of one type that the core sent to the page. */
-function received(page: Page, type: string) {
-  return page.evaluate(
-    (type) =>
-      window.savedCopy.received
-        .filter((envelope) => envelope.type === type)
-        .map((envelope) => envelope.body),
-    type,
-  );
-}
-
 /** Go to a place in the app, which the core keeps. */
 function goTo(page: Page, location: string) {
   return send(page, "session.page_location", { location });
-}
-
-function hasStored(page: Page, text: string) {
-  return page.evaluate((text) => window.savedCopy.hasStored(text), text);
-}
-
-async function expectStored(page: Page, text: string) {
-  await expect.poll(() => hasStored(page, text)).toBe(true);
 }
 
 /** The core tells a page that opens where it was: at one of these places. */

@@ -18,8 +18,10 @@ mod device_list_writes;
 mod device_lists;
 mod device_refused_changes;
 mod device_timer_writes;
+mod home_file_routes;
 mod host;
 mod page_notices;
+mod timer_fold;
 mod timers;
 
 use heem_core::ports::PortError;
@@ -27,8 +29,12 @@ use heem_device_store::{self as storage, DeviceStore, refused_values, system_cal
 
 pub use clipboard::{fetch_clipboard_content, sha256_hex};
 pub use device_copy::{DeviceCopy, Notice, Tell, TellTimers, TimersNotice};
+pub use home_file_routes::{
+    HomeFileRoute, clipboard_content_route, person_photo_route, wallpaper_picture_route,
+};
 pub use host::{HomeFiles, Host, Task};
 pub use page_notices::tell_page_of_changes;
+pub use timer_fold::{OnTimerEvent, fold_timer_events};
 pub use timers::{snooze_timer, stop_timer};
 
 /// What a write to the store came to, once it is really stored.

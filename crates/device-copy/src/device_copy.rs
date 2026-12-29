@@ -15,8 +15,10 @@
 //!   readable. The settings read also returns the changes still in the outbox.
 //! - Lists are folded from the saved list events into the device's list tables
 //!   (after a sync, and before a read), and read from there.
-//! - Timers are read from the device's timer tables. A read the store cannot
-//!   answer gets `device_copy.read_failed`.
+//! - Timers are read from the device's timer tables. What rings the timers fills
+//!   them; on a host that rings nothing the copy does so itself, after a sync
+//!   and at the start. A read the store cannot answer gets
+//!   `device_copy.read_failed`.
 //! - People: on every sign-in, and on every read while connected, the core asks
 //!   the server for the household's people (`people.household_read`) and keeps
 //!   the answer in memory; only the answer to the read that waits wakes it.
@@ -95,6 +97,8 @@ use crate::host::{Host, Task};
 use crate::once_stored;
 use crate::storage::signed_in_device::SignedInGeneration;
 use crate::storage::{DeviceStore, now};
+use crate::system_calendar::household_calendar;
+use crate::timer_fold::fold_timer_events;
 
 /// Filing a bug report or a suggestion.
 mod feedback;
@@ -1040,6 +1044,40 @@ impl DeviceCopy {
         })
     }
 
+    /// Take the timer events that sync has saved into the timer tables, and tell
+    /// the page when a timer changed, once that is stored. Only for a host whose
+    /// copy folds the timers: it calls this once before the relay runs, for
+    /// events that an earlier run saved and did not take in.
+    pub async fn fold_saved_timers(&self) {
+        match self.fold_timers().await {
+            Ok(true) => {
+                let notice = self.timers_notice.clone();
+                self.once_saved(move |saved| {
+                    if let Err(error) = saved {
+                        eprintln!("heem: the timers were not kept: {error}");
+                    }
+                    notice.fire();
+                });
+            }
+            Ok(false) => {}
+            Err(error) => eprintln!("heem: could not fold the timers: {error}"),
+        }
+    }
+
+    /// True when a timer the person sees changed.
+    async fn fold_timers(&self) -> Result<bool, PortError> {
+        let Some(generation) = self.store.signed_in_generation()? else {
+            return Ok(false);
+        };
+        let before = self.store.load_timers()?;
+        let calendar = household_calendar(&self.store);
+        let folded =
+            fold_timer_events(&self.store, &self.sync, &generation, now(), &calendar, None).await;
+        // A log that failed leaves what the logs before it changed.
+        let changed = self.store.load_timers()? != before;
+        folded.map(|_| changed)
+    }
+
     /// The people of the household as the server last told them. Before any
     /// answer, only this device's own person: no name, no photo, and the accent
     /// of the settings fold.
@@ -1699,6 +1737,9 @@ impl DeviceCopyHost for DeviceCopy {
                 // Saved events touch settings, and are readable now.
                 self.settings_notice.fire(Vec::new());
             }
+            if self.host.copy_folds_timers() {
+                self.fold_saved_timers().await;
+            }
             // Every sync that brings events reconciles the kept pictures, so a
             // picture that failed earlier is fetched again after a reconnect.
             self.keep_wallpaper_pictures().await;
@@ -1992,6 +2033,10 @@ mod tests {
             true
         }
 
+        fn copy_folds_timers(&self) -> bool {
+            true
+        }
+
         async fn answer_system_clipboard(
             &self,
             _store: &DeviceStore,
@@ -2079,6 +2124,76 @@ mod tests {
             .unwrap()
             .to_json()
             .unwrap()
+    }
+
+    /// The copy of a host that rings nothing: a synced timer is there to read,
+    /// also one that an earlier run saved and did not take in. Nothing is told
+    /// to home of an occurrence that passed.
+    #[tokio::test]
+    async fn a_copy_that_folds_the_timers_takes_them_in_and_tells_the_page() {
+        use heem_protocol::ids::Timestamp;
+        use heem_protocol::timers::{TIMER_SET, TimerKind};
+
+        let (copy, store, _dir) = offline_copy();
+        store
+            .keep_signed_in_device(&DeviceId("d1".into()), 0)
+            .unwrap();
+        let told = Arc::new(AtomicUsize::new(0));
+        copy.timers_notice().set({
+            let told = told.clone();
+            move || {
+                told.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+        let set = |seq: u64, id: &str| Events {
+            log: LogId::Household,
+            events: vec![LogEvent {
+                seq: Seq(seq),
+                kind: TIMER_SET.into(),
+                record_key: Some(format!("timer:{id}")),
+                by: None,
+                at: Timestamp(0),
+                data: serde_json::to_value(TimerSet {
+                    timer_id: heem_protocol::ids::TimerId(id.into()),
+                    kind: TimerKind::Timer,
+                    label: id.into(),
+                    set_by: None,
+                    // On this device, and long past: a runner would ring it.
+                    set_on: DeviceId("d1".into()),
+                    ring_on: None,
+                    duration_ms: Some(60_000),
+                    minute_of_day: None,
+                    due_date: None,
+                    repeat_days: Vec::new(),
+                    started_at: Some(Timestamp(0)),
+                    next_due_at: None,
+                })
+                .unwrap(),
+            }],
+        };
+        let labels = || {
+            let timers = copy.timers().unwrap().timers;
+            let labels = timers.into_iter().map(|timer| timer.timer.label);
+            labels.collect::<Vec<_>>()
+        };
+
+        // Saved by an earlier run.
+        copy.sync.on_events(set(1, "eggs")).await.unwrap();
+        assert!(labels().is_empty());
+        copy.fold_saved_timers().await;
+        assert_eq!(labels(), ["eggs"]);
+        assert_eq!(told.load(Ordering::SeqCst), 1);
+
+        let synced = set(2, "tea");
+        copy.sync.on_events(synced.clone()).await.unwrap();
+        copy.sync_handled(&Envelope::new(MessageId(1), &synced).unwrap(), &[])
+            .await;
+        assert_eq!(labels(), ["eggs", "tea"]);
+        assert_eq!(told.load(Ordering::SeqCst), 2);
+
+        copy.fold_saved_timers().await;
+        assert_eq!(told.load(Ordering::SeqCst), 2);
+        assert!(OutboxStore::waiting(&*store).await.unwrap().is_empty());
     }
 
     #[tokio::test]

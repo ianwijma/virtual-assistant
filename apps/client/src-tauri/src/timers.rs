@@ -13,21 +13,18 @@ use std::time::Duration;
 use heem_bridge::tauri::EVENT as BRIDGE_EVENT;
 use heem_core::notifications::schedule::LocalCalendar;
 use heem_core::ports::PortError;
-use heem_core::ports::storage::ReadPositionStore;
 use heem_core::sync::SyncClient;
 use heem_core::timers::device::{DeviceRing, DeviceTimer, DeviceTimerStore};
 use heem_core::timers::{DeviceTimers, TimerId};
+use heem_device_copy::{OnTimerEvent, fold_timer_events};
 use heem_protocol::Envelope;
-use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Timestamp};
+use heem_protocol::ids::{ChangeId, DeviceId, Timestamp};
 use heem_protocol::session::Welcome;
 use heem_protocol::signin::Granted;
-use heem_protocol::sync::LogEvent;
 use tauri::{AppHandle, Listener};
 
 use crate::storage::DeviceStore;
-use crate::storage::batch_timers::BatchTimers;
 pub(crate) use crate::storage::now;
-use crate::storage::signed_in_device::SignedInGeneration;
 use crate::system_calendar::household_calendar;
 
 /// How often the runner looks for a timer that is due.
@@ -217,11 +214,8 @@ pub struct DesktopTimers {
     /// sound. Until then it is not rung: nothing is written or reported.
     heard: Option<Arc<Heard>>,
     /// Told of each event once it is in the timer copy.
-    on_event: Option<Arc<OnEvent>>,
+    on_event: Option<Arc<OnTimerEvent>>,
 }
-
-/// Hears of an event of a log.
-pub type OnEvent = dyn Fn(&LogEvent) + Send + Sync;
 
 /// Whether the occurrence of a timer that was due at the first moment is heard
 /// since the second.
@@ -243,7 +237,7 @@ impl DesktopTimers {
 
     /// Tell `on_event` of each event that was taken in.
     #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
-    pub fn with_events(mut self, on_event: Arc<OnEvent>) -> Self {
+    pub fn with_events(mut self, on_event: Arc<OnTimerEvent>) -> Self {
         self.on_event = Some(on_event);
         self
     }
@@ -297,10 +291,9 @@ impl DesktopTimers {
             return Ok(());
         };
 
-        for position in ReadPositionStore::all(&*self.store).await? {
-            if !self.apply_log(&generation, &position.log, now, cal).await? {
-                return Ok(());
-            }
+        let on_event = self.on_event.as_deref();
+        if !fold_timer_events(&self.store, &self.sync, &generation, now, cal, on_event).await? {
+            return Ok(());
         }
 
         let timers = DeviceTimers::new(self.store.clone(), generation.device.clone());
@@ -348,56 +341,6 @@ impl DesktopTimers {
             });
         }
         Ok(())
-    }
-
-    /// Takes one log's new events into the timer copy: works out the rows in
-    /// memory, then writes them and the log's apply position in one
-    /// transaction. False when the store no longer holds the sign-in `generation`.
-    async fn apply_log(
-        &self,
-        generation: &SignedInGeneration,
-        log: &LogId,
-        now: Timestamp,
-        cal: &dyn LocalCalendar,
-    ) -> Result<bool, PortError> {
-        let after = self.store.timer_applied_seq(log)?.unwrap_or(Seq(0));
-        let events = self.sync.events(log, after).await?;
-        let Some(last) = events.iter().map(|event| event.seq).max() else {
-            return Ok(true);
-        };
-        // From here to the write no refused change is taken off a row.
-        let _fold = self.store.timer_fold();
-        // A timer the person cancelled here, and the server has not settled,
-        // still takes the server's events: if the cancel is refused it comes back
-        // as the server has it.
-        let batch = Arc::new(BatchTimers::new(
-            &self.store.load_timers_with_pending_cancels()?,
-        ));
-        let before = batch.rows();
-        let timers = DeviceTimers::new(batch.clone(), generation.device.clone());
-        for event in &events {
-            if event.kind.starts_with("timer.") {
-                timers.apply(event, now, cal)?;
-            }
-        }
-        let after_rows = batch.rows();
-        let saved: Vec<DeviceTimer> = after_rows
-            .values()
-            .filter(|timer| before.get(&timer.timer_id.0) != Some(*timer))
-            .cloned()
-            .collect();
-        let removed: Vec<TimerId> = before
-            .keys()
-            .filter(|timer_id| !after_rows.contains_key(*timer_id))
-            .map(|timer_id| TimerId(timer_id.clone()))
-            .collect();
-        let applied =
-            self.store
-                .apply_timer_batch(generation, log, &saved, &removed, last.max(after))?;
-        if applied && let Some(on_event) = &self.on_event {
-            events.iter().for_each(|event| on_event(event));
-        }
-        Ok(applied)
     }
 }
 
@@ -508,7 +451,7 @@ mod tests {
     use heem_core::notifications::schedule::FixedOffsetCalendar;
     use heem_core::ports::storage::{OutboxStore, SignInStore};
     use heem_device_copy::{snooze_timer, stop_timer};
-    use heem_protocol::ids::{DeviceId, TimerId as WireTimerId};
+    use heem_protocol::ids::{DeviceId, LogId, Seq, TimerId as WireTimerId};
     use heem_protocol::sync::{Events, LogEvent};
     use heem_protocol::timers::{TIMER_RANG_ON_DEVICE, TIMER_SET, TimerKind, TimerSet};
 
