@@ -1,4 +1,5 @@
-//! The form of each device (phone, tablet or desktop), as the app said at sign-in.
+//! The form of each device (phone, tablet, desktop, web app or admin panel), as it said at
+//! sign-in.
 
 use heem_core::ports::PortError;
 use heem_protocol::ids::{DeviceId, PersonId};
@@ -8,33 +9,57 @@ use rusqlite::{OptionalExtension, params};
 use super::Identity;
 use crate::db::Database;
 
-fn form_text(form: DeviceForm) -> &'static str {
+/// The text a form is stored as.
+pub(crate) fn form_text(form: DeviceForm) -> &'static str {
     match form {
         DeviceForm::Phone => "phone",
         DeviceForm::Tablet => "tablet",
         DeviceForm::Desktop => "desktop",
+        DeviceForm::WebApp => "web_app",
+        DeviceForm::AdminPanel => "admin_panel",
     }
+}
+
+/// The form a stored text stands for. `None` when it is not a form.
+pub(crate) fn form_from_text(text: &str) -> Option<DeviceForm> {
+    [
+        DeviceForm::Phone,
+        DeviceForm::Tablet,
+        DeviceForm::Desktop,
+        DeviceForm::WebApp,
+        DeviceForm::AdminPanel,
+    ]
+    .into_iter()
+    .find(|form| text == form_text(*form))
 }
 
 impl Identity {
     /// Keep the form a device said it has, replacing an earlier one.
     pub fn set_device_form(&self, device: &DeviceId, form: DeviceForm) -> Result<(), PortError> {
         let now = self.clock.now().0;
-        self.db.with(|c| {
-            c.execute(
-                "INSERT INTO device_forms (device_id, device_form, stated_at) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (device_id) DO UPDATE
-                 SET device_form = excluded.device_form, stated_at = excluded.stated_at",
-                params![device.0, form_text(form), now],
-            )?;
-            Ok(())
-        })
+        self.db.with(|c| put_device_form(c, device, form, now))
     }
 
     /// The form a device said it has. None when it never said.
     pub fn device_form(&self, device: &DeviceId) -> Result<Option<DeviceForm>, PortError> {
         form_of_device(&self.db, device)
     }
+}
+
+/// Write the form of a device on a connection, also inside a transaction.
+pub(super) fn put_device_form(
+    c: &rusqlite::Connection,
+    device: &DeviceId,
+    form: DeviceForm,
+    now: i64,
+) -> rusqlite::Result<()> {
+    c.execute(
+        "INSERT INTO device_forms (device_id, device_form, stated_at) VALUES (?1, ?2, ?3)
+         ON CONFLICT (device_id) DO UPDATE
+         SET device_form = excluded.device_form, stated_at = excluded.stated_at",
+        params![device.0, form_text(form), now],
+    )?;
+    Ok(())
 }
 
 /// The form a device said it has. None when it never said.
@@ -50,9 +75,7 @@ pub(crate) fn form_of_device(
         )
         .optional()
     })?;
-    Ok([DeviceForm::Phone, DeviceForm::Tablet, DeviceForm::Desktop]
-        .into_iter()
-        .find(|form| text.as_deref() == Some(form_text(*form))))
+    Ok(text.as_deref().and_then(form_from_text))
 }
 
 /// The phone of a person, read on a connection: their personal device that is not revoked and
@@ -163,6 +186,29 @@ mod tests {
         assert_eq!(phone_of(&identity, &person), Some(new_phone.clone()));
         assert!(identity.revoke_device(&new_phone).unwrap());
         assert_eq!(phone_of(&identity, &person), Some(old_phone));
+    }
+
+    #[test]
+    fn a_web_app_and_an_admin_panel_are_no_phone_and_no_desktop() {
+        let db = Database::open_in_memory().unwrap();
+        let clock = Arc::new(FakeClock::new(Timestamp(1_000)));
+        let identity = Identity::new(db, clock);
+        let person = identity
+            .create_first_admin("a@example.org")
+            .unwrap()
+            .unwrap()
+            .id;
+        for (id, form) in [
+            ("web-app", DeviceForm::WebApp),
+            ("admin-panel", DeviceForm::AdminPanel),
+        ] {
+            let device = add(&identity, id, &person);
+            identity.set_device_form(&device, form).unwrap();
+            assert_eq!(identity.device_form(&device).unwrap(), Some(form));
+        }
+        assert_eq!(phone_of(&identity, &person), None);
+        let desktops = identity.db.with(|c| desktops_in(c, &person)).unwrap();
+        assert!(desktops.is_empty());
     }
 
     #[test]

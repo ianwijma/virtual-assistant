@@ -117,6 +117,8 @@ fn device_type(form: DeviceForm) -> &'static str {
         DeviceForm::Phone => "Phone",
         DeviceForm::Tablet => "Tablet",
         DeviceForm::Desktop => "Desktop",
+        DeviceForm::WebApp => "Web app",
+        DeviceForm::AdminPanel => "Admin panel",
     }
 }
 

@@ -5,6 +5,7 @@ mod common;
 use common::client::{TestClient, code_sent_to};
 use common::{SmtpSink, start_server};
 use heem_core::settings::{INTERFACE_LANGUAGE, SettingOwner};
+use heem_protocol::admin::{DevicesListed, ListDevices};
 use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::devices::{
     ApproveDevice, DeviceDone, ListWaitingDevices, RevokeDevice, WaitingDevices,
@@ -721,6 +722,56 @@ async fn a_device_approved_while_away_is_granted_when_it_returns_with_its_token(
         .ask(&register(Some(waiting.waiting_token.clone())))
         .await;
     assert_eq!(granted.device, device);
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_approved_web_app_is_listed_as_one_also_while_it_is_away() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    let register = |waiting_token: Option<String>| Register {
+        kind: DeviceKind::Household,
+        form: DeviceForm::WebApp,
+        name: "Hall screen".to_string(),
+        room: None,
+        capabilities: Capabilities::default(),
+        waiting_token,
+    };
+
+    let mut screen = TestClient::connect(&server).await;
+    screen.hello(None).await;
+    let waiting: WaitingForApproval = screen.ask(&register(None)).await;
+    drop(screen);
+    // Let the server see the connection go.
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let listed: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+    assert_eq!(listed.devices[0].form, DeviceForm::WebApp);
+    let device = listed.devices[0].device.clone();
+    let _: DeviceDone = admin
+        .ask(&ApproveDevice {
+            device: device.clone(),
+        })
+        .await;
+    let form_in = |listed: DevicesListed| {
+        listed
+            .devices
+            .into_iter()
+            .find(|listed| listed.device == device)
+            .and_then(|listed| listed.form)
+    };
+    let away: DevicesListed = admin.ask(&ListDevices {}).await;
+    assert_eq!(form_in(away), Some(DeviceForm::WebApp));
+
+    let mut screen = TestClient::connect(&server).await;
+    screen.hello(None).await;
+    let _: Granted = screen
+        .ask(&register(Some(waiting.waiting_token.clone())))
+        .await;
+    let back: DevicesListed = admin.ask(&ListDevices {}).await;
+    assert_eq!(form_in(back), Some(DeviceForm::WebApp));
 
     server.shutdown().await;
 }

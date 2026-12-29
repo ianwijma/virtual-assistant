@@ -49,6 +49,8 @@ fn form_text(form: DeviceForm) -> &'static str {
         DeviceForm::Phone => "phone",
         DeviceForm::Tablet => "tablet",
         DeviceForm::Desktop => "desktop",
+        DeviceForm::WebApp => "web_app",
+        DeviceForm::AdminPanel => "admin_panel",
     }
 }
 
@@ -57,6 +59,8 @@ fn form_of(text: &str) -> Result<DeviceForm, PortError> {
         "phone" => Ok(DeviceForm::Phone),
         "tablet" => Ok(DeviceForm::Tablet),
         "desktop" => Ok(DeviceForm::Desktop),
+        "web_app" => Ok(DeviceForm::WebApp),
+        "admin_panel" => Ok(DeviceForm::AdminPanel),
         _ => Err(PortError::other(format!(
             "device store: bad device type {text:?}"
         ))),

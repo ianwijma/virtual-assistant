@@ -1904,7 +1904,8 @@ impl SessionLink {
             Some(DeviceForm::Phone | DeviceForm::Tablet) => {
                 !matches!(self.voice_recorded(owner), Ok(false))
             }
-            None => true,
+            // Voice on the web app is a later slice: until then, no chances taken.
+            Some(DeviceForm::WebApp | DeviceForm::AdminPanel) | None => true,
         }
     }
 

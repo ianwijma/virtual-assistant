@@ -9,12 +9,14 @@ use heem_protocol::MessageId;
 use heem_protocol::devices::WaitingDevice;
 use heem_protocol::ids::{Credential, DeviceId};
 use heem_protocol::session::Capabilities;
+use heem_protocol::signin::DeviceForm;
 use rusqlite::{OptionalExtension, Row, params};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::connection::Command;
 use crate::db::Database;
 use crate::identity::secrets::{hash_credential, new_credential};
+use crate::identity::{form_from_text, form_text};
 
 /// The connection a waiting device is on now. It cannot be stored, so it is
 /// kept in memory and is gone after a restart.
@@ -37,20 +39,32 @@ pub struct WaitingRequest {
     pub room: Option<String>,
     /// What the device can do.
     pub capabilities: Capabilities,
+    /// What the device is.
+    pub form: DeviceForm,
     /// The invite code the device used, if any.
     pub invite: Option<String>,
     /// Whether an admin approved it while the device was away.
     pub approved: bool,
 }
 
-const COLUMNS: &str = "device_id, device_name, room, capabilities_json, invite_code, approved_at";
+const COLUMNS: &str =
+    "device_id, device_name, room, capabilities_json, invite_code, approved_at, device_form";
 
 fn read_request(row: &Row<'_>) -> rusqlite::Result<WaitingRequest> {
     let capabilities_json: String = row.get(3)?;
     let capabilities = serde_json::from_str(&capabilities_json).map_err(|error| {
         rusqlite::Error::FromSqlConversionFailure(3, rusqlite::types::Type::Text, Box::new(error))
     })?;
+    let text: String = row.get(6)?;
+    let form = form_from_text(&text).ok_or_else(|| {
+        rusqlite::Error::FromSqlConversionFailure(
+            6,
+            rusqlite::types::Type::Text,
+            format!("unknown device form: {text}").into(),
+        )
+    })?;
     Ok(WaitingRequest {
+        form,
         device: DeviceId(row.get(0)?),
         name: row.get(1)?,
         room: row.get(2)?,
@@ -94,8 +108,8 @@ impl WaitingDevices {
             c.execute(
                 "INSERT INTO waiting_devices
                      (device_id, device_name, room, capabilities_json, invite_code,
-                      waiting_token_hash, requested_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                      waiting_token_hash, requested_at, device_form)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 params![
                     request.device.0,
                     request.name,
@@ -103,7 +117,8 @@ impl WaitingDevices {
                     capabilities,
                     request.invite,
                     hash,
-                    now
+                    now,
+                    form_text(request.form)
                 ],
             )
         })?;
@@ -211,6 +226,7 @@ impl WaitingDevices {
                         name: request.name,
                         room: request.room,
                         capabilities: request.capabilities,
+                        form: request.form,
                     })
                 })
                 .collect()
@@ -244,6 +260,7 @@ mod tests {
             name: "Kitchen tablet".to_string(),
             room: Some("Kitchen".to_string()),
             capabilities: Capabilities::default(),
+            form: DeviceForm::WebApp,
             invite: None,
             approved: false,
         }
@@ -264,6 +281,7 @@ mod tests {
         let listed = waiting.list().unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].device, DeviceId("kitchen-tablet".to_string()));
+        assert_eq!(listed[0].form, DeviceForm::WebApp);
         let taken = waiting.take_over(&token, live()).unwrap().unwrap();
         assert_eq!(taken.device, DeviceId("kitchen-tablet".to_string()));
         assert!(!taken.approved);
