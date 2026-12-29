@@ -18,10 +18,24 @@ use web_sys::{BinaryType, Event, MessageEvent, WebSocket};
 
 use crate::keep_alive::{Beat, KeepAlive, PING_EVERY, is_own_pong, ping};
 
-/// With this many bytes still to be sent, a frame of the microphone is dropped.
-/// They are the only binary messages of a browser. It is one second of sound, and
-/// the silence of 0.8 s that may come at once.
-const SOUND_WAITING_MAX: u32 = 60_000;
+/// With this many bytes still to be sent, a frame of the microphone is dropped:
+/// one second of sound. They are the only binary messages of a browser.
+const SOUND_WAITING_MAX: u32 = 32_000;
+
+/// The same for a frame of silence. It gets room for 0.8 s more, since that much
+/// of it goes before a mute, to end what was said.
+const SILENCE_WAITING_MAX: u32 = 60_000;
+
+/// Whether the line is too slow for this sound: old sound helps nobody.
+fn is_too_late(sound: &[u8], waiting_bytes: u32) -> bool {
+    let is_silence = sound.iter().all(|byte| *byte == 0);
+    waiting_bytes
+        > if is_silence {
+            SILENCE_WAITING_MAX
+        } else {
+            SOUND_WAITING_MAX
+        }
+}
 
 /// Opens a `WebSocket` for the address it is given.
 pub struct BrowserNetwork;
@@ -166,8 +180,7 @@ impl Connection for BrowserConnection {
         let socket = &self.socket.socket;
         match frame {
             Frame::Text(text) => socket.send_with_str(&text),
-            // The line is slower than the microphone: old sound helps nobody.
-            Frame::Binary(_) if socket.buffered_amount() > SOUND_WAITING_MAX => return Ok(()),
+            Frame::Binary(sound) if is_too_late(&sound, socket.buffered_amount()) => return Ok(()),
             Frame::Binary(bytes) => socket.send_with_u8_array(&bytes),
         }
         .map_err(|e| PortError::unavailable(format!("send failed: {e:?}")))
