@@ -4,81 +4,108 @@ How the desktop client finds a newer version of itself, shows it and
 installs it. Part of [the clients](README.md). The updates of the server
 are in [the server](../server/README.md#installing-and-updating).
 
-Status: draft. The parts under "Design" are as the owner asked for them on
-29 December 2026.
+Status: agreed.
 
 ## Design
 
-- **The app looks for a new version once an hour,** on the project's
-  GitHub releases page.
-- **A new version shows in two places:** in the launcher, between the
-  Overview chip and the assistant's chip, and in the settings, as a bar at
-  the top that pushes the content down.
-- **Both open the same update screen in the launcher.** The button in the
-  settings opens the launcher on that screen.
-- **The update screen shows** the version that is installed, the new
-  version, and what is new in every release between the two, with the
-  newest on top. The words come from the releases page.
-- **"Upgrade" on that screen does the whole upgrade** and brings the
-  person to the new version.
-- **A setting allows release candidates.** It starts on when the first
-  version a person installs is a release candidate.
+### Finding a new version
 
-## Verified
+- **The app looks when it starts and then once an hour,** on the
+  project's GitHub releases page. It asks GitHub itself, so it also works
+  while the home server is away.
+- **A setting allows release candidates.** Until a person has moved the
+  switch, it is on when the installed version is a release candidate and
+  off when it is a release. Once moved, it stays as the person left it.
+- **Switching it off never goes back to an older version.** An installed
+  candidate stays, and the next release that is newer is offered.
+- **A development build does not look for versions,** and neither does an
+  app that was not installed from the `.deb` or started as an AppImage.
 
-On 29 December 2026:
+### Where it shows
 
-- **Eddy, the installer of Pop!_OS, shows "Uninstall" for a newer release
-  candidate.** It does not compare versions as `dpkg` does. It drops
-  everything after a `~`, so `0.0.1~rc.6` and `0.0.1~rc.7` are the same
-  version to it. Read in its source, `compare_versions` in
-  `src/Package.vala`.
-- **`packaging/desktop/deb-version.sh` writes that `~`.**
-- **Eddy compares the parts between the dots as text,** so `rc.10` comes
-  before `rc.9`.
-- **A version without `~` counts as older than one with it** in Eddy. The
-  first package with another form of version shows "Downgrade" there once.
-  That button installs the package all the same.
-- **The form `0.0.1-0.rc.008`,** and `0.0.1-1` for a release, orders well
-  in `dpkg` and in Eddy: from candidate to candidate, over `rc.10`, and
-  from the last candidate to its release. Checked with
-  `dpkg --compare-versions` and with Eddy's rule written out. Not yet
-  tried in Eddy itself.
-- **Eddy still takes `0.0.10` for older than `0.0.9`.** No form of version
-  that people can read solves that. The update inside the app does not
-  have this fault.
+- **In the launcher, as a bar under the chips.** It says "Heem 0.0.1-rc.7
+  is ready", has the button "See what is new", and pushes the list down.
+- **In the settings, as a bar over the whole window.** It has the button
+  "Upgrade". The menu and the page both move down. The button opens the
+  launcher on the update screen.
+- **The settings have a group "Updates",** above "About": the installed
+  version with the time of the last look and "Check now", and the switch
+  "Release candidates".
+
+### The update screen
+
+- **It is a view of the launcher in one column,** at the launcher's own
+  size.
+- **On top are the installed and the new version.** Under them is what
+  changed in every release between the two, the newest on top. At the
+  bottom is the button "Upgrade".
+- **The changes are the list of the release page, tidied:** the commit
+  titles without their numbers, and without the lines that say nothing to
+  a person, such as "Record decisions". The files and checksums of the
+  page are left out.
+- **Each change shows once,** at the first release that has it. A stable
+  release lists everything since the last stable one, also what its
+  candidates already had.
+- **When the home server is older than the new version,** a red line above
+  the button says "Your home server runs 0.0.1-rc.6. Update it too." The
+  button then says "Upgrade anyway", in the warning colour. The upgrade is
+  not held back.
+
+### Upgrading
+
+1. The app downloads the package. The button's place shows how far it is,
+   with "Cancel".
+2. It checks the package, see below.
+3. It installs the package:
+
+   | Form | How |
+   |---|---|
+   | `.deb` | The computer asks for the person's password (polkit). A small script of the package, which only root can change, then copies the file, checks the copy again and installs it with `apt-get` |
+   | AppImage | It replaces its own file in one step. No password |
+
+4. Heem restarts by itself.
+
+When a step fails, a red bar says "The update was not installed. Heem
+still works as before.", with "Try again".
+
+### Is it real
+
+- **The checksum that GitHub keeps for the file must match,** and so must
+  the `.sha256` file next to it. A file that does not match is deleted.
+- **Downloads come from GitHub's own addresses only,** over HTTPS, also
+  after a redirect.
+- **The packages are not signed yet.** Whoever takes over the GitHub
+  account could therefore send an update to every computer. A signature is
+  added when the releases are signed. See
+  [repository](../repository.md).
+
+### The version of the `.deb`
+
+- **A candidate is `0.0.1-0.rc.008`, a release is `0.0.1-1`.** Both `dpkg`
+  and Eddy, the installer of Pop!_OS, then see each next version as newer.
+- **There is no `~` in it.** Eddy drops everything after a `~`. It took
+  `0.0.1~rc.6` and `0.0.1~rc.7` for the same version, and showed only
+  "Uninstall".
+- **The number has zeros in front, to three digits.** Eddy compares the
+  parts between the dots as text, so `rc.10` would come before `rc.9`.
+- **The first package with this form shows "Downgrade" in Eddy,** once,
+  since the installed one still has the `~`. That button installs the
+  package all the same.
+
+## Verified and assumed
+
+- Verified on 29 December 2026, in Eddy's source (`compare_versions` in
+  `src/Package.vala`): how Eddy compares versions, and that "Downgrade"
+  installs the package.
+- Verified with `dpkg --compare-versions` and with Eddy's rule written
+  out: the new form orders well from candidate to candidate, over `rc.10`,
+  and from the last candidate to its release.
+- Assumed: the same in Eddy itself. It was not tried there yet.
+- Eddy still takes `0.0.10` for older than `0.0.9`. The update inside the
+  app does not have this fault.
 
 ## Open questions
 
-- What does the new version look like in the launcher: a round icon
-  between the Overview and the assistant, a chip with the word "Update"
-  there, or a bar under the chips?
-- Is the update screen one column in the small launcher, or two columns in
-  a wide one?
-- Does the bar in the settings go over the whole window, or over the page
-  only?
-- Where is the switch for release candidates: in a group "Updates" of its
-  own, or in "About"?
-- What does the changelog show: the list of changes, tidied; a short
-  summary written for each release; or the whole release page?
-- How does the app know that an update is real, while the packages are not
-  signed? See [repository](../repository.md).
-- How does an upgrade run?
-  Suggested answer: download with a progress bar and Cancel, then the
-  computer's own password question for a `.deb`, then Heem restarts by
-  itself. When it fails, a red bar says so and the old version keeps
-  working.
-- What does the update screen say when the home server is older than the
-  new version?
-  Suggested answer: one line above the button, "Your home server runs
-  0.0.1-rc.6. Update it too." The upgrade is not held back.
-- Does the AppImage update itself too?
-  Suggested answer: yes. It replaces its own file, without a password.
-- What happens when a person switches release candidates off while one is
-  installed?
-  Suggested answer: it stays, and the next release that is newer is
-  offered. Heem never goes back to an older version by itself.
-- Which version does the `.deb` carry?
-  Suggested answer: `0.0.1-0.rc.008` for a candidate and `0.0.1-1` for a
-  release. The installer of Pop!_OS says "Downgrade" once, at the first
-  package with this form, and "Update" from then on.
+- How does a household computer update itself? It has no launcher.
+  Reading: not in this version. It does not look for updates, and an
+  admin installs the new package by hand.

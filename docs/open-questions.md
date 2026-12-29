@@ -786,31 +786,10 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
 
 ### Updates of the desktop client
 
-136. How does an upgrade of the desktop client run?
-     Suggested answer: download with a progress bar and Cancel, then the
-     computer's own password question for a `.deb`, then Heem restarts by
-     itself. When it fails, a red bar says so and the old version keeps
-     working.
-     (from 2. Next) [desktop updates]
-137. What does the update screen say when the home server is older than the
-     new version?
-     Suggested answer: one line above the button, "Your home server runs
-     0.0.1-rc.6. Update it too." The upgrade is not held back.
-     (from 2. Next) [desktop updates]
-138. Does the AppImage update itself too?
-     Suggested answer: yes. It replaces its own file, without a password.
-     (from 2. Next) [desktop updates]
-139. What happens when a person switches release candidates off while one
-     is installed?
-     Suggested answer: it stays, and the next release that is newer is
-     offered. Heem never goes back to an older version by itself.
-     (from 2. Next) [desktop updates]
-140. Which version does the `.deb` carry, so that the installer of Pop!_OS
-     sees a newer release candidate as an update?
-     Suggested answer: `0.0.1-0.rc.008` for a candidate and `0.0.1-1` for
-     a release. That installer says "Downgrade" once, at the first package
-     with this form, and "Update" from then on.
-     (from 2. Next) [desktop updates]
+136. How does a household computer update itself? It has no launcher.
+     Reading: not in this version. It does not look for updates, and an
+     admin installs the new package by hand.
+     (from the updates of the desktop client) [desktop updates]
 
 ## 1. Now
 
@@ -844,20 +823,6 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
    now. [mobile] [components]
    Feedback (owner, 2026-12-09): keep the notification row for now; a
    component thread designs the card.
-5. What does a new version look like in the launcher: a round icon between
-   the Overview and the assistant, a chip with the word "Update" there, or
-   a bar under the chips? [desktop updates]
-6. Is the update screen one column in the small launcher, or two columns
-   in a wide one? [desktop updates]
-7. Does the update bar in the settings go over the whole window, or over
-   the page only? [desktop updates]
-8. Where is the switch for release candidates: in a group "Updates" of
-   its own, or in "About"? [desktop updates]
-9. What does the changelog on the update screen show: the list of changes,
-   tidied; a short summary written for each release; or the whole release
-   page? [desktop updates]
-10. How does the desktop client know that an update is real, while the
-    packages are not signed? [desktop updates] [repository]
 
 ### Speech
 
