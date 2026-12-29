@@ -5,12 +5,12 @@
 // Native builds only need to compile. The browser glue is for wasm32.
 #[cfg(not(target_arch = "wasm32"))]
 use {
-    async_trait as _, futures as _, heem_bridge as _, heem_core as _, heem_protocol as _,
-    js_sys as _, wasm_bindgen as _, wasm_bindgen_futures as _, web_sys as _,
+    async_trait as _, futures as _, futures_timer as _, heem_bridge as _, heem_core as _,
+    heem_protocol as _, js_sys as _, wasm_bindgen as _, wasm_bindgen_futures as _, web_sys as _,
 };
 
 #[cfg(all(feature = "saved-copy", not(target_arch = "wasm32")))]
-use {futures_timer as _, heem_device_copy as _, heem_device_store as _};
+use {heem_device_copy as _, heem_device_store as _};
 
 #[cfg(target_arch = "wasm32")]
 pub use browser::WasmBridge;
@@ -20,6 +20,9 @@ mod browser_host;
 
 #[cfg(all(feature = "saved-copy", target_arch = "wasm32"))]
 mod home_fetch;
+
+#[cfg(any(test, target_arch = "wasm32"))]
+mod keep_alive;
 
 #[cfg(all(feature = "saved-copy", target_arch = "wasm32"))]
 mod log_lines;
