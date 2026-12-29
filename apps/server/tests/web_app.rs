@@ -57,6 +57,8 @@ async fn the_web_app_is_served_and_then_opens_at_the_households_address() {
     assert!(moved.headers.contains(NOT_KEPT));
     for (path, body, kept) in [
         ("/app/", "the page", NOT_KEPT),
+        ("/app/timeline", "the page", NOT_KEPT),
+        ("/app/lists/01JGABCDEF?a=1", "the page", NOT_KEPT),
         ("/app/heem-bridge-worker.js", "the worker", NOT_KEPT),
         ("/app/assets/main-1a2b.js", "the script", KEPT),
     ] {
@@ -69,7 +71,8 @@ async fn the_web_app_is_served_and_then_opens_at_the_households_address() {
     let again = get(&server, "/app/", &since).await;
     assert_eq!((again.status, again.body.as_str()), (200, "the page"));
     for path in [
-        "/app/devices",
+        "/app/gone.js",
+        "/app/lists/gone.js",
         "/app/assets",
         "/app/assets/",
         "/app/assets/gone.js",
@@ -113,6 +116,14 @@ async fn the_web_app_is_served_and_then_opens_at_the_households_address() {
     let location = format!("location: https://house.invalid:{port}/app/");
     assert!(moved.headers.contains(&location), "{}", moved.headers);
     assert!(moved.headers.contains(NOT_KEPT));
+    let moved = get(&server, "/app/lists/01JGABCDEF", &[]).await;
+    assert!(
+        moved
+            .headers
+            .contains(&format!("{location}lists/01JGABCDEF")),
+        "{}",
+        moved.headers
+    );
     for host in [
         "house.invalid:1",
         "100.101.102.103",
