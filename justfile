@@ -83,7 +83,8 @@ test:
 wasm:
     cargo build --target wasm32-unknown-unknown {{wasm_crates}}
 
-# Build the browser bundle into packages/bridge/wasm (check builds it for e2e).
+# Build the admin panel's browser bundle into packages/bridge/wasm (check builds
+# it for e2e).
 wasm-bundle:
     cargo build --release --target wasm32-unknown-unknown -p heem-bridge-wasm
     wasm-bindgen --target web --out-dir packages/bridge/wasm target/wasm32-unknown-unknown/release/heem_bridge_wasm.wasm
@@ -123,7 +124,7 @@ admin-panel: wasm-bundle licences
     bun run --filter @heem/web-admin build
 
 # Build the web app for production.
-web-app: wasm-bundle
+web-app: wasm-bundle-app
     bun run --filter @heem/web-voice build
 
 # Make the Kotlin bindings of the Android voice service. They are read from

@@ -40,7 +40,7 @@ function openDeviceCore(page: Page, name: string) {
       if (typeof data === "string") seen.push(JSON.parse(data));
     });
     cores[key] = { seen, worker };
-    worker.postMessage({ init: { tabStorage: null, page: "web_app" } });
+    worker.postMessage({ init: { tabStorage: null } });
   }, name);
 }
 

@@ -1,5 +1,6 @@
 import { logo } from "@heem/assets/logo";
 import type { Bridge, Messages } from "@heem/bridge";
+import type { SavedCopyOpenFailure } from "@heem/bridge/saved-copy-worker";
 import { OutOfReachBanner } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 
@@ -20,7 +21,10 @@ export function App({
   open,
   reload,
 }: {
-  open: (onBroken: () => void) => Promise<Bridge>;
+  open: (
+    onBroken: () => void,
+    onOpenFailed: (failure: SavedCopyOpenFailure) => void,
+  ) => Promise<Bridge>;
   reload: () => void;
 }) {
   const [householdName, setHouseholdName] = useState<string>();
@@ -34,7 +38,9 @@ export function App({
     const breakDown = () => {
       if (!isGone) setConnection("broken");
     };
-    start(breakDown).then((bridge) => {
+    // A saved copy that cannot be opened is shown as any other broken core,
+    // whatever the reason.
+    start(breakDown, breakDown).then((bridge) => {
       if (isGone) {
         bridge.close();
         return;
