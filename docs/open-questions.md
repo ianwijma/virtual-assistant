@@ -752,6 +752,21 @@ All of these are in [visual desktop](design/visual/desktop.md).
      (from feedback 70)
      [usage limits](design/technical/server/usage-limits.md)
 
+### Signing in with Google
+
+134. "Also another account": whom does a Google account sign in that nobody
+     linked?
+     Reading: the person with the same address, but only for an address that
+     Google itself hands out (Gmail, or a company with its mail at Google).
+     Any other account is linked first.
+     (from feedback 54)
+     [Google sign-in](design/technical/server/google-sign-in.md)
+135. What does a person see in the apps to link a Google account?
+     Reading: nothing at first. It is on their own page in the admin panel,
+     which every member can open.
+     (from feedback 54)
+     [Google sign-in](design/technical/server/google-sign-in.md)
+
 ## 1. Now
 
 ### Feedback reports
