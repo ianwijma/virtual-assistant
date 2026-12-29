@@ -12,14 +12,11 @@ use super::download::hex;
 /// Write `new` beside `target` and rename it over it, only when what was
 /// written has the checked checksum. On an error `target` is as it was.
 pub fn replace(new: &Path, target: &Path, sha256: &str) -> io::Result<()> {
-    let (Some(folder), Some(name)) = (target.parent(), target.file_name()) else {
+    let Some(folder) = target.parent() else {
         return Err(io::Error::other("the AppImage has no folder"));
     };
     // A name of its own: another person's Heem may update the same file now.
-    let mut beside_name = std::ffi::OsString::from(".");
-    beside_name.push(name);
-    beside_name.push(format!(".{}.update", uuid::Uuid::new_v4()));
-    let beside = folder.join(beside_name);
+    let beside = folder.join(format!(".heem-update-{}", uuid::Uuid::new_v4()));
     let written = write(new, &beside, target, sha256).and_then(|()| fs::rename(&beside, target));
     if written.is_err() {
         let _ = fs::remove_file(&beside);

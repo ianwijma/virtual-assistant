@@ -79,8 +79,9 @@ still works as before.", with "Try again".
   checksum from GitHub itself, and takes only the package `heem`, in a
   version newer than the installed one. Another program cannot use Heem's
   password question to install something else.
-- **Downloads come from GitHub's own addresses only,** over HTTPS, also
-  after a redirect.
+- **The app downloads from GitHub's own addresses only,** over HTTPS, also
+  after a redirect. The script asks GitHub over HTTPS too, and goes where
+  GitHub sends it.
 - **The packages are not signed yet.** Whoever takes over the GitHub
   account could therefore send an update to every computer. A signature is
   added when the releases are signed. See

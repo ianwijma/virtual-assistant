@@ -31,7 +31,7 @@ most_bytes=1073741824
 die() {
   code=$1
   shift
-  echo "heem-install-update: $*" >&2
+  printf 'heem-install-update: %s\n' "$*" >&2
   exit "$code"
 }
 
@@ -57,7 +57,7 @@ case /$deb/ in
 esac
 
 # Not a pipe or a device, which could keep this script waiting.
-[ -f "$deb" ] && [ ! -L "$deb" ] || die 67 "not a file: $deb"
+[ -f "$deb" ] && [ ! -L "$deb" ] || die 67 "the package is not a file"
 
 work=$(mktemp -d /tmp/heem-update.XXXXXXXXXX) || die 67 "cannot create a temporary folder"
 trap 'rm -rf "$work"' EXIT
@@ -73,9 +73,9 @@ if [ -n "${PKEXEC_UID:-}" ]; then
   esac
   group=$(id -g "$PKEXEC_UID") || die 67 "unknown caller"
   timeout 120 setpriv --reuid="$PKEXEC_UID" --regid="$group" --clear-groups \
-    head -c "$most_bytes" -- "$deb" >"$copy" 2>/dev/null || die 67 "cannot read $deb"
+    head -c "$most_bytes" -- "$deb" >"$copy" 2>/dev/null || die 67 "cannot read the package"
 else
-  timeout 120 head -c "$most_bytes" -- "$deb" >"$copy" 2>/dev/null || die 67 "cannot read $deb"
+  timeout 120 head -c "$most_bytes" -- "$deb" >"$copy" 2>/dev/null || die 67 "cannot read the package"
 fi
 
 name=heem-desktop-v$version-x86_64.deb
