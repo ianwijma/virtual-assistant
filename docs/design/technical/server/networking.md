@@ -36,16 +36,16 @@ the vendor tools. The vault holds only the auth key, which is used once.
 The household has one address that everything builds on: a number address or
 a proper domain name. It is chosen at the beginning (decision 2551).
 
-- Reading: it is chosen in the first set-up of the server. The set-up
-  suggests the number address the server has now, with the advice to keep
+- **It is chosen in the first set-up of the server** (decision 2590). The
+  set-up suggests the number address the server has now, with the advice to keep
   it fixed in the router. Or an admin enters a domain name they own that
   leads to the server. It is part of the household pane, travels as
   `household_address` in `setup.household`, and is kept as a household
   setting. It is fixed once the AI provider is saved, the step after it,
   which makes the default assistant. From then on browsers can be set up,
   and the same message does not change the address.
-- Reading: at home the [web app](../clients/web-voice.md) always opens at
-  it. The link in the admin panel leads to `/app` at the household's
+- **At home the [web app](../clients/web-voice.md) always opens at it**
+  (decision 2590). The link in the admin panel leads to `/app` at the household's
   address, and `/app` at another address of the server sends the browser on
   to it, with the HTTPS port the server uses.
 - **The Tailscale address is the exception** (decision 2579). `/app` opened
@@ -169,9 +169,16 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- When and how is the household's address chosen?
-  Reading: in the first set-up of the server, as written under
-  [the household's address](#the-households-address). (To confirm.)
+- An admin enters a domain name as the household's address. Does the server
+  check that it leads to this server?
+  Suggested answer: it looks. When the name does not lead to this server
+  (yet), the set-up says so and lets the admin go on anyway.
+- Which names are refused as the household's address?
+  Suggested answer: names that end in `.local` and Tailscale addresses. A
+  home address or a real domain name is accepted.
+- How does the household pane of the first set-up ask for the address?
+  Suggested answer: one field, "Address", that is filled with the number
+  address of now, with the advice to keep it fixed under it.
 - A device that is connected over Tailscale comes back home. When does it
   change to the home address?
   Reading: as soon as home answers there, but not in the middle of a

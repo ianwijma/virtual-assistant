@@ -1719,6 +1719,25 @@ Design: [voice](design/technical/voice/README.md#speed-targets), [mobile](design
 
 25 threads, one of them research. Ends when: every piece in the first release table works, joined on the real server.
 
+### Web app 1: one address for the household
+
+A building thread. Slice 1 of [the web app plan](https://artifact.wijma.cloud/page/uqvy0o27), which keeps the state of these slices in place of the Heem Build Plan.
+
+- The first set-up asks for the household's address. It suggests the number address of now, with the advice to keep it fixed, or takes a domain name the admin owns.
+- It is kept as a household setting, and is fixed once the AI provider, the next step, is saved.
+- The server serves a certificate for it at once, without a restart.
+- The installed apps hear it too, next to the addresses they know.
+- Two pull requests: the server part first, then the pane of the set-up.
+- Not in it: changing the address later, which is [issue 907](https://github.com/ianwijma/virtual-assistant/issues/907), and the page at `/app`.
+
+Owns: `crates/protocol/src/setup.rs`, `apps/server/src/bootstrap/addresses.rs`, `apps/server/src/connection/session.rs` (the household step only), and the household pane in `apps/web-admin/src/setup`.
+
+Needs: Nothing. The design of the web app is merged.
+
+Done when: A new server has one chosen address, and its certificate is valid for it during the set-up and after a restart.
+
+Design: [networking](design/technical/server/networking.md#the-households-address).
+
 ### Clipboard
 
 A building thread.

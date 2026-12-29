@@ -374,8 +374,13 @@ A shortcut also mutes the microphone for the assistant.
   word:** with the app open, with the app closed, and locked (decision
   2351). Only the last one needs the owner's recorded voice (decisions 2352
   and 2587), and there the wake word works for the owner alone. The pages
-  where a voice is recorded say so. Reading: only the lock decides, so with
-  the app closed on an unlocked device every voice counts too.
+  where a voice is recorded say so. Only the lock decides, so with the app
+  closed on an unlocked device every voice counts too, and no recorded
+  voice is needed (decision 2593).
+- **Listening on after an answer stays off on a phone or tablet until the
+  owner turns it on** (decision 2593). It still needs their recorded voice,
+  so that a television ends it, as on a computer. A personal web app does
+  the same.
 - **It listens only while the computer is unlocked.** Keeping an account
   unlocked only skips the passcode at unlock. It does not make the
   desktop listen while the computer is locked.
@@ -439,13 +444,6 @@ How a held key is handled, as the bullet above says.
   the talk key or the wake word? (from feedback 42 and 43) Reading: until
   the long silence, 30 seconds by default, and then its window goes away.
   Its owner can turn it off, and it needs their recorded voice.
-- What of a personal phone that is unlocked while the app is closed, and of
-  one that listens on after an answer (decision 2587)?
-  Reading: only the lock decides, so with the app closed every voice counts
-  too, and no recorded voice is needed. Listening on after an answer stays
-  off until the owner turns it on, and still needs their recorded voice, so
-  that a television ends it, as on a computer. A personal web app does the
-  same. (To confirm.)
 - Push-to-talk, the reply while the key is held (decision 1982).
   Reading: while the key is held, the reply stops for good at the first
   recognised words, without the 2 seconds of speech of decision 1100,

@@ -12,7 +12,7 @@ server and the system do can be configured here. It is the place that
 fulfils "a screen for every setting".
 
 It has a link that opens the [web app](web-voice.md) at `/app` on the same
-server (decision 2550). Reading: it is called "Open web app".
+server (decision 2550). It is called "Open web app" (decision 2588).
 
 ## What it holds
 
@@ -563,9 +563,9 @@ messages. They are listed in
   answers each with `setup.saved` or `setup.refused`. `setup.household`
   carries the household's name and the language chosen on the welcome;
   the server keeps the language as the household's interface language.
-  Reading: the household pane also asks for
+  The household pane also asks for
   [the household's address](../server/networking.md#the-households-address),
-  which goes along as `household_address`.
+  which goes along as `household_address` (decision 2590).
   Until the household is named, the server calls it "Heem".
 - The AI provider pane sends `setup.ai_provider`. Its save makes the
   default household assistant on the server. See

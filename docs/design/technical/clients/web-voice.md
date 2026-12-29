@@ -15,7 +15,7 @@ is not a design of its own. Like the app, it is one app in two forms:
 
 | Set up as | What it is |
 |---|---|
-| Household, the main use | The household screen in a room, made for talking, as on the [household tablet](household-tablet.md) |
+| Household, the main use | The household screen in a room, made for talking, as on the [household tablet](household-tablet.md): the idle screen, talking, and the household's lists and timers (decision 2589) |
 | Personal | The full app: talking, Overview, Timeline, lists, timers and settings, as on a person's phone |
 
 It is for devices the app does not support, and for people who do not want
@@ -26,12 +26,13 @@ to install the app.
 - **At `/app` on the server's own address** (decision 2549). The admin
   panel stays where it is. The server serves both, so the page knows its
   server and does not search for it.
-- **The admin panel has a link to it** (decision 2550).
-  Reading: it is called "Open web app".
+- **The admin panel has a link to it** (decision 2550), called "Open web
+  app" (decision 2588).
 - **A browser ties the page to the address it was opened at.** The sign-in,
   the saved copy and changes that wait belong to that address.
-  Reading: at home the web app always opens at
-  [the household's address](../server/networking.md#the-households-address).
+  At home the web app always opens at
+  [the household's address](../server/networking.md#the-households-address)
+  (decision 2590).
   When that changes, each browser is set up again, until moving to a new
   address is built.
 - **Away from home it opens at the server's Tailscale address** (decision
@@ -142,8 +143,8 @@ voice need home, as on every client.
   See [versions](../server/protocol.md#versions).
 - **A timer rings only while the page is open.** A closed page cannot ring.
   A page in the background may be paused by the browser, and sound may need
-  one touch on the page first. Then the ring goes to another device, see
-  [timers](../server/timers.md).
+  one touch on the page first. Then the ring goes to another device after
+  10 seconds (decision 2591), see [timers](../server/timers.md).
 - **A browser may delete the copy.** Safari may do so after 7 days on which
   the browser was used but nobody touched this site. A web app that is
   opened from the Home Screen keeps its own copy, for which this does not
@@ -192,8 +193,8 @@ Who wants them at any time installs the app.
 - **Inside the page they are the same as in the app:** the same list, cards
   and actions.
 - **The browser's own notifications are used too** (decision 2582), when the
-  person allows them. Reading: they show while the page is open but not in
-  view, and never from a closed page (decision 2548). The page makes them
+  person allows them. They show while the page is open but not in view, and
+  never from a closed page (decisions 2548 and 2592). The page makes them
   itself, through its service worker since most phone browsers want that, so
   nothing goes through another company. Where a browser cannot show them,
   the list in the page still has them. A browser that paused the page may
@@ -240,22 +241,4 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- A timer is due on a web app that cannot make a sound. What happens?
-  Reading: after 10 seconds it rings where it would for any device that is
-  off: on the phone of the person who set it, or on the other household
-  devices when that person has no phone or was not recognised. Without any of
-  these it shows on the page as missed, and rings there once as soon as the
-  page can make a sound again. (To confirm.)
-- When and how is the household's address chosen?
-  Reading: in the first set-up of the server, and at home the web app
-  always opens at it. See [networking](../server/networking.md#the-households-address).
-  (To confirm.)
-- What is the link in the admin panel called?
-  Reading: "Open web app". (To confirm.)
-- What does the household form show besides talking?
-  Reading: the same as the household tablet: the idle screen, talking, and
-  the household's lists and timers. (To confirm.)
-- "Browsers should be able to send notifications, and we should be using
-  that": when does the web app use them?
-  Reading: while the page is open but not in view. Never from a closed page.
-  (To confirm.)
+None at the moment.

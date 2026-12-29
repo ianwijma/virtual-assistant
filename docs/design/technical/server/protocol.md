@@ -322,10 +322,10 @@ messages:
   the household's interface language, a
   [setting](settings.md#the-settings) like the others, and keeps
   English in place of a language the interface does not have. Sent again,
-  the last one counts. Reading: it also holds
+  the last one counts. It also holds
   [the household's address](networking.md#the-households-address)
-  (`household_address`), which is fixed once the default household
-  assistant exists. After that another address is refused.
+  (`household_address`, decision 2590), which is fixed once the default
+  household assistant exists. After that another address is refused.
 - `setup.saved`: the server's answer when it kept what was sent.
 - `setup.refused`: the server's answer when it did not. The reasons are:
   - `already_set_up`: the server has an admin already, and the sender is
@@ -339,7 +339,11 @@ messages:
     message nor the vault has one;
   - `vault_failed`: the vault could not be written;
   - `assistant_name_not_valid`: the assistant's name has no letter or
-    digit, so it cannot be called by it.
+    digit, so it cannot be called by it;
+  - `household_address_not_valid`: the household's address is no number
+    address or domain name that can be used;
+  - `household_address_fixed`: the household's address was fixed already,
+    and this is another one.
 - **The first admin** is the first person who confirms an emailed code
   with the ordinary sign-in messages while the server has no admin.
   After that only an admin may send the `setup.*` messages.

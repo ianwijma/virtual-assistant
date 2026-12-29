@@ -222,9 +222,9 @@ approvals and questions from an assistant. How it looks is in
   [web app](../clients/web-voice.md#notifications) of theirs that is open at
   that moment (decision 2586), with or without a phone. With neither it goes
   only into the history. A personal approval that goes to the
-  person's own devices reaches their desktops too. Reading: a household one
-  goes to the phone and the open personal web apps of every admin and into
-  the history. The notification of a
+  person's own devices reaches their desktops too. A household one goes to
+  the phone and the open personal web apps of every admin and into the
+  history (decision 2594). The notification of a
   [feedback report](feedback.md) goes to every admin's own desktops as
   well as their phone, as a report is reviewed on a desktop; a rule that
   matches decides alone, and household devices never get it (decision
@@ -618,7 +618,5 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-- Does a notification of the household also go to the open web apps of the
-  admins, as a personal one does (decision 2586)?
-  Reading: yes, next to their phones. (To confirm.)
+None at the moment.
 

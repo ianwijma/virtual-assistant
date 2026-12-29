@@ -620,49 +620,23 @@ All of these are in [desktop](design/technical/clients/desktop.md).
 
 ### The web app
 
-114. What is the link in the admin panel called? The owner: "Open Web App or
-     something like that".
-     Reading: "Open web app".
-     (from decision 2550) [web app]
-115. What does the household form of the web app show besides talking
-     (decision 2545)?
-     Reading: the same as the household tablet: the idle screen, talking,
-     and the household's lists and timers.
-     (from decision 2545) [web app]
-116. When and how is the household's address chosen (decision 2551)?
-     Reading: in the first set-up of the server. It suggests the number
-     address it has now, with the advice to keep that fixed in the router,
-     or an admin enters a domain name they own that leads to the server.
-     At home the web app always opens at the chosen address, also when
-     somebody opens `/app` at another one. Only the Tailscale address stays
-     as it is (decision 2579).
-     (from the review of #906) [web app] [networking]
-117. A timer is due on a web app that cannot make a sound, because the
-     browser paused the page or blocked its sound. What happens?
-     Reading: after 10 seconds it rings where it would for any device that is
-     off: on the phone of the person who set it, or on the other household
-     devices when that person has no phone or was not recognised.
-     Without any of these it shows on the page as missed, and rings there
-     once as soon as the page can make a sound again.
-     (from the review of #906) [web app] [timers]
-118. "Browsers should be able to send notifications, and we should be using
-     that": when does the web app use them (decisions 2548 and 2582)?
-     Reading: while the page is open but not in view. Never from a closed
-     page, since that would go through Google, Apple or Mozilla.
-     (from decision 2582) [web app]
-119. "We can always assume the person who has the phone unlocked is the person
-     whose account it belongs to": what of a phone that is unlocked while the
-     app is closed, and of a phone that listens on after an answer?
-     Reading: only the lock decides, so with the app closed every voice
-     counts too, and no recorded voice is needed. Listening on after an
-     answer stays off until the owner turns it on, and still needs their
-     recorded voice, so that a television ends it, as on a computer. A
-     personal web app does the same.
-     (from decision 2587) [summoning] [phone and tablet app]
-120. Does a notification of the household also go to the open web apps of the
-     admins, as a personal one does (decision 2586)?
-     Reading: yes, next to their phones.
-     (from decision 2586) [notifications and routing]
+121. An admin enters a domain name as the household's address. Does the
+     server check that it leads to this server?
+     Suggested answer: it looks. When the name does not lead to this server
+     (yet), the set-up says so and lets the admin go on anyway, because the
+     name may be made later or be known only to the router.
+     (new, from slice 1 of the web app) [networking]
+122. Which names are refused as the household's address?
+     Suggested answer: names that end in `.local` and Tailscale addresses.
+     Many Android browsers do not find a `.local` name, and a Tailscale
+     address only works inside Tailscale. A home address or a real domain
+     name is accepted.
+     (new, from slice 1 of the web app) [networking]
+123. How does the household pane of the first set-up ask for the address?
+     A picture of the options comes with the question.
+     Suggested answer: one field, "Address", that is filled with the number
+     address of now, with the advice to keep it fixed under it.
+     (new, from slice 1 of the web app) [networking] [admin panel]
 
 ### The size of the launcher
 
