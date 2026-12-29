@@ -188,6 +188,10 @@ Waiting lasts until an admin decides:
   `signin.granted` to the waiting device. An admin can approve a request
   while its device is away; the device is then granted as soon as it
   announces itself again.
+- **An approved request is kept until the device has its credential:** it
+  goes at the device's first `session.hello` with it, or when the device is
+  removed, and until then the token is granted again, with a fresh
+  credential.
 - **An invite is counted as used when the device is approved,** not when
   it is entered.
 - **"Reject" on a waiting device in the admin panel sends
@@ -315,7 +319,8 @@ Signing in a device uses these messages, in the envelope of
   announcement. A household device that announces itself again also
   sends its waiting token. The app also says its form there: phone,
   tablet or desktop. The web app says that it is the web app, whatever it
-  runs on, so it is never taken for a person's phone. The admin panel says
+  runs on, so it is never taken for a person's phone: by its form or by its
+  capability `web_app`, and either way it is kept as the web app. The admin panel says
   that it is the admin panel, so it is never taken for a phone or for a
   device that holds timers. The server keeps it with the device, so it knows
   which device is a person's phone (see
@@ -355,8 +360,10 @@ Signing in a device uses these messages, in the envelope of
     household device has no person, so its grant carries no role;
   - `signin.waiting`, while an admin has not approved the device, with
     the waiting token;
-  - `signin.refused`, with the reason: wrong, expired, too many tries
-    or `not_approved`.
+  - `signin.refused`, with the reason: wrong, expired, too many tries,
+    `not_approved` or `setup_not_finished`. The last one answers a web
+    app until the [first set-up](protocol.md#the-set-up-messages) is
+    finished, and nothing is stored or used up.
 
 What an admin sends to invite a person, to approve or remove a device
 and to make an invite:

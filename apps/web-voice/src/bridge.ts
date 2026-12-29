@@ -8,6 +8,12 @@ import type { SavedCopyOpenFailure } from "@heem/bridge/saved-copy-worker";
 const DATABASE_NAME = "heem.web-app";
 
 /**
+ * The Web Lock of the tab that has the web app. The browser keeps locks per
+ * address, so the web app at another address has its own.
+ */
+export const PLACE_LOCK_NAME = "heem.web-app";
+
+/**
  * The bridge to the server. The dev server and the tests (`import.meta.env.DEV`)
  * replay a recorded conversation. The built page talks to its own server: the
  * core built for the browser runs in a worker and keeps the saved copy in this
@@ -37,6 +43,7 @@ export async function openBridge(
   const workerPath = `${import.meta.env.BASE_URL}heem-bridge-worker.js`;
   const worker = new Worker(/* @vite-ignore */ workerPath, { type: "module" });
   worker.addEventListener("error", onBroken);
+  worker.addEventListener("messageerror", onBroken);
   return createSavedCopyBridge(
     worker,
     {

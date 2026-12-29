@@ -40,7 +40,7 @@ Status: draft. Nothing here is built yet.
 | Harness | [harness/README.md](harness/README.md) | [core](harness/core.md), [backends](harness/backends.md), [tools](harness/tools.md), [skills](harness/skills.md), [memory](harness/memory.md), [voice and background work](harness/voice.md), [research](harness/research.md) |
 | Figure | [figure/README.md](figure/README.md) | [figure data](figure/figure-data.md), [animation](figure/animation.md), [rendering](figure/rendering.md), [standards](figure/standards.md) |
 | Modules | [modules/README.md](modules/README.md) | [live information](modules/live-information.md); the others are named in the README |
-| Clients | [clients/README.md](clients/README.md) | [desktop](clients/desktop.md), [mobile](clients/mobile.md), [admin panel](clients/web-admin.md), [web app](clients/web-voice.md), [household tablet](clients/household-tablet.md), [the bridge](clients/bridge.md) |
+| Clients | [clients/README.md](clients/README.md) | [desktop](clients/desktop.md), [updates of the desktop client](clients/desktop-updates.md), [mobile](clients/mobile.md), [admin panel](clients/web-admin.md), [web app](clients/web-voice.md), [household tablet](clients/household-tablet.md), [the bridge](clients/bridge.md) |
 | Screens sent to devices | [a2ui.md](a2ui.md) | [media sources](media-sources.md) |
 | Project | | [repository layout](repository.md), [licensing and hardware](licensing-and-hardware.md), [design tokens and bundled assets](design-tokens.md) |
 

@@ -106,13 +106,20 @@ personal page is signed in with a code, mailed or made by an admin, or with
 joins as a household device does and waits for an admin's approval, also
 after it was closed in between. See [pairing](../server/pairing.md).
 
+- **A household page asks how to join** (decision 2660): "Ask an admin", or
+  "I have an invite code", which asks for the six digits. Both go on with
+  the name and the room, and then wait for an admin. It asks for no email
+  address. Who asks an admin gets no suggestions for the room, since the
+  household's rooms are not told to a stranger.
 - **The page remembers how it was set up,** in that browser. Reset and Sign
   out follow the rules of the phone, or of the household tablet. See
   [settings](../server/settings.md#reset).
 - **A shared computer is explained** (decision 2581). The saved copy stays
   in the browser when the page is closed, so anyone who uses the same
   browser can open it. The set-up of a personal page says so, and says to
-  sign out when done, at each address where the web app was set up.
+  sign out when done, at each address where the web app was set up. The note
+  is on the choice screen, under the choice, as soon as Personal is chosen
+  (decision 2661).
 - **When home removed the device,** the page hides its copy as soon as it
   hears that, and keeps it hidden at the next start without home.
 - **While the household's address is not fixed yet,** in the first set-up of
@@ -123,7 +130,12 @@ after it was closed in between. See [pairing](../server/pairing.md).
   is no way in for a visitor without it. A guest talks to a household
   device, which can be a web app that is set up.
 - **Set-up and reset end only when the browser really saved or cleared the
-  copy.** When that fails, the page says so and offers "Try again".
+  copy.** When that fails, the page says "Heem could not save this", that
+  the storage is full or blocked and that a private window can block it. It
+  gives a short list of what to do, and "Try again" (decision 2662).
+- **A saved copy that is damaged is cleared only when the person says so.**
+  The page says "Heem cannot open what this browser saved", with "Try again"
+  and "Reset this app" (decision 2663).
 
 ## While home cannot be reached
 

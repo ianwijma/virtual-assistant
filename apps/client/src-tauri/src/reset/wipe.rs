@@ -24,7 +24,8 @@ const LEFTOVERS: &str = "reset_leftovers";
 
 /// The computer's own choices, and which of its microphones ever worked: a
 /// sign-out keeps them. Every other table is cleared, also one added later.
-const KEPT_TABLES: [&str; 8] = [
+const KEPT_TABLES: [&str; 9] = [
+    "release_candidate_choices",
     "listening_setting",
     "push_to_talk_shortcuts",
     "command_shortcuts",
@@ -346,6 +347,7 @@ mod tests {
                  INSERT INTO assistant_window_choices VALUES (1, 'ends', 1);
                  INSERT INTO assistant_window_sizes VALUES ('large', 1, 5);
                  INSERT INTO shared_screen_card_choices VALUES (1, 'nothing', 1, 5);
+                 INSERT INTO release_candidate_choices VALUES (1, 1, 5);
                  INSERT INTO server_addresses VALUES ('pin', 'home:8443', 'home', 0, 5);
                  INSERT INTO server_addresses VALUES ('other', 'away:8443', 'home', 0, 5);
                  INSERT INTO kept_sign_in VALUES (1, 'home:8443', 'pin', 'secret');

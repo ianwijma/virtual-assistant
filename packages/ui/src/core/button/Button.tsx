@@ -1,7 +1,7 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
 import { cx } from "../shared/hooks";
 
-export type ButtonKind = "default" | "primary" | "quiet" | "danger";
+export type ButtonKind = "default" | "primary" | "quiet" | "warning" | "danger";
 export type ButtonSize = "small" | "regular" | "large";
 
 export type ButtonProps = ComponentPropsWithRef<"button"> & {
@@ -44,6 +44,12 @@ const kinds: Record<ButtonKind, string> = {
     "active:bg-[color-mix(in_srgb,var(--accent)_78%,var(--text))]",
   quiet:
     "border-transparent bg-transparent text-text hover:bg-control-hover active:bg-control-hover",
+  // Filled, for going on with something that has a catch. The word takes the
+  // colour made for a filled ground: white in light, near black in dark.
+  warning:
+    "border-transparent bg-warning text-on-accent " +
+    "hover:bg-[color-mix(in_srgb,var(--warning)_88%,var(--text))] " +
+    "active:bg-[color-mix(in_srgb,var(--warning)_78%,var(--text))]",
   // A coloured word never sits straight on glass, so on glass the ground is solid.
   danger:
     `${plain}text-danger ` +
@@ -86,6 +92,8 @@ const loaderColours: Record<ButtonKind, string> = {
   danger:
     "border-[color-mix(in_srgb,var(--text)_25%,transparent)] border-t-text",
   primary:
+    "border-[color-mix(in_srgb,var(--on-accent)_35%,transparent)] border-t-on-accent",
+  warning:
     "border-[color-mix(in_srgb,var(--on-accent)_35%,transparent)] border-t-on-accent",
 };
 

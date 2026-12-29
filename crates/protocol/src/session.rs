@@ -96,6 +96,10 @@ pub struct Capabilities {
     /// it no assistants, no figures and no state of a voice.
     #[ts(as = "Option<bool>", optional)]
     pub admin_panel: bool,
+    /// It is the web app in a browser. It works on one connection at a time, and
+    /// until the first set-up of the server is finished it is only told that.
+    #[ts(as = "Option<bool>", optional)]
+    pub web_app: bool,
 }
 
 /// Device to server: the first message on every connection.

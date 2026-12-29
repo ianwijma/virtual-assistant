@@ -8,7 +8,9 @@ import {
   useSignInEnded,
 } from "@heem/app-frame/launcher";
 import { openAdminPanel } from "@heem/app-frame/phone";
+import type { AppUpdateApi, AppUpdateStatus } from "@heem/app-frame/platform";
 import type { AreaRequest } from "@heem/app-frame/screens";
+import { useAppUpdate } from "@heem/app-frame/settings";
 import {
   ChatCircle,
   CloudSlash,
@@ -44,6 +46,8 @@ import {
   ApprovalButtons,
   ApprovalView,
   Banner,
+  BannerSlot,
+  Button,
   dropSheets,
   Field,
   Icon,
@@ -102,6 +106,7 @@ import {
 } from "./launcherHost";
 import type { LauncherLayout } from "./layoutSizes";
 import { orderActions } from "./order";
+import { UpdateView, updateEnterWords } from "./UpdateView";
 import type { LauncherUsage } from "./usage";
 import { useDeliveredNotifications } from "./useDeliveredNotifications";
 import { isRunningNow, timeLabel, useRunningTimers } from "./useRunningTimers";
@@ -112,7 +117,7 @@ const rememberMs = 60_000;
 const replyWaitMs = 10_000;
 
 /** `area`: an area of the shared screens, drawn inside the launcher. */
-type View = "home" | LauncherListView | "notification" | "area";
+type View = "home" | LauncherListView | "notification" | "area" | "update";
 
 export type LauncherViewProps = {
   bridge: Bridge;
@@ -132,6 +137,10 @@ export type LauncherViewProps = {
   renderArea?: (request: AreaRequest, shown: boolean) => ReactNode;
   /** Another part of the app opens this area now. A new `at` asks again. */
   areaAsked?: { key: string; at: number };
+  /** The desktop client's own update. Without it nothing of it shows. */
+  appUpdateApi?: AppUpdateApi;
+  /** The settings window asks for the update screen. A new value asks again. */
+  updateAsked?: number;
   /** Home does not know this computer any more: the first row sets it up. */
   setUpNeeded?: boolean;
   onOpenAssistant: () => void;
@@ -209,7 +218,19 @@ const viewHints: Record<View, LauncherFootProps["hints"]> = {
     { keys: ["Ctrl", "L"], label: "Later" },
     { keys: "Esc", label: "Back" },
   ],
+  update: [{ keys: "Esc", label: "Back" }],
 };
+
+/** Enter is the button of the update screen, where it has one. */
+function updateHints(
+  status: AppUpdateStatus | undefined,
+  serverVersion: string | undefined,
+): LauncherFootProps["hints"] {
+  const label = status && updateEnterWords(status, serverVersion);
+  return label
+    ? [{ keys: enterHint, label }, ...viewHints.update]
+    : viewHints.update;
+}
 
 const placeholders: Record<View, string> = {
   home: "Search commands and views",
@@ -220,6 +241,7 @@ const placeholders: Record<View, string> = {
   area: "Search commands and views",
   clipboard: "Search what you copied",
   notification: "Search notifications",
+  update: "Search commands and views",
 };
 
 const timerWords = { timer: "Timer", alarm: "Alarm", reminder: "Reminder" };
@@ -269,6 +291,8 @@ export function LauncherView({
   microphone,
   renderArea,
   areaAsked,
+  appUpdateApi,
+  updateAsked,
   setUpNeeded = false,
   onOpenAssistant,
   onOpenSettings,
@@ -277,6 +301,7 @@ export function LauncherView({
 }: LauncherViewProps) {
   const root = useRef<HTMLDivElement>(null);
   const version = useHeemVersions(bridge);
+  const appUpdate = useAppUpdate(appUpdateApi);
   const closedAt = useRef<number | undefined>(undefined);
   const [view, setView] = useState<View>("home");
   // The clipboard has a preview beside its list, and an area its own columns:
@@ -658,6 +683,18 @@ export function LauncherView({
     setAllOpen(false);
     openAsked.current(areaAsked.key);
   }, [areaAsked]);
+  const openUpdate = () => {
+    setAllOpen(false);
+    leaveArea(() => showView("update"));
+  };
+  const askedUpdate = useRef(openUpdate);
+  askedUpdate.current = openUpdate;
+  useEffect(() => {
+    if (updateAsked === undefined) return;
+    // The window may get the focus after this: it must not start from home.
+    closedAt.current = undefined;
+    askedUpdate.current();
+  }, [updateAsked]);
   const openArea = (wanted: AreaToOpen) =>
     leaveArea(() => {
       setArea({
@@ -1001,7 +1038,8 @@ export function LauncherView({
         },
       ];
     }
-    if (view === "notification" || view === "area") return [];
+    if (view === "notification" || view === "area" || view === "update")
+      return [];
     // Home.
     // Before anything is typed only the applications started from here
     // before are listed, each counting a little less than an action; a search
@@ -1259,6 +1297,25 @@ export function LauncherView({
     }
     // The clipboard view owns the arrow keys and Enter itself.
     if (!inLine || view === "clipboard") return;
+    // The update screen has no rows: the arrows scroll its changes, and Enter
+    // is its button.
+    if (view === "update") {
+      const changes = root.current?.querySelector("[data-update-changes]");
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        changes?.scrollBy({ top: event.key === "ArrowDown" ? 48 : -48 });
+      } else if (event.key === "PageDown" || event.key === "PageUp") {
+        event.preventDefault();
+        const page = changes?.clientHeight ?? 0;
+        changes?.scrollBy({ top: event.key === "PageDown" ? page : -page });
+      } else if (event.key === "Enter" && !event.repeat) {
+        event.preventDefault();
+        root.current
+          ?.querySelector<HTMLElement>("[data-update-enter]")
+          ?.click();
+      }
+      return;
+    }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const at = flat.findIndex((entry) => entry.row.id === currentId);
@@ -1447,6 +1504,18 @@ export function LauncherView({
         onPasted={onClose}
       />
     );
+  } else if (view === "update") {
+    body =
+      appUpdateApi && appUpdate ? (
+        <UpdateView
+          api={appUpdateApi}
+          status={appUpdate}
+          serverVersion={version.serverVersion}
+          onActed={focusLine}
+        />
+      ) : (
+        <div className="min-h-[0] flex-1" />
+      );
   } else if (view !== "area") {
     body = (
       <LauncherResults
@@ -1489,12 +1558,17 @@ export function LauncherView({
             onValueChange={(words) =>
               leaveArea(() => {
                 // Words typed over an area search the first page.
-                if (view === "area") setView("home");
+                if (view === "area" || view === "update") setView("home");
                 setQuery(words);
                 setHighlightedId(undefined);
               })
             }
-            tabGoesOn={view === "area"}
+            // Tab also reaches the buttons of the update.
+            tabGoesOn={
+              view === "area" ||
+              view === "update" ||
+              (view === "home" && !!appUpdate?.offered)
+            }
             // The chip of the open view is the chosen one.
             area={chosenChip}
             onAreaChange={(id) => {
@@ -1505,6 +1579,20 @@ export function LauncherView({
             onClose={back}
             onBack={view === "home" ? undefined : back}
           />
+          {appUpdate && view === "home" ? (
+            <BannerSlot open={!!appUpdate.offered} className="flex-none">
+              <Banner
+                kind="news"
+                action={
+                  <Button size="small" onClick={openUpdate}>
+                    See what is new
+                  </Button>
+                }
+              >
+                Heem {appUpdate.offered?.version} is ready
+              </Banner>
+            </BannerSlot>
+          ) : null}
           {adminError && view === "home" ? (
             <Banner kind="error" className="flex-none">
               {adminError}
@@ -1523,14 +1611,25 @@ export function LauncherView({
             </div>
           ) : null}
           <LauncherFoot
-            version={version}
+            // The update screen names both versions itself, and the long line
+            // for two that differ would push its hints out.
+            version={
+              view === "update" &&
+              version.serverVersion !== undefined &&
+              version.serverVersion !== version.appVersion
+                ? undefined
+                : version
+            }
             person={{
               name: personName,
               initial: personName.trim().slice(0, 1).toUpperCase(),
               accentClass: `accent-${personAccent ?? "tide"}`,
             }}
             // With words in the search line Esc clears those first.
-            hints={viewHints[view].map((hint) =>
+            hints={(view === "update"
+              ? updateHints(appUpdate, version.serverVersion)
+              : viewHints[view]
+            ).map((hint) =>
               hint.keys === "Esc" && query !== ""
                 ? { ...hint, label: "Clear" }
                 : hint,

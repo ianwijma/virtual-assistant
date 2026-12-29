@@ -131,6 +131,11 @@ with four fields:
 - A change of capabilities during a connection is a message of its own,
   `session.capabilities`. The record is described under
   [the list of capabilities](#the-capability-record-on-the-wire).
+- The web app says `web_app` in its capabilities. A web app works on one
+  connection (decision 2580): when one signs in, with its credential or by
+  taking over its waiting request, the server ends the older connections
+  of that device before it takes the new one. When an older one has not
+  ended after 5 seconds, the server closes the new one, which tries again.
 - `assistants.assigned` tells a device which assistants it has. It
   carries a list of `{ assistant, name, wake_phrases }`, with no
   character field for now. `wake_phrases` lists the phrases that wake
@@ -314,6 +319,8 @@ messages:
   that is not signed in gets it too until then, and sends the person to the
   admin panel. So for a web app the first set-up is finished once that
   assistant exists: the address is chosen by then, and only speech is left.
+  A web app gets neither the suggested address nor anything about the mail
+  account.
 - `setup.mail_account`: the set-up sends the mail account the server
   sends its codes from. Encryption is on unless the message turns it off.
 - `setup.household`: the set-up sends the household's name

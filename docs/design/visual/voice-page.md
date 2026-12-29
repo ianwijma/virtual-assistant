@@ -25,7 +25,14 @@ Status: the design is that of the app.
   is open in another tab", with the button "Use here" (decision 2580).
 - **The set-up of a personal page has a note about a shared computer:** "Do
   others use this browser too? Then they can open your Heem. Sign out when
-  you are done." (decision 2581)
+  you are done." (decision 2581) It is a calm, rounded note under the two
+  choices, shown while Personal is chosen (decision 2661).
+- **A household page has one more pane,** "How do you want to join?", with
+  two choice cards: "Ask an admin" ("An admin approves this browser.") and
+  "I have an invite code" ("Type the six digits.") (decision 2660).
+- **When something fails, the page shows one message** in the middle: the
+  Heem icon, a title, a line or two and the buttons (decisions 2662 and
+  2663). "Reset this app" looks like the other dangerous actions.
 
 ## Open questions
 
