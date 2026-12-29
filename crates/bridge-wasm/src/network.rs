@@ -13,6 +13,11 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use web_sys::{BinaryType, Event, MessageEvent, WebSocket};
 
+/// With this many bytes still to be sent, a frame of the microphone is dropped.
+/// They are the only binary messages of a browser. It is one second of sound, and
+/// the silence of 0.8 s that may come at once.
+const SOUND_WAITING_MAX: u32 = 60_000;
+
 /// Opens a `WebSocket` for the address it is given.
 pub struct BrowserNetwork;
 
@@ -107,6 +112,8 @@ impl Connection for BrowserConnection {
         let socket = &self.socket.socket;
         match frame {
             Frame::Text(text) => socket.send_with_str(&text),
+            // The line is slower than the microphone: old sound helps nobody.
+            Frame::Binary(_) if socket.buffered_amount() > SOUND_WAITING_MAX => return Ok(()),
             Frame::Binary(bytes) => socket.send_with_u8_array(&bytes),
         }
         .map_err(|e| PortError::unavailable(format!("send failed: {e:?}")))

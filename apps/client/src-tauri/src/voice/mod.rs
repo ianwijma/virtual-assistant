@@ -8,7 +8,7 @@
 //! request. And it tells the server how much of the speech it has played, so
 //! the server knows where an interrupted answer stopped.
 //!
-//! The speech is run by a state machine ([`playback`]), everything sent to
+//! The speech is run by a state machine ([`heem_bridge::playback`]), everything sent to
 //! the server goes through one queue ([`outbox`]), and this loop only joins
 //! them to the microphone, the speaker and the clock. The push-to-talk
 //! messages share that queue with the microphone frames, so the server gets
@@ -44,7 +44,6 @@ mod outbox;
 mod own_sounds;
 #[cfg(test)]
 mod own_sounds_tests;
-mod playback;
 mod recovery;
 #[cfg(test)]
 mod reopen_tests;
@@ -57,12 +56,12 @@ use heem_bridge::enrolment_run::{
     CaptureGeneration, EnrolmentCommand, EnrolmentEvents, EnrolmentRun, FailedReason,
     MicrophoneWanted,
 };
+use heem_bridge::playback::{Command, PlaybackMachine};
 use heem_bridge::spoken_loudness::SpokenLoudness;
 use mute_gate::MuteGate;
 use outbox::{EndSent, SharedOutbox, send_outgoing};
 pub use own_sounds::OwnSoundKind;
 use own_sounds::{OwnSpeaker, mixed};
-use playback::{Command, PlaybackMachine};
 use recovery::{MicrophoneWatcher, Recovery};
 
 /// Bytes in one frame of speech on the wire.

@@ -15,6 +15,7 @@ use wasm_bindgen::prelude::*;
 use crate::browser::{WasmBridge, connection_address};
 use crate::browser_host::BrowserHost;
 use crate::network::BrowserNetwork;
+use crate::voice::BrowserVoice;
 
 /// A JavaScript `Error` with the kind of failure in its field `reason`, as in
 /// `device_copy.save_failed`.
@@ -105,6 +106,7 @@ fn relay_with_copy(
     store: &Arc<DeviceStore>,
     capabilities: Capabilities,
     notices: Notices,
+    voice: &Arc<BrowserVoice>,
 ) -> (Arc<RelayCore>, Arc<DeviceCopy>) {
     let host = Arc::new(BrowserHost::new((**store).clone()));
     let copy = Arc::new(DeviceCopy::new(store.clone(), host));
@@ -115,14 +117,24 @@ fn relay_with_copy(
         .with_device_copy(copy.clone())
         .with_server_message_observer({
             let copy = copy.clone();
+            let voice = voice.clone();
             // The copy confirms a notification itself, once it is stored.
             move |text| {
                 copy.on_server_text(text);
+                voice.on_server_text(text);
             }
+        })
+        .with_binary_observer({
+            let voice = voice.clone();
+            move |bytes| voice.on_server_binary(bytes)
         })
         .with_session_observer({
             let copy = copy.clone();
-            move |event| copy.on_session_event(&event)
+            let voice = voice.clone();
+            move |event| {
+                copy.on_session_event(&event);
+                voice.on_session_event(&event);
+            }
         })
         .with_grant_gate(grant_gate(store.clone(), notices.clone()))
         .with_removal_observer(move |answer| notices.own_removal(answer))
@@ -170,9 +182,13 @@ impl WasmBridge {
         // The browser has no threads, so `Send` and `Sync` do not matter.
         #[allow(clippy::arc_with_non_send_sync)]
         let store = Arc::new(store);
-        let (relay, copy) = relay_with_copy(&store, capabilities, Notices(on_notice));
-        let bridge = WasmBridge::with_core(relay.clone(), on_message);
+        #[allow(clippy::arc_with_non_send_sync)]
+        let voice = Arc::new(BrowserVoice::new());
+        let (relay, copy) = relay_with_copy(&store, capabilities, Notices(on_notice), &voice);
+        let mut bridge = WasmBridge::with_core(relay.clone(), on_message);
         let ui = bridge.ui();
+        voice.connect(&relay, ui.clone());
+        bridge.voice = Some(voice);
         store.observe_save_failures({
             let relay = relay.clone();
             let ui = ui.clone();
@@ -190,6 +206,40 @@ impl WasmBridge {
         });
         wasm_bindgen_futures::spawn_local(async move { relay.run(ui).await });
         Ok(bridge)
+    }
+
+    /// The page has a speaker, or none any more. `speaker` is called with a
+    /// `Uint8Array`, one frame of speech to play, or with a number: drop what is
+    /// left, and count what is heard from zero in this round.
+    #[wasm_bindgen(js_name = setSpeaker)]
+    pub fn set_speaker(&self, speaker: Option<js_sys::Function>) {
+        if let Some(voice) = &self.voice {
+            voice.set_speaker(speaker);
+        }
+    }
+
+    /// The speaker has played `samples` samples in the round `round`.
+    #[wasm_bindgen(js_name = speechHeard)]
+    pub fn speech_heard(&self, round: u32, samples: f64) {
+        if let Some(voice) = &self.voice {
+            voice.on_heard(round, samples as u64);
+        }
+    }
+
+    /// 20 ms of the microphone, for the server.
+    #[wasm_bindgen(js_name = microphoneFrame)]
+    pub fn microphone_frame(&self, bytes: Vec<u8>) {
+        if let Some(voice) = &self.voice {
+            voice.on_microphone_frame(bytes);
+        }
+    }
+
+    /// The microphone is not heard for a while. Called before a `call.mute`.
+    #[wasm_bindgen(js_name = microphoneQuiet)]
+    pub fn microphone_quiet(&self) {
+        if let Some(voice) = &self.voice {
+            voice.on_microphone_quiet();
+        }
     }
 
     /// Clear the database `database_name` of this browser without opening it:

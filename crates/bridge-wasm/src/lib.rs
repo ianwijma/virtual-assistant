@@ -30,8 +30,14 @@ mod network;
 #[cfg(all(feature = "saved-copy", target_arch = "wasm32"))]
 mod saved_copy;
 
+#[cfg(any(test, all(feature = "saved-copy", target_arch = "wasm32")))]
+mod speech_player;
+
 #[cfg(target_arch = "wasm32")]
 mod storage;
+
+#[cfg(all(feature = "saved-copy", target_arch = "wasm32"))]
+mod voice;
 
 #[cfg(target_arch = "wasm32")]
 mod browser {
@@ -49,6 +55,9 @@ mod browser {
     #[wasm_bindgen]
     pub struct WasmBridge {
         bridge: Bridge,
+        /// Only the web app has a voice.
+        #[cfg(feature = "saved-copy")]
+        pub(crate) voice: Option<Arc<crate::voice::BrowserVoice>>,
     }
 
     impl WasmBridge {
@@ -60,7 +69,11 @@ mod browser {
                 // A listener that throws must not break the bridge.
                 let _ = on_message.call1(&JsValue::NULL, &JsValue::from_str(text));
             });
-            WasmBridge { bridge }
+            WasmBridge {
+                bridge,
+                #[cfg(feature = "saved-copy")]
+                voice: None,
+            }
         }
 
         /// The way to the UI, for a core that sends messages of its own.

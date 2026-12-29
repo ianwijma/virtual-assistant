@@ -9,6 +9,7 @@
     "./tauri": "./src/tauri.ts",
     "./worker": "./src/worker.ts",
     "./worker-entry": "./src/worker-entry.ts",
+    "./core-sound": "./src/core-sound.ts",
     "./saved-copy-worker": "./src/saved-copy-worker.ts",
     "./saved-copy-worker-entry": "./src/saved-copy-worker-entry.ts",
     "./mock": "./src/mock.ts"

@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
+use heem_bridge::playback::PlaybackMachine;
 use heem_bridge::relay::{SessionEvent, SessionId};
 use heem_core::fakes::{FakeClock, FakeSoundOut};
 use heem_core::ports::sound::SoundIn;
@@ -16,7 +17,6 @@ use heem_protocol::ids::Timestamp;
 use super::far_end::FarEnd;
 use super::mute_gate::MuteGate;
 use super::outbox::Outgoing;
-use super::playback::PlaybackMachine;
 use super::recovery::Recovery;
 use super::{EchoCancelling, Incoming, SharedOutbox, Speech, voice_loop};
 
