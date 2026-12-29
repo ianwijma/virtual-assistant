@@ -822,6 +822,11 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      It cannot tell a closed page from one that is open without home. That
      page may ring by itself and get the notification too.
      (from decision 2630) [notifications and routing]
+170. A person touches the browser's notification of a report while a call
+     runs, or while words wait in Chat. Does its review open?
+     Reading: no, only the Overview. The browser would put the admin panel in
+     the place of Heem, and the call or the words would be lost.
+     (from decision 2709) [web app]
 
 ## 1. Now
 

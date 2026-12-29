@@ -237,7 +237,8 @@ approvals and questions from an assistant. How it looks is in
 - **A personal web app lists what it is not alerted of** (decision 2710). A
   notification of its person, or of the household, that is delivered elsewhere
   is sent to it as a change, which never alerts: at once when it is open, else
-  when it opens. "Only into the history" above is about who is alerted: the
+  when it opens. So is one that quiet hours held back, when the web app was
+  closed before they ended. "Only into the history" above is about who is alerted: the
   lists still have it. The notification of a feedback report is in the lists of
   the admins only, and only an admin can act on it. A device or a person that a
   rule names gets it too, and can only open it. Who may have it is asked again

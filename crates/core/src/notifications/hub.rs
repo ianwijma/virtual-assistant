@@ -1238,10 +1238,10 @@ impl NotificationHub {
         let opens = matches!(action, NotificationAction::Open);
         let is_report = stored.notification.feedback_report_key.is_some();
         let allowed = match &stored.notification.owner {
-            NotificationOwner::Household if is_report => person.is_some_and(|who| {
-                self.directory.admins().contains(who)
-                    || (opens && a_rule_names(&stored.notification, &self.rules, device, Some(who)))
-            }),
+            NotificationOwner::Household if is_report => {
+                person.is_some_and(|who| self.directory.admins().contains(who))
+                    || (opens && a_rule_names(&stored.notification, &self.rules, device, person))
+            }
             NotificationOwner::Household => true,
             NotificationOwner::Person { person: owner } => {
                 person == Some(owner)
@@ -1410,7 +1410,9 @@ impl NotificationHub {
             self.resend(sent, now, at, &mut out);
         }
         for delivery in std::mem::take(&mut self.held) {
-            if !self.is_seen_repeat(&delivery) {
+            if self.is_only_listed_by_now(&delivery, now, at) {
+                self.emit_changed(&delivery.notification_id, &delivery.device, None, &mut out);
+            } else if !self.is_seen_repeat(&delivery) {
                 self.deliver(delivery, now, at, &mut out);
             }
         }
@@ -1556,6 +1558,27 @@ impl NotificationHub {
             retry_at: Some(retry_time(self.latest_now, 0)),
             live_tries: 0,
         });
+    }
+
+    /// Whether a held delivery may go now, to a web app that was closed meanwhile: it then
+    /// only lists it, as any other that came while it was closed. One that a rule names
+    /// still alerts, and so does what needs an answer.
+    fn is_only_listed_by_now(&self, delivery: &Delivery, now: Timestamp, at: LocalTime) -> bool {
+        let device = &delivery.device;
+        if self.connected.contains(device) || self.hold_back(device, at) {
+            return false;
+        }
+        let Some(stored) = self.notifications.get(&delivery.notification_id) else {
+            return false;
+        };
+        let notification = &stored.notification;
+        let person = self.directory.person_of_device(device);
+        !notification.needs_answer
+            && notification.snoozed_until.is_none_or(|until| until <= now)
+            && person
+                .as_ref()
+                .is_some_and(|person| self.directory.web_apps_of(person).contains(device))
+            && !a_rule_names(notification, &self.rules, device, person.as_ref())
     }
 
     /// Whether a held delivery only repeats, with a sound, what its device shows already,
@@ -3015,6 +3038,61 @@ mod tests {
             reached(&mut hub, ian()),
             (names(&["ian-phone"]), names(&["ian-closed", "ian-web"]))
         );
+    }
+
+    #[test]
+    fn a_web_app_that_closed_in_quiet_hours_lists_what_waited_without_an_alert() {
+        let directory = MemoryDirectory::new()
+            .add_person(person("ian"), "Ian", true)
+            .add_web_app(device("web"), "Browser", person("ian"));
+        let mut count = 0;
+        let mut hub = NotificationHub::new(
+            Arc::new(directory),
+            Box::new(move || {
+                count += 1;
+                format!("n{count}")
+            }),
+        );
+        hub.set_person_quiet(
+            person("ian"),
+            WeeklySchedule {
+                windows: vec![WeeklyWindow {
+                    weekdays: vec![Weekday::Monday],
+                    start_minute: 22 * 60,
+                    end_minute: 7 * 60,
+                }],
+            },
+        );
+        let night = at(Weekday::Monday, 23);
+        let morning = at(Weekday::Tuesday, 8);
+        let web = device("web");
+        let opened = |hub: &mut NotificationHub| {
+            hub.device_connected(&web, Timestamp(0), night);
+            let (_, out) = hub.post(new_notification(ian(), "email"), Timestamp(1), night);
+            assert!(out.is_empty());
+            hub.device_disconnected(&web);
+            assert!(hub.tick(Timestamp(2), morning).is_empty());
+            let mut sent = hub.device_connected(&web, Timestamp(3), morning);
+            hub.device_disconnected(&web);
+            sent.pop().map(|out| out.message)
+        };
+        assert!(matches!(
+            opened(&mut hub),
+            Some(OutgoingMessage::Changed(_))
+        ));
+        // One that a rule names is told of it, also so late.
+        hub.set_rules(vec![RoutingRule {
+            rule_id: "to-web".to_owned(),
+            owner: ian(),
+            what: RuleWhat::Everything,
+            when: RuleWhen::Always,
+            targets: vec![RuleTarget::Device(device("web"))],
+            arrival: Arrival::Sound,
+        }]);
+        assert!(matches!(
+            opened(&mut hub),
+            Some(OutgoingMessage::Delivered(_))
+        ));
     }
 
     #[test]

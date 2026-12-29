@@ -102,20 +102,33 @@ impl RuleTarget {
 }
 
 /// Whether a rule for this notification names this device or its person, at whatever time:
-/// what waited may be sent when the rule's own time is over.
+/// what waited may be sent when the rule's own time is over. The rules of a person it
+/// names count too, as in [`route_to_person`].
 pub(super) fn a_rule_names(
     notification: &Notification,
     rules: &[RoutingRule],
     device: &DeviceId,
     person: Option<&PersonId>,
 ) -> bool {
-    rules
-        .iter()
-        .filter(|rule| rule.owner == notification.owner && rule.is_about(notification))
-        .flat_map(|rule| &rule.targets)
+    let targets_of = |owner: &NotificationOwner| {
+        rules
+            .iter()
+            .filter(|rule| &rule.owner == owner && rule.is_about(notification))
+            .flat_map(|rule| &rule.targets)
+            .collect::<Vec<_>>()
+    };
+    let is_device =
+        |target: &RuleTarget| matches!(target, RuleTarget::Device(named) if named == device);
+    targets_of(&notification.owner)
+        .into_iter()
         .any(|target| match target {
-            RuleTarget::Device(named) => named == device,
-            RuleTarget::Person(named) => Some(named) == person,
+            RuleTarget::Device(_) => is_device(target),
+            RuleTarget::Person(named) => {
+                let own = NotificationOwner::Person {
+                    person: named.clone(),
+                };
+                Some(named) == person || targets_of(&own).into_iter().any(is_device)
+            }
         })
 }
 
