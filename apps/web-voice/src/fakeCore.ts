@@ -7,14 +7,18 @@ const RIGHT_CODE = "123456";
 /**
  * Stands in for the core and its home on the dev server and in tests.
  * `?state=` says how the browser is: not set up when it is left out, or one of
- * `unfinished`, `away`, `personal`, `household`, `waiting`, `waiting_away`,
- * `waiting_silent` (home does not take the request back), `refused`, `full`,
- * `not_saved` (at the end of the set-up), `damaged` and `other` (no core).
+ * `unfinished`, `away`, `personal`, `household`, `waiting`, `waiting_silent`
+ * (home does not take the request back), `refused`, `full`, `not_saved` (at the
+ * end of the set-up), `damaged` and `other` (no core). `personal_away`,
+ * `household_away` and `waiting_away` are the same without home.
  */
-export function openFakeCore(state: string, events: CoreEvents): Bridge {
+export function openFakeCore(asked: string, events: CoreEvents): Bridge {
+  const isAway = asked.endsWith("away");
+  const state = asked.replace(/_away$/, "");
   let receive: (text: string) => void = () => {};
   let nextId = 1;
   let trySaving = 0;
+  let hasConfirmed = false;
   const say = (type: string, body: unknown, re?: number) => {
     const envelope: Envelope = { type, id: nextId++, body, re };
     queueMicrotask(() => receive(JSON.stringify(envelope)));
@@ -74,7 +78,30 @@ export function openFakeCore(state: string, events: CoreEvents): Bridge {
       if (++trySaving > 1) grant(id);
       else setTimeout(() => say("signin.not_saved", {}, id), 500);
     },
+    "session.connect": (_, id) => {
+      if (isAway) fail(id);
+    },
+    "session.forget_sign_in": (_, id) => say("session.forget_sign_in", {}, id),
+    "admin_confirmation.request_code": (_, id) =>
+      say("admin_confirmation.code_requested", {}, id),
+    "admin_confirmation.check_code": ({ code }: { code: string }, id) => {
+      hasConfirmed = code === RIGHT_CODE;
+      if (hasConfirmed) {
+        say("admin_confirmation.accepted", { valid_for_seconds: 300 }, id);
+      } else say("admin_confirmation.refused", { reason: "wrong" }, id);
+    },
+    "devices.revoke": ({ device }: { device: string }, id) => {
+      if (state === "household" && !hasConfirmed) {
+        events.onOwnRemoval("confirmation_needed");
+        say("admin_confirmation.needed", {}, id);
+        return;
+      }
+      events.onOwnRemoval("removed");
+      say("devices.done", { device }, id);
+    },
   };
+  const fail = (re?: number) =>
+    say("session.connect_failed", { reason: "", failure: "unreachable" }, re);
   const checkCode = (code: string, id: number) =>
     code === RIGHT_CODE
       ? say("signin.accepted", {}, id)
@@ -99,9 +126,8 @@ export function openFakeCore(state: string, events: CoreEvents): Bridge {
       receive = () => {};
     },
   });
-  if (state === "away" || state === "waiting_away") {
-    say("session.connect_failed", { reason: "", failure: "unreachable" });
-  } else {
+  if (isAway) fail();
+  else {
     say("session.welcome", {
       version: { major: 1, minor: 0 },
       server_version: "dev",

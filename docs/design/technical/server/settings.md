@@ -463,7 +463,7 @@ has to confirm again. Nothing was cleared."
 
 **The note of an unfinished reset** is a small file, `pending_reset.json`,
 next to `server.json`, not a database table. A damaged note counts as a
-Reset.
+Reset. A web app keeps its note in the browser's `localStorage`.
 
 **When another person pairs a removed device,** the app clears it in the
 same way as a Sign out and restarts, and keeps the new sign-in. A Reset or
@@ -475,7 +475,8 @@ a Sign out that was still waiting goes first. See
 here, so Heem did not start. Try again, or close Heem and open it again."
 and a button "Try again". When a Sign out cannot finish because the
 stored data is damaged, the page also has a button "Reset this app",
-which clears everything, including the three choices.
+which clears everything, including the three choices. What a web app says is
+in [the web app](../clients/web-voice.md#personal-or-household).
 
 **Place and words on personal desktops and phones.** A last group,
 "Dangerous actions", comes after About and holds both rows:

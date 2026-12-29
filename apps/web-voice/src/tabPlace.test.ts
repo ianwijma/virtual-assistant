@@ -178,6 +178,18 @@ test("a page that wakes up shows nothing until it has looked", async () => {
   ]);
 });
 
+test("a paused tab that lost its place finds that out when it asks", async () => {
+  const { browser, older, newer } = await twoTabs();
+  const turn = turnOf(older);
+  expect(await older.has(turn)).toBe(true);
+  browser.pause("older");
+  newer.takeHere();
+  await settle();
+  expect(where(older)).toEqual(["here"]);
+  expect(await older.has(turn)).toBe(false);
+  expect(await newer.has(turnOf(newer))).toBe(true);
+});
+
 test("a page in the back/forward cache holds nothing and asks again", async () => {
   const browser = fakeLocks();
   const first = createTabPlace(browser.tab("first"), "place");

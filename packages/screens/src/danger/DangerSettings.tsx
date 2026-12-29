@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ResetKind, ResetPress, ResetRunner } from "./resetRunner";
 import {
   actionWords,
+  couldNotClearBrowserWords,
   deviceWords,
   failureWords,
   needsHomeSummary,
@@ -23,7 +24,7 @@ export type DangerSettingsProps = ResetPress & {
   signOutNeedsHome?: boolean;
   /** False while the section is out of sight: what is at rest then closes. */
   shown?: boolean;
-  /** The form of a household device, to name it while a reset waits. */
+  /** The form of a household device or a web app, for the words that name it. */
   form?: DeviceForm;
 };
 
@@ -92,10 +93,13 @@ export function DangerSettings({
       actions={actions.map((kind) => {
         const needsHome = kind === "sign_out" && signOutNeedsHome;
         // A closed row says what still goes on.
-        const wordsFor = (failure: keyof typeof failureWords) =>
-          failure === "no_answer_reset" && form
-            ? resetWaitingWords(deviceWords[form])
-            : failureWords[failure];
+        const wordsFor = (failure: keyof typeof failureWords) => {
+          if (failure === "no_answer_reset" && form)
+            return resetWaitingWords(deviceWords[form]);
+          if (failure === "could_not_restart" && form === "web_app")
+            return couldNotClearBrowserWords;
+          return failureWords[failure];
+        };
         const atRest =
           waiting === kind
             ? wordsFor(kind === "reset" ? "no_answer_reset" : "no_answer")

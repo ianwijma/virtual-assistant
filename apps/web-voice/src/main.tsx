@@ -3,11 +3,20 @@ import { ReducedMotionProvider } from "@heem/ui";
 import "./styles.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { clearCopy, openBridge, PLACE_LOCK_NAME } from "./bridge";
+import {
+  clearCopy,
+  keepWorkerScript,
+  openBridge,
+  PLACE_LOCK_NAME,
+} from "./bridge";
 import { browserPlatform } from "./browserPlatform";
 import { createTabPlace } from "./tabPlace";
 
-const core = { open: openBridge, clearCopy };
+const core = {
+  open: openBridge,
+  clearCopy,
+  prepareClearing: () => void keepWorkerScript(),
+};
 
 // No StrictMode: the bridge is opened once.
 const root = document.getElementById("root");

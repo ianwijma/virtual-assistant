@@ -1,8 +1,14 @@
 /// <reference types="node" />
 import type { WaitingDevices } from "@heem/bridge";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
-import { ADMIN, ask, next, setUp } from "./panelSteps";
+import { ask, next, setUp } from "./panelSteps";
 import { startTestServer } from "./testServer";
+import {
+  heading,
+  isSetUpAsPersonal,
+  setUpAsPersonal,
+  webAppAddress,
+} from "./webAppSteps";
 
 // The household's address that `setUp` chooses leads to the test server.
 test.use({
@@ -13,9 +19,6 @@ test.use({
     ],
   },
 });
-
-const heading = (page: Page, name: string) =>
-  page.getByRole("heading", { name });
 
 /** Go through the set-up as a household device, up to the waiting. */
 async function askToJoin(page: Page, name: string) {
@@ -45,8 +48,7 @@ test("a browser is set up as a personal and as a household device", async ({
   browser,
 }) => {
   const server = await startTestServer();
-  const { port } = new URL(server.origin);
-  const address = `https://heem.invalid:${port}/app/`;
+  const address = webAppAddress(server);
   const openWebApp = async (context: BrowserContext) => {
     const page = await context.newPage();
     await page.goto(address);
@@ -73,33 +75,10 @@ test("a browser is set up as a personal and as a household device", async ({
     });
 
     await test.step("personal, with a mailed code, also after a restart", async () => {
-      await webApp.getByRole("button", { name: "Get started" }).click();
-      await expect(
-        webApp.getByText("Do others use this browser too?"),
-      ).toBeVisible();
-      await next(webApp);
-      await webApp.getByLabel("Email").fill(ADMIN);
-      const before = server.mail.countTo(ADMIN);
-      await next(webApp);
-      await expect(heading(webApp, "Enter your code")).toBeVisible();
-      await webApp.getByRole("textbox", { name: "Code" }).focus();
-      await webApp.keyboard.type(await server.mail.codeTo(ADMIN, before));
-      await next(webApp);
-      await webApp.getByLabel("Device name").fill("Laptop");
-      await next(webApp);
-
-      const isSetUp = async () => {
-        // With the person's name once they have one.
-        await expect(
-          webApp.getByText(/^Set up (for|as a personal)/),
-        ).toBeVisible();
-        await expect(webApp.getByText("Connected.")).toBeVisible();
-        await expect(heading(webApp, "Lovelace")).toBeVisible();
-      };
-      await isSetUp();
+      await setUpAsPersonal(webApp, server, "Laptop");
       await webApp.close();
       webApp = await openWebApp(personal);
-      await isSetUp();
+      await isSetUpAsPersonal(webApp);
     });
 
     await test.step("household, approved while the page was closed", async () => {

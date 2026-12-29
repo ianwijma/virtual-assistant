@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./admin-danger-section": "./src/tablet/AdminDangerSection.tsx",
     "./assistant": "./src/windows/assistant.ts",
     "./cards": "./src/windows/cards.ts",
     "./feed.fake": "./src/notifications/feed.fake.ts",

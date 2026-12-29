@@ -1,5 +1,5 @@
 import { logo } from "@heem/assets/logo";
-import { OutOfReachBanner } from "@heem/ui";
+import { Button, OutOfReachBanner } from "@heem/ui";
 import type { SetUpAs } from "./session";
 
 /** How far this page is with its server. */
@@ -27,6 +27,8 @@ export function FirstScreen(props: {
   connection: Connection;
   setUpAs?: SetUpAs;
   onTryAgain: () => void;
+  /** Left out while there is nothing to set. */
+  onOpenSettings?: () => void;
 }) {
   const { connection, setUpAs } = props;
   return (
@@ -43,7 +45,9 @@ export function FirstScreen(props: {
           {connection === "connecting" ? "Connecting…" : "Connected."}
         </p>
       )}
-      {/* The way to Settings, with reset and sign out, goes here. */}
+      {props.onOpenSettings ? (
+        <Button onClick={props.onOpenSettings}>Settings</Button>
+      ) : null}
     </main>
   );
 }

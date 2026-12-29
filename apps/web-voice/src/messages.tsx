@@ -1,4 +1,5 @@
 // The pages of one message.
+import { couldNotClearBrowserWords } from "@heem/screens";
 import { Button } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import { MessageLine, MessagePage } from "./MessagePage";
@@ -130,6 +131,28 @@ export function NotSaved(props: {
   );
 }
 
+/**
+ * A reset or a sign-out was not finished, and this start could not finish it. The
+ * words are those of the installed app (`start-failed.html`).
+ */
+export function NotCleared({ onTryAgain }: { onTryAgain: () => void }) {
+  return (
+    <MessagePage
+      title="This device could not be cleared"
+      buttons={
+        <Button kind="primary" size="large" onClick={onTryAgain}>
+          Try again
+        </Button>
+      }
+    >
+      <MessageLine role="alert">
+        Some of what it held is still here, so Heem did not start. Try again, or
+        close Heem and open it again.
+      </MessageLine>
+    </MessagePage>
+  );
+}
+
 /** The saved copy is damaged. Only the person clears it (decision 2663). */
 export function Damaged(props: {
   onTryAgain: () => void;
@@ -145,9 +168,7 @@ export function Damaged(props: {
       await props.onReset();
     } catch {
       // A paused tab may stand in the way, and the browser does not say so.
-      setProblem(
-        "This browser did not clear it. Close Heem in other tabs, then reset again.",
-      );
+      setProblem(couldNotClearBrowserWords);
       setIsResetting(false);
     }
   };

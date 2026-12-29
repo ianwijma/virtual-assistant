@@ -87,6 +87,10 @@ export function followSignIn(
     show: (view: View) => void;
     /** Home greeted this browser, or could not be reached. */
     onConnection: (householdName: string | undefined) => void;
+    /** Home signed this browser in on the open connection, as this device. */
+    onSignedIn: (deviceId: string) => void;
+    /** A reset or a sign-out is noted, and goes on until the page loads anew. */
+    isResetUnderWay: () => boolean;
     /** This page and the server are of versions that do not work together. */
     onUpdateNeeded: () => void;
     /** What this browser stored cannot be read. */
@@ -269,10 +273,14 @@ export function followSignIn(
 
   const onWelcome = (welcome: Messages["session.welcome"]) => {
     handlers.onConnection(welcome.household_name);
-    if (welcome.device) openFirstScreen();
-    else if (!rejectsDevice(welcome)) return;
-    else if (view.at === "first") leaveAfterRemoval();
-    else if (waiting && view.at !== "finish_set_up") void announce(waiting);
+    if (welcome.device) {
+      handlers.onSignedIn(welcome.device);
+      openFirstScreen();
+    } else if (!rejectsDevice(welcome)) return;
+    else if (view.at === "first") {
+      // The reset clears the browser and loads anew, or says that it cannot.
+      if (!handlers.isResetUnderWay()) leaveAfterRemoval();
+    } else if (waiting && view.at !== "finish_set_up") void announce(waiting);
     else if (
       view.at === "starting" ||
       view.at === "out_of_reach" ||
@@ -316,8 +324,10 @@ export function followSignIn(
       isSetUpNeeded = true;
       if (view.at !== "first") show({ at: "finish_set_up" });
     } else if (type === "signin.withdrawn") onWithdrawn();
-    else if (type === "signin.granted") openFirstScreen();
-    else if (type === "signin.not_saved") {
+    else if (type === "signin.granted") {
+      handlers.onSignedIn((body as Messages["signin.granted"]).device);
+      openFirstScreen();
+    } else if (type === "signin.not_saved") {
       save = async () => {
         // It is answered with `signin.granted`, or with this again. Rejected: no
         // sign-in waits any more, so the page begins again.

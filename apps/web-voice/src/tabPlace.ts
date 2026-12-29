@@ -200,6 +200,15 @@ export function createTabPlace(
         become({ ...place, turn: ++turns });
       }
     },
+    /**
+     * Whether `turn` has the place right now, asked of the browser: a tab that
+     * was paused does not know yet that it lost it.
+     */
+    async has(turn: number) {
+      if (!isTurn(turn)) return false;
+      const who = locks && unlock ? await whoHolds(locks) : "ours";
+      return isTurn(turn) && who !== "another" && who !== "nobody";
+    },
     /** The core of `turn` is closed for good: another tab may have the place. */
     free(turn: number) {
       if (!isTurn(turn)) return;

@@ -14,6 +14,7 @@ export {
   type ResetState,
 } from "./resetRunner";
 export {
+  couldNotClearBrowserWords,
   deviceWords,
   failureWords,
   signOutSummaryOnHousehold,
