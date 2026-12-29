@@ -87,15 +87,17 @@ test("a report written in the web app reaches home", async ({ browser }) => {
     await test.step("one written while home is away, once home is back", async () => {
       await webApp.goto(webAppAddress(server));
       await isSetUpAsPersonal(webApp);
+      await server.stopForNow();
+      await expect(tryAgain(webApp)).toBeVisible();
       await openFeedback(webApp);
       await webApp.getByRole("button", { name: /^Report a bug/ }).click();
       await webApp.getByLabel("What went wrong?").fill("The timer is late");
-      await server.stopForNow();
-      await expect(tryAgain(webApp).first()).toBeAttached();
       await button(webApp, "Send").click();
-      await expect(webApp.getByLabel("What went wrong?")).toHaveCount(0);
+      const waiting = webApp.getByText("Waiting to send");
+      await expect(waiting).toBeVisible();
       await server.startAgain();
-      await expect(tryAgain(webApp)).toHaveCount(0);
+      // The core waits up to 30 seconds between two tries.
+      await expect(waiting).toHaveCount(0, { timeout: 60_000 });
       await isInPanel(panel, "The timer is late");
     });
   } catch (error) {
