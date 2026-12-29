@@ -884,7 +884,7 @@ impl NotificationHub {
     }
 
     /// The people whose list holds a notification: its owner, or everyone for a household
-    /// one, and those a rule handed it to.
+    /// one, and those a rule handed it to. A report is for the admins only.
     fn people_with_it(&self, stored: &Stored) -> BTreeSet<PersonId> {
         let mut people = stored
             .reached_people
@@ -894,6 +894,9 @@ impl NotificationHub {
         match &stored.notification.owner {
             NotificationOwner::Person { person } => {
                 people.insert(person.clone());
+            }
+            NotificationOwner::Household if stored.notification.feedback_report_key.is_some() => {
+                people.extend(self.directory.admins());
             }
             NotificationOwner::Household => people.extend(self.directory.people()),
         }
@@ -1233,7 +1236,12 @@ impl NotificationHub {
             .get(id)
             .ok_or(NotificationError::NotFound)?;
         let opens = matches!(action, NotificationAction::Open);
+        let is_report = stored.notification.feedback_report_key.is_some();
         let allowed = match &stored.notification.owner {
+            NotificationOwner::Household if is_report => person.is_some_and(|who| {
+                self.directory.admins().contains(who)
+                    || (opens && stored.reached_people.contains(who))
+            }),
             NotificationOwner::Household => true,
             NotificationOwner::Person { person: owner } => {
                 person == Some(owner)
@@ -2282,6 +2290,11 @@ impl NotificationHub {
         let copy = self
             .notifications
             .get(id)
+            // A change that waited may be for somebody who is no admin any more.
+            .filter(|stored| {
+                stored.notification.feedback_report_key.is_none()
+                    || self.change_targets(stored).contains(device)
+            })
             .and_then(|stored| self.copy_for(&stored.notification, device));
         let Some((notification, _)) = copy else {
             // Nothing the device may see: a change sent before is done.
@@ -2955,17 +2968,33 @@ mod tests {
             reached(&mut hub, NotificationOwner::Household),
             (names(&["ian-phone", "ian-web"]), names(&["sam-web"]))
         );
+        // A report is the admins' alone: a member's web app does not list it, and a member
+        // can do nothing with it.
+        let mut report = new_notification(NotificationOwner::Household, "Feedback");
+        report.feedback_report_key = Some("r1".to_owned());
+        let (report, out) = hub.post(report, Timestamp(1), monday);
+        assert_eq!(sorted(out), (names(&["ian-phone", "ian-web"]), names(&[])));
+        let mut acknowledge = |name: &str| {
+            hub.act(
+                &device("web"),
+                Some(&person(name)),
+                &report,
+                NotificationAction::Acknowledge,
+                Timestamp(1),
+                &calendar(),
+            )
+        };
+        assert!(acknowledge("sam").is_err());
+        let (_, told) = sorted(acknowledge("ian").unwrap());
+        assert_eq!(told, names(&["ian-phone", "ian-web"]));
         // Without a phone the open web app still gets it.
         let sam = NotificationOwner::Person {
             person: person("sam"),
         };
         assert_eq!(reached(&mut hub, sam), (names(&["sam-web"]), names(&[])));
-        // The web app that was closed lists both of Ian's when it opens, without an alert.
+        // The web app that was closed lists all three of Ian's when it opens, without an alert.
         let opened = hub.device_connected(&device("ian-closed"), Timestamp(2), monday);
-        assert_eq!(
-            sorted(opened),
-            (names(&[]), names(&["ian-closed", "ian-closed"]))
-        );
+        assert_eq!(sorted(opened), (names(&[]), names(&["ian-closed"; 3])));
 
         // A matching rule decides alone who alerts.
         hub.set_rules(vec![RoutingRule {
