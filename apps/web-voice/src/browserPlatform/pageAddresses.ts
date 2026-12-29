@@ -16,10 +16,11 @@ type EntryState = {
   /** The addresses before it, the nearest first. */
   heemBefore?: string[];
   /**
-   * The same page as the entry before it, for the Back that closes a sheet. It
-   * stays when the sheet is closed in another way, and is then passed over.
+   * The first page once more, on top of its own entry. A Back there would leave
+   * Heem, and with this one it can close a sheet. With nothing open a Back goes
+   * on from the entry below at once.
    */
-  isForSheet?: boolean;
+  isFirstAgain?: boolean;
 };
 
 const stateNow = () => (history.state ?? {}) as EntryState;
@@ -56,8 +57,19 @@ export function createPageAddresses(): PageAddresses {
   let entry = 0;
   // The person was asked already, or no question is needed.
   let isAllowed = false;
-  // That entry is the one for a sheet.
-  let isForSheet = false;
+  // The page that shows is on the second entry of the first page.
+  let isFirstAgain = false;
+
+  // Made once, before anything comes after the first page: a new entry drops
+  // what Forward would go to.
+  const hold = () => {
+    const { heemBefore = [] } = stateNow();
+    if (isFirstAgain || heemBefore.length > 0) return;
+    entry += 1;
+    isFirstAgain = true;
+    const state: EntryState = { heemEntry: entry, isFirstAgain };
+    history.pushState(state, "", window.location.href);
+  };
 
   const show = (address: string, inPlace: boolean) => {
     const path = START + address;
@@ -65,41 +77,30 @@ export function createPageAddresses(): PageAddresses {
     const { heemEntry, heemBefore = [] } = stateNow();
     if (isThere && heemEntry !== undefined) return;
     if (inPlace || isThere) {
-      const state: EntryState = { heemEntry: entry, heemBefore };
+      const state: EntryState = { heemEntry: entry, heemBefore, isFirstAgain };
       history.replaceState(state, "", urlOf(path));
-      isForSheet = false;
       return;
     }
     const left = read();
+    if (left !== undefined) hold();
     const before = left === undefined ? heemBefore : [left, ...heemBefore];
-    // The new page takes the place of an entry for a sheet.
-    if (!isForSheet) entry += 1;
+    entry += 1;
+    isFirstAgain = false;
     const state: EntryState = {
       heemEntry: entry,
       heemBefore: before.slice(0, KEPT_PAGES),
     };
-    if (isForSheet) history.replaceState(state, "", urlOf(path));
-    else history.pushState(state, "", urlOf(path));
-    isForSheet = false;
+    history.pushState(state, "", urlOf(path));
   };
 
   const goBack = (steps: number) => {
     isAllowed = true;
-    history.go(-steps - (isForSheet ? 1 : 0));
-  };
-
-  const hold = () => {
-    if (isForSheet) return;
-    entry += 1;
-    isForSheet = true;
-    const { heemBefore } = stateNow();
-    const state: EntryState = { heemEntry: entry, heemBefore, isForSheet };
-    history.pushState(state, "", window.location.href);
+    history.go(-steps);
   };
 
   const onChange: PageAddresses["onChange"] = ({ holdsInput, leave, goTo }) => {
     entry = stateNow().heemEntry ?? 0;
-    isForSheet = stateNow().isForSheet ?? false;
+    isFirstAgain = stateNow().isFirstAgain ?? false;
     isAllowed = false;
     isBeginningAgain = false;
     // The browser goes back to the page that still shows: nothing to follow.
@@ -127,13 +128,13 @@ export function createPageAddresses(): PageAddresses {
       }
       if (isReturning) return;
       const follow = () => {
-        // From an entry for a sheet that is closed already: this is the same
-        // page, so the person means the one before it.
-        const isSamePage = isForSheet && steps === -1;
+        const isOutOfHeem = isFirstAgain && steps < 0;
         entry = arrived;
-        isForSheet = stateNow().isForSheet ?? false;
-        isAllowed = isSamePage;
-        if (isSamePage) history.back();
+        isFirstAgain = stateNow().isFirstAgain ?? false;
+        isAllowed = false;
+        // The same page is below it, so the person means what was before Heem.
+        // Without anything there the browser stays.
+        if (isOutOfHeem) history.back();
         else goTo(read());
       };
       if (isAllowed) {
@@ -148,7 +149,8 @@ export function createPageAddresses(): PageAddresses {
           return;
         }
         isAllowed = true;
-        history.go(steps);
+        // From where it stands by then.
+        history.go(arrived - entry);
       });
       isAsking = !mayGo;
       if (mayGo) follow();

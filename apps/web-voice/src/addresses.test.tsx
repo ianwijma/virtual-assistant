@@ -79,12 +79,13 @@ test("an address opens its page, and Back goes to the page before", async () => 
   await press("Lists");
   await isAt("/app/lists");
   await press("Lists");
-  expect(history.length).toBe(entries + 1);
+  // The first page has two entries.
+  expect(history.length).toBe(entries + 2);
   await go(-1);
   await isAt("/app/timeline");
   await go(1);
   await isAt("/app/lists");
-  expect(history.length).toBe(entries + 1);
+  expect(history.length).toBe(entries + 2);
 });
 
 test("an address without a page takes that of the screen it opens on", async () => {
@@ -160,7 +161,39 @@ test("Back closes an open sheet first, and the next one goes to the page before"
   }
 });
 
-test("Back closes a sheet on the first page too, and one closed by hand costs no Back", async () => {
+test("who stays after Escape is asked again by Back", async () => {
+  await openAt("/app/timeline");
+  await isAt("/app/timeline");
+  await press("Settings");
+  await isAt("/app/settings");
+  const toggle = await screen.findByRole("switch", { name: "Reduced motion" });
+  await act(async () => {
+    fireEvent.click(toggle);
+  });
+  await act(async () => {
+    fireEvent.keyDown(window, { key: "Escape" });
+  });
+  await press("Stay");
+  await go(-1);
+  await press("Stay");
+  await isAt("/app/settings");
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+});
+
+test("a first page without anything open is left by one Back", async () => {
+  await openAt("/app/timeline");
+  await isAt("/app/timeline");
+  await press("Lists");
+  await isAt("/app/lists");
+  await go(-1);
+  await isAt("/app/timeline");
+  const back = vi.spyOn(history, "back").mockImplementation(() => {});
+  await go(-1);
+  expect(back).toHaveBeenCalledOnce();
+  back.mockRestore();
+});
+
+test("Back closes a sheet on the first page too, and Forward is kept", async () => {
   isWide = false;
   const width = window.innerWidth;
   window.innerWidth = 390;
@@ -171,14 +204,15 @@ test("Back closes a sheet on the first page too, and one closed by hand costs no
     await go(-1);
     await waitFor(() => expect(screen.queryByText("All areas")).toBeNull());
     await isAt("/app/timeline");
-    // The entry of that sheet is used for the next page.
     await press("Overview");
     await isAt("/app/overview");
+    await go(-1);
+    await isAt("/app/timeline");
     await press("All");
     await press("Close");
     await waitFor(() => expect(screen.queryByText("All areas")).toBeNull());
-    await go(-1);
-    await isAt("/app/timeline");
+    await go(1);
+    await isAt("/app/overview");
   } finally {
     window.innerWidth = width;
   }

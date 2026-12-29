@@ -171,7 +171,8 @@ export function ListsArea({
   };
   const deleteList = (listId: string) => {
     write("device_copy.list_delete", { list_id: listId });
-    if (openId === listId) setOpenId(undefined);
+    // With `onOpenListChange` the caller sees that the list is gone.
+    if (ownOpenId === listId) setOwnOpenId(undefined);
   };
   // Of a list that somebody shares, the copy names only the person's own share.
   const leave = async (list: HouseholdList) => {

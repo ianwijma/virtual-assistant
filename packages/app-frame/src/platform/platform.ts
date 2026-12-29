@@ -135,8 +135,8 @@ export interface PageAddresses {
   /** Goes that many pages back, without asking to leave this one. */
   goBack(steps: number): void;
   /**
-   * Something that a Back closes, such as a sheet, opened on this page: keeps an
-   * entry for that Back, also on the first page.
+   * Something that a Back closes, such as a sheet, opened on this page: that Back
+   * must come here, also on the first page, where it would leave Heem.
    */
   hold(): void;
   /** The person went back or forward. Returns the way to stop. */
