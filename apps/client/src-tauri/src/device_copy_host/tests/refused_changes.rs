@@ -16,7 +16,7 @@ const LIST: &str = "list:l1";
 const MILK: &str = "list:l1/item:milk";
 
 /// A device that holds the household's list "Shopping" with the line "Milk".
-async fn device() -> (Arc<DeviceCopy>, Arc<DeviceStore>, tempfile::TempDir) {
+async fn device() -> (Arc<OfflineCopy>, Arc<DeviceStore>, tempfile::TempDir) {
     let (copy, store, dir) = offline_copy();
     stored(
         &copy,
@@ -39,7 +39,7 @@ async fn device() -> (Arc<DeviceCopy>, Arc<DeviceStore>, tempfile::TempDir) {
 
 /// An event Sam made reaches the device.
 async fn stored(
-    copy: &DeviceCopy,
+    copy: &OfflineCopy,
     seq: u64,
     record_key: &str,
     kind: &str,
@@ -50,7 +50,7 @@ async fn stored(
 
 /// The same, in this log.
 async fn stored_in(
-    copy: &DeviceCopy,
+    copy: &OfflineCopy,
     log: LogId,
     seq: u64,
     record_key: &str,
@@ -74,7 +74,7 @@ async fn stored_in(
 }
 
 /// The page sends a message; the answer says whether it was carried out.
-async fn page<M: Message>(copy: &DeviceCopy, message: &M) -> bool {
+async fn page<M: Message>(copy: &OfflineCopy, message: &M) -> bool {
     let reply = copy
         .answer(&Envelope::new(MessageId(1), message).unwrap())
         .await
@@ -83,7 +83,7 @@ async fn page<M: Message>(copy: &DeviceCopy, message: &M) -> bool {
     done.unwrap().as_bool().unwrap()
 }
 
-async fn write_milk(copy: &DeviceCopy, text: Option<&str>, ticked: Option<bool>) {
+async fn write_milk(copy: &OfflineCopy, text: Option<&str>, ticked: Option<bool>) {
     let change = DeviceListItemChange {
         list_id: ListId("l1".into()),
         item_id: "milk".into(),
@@ -94,7 +94,12 @@ async fn write_milk(copy: &DeviceCopy, text: Option<&str>, ticked: Option<bool>)
 }
 
 /// The server refuses everything that waits, with this answer.
-async fn refuse(copy: &DeviceCopy, current: serde_json::Value, version: u64, reason: Option<&str>) {
+async fn refuse(
+    copy: &OfflineCopy,
+    current: serde_json::Value,
+    version: u64,
+    reason: Option<&str>,
+) {
     let refused = copy
         .sync
         .waiting()
@@ -121,7 +126,7 @@ async fn refuse(copy: &DeviceCopy, current: serde_json::Value, version: u64, rea
 /// The server refuses the first change that waits, as `version` stands, and stores the
 /// others from `stored_at` on. With `stored_first` it stores the first and refuses the rest.
 async fn answer_in_part(
-    copy: &DeviceCopy,
+    copy: &OfflineCopy,
     current: serde_json::Value,
     version: u64,
     stored_at: u64,
@@ -249,8 +254,8 @@ async fn after_a_move_a_newer_text_is_shown_before_it_is_changed() {
     assert_eq!(waiting[0].data["item_text"], "Milk, 2 litres");
 }
 
-async fn cards(copy: &DeviceCopy) -> Vec<DeviceRefusedChange> {
-    copy.sync_state().await.unwrap().refused_changes
+async fn cards(copy: &OfflineCopy) -> Vec<DeviceRefusedChange> {
+    copy.sync_state().await.refused_changes
 }
 
 fn text(text: &str) -> DeviceChangeValue {
@@ -261,8 +266,14 @@ fn milk_is(text: &str) -> serde_json::Value {
     json!({ "list_id": "l1", "item_id": "milk", "item_text": text, "ticked": false })
 }
 
-fn shopping(store: &DeviceStore) -> Vec<HouseholdList> {
-    device_lists::read(store, None).unwrap().lists
+/// The lists as a page reads them from this store.
+fn shopping(store: &Arc<DeviceStore>) -> Vec<HouseholdList> {
+    let read = Envelope::new(MessageId(1), &DeviceListsRead {}).unwrap();
+    let copy = OfflineCopy::new(store.clone());
+    let reply = futures::executor::block_on(copy.answer(&read)).unwrap();
+    serde_json::from_value::<DeviceLists>(reply.body)
+        .unwrap()
+        .lists
 }
 
 #[tokio::test]
@@ -282,7 +293,7 @@ async fn both_values_are_kept_over_a_restart_and_use_mine_changes_it_again() {
     // The app restarts.
     drop((copy, store));
     let store = Arc::new(DeviceStore::open(dir.path().join("device.sqlite")).unwrap());
-    let copy = DeviceCopy::new(store.clone(), Arc::new(|| None));
+    let copy = OfflineCopy::new(store.clone());
     let shown = cards(&copy).await;
     assert_eq!(shown.len(), 1);
     let card = &shown[0];
@@ -312,14 +323,14 @@ async fn both_values_are_kept_over_a_restart_and_use_mine_changes_it_again() {
 }
 
 /// Refuse a change of Milk to "Milk, 2 litres", where "Milk, 1 litre" stands at 3.
-async fn milk_refused(copy: &DeviceCopy) {
+async fn milk_refused(copy: &OfflineCopy) {
     write_milk(copy, Some("Milk, 2 litres"), None).await;
     refuse(copy, milk_is("Milk, 1 litre"), 3, None).await;
     let stands = milk_is("Milk, 1 litre");
     stored(copy, 3, MILK, "list.item_changed", stands).await;
 }
 
-async fn use_mine(copy: &DeviceCopy) -> Vec<Change> {
+async fn use_mine(copy: &OfflineCopy) -> Vec<Change> {
     let change_id = cards(copy).await.remove(0).change_id;
     assert!(page(copy, &DeviceRefusedChangeUseMine { change_id }).await);
     assert!(cards(copy).await.is_empty());
@@ -429,7 +440,7 @@ async fn a_record_removed_after_the_refusal_stands_as_removed() {
 
 /// The device is signed in as "d1", and rings Ian's alarm "Wake" at 07:30 and the
 /// timer "Eggs", which Ian set just now for ten minutes.
-async fn device_with_timers() -> (Arc<DeviceCopy>, Arc<DeviceStore>, tempfile::TempDir) {
+async fn device_with_timers() -> (Arc<OfflineCopy>, Arc<DeviceStore>, tempfile::TempDir) {
     let (copy, store, dir) = offline_copy();
     store
         .keep_signed_in_device(&DeviceId("d1".into()), 1)

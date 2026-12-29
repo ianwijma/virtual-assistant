@@ -33,9 +33,9 @@ use heem_protocol::ids::{ChangeId, ListId, LogId, PersonId, Version};
 use heem_protocol::sync::Change;
 
 use crate::device_copy::Notice;
-use crate::storage::DeviceStore;
+use crate::once_stored;
 use crate::storage::lists::{StoredList, StoredListItem};
-use crate::timers::now;
+use crate::storage::{DeviceStore, now};
 
 /// The list a write was about, the item it made, and whether it was saved.
 type Written = (ListId, Option<String>, Result<bool, PortError>);
@@ -54,7 +54,7 @@ pub async fn answer(
         own_person,
     };
     let (list_id, item_id, written) = writer.write(message).await?;
-    let saved = match written {
+    let saved = match once_stored(store, written).await {
         Ok(saved) => saved,
         Err(error) => {
             eprintln!("heem: could not save the list write: {error}");

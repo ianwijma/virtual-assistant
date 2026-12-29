@@ -7,6 +7,8 @@ publish.workspace = true
 license.workspace = true
 
 [features]
+# For the tests of other crates: a session handle on a fake connection.
+test-support = []
 # The Tauri glue for the desktop app. Off by default, so nothing of Tauri is built.
 tauri = ["dep:tauri"]
 # The native `Network`: TLS to the server, pinned to the fingerprint of its key.

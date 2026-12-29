@@ -10,9 +10,11 @@ use std::path::{Path, PathBuf};
 
 use heem_core::clipboard::device::SystemClipboard;
 use heem_core::ports::PortError;
+pub use heem_device_copy::sha256_hex;
 use heem_protocol::clipboard::ClipboardContent;
 use sha2::{Digest, Sha256};
 
+use crate::device_copy_host::home_files;
 use crate::figures::{ConnectionSource, SnapshotFetcher};
 use crate::storage::DeviceStore;
 use crate::storage::clipboard::{StagedContentFile, StoredClipboardRow};
@@ -87,14 +89,6 @@ impl<R: std::io::Read> std::io::Read for HashingReader<R> {
         self.size += read as u64;
         Ok(read)
     }
-}
-
-/// The SHA-256 of bytes, in lower-case hex.
-pub fn sha256_hex(content_bytes: &[u8]) -> String {
-    Sha256::digest(content_bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 /// The media type of a file, from its extension.
@@ -335,22 +329,8 @@ async fn local_content_path(
     {
         return Ok(path);
     }
-    let target = connection().ok_or_else(|| PortError::unavailable("not connected"))?;
-    // Read before the fetch: a sign-out during it must not get the bytes kept.
-    let generation = store.reset_generation();
-    let content_bytes = SnapshotFetcher::new(&target)?
-        .get_clipboard_content(id)
-        .await?
-        .ok_or_else(|| PortError::unavailable("the content is not on the server yet"))?;
-    if sha256_hex(&content_bytes) != content.content_sha256 {
-        return Err(PortError::other(
-            "clipboard content does not match its hash",
-        ));
-    }
-    let kept = store.keep_clipboard_content_bytes(id, &content_bytes, generation);
-    if !kept.await? {
-        return Err(PortError::other("clipboard item is gone"));
-    }
+    let files = home_files(connection)?.ok_or_else(|| PortError::unavailable("not connected"))?;
+    heem_device_copy::fetch_clipboard_content(store, &*files, row).await?;
     store
         .clipboard_content_path(id)
         .ok_or_else(|| PortError::other("clipboard content was not kept"))

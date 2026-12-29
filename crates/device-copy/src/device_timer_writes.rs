@@ -24,19 +24,20 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::device_copy::TimersNotice;
-use crate::storage::DeviceStore;
+use crate::once_stored;
+use crate::storage::{DeviceStore, now};
 use crate::system_calendar::household_calendar;
-use crate::timers::{now, snooze_timer, stop_timer};
+use crate::timers::{snooze_timer, stop_timer};
 
 /// Answer a `device_copy.timer_*` write. None: the message is not one.
-pub fn answer(
+pub async fn answer(
     store: &Arc<DeviceStore>,
     own_person: Option<PersonId>,
     notice: &TimersNotice,
     message: &Envelope,
 ) -> Option<DeviceCopyReply> {
     let (timer_id, written) = write(store, own_person, message)?;
-    let saved = match written {
+    let saved = match once_stored(store, written).await {
         Ok(saved) => saved,
         Err(error) => {
             eprintln!("heem: could not save the timer write: {error}");
