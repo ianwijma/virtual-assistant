@@ -1820,6 +1820,28 @@ Done when: A person does in the browser what they do in the phone app, by touch 
 
 Design: [web app](design/technical/clients/web-voice.md), [phone and tablet app](design/technical/clients/mobile.md), [the look of the phone app](design/visual/phone.md), [feedback](design/technical/server/feedback.md).
 
+### Web app 8: notifications while it is open
+
+A building thread. Slice 8 of [the web app plan](https://artifact.wijma.cloud/page/uqvy0o27), which keeps the state of these slices in place of the Heem Build Plan.
+
+- A notification that no rule matches goes to the person's phone, and now also to each personal web app of theirs that is open. A household one goes to those of the admins.
+- What went elsewhere while a web app was closed is in its list when it opens, without an alert.
+- The same list, cards and actions as in the app.
+- The browser's own notifications on a personal page, with title and text, while the page is open but not in view. A card in the Overview switches them on, and a switch in Settings turns them off.
+- They go away when they are settled, and all of them at a sign-out, a reset or when home removed the browser.
+- A touch opens the same as a touch on the row. A report opens its review in the admin panel.
+- They are shown through a small service worker for `/app` only, which leaves room for push and for keeping the page itself.
+- Several pull requests: the server first, then the page.
+- Not in it: a closed page. Push is a part of its own in [the plan for iPhone and iPad](web-app-iphone-plan.md#push-from-the-server). Nor the household's screen (slice 11), nor opening without home (slice 13).
+
+Owns: the notifications and the service worker in `apps/web-voice`. It also changes `crates/core/src/notifications`, `apps/server/src/bootstrap/notifications.rs`, `packages/app-frame` and one line in `apps/web-admin`.
+
+Needs: Web app 7.
+
+Done when: A notification reaches a person who has the page open, also when they look at another tab, and what they do with it shows on their other devices.
+
+Design: [web app](design/technical/clients/web-voice.md#notifications), [notifications and routing](design/technical/server/notifications-and-routing.md#routing).
+
 ### Web app 9: sound in the browser
 
 A building thread. Slice 9 of [the web app plan](https://artifact.wijma.cloud/page/uqvy0o27), which keeps the state of these slices in place of the Heem Build Plan.

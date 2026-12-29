@@ -265,9 +265,19 @@ in every browser that can (decision 2630).
   computer or phone may hide them on its lock screen. A household page does
   not use them: it is made to be in view, and shows its cards in the page
   by the rules of a household device.
-- **They are switched on with a button** in Notifications, since a browser
-  asks for leave only after a touch. When the person refused, the page says
-  how to allow them later.
+- **They are switched on with a button,** since a browser asks for leave only
+  after a touch. A card in the Overview, "Get notifications here", says what it
+  does and has "Not now" and "Turn on" (decision 2706). After "Not now" it
+  stays away.
+- **A switch in Settings turns them off, or on later:** "Notifications in this
+  browser", under Notifications (decision 2707). It counts for this browser
+  only and is kept in it.
+- **When the browser blocks them, the page says how to allow them** (decision
+  2708): a bar in the Overview right after the refusal, until "OK", and in
+  Settings, where the switch is then off, for as long as it lasts.
+- **A touch on one opens the same as a touch on its row** (decision 2709): an
+  email opens that email, a list that list, a report its review in the admin
+  panel. Everything else opens the Overview.
 - **They belong to the person who is signed in.** One is taken away when it
   is settled, and all of them at a reset, a sign-out or when home removed
   the device. A closed page cannot take one away: it does so when it opens.
@@ -277,6 +287,8 @@ in every browser that can (decision 2630).
 - **A notification counts as received once it is stored** in the saved copy.
   One that was shown while the page was closed is stored when it opens. When
   the page opens again, it catches up without telling the same thing twice.
+- **What went to the phone while the page was closed is in the list when it
+  opens,** marked new and without an alert (decision 2710).
 
 ## iPhone and iPad
 
@@ -362,20 +374,3 @@ Assumed, needing a build to confirm:
   do, "You can still type." and one button. There is one for a refused
   microphone, no microphone, a microphone another app took, no trusted
   certificate, and no sound. The words are shown in a picture.
-- How does a person switch on the browser's notifications in the Overview?
-  Suggested answer: a bar under the title, "Get notifications here", with "Not
-  now" and "Turn on". After "Not now" it stays away.
-- Where does a person switch the browser's notifications off again?
-  Suggested answer: a switch "Notifications in this browser" in Settings, under
-  Notifications. It also switches them on, after "Not now".
-- What does the web app say when the browser blocks its notifications?
-  Suggested answer: right after the refusal, a bar in the Overview says how to
-  allow them, until "OK". In Settings the switch is off and says the same for
-  as long as the browser blocks them.
-- A notification went to the phone while the web app was closed. What does the
-  web app do when it opens?
-  Suggested answer: it is in the list, marked new, without an alert.
-- What opens at a touch on a browser's notification?
-  Suggested answer: the same as a touch on its row: an email opens that email,
-  a list that list, a report its review in the admin panel. Everything else
-  opens the Overview.

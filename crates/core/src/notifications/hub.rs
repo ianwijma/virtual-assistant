@@ -818,6 +818,11 @@ impl NotificationHub {
             &self.connected,
         );
         let mut out = Vec::new();
+        self.list_in_web_apps(
+            &id,
+            |device| routes.iter().any(|(routed, _)| routed == device),
+            &mut out,
+        );
         for (device, arrival) in routes {
             // The device it came from already showed it.
             if origin_device.as_ref() == Some(&device) {
@@ -845,6 +850,7 @@ impl NotificationHub {
         self.latest_now = now;
         let id = self.create(new, now);
         let mut out = Vec::new();
+        self.list_in_web_apps(&id, |other| other == &device, &mut out);
         self.deliver(
             Delivery::new(id.clone(), device, arrival),
             now,
@@ -852,6 +858,46 @@ impl NotificationHub {
             &mut out,
         );
         (id, out)
+    }
+
+    /// Put a new notification in the list of the personal web apps that get no delivery of
+    /// it, without an alert: at once, or when a closed one opens. A web app keeps no other
+    /// way to learn of what went to a phone only.
+    fn list_in_web_apps(
+        &mut self,
+        id: &NotificationId,
+        is_delivered_to: impl Fn(&DeviceId) -> bool,
+        out: &mut Vec<Outgoing>,
+    ) {
+        let Some(stored) = self.notifications.get(id) else {
+            return;
+        };
+        let web_apps: BTreeSet<DeviceId> = self
+            .people_with_it(stored)
+            .iter()
+            .flat_map(|person| self.directory.web_apps_of(person))
+            .filter(|device| !is_delivered_to(device))
+            .collect();
+        for device in web_apps {
+            self.emit_changed(id, &device, None, out);
+        }
+    }
+
+    /// The people whose list holds a notification: its owner, or everyone for a household
+    /// one, and those a rule handed it to.
+    fn people_with_it(&self, stored: &Stored) -> BTreeSet<PersonId> {
+        let mut people = stored
+            .reached_people
+            .iter()
+            .cloned()
+            .collect::<BTreeSet<_>>();
+        match &stored.notification.owner {
+            NotificationOwner::Person { person } => {
+                people.insert(person.clone());
+            }
+            NotificationOwner::Household => people.extend(self.directory.people()),
+        }
+        people
     }
 
     /// Give a device a notification it does not have yet, silently and at
@@ -2160,12 +2206,8 @@ impl NotificationHub {
     fn change_targets(&self, stored: &Stored) -> BTreeSet<DeviceId> {
         let mut devices = stored.delivered_to.clone();
         devices.extend(self.active_origin(&stored.notification));
-        let people: Vec<PersonId> = match &stored.notification.owner {
-            NotificationOwner::Person { person } => vec![person.clone()],
-            NotificationOwner::Household => self.directory.people(),
-        };
-        for person in people.iter().chain(&stored.reached_people) {
-            devices.extend(self.directory.devices_of(person));
+        for person in self.people_with_it(stored) {
+            devices.extend(self.directory.devices_of(&person));
         }
         devices
     }
@@ -2882,29 +2924,50 @@ mod tests {
         for name in ["ian-phone", "ian-web", "sam-web"] {
             hub.device_connected(&device(name), Timestamp(0), monday);
         }
-        let reached = |hub: &mut NotificationHub, owner: NotificationOwner| {
-            let (_, out) = hub.post(new_notification(owner, "email"), Timestamp(1), monday);
-            let mut devices: Vec<String> = out.into_iter().map(|o| o.device.0).collect();
-            devices.sort();
-            devices
+        // The devices that alert, and those that only list it.
+        let sorted = |out: Vec<Outgoing>| {
+            let mut alerted = Vec::new();
+            let mut listed = Vec::new();
+            for Outgoing { device, message } in out {
+                match message {
+                    OutgoingMessage::Delivered(_) => alerted.push(device.0),
+                    OutgoingMessage::Changed(_) => listed.push(device.0),
+                    other => panic!("not expected: {other:?}"),
+                }
+            }
+            alerted.sort();
+            (alerted, listed)
         };
+        let reached = |hub: &mut NotificationHub, owner: NotificationOwner| {
+            sorted(
+                hub.post(new_notification(owner, "email"), Timestamp(1), monday)
+                    .1,
+            )
+        };
+        let names = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
 
-        assert_eq!(reached(&mut hub, ian()), ["ian-phone", "ian-web"]);
-        // The admins' open web apps, and no member's.
+        assert_eq!(
+            reached(&mut hub, ian()),
+            (names(&["ian-phone", "ian-web"]), names(&[]))
+        );
+        // The admins' open web apps alert. A member's only lists it.
         assert_eq!(
             reached(&mut hub, NotificationOwner::Household),
-            ["ian-phone", "ian-web"]
+            (names(&["ian-phone", "ian-web"]), names(&["sam-web"]))
         );
         // Without a phone the open web app still gets it.
         let sam = NotificationOwner::Person {
             person: person("sam"),
         };
-        assert_eq!(reached(&mut hub, sam), ["sam-web"]);
-        // Nothing waits for the web app that was closed.
+        assert_eq!(reached(&mut hub, sam), (names(&["sam-web"]), names(&[])));
+        // The web app that was closed lists both of Ian's when it opens, without an alert.
         let opened = hub.device_connected(&device("ian-closed"), Timestamp(2), monday);
-        assert!(opened.is_empty());
+        assert_eq!(
+            sorted(opened),
+            (names(&[]), names(&["ian-closed", "ian-closed"]))
+        );
 
-        // A matching rule decides alone.
+        // A matching rule decides alone who alerts.
         hub.set_rules(vec![RoutingRule {
             rule_id: "to-phone".to_owned(),
             owner: ian(),
@@ -2913,7 +2976,10 @@ mod tests {
             targets: vec![RuleTarget::Device(device("ian-phone"))],
             arrival: Arrival::Sound,
         }]);
-        assert_eq!(reached(&mut hub, ian()), ["ian-phone"]);
+        assert_eq!(
+            reached(&mut hub, ian()),
+            (names(&["ian-phone"]), names(&["ian-closed", "ian-web"]))
+        );
     }
 
     #[test]
