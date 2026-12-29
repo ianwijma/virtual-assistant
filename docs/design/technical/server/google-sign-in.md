@@ -90,6 +90,8 @@ these two scopes.
   `signin.google_cancel` or `google_accounts.link_cancel`, also while Google
   is being asked. Linking only happens in answer to a check, so an attempt
   nobody asks about links nothing.
+- **A linking also ends with who asked for it:** when the device is signed
+  out or the person removed while Google is being asked, nothing is linked.
 - **When an admin changes or empties the app at Google, every attempt
   ends.**
 - **The device shows by itself that a code has run out,** also without a
@@ -109,6 +111,12 @@ these two scopes.
   the code of somebody else signs that device in as themselves. That is so
   with every sign-in of this kind. Google's page names the app, and only a
   device that reaches the server can ask for a code.
+- **Accepted: a device nobody uses.** When the reply that registers a device
+  gets lost, the person signs in again. The first device stays in the list
+  until it is removed.
+- **Accepted: closing the page at the very moment Google answers** can still
+  link the account. The person approved it at Google themselves, and gets the
+  notification.
 
 ## Verified and assumed
 

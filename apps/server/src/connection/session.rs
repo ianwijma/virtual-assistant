@@ -2956,7 +2956,7 @@ impl Session {
         let earlier = self.waiting_device.clone();
         self.cancel_waiting();
         let result = match register.kind {
-            DeviceKind::Personal => self.register_personal(re, register),
+            DeviceKind::Personal => self.register_personal(re, register).await,
             DeviceKind::Household => self.register_household(re, register),
         };
         // A request this connection now waits as, or is being granted, stays. So does
@@ -3040,7 +3040,11 @@ impl Session {
         Ok(())
     }
 
-    fn register_personal(&mut self, re: MessageId, register: Register) -> Result<(), PortError> {
+    async fn register_personal(
+        &mut self,
+        re: MessageId,
+        register: Register,
+    ) -> Result<(), PortError> {
         let refused = Refused {
             reason: RefusedReason::Wrong,
         };
@@ -3059,7 +3063,7 @@ impl Session {
             return Ok(());
         };
         if let Some(token) = self.google_attempt.take()
-            && !self.state.google_sign_in.use_sign_in(&token)
+            && !self.state.google_sign_in.use_sign_in(&token).await
         {
             let reason = RefusedReason::Expired;
             self.reply(re, &Refused { reason });

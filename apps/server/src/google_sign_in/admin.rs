@@ -61,7 +61,8 @@ impl GoogleSignIn {
                     // asked.
                     let (service, actor, person) = (self.clone(), actor.clone(), person.clone());
                     tokio::spawn(async move {
-                        match service.check_link(&person, &message.attempt_token).await {
+                        let token = &message.attempt_token;
+                        match service.check_link(&actor.device, &person, token).await {
                             Checked::Waiting => service.reply(&actor, re, &GoogleWaiting {}),
                             Checked::Done(accounts) => service.reply(&actor, re, &accounts),
                             Checked::Refused(reason) => {

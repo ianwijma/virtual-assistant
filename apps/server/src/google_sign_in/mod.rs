@@ -23,7 +23,7 @@ use heem_protocol::MessageIds;
 use heem_protocol::google_sign_in::{
     GoogleAccount, GoogleAccounts, GoogleCode, GoogleRefusedReason,
 };
-use heem_protocol::ids::{Credential, PersonId};
+use heem_protocol::ids::{Credential, DeviceId, PersonId};
 
 use crate::connection::Registry;
 use crate::db::Database;
@@ -237,9 +237,14 @@ impl GoogleSignIn {
     }
 
     /// Use an accepted sign-in to register a device. That is done once: false when it was
-    /// used or cancelled, or when an admin changed or turned off Google since.
-    pub fn use_sign_in(&self, attempt_token: &str) -> bool {
-        self.end(attempt_token, None)
+    /// used or cancelled, when it took too long, or when an admin changed or turned off
+    /// Google since.
+    pub async fn use_sign_in(&self, attempt_token: &str) -> bool {
+        let Some((_, attempt)) = self.attempt(attempt_token, None) else {
+            return false;
+        };
+        let kept_until = attempt.progress.lock().await.kept_until;
+        self.end(attempt_token, None) && kept_until > self.clock.monotonic_ms()
     }
 
     /// The person went back or left: the attempt signs nobody in and links nothing.
@@ -318,7 +323,12 @@ impl GoogleSignIn {
 
     /// Link the account to the person, once they are done on Google's page. An attempt links
     /// once: after that a check only tells which accounts are linked now.
-    async fn check_link(&self, person: &PersonId, attempt_token: &str) -> Checked<GoogleAccounts> {
+    async fn check_link(
+        &self,
+        device: &DeviceId,
+        person: &PersonId,
+        attempt_token: &str,
+    ) -> Checked<GoogleAccounts> {
         let Some((hash, attempt)) = self.attempt(attempt_token, Some(person)) else {
             return Checked::Refused(GoogleRefusedReason::Expired);
         };
@@ -328,10 +338,17 @@ impl GoogleSignIn {
             Checked::Waiting => return Checked::Waiting,
             Checked::Refused(reason) => return Checked::Refused(reason),
         };
+        // No device is registered with a link.
+        progress.kept_until = progress.valid_until;
         if !progress.is_linked {
             // Held until the account is linked, so that a cancel comes before it or after.
             let attempts = self.attempts.lock().unwrap();
-            if !attempts.contains_key(&hash) {
+            // The device may be signed out, or the person removed, while Google was asked.
+            let is_theirs = match self.identity.device_by_id(device) {
+                Ok(device) => device.is_some_and(|device| device.person.as_ref() == Some(person)),
+                Err(error) => return Checked::Refused(unavailable(&error)),
+            };
+            if !is_theirs || !attempts.contains_key(&hash) {
                 return Checked::Refused(GoogleRefusedReason::Expired);
             }
             match self.link(person, account) {

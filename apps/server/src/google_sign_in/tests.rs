@@ -17,6 +17,8 @@ use heem_protocol::google_sign_in::{
     GoogleSettings, GoogleSettingsWrite,
 };
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
+use heem_protocol::session::Capabilities;
+use heem_protocol::signin::DeviceKind;
 use heem_protocol::{Message, MessageId};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
@@ -28,7 +30,7 @@ use crate::bootstrap::HouseholdCalendar;
 use crate::bootstrap::notifications::{RegistryDeviceSender, TableDirectory};
 use crate::connection::{Command, Registry};
 use crate::db::Database;
-use crate::identity::Identity;
+use crate::identity::{Identity, NewDevice};
 use crate::notifications::NotificationService;
 use crate::vault::Vault;
 
@@ -130,6 +132,17 @@ async fn world() -> World {
         .invite_person("robin@home.example", heem_protocol::people::Role::Member)
         .unwrap()
         .id;
+    for (id, person) in [("panel", &robin), ("sam-panel", &sam)] {
+        let device = NewDevice {
+            id: DeviceId(id.into()),
+            kind: DeviceKind::Personal,
+            person: Some(person.clone()),
+            name: "Browser".into(),
+            room: None,
+            capabilities: Capabilities::default(),
+        };
+        identity.register_device(device).unwrap();
+    }
     let registry = Arc::new(Registry::new());
     let (commands, replies) = unbounded_channel();
     let connection = registry.register(commands);
@@ -203,6 +216,17 @@ impl World {
         *self.next.lock().unwrap() = Ok(claims(id, email));
     }
 
+    /// Check a link from the person's own browser.
+    async fn check_link(&self, person: &PersonId, token: &str) -> Checked<GoogleAccounts> {
+        let device = if *person == self.robin {
+            "panel"
+        } else {
+            "sam-panel"
+        };
+        let device = DeviceId(device.into());
+        self.google.check_link(&device, person, token).await
+    }
+
     /// Sign in with what Google answers now: who it is, or why not.
     async fn sign_in(&self) -> Result<PersonId, GoogleRefusedReason> {
         let code = self.google.start_sign_in().await?;
@@ -260,9 +284,9 @@ async fn a_linked_account_signs_in_its_person_until_it_is_unlinked() {
         world.google.check_sign_in(&code.attempt_token).await,
         Checked::Refused(expired)
     );
-    let other = world.google.check_link(&world.sam, &code.attempt_token);
+    let other = world.check_link(&world.sam, &code.attempt_token);
     assert_eq!(other.await, Checked::Refused(expired));
-    let linked = world.google.check_link(&world.robin, &code.attempt_token);
+    let linked = world.check_link(&world.robin, &code.attempt_token);
     let Checked::Done(GoogleAccounts { accounts, .. }) = linked.await else {
         panic!("not linked");
     };
@@ -278,7 +302,7 @@ async fn a_linked_account_signs_in_its_person_until_it_is_unlinked() {
         let code = world.google.start(Some(person.clone())).await.unwrap();
         world.clock.advance(5000);
         assert_eq!(
-            world.google.check_link(person, &code.attempt_token).await,
+            world.check_link(person, &code.attempt_token).await,
             Checked::Refused(GoogleRefusedReason::AccountTaken)
         );
     }
@@ -307,7 +331,7 @@ async fn an_attempt_links_once_also_when_it_is_checked_again() {
     let code = world.google.start(Some(world.robin.clone())).await.unwrap();
     world.chosen("g-robin", "robin.private@gmail.com");
     world.clock.advance(5000);
-    let check = || world.google.check_link(&world.robin, &code.attempt_token);
+    let check = || world.check_link(&world.robin, &code.attempt_token);
     assert!(matches!(check().await, Checked::Done(linked) if linked.accounts.len() == 1));
     world.google.store.unlink(&world.robin, "g-robin").unwrap();
     assert!(matches!(check().await, Checked::Done(linked) if linked.accounts.is_empty()));
@@ -331,8 +355,8 @@ async fn a_sign_in_registers_one_device_and_none_once_google_is_turned_off() {
     // Naming the device may take a while.
     world.clock.advance(10 * 60 * 1000);
     world.google.start_sign_in().await.unwrap();
-    assert!(world.google.use_sign_in(&first));
-    assert!(!world.google.use_sign_in(&first));
+    assert!(world.google.use_sign_in(&first).await);
+    assert!(!world.google.use_sign_in(&first).await);
     let expired = GoogleRefusedReason::Expired;
     let again = world.google.check_sign_in(&first).await;
     assert_eq!(again, Checked::Refused(expired));
@@ -342,9 +366,49 @@ async fn a_sign_in_registers_one_device_and_none_once_google_is_turned_off() {
         client_secret: None,
     };
     world.send(Role::Admin, &off).await;
-    assert!(!world.google.use_sign_in(&second));
+    assert!(!world.google.use_sign_in(&second).await);
     let again = world.google.check_sign_in(&second).await;
     assert!(matches!(again, Checked::Refused(_)));
+}
+
+#[tokio::test]
+async fn an_accepted_sign_in_ends_after_an_hour() {
+    let mut world = world().await;
+    world.set_up().await;
+    world.chosen("g-sam", "sam@gmail.com");
+    let token = world.google.start_sign_in().await.unwrap().attempt_token;
+    world.clock.advance(5000);
+    let checked = world.google.check_sign_in(&token).await;
+    assert!(matches!(checked, Checked::Done(_)));
+    world.clock.advance(61 * 60 * 1000);
+    assert!(!world.google.use_sign_in(&token).await);
+}
+
+#[tokio::test]
+async fn a_link_ends_with_the_device_and_with_the_person_that_asked() {
+    for is_person_removed in [false, true] {
+        let mut world = world().await;
+        world.set_up().await;
+        let code = world.google.start(Some(world.robin.clone())).await.unwrap();
+        world.chosen("g-robin", "robin.private@gmail.com");
+        world.clock.advance(5000);
+        let closed = world.gate.closed.clone().lock_owned().await;
+        let check = world.check_link(&world.robin, &code.attempt_token);
+        let meanwhile = async {
+            world.gate.is_asked.notified().await;
+            if is_person_removed {
+                world.identity.remove_person(&world.robin).unwrap();
+            } else {
+                let panel = DeviceId("panel".into());
+                assert!(world.identity.revoke_device(&panel).unwrap());
+            }
+            drop(closed);
+        };
+        let (checked, ()) = tokio::join!(check, meanwhile);
+        let expired = GoogleRefusedReason::Expired;
+        assert_eq!(checked, Checked::Refused(expired));
+        assert_eq!(world.google.store.accounts_of(&world.robin).unwrap(), []);
+    }
 }
 
 #[tokio::test]
