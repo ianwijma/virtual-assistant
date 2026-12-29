@@ -97,20 +97,37 @@ pub fn phone_in(c: &rusqlite::Connection, person: &PersonId) -> rusqlite::Result
     .map(|id| id.map(DeviceId))
 }
 
-/// The desktops of a person, read on a connection: their personal devices that are not
-/// revoked and have the form `desktop`, when the person is not removed.
+/// The desktops of a person, read on a connection, as [`devices_of_form`] finds them.
 /// The notification directory uses it.
 pub fn desktops_in(c: &rusqlite::Connection, person: &PersonId) -> rusqlite::Result<Vec<DeviceId>> {
+    devices_of_form(c, person, DeviceForm::Desktop)
+}
+
+/// The personal web apps of a person, read on a connection, as [`devices_of_form`] finds
+/// them. The notification directory uses it.
+pub fn web_apps_in(c: &rusqlite::Connection, person: &PersonId) -> rusqlite::Result<Vec<DeviceId>> {
+    devices_of_form(c, person, DeviceForm::WebApp)
+}
+
+/// The personal devices of a person that are not revoked and have this form, when the
+/// person is not removed.
+fn devices_of_form(
+    c: &rusqlite::Connection,
+    person: &PersonId,
+    form: DeviceForm,
+) -> rusqlite::Result<Vec<DeviceId>> {
     let mut statement = c.prepare(
         "SELECT d.device_id FROM devices d
          JOIN device_forms f ON f.device_id = d.device_id
          JOIN people p ON p.person_id = d.person_id
          WHERE d.person_id = ?1 AND d.device_kind = 'personal'
            AND p.removed_at IS NULL
-           AND d.revoked_at IS NULL AND f.device_form = 'desktop'
+           AND d.revoked_at IS NULL AND f.device_form = ?2
          ORDER BY d.registered_at, d.rowid",
     )?;
-    let found = statement.query_map([&person.0], |row| row.get(0).map(DeviceId))?;
+    let found = statement.query_map(params![person.0, form_text(form)], |row| {
+        row.get(0).map(DeviceId)
+    })?;
     found.collect()
 }
 
@@ -209,6 +226,12 @@ mod tests {
         assert_eq!(phone_of(&identity, &person), None);
         let desktops = identity.db.with(|c| desktops_in(c, &person)).unwrap();
         assert!(desktops.is_empty());
+        // The web app is found as one, the admin panel is not, and a revoked one is gone.
+        let web_app = DeviceId("web-app".to_string());
+        let web_apps = || identity.db.with(|c| web_apps_in(c, &person)).unwrap();
+        assert_eq!(web_apps(), [web_app.clone()]);
+        assert!(identity.revoke_device(&web_app).unwrap());
+        assert!(web_apps().is_empty());
     }
 
     #[test]

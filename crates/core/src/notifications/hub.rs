@@ -164,7 +164,8 @@ pub struct NewNotification {
     /// The feedback report it is about.
     pub feedback_report_key: Option<String>,
     /// A notification that no rule matches also reaches the own desktops of its
-    /// owner, or of the admins for a household one, not their phones alone.
+    /// owner, or of the admins for a household one, next to their phones and open
+    /// web apps.
     pub also_to_desktops: bool,
 }
 
@@ -814,6 +815,7 @@ impl NotificationHub {
             self.directory.as_ref(),
             at,
             also_to_desktops,
+            &self.connected,
         );
         let mut out = Vec::new();
         for (device, arrival) in routes {
@@ -2792,6 +2794,9 @@ mod tests {
         fn desktops_of(&self, person: &PersonId) -> Vec<DeviceId> {
             self.inner.desktops_of(person)
         }
+        fn web_apps_of(&self, person: &PersonId) -> Vec<DeviceId> {
+            self.inner.web_apps_of(person)
+        }
         fn admins(&self) -> Vec<PersonId> {
             self.inner.admins()
         }
@@ -2849,6 +2854,66 @@ mod tests {
         let out = hub.tick(Timestamp(4), monday);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].device, device("ian-phone"));
+    }
+
+    #[test]
+    fn without_a_rule_the_open_web_apps_get_it_next_to_the_phone() {
+        let directory = MemoryDirectory::new()
+            .add_person(person("ian"), "Ian", true)
+            .add_person(person("sam"), "Sam", false)
+            .add_device(
+                device("ian-phone"),
+                "Ian's phone",
+                Some(person("ian")),
+                true,
+            )
+            .add_web_app(device("ian-web"), "Browser", person("ian"))
+            .add_web_app(device("ian-closed"), "Old browser", person("ian"))
+            .add_web_app(device("sam-web"), "Sam's browser", person("sam"));
+        let mut count = 0;
+        let mut hub = NotificationHub::new(
+            Arc::new(directory),
+            Box::new(move || {
+                count += 1;
+                format!("n{count}")
+            }),
+        );
+        let monday = at(Weekday::Monday, 12);
+        for name in ["ian-phone", "ian-web", "sam-web"] {
+            hub.device_connected(&device(name), Timestamp(0), monday);
+        }
+        let reached = |hub: &mut NotificationHub, owner: NotificationOwner| {
+            let (_, out) = hub.post(new_notification(owner, "email"), Timestamp(1), monday);
+            let mut devices: Vec<String> = out.into_iter().map(|o| o.device.0).collect();
+            devices.sort();
+            devices
+        };
+
+        assert_eq!(reached(&mut hub, ian()), ["ian-phone", "ian-web"]);
+        // The admins' open web apps, and no member's.
+        assert_eq!(
+            reached(&mut hub, NotificationOwner::Household),
+            ["ian-phone", "ian-web"]
+        );
+        // Without a phone the open web app still gets it.
+        let sam = NotificationOwner::Person {
+            person: person("sam"),
+        };
+        assert_eq!(reached(&mut hub, sam), ["sam-web"]);
+        // Nothing waits for the web app that was closed.
+        let opened = hub.device_connected(&device("ian-closed"), Timestamp(2), monday);
+        assert!(opened.is_empty());
+
+        // A matching rule decides alone.
+        hub.set_rules(vec![RoutingRule {
+            rule_id: "to-phone".to_owned(),
+            owner: ian(),
+            what: RuleWhat::Everything,
+            when: RuleWhen::Always,
+            targets: vec![RuleTarget::Device(device("ian-phone"))],
+            arrival: Arrival::Sound,
+        }]);
+        assert_eq!(reached(&mut hub, ian()), ["ian-phone"]);
     }
 
     #[test]
