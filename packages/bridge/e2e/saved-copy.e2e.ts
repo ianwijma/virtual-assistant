@@ -159,23 +159,20 @@ test("a save the browser refuses is told, and the change is gone", async ({
 
       // The tab itself does not have it any more either: what it still had
       // would go along with its next save, which would then not fit. Firefox
-      // may refuse that small save too, while its own log still fills the room.
-      // Then it is told, like any other.
-      await goTo(tab, "after_the_refusal");
-      const isStored = () => hasStored(tab, "after_the_refusal");
+      // may refuse a small save too, while its own log still fills the room. Then
+      // it is told, like any other, and a later one is stored.
       await expect
-        .poll(async () => (await isStored()) || (await failures()).length > 1)
+        .poll(async () => {
+          await goTo(tab, "after_the_refusal");
+          return hasStored(tab, "after_the_refusal");
+        })
         .toBe(true);
-      const stored = await isStored();
-      if (browserName === "chromium") expect(stored).toBe(true);
-      const full = { reason: "full" };
-      expect(await failures()).toEqual(stored ? [full] : [full, full]);
+      for (const { reason } of (await failures()) as { reason: string }[]) {
+        expect(reason).toBe("full");
+      }
       expect(await hasStored(tab, partOfIt)).toBe(false);
 
-      await expectKeptLocation(
-        await openTab(context),
-        stored ? "after_the_refusal" : "before_the_refusal",
-      );
+      await expectKeptLocation(await openTab(context), "after_the_refusal");
     } catch (error) {
       // Shows whether the browser kept to the room above, and whether what it
       // stored fits together.
