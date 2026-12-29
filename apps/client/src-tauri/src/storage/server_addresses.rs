@@ -33,8 +33,12 @@ pub(crate) fn kind_of_address(address: &str) -> ServerAddressKind {
         return ServerAddressKind::of_ip(socket.ip());
     }
     let host = address.rsplit_once(':').map_or(address, |(host, _)| host);
-    if host.to_ascii_lowercase().ends_with(".local") {
+    let host = host.to_ascii_lowercase();
+    if host.ends_with(".local") {
         ServerAddressKind::HomeName
+    } else if host.ends_with(".ts.net") {
+        // A name that Tailscale gives.
+        ServerAddressKind::Tailscale
     } else {
         ServerAddressKind::Home
     }
@@ -220,6 +224,19 @@ mod tests {
             store.server_addresses("ab12").unwrap(),
             [new, address(ServerAddressKind::Home, joined)]
         );
+    }
+
+    #[test]
+    fn an_address_says_its_own_kind() {
+        for (address, kind) in [
+            ("192.168.1.20:443", ServerAddressKind::Home),
+            ("100.64.0.9:443", ServerAddressKind::Tailscale),
+            ("Kitchen.local:443", ServerAddressKind::HomeName),
+            ("heem.tail1.ts.net:443", ServerAddressKind::Tailscale),
+            ("house.example.com:443", ServerAddressKind::Home),
+        ] {
+            assert_eq!(kind_of_address(address), kind, "{address}");
+        }
     }
 
     #[test]
