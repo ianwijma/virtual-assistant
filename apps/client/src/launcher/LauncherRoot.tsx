@@ -6,6 +6,7 @@ import {
   useShownAssistant,
 } from "@heem/app-frame/launcher";
 import {
+  useAppUpdate,
   useCommandKeysStatus,
   useMicrophoneMute,
   workingKeys,
@@ -79,6 +80,17 @@ export function LauncherRoot() {
     () => host.handOver({ command: "open_settings" }),
     [host],
   );
+  // The settings window asked for the update screen.
+  const [updateAsked, setUpdateAsked] = useState<number>();
+  useEffect(
+    () =>
+      device.appUpdateApi.onOpenUpdateScreen(() => setUpdateAsked(Date.now())),
+    [device],
+  );
+  // The computer's password question takes the focus: the launcher stays.
+  const upgrade = useAppUpdate(device.appUpdateApi)?.upgrade.kind;
+  const stays = useRef(false);
+  stays.current = upgrade === "waitingForPassword" || upgrade === "installing";
   // What another part of the app opens here, such as the card of a timer.
   const [areaAsked, setAreaAsked] = useState<{ key: string; at: number }>();
   useEffect(() => {
@@ -128,7 +140,9 @@ export function LauncherRoot() {
   useEffect(() => {
     if (!inTauri) return;
     // A click elsewhere closes the launcher. What was typed in it stays.
-    const stopFocusLost = host.onFocusLost(() => host.hide());
+    const stopFocusLost = host.onFocusLost(() => {
+      if (!stays.current) host.hide();
+    });
     const stopOpen = host.onOpen(() => setActive(true));
     const on = () => setActive(true);
     const off = () => setActive(false);
@@ -167,6 +181,8 @@ export function LauncherRoot() {
           }
         }
         areaAsked={areaAsked}
+        appUpdateApi={device.appUpdateApi}
+        updateAsked={updateAsked}
         renderArea={(request, shown) => (
           <LauncherArea
             bridge={hub.bridge}

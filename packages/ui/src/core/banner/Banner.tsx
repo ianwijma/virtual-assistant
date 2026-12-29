@@ -1,10 +1,10 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { cx } from "../shared/hooks";
 
-export type BannerKind = "neutral" | "warning" | "error";
+export type BannerKind = "neutral" | "news" | "warning" | "error";
 
 export type BannerProps = Omit<HTMLAttributes<HTMLDivElement>, "children"> & {
-  /** Neutral is a plain notice; warning is "out of reach"; error is a change not saved. */
+  /** Neutral is a plain notice; news is something new to have; warning is "out of reach"; error is a change not saved. */
   kind?: BannerKind;
   /** The words. Keep them short: they wrap where the banner is narrow. */
   children: ReactNode;
@@ -15,6 +15,7 @@ export type BannerProps = Omit<HTMLAttributes<HTMLDivElement>, "children"> & {
 // The dot and the line carry the kind, so the words keep the usual colour.
 const kinds: Record<BannerKind, { dot: string; line: string }> = {
   neutral: { dot: "bg-text-3", line: "border-b-text-3" },
+  news: { dot: "bg-accent", line: "border-b-accent" },
   warning: { dot: "bg-warning", line: "border-b-warning" },
   error: { dot: "bg-danger", line: "border-b-danger" },
 };
