@@ -170,6 +170,7 @@ const OPENING_SCREENS: &[&str] = &["overview", "assistant", "timeline", "chat"];
 const PINNED_GLANCE_BAR_KINDS: &[&str] = &["alarms", "urgent_items", "list"];
 const GLANCE_BAR_KINDS: &[&str] = &["alarms", "urgent_items", "list"];
 const MAIN_ACTIONS: &[&str] = &["open", "acknowledge"];
+const DIGEST_FREQUENCIES: &[&str] = &["off", "hourly", "daily"];
 
 const COUNT: ColumnType = ColumnType::Integer { min: 0, max: None };
 const PERCENT: ColumnType = ColumnType::Integer {
@@ -447,6 +448,30 @@ pub const SETTINGS: &[SettingDefinition] = &[
         ColumnType::Text
     ),
     single!("morning_time", PERSON, "morning_minute", MINUTE_OF_DAY),
+    single!(
+        "digest_frequency",
+        PERSON,
+        "digest_frequency",
+        ColumnType::Choice(DIGEST_FREQUENCIES)
+    ),
+    single!(
+        "digest_daily_minute",
+        PERSON,
+        "digest_daily_minute",
+        MINUTE_OF_DAY
+    ),
+    single!(
+        "digest_night_starts_minute",
+        HOUSEHOLD,
+        "digest_night_starts_minute",
+        MINUTE_OF_DAY
+    ),
+    single!(
+        "digest_night_ends_minute",
+        HOUSEHOLD,
+        "digest_night_ends_minute",
+        MINUTE_OF_DAY
+    ),
     SettingDefinition {
         key: super::NOTIFICATION_ROUTING_RULES,
         scopes: HOUSEHOLD,

@@ -13,6 +13,7 @@ pub mod clipboard;
 pub mod connection;
 pub mod conversation;
 pub mod db;
+pub mod digest_email;
 pub mod email;
 pub mod enrolment;
 pub mod feedback;

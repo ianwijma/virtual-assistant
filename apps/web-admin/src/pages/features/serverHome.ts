@@ -1,12 +1,21 @@
 import type { Bridge, SettingsValues, SettingsWritten } from "@heem/bridge";
 import { TIME_ZONE_NOT_KNOWN } from "../../setup/firstRun";
 import { ask } from "./ask";
-import { BUILT_IN_WAY_OF_TALKING, type HomeSettings } from "./features";
+import {
+  BUILT_IN_WAY_OF_TALKING,
+  DEFAULT_DIGEST_NIGHT,
+  type HomeSettings,
+} from "./features";
 import { PartialSaveError } from "./useDraft";
 
 const ZONE_KEY = "household_time_zone";
 const FROM_DEVICE_KEY = "household_time_zone_from_device";
 const TALKING_KEY = "assistant_way_of_talking";
+const NIGHT_KEYS = {
+  digestNightStartsMinute: "digest_night_starts_minute",
+  digestNightEndsMinute: "digest_night_ends_minute",
+} as const;
+const NIGHT_FIELDS = Object.keys(NIGHT_KEYS) as (keyof typeof NIGHT_KEYS)[];
 
 /** The Household page's settings on the real server. */
 export function createHomeSettings(bridge: Bridge) {
@@ -17,7 +26,12 @@ export function createHomeSettings(bridge: Bridge) {
       "settings.read",
       {
         owner,
-        setting_keys: [ZONE_KEY, FROM_DEVICE_KEY, TALKING_KEY],
+        setting_keys: [
+          ZONE_KEY,
+          FROM_DEVICE_KEY,
+          TALKING_KEY,
+          ...Object.values(NIGHT_KEYS),
+        ],
       } as never,
       "settings.values",
     )) as SettingsValues;
@@ -27,10 +41,16 @@ export function createHomeSettings(bridge: Bridge) {
       const value = stored(key);
       return typeof value === "string" ? value : "";
     };
+    const minuteOf = (field: keyof typeof NIGHT_KEYS) => {
+      const value = stored(NIGHT_KEYS[field]);
+      return typeof value === "number" ? value : DEFAULT_DIGEST_NIGHT[field];
+    };
     return {
       timeZone: textOf(ZONE_KEY),
       zoneFromDevice: stored(FROM_DEVICE_KEY) === true,
       wayOfTalking: textOf(TALKING_KEY).trim() || BUILT_IN_WAY_OF_TALKING,
+      digestNightStartsMinute: minuteOf("digestNightStartsMinute"),
+      digestNightEndsMinute: minuteOf("digestNightEndsMinute"),
     };
   };
   return {
@@ -56,6 +76,11 @@ export function createHomeSettings(bridge: Bridge) {
             words === "" || words === BUILT_IN_WAY_OF_TALKING ? null : words,
         });
       }
+      for (const field of NIGHT_FIELDS) {
+        if (draft[field] !== saved[field]) {
+          values.push({ setting_key: NIGHT_KEYS[field], value: draft[field] });
+        }
+      }
       const { denied } = (await ask(
         bridge,
         "settings.write",
@@ -77,6 +102,11 @@ export function createHomeSettings(bridge: Bridge) {
             ...(denied.includes(TALKING_KEY)
               ? { wayOfTalking: draft.wayOfTalking }
               : {}),
+            ...Object.fromEntries(
+              NIGHT_FIELDS.filter((field) =>
+                denied.includes(NIGHT_KEYS[field]),
+              ).map((field) => [field, draft[field]]),
+            ),
           },
         );
       }

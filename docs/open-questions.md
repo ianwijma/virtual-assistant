@@ -752,6 +752,23 @@ All of these are in [visual desktop](design/visual/desktop.md).
      (from feedback 70)
      [usage limits](design/technical/server/usage-limits.md)
 
+### The digest email
+
+All of these are in [the digest email](design/technical/server/digest-email.md).
+
+131. "I think hourly should stop during the night. (Configurable) for
+     everyone": who sets the night?
+     Reading: an admin, once for the whole household. A person's own quiet
+     hours hold the hourly digest back too. (from feedback 53)
+132. What does the digest say of a mailbox whose notifications show the
+     least?
+     Reading: only how many new emails there are, as its owner chose.
+     (from feedback 53)
+133. What does the digest say of notifications forwarded from an
+     application on a computer, such as a chat program?
+     Reading: only how many there are and from which application, as those
+     words stay in the house. (from feedback 53)
+
 ### Signing in with Google
 
 134. "Also another account": whom does a Google account sign in that nobody

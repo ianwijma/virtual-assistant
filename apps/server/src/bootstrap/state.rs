@@ -47,6 +47,7 @@ use crate::connection::{ConfirmationCodes, Registry};
 use crate::conversation::{AiProviders, Conversations};
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
+use crate::digest_email::DigestService;
 use crate::email::{BackgroundModels, EmailService, email_tools};
 use crate::enrolment::speaker::{SpeakerReports, TurnSpeakers};
 use crate::enrolment::{DatabaseVoiceStore, DatabaseWrongMatchLog, WrongMatchReporter};
@@ -127,6 +128,8 @@ pub struct AppState {
     pub timers: Arc<TimerService>,
     /// The watched mailboxes and their emails.
     pub email: Arc<EmailService>,
+    /// What each person missed, by email once an hour or a day.
+    pub digests: Arc<DigestService>,
     /// The connected music servers and YouTube key, and the stream addresses.
     pub media: Arc<MediaService>,
     /// The web search and the weather.
@@ -310,6 +313,14 @@ impl AppState {
                 providers.clone(),
                 clock.clone(),
             )),
+        ));
+        let digests = Arc::new(DigestService::new(
+            database.clone(),
+            identity.clone(),
+            notifications.clone(),
+            vault.clone(),
+            clock.clone(),
+            notification_calendar.clone(),
         ));
         let media = Arc::new(MediaService::new(
             Arc::new(SqliteMediaSourceStore::new(database.clone())),
@@ -669,6 +680,7 @@ impl AppState {
             clipboard,
             timers,
             email,
+            digests,
             media,
             live_information,
             lists,
