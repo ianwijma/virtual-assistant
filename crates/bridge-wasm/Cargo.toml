@@ -9,11 +9,17 @@ license.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# A core that keeps the saved copy in the browser, for the web app. It brings
+# SQLite, so the admin panel's bundle is built without it.
+saved-copy = ["dep:heem-device-store"]
+
 [dependencies]
 async-trait.workspace = true
 futures.workspace = true
 heem-bridge.workspace = true
 heem-core.workspace = true
+heem-device-store = { workspace = true, optional = true }
 heem-protocol.workspace = true
 js-sys.workspace = true
 serde_json.workspace = true

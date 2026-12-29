@@ -2,25 +2,15 @@
 //! and the zip as a file in the `figures` folder next to the database.
 
 use std::collections::{BTreeMap, HashSet};
-use std::io::Write;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use heem_core::figures::port::{AssistantFigureStore, FigurePackageStore, StoredFigurePackage};
+use heem_core::ports::PortError;
 use heem_protocol::figure_files::{AssistantFigure, FigurePackageRef};
 use heem_protocol::ids::AssistantId;
 use rusqlite::{OptionalExtension, params};
 
-use super::DeviceStore;
-
-/// Now, in milliseconds since 1970.
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|since| i64::try_from(since.as_millis()).ok())
-        .unwrap_or(0)
-}
+use super::place::FIGURES_FOLDER;
+use super::{DeviceStore, now, port_error};
 
 /// A hash is lower-case hex, so it can never name a path outside the folder.
 fn is_hash(text: &str) -> bool {
@@ -30,123 +20,98 @@ fn is_hash(text: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 impl FigurePackageStore for DeviceStore {
-    fn stored(&self, package_hash: &str) -> Option<Vec<u8>> {
+    async fn stored(&self, package_hash: &str) -> Option<Vec<u8>> {
         if !is_hash(package_hash) {
             return None;
         }
-        let connection = match self.lock() {
-            Ok(connection) => connection,
-            Err(error) => {
-                eprintln!("heem: figure package {package_hash}: {error}");
-                return None;
-            }
-        };
-        let file_name: String = connection
+        self.read_figure_package(package_hash)
+            .await
+            .inspect_err(|error| eprintln!("heem: figure package {package_hash}: {error}"))
+            .ok()?
+    }
+
+    async fn keep(&self, record: StoredFigurePackage, package_bytes: Vec<u8>) {
+        if !is_hash(&record.package_hash) {
+            eprintln!(
+                "heem: figure package: not a hash: {:?}",
+                record.package_hash
+            );
+            return;
+        }
+        if let Err(error) = self.write_figure_package(&record, &package_bytes).await {
+            eprintln!("heem: figure package {}: {error}", record.package_hash);
+        }
+    }
+}
+
+impl DeviceStore {
+    async fn read_figure_package(&self, package_hash: &str) -> Result<Option<Vec<u8>>, PortError> {
+        let file_name: Option<String> = self
+            .lock()?
             .query_row(
                 "SELECT file_name FROM figure_packages WHERE package_hash = ?1",
                 params![package_hash],
                 |row| row.get(0),
             )
             .optional()
-            .inspect_err(|error| eprintln!("heem: figure package {package_hash}: {error}"))
-            .ok()??;
-        let bytes = std::fs::read(self.figures_folder.join(file_name))
-            .inspect_err(|error| eprintln!("heem: figure package {package_hash}: {error}"))
-            .ok()?;
-        if let Err(error) = connection.execute(
-            "UPDATE figure_packages SET last_used_at_ms = ?2 WHERE package_hash = ?1",
-            params![package_hash, now_ms()],
-        ) {
-            eprintln!("heem: figure package {package_hash}: {error}");
-        }
-        Some(bytes)
-    }
-
-    fn keep(&self, record: StoredFigurePackage, package_bytes: Vec<u8>) {
-        let package_hash = record.package_hash;
-        if !is_hash(&package_hash) {
-            eprintln!("heem: figure package: not a hash: {package_hash:?}");
-            return;
-        }
-        let file_name = format!("{package_hash}.zip");
-        // Written to a unique temp file beside the target and renamed, so a crash
-        // or a concurrent write never leaves a half zip under the final name.
-        let written = std::fs::create_dir_all(&self.figures_folder).and_then(|()| {
-            static WRITE_COUNTER: AtomicU64 = AtomicU64::new(0);
-            // Only a temp file this writer created is ever removed: on
-            // `AlreadyExists` a fresh name is tried and nothing is deleted.
-            let mut attempts_left = 8;
-            let (mut file, temp_path) = loop {
-                let nanos = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map_or(0, |since| since.as_nanos());
-                let temp_path = self.figures_folder.join(format!(
-                    "{package_hash}.{}-{}-{nanos}.tmp",
-                    std::process::id(),
-                    WRITE_COUNTER.fetch_add(1, Ordering::Relaxed)
-                ));
-                match std::fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(&temp_path)
-                {
-                    Ok(file) => break (file, temp_path),
-                    Err(error)
-                        if error.kind() == std::io::ErrorKind::AlreadyExists
-                            && attempts_left > 1 =>
-                    {
-                        attempts_left -= 1;
-                    }
-                    Err(error) => return Err(error),
-                }
-            };
-            let result = (|| {
-                file.write_all(&package_bytes)?;
-                file.sync_all()?;
-                std::fs::rename(&temp_path, self.figures_folder.join(&file_name))
-            })();
-            if result.is_err() {
-                let _ = std::fs::remove_file(&temp_path);
-            }
-            result
-        });
-        if let Err(error) = written {
-            eprintln!("heem: figure package {package_hash}: {error}");
-            return;
-        }
-        let connection = match self.lock() {
-            Ok(connection) => connection,
-            Err(error) => {
-                eprintln!("heem: figure package {package_hash}: {error}");
-                return;
-            }
+            .map_err(port_error)?;
+        let Some(file_name) = file_name else {
+            return Ok(None);
         };
-        let now = now_ms();
-        let byte_size = i64::try_from(package_bytes.len()).unwrap_or(i64::MAX);
-        if let Err(error) = connection.execute(
-            "INSERT INTO figure_packages \
-             (package_hash, figure_id, figure_version, byte_size, file_name, stored_at_ms, \
-             last_used_at_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6) \
-             ON CONFLICT(package_hash) DO UPDATE SET figure_id = excluded.figure_id, \
-             figure_version = excluded.figure_version, byte_size = excluded.byte_size, \
-             file_name = excluded.file_name, stored_at_ms = excluded.stored_at_ms, \
-             last_used_at_ms = excluded.last_used_at_ms",
-            params![
-                package_hash,
-                record.figure_id,
-                record.figure_version,
-                byte_size,
-                file_name,
-                now
-            ],
-        ) {
+        let Some(package_bytes) = self.place.read_file(FIGURES_FOLDER, &file_name).await? else {
+            return Err(PortError::not_found("its file is gone"));
+        };
+        let used = self.lock().and_then(|connection| {
+            connection
+                .execute(
+                    "UPDATE figure_packages SET last_used_at_ms = ?2 WHERE package_hash = ?1",
+                    params![package_hash, now().0],
+                )
+                .map_err(port_error)
+        });
+        if let Err(error) = used {
             eprintln!("heem: figure package {package_hash}: {error}");
         }
+        Ok(Some(package_bytes))
     }
-}
 
-impl DeviceStore {
+    async fn write_figure_package(
+        &self,
+        record: &StoredFigurePackage,
+        package_bytes: &[u8],
+    ) -> Result<(), PortError> {
+        let file_name = format!("{}.zip", record.package_hash);
+        let written = self
+            .place
+            .write_file(FIGURES_FOLDER, &file_name, package_bytes)
+            .await?;
+        let file_name = written.file_name().to_owned();
+        written.publish()?;
+        self.lock()?
+            .execute(
+                "INSERT INTO figure_packages \
+                 (package_hash, figure_id, figure_version, byte_size, file_name, stored_at_ms, \
+                 last_used_at_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6) \
+                 ON CONFLICT(package_hash) DO UPDATE SET figure_id = excluded.figure_id, \
+                 figure_version = excluded.figure_version, byte_size = excluded.byte_size, \
+                 file_name = excluded.file_name, stored_at_ms = excluded.stored_at_ms, \
+                 last_used_at_ms = excluded.last_used_at_ms",
+                params![
+                    record.package_hash,
+                    record.figure_id,
+                    record.figure_version,
+                    i64::try_from(package_bytes.len()).unwrap_or(i64::MAX),
+                    file_name,
+                    now().0
+                ],
+            )
+            .map_err(port_error)?;
+        self.saved().await
+    }
+
     /// The figure each assistant is told to show, with the choices made, for the
     /// assistants whose package is kept: what a read of an assistant's figure
     /// package returns.
@@ -161,7 +126,7 @@ impl DeviceStore {
                             |_| Ok(()),
                         )
                         .optional()
-                        .map_err(super::port_error)
+                        .map_err(port_error)
                 })
                 .ok()
                 .flatten()
@@ -189,22 +154,50 @@ impl DeviceStore {
     ///
     /// A package in `keep_hashes` (being downloaded or written) is never removed.
     /// There is no limit on the size of the store.
-    pub fn remove_unused_figure_packages(&self, keep_hashes: &HashSet<String>) {
-        self.remove_unused_figure_packages_at(now_ms(), keep_hashes);
+    pub async fn remove_unused_figure_packages(&self, keep_hashes: &HashSet<String>) {
+        self.remove_unused_figure_packages_at(now().0, keep_hashes)
+            .await;
     }
 
-    pub(super) fn remove_unused_figure_packages_at(
+    pub(super) async fn remove_unused_figure_packages_at(
         &self,
         now_ms: i64,
         keep_hashes: &HashSet<String>,
     ) {
-        let connection = match self.lock() {
-            Ok(connection) => connection,
+        let unused = match self.unused_figure_packages(now_ms, keep_hashes) {
+            Ok(unused) => unused,
             Err(error) => {
                 eprintln!("heem: figure package clean-up: {error}");
                 return;
             }
         };
+        for (package_hash, file_name) in unused {
+            // The file first: a file that cannot be removed keeps its row, so
+            // the next clean-up tries again. A file that is gone already does not.
+            let removed = match self.place.remove_file(FIGURES_FOLDER, &file_name).await {
+                Ok(()) => self.lock().and_then(|connection| {
+                    connection
+                        .execute(
+                            "DELETE FROM figure_packages WHERE package_hash = ?1",
+                            params![package_hash],
+                        )
+                        .map_err(port_error)
+                }),
+                Err(error) => Err(error),
+            };
+            if let Err(error) = removed {
+                eprintln!("heem: figure package {package_hash}: {error}");
+            }
+        }
+    }
+
+    /// The hash and the file name of each package the clean-up removes.
+    fn unused_figure_packages(
+        &self,
+        now_ms: i64,
+        keep_hashes: &HashSet<String>,
+    ) -> Result<Vec<(String, String)>, PortError> {
+        let connection = self.lock()?;
         // (hash, figure_id, file_name, last_used_at_ms, assigned)
         type Row = (String, String, String, i64, bool);
         let rows: Result<Vec<Row>, rusqlite::Error> = connection
@@ -229,13 +222,8 @@ impl DeviceStore {
         let shown: Result<HashSet<String>, rusqlite::Error> = connection
             .prepare("SELECT DISTINCT figure_id FROM assistant_figures")
             .and_then(|mut statement| statement.query_map([], |row| row.get(0))?.collect());
-        let (rows, shown) = match (rows, shown) {
-            (Ok(rows), Ok(shown)) => (rows, shown),
-            (Err(error), _) | (_, Err(error)) => {
-                eprintln!("heem: figure package clean-up: {error}");
-                return;
-            }
-        };
+        let rows = rows.map_err(port_error)?;
+        let shown = shown.map_err(port_error)?;
         // Per shown figure, the most recently used package no assistant is
         // assigned to: the one earlier version that is kept.
         let mut latest_other: BTreeMap<&str, (i64, &str)> = BTreeMap::new();
@@ -250,7 +238,7 @@ impl DeviceStore {
                 *entry = (*last_used, hash.as_str());
             }
         }
-        let unused: Vec<(&str, &str)> = rows
+        Ok(rows
             .iter()
             .filter(|(hash, figure_id, _, last_used, assigned)| {
                 if *assigned || keep_hashes.contains(hash) {
@@ -264,26 +252,8 @@ impl DeviceStore {
                     *last_used < now_ms - UNUSED_FIGURE_PACKAGE_MAX_AGE_MS
                 }
             })
-            .map(|(hash, _, file_name, _, _)| (hash.as_str(), file_name.as_str()))
-            .collect();
-        for (package_hash, file_name) in unused {
-            // The file first: a file that cannot be removed keeps its row, so
-            // the next clean-up tries again. A file that is gone already does not.
-            match std::fs::remove_file(self.figures_folder.join(file_name)) {
-                Ok(()) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => {
-                    eprintln!("heem: figure package {package_hash}: {error}");
-                    continue;
-                }
-            }
-            if let Err(error) = connection.execute(
-                "DELETE FROM figure_packages WHERE package_hash = ?1",
-                params![package_hash],
-            ) {
-                eprintln!("heem: figure package {package_hash}: {error}");
-            }
-        }
+            .map(|(hash, _, file_name, _, _)| (hash.clone(), file_name.clone()))
+            .collect())
     }
 
     fn read_assistant_figures(&self) -> Result<Vec<AssistantFigure>, rusqlite::Error> {
@@ -343,7 +313,7 @@ impl DeviceStore {
             .map_err(|error| rusqlite::Error::InvalidParameterName(error.to_string()))?;
         let transaction = connection.transaction()?;
         transaction.execute("DELETE FROM assistant_figures", [])?;
-        let now = now_ms();
+        let now = now().0;
         for assistant in assistants {
             let Some(figure) = &assistant.figure else {
                 continue;

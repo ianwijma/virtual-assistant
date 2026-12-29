@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use heem_protocol::layouts::{LayoutUpdate, LayoutsHeld, ScreenLayoutVersion};
 use serde::Deserialize;
 
+use crate::ports::{SendOutsideWasm, SyncOutsideWasm};
+
 /// The A2UI catalog version of this device: the components it can draw.
 /// Version 2 adds the cards an assistant composes.
 pub const A2UI_CATALOG: u32 = 2;
@@ -56,7 +58,7 @@ pub fn bundled() -> Vec<ScreenLayout> {
 }
 
 /// Where the layouts that came from the server are kept.
-pub trait HeldLayoutStore: Send + Sync {
+pub trait HeldLayoutStore: SendOutsideWasm + SyncOutsideWasm {
     /// The kept layout of a screen.
     fn get(&self, screen: &str) -> Option<ScreenLayout>;
     /// Keep a layout, in place of the one kept for its screen.

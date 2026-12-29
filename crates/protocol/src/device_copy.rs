@@ -218,6 +218,33 @@ impl Message for DeviceCopyReadFailed {
     const TYPE: &'static str = "device_copy.read_failed";
 }
 
+/// Why the device could not store its copy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceCopySaveFailure {
+    /// There is no room left.
+    Full,
+    /// The browser lets this site store nothing, for example in a private window.
+    NoStorage,
+    /// The copy was opened somewhere else, such as in a newer tab. This one can
+    /// not read or write it any more.
+    PlaceTaken,
+    /// Anything else.
+    Other,
+}
+
+/// Core to page: a change could not be stored, so it is undone. It is told once
+/// for changes that failed together, and also for one that nobody waits for.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceCopySaveFailed {
+    /// Why it could not be stored.
+    pub reason: DeviceCopySaveFailure,
+}
+
+impl Message for DeviceCopySaveFailed {
+    const TYPE: &'static str = "device_copy.save_failed";
+}
+
 // ---------------------------------------------------------------------------
 // Timers, alarms and reminders.
 // ---------------------------------------------------------------------------
@@ -1229,6 +1256,13 @@ mod tests {
                 version: Version(4),
             }],
             waiting_changes: vec![],
+        });
+    }
+
+    #[test]
+    fn a_failed_save_round_trips() {
+        round_trip(DeviceCopySaveFailed {
+            reason: DeviceCopySaveFailure::PlaceTaken,
         });
     }
 

@@ -9,22 +9,30 @@
     "./tauri": "./src/tauri.ts",
     "./worker": "./src/worker.ts",
     "./worker-entry": "./src/worker-entry.ts",
+    "./saved-copy-worker": "./src/saved-copy-worker.ts",
+    "./saved-copy-worker-entry": "./src/saved-copy-worker-entry.ts",
     "./mock": "./src/mock.ts"
   },
   "imports": {
-    "#heem-bridge-wasm": "./wasm/heem_bridge_wasm.js"
+    "#heem-bridge-wasm": "./wasm/heem_bridge_wasm.js",
+    "#heem-bridge-wasm-app": "./wasm-app/heem_bridge_wasm.js"
   },
   "scripts": {
     "typecheck": "tsc -p .",
     "demo:dev": "vite --config demo/vite.config.ts demo",
     "demo:build": "vite build --config demo/vite.config.ts demo",
     "demo:check-browser": "bun demo/check-browser.ts",
-    "demo:check-tauri": "bun demo/check-tauri.ts"
+    "demo:check-tauri": "bun demo/check-tauri.ts",
+    "e2e:browser": "playwright install --only-shell chromium firefox",
+    "e2e:page": "vite build --config e2e/vite.config.ts e2e",
+    "e2e:serve": "vite preview --config e2e/vite.config.ts e2e",
+    "e2e": "playwright test --config e2e/playwright.config.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "catalog:"
   },
   "devDependencies": {
+    "@playwright/test": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",

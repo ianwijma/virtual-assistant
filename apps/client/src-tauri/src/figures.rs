@@ -568,7 +568,9 @@ impl FigureService {
             .keys()
             .map(|key| key.package_hash.clone())
             .collect();
-        self.store.remove_unused_figure_packages(&in_flight_hashes);
+        self.store
+            .remove_unused_figure_packages(&in_flight_hashes)
+            .await;
         // An assistant whose read now returns another package, other choices
         // for the same one, or none is told, though nothing was downloaded: a kept package was assigned, or
         // an assignment was removed.
@@ -645,7 +647,7 @@ impl FigureService {
 
     /// A download ended: check it and keep it. One that was dropped from the map
     /// meanwhile is ignored.
-    fn finish(&mut self, finished: Finished) {
+    async fn finish(&mut self, finished: Finished) {
         let Finished {
             key,
             generation,
@@ -680,7 +682,9 @@ impl FigureService {
             );
         } else {
             // On the worker thread, which is not the async runtime.
-            self.store.keep(download.record.clone(), package_bytes);
+            self.store
+                .keep(download.record.clone(), package_bytes)
+                .await;
             if let Some(notice) = &self.on_stored {
                 use heem_core::figures::port::AssistantFigureStore;
                 for figure in self.store.assistant_figures() {
@@ -711,7 +715,7 @@ impl FigureService {
                 }
                 finished = finished_queue.next() => {
                     if let Some(finished) = finished {
-                        self.finish(finished);
+                        self.finish(finished).await;
                     }
                 }
             }
@@ -987,7 +991,7 @@ mod tests {
 
         queue.push(&text_of(&told, 1));
 
-        wait_for(|| store.stored(&package_hash(AXOLOTL)).is_some());
+        wait_for(|| block_on(store.stored(&package_hash(AXOLOTL))).is_some());
         assert_eq!(store.assistant_figures(), told.assistants);
         assert_eq!(
             network.requests(),
@@ -1027,7 +1031,7 @@ mod tests {
         let version_two: Vec<u8> = [AXOLOTL, b"-version-2"].concat();
         let (hash_one, hash_two) = (package_hash(AXOLOTL), package_hash(&version_two));
         assert_ne!(hash_one, hash_two);
-        FigurePackageStore::keep(
+        block_on(FigurePackageStore::keep(
             &store,
             StoredFigurePackage {
                 package_hash: hash_one.clone(),
@@ -1035,7 +1039,7 @@ mod tests {
                 figure_version: "1".to_owned(),
             },
             AXOLOTL.to_vec(),
-        );
+        ));
         store.replace_assistant_figures(&told_for("assistant-1").assistants);
         let (_current, source) = switchable(connection("home.local:8443", "credential"));
         let network = FakeNetwork::serving(false, version_two.clone());
@@ -1048,7 +1052,7 @@ mod tests {
 
         queue.push(&text_of(&updated, 1));
 
-        wait_for(|| store.stored(&hash_two).is_some());
+        wait_for(|| block_on(store.stored(&hash_two)).is_some());
         assert_eq!(store.assistant_figures(), updated.assistants);
         assert_eq!(network.requests().len(), 1);
         assert_eq!(network.requests()[0].2, hash_two);
@@ -1083,7 +1087,7 @@ mod tests {
     #[test]
     fn a_change_to_a_kept_package_or_a_removed_assignment_is_told() {
         let (_dir, store) = new_store();
-        FigurePackageStore::keep(
+        block_on(FigurePackageStore::keep(
             &store,
             StoredFigurePackage {
                 package_hash: package_hash(AXOLOTL),
@@ -1091,7 +1095,7 @@ mod tests {
                 figure_version: "1".to_owned(),
             },
             AXOLOTL.to_vec(),
-        );
+        ));
         store.replace_assistant_figures(&told_for("assistant-1").assistants);
         let (_current, source) = switchable(connection("home.local:8443", "credential"));
         let network = FakeNetwork::new(false);
@@ -1234,7 +1238,7 @@ mod tests {
         *lock(&current) = Some(again);
         queue.push(&text_of(&told_for("assistant-1"), 2));
 
-        wait_for(|| store.stored(&package_hash(AXOLOTL)).is_some());
+        wait_for(|| block_on(store.stored(&package_hash(AXOLOTL))).is_some());
         assert_eq!(network.requests().len(), 2);
     }
 
@@ -1260,7 +1264,7 @@ mod tests {
         *lock(&current) = Some(b.clone());
         queue.push(&text_of(&told_for("assistant-1"), 2));
 
-        wait_for(|| store.stored(&hash).is_some());
+        wait_for(|| block_on(store.stored(&hash)).is_some());
         assert_eq!(
             network.requests(),
             vec![

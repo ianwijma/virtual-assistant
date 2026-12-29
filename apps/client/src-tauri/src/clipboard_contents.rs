@@ -347,7 +347,8 @@ async fn local_content_path(
             "clipboard content does not match its hash",
         ));
     }
-    if !store.keep_clipboard_content_bytes(id, &content_bytes, generation)? {
+    let kept = store.keep_clipboard_content_bytes(id, &content_bytes, generation);
+    if !kept.await? {
         return Err(PortError::other("clipboard item is gone"));
     }
     store

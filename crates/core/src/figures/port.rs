@@ -36,9 +36,11 @@ pub trait AssistantFigureStore {
 }
 
 /// The device's own copies of figure packages.
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 pub trait FigurePackageStore {
     /// The zip kept under this hash.
-    fn stored(&self, package_hash: &str) -> Option<Vec<u8>>;
+    async fn stored(&self, package_hash: &str) -> Option<Vec<u8>>;
     /// Keep a zip.
-    fn keep(&self, record: StoredFigurePackage, package_bytes: Vec<u8>);
+    async fn keep(&self, record: StoredFigurePackage, package_bytes: Vec<u8>);
 }
