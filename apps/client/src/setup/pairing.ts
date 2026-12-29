@@ -1,5 +1,7 @@
-import type { Bridge, Capabilities, DeviceKind, Granted } from "@heem/bridge";
-import { deviceForm } from "./device-form";
+import type { Bridge, DeviceKind, Granted } from "@heem/bridge";
+import type { AppPlatform } from "../platform/platform";
+
+type RegisteringDevice = Pick<AppPlatform, "capabilities" | "registrationForm">;
 
 /** Ask the server to mail a code. Resolves when it says the code was sent. */
 export async function requestCode(bridge: Bridge, email: string) {
@@ -50,20 +52,20 @@ export type Registered =
 
 /**
  * Register this device. A household device may be told to wait for approval.
- * `deviceCapabilities` is what the device states itself: only what differs on a
- * household device is set here.
+ * The form and the capabilities are what the device states itself: only what
+ * differs on a household device is set here.
  */
 export async function register(
   bridge: Bridge,
-  deviceCapabilities: () => Promise<Capabilities>,
+  device: RegisteringDevice,
   entry: {
     kind: DeviceKind;
     deviceName: string;
     room?: string;
   },
 ): Promise<Registered> {
-  const capabilities = await deviceCapabilities();
-  const form = deviceForm();
+  const capabilities = await device.capabilities();
+  const form = device.registrationForm();
   // Every household device declares what a household tablet does (decision
   // 2182).
   const onTheWall = entry.kind === "household";
@@ -96,7 +98,7 @@ export async function register(
 /** Send the code, register this device and resolve with what the server grants. */
 export async function pair(
   bridge: Bridge,
-  deviceCapabilities: () => Promise<Capabilities>,
+  device: RegisteringDevice,
   entry: {
     email: string;
     code: string;
@@ -106,7 +108,7 @@ export async function pair(
   },
 ): Promise<Granted> {
   postCode(bridge, entry);
-  const registered = await register(bridge, deviceCapabilities, {
+  const registered = await register(bridge, device, {
     kind: entry.kind ?? "personal",
     deviceName: entry.deviceName,
     room: entry.room,

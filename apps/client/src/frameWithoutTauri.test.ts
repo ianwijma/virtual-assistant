@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path/posix";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
@@ -37,16 +38,39 @@ function filesOf(path: string): string[] {
   );
 }
 
+const files = frame.flatMap(filesOf).filter((it) => !clientOnly.includes(it));
+
+/** Tauri, and what the desktop and the Android shell add to the page. */
+const ofTheApp =
+  /@tauri-apps|__TAURI|__HEEM_|@heem\/bridge\/tauri|\.Heem[A-Z]|\bHeem[A-Z]\w*\??:/;
+
 test("the frame reaches the device only through its platform, never Tauri", () => {
-  const files = frame.flatMap(filesOf).filter((it) => !clientOnly.includes(it));
   expect(files.length).toBeGreaterThan(frame.length);
   const found = files.flatMap((file) =>
     readFileSync(`${src}${file}`, "utf8")
       .split("\n")
-      .filter((line) =>
-        /@tauri-apps|__TAURI|__HEEM_|@heem\/bridge\/tauri/.test(line),
-      )
+      .filter((line) => ofTheApp.test(line))
       .map((line) => `${file}: ${line.trim()}`),
+  );
+  expect(found).toEqual([]);
+});
+
+test("the frame imports no file of the installed app only", () => {
+  const imports = files.flatMap((file) =>
+    [
+      ...readFileSync(`${src}${file}`, "utf8").matchAll(
+        /\b(?:from|import)\s*\(?\s*"(\.[^"]+)"/g,
+      ),
+    ].map(([, path]) => ({ file, target: join(dirname(file), path) })),
+  );
+  expect(imports.length).toBeGreaterThan(files.length);
+  const found = imports.filter(
+    ({ target }) =>
+      // Outside this folder are the packages.
+      !target.startsWith("../") &&
+      !["", ".ts", ".tsx", "/index.ts"].some((end) =>
+        files.includes(`${target}${end}`),
+      ),
   );
   expect(found).toEqual([]);
 });

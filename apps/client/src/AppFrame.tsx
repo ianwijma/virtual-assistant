@@ -37,7 +37,6 @@ import {
   reportOfNotification,
   useBackButton,
   useOpeningScreen,
-  watchTappedNotification,
 } from "./phone";
 import { usePlatform } from "./platform/PlatformProvider";
 import type { AppPlatform } from "./platform/platform";
@@ -213,7 +212,13 @@ export function AppFrame({
     closeWindow,
   } = wiring;
   const platform = usePlatform();
-  const { isPhoneApp: phone, openPage, mainWindow, launcher } = platform;
+  const {
+    isPhoneApp: phone,
+    openPage,
+    watchTappedNotification,
+    mainWindow,
+    launcher,
+  } = platform;
   // The launcher has the areas: this window is the set-up and the settings.
   const onlySettings = launcher?.hasAreas ?? false;
   const [screen, setScreen] = useState<Screen>(() => startScreen(onlySettings));
@@ -518,12 +523,13 @@ export function AppFrame({
     notificationId: string;
     at: number;
   }>();
-  useEffect(() => {
-    if (!phone) return;
-    return watchTappedNotification((notificationId) =>
-      setTapped({ notificationId, at: Date.now() }),
-    );
-  }, [phone]);
+  useEffect(
+    () =>
+      watchTappedNotification?.((notificationId) =>
+        setTapped({ notificationId, at: Date.now() }),
+      ),
+    [watchTappedNotification],
+  );
   useEffect(() => {
     if (!tapped || !signedIn) return;
     setTapped(undefined);

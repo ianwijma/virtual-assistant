@@ -29,7 +29,7 @@ export function DevicePane(props: {
   onGranted: (granted: Granted) => void;
 }) {
   const { bridge, walk } = props;
-  const { capabilities } = usePlatform();
+  const platform = usePlatform();
   const [deviceName, setDeviceName] = useState(walk ? "Desk" : "");
   // The `rooms` walk stays on this pane with the suggestions open.
   const roomsWalk = walk && walkVariant === "rooms";
@@ -67,7 +67,7 @@ export function DevicePane(props: {
         },
         room,
       );
-      const registered = await register(bridge, capabilities, {
+      const registered = await register(bridge, platform, {
         kind: props.kind,
         deviceName,
         room: matched || undefined,

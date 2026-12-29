@@ -2,10 +2,10 @@ import { HeemIconProvider } from "@heem/assets/icons";
 import { ReducedMotionProvider } from "@heem/ui";
 import { createRoot } from "react-dom/client";
 import { keepPageLogLines } from "./appLogLines";
-import { readBarSizes } from "./phone/barSizes";
 import { PlatformProvider } from "./platform/PlatformProvider";
 import "./safe-area.css";
 import "./styles.css";
+import { readBarSizes } from "./tauriPlatform/barSizes";
 
 // First, so that errors during the start are kept too.
 keepPageLogLines();

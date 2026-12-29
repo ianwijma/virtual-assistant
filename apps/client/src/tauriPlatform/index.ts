@@ -5,6 +5,12 @@ import {
   tauriAssistantWindowApi,
 } from "../assistantWindow/assistantWindow";
 import type { AppPlatform } from "../platform/platform";
+import { deviceForm } from "../setup/device-form";
+import {
+  androidComfort,
+  currentLux,
+  watchTappedNotification,
+} from "./androidShell";
 import { onBackButton } from "./backButton";
 import { deviceCapabilities } from "./capabilities";
 import { tauriCards } from "./cards";
@@ -30,6 +36,7 @@ import { tauriLauncher, tauriMainWindow, tauriOtherWindows } from "./windows";
 
 function tauriPlatform(): AppPlatform {
   return {
+    registrationForm: deviceForm,
     capabilities: deviceCapabilities,
     // The native side sends them, only of what the device's own list wrote: one
     // it could not write stays unconfirmed, so the server sends it again and
@@ -56,6 +63,9 @@ function tauriPlatform(): AppPlatform {
           isPhoneApp: true,
           openAppSettings,
           onBackButton,
+          tabletComfort: androidComfort,
+          currentLux,
+          watchTappedNotification,
           phoneSettings: tauriPhoneSettingsApi(),
         }
       : {

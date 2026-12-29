@@ -2299,7 +2299,7 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Fake core and reference conversation behind `HEEM_CLIENT_FAKE` and `HEEM_CLIENT_WALK` | `apps/client/src-tauri/src/fake_core.rs`, `main.rs`; `crates/core/src/fakes/reference.rs` | Shared screens in the desktop app (done: compiled only in debug builds, `cargo check --release` in CI) |
 | Browser run: fake core, fake feed, samples, recorded reference conversation | `apps/client/src/bridge.ts`, `fakeCore.ts`, `notifications/feed.ts`, `App.tsx`; `packages/bridge/src/types/reference-conversation.ts` | Shared screens in the desktop app (done: development builds only, `scripts/check-release-fakes.sh` in CI) |
 | Fake settings store | `apps/client/src/settings/store.ts` | Shared screens in the desktop app (done: the app uses `bridgeSettingsStore`; the fake stays for tests) |
-| Fixed server list in place of mDNS | `apps/client/src/setup/serverSearch.ts` | Desktop set-up on the real server (done: mDNS in the app; the fixed list stays in development builds only) |
+| Fixed server list in place of mDNS | `apps/client/src/tauriPlatform/serverSearch.ts` | Desktop set-up on the real server (done: mDNS in the app; the fixed list stays in development builds only) |
 | Local room list | `apps/client/src/setup/rooms.ts` | Desktop set-up on the real server, with Rooms list message (done: the server's `rooms.list`; the fixed list stays in the development fake cores only) |
 | Drawn photo stand-in for every person | `packages/ui/src/core/avatar/Avatar.tsx` | Admin backend (photos) and Shared screens in the desktop app (done) |
 | Glass trial app with generated rows | `apps/glass-trial` | Removed (done: GitHub issue 30) |

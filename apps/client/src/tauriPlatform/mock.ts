@@ -9,6 +9,8 @@ import {
   fakeResetApi,
   previewFromUrl,
 } from "../settings";
+import { deviceForm } from "../setup/device-form";
+import { androidComfort, currentLux } from "./androidShell";
 import { deviceCapabilities } from "./capabilities";
 import { tauriComputerComfort } from "./computerComfort";
 import { tauriClosedCards, tauriEnrolmentRecorder } from "./enrolment";
@@ -25,6 +27,7 @@ import { watchServers } from "./serverSearch";
 export function mockPlatform(): AppPlatform {
   return {
     isPhoneApp: false,
+    registrationForm: deviceForm,
     capabilities: deviceCapabilities,
     appSendsReceipts: false,
     openPage,
@@ -37,6 +40,8 @@ export function mockPlatform(): AppPlatform {
     },
     kiosk: tauriKiosk,
     computerComfort: tauriComputerComfort,
+    tabletComfort: androidComfort,
+    currentLux,
     reset: fakeResetApi(),
     listening: fakeListeningApi(previewFromUrl(location.search).status),
     microphone: fakeMicrophoneApi(),

@@ -2,7 +2,11 @@
 // interface: the installed app fills it in with Tauri (`tauriPlatform/`). A part
 // that a device may lack is optional, and without it the screens leave out what
 // needs it.
-import type { Capabilities, NotificationDelivered } from "@heem/bridge";
+import type {
+  Capabilities,
+  DeviceForm,
+  NotificationDelivered,
+} from "@heem/bridge";
 import type { ClosedCards, EnrolmentRecorder } from "@heem/screens";
 import type { AssistantWindowApi } from "../assistantWindow/assistantWindowSettings";
 import type { CardSurroundings } from "../notifications/cardSurroundings";
@@ -22,6 +26,8 @@ export interface AppPlatform {
    * screen and admin link, and plays its own notification sounds.
    */
   isPhoneApp: boolean;
+  /** The form this device registers with, asked when it does. */
+  registrationForm(): DeviceForm;
   /** What this device can do, as the app states it when it connects. */
   capabilities(): Promise<Capabilities>;
   /**
@@ -63,6 +69,15 @@ export interface AppPlatform {
   fullScreen?: FullScreen;
   kiosk?: Kiosk;
   computerComfort?: ComputerComfortApi;
+  tabletComfort?: TabletComfort;
+  /** The light in the room. Undefined where there is no sensor. */
+  currentLux?(): number | undefined;
+  /**
+   * Tells the id of each notification that the person touched in the system's
+   * own list: at once for the touch that started the app. Returns the way to
+   * stop.
+   */
+  watchTappedNotification?(onTap: (notificationId: string) => void): () => void;
 
   reset: ResetApi;
   listening?: ListeningApi;
@@ -86,6 +101,12 @@ export interface AppPlatform {
 export interface FullScreen {
   set(on: boolean): void;
   toggle(): void;
+}
+
+/** The brightness and volume of a household tablet, each from 0 to 100. */
+export interface TabletComfort {
+  setBrightnessPercent(percent: number): void;
+  setVolumePercent(percent: number): void;
 }
 
 /** Holds a household tablet in the app. */

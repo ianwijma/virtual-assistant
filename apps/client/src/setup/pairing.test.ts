@@ -15,9 +15,16 @@ test("a registration states exactly what the app states when it connects", async
     id: 1,
     body: {},
   }));
-  await register({ request } as unknown as Bridge, async () => stated, {
+  const device = {
+    capabilities: async () => stated,
+    registrationForm: () => "web_app" as const,
+  };
+  await register({ request } as unknown as Bridge, device, {
     kind: "personal",
     deviceName: "Desk",
   });
-  expect(request.mock.calls[0]?.[1]).toMatchObject({ capabilities: stated });
+  expect(request.mock.calls[0]?.[1]).toMatchObject({
+    form: "web_app",
+    capabilities: stated,
+  });
 });
