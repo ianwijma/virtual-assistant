@@ -1738,6 +1738,23 @@ Done when: A new server has one chosen address, and its certificate is valid for
 
 Design: [networking](design/technical/server/networking.md#the-households-address).
 
+### Web app 3: the app's screens run without Tauri
+
+A building thread. Slice 3 of [the web app plan](https://artifact.wijma.cloud/page/uqvy0o27), which keeps the state of these slices in place of the Heem Build Plan.
+
+- What a device offers (its settings, full screen, opening a link, the search for a server) goes behind one interface. The installed app fills it in with Tauri.
+- The frame of the app (the menu, the pages and the set-up) moves to where the installed app and the web app can both use it.
+- Two pull requests: the interface first, then the move.
+- Not in it: what one feature still needs from Tauri, such as recording a voice, which moves in the slice of that feature. Nothing looks or behaves differently.
+
+Owns: `apps/client/src`, and the shared frame in `packages`.
+
+Needs: Nothing. The design of the web app is merged.
+
+Done when: The installed app works as before, and its frame and set-up no longer import Tauri.
+
+Design: [clients](design/technical/clients/README.md), [the bridge](design/technical/clients/bridge.md), [web app](design/technical/clients/web-voice.md).
+
 ### Clipboard
 
 A building thread.

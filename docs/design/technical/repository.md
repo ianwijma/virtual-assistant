@@ -419,6 +419,11 @@ Assumed:
 
 ## Open questions
 
+- Where does the frame that the installed app and the web app share (the
+  menu, the pages and the set-up) live? Suggested answer: in a package of
+  its own, `packages/app-frame`. The admin panel uses `packages/screens`
+  too, and would otherwise depend on the whole app and on the drawing of
+  the figure.
 - Where the translations live, when a second language is added. English
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for
