@@ -17,6 +17,30 @@ test.use({
 const heading = (page: Page, name: string) =>
   page.getByRole("heading", { name });
 
+/** Go through the set-up as a household device, up to the waiting. */
+async function askToJoin(page: Page, name: string) {
+  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByText("Household", { exact: true }).click();
+  await next(page);
+  await expect(heading(page, "How do you want to join?")).toBeVisible();
+  await next(page);
+  await page.getByLabel("Device name").fill(name);
+  await page.getByLabel("Room").fill("Kitchen");
+  await next(page);
+  await expect(heading(page, "Waiting for approval")).toBeVisible();
+}
+
+async function startOver(page: Page) {
+  await page.getByText("Start over", { exact: true }).click();
+  await expect(heading(page, "Hello")).toBeVisible();
+}
+
+/** The devices that wait, as an admin sees them. */
+async function waitingDevices(panel: Page) {
+  const { body } = await ask(panel, "devices.list_waiting", {});
+  return (body as WaitingDevices).devices;
+}
+
 test("a browser is set up as a personal and as a household device", async ({
   browser,
 }) => {
@@ -84,23 +108,14 @@ test("a browser is set up as a personal and as a household device", async ({
     await test.step("household, approved while the page was closed", async () => {
       const household = await browser.newContext();
       const asking = await openWebApp(household);
-      await asking.getByRole("button", { name: "Get started" }).click();
-      await asking.getByText("Household", { exact: true }).click();
-      await next(asking);
-      await expect(heading(asking, "How do you want to join?")).toBeVisible();
-      await next(asking);
-      await asking.getByLabel("Device name").fill("Kitchen tablet");
-      await asking.getByLabel("Room").fill("Kitchen");
-      await next(asking);
-      await expect(heading(asking, "Waiting for approval")).toBeVisible();
+      await askToJoin(asking, "Kitchen tablet");
       await asking.close();
 
       // It waits on after a restart, as the same request.
       const waiting = await openWebApp(household);
       await expect(heading(waiting, "Waiting for approval")).toBeVisible();
       await waiting.close();
-      const { body } = await ask(panel, "devices.list_waiting", {});
-      const { devices } = body as WaitingDevices;
+      const devices = await waitingDevices(panel);
       expect(devices).toMatchObject([
         { name: "Kitchen tablet", room: "Kitchen" },
       ]);
@@ -117,6 +132,34 @@ test("a browser is set up as a personal and as a household device", async ({
         await expect(page.getByText("Connected.")).toBeVisible();
         await page.close();
       }
+    });
+
+    await test.step("who starts over takes the request back", async () => {
+      const other = await browser.newContext();
+      const page = await openWebApp(other);
+      await askToJoin(page, "Hall tablet");
+      expect(await waitingDevices(panel)).toMatchObject([
+        { name: "Hall tablet" },
+      ]);
+      await startOver(page);
+      expect(await waitingDevices(panel)).toEqual([]);
+
+      await askToJoin(page, "Attic tablet");
+      await page.close();
+      const [attic] = await waitingDevices(panel);
+      expect(attic?.name).toBe("Attic tablet");
+      const rejected = await ask(panel, "devices.revoke", {
+        device: attic?.device as string,
+      });
+      expect(rejected.type).toBe("devices.done");
+
+      // Rejected while the page was closed: it is told when it opens.
+      const told = await openWebApp(other);
+      await expect(
+        heading(told, "An admin did not approve this device"),
+      ).toBeVisible();
+      await startOver(told);
+      expect(await waitingDevices(panel)).toEqual([]);
     });
   } finally {
     await server.stop();
