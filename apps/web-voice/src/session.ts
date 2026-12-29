@@ -63,6 +63,8 @@ export function followSignIn(
     show: (view: View) => void;
     /** Home greeted this browser, or could not be reached. */
     onConnection: (householdName: string | undefined) => void;
+    /** Home signed this browser in on the open connection, as this device. */
+    onSignedIn: (deviceId: string) => void;
     /** What this browser stored cannot be read. */
     onUnreadable: () => void;
   },
@@ -185,8 +187,10 @@ export function followSignIn(
 
   const onWelcome = (welcome: Messages["session.welcome"]) => {
     handlers.onConnection(welcome.household_name);
-    if (welcome.device) openFirstScreen();
-    else if (!rejectsDevice(welcome)) return;
+    if (welcome.device) {
+      handlers.onSignedIn(welcome.device);
+      openFirstScreen();
+    } else if (!rejectsDevice(welcome)) return;
     // Home removed this browser. The core hides its copy from now on.
     else if (view.at === "first") loadAnew();
     else if (waiting) void announce(waiting);
@@ -217,8 +221,10 @@ export function followSignIn(
       if (view.at === "starting") show({ at: "out_of_reach" });
     } else if (type === "setup.needed") {
       if (view.at !== "first") show({ at: "finish_set_up" });
-    } else if (type === "signin.granted") openFirstScreen();
-    else if (type === "signin.not_saved") {
+    } else if (type === "signin.granted") {
+      handlers.onSignedIn((body as Messages["signin.granted"]).device);
+      openFirstScreen();
+    } else if (type === "signin.not_saved") {
       save = async () => {
         // It is answered with `signin.granted`, or with this again. Rejected: no
         // sign-in waits any more, so the page begins again.

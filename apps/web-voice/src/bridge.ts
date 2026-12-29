@@ -2,6 +2,7 @@ import type { Bridge } from "@heem/bridge";
 import {
   clearSavedCopy,
   createSavedCopyBridge,
+  type OwnRemovalAnswer,
   type SavedCopyOpenFailure,
 } from "@heem/bridge/saved-copy-worker";
 import { capabilities } from "./browserPlatform/capabilities";
@@ -19,8 +20,9 @@ const DATABASE_NAME = "heem.web-app";
 export const PLACE_LOCK_NAME = "heem.web-app";
 
 /**
- * What ends the core. The bridge says nothing more after any of these, and only
- * loading the page anew starts another core.
+ * What the core tells beside its messages. All but `onOwnRemoval` end it: the
+ * bridge then says nothing more, and only loading the page anew starts another
+ * core.
  */
 export interface CoreEvents {
   /** The core cannot run. */
@@ -31,15 +33,35 @@ export interface CoreEvents {
   onStartAgain: () => void;
   /** The same, but it is not stored: they sign in again. */
   onStartAgainFailed: () => void;
+  /** What home answered to this device's own removal. */
+  onOwnRemoval: (answer: OwnRemovalAnswer) => void;
 }
 
-/** The worker of the core. */
-function newWorker(): Worker {
-  // Not a literal `new URL(...)`: Vite would bundle the worker, and its wasm
-  // module is only there once the core is built. `vite.worker.config.ts` puts
-  // the worker where this path points.
-  const workerPath = `${import.meta.env.BASE_URL}heem-bridge-worker.js`;
-  return new Worker(/* @vite-ignore */ workerPath, { type: "module" });
+// Not a literal `new URL(...)`: Vite would bundle the worker, and its wasm
+// module is only there once the core is built. `vite.worker.config.ts` puts the
+// worker where this path points.
+const WORKER_PATH = `${import.meta.env.BASE_URL}heem-bridge-worker.js`;
+
+const newWorker = (path = WORKER_PATH) =>
+  new Worker(/* @vite-ignore */ path, { type: "module" });
+
+/**
+ * The worker's script, once it is in. The server lets no browser store it, so
+ * without home no new worker would start, and a reset has to work there too.
+ */
+let keptWorkerScript: Blob | undefined;
+
+async function keepWorkerScript() {
+  try {
+    const response = await fetch(WORKER_PATH);
+    if (!response.ok) return;
+    // A worker runs only what says that it is JavaScript.
+    keptWorkerScript = new Blob([await response.blob()], {
+      type: "text/javascript",
+    });
+  } catch (error) {
+    console.warn("web app: the worker's script is not kept", error);
+  }
 }
 
 /**
@@ -59,6 +81,7 @@ export async function openBridge(events: CoreEvents): Promise<Bridge> {
   const worker = newWorker();
   worker.addEventListener("error", events.onBroken);
   worker.addEventListener("messageerror", events.onBroken);
+  void keepWorkerScript();
   return createSavedCopyBridge(
     worker,
     { databaseName: DATABASE_NAME, capabilities },
@@ -69,8 +92,14 @@ export async function openBridge(events: CoreEvents): Promise<Bridge> {
 
 /**
  * Clear the saved copy of this browser, once the bridge is closed. Rejects with
- * a `SavedCopyClearFailure` when the browser did not.
+ * a `SavedCopyClearFailure` when the browser did not. The stand-in has no copy.
  */
 export async function clearCopy(): Promise<void> {
-  await clearSavedCopy(newWorker(), DATABASE_NAME);
+  if (import.meta.env.DEV) return;
+  const keptPath = keptWorkerScript && URL.createObjectURL(keptWorkerScript);
+  try {
+    await clearSavedCopy(newWorker(keptPath), DATABASE_NAME);
+  } finally {
+    if (keptPath) URL.revokeObjectURL(keptPath);
+  }
 }

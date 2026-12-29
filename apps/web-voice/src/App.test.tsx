@@ -16,7 +16,11 @@ import { browserPlatform } from "./browserPlatform";
 import { createTabPlace } from "./tabPlace";
 import { START_WAIT_MS } from "./WebApp";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  sessionStorage.clear();
+});
 
 // jsdom has no matchMedia or ResizeObserver; the components ask for them.
 beforeAll(() => {
@@ -64,13 +68,15 @@ const notSetUp: Record<string, Message> = {
 };
 
 /** A page on a core with these answers, which can change. */
-async function openPage(changed: Record<string, Message> = {}) {
+async function openPage(
+  changed: Record<string, Message> = {},
+  clearCopy = vi.fn(async () => {}),
+) {
   const answers: Record<string, Message> = { ...notSetUp, ...changed };
   let receive: (text: string) => void = () => {};
   let events: CoreEvents | undefined;
   const sent: Envelope[] = [];
   const loadAnew = vi.fn();
-  const clearCopy = vi.fn(async () => {});
   const give = ([type, body]: Message, re?: number) =>
     receive(JSON.stringify({ type, id: 1, body, re }));
   const open = vi.fn(async (given: CoreEvents) => {
@@ -330,6 +336,90 @@ test("a damaged copy is cleared when the person says so", async () => {
   expect(loadAnew).not.toHaveBeenCalled();
   await press("Reset this app");
   expect(loadAnew).toHaveBeenCalledOnce();
+});
+
+/** Opens the settings and confirms one of the dangerous actions. */
+async function confirm(action: "Reset this app" | "Sign out", word: string) {
+  if (screen.queryByRole("button", { name: "Settings" })) {
+    await press("Settings");
+  }
+  const row = screen.queryByRole("button", { name: new RegExp(`^${action}.`) });
+  if (row) await act(async () => fireEvent.click(row));
+  fireEvent.change(screen.getByPlaceholderText("Type it here"), {
+    target: { value: word },
+  });
+  await press(action);
+}
+
+test("a reset without home clears what the web app keeps, and nothing of the admin panel", async () => {
+  localStorage.setItem("heem.glance_bars.d1", "[]");
+  sessionStorage.setItem("heem.tab", "the panel's sign-in");
+  const { say, clearCopy, loadAnew, bodiesOf } = await openPage({
+    "device_copy.identity_read": signedInAs,
+    "session.forget_sign_in": ["session.forget_sign_in", {}],
+  });
+  await say("session.connect_failed", {});
+  await confirm("Sign out", "Sign out");
+  expect(
+    screen.getByText("Home cannot be reached. Nothing was cleared."),
+  ).toBeTruthy();
+  await press("Keep");
+  expect(clearCopy).not.toHaveBeenCalled();
+
+  await confirm("Reset this app", "Reset");
+  expect(bodiesOf("devices.revoke")).toEqual([]);
+  expect(clearCopy).toHaveBeenCalledOnce();
+  expect(loadAnew).toHaveBeenCalledOnce();
+  expect(Object.keys(localStorage)).toEqual([]);
+  expect(Object.keys(sessionStorage)).toEqual(["heem.tab"]);
+});
+
+test("a sign-out that is not cleared is only cleared again, also by a new page", async () => {
+  const refuse = async () => {
+    throw new SavedCopyClearFailure("full", "");
+  };
+  const { say, end, clearCopy, loadAnew, bodiesOf } = await openPage(
+    {
+      "device_copy.identity_read": signedInAs,
+      "session.forget_sign_in": ["session.forget_sign_in", {}],
+      "devices.revoke": ["devices.done", { device: "d1" }],
+    },
+    vi.fn(refuse),
+  );
+  await say(...welcome("d1"));
+  await end((events) => events.onOwnRemoval("removed"));
+  await confirm("Sign out", "Sign out");
+  expect(screen.getByText(/This browser did not clear it/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  await confirm("Sign out", "Sign out");
+  expect(clearCopy).toHaveBeenCalledTimes(2);
+  expect(bodiesOf("devices.revoke")).toEqual([{ device: "d1" }]);
+  expect(loadAnew).not.toHaveBeenCalled();
+  cleanup();
+
+  // Loaded anew by hand: the old copy is not opened.
+  const again = await openPage({}, vi.fn(refuse));
+  expect(title()).toBe("Heem could not save this");
+  expect(again.open).not.toHaveBeenCalled();
+  cleanup();
+  const cleared = await openPage();
+  expect(cleared.clearCopy).toHaveBeenCalledOnce();
+  expect(cleared.open).toHaveBeenCalledOnce();
+  cleanup();
+  expect((await openPage()).clearCopy).not.toHaveBeenCalled();
+});
+
+test("a household browser within reach of home asks for an admin first", async () => {
+  const { say } = await openPage({
+    "device_copy.identity_read": [
+      "device_copy.identity",
+      { device_id: "d1", household: true },
+    ],
+  });
+  await say(...welcome("d1"));
+  await press("Settings");
+  expect(screen.queryByText("Reset this app")).toBeNull();
+  expect(screen.getByRole("button", { name: "For an admin" })).toBeTruthy();
 });
 
 test("after another person took over, the page begins again", async () => {

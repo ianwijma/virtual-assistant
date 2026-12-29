@@ -1,8 +1,9 @@
 import { SetupScreen, WaitingPane } from "@heem/app-frame/setup-screens";
 import type { Bridge, WaitingRegistration } from "@heem/bridge";
 import type { SavedCopyOpenFailure } from "@heem/bridge/saved-copy-worker";
+import { createResetRunner, type ResetRunner } from "@heem/screens";
 import { OutOfReachBanner } from "@heem/ui";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CoreEvents } from "./bridge";
 import type { BrowserPlatform } from "./browserPlatform";
 import { type Connection, FirstScreen } from "./FirstScreen";
@@ -13,6 +14,9 @@ import {
   NotSaved,
   OutOfReach,
 } from "./messages";
+import { clearBrowser, isResetNoted, noteReset } from "./reset/clearBrowser";
+import { createResetRules } from "./reset/resetRules";
+import { SettingsPage } from "./SettingsPage";
 import { followSignIn, type Session, type View } from "./session";
 import type { TabPlace } from "./tabPlace";
 
@@ -60,18 +64,48 @@ export function WebApp({
   const [connection, setConnection] = useState<Connection>("connecting");
   const [view, setView] = useState<View>({ at: "starting" });
   const [ended, setEnded] = useState<Ended>();
-  const [bridge, setBridge] = useState<Bridge>();
+  const [opened, setOpened] = useState<{
+    bridge: Bridge;
+    resetRunner: ResetRunner;
+  }>();
+  // Set while home has this browser signed in on the open connection.
+  const [signedInDevice, setSignedInDevice] = useState<string>();
+  const [isInSettings, setIsInSettings] = useState(false);
+  // The core is closed for a reset or a sign-out.
+  const [isClearing, setIsClearing] = useState(false);
   const session = useRef<Session>(undefined);
+  const isRemoved = useRef(false);
+
+  /**
+   * For a reset, a sign-out and a damaged copy. The page then sets up anew. A tab
+   * that lost its place clears nothing: the note tells the tab that has it.
+   */
+  const clearAndLoadAnew = useCallback(async () => {
+    if (!(await place.has(turn))) {
+      throw new Error("another tab has the web app");
+    }
+    await clearBrowser(core.clearCopy);
+    if (!isRemoved.current) loadAnew();
+  }, [core, loadAnew, place, turn]);
 
   useEffect(() => {
     let isDone = false;
-    let opened: Bridge | undefined;
+    let isClosedToClear = false;
+    let isHousehold = false;
+    let bridge: Bridge | undefined;
+    isRemoved.current = false;
+    const resetRules = createResetRules({
+      isHousehold: () => isHousehold,
+      retryConnection: () => bridge?.send("session.retry", {}),
+      note: noteReset,
+    });
     // For good: a closed bridge is not heard any more and sends nothing more.
     // False when it was closed before.
     const end = () => {
       if (isDone) return false;
       isDone = true;
-      opened?.close();
+      bridge?.close();
+      resetRules.stop();
       return true;
     };
     const endWith = (why: Ended) => {
@@ -85,8 +119,26 @@ export function WebApp({
     const copyTaken = () => {
       if (end()) place.lost(turn);
     };
-    core
-      .open({
+    // Once it has closed the core itself, this may be tried again.
+    const restart = async () => {
+      if (end()) {
+        isClosedToClear = true;
+        setIsClearing(true);
+      }
+      if (!isClosedToClear) throw new Error("the core ended before the reset");
+      await clearAndLoadAnew();
+    };
+    const openCore = async () => {
+      if (isResetNoted()) {
+        try {
+          await clearBrowser(core.clearCopy);
+        } catch (error) {
+          console.warn("web app: the reset is still not finished", error);
+          endWith("not_saved");
+        }
+        if (isDone) return undefined;
+      }
+      return core.open({
         onBroken: breakDown,
         onOpenFailed: ({ reason }) => {
           if (reason === "place_taken") copyTaken();
@@ -94,48 +146,69 @@ export function WebApp({
         },
         // Another person took over this browser.
         onStartAgain: () => {
-          if (end()) platform.loadAnew();
+          if (end()) loadAnew();
         },
         onStartAgainFailed: () => endWith("not_saved"),
-      })
-      .then((bridge) => {
-        if (isDone) {
-          bridge.close();
-          return;
-        }
-        opened = bridge;
-        bridge.on("device_copy.save_failed", ({ reason }) => {
-          if (reason === "place_taken") copyTaken();
-        });
-        session.current = followSignIn(bridge, platform, {
-          show: (next) => {
-            if (!isDone) setView(next);
-          },
-          onConnection: (name) => {
-            if (name !== undefined) setHouseholdName(name);
-            setConnection(name === undefined ? "away" : "connected");
-          },
-          onUnreadable: breakDown,
-        });
-        setBridge(bridge);
-      }, breakDown);
+        onOwnRemoval: resetRules.onOwnRemoval,
+      });
+    };
+    openCore().then((openedBridge) => {
+      if (!openedBridge) return;
+      if (isDone) {
+        openedBridge.close();
+        return;
+      }
+      bridge = openedBridge;
+      bridge.on("device_copy.save_failed", ({ reason }) => {
+        if (reason === "place_taken") copyTaken();
+      });
+      session.current = followSignIn(bridge, platform, {
+        show: (next) => {
+          if (isDone) return;
+          if (next.at === "first") {
+            isHousehold = next.setUpAs?.kind === "household";
+          }
+          setView(next);
+        },
+        onConnection: (name) => {
+          if (name !== undefined) setHouseholdName(name);
+          setConnection(name === undefined ? "away" : "connected");
+          setSignedInDevice(undefined);
+          if (name === undefined) resetRules.onNoConnection();
+        },
+        onSignedIn: (deviceId) => {
+          setSignedInDevice(deviceId);
+          resetRules.onSignedIn();
+        },
+        onUnreadable: breakDown,
+      });
+      setOpened({
+        bridge,
+        resetRunner: createResetRunner({
+          bridge,
+          begin: resetRules.begin,
+          restart,
+        }),
+      });
+    }, breakDown);
     const deadline = setTimeout(
       () => setConnection((now) => (now === "connecting" ? "silent" : now)),
       START_WAIT_MS,
     );
     return () => {
+      isRemoved.current = true;
       clearTimeout(deadline);
       end();
     };
-  }, [core, platform, place, turn]);
+  }, [core, platform, loadAnew, clearAndLoadAnew, place, turn]);
 
   if (ended === "damaged") {
     return (
       <Damaged
         onTryAgain={loadAnew}
-        onReset={async () => {
-          await core.clearCopy();
-          loadAnew();
+        onReset={() => {
+          noteReset("reset");
+          return clearAndLoadAnew();
         }}
       />
     );
@@ -145,17 +218,36 @@ export function WebApp({
   const isBroken = ended === "broken";
   const tryAgain = () => {
     if (isBroken || connection === "silent") loadAnew();
-    else bridge?.send("session.connect", { address: window.location.host });
+    else {
+      const address = window.location.host;
+      opened?.bridge.send("session.connect", { address });
+    }
   };
   const isAway = isBroken || connection === "away" || connection === "silent";
 
   if (view.at === "first") {
+    const { setUpAs } = view;
+    // Without a core only a new page can say whether an admin has to confirm.
+    const canSet = opened !== undefined && setUpAs !== undefined && !isBroken;
+    if (canSet && (isInSettings || isClearing)) {
+      return (
+        <SettingsPage
+          bridge={opened.bridge}
+          runner={opened.resetRunner}
+          isHousehold={setUpAs.kind === "household"}
+          signedInDevice={signedInDevice}
+          isClearing={isClearing}
+          onBack={() => setIsInSettings(false)}
+        />
+      );
+    }
     return (
       <FirstScreen
         householdName={householdName}
         connection={isBroken ? "away" : connection}
-        setUpAs={view.setUpAs}
+        setUpAs={setUpAs}
         onTryAgain={tryAgain}
+        onOpenSettings={canSet ? () => setIsInSettings(true) : undefined}
       />
     );
   }
@@ -191,10 +283,10 @@ export function WebApp({
       />
     );
   }
-  if (view.at === "set_up" && bridge) {
+  if (view.at === "set_up" && opened) {
     return (
       <SetUp
-        bridge={bridge}
+        bridge={opened.bridge}
         onWaiting={(registration, steps) =>
           session.current?.keepWaiting(registration, steps)
         }

@@ -19,10 +19,11 @@ export const browserPlatform: BrowserPlatform = {
   loadAnew,
   openPage,
   openCardPage: openPage,
-  // No screen offers a reset yet: it comes with the settings.
+  // `WebApp` makes the real one for each core, since a reset depends on what
+  // home answered there. No shared screen asks for this one yet.
   reset: {
     begin: async () => {
-      throw new Error("the web app cannot be reset yet");
+      throw new Error("the web app is reset through its core");
     },
     restart: async () => loadAnew(),
   },
