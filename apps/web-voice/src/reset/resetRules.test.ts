@@ -12,10 +12,18 @@ afterEach(() => {
 
 function rulesOf(isHousehold: boolean) {
   const note = vi.fn();
-  const retryConnection = vi.fn();
+  const hasPlace = vi.fn(async () => true);
+  let failAttempt = () => {};
+  const connectAfresh = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        failAttempt = resolve;
+      }),
+  );
   const rules = createResetRules({
     isHousehold: () => isHousehold,
-    retryConnection,
+    connectAfresh,
+    hasPlace,
     note,
   });
   /** Gives "noted", or the kind of the refusal. */
@@ -24,7 +32,15 @@ function rulesOf(isHousehold: boolean) {
       () => "noted",
       (refusal) => refusal.kind as string,
     );
-  return { ...rules, begin, note, retryConnection };
+  return {
+    ...rules,
+    begin,
+    note,
+    hasPlace,
+    connectAfresh,
+    /** The attempt that the rules asked for fails. */
+    failAttempt: () => failAttempt(),
+  };
 }
 
 test.each<[OwnRemovalAnswer, signOut: string, reset: string]>([
@@ -78,21 +94,28 @@ test("a household browser that is signed in waits for home's answer", async () =
   expect(await begin("reset")).toBe("noted");
 });
 
+test("a tab that lost its place notes nothing", async () => {
+  const { begin, hasPlace, note } = rulesOf(false);
+  hasPlace.mockResolvedValue(false);
+  expect(await begin("reset")).toBe("other");
+  expect(note).not.toHaveBeenCalled();
+});
+
 test("a household browser without a session has home tried first", async () => {
   const inReach = rulesOf(true);
   const asked = inReach.begin("reset");
-  expect(inReach.retryConnection).toHaveBeenCalledOnce();
-  // An attempt from before the press failed: the next one counts.
+  expect(inReach.connectAfresh).toHaveBeenCalledOnce();
+  // Late news of an attempt from before the press: it does not count.
   inReach.onNoConnection();
-  expect(inReach.retryConnection).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(SIGN_IN_WAIT_MS - 1);
+  expect(inReach.note).not.toHaveBeenCalled();
   inReach.onSignedIn();
   expect(await asked).toBe("confirmation_needed");
   expect(inReach.note).not.toHaveBeenCalled();
 
   const outOfReach = rulesOf(true);
   const failing = outOfReach.begin("reset");
-  outOfReach.onNoConnection();
-  outOfReach.onNoConnection();
+  outOfReach.failAttempt();
   expect(await failing).toBe("noted");
 
   const silent = rulesOf(true);
@@ -102,7 +125,7 @@ test("a household browser without a session has home tried first", async () => {
   await vi.advanceTimersByTimeAsync(1);
   expect(await waiting).toBe("noted");
 
-  // The tab lost its place meanwhile.
+  // The core ended meanwhile.
   const stopped = rulesOf(true);
   const left = stopped.begin("reset");
   stopped.stop();

@@ -73,11 +73,8 @@ export function openFakeCore(asked: string, events: CoreEvents): Bridge {
       if (++trySaving > 1) grant(id);
       else setTimeout(() => say("signin.not_saved", {}, id), 500);
     },
-    "session.retry": () => {
-      if (isAway) fail();
-    },
-    "session.connect": () => {
-      if (isAway) fail();
+    "session.connect": (_, id) => {
+      if (isAway) fail(id);
     },
     "session.forget_sign_in": (_, id) => say("session.forget_sign_in", {}, id),
     "admin_confirmation.request_code": (_, id) =>
@@ -98,8 +95,8 @@ export function openFakeCore(asked: string, events: CoreEvents): Bridge {
       say("devices.done", { device }, id);
     },
   };
-  const fail = () =>
-    say("session.connect_failed", { reason: "", failure: "unreachable" });
+  const fail = (re?: number) =>
+    say("session.connect_failed", { reason: "", failure: "unreachable" }, re);
   const checkCode = (code: string, id: number) =>
     code === RIGHT_CODE
       ? say("signin.accepted", {}, id)

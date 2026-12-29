@@ -50,10 +50,17 @@ const newWorker = (path = WORKER_PATH) =>
  * without home no new worker would start, and a reset has to work there too.
  */
 let keptWorkerScript: Blob | undefined;
+let isFetchingScript = false;
+/** A fetch that hangs must not stand in the way of the next one. */
+const SCRIPT_WAIT_MS = 60_000;
 
-async function keepWorkerScript() {
+/** Called when the core starts, and at each welcome of home. */
+export async function keepWorkerScript() {
+  if (import.meta.env.DEV || keptWorkerScript || isFetchingScript) return;
+  isFetchingScript = true;
   try {
-    const response = await fetch(WORKER_PATH);
+    const signal = AbortSignal.timeout(SCRIPT_WAIT_MS);
+    const response = await fetch(WORKER_PATH, { signal });
     if (!response.ok) return;
     // A worker runs only what says that it is JavaScript.
     keptWorkerScript = new Blob([await response.blob()], {
@@ -61,6 +68,8 @@ async function keepWorkerScript() {
     });
   } catch (error) {
     console.warn("web app: the worker's script is not kept", error);
+  } finally {
+    isFetchingScript = false;
   }
 }
 

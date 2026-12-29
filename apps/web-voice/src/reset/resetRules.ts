@@ -22,18 +22,25 @@ export type ResetRules = ReturnType<typeof createResetRules>;
  *
  * - A reset needs no answer of home, unless it said that an admin has to
  *   confirm. A household browser that is signed in waits for the answer. One
- *   without a session first has the core try to connect: when that signs in,
- *   an admin has to confirm.
+ *   without a session first has the core connect afresh: when that signs in, an
+ *   admin has to confirm.
  * - A sign-out needs home's answer to the removal of this device.
  */
 export function createResetRules({
   isHousehold,
-  retryConnection,
+  connectAfresh,
+  hasPlace,
   note,
 }: {
   isHousehold: () => boolean;
-  /** Ends the core's pause between two attempts. Does nothing outside one. */
-  retryConnection: () => void;
+  /**
+   * Has the core connect anew, in place of a pause or of an attempt that hangs.
+   * Resolves when this very attempt failed. An attempt that was replaced never
+   * says that it did.
+   */
+  connectAfresh: () => Promise<unknown>;
+  /** Whether this tab still has the web app, asked of the browser. */
+  hasPlace: () => Promise<boolean>;
   /** Keep that this browser is to be cleared. */
   note: (kind: ResetKind) => void;
 }) {
@@ -43,29 +50,29 @@ export function createResetRules({
   let isStopped = false;
   let isNoted = false;
   // Set while a reset waits for home.
-  let hearWhileWaiting:
-    | ((event: "signed_in" | "failed" | "stopped") => void)
-    | undefined;
+  let endWait: ((hasSignedIn: boolean) => void) | undefined;
 
-  /** Whether home signs this browser in within the time. */
-  const signsIn = () =>
-    new Promise<boolean>((resolve) => {
-      const end = (hasSignedIn: boolean) => {
-        clearTimeout(timer);
-        hearWhileWaiting = undefined;
-        resolve(hasSignedIn);
-      };
-      const timer = setTimeout(() => end(false), SIGN_IN_WAIT_MS);
-      let failures = 0;
-      hearWhileWaiting = (event) => {
-        if (event !== "failed") end(event === "signed_in");
-        // The first may be of an attempt from before the press, since the core
-        // does not say so. The one after it began later.
-        else if (++failures > 1) end(false);
-        else retryConnection();
-      };
-      retryConnection();
-    });
+  /**
+   * Whether home signs this browser in, on an attempt that begins now: until that
+   * one fails, or its time is over.
+   */
+  const signsIn = async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await new Promise<boolean>((resolve) => {
+        endWait = resolve;
+        timer = setTimeout(() => resolve(false), SIGN_IN_WAIT_MS);
+        connectAfresh().then(
+          () => resolve(false),
+          // The core has ended, which `stop` tells.
+          () => {},
+        );
+      });
+    } finally {
+      clearTimeout(timer);
+      endWait = undefined;
+    }
+  };
 
   const begin: ResetApi["begin"] = async (kind, { needsAnswer } = {}) => {
     // Asked again after a clearing that failed. Both kinds clear the same.
@@ -76,8 +83,13 @@ export function createResetRules({
       isHousehold() &&
       !isSignedIn &&
       answer === "unanswered";
-    if (waitsForHome && (await signsIn())) throw needsAdmin();
-    if (isStopped) throw refusal("other", "This tab has no core any more.");
+    const hasSignedIn = waitsForHome && (await signsIn());
+    // A tab that was paused may note nothing: another one may hold a new set-up.
+    // Nothing is waited for between this and the note.
+    if (!(await hasPlace()) || isStopped) {
+      throw refusal("other", "This tab does not have the web app any more.");
+    }
+    if (hasSignedIn || (waitsForHome && isSignedIn)) throw needsAdmin();
     if (answer === "confirmation_needed") throw needsAdmin();
     const needsHome =
       kind === "sign_out" || needsAnswer || (isHousehold() && isSignedIn);
@@ -98,7 +110,7 @@ export function createResetRules({
     },
     onSignedIn() {
       isSignedIn = true;
-      hearWhileWaiting?.("signed_in");
+      endWait?.(true);
     },
     /** An attempt failed, or the connection was lost. */
     onNoConnection() {
@@ -106,12 +118,11 @@ export function createResetRules({
       // It holds for its connection only, and without home anyone may reset a
       // household device.
       if (answer === "confirmation_needed") answer = "unanswered";
-      hearWhileWaiting?.("failed");
     },
     /** The core has ended: nothing may begin any more. */
     stop() {
       isStopped = true;
-      hearWhileWaiting?.("stopped");
+      endWait?.(false);
     },
   };
 }

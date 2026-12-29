@@ -67,7 +67,7 @@ The page is in `packages/bridge/src/saved-copy-worker.ts`, the core in
   forgotten sign-in was stored and hides it.
 - **The page keeps the worker's script in memory.** The server lets no browser
   store that file, so without home a new worker to clear the copy would not
-  start.
+  start. While it is missing, the page fetches it again at each welcome.
 - **When home removed the browser and there is no room to note it,** the core
   first deletes what home can send again: figures, photos of people and
   wallpaper pictures. Nothing that waits to be sent is touched. It tries once

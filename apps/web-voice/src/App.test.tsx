@@ -99,7 +99,7 @@ async function openPage(
       <App
         // Without Web Locks: the tab has its place at once.
         place={createTabPlace(undefined, "place")}
-        core={{ open, clearCopy }}
+        core={{ open, clearCopy, prepareClearing: () => {} }}
         platform={{ ...browserPlatform, loadAnew }}
       />,
     );
@@ -479,6 +479,36 @@ test("a sign-out goes on when the core connects again and home knows it no more"
     expect(clearCopy).toHaveBeenCalledOnce();
     expect(screen.getByText(/This browser did not clear it/)).toBeTruthy();
     expect(loadAnew).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a reset of a household browser replaces an attempt that hangs", async () => {
+  vi.useFakeTimers();
+  try {
+    // The core's first attempt says nothing at all, and home is in reach.
+    const { say, clearCopy, bodiesOf } = await openPage({
+      "device_copy.identity_read": [
+        "device_copy.identity",
+        { device_id: "d1", household: true },
+      ],
+    });
+    await press("Settings");
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    await confirm("Reset this app", "Reset");
+    expect(bodiesOf("session.connect")).toEqual([
+      { address: window.location.host },
+    ]);
+    // Longer than the hanging attempt had left, and within the new one's time.
+    await act(() => vi.advanceTimersByTimeAsync(14_000));
+    await say(...welcome("d1"));
+    expect(
+      screen.getByText("An admin has to confirm again. Nothing was cleared."),
+    ).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(clearCopy).not.toHaveBeenCalled();
+    expect(Object.keys(localStorage)).toEqual([]);
   } finally {
     vi.useRealTimers();
   }

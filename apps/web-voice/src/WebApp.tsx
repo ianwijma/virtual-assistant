@@ -29,6 +29,8 @@ export type WebAppCore = {
   open: (events: CoreEvents) => Promise<Bridge>;
   /** Rejects when the browser did not clear it. */
   clearCopy: () => Promise<void>;
+  /** Home is in reach: keep what `clearCopy` needs without home, if missing. */
+  prepareClearing: () => void;
 };
 
 /** Why there is no core any more. Only loading the page anew gives another. */
@@ -97,7 +99,10 @@ export function WebApp({
     isRemoved.current = false;
     const resetRules = createResetRules({
       isHousehold: () => isHousehold,
-      retryConnection: () => bridge?.send("session.retry", {}),
+      // Answered only by `session.connect_failed`, of this one attempt.
+      connectAfresh: async () =>
+        bridge?.request("session.connect", { address: window.location.host }),
+      hasPlace: () => place.has(turn),
       note: noteReset,
     });
     // For good: a closed bridge is not heard any more and sends nothing more.
@@ -176,6 +181,7 @@ export function WebApp({
           setConnection(name === undefined ? "away" : "connected");
           setSignedInDevice(undefined);
           if (name === undefined) resetRules.onNoConnection();
+          else core.prepareClearing();
         },
         onSignedIn: (deviceId) => {
           setSignedInDevice(deviceId);
@@ -208,9 +214,10 @@ export function WebApp({
     return (
       <Damaged
         onTryAgain={loadAnew}
-        onReset={() => {
-          noteReset("reset");
-          return clearAndLoadAnew();
+        onReset={async () => {
+          // The note would clear what another tab has set up since.
+          if (await place.has(turn)) noteReset("reset");
+          await clearAndLoadAnew();
         }}
       />
     );
