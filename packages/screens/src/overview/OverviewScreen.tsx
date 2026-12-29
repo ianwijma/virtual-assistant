@@ -28,6 +28,8 @@ export type OverviewScreenProps = {
   /** The assistant's name, for the card on top: "Talk to Juno". */
   assistantName: string;
   onTalk: () => void;
+  /** False where a person can only type: the card on top then says so. */
+  canTalk?: boolean;
   widthClass: WidthClass;
   /** The signed-in person: a notification they have not seen is new. */
   personId: string;
@@ -71,6 +73,7 @@ export function OverviewScreen({
   notifications,
   assistantName,
   onTalk,
+  canTalk = true,
   widthClass,
   personId,
   now,
@@ -136,11 +139,13 @@ export function OverviewScreen({
           onClick={onTalk}
           // An icon, never a character (decisions 817 and 835).
           leading={<Icon icon={Sparkle} />}
-          title={`Talk to ${assistantName}`}
+          title={`${canTalk ? "Talk to" : "Chat with"} ${assistantName}`}
           description={
             away
               ? "Home cannot be reached."
-              : `Tap or say “Hey ${assistantName}”`
+              : canTalk
+                ? `Tap or say “Hey ${assistantName}”`
+                : "Type a message"
           }
         />
         {quiet ? (

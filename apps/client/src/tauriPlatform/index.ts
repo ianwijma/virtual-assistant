@@ -36,6 +36,7 @@ import { tauriLauncher, tauriMainWindow, tauriOtherWindows } from "./windows";
 
 function tauriPlatform(): AppPlatform {
   return {
+    canTalk: true,
     registrationForm: deviceForm,
     capabilities: deviceCapabilities,
     // The native side sends them, only of what the device's own list wrote: one

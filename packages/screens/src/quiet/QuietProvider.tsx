@@ -66,9 +66,15 @@ function clockWords(at: number): string {
 export function QuietProvider({
   bridge,
   bannerElsewhere = false,
+  onReachHome,
   children,
 }: {
   bridge: Bridge;
+  /**
+   * Given while home cannot be reached in a way that the session does not tell,
+   * such as a page that is too old for its server. "Try again" then calls this.
+   */
+  onReachHome?: () => void;
   /**
    * A frame around the screens has the banner (the household tablet): the
    * screens draw no banner and no count.
@@ -87,7 +93,7 @@ export function QuietProvider({
     const marked = waitingChanges.filter((change) =>
       markedChangeIds.has(change.change_id),
     );
-    const away = reach === "away";
+    const away = reach === "away" || onReachHome !== undefined;
     // A report is in the sync state only once the page no longer waits for it,
     // so it counts at once, also while home is reachable, as its row says.
     const isReport = (change: (typeof waitingChanges)[number]) =>
@@ -111,11 +117,12 @@ export function QuietProvider({
           (change) =>
             change.record_key !== undefined && recordKeyTest(change.record_key),
         ),
-      tryAgain: () => tryAgain(bridge),
+      tryAgain: onReachHome ?? (() => tryAgain(bridge)),
     };
   }, [
     bridge,
     bannerElsewhere,
+    onReachHome,
     reach,
     copyUpToDateAt,
     waitingChanges,

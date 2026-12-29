@@ -1,11 +1,12 @@
+import { startAppFrame } from "@heem/app-frame";
+import type { AppPlatform } from "@heem/app-frame/platform";
 import { SetupScreen, WaitingPane } from "@heem/app-frame/setup-screens";
 import type { Bridge, WaitingRegistration } from "@heem/bridge";
 import type { SavedCopyOpenFailure } from "@heem/bridge/saved-copy-worker";
-import { createResetRunner, type ResetRunner } from "@heem/screens";
 import { OutOfReachBanner } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CoreEvents } from "./bridge";
-import type { BrowserPlatform } from "./browserPlatform";
+import { type BrowserPlatform, platformOfFrame } from "./browserPlatform";
 import { type Connection, FirstScreen } from "./FirstScreen";
 import {
   CouldNotStart,
@@ -16,6 +17,7 @@ import {
   NotSaved,
   OutOfReach,
 } from "./messages";
+import { PersonalApp } from "./PersonalApp";
 import { clearBrowser, isResetNoted, noteReset } from "./reset/clearBrowser";
 import { createResetRules } from "./reset/resetRules";
 import { SettingsPage } from "./SettingsPage";
@@ -69,14 +71,17 @@ export function WebApp({
   const [view, setView] = useState<View>({ at: "starting" });
   const [isUpdateNeeded, setIsUpdateNeeded] = useState(false);
   const [ended, setEnded] = useState<Ended>();
+  // `wiring`: what the frame keeps on this core. It holds the one reset runner.
   const [opened, setOpened] = useState<{
     bridge: Bridge;
-    resetRunner: ResetRunner;
+    wiring: ReturnType<typeof startAppFrame>;
+    framePlatform: AppPlatform;
   }>();
   // Set while home has this browser signed in on the open connection.
   const [signedInDevice, setSignedInDevice] = useState<string>();
   // As the first screen last had it, for a clearing that outlives that screen.
   const [setUpAs, setSetUpAs] = useState<SetUpAs>();
+  // Of a household browser: the frame has its own.
   const [isInSettings, setIsInSettings] = useState(false);
   // The core is closed for a reset or a sign-out.
   const [isClearing, setIsClearing] = useState(false);
@@ -180,11 +185,17 @@ export function WebApp({
       bridge.on("device_copy.save_failed", ({ reason }) => {
         if (reason === "place_taken") copyTaken();
       });
+      // Both listen from here on, before the core's first message is read.
+      const framePlatform = platformOfFrame(platform, {
+        begin: resetRules.begin,
+        restart,
+      });
+      const wiring = startAppFrame(bridge, framePlatform);
       session.current = followSignIn(bridge, platform, {
         show: (next) => {
           if (isDone) return;
           if (next.at === "first") {
-            isHousehold = next.setUpAs?.kind === "household";
+            isHousehold = next.setUpAs === "household";
             setSetUpAs(next.setUpAs);
           }
           setView(next);
@@ -215,14 +226,7 @@ export function WebApp({
         isResetUnderWay: resetRules.isNoted,
         onUnreadable: breakDown,
       });
-      setOpened({
-        bridge,
-        resetRunner: createResetRunner({
-          bridge,
-          begin: resetRules.begin,
-          restart,
-        }),
-      });
+      setOpened({ bridge, wiring, framePlatform });
     }, breakDown);
     const deadline = setTimeout(
       () => setConnection((now) => (now === "connecting" ? "silent" : now)),
@@ -252,9 +256,10 @@ export function WebApp({
 
   if (ended === "broken") return <CouldNotStart onTryAgain={loadAnew} />;
 
+  // The server has the page that fits it.
+  const needsNewPage = isUpdateNeeded || connection === "silent";
   const tryAgain = () => {
-    // The server has the page that fits it.
-    if (isUpdateNeeded || connection === "silent") loadAnew();
+    if (needsNewPage) loadAnew();
     else {
       const address = window.location.host;
       opened?.bridge.send("session.connect", { address });
@@ -268,8 +273,8 @@ export function WebApp({
     return (
       <SettingsPage
         bridge={opened.bridge}
-        runner={opened.resetRunner}
-        isHousehold={setUpAs.kind === "household"}
+        runner={opened.wiring.resetRunner}
+        isHousehold={setUpAs === "household"}
         signedInDevice={signedInDevice}
         isClearing={isClearing}
         onUpdate={isUpdateNeeded ? loadAnew : undefined}
@@ -278,12 +283,21 @@ export function WebApp({
     );
   }
 
+  if (view.at === "first" && view.setUpAs === "personal" && opened) {
+    return (
+      <PersonalApp
+        wiring={opened.wiring}
+        platform={opened.framePlatform}
+        onReachHome={needsNewPage ? loadAnew : undefined}
+      />
+    );
+  }
   if (view.at === "first") {
     return (
       <FirstScreen
         householdName={householdName}
         connection={connection}
-        setUpAs={view.setUpAs}
+        isHousehold={view.setUpAs === "household"}
         onTryAgain={tryAgain}
         onOpenSettings={canSet ? () => setIsInSettings(true) : undefined}
       />

@@ -284,8 +284,9 @@ jobs:
 
       - name: Build the admin panel and the web app
         run: |
-          mkdir -p apps/web-admin/public
+          mkdir -p apps/web-admin/public apps/web-voice/public
           cp licences/licences.json apps/web-admin/public/licences.json
+          cp licences/licences.json apps/web-voice/public/licences.json
           just wasm-bundle
           bun run --filter @heem/web-admin build
           just web-app

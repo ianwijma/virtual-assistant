@@ -23,10 +23,17 @@ import type { ComputerComfortApi } from "../tablet/computerComfort";
 /** The same object as long as the page lives. */
 export interface AppPlatform {
   /**
-   * The installed app on an Android phone or tablet: it has its own opening
-   * screen and admin link, and plays its own notification sounds.
+   * The installed app on an Android phone or tablet: it has the system's back
+   * button, and plays its own notification sounds.
    */
   isPhoneApp: boolean;
+  /**
+   * A person can talk here. When not, nothing on the page starts a call, and
+   * typing stays.
+   */
+  canTalk: boolean;
+  /** The keys of areas that this app does not have, in no menu and on no bar. */
+  leftOutAreas?: readonly string[];
   /** The form this device registers with, asked when it does. */
   registrationForm(): DeviceForm;
   /** What this device can do, as the app states it when it connects. */
@@ -47,8 +54,12 @@ export interface AppPlatform {
    */
   loadAnew?(): void;
 
-  /** Opens a web address in the person's browser. Rejects when that failed. */
-  openPage(url: string): Promise<void>;
+  /**
+   * Opens a web address in the person's browser. Rejects when that failed, also
+   * when the address does not come. A browser opens a tab only at the touch
+   * itself: call it there at once, with an address that may still be on its way.
+   */
+  openPage(url: string | Promise<string>): Promise<void>;
   /** The same for a page that a card points at. */
   openCardPage(url: string): Promise<void>;
   /** Opens an email in the person's own mail application. */

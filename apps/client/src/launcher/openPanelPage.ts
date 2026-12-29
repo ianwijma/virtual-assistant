@@ -12,7 +12,7 @@ export async function openPanelPageHere(
 ): Promise<string | undefined> {
   const result = await openAdminPanel(
     bridge,
-    (url) => invoke("open_page", { url }),
+    async (url) => invoke("open_page", { url: await url }),
     page,
   );
   return result.ok ? undefined : result.error;

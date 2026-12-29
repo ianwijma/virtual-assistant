@@ -3,12 +3,7 @@ import type {
   DeviceFigurePackage,
   FigurePackageRef,
 } from "@heem/bridge";
-import {
-  createDrivePlayer,
-  type DrivePlayer,
-  type FigureRest,
-  VOICE_SAMPLE_RATE_HZ,
-} from "@heem/figure-view";
+import type { DrivePlayer, FigureRest } from "@heem/figure-view";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { type SeenCards, whereFrom } from "../chat/seenCards";
 import { followVoiceState } from "./lastVoiceState";
@@ -196,9 +191,15 @@ export function AssistantFigure({
       hash: figure.package_hash,
       options: figure.choices,
     };
-    createDrivePlayer(canvas, url, reference, { framing }, () => {
-      if (!stopped) canvas.setAttribute("data-figure-drawn", "true");
-    })
+    let speechRateHz = 0;
+    // Its code is large (three.js), and is loaded with the first figure.
+    import("@heem/figure-view")
+      .then(({ createDrivePlayer, VOICE_SAMPLE_RATE_HZ }) => {
+        speechRateHz = VOICE_SAMPLE_RATE_HZ;
+        return createDrivePlayer(canvas, url, reference, { framing }, () => {
+          if (!stopped) canvas.setAttribute("data-figure-drawn", "true");
+        });
+      })
       .then((made) => {
         if (stopped) {
           made.dispose();
@@ -232,10 +233,7 @@ export function AssistantFigure({
           bridge.on("voice.played", (body) =>
             body.playback_stopped
               ? made.reportPlaybackStopped(body.samples_played)
-              : made.reportSpeechHeard(
-                  body.samples_played,
-                  VOICE_SAMPLE_RATE_HZ,
-                ),
+              : made.reportSpeechHeard(body.samples_played, speechRateHz),
           ),
           // How loud that speech is, for the mouth.
           bridge.on("voice.speech_loudness", (body) =>
