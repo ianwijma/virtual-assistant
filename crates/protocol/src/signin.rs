@@ -126,6 +126,28 @@ impl Message for WaitingForApproval {
     const TYPE: &'static str = "signin.waiting";
 }
 
+/// Device to server: take back the request that waits with this token, as "Start over"
+/// does. It may be sent before the sign-in, and is answered by `signin.withdrawn`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct Withdraw {
+    /// The waiting token of the request, from `signin.waiting`.
+    pub waiting_token: String,
+}
+
+impl Message for Withdraw {
+    const TYPE: &'static str = "signin.withdraw";
+}
+
+/// Server to device: no request waits with that token any more. A token the server does
+/// not know gets the same answer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct Withdrawn {}
+
+impl Message for Withdrawn {
+    const TYPE: &'static str = "signin.withdrawn";
+}
+
 /// Server to device: the device is signed in and gets its own credential.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct Granted {

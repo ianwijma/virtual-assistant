@@ -312,7 +312,7 @@ enum KeptAgain {
 }
 
 /// What a device sends to be signed in (`pairing.md`, "The messages").
-const PAIRING_TYPES: [&str; 9] = [
+const PAIRING_TYPES: [&str; 10] = [
     SignInEmail::TYPE,
     SignInCode::TYPE,
     SignInInvite::TYPE,
@@ -321,6 +321,7 @@ const PAIRING_TYPES: [&str; 9] = [
     GoogleSignInCheck::TYPE,
     GoogleSignInCancel::TYPE,
     Register::TYPE,
+    heem_protocol::signin::Withdraw::TYPE,
     ListRooms::TYPE,
 ];
 

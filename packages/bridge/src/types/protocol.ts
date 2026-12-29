@@ -332,6 +332,14 @@ export type WaitingForApproval = {
  */
 waiting_token: string, };
 
+export type Withdraw = { 
+/**
+ * The waiting token of the request, from `signin.waiting`.
+ */
+waiting_token: string, };
+
+export type Withdrawn = Record<string, never>;
+
 export type Granted = { 
 /**
  * The credential to keep in secure storage.
@@ -7292,6 +7300,8 @@ export type Messages = {
   "signin.invite": SignInInvite,
   "signin.register": Register,
   "signin.waiting": WaitingForApproval,
+  "signin.withdraw": Withdraw,
+  "signin.withdrawn": Withdrawn,
   "signin.granted": Granted,
   "signin.not_saved": SignInNotSaved,
   "signin.refused": Refused,
