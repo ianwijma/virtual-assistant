@@ -1,5 +1,10 @@
 import { HandWaving, HardDrives, Users } from "@heem/assets/icons";
-import type { Bridge, DeviceKind, MessageId } from "@heem/bridge";
+import type {
+  Bridge,
+  DeviceKind,
+  MessageId,
+  WaitingRegistration,
+} from "@heem/bridge";
 import {
   deviceWords,
   EnrolmentArea,
@@ -28,8 +33,11 @@ import { MicrophoneSetting } from "../settings/MicrophoneSetting";
 import { useCommandKeysStatus } from "../settings/useCommandKeys";
 import { DevicePane } from "./DevicePane";
 import { deviceForm } from "./device-form";
+import { InvitePane, JoinPane, type JoinWay } from "./JoinPanes";
+import { createOwnServer } from "./ownServer";
 import { PairingScreen } from "./PairingScreen";
 import { SetupPane } from "./Pane";
+import { sendInvite } from "./pairing";
 import {
   ADDRESS_HINT,
   CONNECT_PROBLEMS,
@@ -53,12 +61,39 @@ type Pane =
   | "welcome"
   | "server"
   | "kind"
+  | "join"
+  | "invite"
   | "signin"
   | "device"
   | "voice"
   | "recording"
   // The set-up is over and the app has opened: nothing stays mounted.
   | "finished";
+
+/** The panes that a device goes through, with one dot for each. */
+function panesOf({
+  hasOwnServer,
+  hasVoiceStep,
+  joinWay,
+}: {
+  hasOwnServer: boolean;
+  hasVoiceStep: boolean;
+  /** How it joins without an email address. None: a person signs in. */
+  joinWay: JoinWay | undefined;
+}): Pane[] {
+  return [
+    "welcome",
+    ...(hasOwnServer ? [] : (["server"] as const)),
+    "kind",
+    ...(joinWay === undefined
+      ? (["signin"] as const)
+      : joinWay === "invite"
+        ? (["join", "invite"] as const)
+        : (["join"] as const)),
+    "device",
+    ...(hasVoiceStep ? (["voice"] as const) : []),
+  ];
+}
 
 /**
  * The panes of setting up a device, one after the other. A person's own device
@@ -80,12 +115,25 @@ export function SetupScreen(props: {
    * also when the app closes now.
    */
   onVoiceStepDone?: () => void;
+  /**
+   * An admin has to approve this device. The page keeps `registration`, shows
+   * the waiting in place of the set-up, and announces the device again.
+   * `steps` is the number of dots. Without it the set-up shows the waiting.
+   */
+  onWaiting?: (registration: WaitingRegistration, steps: number) => void;
   /** The set-up is over: the app opens. */
   onFinished: () => void;
 }) {
-  const { bridge, walk, onlyVoiceStep, signedIn, onFinished } = props;
+  const { walk, onlyVoiceStep, signedIn, onWaiting, onFinished } = props;
   const { isPhoneApp, commandKeys, enrolment, microphone, ...platform } =
     usePlatform();
+  const [ownServer] = useState(() =>
+    platform.hasOwnServer && !platform.watchServers
+      ? createOwnServer(props.bridge)
+      : undefined,
+  );
+  useEffect(() => ownServer?.follow(), [ownServer]);
+  const bridge = ownServer?.bridge ?? props.bridge;
   // The last pane names the launcher's.
   const launcherKeys = workingKeys(
     useCommandKeysStatus(commandKeys),
@@ -93,9 +141,7 @@ export function SetupScreen(props: {
   );
   // Every device is asked whose it is (decision 2180).
   const form = deviceForm();
-  // Welcome, server, kind, sign-in, device and the voice step.
-  const steps = 6;
-  const signInStep = 3;
+  const isWebApp = platform.registrationForm() === "web_app";
   const [pane, setPane] = useState<Pane>("welcome");
   const [language, setLanguage] = useState("en");
   const [serverAddress, setServerAddress] = useState("");
@@ -116,6 +162,44 @@ export function SetupScreen(props: {
   const [kind, setKind] = useState<DeviceKind>(
     walkVariant === "household" ? "household" : "personal",
   );
+  // A household device in a browser gives no email address (decision 2660).
+  const [joinWay, setJoinWay] = useState<JoinWay>("ask");
+  const [inviteCode, setInviteCode] = useState("");
+  const joinsAs = isWebApp && kind === "household" ? joinWay : undefined;
+  const panes = panesOf({
+    hasOwnServer: ownServer !== undefined,
+    // The installed apps show its dot always.
+    hasVoiceStep: !ownServer || (kind === "personal" && !!enrolment),
+    joinWay: joinsAs,
+  });
+  const steps = panes.length;
+  const go = (by: 1 | -1) =>
+    setPane(panes[panes.indexOf(pane) + by] ?? "welcome");
+  const goBack = () => go(-1);
+  const goOn = () => go(1);
+  // The connection on which the server took the invite.
+  const inviteConnection = useRef<number>(undefined);
+  const giveInvite = async () => {
+    const connection = await ownServer?.connection();
+    await sendInvite(bridge, inviteCode);
+    inviteConnection.current = connection;
+  };
+  // A new connection knows nothing of the invite: send it again.
+  const inviteAgain = async () => {
+    if ((await ownServer?.connection()) !== inviteConnection.current)
+      await giveInvite();
+  };
+  const [signInProblem, setSignInProblem] = useState("");
+  // Nor of a code, which works once: the person signs in again.
+  useEffect(() => {
+    if (!ownServer || pane !== "device" || kind !== "personal") return;
+    return ownServer.bridge.on("session.connect_failed", () => {
+      setSignInProblem(
+        "The connection to the server was lost. Sign in once more.",
+      );
+      setPane("signin");
+    });
+  }, [ownServer, pane, kind]);
   const [email, setEmail] = useState(walk ? "alex@example.com" : "");
   // Why the server cannot be joined. Shown on the server pane.
   const [connectProblem, setConnectProblem] = useState("");
@@ -233,7 +317,7 @@ export function SetupScreen(props: {
         language={language}
         onLanguageChange={setLanguage}
         walk={walk}
-        onContinue={() => setPane("server")}
+        onContinue={goOn}
       />
     );
   }
@@ -285,13 +369,49 @@ export function SetupScreen(props: {
   if (pane === "kind") {
     return (
       <KindPane
+        step={panes.indexOf("kind")}
         steps={steps}
         walk={walk}
         kind={kind}
         device={deviceWords[form]}
+        hasSharedBrowserNote={isWebApp}
         onKindChange={setKind}
-        onBack={() => setPane("server")}
-        onContinue={() => setPane("signin")}
+        onBack={goBack}
+        onContinue={goOn}
+      />
+    );
+  }
+  if (pane === "join") {
+    return (
+      <JoinPane
+        step={panes.indexOf("join")}
+        steps={steps}
+        way={joinWay}
+        onWayChange={setJoinWay}
+        onBack={goBack}
+        onContinue={() => {
+          // The server would count the invite that it took on this connection.
+          if (joinWay === "ask" && inviteConnection.current !== undefined) {
+            inviteConnection.current = undefined;
+            ownServer?.connectAnew();
+          }
+          goOn();
+        }}
+      />
+    );
+  }
+  if (pane === "invite") {
+    return (
+      <InvitePane
+        step={panes.indexOf("invite")}
+        steps={steps}
+        code={inviteCode}
+        onCodeChange={setInviteCode}
+        onBack={goBack}
+        onGive={async () => {
+          await giveInvite();
+          goOn();
+        }}
       />
     );
   }
@@ -299,13 +419,17 @@ export function SetupScreen(props: {
     return (
       <PairingScreen
         bridge={bridge}
-        step={signInStep}
+        step={panes.indexOf("signin")}
         steps={steps}
         walk={walk}
         email={email}
         onEmailChange={setEmail}
-        onBack={() => setPane("kind")}
-        onSignedIn={() => setPane("device")}
+        onBack={goBack}
+        onSignedIn={() => {
+          setSignInProblem("");
+          goOn();
+        }}
+        startProblem={signInProblem}
         openPage={platform.openPage}
       />
     );
@@ -349,14 +473,19 @@ export function SetupScreen(props: {
   return (
     <DevicePane
       bridge={bridge}
-      step={signInStep + 1}
+      step={panes.indexOf("device")}
       steps={steps}
       walk={walk}
       kind={kind}
       // A household device has no launcher.
       launcherKeys={kind === "personal" ? launcherKeys : undefined}
-      onBack={() => setPane("signin")}
+      onBack={goBack}
       onGranted={afterGranted}
+      mayReadRooms={joinsAs !== "ask"}
+      beforeRegister={joinsAs === "invite" ? inviteAgain : undefined}
+      onWaiting={
+        onWaiting && ((registration) => onWaiting(registration, steps))
+      }
     />
   );
 }
@@ -515,11 +644,14 @@ function ServerPane(props: {
 
 /** Pane three: a personal or a household device. */
 function KindPane(props: {
+  step: number;
   steps: number;
   walk: boolean;
   kind: DeviceKind;
   /** What the device is called in the texts (decision 2185). */
   device: string;
+  /** Others may use the same browser (decision 2661). */
+  hasSharedBrowserNote: boolean;
   onKindChange: (kind: DeviceKind) => void;
   onBack: () => void;
   onContinue: () => void;
@@ -527,7 +659,7 @@ function KindPane(props: {
   useWalk(props.walk, "kind", props.onContinue);
   return (
     <SetupPane
-      step={2}
+      step={props.step}
       steps={props.steps}
       symbol={Users}
       title="Whose device is this?"
@@ -552,6 +684,12 @@ function KindPane(props: {
           description="Shared by the family. Anyone can use it."
         />
       </RadioGroup>
+      {props.hasSharedBrowserNote && props.kind === "personal" ? (
+        <p className="m-[0] rounded-md bg-accent/15 px-pad py-3 type-body text-text">
+          Do others use this browser too? Then they can open your Heem. Sign out
+          when you are done.
+        </p>
+      ) : null}
     </SetupPane>
   );
 }

@@ -43,7 +43,8 @@ pub struct WaitingRequest {
     pub form: DeviceForm,
     /// The invite code the device used, if any.
     pub invite: Option<String>,
-    /// Whether an admin approved it while the device was away.
+    /// Whether an admin approved it. It stays until the device says hello with its
+    /// credential, also when the device was connected.
     pub approved: bool,
     /// Whether an admin rejected it. It stays until its device announces itself with
     /// the token, or for 90 days: also when a connected device was told, as the server

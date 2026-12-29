@@ -177,22 +177,28 @@ export function createTabPlace(
     /** "Use here": take it from whoever has it, also from a paused tab. */
     takeHere() {
       takenAt = [];
-      // An older core's write lands before ours opens (IndexedDB): none is lost.
+      // A write that the older core began lands before ours opens (IndexedDB). A
+      // save that still waits in its worker goes with it, as when a tab is closed.
       take("now");
     },
     /** The core of `turn` heard that the saved copy was taken from it. */
     async lost(turn: number) {
       if (!isTurn(turn)) return;
-      const who = locks && unlock ? await whoHolds(locks) : "nobody";
+      const manager = unlock ? locks : undefined;
+      const who = manager ? await whoHolds(manager) : "another";
       if (place.at !== "here" || place.turn !== turn) return;
       const now = Date.now();
       takenAt = [...takenAt.filter((at) => now - at < TAKEN_WINDOW_MS), now];
-      // With the lock, a new core takes the copy back: the tab that took it
-      // has lost the lock and closes its core.
-      const hasLock = who === "ours" || who === undefined;
-      if (hasLock && takenAt.length < TAKEN_LIMIT) {
+      if (!manager || who === "another" || takenAt.length >= TAKEN_LIMIT) {
+        loseIt();
+      } else if (who === "nobody") {
+        // The browser took the lock away, and no other tab has it: ask again.
+        lookAgain(manager);
+      } else {
+        // With the lock, a new core takes the copy back: the tab that took it
+        // has lost the lock and closes its core.
         become({ ...place, turn: ++turns });
-      } else loseIt();
+      }
     },
     /** The core of `turn` is closed for good: another tab may have the place. */
     free(turn: number) {

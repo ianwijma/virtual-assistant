@@ -1,6 +1,11 @@
 import { Desktop } from "@heem/assets/icons";
-import type { Bridge, DeviceKind, Granted } from "@heem/bridge";
-import { Banner, Field, Keys, Loader } from "@heem/ui";
+import type {
+  Bridge,
+  DeviceKind,
+  Granted,
+  WaitingRegistration,
+} from "@heem/bridge";
+import { Banner, Field, Keys } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import { usePlatform } from "../platform/PlatformProvider";
 import { SetupPane } from "./Pane";
@@ -8,6 +13,7 @@ import { register } from "./pairing";
 import { RoomField } from "./RoomField";
 import { findRooms, roomForRegistering } from "./rooms";
 import { useWalk, walkVariant } from "./useWalk";
+import { WaitingPane } from "./WaitingPane";
 
 /**
  * The last pane: the device's name and its room. Continue
@@ -27,8 +33,20 @@ export function DevicePane(props: {
    * voice step or the app); the pane keeps waiting until it has.
    */
   onGranted: (granted: Granted) => void;
+  /**
+   * False: the server does not tell its rooms to this device, which asks an
+   * admin to join. The room is then sent as it is typed.
+   */
+  mayReadRooms?: boolean;
+  /** Done first, each time this device registers. Rejects with why not. */
+  beforeRegister?: () => Promise<void>;
+  /**
+   * An admin has to approve: the page keeps this, and shows the waiting. Until
+   * then the pane keeps waiting. Without it the pane shows it.
+   */
+  onWaiting?: (registration: WaitingRegistration) => void;
 }) {
-  const { bridge, walk } = props;
+  const { bridge, walk, mayReadRooms = true } = props;
   const platform = usePlatform();
   const [deviceName, setDeviceName] = useState(walk ? "Desk" : "");
   // The `rooms` walk stays on this pane with the suggestions open.
@@ -41,6 +59,7 @@ export function DevicePane(props: {
   const [rooms, setRooms] = useState<string[]>([]);
   const pendingRooms = useRef<Promise<string[] | null>>(Promise.resolve(null));
   useEffect(() => {
+    if (!mayReadRooms) return;
     let current = true;
     const pending = findRooms(bridge);
     pendingRooms.current = pending;
@@ -48,7 +67,7 @@ export function DevicePane(props: {
     return () => {
       current = false;
     };
-  }, [bridge]);
+  }, [bridge, mayReadRooms]);
   const [busy, setBusy] = useState(false);
   const [approval, setApproval] = useState(false);
   const [problem, setProblem] = useState("");
@@ -57,23 +76,34 @@ export function DevicePane(props: {
     setBusy(true);
     setProblem("");
     try {
-      const matched = await roomForRegistering(
-        pendingRooms.current,
-        () => {
-          const again = findRooms(bridge);
-          pendingRooms.current = again;
-          again.then((list) => list && setRooms(list));
-          return again;
-        },
-        room,
-      );
+      await props.beforeRegister?.();
+      const matched = mayReadRooms
+        ? await roomForRegistering(
+            pendingRooms.current,
+            () => {
+              const again = findRooms(bridge);
+              pendingRooms.current = again;
+              again.then((list) => list && setRooms(list));
+              return again;
+            },
+            room,
+          )
+        : room.trim();
       const registered = await register(bridge, platform, {
         kind: props.kind,
         deviceName,
         room: matched || undefined,
       });
       if (registered.state === "granted") props.onGranted(registered.granted);
-      else setApproval(true);
+      // `not_saved`: the page says so, in place of the set-up.
+      else if (registered.state === "waiting") {
+        if (!props.onWaiting) return setApproval(true);
+        props.onWaiting({
+          waiting_token: registered.waitingToken,
+          device_name: deviceName,
+          ...(matched ? { room_name: matched } : {}),
+        });
+      }
     } catch (error) {
       setProblem(String(error));
       setBusy(false);
@@ -89,21 +119,7 @@ export function DevicePane(props: {
 
   useWalk(walk, roomsWalk ? null : "device", finish);
 
-  if (approval) {
-    return (
-      <SetupPane
-        step={props.step}
-        steps={props.steps}
-        symbol={Desktop}
-        title="Waiting for approval"
-        lead="An admin of the household approves this device."
-      >
-        <div className="flex items-center justify-center text-text-2">
-          <Loader />
-        </div>
-      </SetupPane>
-    );
-  }
+  if (approval) return <WaitingPane step={props.step} steps={props.steps} />;
 
   return (
     <SetupPane
@@ -123,12 +139,16 @@ export function DevicePane(props: {
         value={deviceName}
         onValueChange={setDeviceName}
       />
-      <RoomField
-        rooms={rooms}
-        value={room}
-        onValueChange={setRoom}
-        openAtStart={roomsWalk}
-      />
+      {mayReadRooms ? (
+        <RoomField
+          rooms={rooms}
+          value={room}
+          onValueChange={setRoom}
+          openAtStart={roomsWalk}
+        />
+      ) : (
+        <Field label="Room" value={room} onValueChange={setRoom} />
+      )}
       {props.launcherKeys ? (
         <p className="m-[0] flex flex-wrap items-center justify-center gap-2 rounded-md bg-accent/15 px-pad py-3 type-body text-text">
           Open Heem from any app with

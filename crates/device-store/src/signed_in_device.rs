@@ -1,7 +1,9 @@
 //! The device's own id, kept so it survives a restart.
 
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
+use futures_timer::Delay;
 use heem_core::ports::PortError;
 use heem_protocol::device_copy::DeviceCopySaveFailure;
 use heem_protocol::ids::{DeviceId, PersonId};
@@ -9,6 +11,13 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::place::FETCHED_FILES;
 use super::{DeviceStore, StoreError, port_error};
+
+/// How long a browser gets to free the room of files that were removed.
+const NEW_ROOM_WAIT: Duration = if cfg!(any(test, feature = "test-support")) {
+    Duration::from_millis(10)
+} else {
+    Duration::from_secs(3)
+};
 
 /// The id of the person the device is signed in as, empty for a household
 /// device. None when nothing is kept, or home has removed the device.
@@ -164,6 +173,18 @@ impl DeviceStore {
             Ok(()) => return Ok(self.home_removed_now.load(Ordering::SeqCst)),
         }
         self.place.make_room().await?;
+        match self.store_removal_in_new_room().await {
+            Err(error) if error.reason == DeviceCopySaveFailure::Full => {}
+            done => return done,
+        }
+        // The browser may free the room of the removed files a little later.
+        Delay::new(NEW_ROOM_WAIT).await;
+        self.store_removal_in_new_room().await
+    }
+
+    /// Store the mark, and that the files that made room for it are gone. All of
+    /// it is written again: a browser that refused it undid it.
+    async fn store_removal_in_new_room(&self) -> Result<bool, StoreError> {
         let still_removed = self.home_removed_now.load(Ordering::SeqCst);
         {
             let mut connection = self.lock()?;

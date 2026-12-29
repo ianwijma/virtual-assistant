@@ -74,6 +74,7 @@
       "name": "@heem/web-voice",
       "version": "0.0.0",
       "dependencies": {
+        "@heem/app-frame": "workspace:*",
         "@heem/assets": "workspace:*",
         "@heem/bridge": "workspace:*",
         "@heem/ui": "workspace:*",

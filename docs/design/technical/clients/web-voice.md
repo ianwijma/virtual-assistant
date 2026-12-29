@@ -124,7 +124,8 @@ after it was closed in between. See [pairing](../server/pairing.md).
   hears that, and keeps it hidden at the next start without home.
 - **While the household's address is not fixed yet,** in the first set-up of
   the server, the page says "Finish setting up Heem" and leads to the admin
-  panel. No browser is set up before that. See
+  panel. No browser is set up before that. A page in view asks again every 5
+  seconds, and goes on by itself once that set-up is finished. See
   [pairing](../server/pairing.md#the-web-app).
 - **A page that is not set up shows only the set-up** (decision 2583). There
   is no way in for a visitor without it. A guest talks to a household
@@ -280,9 +281,12 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
   brings the page of the new version, and a step back the page of the old
   one. A browser asks for the page each time and keeps only files whose name
   changes with their content.
-- **Until it can be set up** the page shows the Heem icon, the household's
-  name and whether it is connected (decision 2613). The set-up takes its
-  place.
+- **The first screen after the set-up is simple,** until the app's own
+  screens take its place: the Heem icon, the household's name, whether it is
+  connected, and whom it is set up for, or that it is a household device. It
+  opens without home too, and says then that home cannot be reached. The names
+  come from home, so until home has answered it says "Heem" and "a personal
+  device".
 - **What needs the installed app is left out:** kiosk mode, being a target
   in the share sheet of other apps, listening with the screen off, and
   alarms while the app is closed. A setting the browser cannot carry out,

@@ -1,0 +1,389 @@
+import {
+  registrationOf,
+  rejectsDevice,
+  voiceStepDoneLocation,
+} from "@heem/app-frame/setup-screens";
+import type {
+  Bridge,
+  DeviceIdentity,
+  DevicePeople,
+  DeviceWaitingRegistration,
+  Envelope,
+  Messages,
+  RefusedReason,
+  WaitingRegistration,
+} from "@heem/bridge";
+import type { BrowserPlatform } from "./browserPlatform";
+
+/** The dots of a set-up that is taken up again while it waits for an admin. */
+const WAITING_STEPS = 4;
+
+/** How long home may take to answer that a request is taken back. */
+export const WITHDRAW_WAIT_MS = 3000;
+
+/**
+ * When it is asked again whether the removal is stored: after the core has made
+ * room for it, for which it takes some seconds itself.
+ */
+export const REMOVAL_WAIT_MS = 5000;
+
+const after = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Why a household device waits no more: an admin said no, or its invite ended. */
+export type RefusedWhy = "not_approved" | "invite";
+
+/** Whose the browser is set up as. No name: home has not told it yet. */
+export type SetUpAs =
+  | { kind: "household" }
+  | { kind: "personal"; personName?: string };
+
+/** What the page shows. */
+export type View =
+  /** Not known yet whether this browser is set up, or home has not said more. */
+  | { at: "starting" }
+  /** The same, and home cannot be reached. */
+  | { at: "out_of_reach" }
+  /** The first set-up of the server comes first. */
+  | { at: "finish_set_up" }
+  | { at: "set_up" }
+  /** `isWithdrawalLost`: home did not answer when the person wanted to stop. */
+  | {
+      at: "waiting";
+      steps: number;
+      /** Home knows the request on this connection, so it can take it back. */
+      isAnnounced: boolean;
+      isWithdrawalLost?: boolean;
+    }
+  | { at: "refused"; why: RefusedWhy }
+  | { at: "not_saved"; isTrying: boolean }
+  | { at: "first"; setUpAs?: SetUpAs };
+
+export type Session = {
+  /** An admin has to approve: keep that, and then show it. */
+  keepWaiting(registration: WaitingRegistration, steps: number): void;
+  /**
+   * The person waits no more, or was refused, and begins again. Who waits does so
+   * only once home took the request back.
+   */
+  startOver(): void;
+  /** Ask home again whether its first set-up is finished, with a new hello. */
+  lookAgain(): void;
+  /** "Try again" on the page that says that something was not saved. */
+  saveAgain(): void;
+};
+
+/**
+ * Follow whether this browser is set up, and as what. The set-up is over only
+ * when the core says that the browser stored the sign-in, and the waiting shows
+ * only once it is stored.
+ *
+ * Nothing is heard after the bridge is closed.
+ */
+export function followSignIn(
+  bridge: Bridge,
+  platform: BrowserPlatform,
+  handlers: {
+    show: (view: View) => void;
+    /** Home greeted this browser, or could not be reached. */
+    onConnection: (householdName: string | undefined) => void;
+    /** This page and the server are of versions that do not work together. */
+    onUpdateNeeded: () => void;
+    /** What this browser stored cannot be read. */
+    onUnreadable: () => void;
+  },
+): Session {
+  let view: View = { at: "starting" };
+  // What this device announces itself with, from when home says that it waits.
+  let waiting: WaitingRegistration | undefined;
+  let waitingSteps = WAITING_STEPS;
+  let save: () => Promise<void> = async () => {};
+  let isLeaving = false;
+  let isConnected = false;
+  // Home said on this connection that this device waits. Before that it may still
+  // make a new request, which the old token does not take back.
+  let isAnnounced = false;
+  // Home said on this connection that its own first set-up is not finished.
+  let isSetUpNeeded = false;
+  // Runs out when home does not answer that it took the request back.
+  let withdrawal: ReturnType<typeof setTimeout> | undefined;
+  // Home removed this browser: nothing that it says counts until a new page.
+  let isRemoved = false;
+
+  const show = (next: View) => {
+    view = next;
+    if (!isLeaving) handlers.show(next);
+  };
+
+  const loadAnew = () => {
+    if (isLeaving) return;
+    isLeaving = true;
+    platform.loadAnew();
+  };
+
+  /** Do what has to be stored. When it is not, the page offers to try again. */
+  const store = (what: () => Promise<boolean>) => {
+    save = async () => {
+      const isStored = await what().catch(() => false);
+      if (!isStored && view.at !== "first") {
+        show({ at: "not_saved", isTrying: false });
+      }
+    };
+    void save();
+  };
+
+  const keepsRegistration = async (
+    ask: () => Promise<Envelope>,
+  ): Promise<boolean> =>
+    (await ask()).type === "device_copy.waiting_registration";
+
+  const keepWaiting = (registration: WaitingRegistration, steps: number) => {
+    waiting = registration;
+    waitingSteps = steps;
+    store(async () => {
+      const isKept = await keepsRegistration(() =>
+        bridge.request("device_copy.waiting_registration_save", registration),
+      );
+      // Meanwhile an admin may have said yes or no.
+      if (isKept && waiting === registration) {
+        show({ at: "waiting", steps, isAnnounced });
+      }
+      return isKept || waiting !== registration;
+    });
+  };
+
+  const forgetsWaiting = () =>
+    keepsRegistration(() =>
+      bridge.request("device_copy.waiting_registration_forget", {}),
+    );
+
+  /** Home did not say that it took the request back: the waiting goes on. */
+  const withdrawalFailed = () => {
+    clearTimeout(withdrawal);
+    withdrawal = undefined;
+    if (view.at === "waiting") show({ ...view, isWithdrawalLost: true });
+  };
+
+  /**
+   * Home took the request back, also when it says so late. Only now the token may
+   * go: without it nobody could take the request back any more.
+   */
+  const onWithdrawn = () => {
+    clearTimeout(withdrawal);
+    withdrawal = undefined;
+    if (!waiting) return;
+    waiting = undefined;
+    store(async () => {
+      const isForgotten = await forgetsWaiting();
+      if (isForgotten) loadAnew();
+      return isForgotten;
+    });
+  };
+
+  /**
+   * Home removed this browser. Nothing of the last person shows from now on, and
+   * the page begins again once the browser stored the removal: a new page would
+   * open the first screen before that. Forgetting is answered only then.
+   */
+  const leaveAfterRemoval = () => {
+    isRemoved = true;
+    show({ at: "starting" });
+    const isStored = () => forgetsWaiting().catch(() => false);
+    store(async () => {
+      if (!(await isStored())) {
+        await after(REMOVAL_WAIT_MS);
+        if (!(await isStored())) return false;
+      }
+      loadAnew();
+      return true;
+    });
+  };
+
+  /** Announce the device that waits again: home knows nothing of it here. */
+  const announce = async (registration: WaitingRegistration) => {
+    const { waiting_token, device_name, room_name } = registration;
+    const announcement = await registrationOf(platform, {
+      kind: "household",
+      deviceName: device_name,
+      room: room_name,
+      waitingToken: waiting_token,
+    });
+    if (waiting === registration) bridge.send("signin.register", announcement);
+  };
+
+  /**
+   * A welcome does not say whether the first set-up is finished: when it is not,
+   * `setup.needed` comes right after it. So the answer to any later question
+   * tells that it is.
+   */
+  const lookWhetherToSetUp = async () => {
+    await bridge.request("signin.methods_read", {});
+    if (isSetUpNeeded) return;
+    if (view.at === "starting" || view.at === "out_of_reach") {
+      show({ at: "set_up" });
+    }
+    // Finished meanwhile. The server may now send the page on to the household's
+    // address.
+    if (view.at === "finish_set_up") loadAnew();
+  };
+
+  const nameOf = async (personId: string) => {
+    const answer = await bridge.request("device_copy.people_read", {});
+    if (answer.type !== "device_copy.people") return undefined;
+    const { people } = answer.body as DevicePeople;
+    return people.find(({ person_id }) => person_id === personId)?.name;
+  };
+
+  /** Whose device it is: known without home, but for the person's name. */
+  const readSetUpAs = async () => {
+    const answer = await bridge.request("device_copy.identity_read", {});
+    if (answer.type !== "device_copy.identity" || view.at !== "first") return;
+    const { person_id, household } = answer.body as DeviceIdentity;
+    if (household) {
+      show({ at: "first", setUpAs: { kind: "household" } });
+    } else if (person_id) {
+      // A name that shows already stays until there is another.
+      const before = view.setUpAs;
+      show({
+        at: "first",
+        setUpAs: before?.kind === "personal" ? before : { kind: "personal" },
+      });
+      const personName = await nameOf(person_id);
+      if (personName && view.at === "first") {
+        show({ at: "first", setUpAs: { kind: "personal", personName } });
+      }
+    }
+  };
+
+  const openFirstScreen = () => {
+    waiting = undefined;
+    if (view.at !== "first") {
+      show({ at: "first" });
+      // The page location for the next start. After another person took over this
+      // browser it is the step for recording a voice, which the web app has not
+      // yet: this says that it is done.
+      bridge.send("session.page_location", { location: voiceStepDoneLocation });
+    }
+    void readSetUpAs().catch(() => {});
+  };
+
+  const onWelcome = (welcome: Messages["session.welcome"]) => {
+    handlers.onConnection(welcome.household_name);
+    if (welcome.device) openFirstScreen();
+    else if (!rejectsDevice(welcome)) return;
+    else if (view.at === "first") leaveAfterRemoval();
+    else if (waiting && view.at !== "finish_set_up") void announce(waiting);
+    else if (
+      view.at === "starting" ||
+      view.at === "out_of_reach" ||
+      view.at === "finish_set_up"
+    ) {
+      void lookWhetherToSetUp().catch(() => {});
+    }
+  };
+
+  const onRefused = (reason: RefusedReason) => {
+    if (reason === "setup_not_finished") show({ at: "finish_set_up" });
+    // Any other refusal is told by the pane that asked.
+    if (!waiting || reason === "setup_not_finished") return;
+    waiting = undefined;
+    const why = reason === "not_approved" ? "not_approved" : "invite";
+    store(async () => {
+      const isForgotten = await forgetsWaiting();
+      if (isForgotten) show({ at: "refused", why });
+      return isForgotten;
+    });
+  };
+
+  const hear = ({ type, body }: Envelope) => {
+    if (isLeaving || isRemoved) return;
+    if (type === "session.welcome") {
+      isConnected = true;
+      isSetUpNeeded = false;
+      // Also after a switch of connections, which tells of no loss.
+      isAnnounced = false;
+      if (view.at === "waiting") show({ ...view, isAnnounced });
+      onWelcome(body as Messages["session.welcome"]);
+    } else if (type === "session.connect_failed") {
+      isConnected = false;
+      isAnnounced = false;
+      handlers.onConnection(undefined);
+      if (withdrawal) withdrawalFailed();
+      if (view.at === "waiting") show({ ...view, isAnnounced });
+      if (view.at === "starting") show({ at: "out_of_reach" });
+    } else if (type === "session.update_needed") handlers.onUpdateNeeded();
+    else if (type === "setup.needed") {
+      isSetUpNeeded = true;
+      if (view.at !== "first") show({ at: "finish_set_up" });
+    } else if (type === "signin.withdrawn") onWithdrawn();
+    else if (type === "signin.granted") openFirstScreen();
+    else if (type === "signin.not_saved") {
+      save = async () => {
+        // It is answered with `signin.granted`, or with this again. Rejected: no
+        // sign-in waits any more, so the page begins again.
+        await bridge
+          .request("session.keep_sign_in_again", {})
+          .catch(() => loadAnew());
+      };
+      show({ at: "not_saved", isTrying: false });
+    } else if (type === "signin.waiting") {
+      const { waiting_token } = body as Messages["signin.waiting"];
+      isAnnounced = true;
+      // Home did not know the request any more and made a new one.
+      if (waiting && waiting.waiting_token !== waiting_token) {
+        keepWaiting({ ...waiting, waiting_token }, waitingSteps);
+      } else if (view.at === "waiting") show({ ...view, isAnnounced });
+    } else if (type === "signin.refused") {
+      onRefused((body as Messages["signin.refused"]).reason);
+    }
+  };
+
+  /** What this browser kept, before anything that home says is heard. */
+  const start = async () => {
+    const [identity, registration] = await Promise.all([
+      bridge.request("device_copy.identity_read", {}),
+      bridge.request("device_copy.waiting_registration_read", {}),
+    ]);
+    if (
+      identity.type !== "device_copy.identity" ||
+      registration.type !== "device_copy.waiting_registration"
+    ) {
+      handlers.onUnreadable();
+      return;
+    }
+    if ((identity.body as DeviceIdentity).device_id) openFirstScreen();
+    else {
+      waiting = (registration.body as DeviceWaitingRegistration).registration;
+      if (waiting) show({ at: "waiting", steps: waitingSteps, isAnnounced });
+    }
+    // The bridge kept what came until now.
+    bridge.subscribe(hear);
+  };
+  // It rejects only when the bridge is closed.
+  void start().catch(() => {});
+
+  return {
+    keepWaiting,
+    startOver() {
+      if (view.at === "refused") return loadAnew();
+      // Only home can take the request back. Set: it was asked already.
+      if (view.at !== "waiting" || !waiting || !isAnnounced || withdrawal) {
+        return;
+      }
+      show({ ...view, isWithdrawalLost: false });
+      const { waiting_token } = waiting;
+      withdrawal = setTimeout(withdrawalFailed, WITHDRAW_WAIT_MS);
+      bridge.send("signin.withdraw", { waiting_token });
+    },
+    lookAgain() {
+      // One that is not answered yet is not cut off by the next.
+      if (view.at !== "finish_set_up" || !isConnected) return;
+      isConnected = false;
+      bridge.send("session.connect", { address: window.location.host });
+    },
+    saveAgain() {
+      show({ at: "not_saved", isTrying: true });
+      void save();
+    },
+  };
+}

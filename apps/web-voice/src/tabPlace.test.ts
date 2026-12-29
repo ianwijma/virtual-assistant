@@ -58,31 +58,51 @@ test("one tab has the place, and Use here moves it", async () => {
 test("a tab that loses the lock while nobody holds it asks again by itself", async () => {
   const browser = fakeLocks();
   const tab = createTabPlace(browser.tab("tab"), "place");
-  // A slow reload: the grant comes after the wait ran out.
-  browser.delayNextGrant(PLACE_WAIT_MS * 2);
+  // A slow reload: the grant comes after the wait ran out. Until then the lock
+  // is this tab's own, so it waits once more.
+  browser.delayNextGrant(PLACE_WAIT_MS * 1.5);
   tab.open();
-  await vi.advanceTimersByTimeAsync(PLACE_WAIT_MS * 2);
+  await waited();
+  expect(where(tab)).toEqual(["asking"]);
+  await waited();
   const turn = turnOf(tab);
 
   browser.letGo("place");
   await settle();
   expect(turnOf(tab)).toBeGreaterThan(turn);
   expect(browser.holder("place")).toBe("tab");
+
+  // The same, when this tab hears first that its copy was taken.
+  const second = turnOf(tab);
+  browser.pause("tab");
+  browser.letGo("place");
+  await tab.lost(second);
+  await settle();
+  expect(turnOf(tab)).toBeGreaterThan(second);
+  expect(browser.holder("place")).toBe("tab");
 });
 
-test("a grant that was stolen before it was heard of starts no core", async () => {
-  const { older, newer } = await twoTabs();
-  newer.takeHere();
-  await settle();
-  const seen: string[] = [];
-  older.subscribe(() => seen.push(older.get().at));
+test.each([
+  ["and the tab hears that", false],
+  // Only the look at who holds the lock tells it.
+  ["and the tab hears nothing", true],
+])(
+  "a grant that was stolen before its turn starts no core, %s",
+  async (_, isPaused) => {
+    const { browser, older, newer } = await twoTabs();
+    newer.takeHere();
+    await settle();
+    if (isPaused) browser.pause("older");
+    const seen: string[] = [];
+    older.subscribe(() => seen.push(older.get().at));
 
-  older.takeHere();
-  newer.takeHere();
-  await settle();
-  expect(seen).not.toContain("here");
-  expect(where(older, newer)).toEqual(["elsewhere", "here"]);
-});
+    older.takeHere();
+    newer.takeHere();
+    await settle();
+    expect(seen).not.toContain("here");
+    expect(where(older, newer)).toEqual(["elsewhere", "here"]);
+  },
+);
 
 test("a copy taken from the tab with the lock is taken back, but not for ever", async () => {
   const { browser, older, newer } = await twoTabs();

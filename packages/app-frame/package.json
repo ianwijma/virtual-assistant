@@ -16,7 +16,8 @@
     "./platform.fake": "./src/platform/platform.fake.tsx",
     "./screens": "./src/screens/index.ts",
     "./settings": "./src/settings/index.ts",
-    "./setup": "./src/setup/index.ts"
+    "./setup": "./src/setup/index.ts",
+    "./setup-screens": "./src/setup/screens.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."

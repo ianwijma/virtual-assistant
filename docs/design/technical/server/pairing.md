@@ -206,7 +206,9 @@ Waiting lasts until an admin decides:
 - **"Start over" takes the request back** (decision 2665): the device sends
   `signin.withdraw` with its waiting token, and the request goes from the
   admin's list. When it was approved meanwhile, the device that was
-  registered for it is removed too, and the invite gets its use back.
+  registered for it is removed too, and the invite gets its use back. The
+  device offers it only while home can be reached, and forgets its token only
+  once home has answered `signin.withdrawn`. Until then it goes on waiting.
 
 An invite, as a code or a QR code, is the other way to do steps 1 and 2.
 It carries the server's address, so it also works when the server is not

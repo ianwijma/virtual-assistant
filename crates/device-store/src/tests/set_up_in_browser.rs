@@ -243,8 +243,9 @@ fn named_files_of(store: &DeviceStore) -> (usize, usize) {
 }
 
 /// Sam's store with a photo, a copied file and a change, all kept. Then the
-/// browser is full, and takes so many saves once room was made.
-fn sams_full_store(path: &Path, saves_in_new_room: usize) -> DeviceStore {
+/// browser is full, and once room was made it refuses so many saves and then
+/// takes so many.
+fn sams_full_store(path: &Path, refusals_in_new_room: usize, saves: usize) -> DeviceStore {
     let mut store = DeviceStore::open(path).unwrap();
     block_on(async {
         store.keep_person_with_sign_in(Some(&PersonId("sam".to_owned())));
@@ -265,7 +266,8 @@ fn sams_full_store(path: &Path, saves_in_new_room: usize) -> DeviceStore {
         )
         .unwrap();
     store.place = Arc::new(RefusingPlace {
-        saves_in_new_room: AtomicUsize::new(saves_in_new_room),
+        saves_in_new_room: AtomicUsize::new(saves),
+        refusals_in_new_room: AtomicUsize::new(refusals_in_new_room),
         ..RefusingPlace::default()
     });
     store
@@ -274,7 +276,8 @@ fn sams_full_store(path: &Path, saves_in_new_room: usize) -> DeviceStore {
 #[test]
 fn a_removal_without_room_takes_the_place_of_what_home_can_send_again() {
     let (_dir, path) = store_file();
-    let store = sams_full_store(&path, 1);
+    // The room comes a little later: the second try is stored.
+    let store = sams_full_store(&path, 1, 1);
     assert_eq!(named_files_of(&store), (1, 1));
     assert!(store.mark_home_removed_device().unwrap());
     undo_mark(&path);
@@ -291,7 +294,7 @@ fn a_removal_without_room_takes_the_place_of_what_home_can_send_again() {
 #[test]
 fn a_removal_that_is_refused_goes_along_with_a_later_write() {
     let (_dir, path) = store_file();
-    let store = sams_full_store(&path, 0);
+    let store = sams_full_store(&path, 0, 0);
     store.mark_home_removed_device().unwrap();
     undo_mark(&path);
     let refused = block_on(store.store_home_removal()).unwrap_err();
@@ -307,6 +310,13 @@ fn a_removal_that_is_refused_goes_along_with_a_later_write() {
     let _refused = block_on(store.keep_waiting_registration(&registration("t1")));
     assert!(open(&path).home_removed_device().unwrap());
 
+    // The page asks this to hear that the mark is stored: it goes along although
+    // nothing waits.
+    let _refused = block_on(store.forget_waiting_registration());
+    undo_mark(&path);
+    assert!(block_on(store.forget_waiting_registration()).is_err());
+    assert!(open(&path).home_removed_device().unwrap());
+
     // Sam pairs it again: no later write marks it.
     store.keep_person_with_sign_in(Some(&PersonId("sam".to_owned())));
     let _refused = block_on(SignInStore::keep(&store, sign_in("new")));
@@ -318,7 +328,7 @@ fn a_removal_that_is_refused_goes_along_with_a_later_write() {
 #[test]
 fn a_row_whose_file_is_gone_goes_unless_home_cannot_send_it() {
     let (_dir, path) = store_file();
-    let store = sams_full_store(&path, 0);
+    let store = sams_full_store(&path, 0, 0);
     super::super::place::drop_rows_without_file(&store.lock().unwrap(), &Default::default())
         .unwrap();
     assert_eq!(named_files_of(&store), (0, 1));

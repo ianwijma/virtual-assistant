@@ -1,7 +1,18 @@
 /*
  * The styles of the web app: those of @heem/ui, and the classes of its own
- * pages. A shared package it uses (app-frame, screens) needs an @source too.
+ * pages. Tailwind does not scan a package that it reaches through node_modules,
+ * so the shared ones are named too.
  */
 @import "@heem/ui/styles.css";
 
 @source "./**/*.{ts,tsx}";
+@source "../../../packages/app-frame/src";
+@source "../../../packages/screens/src";
+
+/* What the shared screens keep clear of the edges, as in the installed app. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
