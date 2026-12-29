@@ -23,6 +23,7 @@ pub mod feedback;
 pub mod figure;
 pub mod figure_files;
 pub mod glance;
+pub mod google_sign_in;
 pub mod health;
 pub mod help;
 pub mod ids;

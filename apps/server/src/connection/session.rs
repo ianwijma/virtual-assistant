@@ -43,6 +43,10 @@ use heem_protocol::enrolment::{
 use heem_protocol::feedback::{
     FeedbackFiled, FeedbackKind, FeedbackRefused, FileFeedback, ReportDeviceDescribed,
 };
+use heem_protocol::google_sign_in::{
+    GoogleRefused, GoogleRefusedReason, GoogleSignInCancel, GoogleSignInCheck, GoogleSignInStart,
+    GoogleWaiting, SignInMethods, SignInMethodsRead,
+};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{AssistantId, CardId, DeviceId, ListId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
@@ -93,6 +97,7 @@ use crate::enrolment::{
 };
 use crate::feedback::{AppReport, FeedbackError, PictureProblem, clean_pictures};
 use crate::figures::assistants_and_figures_of_device;
+use crate::google_sign_in::Checked;
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
@@ -144,6 +149,9 @@ pub struct Session {
     /// An admin confirmed at this device; it may remove itself for a while.
     admin_confirmation: Option<Confirmation>,
     confirmed_email: Option<String>,
+    /// The token of the sign-in with Google that confirmed the email. It registers one
+    /// device, over all connections.
+    google_attempt: Option<String>,
     invite: Option<String>,
     wrong_invites: u32,
     sign_in_attempt: Option<SignInAttempt>,
@@ -404,6 +412,7 @@ impl Session {
             principal: None,
             admin_confirmation: None,
             confirmed_email: None,
+            google_attempt: None,
             invite: None,
             wrong_invites: 0,
             sign_in_attempt: None,
@@ -849,6 +858,9 @@ impl Session {
             if self.state.usage_limits.handle(&actor, &envelope) {
                 return Ok(());
             }
+            if self.state.google_sign_in.handle(&actor, &envelope).await {
+                return Ok(());
+            }
             if self
                 .state
                 .vendor_tools
@@ -942,6 +954,21 @@ impl Session {
             SignInLink::TYPE => {
                 if let Some(Ok(link)) = envelope.decode::<SignInLink>() {
                     self.on_sign_in_link(re, link).await?;
+                }
+            }
+            SignInMethodsRead::TYPE => {
+                let has_google = self.state.google_sign_in.is_set_up();
+                self.reply(re, &SignInMethods { has_google });
+            }
+            GoogleSignInStart::TYPE => self.on_google_sign_in_start(re).await,
+            GoogleSignInCheck::TYPE => {
+                if let Some(Ok(check)) = envelope.decode::<GoogleSignInCheck>() {
+                    self.on_google_sign_in_check(re, check).await;
+                }
+            }
+            GoogleSignInCancel::TYPE => {
+                if let Some(Ok(cancel)) = envelope.decode::<GoogleSignInCancel>() {
+                    self.on_google_sign_in_cancel(&cancel);
                 }
             }
             SignInInvite::TYPE => {
@@ -2786,6 +2813,7 @@ impl Session {
             return Ok(());
         }
         self.confirmed_email = Some(email);
+        self.google_attempt = None;
         self.reply(re, &SignInAccepted {});
         Ok(())
     }
@@ -2801,6 +2829,7 @@ impl Session {
         match self.state.admin.redeem_admin_link(&link.link_token)? {
             Some(email) => {
                 self.confirmed_email = Some(email);
+                self.google_attempt = None;
                 self.reply(re, &SignInAccepted {});
             }
             None => self.reply(
@@ -2811,6 +2840,46 @@ impl Session {
             ),
         }
         Ok(())
+    }
+
+    async fn on_google_sign_in_start(&mut self, re: MessageId) {
+        let started = if self.state.sign_in_limits.ask_google(self.place) {
+            self.state.google_sign_in.start_sign_in().await
+        } else {
+            Err(GoogleRefusedReason::TooManyTries)
+        };
+        match started {
+            Ok(code) => self.reply(re, &code),
+            Err(reason) => self.reply(re, &GoogleRefused { reason }),
+        }
+    }
+
+    /// A person who is done on Google's page is treated like one with an accepted
+    /// code for their own address.
+    async fn on_google_sign_in_check(&mut self, re: MessageId, check: GoogleSignInCheck) {
+        let google = self.state.google_sign_in.clone();
+        match google.check_sign_in(&check.attempt_token).await {
+            Checked::Waiting => self.reply(re, &GoogleWaiting {}),
+            Checked::Done(person) => {
+                self.cancel_waiting();
+                self.invite = None;
+                self.confirmed_email = Some(person.email);
+                self.google_attempt = Some(check.attempt_token);
+                self.reply(re, &SignInAccepted {});
+            }
+            Checked::Refused(reason) => self.reply(re, &GoogleRefused { reason }),
+        }
+    }
+
+    /// The person went back. An attempt that was accepted meanwhile is taken back too.
+    fn on_google_sign_in_cancel(&mut self, cancel: &GoogleSignInCancel) {
+        self.state
+            .google_sign_in
+            .cancel_sign_in(&cancel.attempt_token);
+        if self.google_attempt.as_ref() == Some(&cancel.attempt_token) {
+            self.google_attempt = None;
+            self.confirmed_email = None;
+        }
     }
 
     /// A device that is not signed in yet may read the rooms once it has a
@@ -2887,7 +2956,7 @@ impl Session {
         let earlier = self.waiting_device.clone();
         self.cancel_waiting();
         let result = match register.kind {
-            DeviceKind::Personal => self.register_personal(re, register),
+            DeviceKind::Personal => self.register_personal(re, register).await,
             DeviceKind::Household => self.register_household(re, register),
         };
         // A request this connection now waits as, or is being granted, stays. So does
@@ -2971,7 +3040,11 @@ impl Session {
         Ok(())
     }
 
-    fn register_personal(&mut self, re: MessageId, register: Register) -> Result<(), PortError> {
+    async fn register_personal(
+        &mut self,
+        re: MessageId,
+        register: Register,
+    ) -> Result<(), PortError> {
         let refused = Refused {
             reason: RefusedReason::Wrong,
         };
@@ -2989,6 +3062,13 @@ impl Session {
             self.reply(re, &refused);
             return Ok(());
         };
+        if let Some(token) = self.google_attempt.take()
+            && !self.state.google_sign_in.use_sign_in(&token).await
+        {
+            let reason = RefusedReason::Expired;
+            self.reply(re, &Refused { reason });
+            return Ok(());
+        }
         let device = DeviceId(new_id());
         let credential = self.state.identity.register_device(NewDevice {
             id: device.clone(),

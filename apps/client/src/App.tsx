@@ -655,6 +655,7 @@ export function App(props: { walk?: boolean }) {
             commandKeysApi={commandKeysApi}
             onlyVoiceStep={onlyVoiceStep}
             signedIn={signedIn}
+            openPage={openBrowser}
             onVoiceStepDone={() => {
               if (startsAgain.current) return;
               bridge.send("session.page_location", {

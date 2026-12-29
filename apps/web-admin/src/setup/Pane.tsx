@@ -26,6 +26,8 @@ export function SetupPane(props: {
   quietLink?: { label: string; onClick: () => void };
   /** A second button beside Continue, for a step that can also be skipped. */
   secondary?: { label: string; onClick: () => void; disabled?: boolean };
+  /** A button under Continue, for another way to do the same. */
+  otherWay?: { label: string; onClick: () => void; waiting?: boolean };
 }) {
   const primary = (
     <Button
@@ -94,6 +96,18 @@ export function SetupPane(props: {
           ) : (
             primary
           )}
+          {props.otherWay ? (
+            <Button
+              size="large"
+              block
+              className="-mt-1"
+              waiting={props.otherWay.waiting}
+              disabled={props.waiting}
+              onClick={props.otherWay.onClick}
+            >
+              {props.otherWay.label}
+            </Button>
+          ) : null}
         </Glass>
       </div>
     </Backdrop>

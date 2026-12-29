@@ -80,6 +80,12 @@ Status: agreed.
   1092). A member who is not an admin uses the same admin pages, with what they
   have no access to left out: pages, list entries, fields and actions.
   There is no separate design for a member's pages (decision 1093).
+- **"Sign in with Google" stands under Continue** on that card, and on the
+  one of the apps, once an admin has set Google up. It opens a card with the
+  address of Google's page, the code in large letters with "Copy the code",
+  "Open Google" as the primary button and the quiet link "Use my email". The
+  card goes on by itself. See
+  [signing in with Google](../technical/server/google-sign-in.md).
 - **The setup of a new device is the same design.** A phone, a tablet or
   a desktop that joins the household is set up with the same panes, in
   the density of that device.
@@ -314,6 +320,13 @@ Status: agreed.
   "Admin key" with Cartesia, and "Warn at", in percent, in a last group
   "Warnings". They are saved with the save bar. See
   [usage limits](../technical/server/usage-limits.md).
+- **The Google sign-in page has the four steps to do at Google,** until a
+  client ID is saved, then the fields "Client ID" and "Client secret" and a
+  test button. They are saved with the save bar.
+- **A person's own page has the group "Google accounts"** once Google is set
+  up: a row for each linked account with "Remove", and "Link a Google
+  account", which shows the same code in its place. An admin does not see it
+  on the page of somebody else.
 - **The Timers page names what is set at home and counts each person's
   reminders.** It has two groups:
   - "Household" has a row for every timer and alarm, and for the reminders

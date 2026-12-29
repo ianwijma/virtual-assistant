@@ -21,6 +21,7 @@ and tablet app, the admin panel and the voice page.
 |---|---|
 | The connection to every device and the messages on it | [protocol.md](protocol.md) |
 | How a device finds the server and joins it | [pairing.md](pairing.md) |
+| Signing in with a Google account | [google-sign-in.md](google-sign-in.md) |
 | Storing data and syncing it to devices | [data-and-sync.md](data-and-sync.md) |
 | People, devices, roles and sharing | [identity-and-sharing.md](identity-and-sharing.md) |
 | Settings: scopes, which wins, saving a change | [settings.md](settings.md) |

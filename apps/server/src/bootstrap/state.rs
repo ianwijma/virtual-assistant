@@ -53,6 +53,7 @@ use crate::enrolment::speaker::{SpeakerReports, TurnSpeakers};
 use crate::enrolment::{DatabaseVoiceStore, DatabaseWrongMatchLog, WrongMatchReporter};
 use crate::feedback::{FeedbackService, GitHubIssues, LiveReportAttachments};
 use crate::figures::FigureCatalog;
+use crate::google_sign_in::GoogleSignIn;
 use crate::harness::instructions::DeviceElsewhere;
 use crate::harness::who_talks::WhoTalks;
 use crate::identity::{Identity, Permissions, SystemClock};
@@ -164,6 +165,8 @@ pub struct AppState {
     pub vendor_tools: Arc<VendorTools>,
     /// How much of the outside services is used.
     pub usage_limits: Arc<UsageLimitsService>,
+    /// Signing in with Google, and the accounts people linked.
+    pub google_sign_in: Arc<GoogleSignIn>,
     /// The tool server the vendor tools call our tools through. Stopped at shutdown.
     pub tool_server: Arc<ToolServer>,
     /// The turns of the assistants on a vendor's tool. Closed at shutdown.
@@ -530,6 +533,14 @@ impl AppState {
                 )
             },
         ));
+        let google_sign_in = Arc::new(GoogleSignIn::new(
+            database.clone(),
+            vault.clone(),
+            identity.clone(),
+            notifications.clone(),
+            connections.clone(),
+            clock.clone(),
+        ));
         let update = Arc::new(UpdateService::new(
             &config,
             Arc::new(SqliteUpdateStateStore::new(database.clone())),
@@ -624,6 +635,7 @@ impl AppState {
             wallpapers,
             vendor_tools,
             usage_limits,
+            google_sign_in,
             tool_server,
             vendor_turns,
             update,

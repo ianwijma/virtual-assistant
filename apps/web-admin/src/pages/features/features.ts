@@ -453,7 +453,21 @@ export type UsageNow = {
   settings: UsageSettings;
 };
 
+/** The household's own app at Google, with which people sign in to Heem. */
+export type GoogleApp = {
+  /** Empty: nobody signs in with Google. */
+  clientId: string;
+  /** Whether a secret is stored. It is never given back. */
+  hasClientSecret: boolean;
+  /** What was typed for the secret. Empty: the stored one stays. */
+  newClientSecret: string;
+};
+
 export interface FeaturesInterface {
+  loadGoogleApp(): Promise<GoogleApp>;
+  saveGoogleApp(draft: GoogleApp): Promise<GoogleApp>;
+  /** Asks Google about the stored app. */
+  testGoogleApp(): Promise<{ works: boolean; line: string }>;
   listRoutingPeople(): Promise<RoutingPerson[]>;
   loadRouting(personEmail: string): Promise<PersonRouting>;
   saveRouting(
@@ -1086,6 +1100,11 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
   });
   const liveInformation = makeStore(SEED_LIVE_INFORMATION);
   const usage = makeStore(seedUsage());
+  const googleApp = makeStore<GoogleApp>({
+    clientId: "",
+    hasClientSecret: false,
+    newClientSecret: "",
+  });
 
   return {
     async listRoutingPeople() {
@@ -1232,6 +1251,18 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
       SEED_TOWNS.filter((town) =>
         town.townName.toLowerCase().startsWith(nameStart.toLowerCase()),
       ),
+    loadGoogleApp: googleApp.load,
+    saveGoogleApp: ({ clientId, hasClientSecret, newClientSecret }) =>
+      googleApp.save({
+        clientId,
+        hasClientSecret:
+          clientId !== "" && (hasClientSecret || newClientSecret !== ""),
+        newClientSecret: "",
+      }),
+    testGoogleApp: async () => ({
+      works: true,
+      line: "Google knows this client ID.",
+    }),
     loadUsage: usage.load,
     saveUsage: ({ newCartesiaAdminKey, ...next }) =>
       usage.change((current) => ({

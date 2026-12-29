@@ -53,7 +53,7 @@ pub(crate) fn served_admin_dir(configured: Option<PathBuf>) -> Option<PathBuf> {
 
 /// The first part of every address of the admin panel, such as `devices` in
 /// `/devices/<device id>`. A test of the panel compares them with its pages.
-const PANEL_PAGES: [&str; 30] = [
+const PANEL_PAGES: [&str; 31] = [
     "about",
     "about-you",
     "admin-access",
@@ -68,6 +68,7 @@ const PANEL_PAGES: [&str; 30] = [
     "devices",
     "email",
     "feedback",
+    "google-sign-in",
     "help",
     "household",
     "lists",
