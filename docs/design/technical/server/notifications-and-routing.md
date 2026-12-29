@@ -234,6 +234,14 @@ approvals and questions from an assistant. How it looks is in
   desktop or web app) is said by the app when it signs in, and the server keeps it
   with the device. That is how the server knows a person's phone. See
   [pairing](pairing.md#the-messages).
+- **A personal web app lists what it is not alerted of** (decision 2710). A
+  notification of its person, or of the household, that is delivered elsewhere
+  is sent to it as a change, which never alerts: at once when it is open, else
+  when it opens. "Only into the history" above is about who is alerted: the
+  lists still have it. The notification of a feedback report is in the lists of
+  the admins only, and only an admin can act on it. A device or a person that a
+  rule names gets it too, and can only open it. Who may have it is asked again
+  at each send, so it never reaches somebody who is no admin any more.
 - **A rule with only removed devices no longer counts** (decision 2268).
   The notification goes to the fallback, as when no rule matches. While
   the rule has another device or person left, it decides, without the
@@ -295,8 +303,8 @@ approvals and questions from an assistant. How it looks is in
   panel, to help when notifications do not arrive.
 - **The Routing admin page** is a list of people. For each person it shows
   their rules, their quiet hours and the fallback line, which is read-only
-  and names the phone the server falls back to. Household source rules
-  come as a later step.
+  and names the phone the server falls back to, and each web app of the person
+  that is open (decision 2711). Household source rules come as a later step.
   - **A rule is one row in words** (decision 2267), such as "Email →
     Home-office desktop" with "Monday to Friday, 09:00 to 17:00 · With a
     sound" under it. A touch opens a sheet with the whole rule: what

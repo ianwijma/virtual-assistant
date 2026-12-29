@@ -15,6 +15,8 @@ pub trait Directory: SendOutsideWasm + SyncOutsideWasm {
     fn phone_of(&self, person: &PersonId) -> Option<DeviceId>;
     /// The desktops of a person. Never a household device.
     fn desktops_of(&self, person: &PersonId) -> Vec<DeviceId>;
+    /// The personal web apps of a person, open or closed. Never a household one.
+    fn web_apps_of(&self, person: &PersonId) -> Vec<DeviceId>;
     /// The admins of the household.
     fn admins(&self) -> Vec<PersonId>;
     /// Every device that belongs to a person.
@@ -125,6 +127,7 @@ struct DeviceEntry {
     owner: Option<PersonId>,
     is_phone: bool,
     is_desktop: bool,
+    is_web_app: bool,
 }
 
 /// A [`Directory`] held in memory, built up by hand. For tests and the browser mock.
@@ -168,6 +171,7 @@ impl MemoryDirectory {
             owner,
             is_phone,
             is_desktop: false,
+            is_web_app: false,
         });
         self
     }
@@ -198,6 +202,20 @@ impl MemoryDirectory {
             owner: Some(owner),
             is_phone: false,
             is_desktop: true,
+            is_web_app: false,
+        });
+        self
+    }
+
+    /// Add a person's web app.
+    pub fn add_web_app(mut self, id: DeviceId, name: &str, owner: PersonId) -> Self {
+        self.devices.push(DeviceEntry {
+            id,
+            name: name.to_owned(),
+            owner: Some(owner),
+            is_phone: false,
+            is_desktop: false,
+            is_web_app: true,
         });
         self
     }
@@ -228,6 +246,14 @@ impl Directory for MemoryDirectory {
         self.devices
             .iter()
             .filter(|entry| entry.is_desktop && entry.owner.as_ref() == Some(person))
+            .map(|entry| entry.id.clone())
+            .collect()
+    }
+
+    fn web_apps_of(&self, person: &PersonId) -> Vec<DeviceId> {
+        self.devices
+            .iter()
+            .filter(|entry| entry.is_web_app && entry.owner.as_ref() == Some(person))
             .map(|entry| entry.id.clone())
             .collect()
     }

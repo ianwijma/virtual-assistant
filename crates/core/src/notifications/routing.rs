@@ -1,5 +1,7 @@
 //! Which devices a notification goes to.
 
+use std::collections::BTreeSet;
+
 use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::notifications::{Arrival, Notification, NotificationKind, NotificationOwner};
 use serde::{Deserialize, Serialize};
@@ -64,17 +66,21 @@ impl RoutingRule {
 
     /// Whether what and when match, whoever the owner is.
     fn matches(&self, notification: &Notification, at: LocalTime) -> bool {
-        let what = match &self.what {
-            RuleWhat::Everything => true,
-            RuleWhat::Source { source_name } => {
-                source_name.eq_ignore_ascii_case(&notification.source_name)
-            }
-        };
         let when = match &self.when {
             RuleWhen::Always => true,
             RuleWhen::Schedule(schedule) => schedule.contains(at),
         };
-        what && when
+        self.is_about(notification) && when
+    }
+
+    /// Whether what matches, at whatever time.
+    fn is_about(&self, notification: &Notification) -> bool {
+        match &self.what {
+            RuleWhat::Everything => true,
+            RuleWhat::Source { source_name } => {
+                source_name.eq_ignore_ascii_case(&notification.source_name)
+            }
+        }
     }
 
     /// Whether a target of the rule is still there. A rule whose devices and people were
@@ -93,6 +99,24 @@ impl RuleTarget {
             RuleTarget::Person(person) => directory.person_is_removed(person),
         }
     }
+}
+
+/// Whether a rule for this notification names this device or its person, at whatever time:
+/// what waited may be sent when the rule's own time is over.
+pub(super) fn a_rule_names(
+    notification: &Notification,
+    rules: &[RoutingRule],
+    device: &DeviceId,
+    person: Option<&PersonId>,
+) -> bool {
+    rules
+        .iter()
+        .filter(|rule| rule.owner == notification.owner && rule.is_about(notification))
+        .flat_map(|rule| &rule.targets)
+        .any(|target| match target {
+            RuleTarget::Device(named) => named == device,
+            RuleTarget::Person(named) => Some(named) == person,
+        })
 }
 
 /// The person who alone may get a notification, when it is a personal
@@ -124,13 +148,15 @@ fn add(routes: &mut Vec<(DeviceId, Arrival)>, device: &DeviceId, arrival: Arriva
 ///
 /// The person's own rules decide, and only their device targets count: a
 /// person target inside them is ignored, so it is never passed on a second
-/// time. Without a matching rule it goes to the person's phone with a sound.
+/// time. Without a matching rule it goes to the person's phone and open web
+/// apps with a sound.
 fn route_to_person(
     person: &PersonId,
     notification: &Notification,
     rules: &[RoutingRule],
     directory: &dyn Directory,
     at: LocalTime,
+    connected: &BTreeSet<DeviceId>,
 ) -> Vec<(DeviceId, Arrival)> {
     let own = NotificationOwner::Person {
         person: person.clone(),
@@ -149,14 +175,10 @@ fn route_to_person(
             }
         }
     }
-    if matched {
-        return routes;
+    if !matched {
+        add_own_devices(&mut routes, person, directory, false, connected);
     }
-    directory
-        .phone_of(person)
-        .map(|phone| (phone, Arrival::Sound))
-        .into_iter()
-        .collect()
+    routes
 }
 
 /// The people, other than the owner, that the matching rules hand a
@@ -190,25 +212,34 @@ pub fn people_handed_to(
 /// The devices a notification goes to, each with how it arrives.
 ///
 /// Every matching rule adds its targets. A device named twice keeps the first
-/// arrival. When no rule matches, a personal notification goes to the owner's
-/// phone with a sound, or nowhere (history only) when there is no phone, and a
-/// household notification goes to the phone of every admin. With
-/// `also_to_desktops`, that fallback reaches the own desktops of the owner, or of
-/// the admins, too; a matching rule still decides alone. A removed device gets
-/// nothing, and a rule with only removed targets counts as no match.
+/// arrival. When no rule matches, a personal notification goes with a sound to
+/// the owner's phone and to each personal web app of theirs that is `connected`,
+/// or nowhere (history only) when there is neither, and a household notification
+/// goes to the same devices of every admin. With `also_to_desktops`, that
+/// fallback reaches the own desktops of the owner, or of the admins, too; a
+/// matching rule still decides alone. A removed device gets nothing, and a rule
+/// with only removed targets counts as no match.
 ///
 /// A personal approval or question never goes to a device of another person.
-/// When the rules leave none of its owner's own devices, it goes to the
-/// owner's phone, as the fallback, and with `also_to_desktops` to their desktops. An
-/// owner without a phone gets it on every device of their own, such as a tablet.
+/// When the rules leave none of its owner's own devices, it goes to the same
+/// devices of the owner as the fallback. An owner without a phone gets it on
+/// every device of their own, such as a tablet.
 pub fn route(
     notification: &Notification,
     rules: &[RoutingRule],
     directory: &dyn Directory,
     at: LocalTime,
     also_to_desktops: bool,
+    connected: &BTreeSet<DeviceId>,
 ) -> Vec<(DeviceId, Arrival)> {
-    let routes = route_by_rules(notification, rules, directory, at, also_to_desktops);
+    let routes = route_by_rules(
+        notification,
+        rules,
+        directory,
+        at,
+        also_to_desktops,
+        connected,
+    );
     let Some(owner) = only_for_owner(notification) else {
         return routes;
     };
@@ -227,7 +258,7 @@ pub fn route(
         .iter()
         .any(|(device, _)| directory.person_of_device(device).as_ref() == Some(owner));
     if !reaches_owner {
-        add_own_devices(&mut routes, owner, directory, also_to_desktops);
+        add_own_devices(&mut routes, owner, directory, also_to_desktops, connected);
     }
     // Without a phone, and without a rule that names a device of theirs, any device they
     // have may be the one at hand: a tablet, for example, while their desktop is off.
@@ -246,6 +277,7 @@ fn route_by_rules(
     directory: &dyn Directory,
     at: LocalTime,
     also_to_desktops: bool,
+    connected: &BTreeSet<DeviceId>,
 ) -> Vec<(DeviceId, Arrival)> {
     let mut routes: Vec<(DeviceId, Arrival)> = Vec::new();
     let mut matched = false;
@@ -260,7 +292,7 @@ fn route_by_rules(
                 RuleTarget::Device(device) => add(&mut routes, device, rule.arrival),
                 RuleTarget::Person(person) => {
                     for (device, arrival) in
-                        route_to_person(person, notification, rules, directory, at)
+                        route_to_person(person, notification, rules, directory, at, connected)
                     {
                         add(&mut routes, &device, arrival);
                     }
@@ -273,30 +305,37 @@ fn route_by_rules(
     }
     match &notification.owner {
         NotificationOwner::Person { person } => {
-            add_own_devices(&mut routes, person, directory, also_to_desktops);
+            add_own_devices(&mut routes, person, directory, also_to_desktops, connected);
         }
         NotificationOwner::Household => {
             for admin in directory.admins() {
-                add_own_devices(&mut routes, &admin, directory, also_to_desktops);
+                add_own_devices(&mut routes, &admin, directory, also_to_desktops, connected);
             }
         }
     }
     routes
 }
 
-/// Add a person's phone, and their own desktops when those count too.
+/// Add a person's phone, their open web apps, and their own desktops when those
+/// count too.
 fn add_own_devices(
     routes: &mut Vec<(DeviceId, Arrival)>,
     person: &PersonId,
     directory: &dyn Directory,
     also_to_desktops: bool,
+    connected: &BTreeSet<DeviceId>,
 ) {
     let desktops = if also_to_desktops {
         directory.desktops_of(person)
     } else {
         Vec::new()
     };
-    for device in directory.phone_of(person).into_iter().chain(desktops) {
+    let open_web_apps = directory
+        .web_apps_of(person)
+        .into_iter()
+        .filter(|device| connected.contains(device));
+    let phone = directory.phone_of(person).into_iter();
+    for device in phone.chain(open_web_apps).chain(desktops) {
         add(routes, &device, Arrival::Sound);
     }
 }

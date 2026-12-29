@@ -16,7 +16,7 @@ use std::sync::Arc;
 use heem_core::ports::clock::Clock;
 
 pub use clock::SystemClock;
-pub use device_forms::{desktops_in, phone_in};
+pub use device_forms::{desktops_in, phone_in, web_apps_in};
 pub(crate) use device_forms::{form_from_text, form_of_device, form_text};
 pub use devices::{Device, DeviceRecord, NewDevice};
 pub use household::DEFAULT_HOUSEHOLD_NAME;
