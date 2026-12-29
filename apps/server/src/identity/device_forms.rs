@@ -229,7 +229,7 @@ mod tests {
         // The web app is found as one, the admin panel is not, and a revoked one is gone.
         let web_app = DeviceId("web-app".to_string());
         let web_apps = || identity.db.with(|c| web_apps_in(c, &person)).unwrap();
-        assert_eq!(web_apps(), [web_app.clone()]);
+        assert_eq!(web_apps().as_slice(), std::slice::from_ref(&web_app));
         assert!(identity.revoke_device(&web_app).unwrap());
         assert!(web_apps().is_empty());
     }
