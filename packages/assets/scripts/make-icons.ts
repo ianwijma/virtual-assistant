@@ -260,8 +260,8 @@ for (const page of ["apps/web-admin/public", "apps/web-voice/public"]) {
   pngs(iconSquare, { 180: `${page}/apple-touch-icon.png` });
 }
 
-// The server's certificate page has no files beside it, so its icon stands in
-// the page itself. Only that one line is written.
+// The server's certificate page has no files beside it, so its icon and its
+// logo stand in the page itself. Only those two lines are written.
 const certificatePage = "apps/server/src/bootstrap/pages/install-page.html";
 const address = iconSmall
   .replace(/<!--.*?-->|<title>.*?<\/title>/g, "")
@@ -274,12 +274,18 @@ const address = iconSmall
   .replaceAll(">", "%3E");
 const page = readFileSync(join(repository, certificatePage), "utf8");
 const iconLine = /<link rel="icon" href="[^"]*">/;
-if (!iconLine.test(page))
-  throw new Error(`${certificatePage} has no icon line`);
+const logoLine = /<img class="logo" alt="" src="[^"]*">/;
+if (!iconLine.test(page) || !logoLine.test(page))
+  throw new Error(`${certificatePage} has no icon line or no logo line`);
 write(
   certificatePage,
-  page.replace(
-    iconLine,
-    () => `<link rel="icon" href="data:image/svg+xml,${address}">`,
-  ),
+  page
+    .replace(
+      iconLine,
+      () => `<link rel="icon" href="data:image/svg+xml,${address}">`,
+    )
+    .replace(
+      logoLine,
+      () => `<img class="logo" alt="" src="data:image/svg+xml,${address}">`,
+    ),
 );
