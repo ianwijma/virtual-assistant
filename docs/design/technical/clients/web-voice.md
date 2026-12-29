@@ -133,6 +133,9 @@ after it was closed in between. See [pairing](../server/pairing.md).
   copy.** When that fails, the page says "Heem could not save this", that
   the storage is full or blocked and that a private window can block it. It
   gives a short list of what to do, and "Try again" (decision 2662).
+- **A reset that is not finished is finished first.** The browser keeps a note
+  of it until everything is cleared. A page that finds the note clears the
+  browser before it opens the copy, also in another tab.
 - **A saved copy that is damaged is cleared only when the person says so.**
   The page says "Heem cannot open what this browser saved", with "Try again"
   and "Reset this app" (decision 2663).
@@ -285,7 +288,7 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
   connected, and whom it is set up for, or that it is a household device. It
   opens without home too, and says then that home cannot be reached. The names
   come from home, so until home has answered it says "Heem" and "a personal
-  device".
+  device". Its button "Settings" opens a page with only the dangerous actions.
 - **What needs the installed app is left out:** kiosk mode, being a target
   in the share sheet of other apps, listening with the screen off, and
   alarms while the app is closed. A setting the browser cannot carry out,

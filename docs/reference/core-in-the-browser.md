@@ -25,7 +25,7 @@ IndexedDB and answers `device_copy.*` with the same code as the installed app
 what the browser does itself: its tasks, `fetch` for the files of home, and the
 console for its log lines. Timers are kept up to date there, and do not ring
 yet. The page at `/app` runs on this core and sets a browser up with it. After
-that it has only a simple first screen.
+that it has only a simple first screen, with a page to reset it or sign out.
 
 ## The web app's core and its page
 
@@ -52,6 +52,14 @@ The page is in `packages/bridge/src/saved-copy-worker.ts`, the core in
   any other tab, also a paused one, and works without room. Only when the
   browser's own stores are broken does it delete the whole IndexedDB database,
   which fails as `place_taken` while another tab has it open.
+- **One way to clear, in `apps/web-voice/src/reset`.** The page notes the reset
+  in `localStorage`, closes its bridge, asks the browser whether this tab still
+  has the place, and clears the copy. Then it removes its own keys from
+  `localStorage` and `sessionStorage`, with the note, and loads anew. The admin
+  panel's keys stay. A page that starts with a note clears first.
+- **The page keeps the worker's script in memory.** The server lets no browser
+  store that file, so without home a new worker to clear the copy would not
+  start.
 - **A damaged copy has its own reason,** `damaged`: blocks are missing, or
   SQLite calls the file corrupt or no database, when the copy is opened. A
   damaged part that only a later read meets fails that read.
