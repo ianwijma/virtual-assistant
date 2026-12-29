@@ -2,6 +2,7 @@
 // this browser. The page's first message is `{ init: SavedCopyStart }`, or
 // `{ init: SavedCopyClear }` for a worker that only clears the copy.
 import init, { WasmBridge } from "#heem-bridge-wasm-app";
+import { soundRequests } from "./core-sound";
 import type { SavedCopyClear, SavedCopyStart } from "./saved-copy-worker";
 import { postToPage, runCore, type WorkerFailure } from "./worker-core";
 
@@ -22,12 +23,16 @@ runCore(init, async (first) => {
     return undefined;
   }
   try {
-    return await WasmBridge.openSavedCopy(
+    const core = await WasmBridge.openSavedCopy(
       postToPage,
       postToPage,
       asked.databaseName,
       JSON.stringify(asked.capabilities),
     );
+    return {
+      send: (text) => core.send(text),
+      onRequest: soundRequests(core),
+    };
   } catch (error) {
     postToPage({ openFailed: failureOf(error) });
     throw error;

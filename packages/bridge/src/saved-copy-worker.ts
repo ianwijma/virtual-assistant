@@ -1,4 +1,5 @@
 import { type Bridge, createBridge } from "./bridge";
+import { type CoreSound, coreSoundOf } from "./core-sound";
 import type { Capabilities, DeviceCopySaveFailure } from "./types/protocol";
 import { workerTransport } from "./worker-transport";
 
@@ -66,6 +67,11 @@ function isObject(value: unknown): value is object {
   return typeof value === "object" && value !== null;
 }
 
+/** The bridge of the web app, whose core can also carry sound. */
+export interface SavedCopyBridge extends Bridge {
+  sound: CoreSound;
+}
+
 /**
  * Page side of the web app's bridge. The core runs in `worker`, made from
  * `saved-copy-worker-entry`, and keeps the saved copy in this browser. It takes
@@ -79,8 +85,8 @@ export function createSavedCopyBridge(
   start: SavedCopyStart,
   onOpenFailed: (failure: SavedCopyOpenFailure) => void,
   notices: SavedCopyNotices = {},
-): Bridge {
-  return createBridge(
+): SavedCopyBridge {
+  const bridge = createBridge(
     workerTransport(worker, start, (notice) => {
       if (isObject(notice.openFailed)) {
         onOpenFailed(notice.openFailed as SavedCopyOpenFailure);
@@ -95,6 +101,7 @@ export function createSavedCopyBridge(
       }
     }),
   );
+  return { ...bridge, sound: coreSoundOf(worker) };
 }
 
 /**

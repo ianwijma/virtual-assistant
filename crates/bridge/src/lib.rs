@@ -13,6 +13,7 @@ pub mod tauri;
 
 #[cfg(all(feature = "native-network", not(target_arch = "wasm32")))]
 pub mod native_network;
+pub mod playback;
 pub mod relay;
 pub mod spoken_loudness;
 

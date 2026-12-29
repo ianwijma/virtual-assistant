@@ -25,7 +25,16 @@ const server = { target: `https://127.0.0.1:${SERVER_PORT}`, secure: false };
 // connection, and the files the core gets.
 export default defineConfig(({ isPreview }) => ({
   worker: { format: "es" },
-  build: { outDir: "dist", emptyOutDir: true, target: "esnext" },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    target: "esnext",
+    rolldownOptions: {
+      input: ["index.html", "voice.html"].map(
+        (page) => `${import.meta.dirname}/${page}`,
+      ),
+    },
+  },
   preview: {
     host: "127.0.0.1",
     port: 5198,

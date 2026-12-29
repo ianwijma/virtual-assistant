@@ -139,7 +139,15 @@ jobs:
           bash scripts/check-release-fakes.sh --admin
           bash scripts/check-release-fakes.sh --web-app
 
-      # Also when the panel's test failed: the two do not depend on each other.
-      - name: The saved copy in a browser
+      # The speech models of the test that talks (200 MB). They are kept once the
+      # whole job passed.
+      - uses: actions/cache@v5
         if: ${{ !cancelled() }}
-        run: just e2e-saved-copy
+        with:
+          path: ~/.cache/heem-voice-models
+          key: speech-models-${{ hashFiles('crates/voice/models.toml') }}
+
+      # Also when the panel's test failed: the two do not depend on each other.
+      - name: The saved copy and talking in a browser
+        if: ${{ !cancelled() }}
+        run: HEEM_VOICE_MODELS="$HOME/.cache/heem-voice-models" just e2e-saved-copy

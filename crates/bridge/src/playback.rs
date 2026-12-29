@@ -1,4 +1,5 @@
-//! What the device does with the speech it is sent, as one state machine.
+//! What the device does with the speech it is sent, as one state machine. The
+//! desktop client and the web app both use it.
 //!
 //! The machine has no IO, no clock and no speaker. It takes events and gives
 //! back commands; the voice loop carries the commands out. It knows how much
@@ -26,11 +27,10 @@
 //! every stop and starts nothing until it gets it. So it is acknowledged
 //! once. That cannot reach the next answer: a next answer needs a whole new
 //! request, heard from microphone frames recorded after this `Listening`
-//! arrived, and those are queued behind the acknowledgement in the same FIFO
-//! (see `outbox`). The server's own guard (an unasked report is ignored
-//! while the answer has sent nothing) covers the time before the next
-//! answer's first frame. A second acknowledgement (`Held` and `Listening`) is
-//! never sent.
+//! arrived, and those are sent after the acknowledgement. The server's own
+//! guard (an unasked report is ignored while the answer has sent nothing)
+//! covers the time before the next answer's first frame. A second
+//! acknowledgement (`Held` and `Listening`) is never sent.
 
 use heem_protocol::audio::SPEECH_FRAME_SAMPLES;
 use heem_protocol::voice::DeviceState;
@@ -78,6 +78,12 @@ pub struct PlaybackMachine {
     sound_starts: bool,
     /// The speaker's position in the last report.
     reported: u64,
+}
+
+impl Default for PlaybackMachine {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl PlaybackMachine {
