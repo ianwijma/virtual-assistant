@@ -19,6 +19,9 @@ const TABLET_FROM = 600;
  */
 export function deviceForm(): InstalledForm {
   if (walkVariant === "household") return "tablet";
+  // Safari on an iPad says that it is a Mac, and no Mac has a touch screen.
+  if (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+    return "tablet";
   if (!/Android|iPhone|iPad/.test(navigator.userAgent)) return "desktop";
   return Math.min(screen.width, screen.height) < TABLET_FROM
     ? "phone"

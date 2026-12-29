@@ -36,6 +36,11 @@ export interface AppPlatform {
    */
   appSendsReceipts: boolean;
   /**
+   * The page comes from its server, and the core connects to that one by itself.
+   * With no `watchServers` the set-up then asks for no server.
+   */
+  hasOwnServer?: boolean;
+  /**
    * Loads the page anew, when home does not know this device any more. Without
    * it the page stays as it is.
    */
@@ -54,7 +59,7 @@ export interface AppPlatform {
    * Watches for the home servers on the network, and gives the whole list each
    * time it changes. `walk` is the walk through the set-up of a development
    * build. `onFailed`: no search can run. Returns the way to stop. Without it
-   * the address is typed.
+   * the address is typed, unless `hasOwnServer`.
    */
   watchServers?(
     walk: boolean,

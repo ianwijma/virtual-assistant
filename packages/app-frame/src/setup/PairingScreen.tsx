@@ -24,6 +24,8 @@ export function PairingScreen(props: {
   onEmailChange: (email: string) => void;
   onBack: () => void;
   onSignedIn: () => void;
+  /** Why the person is asked to sign in again. */
+  startProblem?: string;
   /** Opens an address in the person's browser. */
   openPage: (url: string) => Promise<void>;
 }) {
@@ -35,7 +37,7 @@ export function PairingScreen(props: {
   );
   const [codeSent, setCodeSent] = useState(false);
   const [waiting, setWaiting] = useState(false);
-  const [problem, setProblem] = useState("");
+  const [problem, setProblem] = useState(props.startProblem ?? "");
   const [checking, setChecking] = useState(false);
   const [codeProblem, setCodeProblem] = useState("");
   const [refused, setRefused] = useState(false);
