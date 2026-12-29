@@ -18,6 +18,7 @@ pub mod enrolment;
 pub mod feedback;
 pub mod figures;
 pub mod glance;
+pub mod google_sign_in;
 pub mod harness;
 pub mod identity;
 pub mod layouts;

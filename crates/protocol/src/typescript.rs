@@ -9,10 +9,10 @@ use crate::{Envelope, Message, MessageId};
 use crate::{
     a2ui, about_you, admin, admin_confirmation, admin_logs, assistants, audio, call, character,
     clipboard, conversations, device_control, device_copy, devices, email, enrolment, favourites,
-    feedback, figure, figure_files, glance, health, ids, layouts, lists, live_information, media,
-    models, notifications, people, permission, pinned_areas, push_to_talk, reference, rooms,
-    session, setup, signin, speaker, sync, timer_commands, timers, update, usage_limits,
-    vendor_tools, voice, wallpapers,
+    feedback, figure, figure_files, glance, google_sign_in, health, ids, layouts, lists,
+    live_information, media, models, notifications, people, permission, pinned_areas, push_to_talk,
+    reference, rooms, session, setup, signin, speaker, sync, timer_commands, timers, update,
+    usage_limits, vendor_tools, voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -558,6 +558,26 @@ pub fn protocol_ts() -> String {
     o.plain::<usage_limits::UsageBalanceWarning>();
     o.message::<usage_limits::UsageLimitsSettingsWrite>();
     o.message::<usage_limits::UsageLimitsState>();
+    // Signing in with Google.
+    o.message::<google_sign_in::SignInMethodsRead>();
+    o.message::<google_sign_in::SignInMethods>();
+    o.message::<google_sign_in::GoogleSignInStart>();
+    o.message::<google_sign_in::GoogleCode>();
+    o.message::<google_sign_in::GoogleSignInCheck>();
+    o.message::<google_sign_in::GoogleWaiting>();
+    o.plain::<google_sign_in::GoogleRefusedReason>();
+    o.message::<google_sign_in::GoogleRefused>();
+    o.plain::<google_sign_in::GoogleAccount>();
+    o.message::<google_sign_in::GoogleAccountsRead>();
+    o.message::<google_sign_in::GoogleAccounts>();
+    o.message::<google_sign_in::GoogleAccountLink>();
+    o.message::<google_sign_in::GoogleAccountLinkCheck>();
+    o.message::<google_sign_in::GoogleAccountUnlink>();
+    o.message::<google_sign_in::GoogleSettingsRead>();
+    o.message::<google_sign_in::GoogleSettingsWrite>();
+    o.message::<google_sign_in::GoogleSettings>();
+    o.message::<google_sign_in::GoogleSettingsTest>();
+    o.message::<google_sign_in::GoogleSettingsTested>();
     // Media sources.
     o.plain::<media::MediaSourceKind>();
     o.plain::<media::MediaFindKind>();

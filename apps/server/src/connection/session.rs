@@ -43,6 +43,10 @@ use heem_protocol::enrolment::{
 use heem_protocol::feedback::{
     FeedbackFiled, FeedbackKind, FeedbackRefused, FileFeedback, ReportDeviceDescribed,
 };
+use heem_protocol::google_sign_in::{
+    GoogleRefused, GoogleRefusedReason, GoogleSignInCheck, GoogleSignInStart, GoogleWaiting,
+    SignInMethods, SignInMethodsRead,
+};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{AssistantId, CardId, DeviceId, ListId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
@@ -93,6 +97,7 @@ use crate::enrolment::{
 };
 use crate::feedback::{AppReport, FeedbackError, PictureProblem, clean_pictures};
 use crate::figures::assistants_and_figures_of_device;
+use crate::google_sign_in::Checked;
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
@@ -849,6 +854,9 @@ impl Session {
             if self.state.usage_limits.handle(&actor, &envelope) {
                 return Ok(());
             }
+            if self.state.google_sign_in.handle(&actor, &envelope).await {
+                return Ok(());
+            }
             if self
                 .state
                 .vendor_tools
@@ -942,6 +950,16 @@ impl Session {
             SignInLink::TYPE => {
                 if let Some(Ok(link)) = envelope.decode::<SignInLink>() {
                     self.on_sign_in_link(re, link).await?;
+                }
+            }
+            SignInMethodsRead::TYPE => {
+                let has_google = self.state.google_sign_in.is_set_up();
+                self.reply(re, &SignInMethods { has_google });
+            }
+            GoogleSignInStart::TYPE => self.on_google_sign_in_start(re).await,
+            GoogleSignInCheck::TYPE => {
+                if let Some(Ok(check)) = envelope.decode::<GoogleSignInCheck>() {
+                    self.on_google_sign_in_check(re, check).await;
                 }
             }
             SignInInvite::TYPE => {
@@ -2811,6 +2829,34 @@ impl Session {
             ),
         }
         Ok(())
+    }
+
+    async fn on_google_sign_in_start(&mut self, re: MessageId) {
+        let started = if self.state.sign_in_limits.ask_google(self.place) {
+            self.state.google_sign_in.start_sign_in().await
+        } else {
+            Err(GoogleRefusedReason::TooManyTries)
+        };
+        match started {
+            Ok(code) => self.reply(re, &code),
+            Err(reason) => self.reply(re, &GoogleRefused { reason }),
+        }
+    }
+
+    /// A person who is done on Google's page is treated like one with an accepted
+    /// code for their own address.
+    async fn on_google_sign_in_check(&mut self, re: MessageId, check: GoogleSignInCheck) {
+        let google = self.state.google_sign_in.clone();
+        match google.check_sign_in(&check.attempt_token).await {
+            Checked::Waiting => self.reply(re, &GoogleWaiting {}),
+            Checked::Done(person) => {
+                self.cancel_waiting();
+                self.invite = None;
+                self.confirmed_email = Some(person.email);
+                self.reply(re, &SignInAccepted {});
+            }
+            Checked::Refused(reason) => self.reply(re, &GoogleRefused { reason }),
+        }
     }
 
     /// A device that is not signed in yet may read the rooms once it has a
