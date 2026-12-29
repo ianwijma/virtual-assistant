@@ -90,11 +90,11 @@ pub fn household_host(entered: &str) -> Option<String> {
 fn number_address(ip: IpAddr) -> Option<String> {
     // An IPv4 address written as IPv6 is the IPv4 address.
     let ip = ip.to_canonical();
-    let link_local = match ip {
-        IpAddr::V4(v4) => v4.is_link_local(),
+    let no_host = match ip {
+        IpAddr::V4(v4) => v4.is_link_local() || v4.is_broadcast(),
         IpAddr::V6(v6) => (v6.segments()[0] & 0xffc0) == 0xfe80,
     };
-    let refused = ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() || link_local;
+    let refused = ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() || no_host;
     (!refused).then(|| ip.to_string())
 }
 
@@ -165,6 +165,7 @@ mod tests {
             "169.254.3.4",
             "fe80::1",
             "224.0.0.1",
+            "255.255.255.255",
             "localhost",
             "pi.localhost",
             "999.999.999.999",

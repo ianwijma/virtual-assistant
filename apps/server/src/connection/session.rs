@@ -2404,7 +2404,7 @@ impl Session {
         {
             return Ok(false);
         }
-        Ok(household_address::leads_here(&host, self.state.config.announce_on_mdns).await)
+        Ok(household_address::leads_here(&host, self.state.announcer.is_announcing()).await)
     }
 
     /// Whether the served certificate names this household address.
@@ -2664,6 +2664,9 @@ impl Session {
             );
             return Ok(());
         }
+        // From here on the address stays. Fixed before the assistant is made: a
+        // stop in between must not leave a finished set-up with an open address.
+        self.state.identity.fix_household_address()?;
         make_default_assistant(
             &self.state.assistants,
             DefaultAssistantChoice {
@@ -2673,8 +2676,6 @@ impl Session {
                 model_name: provider.model_name,
             },
         )?;
-        // Still under the write lock: from here on the address stays.
-        self.state.identity.fix_household_address()?;
         self.reply(re, &SetupSaved {});
         Ok(())
     }

@@ -55,9 +55,10 @@ fn is_reachable(ip: IpAddr) -> bool {
 /// answers to one, and the Tailscale addresses. One of these that is the
 /// household's is listed once, as the household's.
 ///
-/// A household's address that is a Tailscale number address is a Tailscale
-/// address like the others, so a device still prefers home. It is told also
-/// when the machine does not have it now.
+/// A household's address that is a Tailscale number address, or a name that
+/// Tailscale gives (`.ts.net`), is a Tailscale address like the others, so a
+/// device still prefers home. It is told also when the machine does not have it
+/// now.
 pub fn addresses_for_devices(
     interfaces: &[InterfaceAddress],
     mdns_name: Option<&str>,
@@ -78,7 +79,13 @@ pub fn addresses_for_devices(
         .and_then(|host| host.parse::<IpAddr>().ok())
         .filter(|ip| ServerAddressKind::of_ip(*ip) == ServerAddressKind::Tailscale);
     ips.extend(chosen_tailscale);
-    let household = household.filter(|_| chosen_tailscale.is_none());
+    let tailscale_name = household
+        .filter(|host| host.ends_with(".ts.net"))
+        .map(|host| ServerAddress {
+            kind: ServerAddressKind::Tailscale,
+            address: format!("{host}:{https_port}"),
+        });
+    let household = household.filter(|_| chosen_tailscale.is_none() && tailscale_name.is_none());
     ips.sort();
     ips.dedup();
     let of_kind = |kind: ServerAddressKind| {
@@ -103,6 +110,7 @@ pub fn addresses_for_devices(
     });
     let others = of_kind(ServerAddressKind::Home)
         .chain(name)
+        .chain(tailscale_name)
         .chain(of_kind(ServerAddressKind::Tailscale))
         .filter(|other| {
             household
@@ -192,7 +200,11 @@ mod tests {
     fn a_households_tailscale_address_stays_behind_home() {
         let machine = [on("eth0", "10.0.0.2"), on("tailscale0", "100.64.0.9")];
         // The machine's own, and one it does not have now.
-        for (household, told_in_all) in [("100.64.0.9", 2), ("100.64.0.8", 3)] {
+        for (household, told_in_all) in [
+            ("100.64.0.9", 2),
+            ("100.64.0.8", 3),
+            ("heem.tail1.ts.net", 3),
+        ] {
             let told = addresses_for_devices(&machine, None, Some(household), 443);
             assert_eq!(told.addresses.len(), told_in_all, "{household}");
             assert_eq!(told.addresses[0].address, "10.0.0.2:443");

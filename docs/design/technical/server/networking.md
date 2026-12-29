@@ -67,7 +67,7 @@ a proper domain name. It is chosen at the beginning (decision 2551).
   machine. When it is chosen, the server serves a new certificate at once.
 - **The installed apps use it too,** and still try the other addresses they
   know. The server tells it first, with the kind `household`. A chosen
-  Tailscale address keeps the kind `tailscale` and its place after the home
+  Tailscale address, a number or a `.ts.net` name, keeps the kind `tailscale` and its place after the home
   addresses, so that a device still changes to home when it comes home.
 - **Moving to a new address comes later,** for every client (decision
   2552). It is
