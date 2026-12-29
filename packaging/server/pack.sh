@@ -3,18 +3,19 @@
 # unpacked into /opt/heem, with its .sha256. Run it from any folder; dist/ is
 # made in that folder.
 #
-#   packaging/server/pack.sh <heem-server> <admin-dir> <THIRD-PARTY.txt> <tag> <arch>
+#   packaging/server/pack.sh <heem-server> <admin-dir> <web-app-dir> <THIRD-PARTY.txt> <tag> <arch>
 #
 # <heem-server> stays in the folder cargo built it in: the espeak-ng data is
 # read from the `build` folder next to it.
 set -euo pipefail
 
-usage="usage: pack.sh <heem-server> <admin-dir> <THIRD-PARTY.txt> <tag> <arch>"
+usage="usage: pack.sh <heem-server> <admin-dir> <web-app-dir> <THIRD-PARTY.txt> <tag> <arch>"
 binary="${1:?$usage}"
 admin="${2:?$usage}"
-licences="${3:?$usage}"
-tag="${4:?$usage}"
-arch="${5:?$usage}"
+web_app="${3:?$usage}"
+licences="${4:?$usage}"
+tag="${5:?$usage}"
+arch="${6:?$usage}"
 here="$(dirname "${BASH_SOURCE[0]}")"
 
 name="heem-server-${tag}-${arch}-linux"
@@ -26,6 +27,7 @@ cp "$binary" "$stage/heem-server"
 cp "$here/../../LICENSE" "$stage/"
 cp "$licences" "$stage/THIRD-PARTY.txt"
 cp -r "$admin" "$stage/admin"
+cp -r "$web_app" "$stage/web-app"
 # The unit and the user it runs as.
 cp "$here/heem-server.service" "$here/heem.sysusers" "$stage/"
 # espeak-ng (GPLv3): its built data goes next to the server, which
@@ -40,7 +42,7 @@ cp -r "${espeak_data}" "$stage/espeak-ng-data"
 cp "${espeak_out}/espeak-ng-1.52.0.tar.gz" "$stage/"
 # Owned by root, so the unpacked program does not belong to the builder's id.
 tar -czf "dist/${name}.tar.gz" --owner=0 --group=0 --numeric-owner -C "$stage" \
-  heem-server LICENSE THIRD-PARTY.txt admin espeak-ng-data espeak-ng-1.52.0.tar.gz \
+  heem-server LICENSE THIRD-PARTY.txt admin web-app espeak-ng-data espeak-ng-1.52.0.tar.gz \
   heem-server.service heem.sysusers
 (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
 ls -l dist

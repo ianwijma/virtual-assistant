@@ -6,6 +6,9 @@
 # `--admin [dist]` checks the built admin panel (apps/web-admin/dist, made by
 # `just admin-panel`) for the fakes of its pages.
 #
+# `--web-app [dist]` checks the built web app (apps/web-voice/dist, made by
+# `just web-app`) for the recorded conversation of its dev server.
+#
 # `--server <binary>` checks a server built for a release instead
 # (`cargo build --release -p heem-server`): it fails when the binary can be
 # pointed at a stand-in for OpenRouter or for YouTube.
@@ -44,6 +47,11 @@ if [ "${1:-}" = --admin ]; then
     "School run"
     "https://example.com/sign-in"
   )
+elif [ "${1:-}" = --web-app ]; then
+  dist="${2:-$root/apps/web-voice/dist}"
+  [ -d "$dist" ] || { echo "no build at $dist: run 'just web-app' first" >&2; exit 2; }
+  sources=("$root/packages/bridge/src")
+  markers=("Add eggs to the shopping list")
 else
   dist="${1:-$root/apps/client/dist}"
   [ -d "$dist" ] || { echo "no build at $dist: run 'bun run build' in apps/client first" >&2; exit 2; }

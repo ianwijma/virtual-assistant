@@ -6,8 +6,8 @@ name: Server package
 # Called by release.yml, once per architecture, which publishes the files with
 # the release. It also runs on a pull request that changes packaging/server or
 # this file, so a broken package is seen before a release pushes its tag. There
-# it builds both x86_64 and aarch64, with stand-ins for the admin panel and the
-# licence list, and publishes nothing.
+# it builds both x86_64 and aarch64, with stand-ins for the admin panel, the web
+# app and the licence list, and publishes nothing.
 #
 # It builds in Ubuntu 22.04, so the program needs no newer glibc than 2.35 and
 # runs on Debian 12 and Ubuntu 22.04 or later.
@@ -135,6 +135,13 @@ jobs:
           name: admin-panel
           path: admin-panel
 
+      # The web app, from the same job, goes in as `web-app/`.
+      - uses: actions/download-artifact@v8
+        if: ${{ inputs.tag != '' }}
+        with:
+          name: web-app
+          path: web-app
+
       # The notices of everything third party in the server, made by the
       # release's `licences` job.
       - uses: actions/download-artifact@v8
@@ -143,12 +150,14 @@ jobs:
           name: licences
           path: licences
 
-      # A pull request checks the package, not these two: stand-ins will do.
-      - name: Stand-ins for the admin panel and the licence list
+      # A pull request checks the package, not these: stand-ins will do.
+      - name: Stand-ins for the admin panel, the web app and the licence list
         if: ${{ inputs.tag == '' }}
         run: |
-          mkdir -p admin-panel licences
+          mkdir -p admin-panel web-app licences
           echo '<!doctype html><title>Stand-in admin panel</title>' > admin-panel/index.html
+          echo '<!doctype html><title>Stand-in web app</title>' > web-app/index.html
+          echo '// Stand-in worker' > web-app/heem-bridge-worker.js
           echo 'Stand-in licence list: not for release.' > licences/THIRD-PARTY.txt
 
       - name: Pack
@@ -156,7 +165,7 @@ jobs:
           TAG: ${{ inputs.tag || 'pr' }}
           ARCH: ${{ matrix.arch }}
         run: |
-          packaging/server/pack.sh target/release/heem-server admin-panel \
+          packaging/server/pack.sh target/release/heem-server admin-panel web-app \
             licences/THIRD-PARTY.txt "$TAG" "$ARCH"
 
       - name: Smoke test

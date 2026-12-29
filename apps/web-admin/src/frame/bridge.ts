@@ -19,5 +19,6 @@ export async function openBridge(): Promise<Bridge> {
   const workerPath = "/heem-bridge-worker.js";
   return createWorkerBridge(
     new Worker(/* @vite-ignore */ workerPath, { type: "module" }),
+    "admin_panel",
   );
 }

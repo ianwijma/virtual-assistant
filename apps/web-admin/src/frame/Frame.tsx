@@ -1,4 +1,5 @@
 import {
+  Browser,
   Bug,
   Cpu,
   Desktop,
@@ -213,6 +214,13 @@ export const DESTINATIONS = [
 ];
 
 const REPORT_WORDS = "Report a bug or idea";
+const WEB_APP_WORDS = "Open web app";
+
+/**
+ * The server sends the page on to the household's address. `noopener`: the new
+ * tab gets nothing of what this one stored, so no sign-in goes along.
+ */
+const openWebApp = () => window.open("/app/", "_blank", "noopener");
 
 const LOGS_VIEWS: Record<string, LogsView | undefined> = {
   Summoning: "summoning",
@@ -790,9 +798,16 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           ))}
           <RoundButton
             size="small"
+            aria-label={WEB_APP_WORDS}
+            title={WEB_APP_WORDS}
+            className="mt-auto"
+            icon={<Icon icon={Browser} />}
+            onClick={openWebApp}
+          />
+          <RoundButton
+            size="small"
             aria-label={REPORT_WORDS}
             title={REPORT_WORDS}
-            className="mt-auto"
             icon={<Icon icon={Bug} />}
             onClick={() => setReporting(true)}
           />
@@ -841,6 +856,13 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             ))}
           </List>
           {signOutBanner}
+          <Button
+            icon={<Browser />}
+            className="flex-none self-start"
+            onClick={openWebApp}
+          >
+            {WEB_APP_WORDS}
+          </Button>
           <Button
             icon={<Bug />}
             className="flex-none self-start"

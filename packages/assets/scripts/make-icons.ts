@@ -1,5 +1,6 @@
 // Makes every icon of Heem from the one drawing below: the logo files, the
-// desktop's PNGs, Android's adaptive icon and the admin panel's favicon.
+// desktop's PNGs, Android's adaptive icon and the favicons of the admin panel
+// and the web app.
 // Run `just icons` after a change of the drawing, and commit what it writes.
 import {
   copyFileSync,
@@ -253,10 +254,11 @@ write(`${res}/drawable/ic_launcher_background.xml`, androidTile);
 write(`${res}/drawable/ic_launcher_foreground.xml`, androidButterfly());
 write(`${res}/mipmap-anydpi-v26/ic_launcher.xml`, adaptive);
 
-const adminPanel = "apps/web-admin/public";
-write(`${adminPanel}/favicon.svg`, iconSmall);
-pngs(iconSmall, { 32: `${adminPanel}/favicon-32.png` });
-pngs(iconSquare, { 180: `${adminPanel}/apple-touch-icon.png` });
+for (const page of ["apps/web-admin/public", "apps/web-voice/public"]) {
+  write(`${page}/favicon.svg`, iconSmall);
+  pngs(iconSmall, { 32: `${page}/favicon-32.png` });
+  pngs(iconSquare, { 180: `${page}/apple-touch-icon.png` });
+}
 
 // The server's certificate page has no files beside it, so its icon stands in
 // the page itself. Only that one line is written.

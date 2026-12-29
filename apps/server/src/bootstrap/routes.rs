@@ -174,9 +174,12 @@ pub fn https_router(state: AppState) -> Router {
 }
 
 /// The routes of the plain HTTP listener: the install page and the certificate.
+/// Who types the web app's address without `https` gets the install page too.
 pub fn http_router(state: AppState) -> Router {
     Router::new()
         .route("/", get(install_page))
+        .route("/app", get(install_page))
+        .route("/app/", get(install_page))
         .route("/ca.crt", get(ca_certificate))
         .with_state(state)
 }

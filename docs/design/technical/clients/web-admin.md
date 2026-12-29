@@ -12,9 +12,9 @@ server and the system do can be configured here. It is the place that
 fulfils "a screen for every setting".
 
 It has a link that opens the [web app](web-voice.md) at `/app` on the same
-server (decision 2550). It is called "Open web app" (decision 2588), is a
-button at the foot of the menu (decision 2612), and opens a new tab that
-gets nothing of what the panel stored.
+server (decision 2550). It is called "Open web app" (decision 2588) and is in
+the menu (decision 2612): a button at its foot, as decision 2612 is read. It
+opens a new tab that gets nothing of what the panel stored.
 
 ## What it holds
 

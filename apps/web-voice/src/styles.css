@@ -1,0 +1,7 @@
+/*
+ * The styles of the web app: those of @heem/ui, and the classes of its own
+ * pages. A shared package it uses (app-frame, screens) needs an @source too.
+ */
+@import "@heem/ui/styles.css";
+
+@source "./**/*.{ts,tsx}";

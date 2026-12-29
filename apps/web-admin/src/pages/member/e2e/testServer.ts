@@ -84,6 +84,7 @@ async function runServer(dataDir: string, options: ServerOptions) {
     [
       ...["--data-dir", dataDir],
       ...["--admin-dir", join(REPO, "apps/web-admin/dist")],
+      ...["--web-app-dir", join(REPO, "apps/web-voice/dist")],
       ...["--https-port", String(options.httpsPort ?? 0), "--http-port", "0"],
     ],
     {
@@ -135,7 +136,8 @@ async function runServer(dataDir: string, options: ServerOptions) {
 }
 
 /**
- * The built server with a fresh database, the built panel and a mail sink.
+ * The built server with a fresh database, the built panel, the built web app
+ * and a mail sink.
  */
 export async function startTestServer(options: ServerOptions = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), "heem-e2e-"));
