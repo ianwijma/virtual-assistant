@@ -12,14 +12,15 @@ use js_sys::{Array, Uint8Array};
 use rusqlite::Connection;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::spawn_local;
-use web_sys::{IdbDatabase, IdbKeyRange, IdbObjectStore, IdbRequest, IdbTransaction};
+use web_sys::{IdbDatabase, IdbKeyRange, IdbObjectStore, IdbRequest};
 
 use crate::DatabaseError;
 use crate::block_file::{BlockFile, BlocksToStore};
 use crate::database_file::{DatabaseFile, SaveRequest, SharedFile, lock_file};
 use crate::indexed_db::{
     DATABASE_BLOCKS, DATABASE_SIZE, KEPT_FILES, Opener, RunningTransaction, SIZE_KEY,
-    TransactionKind, from_js, open_database, start_transaction, stopped,
+    StorageRequest, TransactionKind, from_js, open_database, request_on, start_transaction,
+    stopped,
 };
 use crate::vfs;
 
@@ -131,8 +132,10 @@ impl BrowserDatabase {
         file_name: &str,
         content: &[u8],
     ) -> Result<(), DatabaseError> {
-        self.use_kept_files(TransactionKind::Write, |files| {
-            files.put_with_key(&Uint8Array::from(content), &file_key(folder, file_name))
+        let key = file_key(folder, file_name);
+        let content = Uint8Array::from(content);
+        self.use_kept_files(TransactionKind::Write, move |files| {
+            files.put_with_key(&content, &key)
         })
         .await
         .map(drop)
@@ -144,10 +147,9 @@ impl BrowserDatabase {
         folder: &str,
         file_name: &str,
     ) -> Result<Option<Vec<u8>>, DatabaseError> {
+        let key = file_key(folder, file_name);
         let request = self
-            .use_kept_files(TransactionKind::Read, |files| {
-                files.get(&file_key(folder, file_name))
-            })
+            .use_kept_files(TransactionKind::Read, move |files| files.get(&key))
             .await?;
         let content = request.result().map_err(from_js)?;
         Ok(content.dyn_ref::<Uint8Array>().map(Uint8Array::to_vec))
@@ -155,18 +157,17 @@ impl BrowserDatabase {
 
     /// Remove a kept file. It is no error when there is none.
     pub async fn remove_file(&self, folder: &str, file_name: &str) -> Result<(), DatabaseError> {
-        self.use_kept_files(TransactionKind::Write, |files| {
-            files.delete(&file_key(folder, file_name))
-        })
-        .await
-        .map(drop)
+        let key = file_key(folder, file_name);
+        self.use_kept_files(TransactionKind::Write, move |files| files.delete(&key))
+            .await
+            .map(drop)
     }
 
     /// Remove all kept files of one folder.
     pub async fn remove_folder(&self, folder: &str) -> Result<(), DatabaseError> {
-        self.use_kept_files(TransactionKind::Write, |files| {
+        let folder = JsValue::from_str(folder);
+        self.use_kept_files(TransactionKind::Write, move |files| {
             // A key is `[folder, file name]`, and any array sorts after any text.
-            let folder = JsValue::from_str(folder);
             let first = Array::of1(&folder);
             let last = Array::of2(&folder, &Array::new());
             let whole_folder = IdbKeyRange::bound(&first, &last)?;
@@ -179,7 +180,7 @@ impl BrowserDatabase {
     async fn use_kept_files(
         &self,
         kind: TransactionKind,
-        issue: impl FnOnce(&IdbObjectStore) -> Result<IdbRequest, JsValue>,
+        issue: impl FnOnce(&IdbObjectStore) -> Result<IdbRequest, JsValue> + 'static,
     ) -> Result<IdbRequest, DatabaseError> {
         // A clear that was asked for earlier goes first.
         loop {
@@ -191,16 +192,14 @@ impl BrowserDatabase {
         if lock_file(&storage.file).place_is_taken() {
             return Err(DatabaseError::PlaceTaken);
         }
-        let running = storage.start(kind, |transaction| {
-            issue(&transaction.object_store(KEPT_FILES)?)
-        })?;
+        let running = storage.start(kind, vec![request_on(KEPT_FILES, issue)])?;
         in_own_task(async move {
             let result = running.finished().await;
             if matches!(result, Err(DatabaseError::PlaceTaken)) {
                 let answers = lock_file(&storage.file).lose_place();
                 answers.tell();
             }
-            result
+            result?.pop().map_or_else(|| stopped(oneshot::Canceled), Ok)
         })
         .await
     }
@@ -223,19 +222,18 @@ impl Storage {
             opener,
             file: Arc::new(Mutex::new(DatabaseFile::new(BlockFile::default()))),
         };
-        let (size, block_numbers, blocks) = storage
-            .start(TransactionKind::TakePlace, |transaction| {
-                let block_store = transaction.object_store(DATABASE_BLOCKS)?;
-                Ok((
-                    transaction
-                        .object_store(DATABASE_SIZE)?
-                        .get(&SIZE_KEY.into())?,
-                    block_store.get_all_keys()?,
-                    block_store.get_all()?,
-                ))
-            })?
+        let read_all = vec![
+            request_on(DATABASE_SIZE, |sizes| sizes.get(&SIZE_KEY.into())),
+            request_on(DATABASE_BLOCKS, |blocks| blocks.get_all_keys()),
+            request_on(DATABASE_BLOCKS, |blocks| blocks.get_all()),
+        ];
+        let requests = storage
+            .start(TransactionKind::TakePlace, read_all)?
             .finished()
             .await?;
+        let [size, block_numbers, blocks] = requests.as_slice() else {
+            return stopped(oneshot::Canceled);
+        };
 
         let size = size.result().map_err(from_js)?.as_f64().unwrap_or(0.0) as u64;
         let block_numbers: Array = block_numbers.result().map_err(from_js)?.unchecked_into();
@@ -257,12 +255,12 @@ impl Storage {
         Ok(storage)
     }
 
-    fn start<T>(
+    fn start(
         &self,
         kind: TransactionKind,
-        issue: impl FnOnce(&IdbTransaction) -> Result<T, JsValue>,
-    ) -> Result<RunningTransaction<T>, DatabaseError> {
-        start_transaction(&self.database, kind, &self.opener, issue)
+        requests: Vec<StorageRequest>,
+    ) -> Result<RunningTransaction, DatabaseError> {
+        start_transaction(&self.database, kind, &self.opener, requests)
     }
 
     /// Begin the next write if one is due and none runs. Its end begins the
@@ -273,14 +271,12 @@ impl Storage {
             let Some(write) = file.begin_write() else {
                 return;
             };
-            storage.start(TransactionKind::Write, |transaction| {
-                issue_write(transaction, &write)
-            })
+            storage.start(TransactionKind::Write, write_requests(&write))
         };
         let storage = storage.clone();
         spawn_local(async move {
             let result = match running {
-                Ok(running) => running.finished().await,
+                Ok(running) => running.finished().await.map(drop),
                 Err(error) => Err(error),
             };
             let answers = lock_file(&storage.file).finish_write(result);
@@ -290,24 +286,25 @@ impl Storage {
     }
 }
 
-fn issue_write(transaction: &IdbTransaction, write: &BlocksToStore<'_>) -> Result<(), JsValue> {
+/// The requests of a write, with a copy of its blocks. The size goes last.
+fn write_requests(write: &BlocksToStore<'_>) -> Vec<StorageRequest> {
+    let mut requests = Vec::new();
     if write.clears_kept_files {
-        transaction.object_store(KEPT_FILES)?.clear()?;
+        requests.push(request_on(KEPT_FILES, |files| files.clear()));
     }
-    let block_store = transaction.object_store(DATABASE_BLOCKS)?;
     for (index, content) in &write.blocks {
         let block_number = JsValue::from_f64(*index as f64);
-        match content {
-            Some(content) => {
-                block_store.put_with_key(&Uint8Array::from(*content), &block_number)?
-            }
-            None => block_store.delete(&block_number)?,
-        };
+        let content = content.map(Uint8Array::from);
+        requests.push(request_on(DATABASE_BLOCKS, move |blocks| match content {
+            Some(content) => blocks.put_with_key(&content, &block_number),
+            None => blocks.delete(&block_number),
+        }));
     }
-    transaction
-        .object_store(DATABASE_SIZE)?
-        .put_with_key(&JsValue::from_f64(write.file_size as f64), &SIZE_KEY.into())?;
-    Ok(())
+    let file_size = JsValue::from_f64(write.file_size as f64);
+    requests.push(request_on(DATABASE_SIZE, move |sizes| {
+        sizes.put_with_key(&file_size, &SIZE_KEY.into())
+    }));
+    requests
 }
 
 fn file_key(folder: &str, file_name: &str) -> JsValue {

@@ -32,8 +32,20 @@ declare global {
       wakeWorker(): number;
       /** Whether the browser has stored a database block with this text in it. */
       hasStored(text: string): Promise<boolean>;
+      /** What the browser's stores hold, to explain a failure. */
+      describeStores(): Promise<StoresSummary>;
     };
   }
+}
+
+interface StoresSummary {
+  sizeInBytes: unknown;
+  blockCount: number;
+  /** The first number, counted from 0, that has no block. */
+  firstMissingBlock: number;
+  /** Larger than the first missing one when there is a gap. */
+  lastBlock: unknown;
+  holderCount: number;
 }
 
 const received: Envelope[] = [];
@@ -107,6 +119,32 @@ async function hasStored(text: string): Promise<boolean> {
   }
 }
 
+async function describeStores(): Promise<StoresSummary> {
+  const database = await answerOf(indexedDB.open(DATABASE_NAME));
+  try {
+    const transaction = database.transaction([
+      "database_size",
+      "database_blocks",
+      "database_holder",
+    ]);
+    const [sizeInBytes, blockNumbers, holderCount] = await Promise.all([
+      answerOf(transaction.objectStore("database_size").get("size_in_bytes")),
+      answerOf(transaction.objectStore("database_blocks").getAllKeys()),
+      answerOf(transaction.objectStore("database_holder").count()),
+    ]);
+    const gap = blockNumbers.findIndex((number, index) => number !== index);
+    return {
+      sizeInBytes,
+      blockCount: blockNumbers.length,
+      firstMissingBlock: gap === -1 ? blockNumbers.length : gap,
+      lastBlock: blockNumbers.at(-1),
+      holderCount,
+    };
+  } finally {
+    database.close();
+  }
+}
+
 window.savedCopy = {
   send: (type, body) => {
     bridge.send(type as keyof Messages, body as never);
@@ -117,4 +155,5 @@ window.savedCopy = {
   pauseWorker,
   wakeWorker,
   hasStored,
+  describeStores,
 };

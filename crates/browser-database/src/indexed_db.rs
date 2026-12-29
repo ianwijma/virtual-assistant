@@ -33,22 +33,33 @@
 //! this browser does, with two small transactions: one in which an early request
 //! fails, and one in which nothing does. `commit()` is only called where the
 //! first is undone, not for lack of room, and the second is not.
-//! The browser then ends a transaction once this tab has taken its results, and
-//! any failure undoes it. The price is that a tab that is paused in the middle
-//! of a transaction holds a newer opener up until it wakes.
+//!
+//! Elsewhere the requests of a transaction that writes go out one by one: the
+//! next only when the one before has worked, and none after a failure. When the
+//! room runs out in Firefox, SQLite under it undoes the whole transaction at
+//! once. Versions without `DatabaseConnection::EnsureInWriteTransaction`, such
+//! as 157, still run the requests that wait behind the failed one. Each of those
+//! is then stored by itself, before the tab hears of the failure, and the
+//! database is damaged. With one by one nothing waits there. The browser ends
+//! the transaction once this tab has taken the last result, and any failure
+//! undoes it. The price is that a tab that is paused in the middle of a
+//! transaction holds a newer opener up until it wakes.
 //!
 //! Every transaction but those two takes all other stores, so the browser runs
 //! those that write one after the other, in the order they were started.
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::rc::Rc;
 
 use futures::channel::oneshot;
+use futures::future::{Either, select};
 use js_sys::{Array, Object, Reflect};
 use uuid::Uuid;
 use wasm_bindgen::prelude::*;
 use web_sys::{
-    DomException, Event, IdbDatabase, IdbFactory, IdbIndexParameters, IdbRequest, IdbTransaction,
+    DomException, Event, IdbDatabase, IdbFactory, IdbIndexParameters, IdbObjectStore, IdbRequest,
+    IdbTransaction,
 };
 
 use crate::DatabaseError;
@@ -195,7 +206,7 @@ pub struct Opener {
     /// The key of our record in `database_holder`.
     token: JsValue,
     /// Whether a failed request undoes a transaction after `commit()`. Without
-    /// that `commit()` is not called.
+    /// that `commit()` is not called, and writes go out one by one.
     can_commit: bool,
 }
 
@@ -208,13 +219,41 @@ impl Opener {
         }
     }
 
-    fn put_record(&self, transaction: &IdbTransaction) -> Result<IdbRequest, JsValue> {
-        let record = Object::new();
-        Reflect::set(&record, &HELD_PLACE.into(), &THE_DATABASE.into())?;
-        transaction
-            .object_store(DATABASE_HOLDER)?
-            .put_with_key(&record, &self.token)
+    /// The requests that take the place, or check that we still have it. They go
+    /// before all others. Only the first one can be refused.
+    fn holder_requests(&self, kind: TransactionKind) -> VecDeque<StorageRequest> {
+        let token = self.token.clone();
+        let put_record = |token: JsValue| {
+            request_on(DATABASE_HOLDER, move |holders| {
+                let record = Object::new();
+                Reflect::set(&record, &HELD_PLACE.into(), &THE_DATABASE.into())?;
+                holders.put_with_key(&record, &token)
+            })
+        };
+        match kind {
+            TransactionKind::TakePlace => VecDeque::from([
+                request_on(DATABASE_HOLDER, |holders| holders.clear()),
+                put_record(token),
+            ]),
+            TransactionKind::Write => VecDeque::from([put_record(token)]),
+            TransactionKind::Read => {
+                VecDeque::from([request_on(DATABASE_HOLDER, move |holders| {
+                    holders.get(&token)
+                })])
+            }
+        }
     }
+}
+
+/// A request that is made when its turn comes, in the transaction it gets.
+pub type StorageRequest = Box<dyn FnOnce(&IdbTransaction) -> Result<IdbRequest, JsValue>>;
+
+/// A request on the store with this name.
+pub fn request_on(
+    store_name: &'static str,
+    issue: impl FnOnce(&IdbObjectStore) -> Result<IdbRequest, JsValue> + 'static,
+) -> StorageRequest {
+    Box::new(move |transaction| issue(&transaction.object_store(store_name)?))
 }
 
 /// Try it out, with and without a request that is refused. Only the refusal may
@@ -268,9 +307,19 @@ fn begin_transaction(
         .iter()
         .map(|store| JsValue::from_str(store))
         .collect();
-    database
-        .unchecked_ref::<DatabaseWithOptions>()
-        .transaction(&store_names, mode, &options)
+    let begin = || {
+        database
+            .unchecked_ref::<DatabaseWithOptions>()
+            .transaction(&store_names, mode, &options)
+    };
+    let transaction = begin()?;
+    if text_field(&transaction, "mode").as_deref() == Some(mode) {
+        return Ok(transaction);
+    }
+    // After a write for which there was no room, Firefox makes the next one of
+    // the mode "cleanup", which refuses to put anything. It does that once.
+    let _ = transaction.abort();
+    begin()
 }
 
 /// How a transaction ended.
@@ -331,6 +380,15 @@ fn observe_end(
     (end, [on_refusable_error, on_complete, on_abort])
 }
 
+/// Hears when the request has worked, and nothing when it fails. Keep the
+/// callback until then, or until the transaction has ended.
+fn observe_success(request: &IdbRequest) -> (oneshot::Receiver<()>, EventCallback) {
+    let (sender, success) = EndSender::new();
+    let on_success: EventCallback = Closure::new(move |_| sender.send(()));
+    request.set_onsuccess(Some(on_success.as_ref().unchecked_ref()));
+    (success, on_success)
+}
+
 fn is_constraint_error(error: Option<&DomException>) -> bool {
     error.is_some_and(|error| error.name() == "ConstraintError")
 }
@@ -353,46 +411,86 @@ pub enum TransactionKind {
     Read,
 }
 
-/// A transaction whose requests are issued. The browser finishes it by itself,
-/// but it calls back into this value: await [`Self::finished`] in a task that
-/// no caller can drop.
+/// A transaction that has its place among the others. It calls back into this
+/// value, and may still have requests to make: await [`Self::finished`] at once,
+/// in a task that no caller can drop.
 #[must_use]
-pub struct RunningTransaction<T> {
-    issued: T,
-    /// The request for our own record, when only its result tells whether we
-    /// still have the place.
-    own_record: Option<IdbRequest>,
+pub struct RunningTransaction {
+    transaction: IdbTransaction,
+    kind: TransactionKind,
+    /// How many requests go before those of the caller.
+    holder_request_count: usize,
+    issued: Vec<IdbRequest>,
+    /// They go out one by one.
+    waiting: VecDeque<StorageRequest>,
     end: oneshot::Receiver<TransactionEnd>,
-    _callbacks: [EventCallback; 3],
+    callbacks: [EventCallback; 3],
 }
 
-impl<T> RunningTransaction<T> {
-    /// Wait until the browser has stored all of it, or none of it.
-    pub async fn finished(self) -> Result<T, DatabaseError> {
-        let end = self.end.await.or_else(stopped)?;
+impl RunningTransaction {
+    /// Wait until the browser has stored all of it, or none of it. Gives the
+    /// requests of the caller, which then have their results.
+    pub async fn finished(self) -> Result<Vec<IdbRequest>, DatabaseError> {
+        let Self {
+            transaction,
+            kind,
+            holder_request_count,
+            mut issued,
+            waiting,
+            mut end,
+            callbacks: _callbacks,
+        } = self;
+
+        let mut early_end = None;
+        for request in waiting {
+            let Some(last) = issued.last() else { break };
+            let (success, _on_success) = observe_success(last);
+            // The browser keeps the transaction open for what runs right after
+            // the callback, as this does.
+            if let Either::Right((ended, _)) = select(success, &mut end).await {
+                early_end = Some(ended);
+                break;
+            }
+            match request(&transaction) {
+                Ok(request) => issued.push(request),
+                Err(error) => {
+                    let _ = transaction.abort();
+                    // It still calls back.
+                    let _ = end.await;
+                    return Err(from_js(error));
+                }
+            }
+        }
+        let end = match early_end {
+            Some(ended) => ended,
+            None => end.await,
+        }
+        .or_else(stopped)?;
+
         // Also when the browser says that it stored the rest all the same: a
         // place that is taken is never told as a save that worked.
         if end.was_refused {
             return Err(DatabaseError::PlaceTaken);
         }
         end.result?;
-        if let Some(own_record) = self.own_record
+        let requests = issued.split_off(holder_request_count);
+        if let (TransactionKind::Read, Some(own_record)) = (kind, issued.first())
             && own_record.result().map_err(from_js)?.is_undefined()
         {
             return Err(DatabaseError::PlaceTaken);
         }
-        Ok(self.issued)
+        Ok(requests)
     }
 }
 
-/// Start a transaction for this opener. `issue` makes the requests of the
-/// caller. When it fails nothing is stored.
-pub fn start_transaction<T>(
+/// Start a transaction for this opener, with these requests in this order. When
+/// one fails nothing is stored.
+pub fn start_transaction(
     database: &IdbDatabase,
     kind: TransactionKind,
     opener: &Opener,
-    issue: impl FnOnce(&IdbTransaction) -> Result<T, JsValue>,
-) -> Result<RunningTransaction<T>, DatabaseError> {
+    requests: Vec<StorageRequest>,
+) -> Result<RunningTransaction, DatabaseError> {
     let mode = match kind {
         TransactionKind::Read => "readonly",
         TransactionKind::TakePlace | TransactionKind::Write => "readwrite",
@@ -400,10 +498,17 @@ pub fn start_transaction<T>(
     // Strict: done means on the disk, not only handed to the system.
     let transaction = begin_transaction(database, &STORES, mode, "strict").map_err(from_js)?;
 
-    let requests = issue_holder_request(&transaction, kind, opener)
-        .and_then(|holder_request| Ok((holder_request, issue(&transaction)?)));
-    let (holder_request, issued) = match requests {
-        Ok(requests) => requests,
+    let mut waiting = opener.holder_requests(kind);
+    let holder_request_count = waiting.len();
+    waiting.extend(requests);
+    let all_at_once = opener.can_commit || matches!(kind, TransactionKind::Read);
+    let count_now = if all_at_once { waiting.len() } else { 1 };
+    let issued: Result<Vec<_>, _> = waiting
+        .drain(..count_now)
+        .map(|request| request(&transaction))
+        .collect();
+    let issued = match issued {
+        Ok(issued) => issued,
         Err(error) => {
             // Fails only when the browser has ended the transaction already.
             let _ = transaction.abort();
@@ -415,30 +520,14 @@ pub fn start_transaction<T>(
         let _ = commit(&transaction);
     }
 
-    let (end, callbacks) = observe_end(&transaction, &holder_request);
+    let (end, callbacks) = observe_end(&transaction, &issued[0]);
     Ok(RunningTransaction {
+        transaction,
+        kind,
+        holder_request_count,
         issued,
-        own_record: matches!(kind, TransactionKind::Read).then_some(holder_request),
+        waiting,
         end,
-        _callbacks: callbacks,
+        callbacks,
     })
-}
-
-/// The request that takes the place, or checks that we still have it. It goes
-/// before all others.
-fn issue_holder_request(
-    transaction: &IdbTransaction,
-    kind: TransactionKind,
-    opener: &Opener,
-) -> Result<IdbRequest, JsValue> {
-    match kind {
-        TransactionKind::TakePlace => {
-            transaction.object_store(DATABASE_HOLDER)?.clear()?;
-            opener.put_record(transaction)
-        }
-        TransactionKind::Write => opener.put_record(transaction),
-        TransactionKind::Read => transaction
-            .object_store(DATABASE_HOLDER)?
-            .get(&opener.token),
-    }
 }
