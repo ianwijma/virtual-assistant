@@ -88,7 +88,7 @@ test("an address opens its page, and Back goes to the page before", async () => 
 });
 
 test("an address without a page takes that of the screen it opens on", async () => {
-  for (const path of ["/app/", "/app/nowhere", "/app/settings/shortcuts"]) {
+  for (const path of ["/app/", "/app/nowhere", "/app/settings/sound"]) {
     const entries = history.length;
     await openAt(path);
     await isAt("/app/overview");
@@ -137,6 +137,27 @@ test("Back asks first when something is not saved, and Stay keeps the address", 
   await go(-1);
   await press("Discard");
   await isAt("/app/timeline");
+});
+
+test("Back closes an open sheet first, and the next one goes to the page before", async () => {
+  isWide = false;
+  const width = window.innerWidth;
+  window.innerWidth = 390;
+  try {
+    await openAt("/app/timeline");
+    await isAt("/app/timeline");
+    await press("Overview");
+    await isAt("/app/overview");
+    await press("All");
+    expect(screen.queryByText("All areas")).toBeTruthy();
+    await go(-1);
+    await waitFor(() => expect(screen.queryByText("All areas")).toBeNull());
+    await isAt("/app/overview");
+    await go(-1);
+    await isAt("/app/timeline");
+  } finally {
+    window.innerWidth = width;
+  }
 });
 
 test("a page that begins again for somebody else forgets the address", async () => {

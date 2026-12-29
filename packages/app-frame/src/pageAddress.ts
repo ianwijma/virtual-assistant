@@ -26,6 +26,7 @@ export function addressOf(page: FramePage): string {
 
 type Parts = Pick<
   AppPlatform,
+  | "canTalk"
   | "leftOutAreas"
   | "commandKeys"
   | "assistantWindowSettings"
@@ -47,6 +48,8 @@ function hasGroup(groupId: string, parts: Parts): boolean {
       return !!(parts.listening ?? parts.enrolment ?? parts.phoneSettings);
     case "notifications":
       return parts.cardText !== undefined;
+    case "sound":
+      return parts.canTalk;
     case "updates":
       return parts.appUpdate !== undefined;
     default:

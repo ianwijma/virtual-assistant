@@ -543,6 +543,15 @@ export function AppFrame({
     household === true;
   // The browser's Back and Forward. What asks before it is left asks here too.
   const leaveForAddress = (address: string | undefined, go: () => void) => {
+    // Something open on the page closes first, and the page stays.
+    if (sheetOpen) {
+      setSheetOpen(false);
+      return;
+    }
+    if (cardListOpen || areaSheetOpen) {
+      pressEscape();
+      return;
+    }
     const staysInSettings = pageAt(address, platform)?.screen === "settings";
     leaveSettingsThen(() =>
       leaveSheets(() => {
@@ -787,8 +796,9 @@ export function AppFrame({
                 })
               }
               areaRequest={areaRequest}
-              sheetOpen={phone ? sheetOpen : undefined}
-              onSheetOpenChange={phone ? setSheetOpen : undefined}
+              // Known here where a Back closes it.
+              sheetOpen={phone || addresses ? sheetOpen : undefined}
+              onSheetOpenChange={phone || addresses ? setSheetOpen : undefined}
               onOpenKeyChange={followOpenKey}
               links={personId !== undefined ? [adminLink] : undefined}
               onAddGithubToken={addGithubToken}
