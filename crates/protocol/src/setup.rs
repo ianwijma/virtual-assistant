@@ -106,6 +106,9 @@ pub struct SetupAiProvider {
     pub model_name: String,
     /// The provider's API key. The server keeps it in the vault.
     pub api_key: String,
+    /// The household's address as the sender saw it. This step fixes the
+    /// stored one, so it is refused when the two differ.
+    pub household_address: String,
 }
 
 impl Message for SetupAiProvider {
@@ -152,6 +155,9 @@ pub enum SetupRefusedReason {
     /// No household address is chosen yet: the AI provider step, which fixes
     /// it, is refused.
     HouseholdAddressMissing,
+    /// The household's address is not the one the sender of the AI provider
+    /// step saw. `setup.needed` with the stored one is sent before this.
+    HouseholdAddressChanged,
 }
 
 /// Server to device: a set-up message was refused.

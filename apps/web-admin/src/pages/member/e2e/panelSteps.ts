@@ -47,7 +47,10 @@ export async function setUp(page: Page, server: TestServer) {
     page.getByRole("heading", { name: "Your household" }),
   ).toBeVisible();
   await page.getByLabel("Name").fill("Lovelace");
+  // A name that leads nowhere, confirmed: no flow depends on what is suggested.
+  await page.getByLabel("Address").fill("heem.invalid");
   await next(page);
+  await page.getByRole("button", { name: "Continue anyway" }).click();
   await page.getByLabel("API key").fill("not-a-real-key");
   await next(page);
   await expect(page.getByText("Choose a model first.")).toBeVisible();

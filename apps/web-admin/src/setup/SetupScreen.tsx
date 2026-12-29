@@ -37,6 +37,7 @@ import { type AssistantInterface, DEFAULT_ASSISTANT_NAME } from "./assistants";
 import {
   confirmCode,
   type Household,
+  HouseholdAddressChanged,
   type HouseholdRefusal,
   keepPageLocation,
   type Opened,
@@ -129,8 +130,12 @@ export function SetupScreen(props: {
   // Once the browser is signed in, the earlier steps are done on the server:
   // no way back to them (the sign-in cannot be repeated). Before that, Back
   // goes on to the mail step, so a wrong mail account can be corrected.
+  // After a reload no way back either, except to the household step while its
+  // address is not fixed yet: until the AI provider is saved.
+  const addressOpen = step === 4 && household === undefined;
   const locked =
-    device !== undefined && (step <= 3 || (resume && step <= resume.step));
+    device !== undefined &&
+    (step <= 3 || (resume && step <= resume.step && !addressOpen));
   const back = locked ? undefined : () => setStep((now) => now - 1);
 
   if (step === 0) {
@@ -221,11 +226,24 @@ export function SetupScreen(props: {
           };
           // The real server makes the default assistant when it saves the
           // AI provider. The mock stands in for it with the fake interface.
-          setHousehold(
-            !import.meta.env.DEV
-              ? await saveAiProviderOnServer(bridge, learned, key)
-              : await saveAiProvider(assistants, learned),
-          );
+          // After a reload: the stored one, as `setup.needed` said.
+          const address = savedAddress ?? props.suggestedHouseholdAddress ?? "";
+          try {
+            setHousehold(
+              !import.meta.env.DEV
+                ? await saveAiProviderOnServer(bridge, learned, address, key)
+                : await saveAiProvider(assistants, learned),
+            );
+            // Fixed now: the household step shows it, also after a reload.
+            setSavedAddress(address);
+          } catch (error) {
+            // The household step then shows the server's address.
+            if (error instanceof HouseholdAddressChanged) {
+              setSavedAddress(undefined);
+              setTypedAddress(undefined);
+            }
+            throw error;
+          }
           next();
         }}
       />

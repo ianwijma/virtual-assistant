@@ -381,13 +381,25 @@ const PROVIDER_REFUSED_LINES: Record<string, string> = {
     "Choose the address of your home first, in the step before this one.",
 };
 
+/** The server stores another household address than this window saw. */
+export class HouseholdAddressChanged extends Error {
+  /** `stored`: the address the server has now. Named, since Continue takes it. */
+  constructor(stored: string) {
+    super(
+      `The address of your home was changed to ${stored} in another window. Go back if that is not right.`,
+    );
+  }
+}
+
 /**
- * Saves the AI provider on the real server with `setup.ai_provider`. The
- * server makes the default assistant. Rejects with one line when it refuses.
+ * Saves the AI provider on the real server with `setup.ai_provider`, with the
+ * household address this window saw. The server makes the default assistant.
+ * Rejects with one line when it refuses.
  */
 export async function saveAiProviderOnServer(
   bridge: Bridge,
   learned: Parameters<typeof saveAiProvider>[1],
+  householdAddress: string,
   apiKey: string,
 ): Promise<Household> {
   const answer = await bridge.request("setup.ai_provider", {
@@ -396,12 +408,16 @@ export async function saveAiProviderOnServer(
     provider_name: learned.providerName,
     model_name: learned.modelName,
     api_key: apiKey,
+    household_address: householdAddress,
   });
   if (answer.type === "setup.refused") {
     const { reason, detail } = answer.body as {
       reason: string;
       detail?: string;
     };
+    if (reason === "household_address_changed") {
+      throw new HouseholdAddressChanged(detail ?? "another one");
+    }
     throw new Error(
       PROVIDER_REFUSED_LINES[reason] ??
         `The AI provider was not accepted${detail ? `: ${detail}` : "."}`,

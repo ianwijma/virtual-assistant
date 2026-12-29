@@ -44,6 +44,7 @@ test("the AI provider without a household address says to choose it first", asyn
         providerName: "ollama",
         modelName: "m",
       },
+      "192.168.1.20",
       "",
     ),
   ).rejects.toThrow("Choose the address of your home first");

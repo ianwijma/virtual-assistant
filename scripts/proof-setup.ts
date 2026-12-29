@@ -139,6 +139,7 @@ await ask(
     provider_name: process.env.PROOF_AI_PROVIDER ?? "ollama",
     model_name: "stub",
     api_key: process.env.PROOF_AI_API_KEY ?? "",
+    household_address: "proof.invalid",
   },
   "setup.saved",
 );

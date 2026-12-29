@@ -142,6 +142,7 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
                 "provider_name": "openrouter",
                 "model_name": "test-model",
                 "api_key": "sk-test-key",
+                "household_address": "joneses.invalid",
             }),
         )
         .await;
@@ -194,6 +195,7 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
                 "provider_name": "nowhere",
                 "model_name": "test-model",
                 "api_key": "sk-test-key",
+                "household_address": "joneses.invalid",
             }),
         )
         .await;
@@ -210,6 +212,7 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
                     "provider_name": vendor_tool,
                     "model_name": "sonnet",
                     "api_key": "sk-vendor-key",
+                    "household_address": "joneses.invalid",
                 }),
             )
             .await;
@@ -226,6 +229,7 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
                 "provider_name": "openrouter",
                 "model_name": "test-model",
                 "api_key": "sk-test-key",
+                "household_address": "joneses.invalid",
             }),
         )
         .await;
@@ -241,6 +245,7 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
                 "provider_name": "openrouter",
                 "model_name": "test-model",
                 "api_key": "",
+                "household_address": "joneses.invalid",
             }),
         )
         .await;
@@ -266,6 +271,7 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
                 "provider_name": "openrouter",
                 "model_name": "test-model",
                 "api_key": "sk-test-key",
+                "household_address": "joneses.invalid",
             }),
         )
         .await;

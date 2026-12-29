@@ -2604,12 +2604,26 @@ impl Session {
             return Ok(());
         }
         // This step fixes the address, so one must be chosen before it.
-        if household_address::stored(self.state.settings.values())?.is_none() {
+        let Some(chosen) = household_address::stored(self.state.settings.values())? else {
             self.reply(
                 re,
                 &SetupRefused {
                     reason: SetupRefusedReason::HouseholdAddressMissing,
                     detail: None,
+                },
+            );
+            return Ok(());
+        };
+        // Another window may have saved another one since the sender saw it.
+        let seen = household_address::household_host(&provider.household_address);
+        if seen.as_ref() != Some(&chosen) {
+            self.send(&self.setup_needed()?);
+            self.reply(
+                re,
+                &SetupRefused {
+                    reason: SetupRefusedReason::HouseholdAddressChanged,
+                    // The panel names it, so that going on is a choice.
+                    detail: Some(chosen),
                 },
             );
             return Ok(());

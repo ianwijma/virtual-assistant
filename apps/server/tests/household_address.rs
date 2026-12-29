@@ -80,6 +80,7 @@ async fn the_ai_provider_is_refused_while_no_address_is_chosen() {
             provider_name: "openrouter".to_string(),
             model_name: String::new(),
             api_key: "sk-test-key".to_string(),
+            household_address: "house.invalid".to_string(),
         })
         .await;
     assert_eq!(refused.reason, SetupRefusedReason::HouseholdAddressMissing);
@@ -128,15 +129,29 @@ async fn the_address_of_the_set_up_is_served_told_and_then_fixed() {
         needed.suggested_household_address.as_deref(),
         Some("house.invalid")
     );
-    let _: SetupSaved = client
-        .ask(&SetupAiProvider {
-            assistant_name: "Heem".to_string(),
-            language: "en".to_string(),
-            provider_name: "openrouter".to_string(),
-            model_name: String::new(),
-            api_key: "sk-test-key".to_string(),
-        })
-        .await;
+    let provider = |seen: &str| SetupAiProvider {
+        assistant_name: "Heem".to_string(),
+        language: "en".to_string(),
+        provider_name: "openrouter".to_string(),
+        model_name: String::new(),
+        api_key: "sk-test-key".to_string(),
+        household_address: seen.to_string(),
+    };
+    // A window that still shows the address before the last one: it is told
+    // the stored one, and nothing is saved.
+    client.send(&provider("home.invalid")).await;
+    let (needed, _) = client.expect::<SetupNeeded>().await;
+    assert_eq!(
+        needed.suggested_household_address.as_deref(),
+        Some("house.invalid")
+    );
+    let (refused, _) = client.expect::<SetupRefused>().await;
+    assert_eq!(refused.reason, SetupRefusedReason::HouseholdAddressChanged);
+    assert!(!server.state.identity.household_address_fixed().unwrap());
+    assert!(server.state.assistants.list().unwrap().is_empty());
+    assert_eq!(server.state.vault.get("openrouter_api_key"), None);
+    // The same address written another way is the same.
+    let _: SetupSaved = client.ask(&provider("House.Invalid.")).await;
 
     let refused: SetupRefused = client.ask(&confirmed("other.invalid")).await;
     assert_eq!(refused.reason, SetupRefusedReason::HouseholdAddressFixed);

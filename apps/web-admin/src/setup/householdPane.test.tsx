@@ -164,6 +164,58 @@ test("while saving, the fields are frozen and a new suggestion does not show", a
   await waitFor(() => expect(address().disabled).toBe(false));
 });
 
+test("after a reload on the provider step, a changed address is said and Back shows the server's", async () => {
+  // As in the built panel: the provider is saved on the server.
+  vi.stubEnv("DEV", false);
+  keepTyped("setup/provider", "ollama");
+  keepTyped("setup/model", "llama3");
+  keepTyped("setup/household-address", "home-a.lan");
+  const sent: Record<string, unknown>[] = [];
+  let suggest = () => {};
+  const bridge = {
+    send: () => {},
+    on: () => () => {},
+    request: async (type: string, body: Record<string, unknown>) => {
+      if (type !== "setup.ai_provider")
+        return { type: "health.pong", body: {} };
+      sent.push(body);
+      // `setup.needed` comes before the refusal.
+      suggest();
+      return {
+        type: "setup.refused",
+        body: { reason: "household_address_changed", detail: "home-b.lan" },
+      };
+    },
+  } as unknown as Bridge;
+  const assistants = createFakeAssistantInterface();
+  const step = (suggested: string) => (
+    <ReducedMotionProvider reduced>
+      <HeemIconProvider>
+        <SetupScreen
+          bridge={bridge}
+          assistants={assistants}
+          mailAccountSet
+          suggestedHouseholdAddress={suggested}
+          resume={{ step: 4, householdName: "", device: "mock-device" }}
+          onDone={() => {}}
+        />
+      </HeemIconProvider>
+    </ReducedMotionProvider>
+  );
+  const view = render(step("home-a.lan"));
+  suggest = () => view.rerender(step("home-b.lan"));
+  await press("Continue");
+  await screen.findByText(/was changed to home-b\.lan in another window/);
+  expect(sent[0]?.household_address).toBe("home-a.lan");
+
+  await press("Back");
+  await screen.findByRole("heading", { name: "Your household" });
+  expect(address().value).toBe("home-b.lan");
+  // Not further back than this.
+  expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  vi.unstubAllEnvs();
+});
+
 test("once the AI provider is saved, Back shows the saved address, read-only", async () => {
   keepTyped("setup/provider", "ollama");
   keepTyped("setup/model", "llama3");

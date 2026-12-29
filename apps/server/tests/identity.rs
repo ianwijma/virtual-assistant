@@ -139,6 +139,7 @@ async fn the_first_admin_sets_up_the_server() {
             provider_name: "openrouter".to_string(),
             model_name: String::new(),
             api_key: "sk-test-key".to_string(),
+            household_address: "casa.invalid".to_string(),
         })
         .await;
     assert!(client.has_seen::<AssistantsAssigned>());
@@ -471,6 +472,7 @@ async fn the_admin_panel_is_not_told_the_assistants() {
             provider_name: "openrouter".to_string(),
             model_name: String::new(),
             api_key: "sk-test-key".to_string(),
+            household_address: "casa.invalid".to_string(),
         })
         .await;
     settle(&mut phone).await;

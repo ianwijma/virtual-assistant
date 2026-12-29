@@ -349,6 +349,10 @@ messages:
     go on;
   - `household_address_missing`: the AI provider was sent before the
     household's address was chosen;
+  - `household_address_changed`: the AI provider was sent with another
+    address (`household_address`) than the one that is stored now, because
+    it was changed in another window. Nothing is saved. The server sends
+    `setup.needed` again with the stored one, for the admin to check;
   - `household_address_fixed`: the household's address was fixed already,
     and this is another one.
 - **The first admin** is the first person who confirms an emailed code
