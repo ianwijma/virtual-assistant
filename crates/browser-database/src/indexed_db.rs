@@ -216,33 +216,43 @@ impl Opener {
     }
 }
 
-/// Try it out: a request that is refused, one that works, and `commit()`. A
-/// probe that goes wrong in another way counts as no.
+/// Try it out, with and without a request that is refused. Only the refusal may
+/// be what undoes a probe: when the storage is full or fails, the browser undoes
+/// one for that reason, which tells nothing. So any doubt counts as no.
 async fn failure_undoes_after_commit(database: &IdbDatabase) -> bool {
-    let Ok(transaction) = begin_transaction(database, &[COMMIT_PROBE_KEYS], "readwrite", "relaxed")
-    else {
-        return false;
-    };
+    let undone_by_refusal = probe_commit(database, true).await.is_some_and(|end| {
+        end.was_refused && matches!(end.result, Err(error) if error != DatabaseError::Full)
+    });
+    undone_by_refusal
+        && probe_commit(database, false)
+            .await
+            .is_some_and(|end| end.result.is_ok())
+}
+
+/// A small transaction that ends with `commit()`. With `refusal`, a request in
+/// the middle is refused and the last one works. `None` when it cannot be tried,
+/// also when there is no `commit`.
+async fn probe_commit(database: &IdbDatabase, refusal: bool) -> Option<TransactionEnd> {
+    let transaction =
+        begin_transaction(database, &[COMMIT_PROBE_KEYS], "readwrite", "relaxed").ok()?;
     let requests = transaction
         .object_store(COMMIT_PROBE_KEYS)
         .and_then(|store| {
-            store.put_with_key(&JsValue::TRUE, &PROBE_KEY.into())?;
-            let refused = store.add_with_key(&JsValue::TRUE, &PROBE_KEY.into())?;
+            let mut watched = store.put_with_key(&JsValue::TRUE, &PROBE_KEY.into())?;
+            if refusal {
+                watched = store.add_with_key(&JsValue::TRUE, &PROBE_KEY.into())?;
+            }
             // Works, and leaves the store empty where nothing is undone.
             store.clear()?;
-            Ok(refused)
+            Ok(watched)
         });
-    let Ok(refused) = requests else {
+    let Ok(watched) = requests else {
         let _ = transaction.abort();
-        return false;
+        return None;
     };
-    // Also fails when there is no `commit`.
-    if commit(&transaction).is_err() {
-        return false;
-    }
-    let (end, _callbacks) = observe_end(&transaction, &refused);
-    end.await
-        .is_ok_and(|end| end.was_refused && end.result.is_err())
+    commit(&transaction).ok()?;
+    let (end, _callbacks) = observe_end(&transaction, &watched);
+    end.await.ok()
 }
 
 fn begin_transaction(

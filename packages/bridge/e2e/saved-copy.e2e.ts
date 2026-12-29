@@ -32,9 +32,12 @@ const SERVER_ADDRESS = `${PAGE_ORIGIN.replace(/^http/, "wss")}/connection`;
 async function inBrowser(
   browserType: BrowserType,
   work: (context: BrowserContext) => Promise<void>,
+  firefoxUserPrefs?: Record<string, number>,
 ) {
   const profile = test.info().outputPath("profile");
-  const context = await browserType.launchPersistentContext(profile);
+  const context = await browserType.launchPersistentContext(profile, {
+    firefoxUserPrefs,
+  });
   const consoleLines: string[] = [];
   const errors: string[] = [];
   context.on("page", (page) => {
@@ -195,18 +198,16 @@ test("a save the browser refuses is told, and the change is gone", async ({
   browserName,
   browserType,
 }) => {
-  test.skip(
-    browserName !== "chromium",
-    "only Chromium lets a test set how much room there is",
-  );
-  await inBrowser(browserType, async (context) => {
+  const work = async (context: BrowserContext) => {
     // Set before the page opens: the browser remembers for a while how much
     // room it found. The database itself fits easily.
-    const browser = await context.newCDPSession(await context.newPage());
-    await browser.send("Storage.overrideQuotaForOrigin", {
-      origin: PAGE_ORIGIN,
-      quotaSize: 10 * MEGABYTE,
-    });
+    if (browserName === "chromium") {
+      const browser = await context.newCDPSession(await context.newPage());
+      await browser.send("Storage.overrideQuotaForOrigin", {
+        origin: PAGE_ORIGIN,
+        quotaSize: 10 * MEGABYTE,
+      });
+    }
 
     const tab = await openTab(context);
     await goTo(tab, "before_the_refusal");
@@ -231,5 +232,9 @@ test("a save the browser refuses is told, and the change is gone", async ({
     await expectSaveFailed(tab, "full");
 
     await expectKeptLocation(await openTab(context), "after_the_refusal");
+  };
+  // Firefox takes the room of all sites from its settings, in kilobytes.
+  await inBrowser(browserType, work, {
+    "dom.quotaManager.temporaryStorage.fixedLimit": 10 * 1024,
   });
 });
