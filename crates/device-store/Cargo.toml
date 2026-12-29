@@ -1,0 +1,30 @@
+[package]
+name = "heem-device-store"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+heem-core.workspace = true
+heem-protocol.workspace = true
+include_dir.workspace = true
+# The household's time zone, by its name, with the server's own version and
+# rules. The zones are in the app: where a system keeps them differs, above all
+# on Android. MIT or Unlicense, and the zones are in the public domain.
+jiff = { workspace = true, features = ["tzdb-bundle-always"] }
+rusqlite.workspace = true
+rusqlite_migration.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+futures.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
