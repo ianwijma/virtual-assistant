@@ -1,6 +1,8 @@
 //! The addresses the server can be reached at (`server_addresses`): those it
 //! told, and the one this device was set up with.
 
+use std::net::SocketAddr;
+
 use heem_core::ports::PortError;
 use heem_protocol::session::{ServerAddress, ServerAddressKind};
 use rusqlite::params;
@@ -25,10 +27,24 @@ fn kind_of(text: &str) -> ServerAddressKind {
     }
 }
 
+/// The kind of an address the server did not tell, from what it says itself.
+pub(crate) fn kind_of_address(address: &str) -> ServerAddressKind {
+    if let Ok(socket) = address.parse::<SocketAddr>() {
+        return ServerAddressKind::of_ip(socket.ip());
+    }
+    let host = address.rsplit_once(':').map_or(address, |(host, _)| host);
+    if host.to_ascii_lowercase().ends_with(".local") {
+        ServerAddressKind::HomeName
+    } else {
+        ServerAddressKind::Home
+    }
+}
+
 impl DeviceStore {
     /// Keep the addresses the server told, in place of those it told before.
     /// The address the device was set up with (`joined`) stays, whatever the
-    /// server says: a server in a container does not know its own.
+    /// server says: a server in a container does not know its own. One that is
+    /// no longer told gets the kind of the address itself back.
     pub fn keep_told_addresses(
         &self,
         server_key: &str,
@@ -67,6 +83,15 @@ impl DeviceStore {
                 "DELETE FROM server_addresses WHERE server_key_fingerprint = ?1 \
                  AND told_position IS NULL AND server_address <> ?2",
                 params![server_key, joined],
+            )
+            .map_err(port_error)?;
+        // What the server told of it once, such as `household`, holds no more.
+        transaction
+            .execute(
+                "UPDATE server_addresses SET address_kind = ?3 \
+                 WHERE server_key_fingerprint = ?1 AND server_address = ?2 \
+                 AND told_position IS NULL",
+                params![server_key, joined, kind_text(kind_of_address(joined))],
             )
             .map_err(port_error)?;
         transaction.commit().map_err(port_error)
@@ -176,6 +201,24 @@ mod tests {
         assert_eq!(
             listed(&store),
             ["house.example.com:443", "192.168.1.20:443"]
+        );
+    }
+
+    #[test]
+    fn a_former_household_address_the_device_joined_with_is_home_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = DeviceStore::open(dir.path().join("device.sqlite")).unwrap();
+        let joined = "192.168.1.20:443";
+        let old = address(ServerAddressKind::Household, joined);
+        let new = address(ServerAddressKind::Household, "house.example.com:443");
+        store.keep_told_addresses("ab12", joined, &[old]).unwrap();
+        store.keep_address_connected("ab12", &new, 0).unwrap();
+        store
+            .keep_told_addresses("ab12", joined, std::slice::from_ref(&new))
+            .unwrap();
+        assert_eq!(
+            store.server_addresses("ab12").unwrap(),
+            [new, address(ServerAddressKind::Home, joined)]
         );
     }
 

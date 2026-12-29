@@ -49,6 +49,11 @@ impl AddressWatch {
         self.served.clone()
     }
 
+    /// The household's address the served certificate names.
+    pub fn household(&self) -> Option<&str> {
+        self.household.as_deref()
+    }
+
     /// Sign a certificate that names this household address. Nothing changes
     /// before [`Self::use_household`] takes it.
     pub fn sign_for_household(

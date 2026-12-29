@@ -43,7 +43,8 @@ a proper domain name. It is chosen at the beginning (decision 2551).
   `household_address` in `setup.household`, and is kept as a household
   setting. It is fixed once the AI provider is saved, the step after it,
   which makes the default assistant. From then on browsers can be set up,
-  and the same message does not change the address.
+  and the same message does not change the address, also when that assistant
+  is deleted later.
 - **At home the [web app](../clients/web-voice.md) always opens at it**
   (decision 2590). The link in the admin panel leads to `/app` at the household's
   address, and `/app` at another address of the server sends the browser on
@@ -65,7 +66,9 @@ a proper domain name. It is chosen at the beginning (decision 2551).
 - **The server's certificate names it,** next to the addresses of the
   machine. When it is chosen, the server serves a new certificate at once.
 - **The installed apps use it too,** and still try the other addresses they
-  know. The server tells it first, with the kind `household`.
+  know. The server tells it first, with the kind `household`. A chosen
+  Tailscale address keeps the kind `tailscale` and its place after the home
+  addresses, so that a device still changes to home when it comes home.
 - **Moving to a new address comes later,** for every client (decision
   2552). It is
   [issue 907](https://github.com/ianwijma/virtual-assistant/issues/907).

@@ -7,15 +7,16 @@ use std::time::Duration;
 use heem_core::ports::PortError;
 use heem_core::settings::{HOUSEHOLD_ADDRESS, SettingOwner};
 
-use crate::network::{host_name, interface_addresses};
+use crate::network::{interface_addresses, mdns_host_name};
 use crate::settings::SqliteSettingStore;
 
 /// How long a name is looked up before it counts as not leading here.
 const LOOKUP_LIMIT: Duration = Duration::from_secs(3);
 
 /// Whether an address that [`household_host`] gave leads to this machine. A
-/// lookup that fails or takes too long says it does not.
-pub async fn leads_here(host: &str) -> bool {
+/// lookup that fails or takes too long says it does not. The machine's own
+/// `.local` name needs no lookup while the server announces it.
+pub async fn leads_here(host: &str, announces_on_mdns: bool) -> bool {
     // A loopback address leads each device to itself, not to the server.
     let machine: Vec<IpAddr> = interface_addresses()
         .unwrap_or_default()
@@ -23,25 +24,26 @@ pub async fn leads_here(host: &str) -> bool {
         .map(|address| address.ip)
         .filter(|ip| !ip.is_loopback())
         .collect();
-    let own_name = host_name();
-    if host.parse::<IpAddr>().is_ok() || is_own_name(host, &own_name) {
-        return leads_to(host, &own_name, &[], &machine);
+    let announced = announces_on_mdns.then(mdns_host_name);
+    let announced = announced.as_deref();
+    if host.parse::<IpAddr>().is_ok() || is_announced(host, announced) {
+        return leads_to(host, announced, &[], &machine);
     }
     let resolved: Vec<IpAddr> =
         match tokio::time::timeout(LOOKUP_LIMIT, tokio::net::lookup_host((host, 0))).await {
             Ok(Ok(found)) => found.map(|socket| socket.ip()).collect(),
             _ => Vec::new(),
         };
-    leads_to(host, &own_name, &resolved, &machine)
+    leads_to(host, announced, &resolved, &machine)
 }
 
-fn is_own_name(host: &str, own_name: &str) -> bool {
-    host.eq_ignore_ascii_case(own_name) || host.eq_ignore_ascii_case(&format!("{own_name}.local"))
+fn is_announced(host: &str, announced: Option<&str>) -> bool {
+    announced.is_some_and(|name| host.eq_ignore_ascii_case(name))
 }
 
-/// Whether the address leads to the machine with this host name and these
-/// addresses, when its name resolves to `resolved`.
-fn leads_to(host: &str, own_name: &str, resolved: &[IpAddr], machine: &[IpAddr]) -> bool {
+/// Whether the address leads to the machine with these addresses, which
+/// announces this name, when its own name resolves to `resolved`.
+fn leads_to(host: &str, announced: Option<&str>, resolved: &[IpAddr], machine: &[IpAddr]) -> bool {
     let is_machines = |ip: &IpAddr| {
         machine
             .iter()
@@ -49,7 +51,7 @@ fn leads_to(host: &str, own_name: &str, resolved: &[IpAddr], machine: &[IpAddr])
     };
     match host.parse() {
         Ok(ip) => is_machines(&ip),
-        Err(_) => is_own_name(host, own_name) || resolved.iter().any(is_machines),
+        Err(_) => is_announced(host, announced) || resolved.iter().any(is_machines),
     }
 }
 
@@ -96,6 +98,15 @@ fn number_address(ip: IpAddr) -> Option<String> {
     (!refused).then(|| ip.to_string())
 }
 
+/// Whether a browser reads a name that ends in this label as a number address:
+/// digits only, or `0x` with hex digits.
+fn reads_as_number(last_label: &str) -> bool {
+    last_label.bytes().all(|byte| byte.is_ascii_digit())
+        || last_label
+            .strip_prefix("0x")
+            .is_some_and(|hex| hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
+}
+
 /// A name of one label or more, such as `kitchen` or `home.example.com`.
 fn is_domain_name(host: &str) -> bool {
     let labels: Vec<&str> = host.split('.').collect();
@@ -111,7 +122,7 @@ fn is_domain_name(host: &str) -> bool {
                 && !label.starts_with('-')
                 && !label.ends_with('-')
         })
-        && !last.bytes().all(|byte| byte.is_ascii_digit())
+        && !reads_as_number(last)
         // These lead each device to itself.
         && *last != "localhost"
 }
@@ -157,6 +168,10 @@ mod tests {
             "localhost",
             "pi.localhost",
             "999.999.999.999",
+            "2130706433",
+            "0x7f000001",
+            "0x",
+            "host.0X1F",
             "-a.example",
             "a..example",
             "hëem.example",
@@ -167,14 +182,17 @@ mod tests {
     }
 
     #[test]
-    fn an_address_leads_here_by_its_number_its_own_name_or_what_it_resolves_to() {
+    fn an_address_leads_here_by_its_number_its_announced_name_or_what_it_resolves_to() {
         let machine: Vec<IpAddr> = vec!["192.168.1.20".parse().unwrap()];
         let other: IpAddr = "192.168.1.99".parse().unwrap();
-        let leads = |host, resolved: &[IpAddr]| leads_to(host, "Kitchen", resolved, &machine);
+        let announced = Some("Kitchen.local");
+        let leads = |host, resolved: &[IpAddr]| leads_to(host, announced, resolved, &machine);
         assert!(leads("192.168.1.20", &[]));
         assert!(!leads("192.168.1.99", &[]));
-        assert!(leads("kitchen", &[]));
         assert!(leads("kitchen.local", &[]));
+        // Looked up like any other name.
+        assert!(!leads("kitchen", &[]));
+        assert!(!leads_to("kitchen.local", None, &[], &machine));
         assert!(leads("home.example.com", &[other, machine[0]]));
         assert!(!leads("home.example.com", &[other]));
         assert!(!leads("home.example.com", &[]));

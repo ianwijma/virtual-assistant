@@ -54,6 +54,10 @@ fn is_reachable(ip: IpAddr) -> bool {
 /// chosen, the home addresses (IPv4 first), the `.local` name when the server
 /// answers to one, and the Tailscale addresses. One of these that is the
 /// household's is listed once, as the household's.
+///
+/// A household's address that is a Tailscale number address is a Tailscale
+/// address like the others, so a device still prefers home. It is told also
+/// when the machine does not have it now.
 pub fn addresses_for_devices(
     interfaces: &[InterfaceAddress],
     mdns_name: Option<&str>,
@@ -70,6 +74,11 @@ pub fn addresses_for_devices(
         .map(|address| address.ip)
         .filter(|ip| is_reachable(*ip))
         .collect();
+    let chosen_tailscale = household
+        .and_then(|host| host.parse::<IpAddr>().ok())
+        .filter(|ip| ServerAddressKind::of_ip(*ip) == ServerAddressKind::Tailscale);
+    ips.extend(chosen_tailscale);
+    let household = household.filter(|_| chosen_tailscale.is_none());
     ips.sort();
     ips.dedup();
     let of_kind = |kind: ServerAddressKind| {
@@ -171,11 +180,30 @@ mod tests {
     #[test]
     fn the_households_address_is_listed_once_and_first() {
         let machine = [on("eth0", "10.0.0.2"), on("tailscale0", "100.64.0.9")];
-        for household in ["10.0.0.2", "kitchen.local", "100.64.0.9"] {
+        for household in ["10.0.0.2", "kitchen.local"] {
             let told = addresses_for_devices(&machine, Some("Kitchen.local"), Some(household), 443);
             assert_eq!(told.addresses.len(), 3, "{household}");
             assert_eq!(told.addresses[0].kind, ServerAddressKind::Household);
             assert_eq!(told.addresses[0].address, format!("{household}:443"));
+        }
+    }
+
+    #[test]
+    fn a_households_tailscale_address_stays_behind_home() {
+        let machine = [on("eth0", "10.0.0.2"), on("tailscale0", "100.64.0.9")];
+        // The machine's own, and one it does not have now.
+        for (household, told_in_all) in [("100.64.0.9", 2), ("100.64.0.8", 3)] {
+            let told = addresses_for_devices(&machine, None, Some(household), 443);
+            assert_eq!(told.addresses.len(), told_in_all, "{household}");
+            assert_eq!(told.addresses[0].address, "10.0.0.2:443");
+            let chosen = format!("{household}:443");
+            let listed: Vec<_> = told
+                .addresses
+                .iter()
+                .filter(|address| address.address == chosen)
+                .map(|address| address.kind)
+                .collect();
+            assert_eq!(listed, [ServerAddressKind::Tailscale], "{household}");
         }
     }
 

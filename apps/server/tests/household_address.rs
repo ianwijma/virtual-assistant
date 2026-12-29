@@ -120,6 +120,15 @@ async fn the_address_of_the_set_up_is_served_told_and_then_fixed() {
     let _: SetupSaved = client.ask(&household(Some("house.invalid"))).await;
     let _: SetupSaved = client.ask(&household(None)).await;
 
+    // It stays fixed when the assistant is deleted later.
+    server
+        .state
+        .database
+        .with(|connection| connection.execute("DELETE FROM assistants", []))
+        .unwrap();
+    let refused: SetupRefused = client.ask(&confirmed("other.invalid")).await;
+    assert_eq!(refused.reason, SetupRefusedReason::HouseholdAddressFixed);
+
     // An admin's ordinary write is refused.
     let result: PushResult = client
         .ask(&Push {

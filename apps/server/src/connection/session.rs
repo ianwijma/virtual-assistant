@@ -2404,7 +2404,15 @@ impl Session {
         {
             return Ok(false);
         }
-        Ok(household_address::leads_here(&host).await)
+        Ok(household_address::leads_here(&host, self.state.config.announce_on_mdns).await)
+    }
+
+    /// Whether the served certificate names this household address.
+    async fn certificate_names_household(&self, host: &str) -> bool {
+        match self.state.address_watch.get() {
+            Some(watch) => watch.lock().await.household() == Some(host),
+            None => false,
+        }
     }
 
     async fn on_setup_household(
@@ -2430,8 +2438,15 @@ impl Session {
                     Some(host) => {
                         let chosen = household_address::stored(self.state.settings.values())?;
                         if chosen.as_ref() == Some(&host) {
+                            // A save that failed after it stored the address
+                            // left the certificate behind: sign it now.
+                            if !self.certificate_names_household(&host).await {
+                                new_address = Some(host);
+                            }
                             None
-                        } else if self.default_assistant_exists()? {
+                        } else if self.state.identity.household_address_fixed()?
+                            || self.default_assistant_exists()?
+                        {
                             Some(SetupRefusedReason::HouseholdAddressFixed)
                         } else if !leads_here && !household.household_address_confirmed {
                             Some(SetupRefusedReason::HouseholdAddressElsewhere)
@@ -2658,6 +2673,8 @@ impl Session {
                 model_name: provider.model_name,
             },
         )?;
+        // Still under the write lock: from here on the address stays.
+        self.state.identity.fix_household_address()?;
         self.reply(re, &SetupSaved {});
         Ok(())
     }
