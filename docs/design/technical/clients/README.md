@@ -223,6 +223,10 @@ what holds the UI.
 
 - **The UI reaches the core through the bridge,** the one message
   interface. See [the bridge](bridge.md).
+- **The UI reaches the device through one interface too,** `AppPlatform`:
+  its own settings, full screen, opening a link, the search for a server.
+  The installed app fills it in with Tauri, the web app with the browser.
+  What a device lacks is left out of it, and the screens then leave it out.
 - **Every client shares the same Rust data layer.** In the apps it runs
   inside Tauri. In the admin panel it runs as WebAssembly in the page, so
   the browser build of the core is part of the first release. See

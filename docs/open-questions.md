@@ -751,15 +751,6 @@ All of these are in [visual desktop](design/visual/desktop.md).
      and the conversation is the same. A card with a password field sends
      nothing before its button is pressed. (from feedback 66) [a2ui]
 
-### The repository
-
-126. Where does the frame that the installed app and the web app share (the
-     menu, the pages and the set-up) live?
-     Suggested answer: in a package of its own, `packages/app-frame`. The
-     admin panel uses `packages/screens` too, and would otherwise depend on
-     the whole app and on the drawing of the figure.
-     (from web app slice 3) [repository](design/technical/repository.md)
-
 ### Usage limits
 
 130. "Configurable I think": what of the warnings about usage limits is set
