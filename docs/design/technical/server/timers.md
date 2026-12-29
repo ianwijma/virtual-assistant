@@ -150,7 +150,9 @@ Status: draft. Only the outline is decided.
 - **An iPhone is trusted with an alarm it has confirmed it holds**
   (decision 2578). With the app closed it may not be able to say that it
   rang, so the server sends no notification for that alarm. It does for one
-  that the iPhone has not confirmed, or that changed since. The server keeps
+  that the iPhone has not confirmed, or that changed since. That one goes by
+  push 10 seconds after the moment and does not wait for a connection, unlike
+  the ring for another phone. The server keeps
   what was confirmed over a restart, and the catch-up after a restart
   follows the same rule. See
   [phone and tablet app](../clients/mobile.md#ios-and-macos).

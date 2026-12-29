@@ -452,6 +452,13 @@ every kind and source (decision 1717).
   copy on the phone does not confirm. A browser, such as the admin panel,
   keeps no copy: it confirms each message as soon as the page has it, so
   the server keeps nothing for it.
+- **An iPhone confirms a delivery once the app's own list holds it,** as
+  Apple's push posts the system notification and not the app. The server
+  sends one push for each delivery id: a delivery sent again over the
+  connection brings no second push. The iPhone keeps which deliveries the
+  push has shown. One that it did not show gets a card in the app, as soon as
+  Heem is on the screen. A system notification that was settled elsewhere
+  comes down when the app next wakes or connects.
 - **Settled anywhere, the phone takes its system notification down**
   (decision 1719). A change that moves a notification to Settled, on
   another device or on the phone itself, is handled on the phone as a

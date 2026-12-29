@@ -322,9 +322,10 @@ and without a wake word.
 project.** The home server encrypts the notification with a key that only it
 and the iPhone have, and the relay passes it on through Apple's push. The
 iPhone decrypts it. So the relay and Apple never see what it says, and it
-also shows away from home without Tailscale. Only the push makes an iPhone
-alert: what comes over the connection fills the app's list. While Heem is on
-the screen it shows its own card, and the push shows nothing.
+also shows away from home without Tailscale. Only the push makes a
+notification of the system: what comes over the connection fills the app's
+list. While Heem is on the screen it shows its own card, and the push shows
+nothing. See [how devices confirm](../server/notifications-and-routing.md#devices-confirm-what-they-received).
 
 **An alarm that was set on another device is sent to a closed iPhone by
 push.** Apple does not promise that such a push arrives. For an alarm that

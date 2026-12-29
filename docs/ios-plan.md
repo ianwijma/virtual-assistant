@@ -42,7 +42,8 @@ Done when: The iPhone trusts the Linux computer over USB.
 - The Apple project in `gen/apple`, with the scene manifest.
 - All that later parts need in `Info.plist`, so that they do not change it at
   the same time: the texts that ask for the microphone, the home network,
-  alarms and the camera, and the background mode for audio.
+  alarms and the camera, the background mode for audio, and `_heem._tcp` as the
+  service that the app looks for at home.
 - One widget extension in that project, with two placeholders registered in
   it: the timer that counts down, and the widget. The parts on alarms and on
   the widget each fill in the folder of their own.
@@ -321,7 +322,9 @@ address from Apple.
 - The form of an encrypted alarm change, for Apple's silent push. It holds the
   alarm itself, so the iPhone needs no connection to home to apply it: its id
   and version, when it rings, its repeats and its name, or that it was
-  removed, switched off, stopped or snoozed.
+  removed, switched off, stopped or snoozed. A stop and a snooze name the ring
+  they are for by its `due_at`, and a snooze says until when, as a moment and
+  not as a number of minutes.
 - What the server gives the relay with each push: the push address, whether it
   is an alert or a silent one, and the encrypted text.
 - The message with which an iPhone confirms which version of which alarm it
@@ -368,7 +371,9 @@ Owns: a new app in `apps`
 Needs: Signed builds through TestFlight, Encrypted push from the server
 
 Done when: Apple accepts an alert and a silent push from the owner's server,
-through the hosted relay, for the push address of a TestFlight build.
+through the hosted relay, for the push address of a TestFlight build. The
+silent one is a test message, as the server sends real ones only from the part
+Alarms by push: the server.
 
 ### Notifications on iOS
 
@@ -382,13 +387,15 @@ through the hosted relay, for the push address of a TestFlight build.
 - The extension that decrypts the text on the iPhone, and shows only that
   there is something new when it cannot.
 - The actions of a notification.
-- Only the push makes the iPhone alert. What comes over the connection fills
-  the app's list and never makes a notification of the system. While Heem is
-  on the screen it shows its own card, and the app tells iOS not to show the
-  push as well. So there is one alert, whichever comes first.
+- Only the push makes a notification of the system. What comes over the
+  connection fills the app's list. While Heem is on the screen it shows its own
+  card, and the app tells iOS not to show the push as well.
+- The push and the delivery over the connection carry the same delivery id. The
+  extension keeps which ones it has shown, so the app makes no card for those.
+  One whose push was lost does get a card, as soon as Heem is on the screen.
 - The receipt goes to the server when the app next connects, and only once
-  the app's own list holds the notification. The push and the delivery over
-  the connection carry the same delivery id, so the list holds it once.
+  the app's own list holds the notification. This is the rule for an iPhone in
+  [the design](design/technical/server/notifications-and-routing.md#devices-confirm-what-they-received).
 
 Owns: the notification folder of the iOS project
 
@@ -396,9 +403,10 @@ Needs: Signed builds through TestFlight, Push relay
 
 Done when: A notification shows its text on a closed and locked iPhone without
 Tailscale, when the iPhone was unlocked since it started and its settings show
-previews on the lock screen. There is one alert, also when the connection
-brought the notification before the push. It is in the app's list once, and
-the server has the receipt.
+previews on the lock screen. There is one alert when Heem stays open and the
+connection is faster than the push, and one when Heem is opened after the push.
+One whose push was lost shows as a card when Heem is opened. Each is in the
+app's list once, and the server has the receipt.
 
 ### Alarms by push: the server
 
@@ -409,7 +417,8 @@ the server has the receipt.
 - It tells the clients which iPhone has not confirmed an alarm yet, and tells
   them again when it has.
 - For an alarm that the iPhone has not confirmed, the server sends the ring as
-  a notification with sound by push, 10 seconds after the moment. For one it
+  a notification with sound by push, 10 seconds after the moment, also when
+  the iPhone is not connected. For one it
   has confirmed it sends none (decision 2578).
 
 Owns: the push module in `apps/server`, and its lines in the timers module
@@ -440,8 +449,11 @@ confirms to the real server.
 
 - A silent push sets, changes, removes, stops or snoozes the alarm in AlarmKit
   and confirms it to the server when home can be reached.
-- Away from home without Tailscale the iPhone cannot confirm. The alarm then
-  rings and the server's notification comes too. That is better than an alarm
+- A late stop leaves a later snooze alone. A snooze from another device is set
+  as an alarm for its own moment, also when the iPhone missed the first ring:
+  AlarmKit's own snooze works only on an alarm that rings.
+- Away from home without Tailscale the iPhone cannot confirm. The alarm and
+  the server's notification can then both come. That is better than an alarm
   nobody hears.
 - Apple may drop a push. So each time the app wakes or connects, it puts
   AlarmKit in step with all of the server's alarms, not only with the last
