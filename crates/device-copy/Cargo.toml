@@ -1,0 +1,33 @@
+[package]
+name = "heem-device-copy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+base64.workspace = true
+futures.workspace = true
+futures-timer.workspace = true
+heem-bridge.workspace = true
+heem-core.workspace = true
+heem-device-store.workspace = true
+heem-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The SHA-256 of the bytes of a copied image or file.
+sha2.workspace = true
+uuid.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# `js` gives uuid the random numbers of the browser.
+uuid = { workspace = true, features = ["js"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

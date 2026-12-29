@@ -1,8 +1,8 @@
 # The one place for commands, Rust and TypeScript alike.
 
-# The nine crates that also build for the browser, with the web app's part of
+# The ten crates that also build for the browser, with the web app's part of
 # heem-bridge-wasm.
-wasm_crates := "-p heem-protocol -p heem-core -p heem-modules -p heem-ai -p heem-figure -p heem-bridge -p heem-bridge-wasm -p heem-browser-database -p heem-device-store --features heem-bridge-wasm/saved-copy"
+wasm_crates := "-p heem-protocol -p heem-core -p heem-modules -p heem-ai -p heem-figure -p heem-bridge -p heem-bridge-wasm -p heem-browser-database -p heem-device-store -p heem-device-copy --features heem-bridge-wasm/saved-copy"
 
 # List the recipes.
 default:

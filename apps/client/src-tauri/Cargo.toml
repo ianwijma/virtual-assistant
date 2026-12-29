@@ -24,7 +24,9 @@ futures = { version = "0.3.34", default-features = false, features = ["alloc", "
 futures-timer = { version = "3.0.4" }
 heem-bridge = { path = "../../../crates/bridge", features = ["native-network", "tauri"] }
 heem-core = { path = "../../../crates/core" }
-# The device's SQLite store, shared with the browser build to come.
+# The device's saved copy: the logic around it and its SQLite store, both shared
+# with the browser build to come.
+heem-device-copy = { path = "../../../crates/device-copy" }
 heem-device-store = { path = "../../../crates/device-store" }
 heem-protocol = { path = "../../../crates/protocol" }
 # Decodes the JPEG of a copied image before it is pasted. Already in the build through arboard.

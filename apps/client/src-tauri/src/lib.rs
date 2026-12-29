@@ -39,11 +39,8 @@ mod command_keys;
 #[cfg(desktop)]
 mod computer_comfort;
 mod device_clipboard;
-mod device_copy;
-mod device_list_writes;
-mod device_lists;
-mod device_refused_changes;
-mod device_timer_writes;
+// The app's side of the device's saved copy.
+mod device_copy_host;
 #[cfg(any(desktop, target_os = "android"))]
 mod discovery;
 // The enrolment recorder's commands and events: the same on both apps.
@@ -85,8 +82,9 @@ mod phone_voice;
 // Whether a phone goes on listening without its screens.
 #[cfg(any(target_os = "android", test))]
 mod phone_sign_in;
-// The device store and what it is built on, in a crate of their own.
-use heem_device_store::{self as storage, refused_values, system_calendar};
+// The device's saved copy and the store it is kept in, in crates of their own.
+use heem_device_copy as device_copy;
+use heem_device_store::{self as storage, system_calendar};
 // Reset and sign out: the marker, and the wipe at the next start.
 mod reset;
 // The page's way to the server's media and to YouTube's player.
@@ -118,9 +116,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 #[cfg(debug_assertions)]
 use fake_core::FakeCore;
+use heem_bridge::Bridge;
 use heem_bridge::native_network::PinnedNetwork;
 use heem_bridge::relay::{RelayCore, SessionEvent, connection_url};
-use heem_bridge::{Bridge, Ui};
 #[cfg(debug_assertions)]
 use heem_core::fakes::reference_conversation;
 #[cfg(desktop)]
@@ -284,7 +282,8 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     #[cfg(mobile)]
     let taps = feed_kiosk_exit(taps, kiosk_exit.clone());
     let data_dir = app.path().app_data_dir()?;
-    let ((core, store, copy), finder) = relay_core_with_finder(&data_dir, taps)?;
+    #[cfg_attr(not(desktop), allow(unused_variables))]
+    let ((core, store, copy), finder, connection) = relay_core_with_finder(&data_dir, taps)?;
     // Another person who pairs this device starts with a cleared one.
     let restarted = app.handle().clone();
     let core = core.with_grant_gate(reset::another_person::grant_gate(
@@ -329,9 +328,9 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         windows::attach(app.handle());
         // What is copied is kept in the history while a person is signed in.
         if !household {
-            clipboard_watch::start(store.clone(), copy.connection());
+            clipboard_watch::start(store.clone(), connection.clone());
         }
-        app.manage(media_relay::MediaRelay::new(copy.connection()));
+        app.manage(media_relay::MediaRelay::new(connection));
     }
     #[cfg(not(desktop))]
     drop(store);
@@ -392,7 +391,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     }
     let bridge = Bridge::new(core.clone());
     let ui = bridge.ui();
-    tell_page_of_copy_changes(&core, &ui, &copy);
+    device_copy::tell_page_of_changes(&core, &ui, &copy);
     // First, so that a window opened while the removal is written gets nothing
     // of the last person.
     #[cfg(desktop)]
@@ -498,74 +497,6 @@ fn emit_voice_message<M: heem_protocol::Message>(app: &tauri::AppHandle, message
     {
         heem_bridge::tauri::emit_to_pages(app, &text);
     }
-}
-
-/// Tell the page when the device's copy changed, so that it reads it again.
-fn tell_page_of_copy_changes(core: &Arc<RelayCore>, ui: &Ui, copy: &device_copy::DeviceCopy) {
-    // After a sync changed the timers, the page reads them again.
-    copy.timers_notice().set({
-        let (core, ui) = (core.clone(), ui.clone());
-        move || core.tell_ui(&ui, &heem_protocol::device_copy::DeviceTimersChanged {})
-    });
-    // After a waiting setting change was settled, the page reads the settings
-    // again; after a figure package was stored, it reads that package again.
-    copy.settings_notice().set({
-        let (core, ui) = (core.clone(), ui.clone());
-        move |results| {
-            core.tell_ui(
-                &ui,
-                &heem_protocol::device_copy::DeviceSettingsChanged { results },
-            );
-        }
-    });
-    copy.lists_notice().set({
-        let (core, ui) = (core.clone(), ui.clone());
-        move |()| core.tell_ui(&ui, &heem_protocol::device_copy::DeviceListsChanged {})
-    });
-    copy.people_notice().set({
-        let (core, ui) = (core.clone(), ui.clone());
-        move |()| core.tell_ui(&ui, &heem_protocol::device_copy::DevicePeopleChanged {})
-    });
-    // The outbox or the connection changed: the page reads the sync state again.
-    copy.sync_state_notice().set({
-        let (core, ui) = (core.clone(), ui.clone());
-        move |()| core.tell_ui(&ui, &heem_protocol::device_copy::DeviceSyncStateChanged {})
-    });
-    copy.wallpaper_notice().set({
-        let (core, ui) = (core.clone(), ui.clone());
-        move |()| core.tell_ui(&ui, &heem_protocol::device_copy::DeviceWallpaperChanged {})
-    });
-    // An item another device sent here: the clipboard view shows a short notice.
-    copy.clipboard_notice().set({
-        let (core, ui) = (core.clone(), ui.clone());
-        move |(clipboard_item_id, from_device_id)| {
-            core.tell_ui(
-                &ui,
-                &heem_protocol::clipboard::ClipboardDeviceArrived {
-                    clipboard_item_id,
-                    from_device_id,
-                },
-            );
-        }
-    });
-    copy.layouts_notice().set({
-        let (core, ui) = (core.clone(), ui.clone());
-        move |screen| {
-            core.tell_ui(
-                &ui,
-                &heem_protocol::device_copy::DeviceLayoutsChanged { screen },
-            );
-        }
-    });
-    copy.figure_notice().set({
-        let (core, ui) = (core.clone(), ui.clone());
-        move |assistant_id| {
-            core.tell_ui(
-                &ui,
-                &heem_protocol::device_copy::DeviceFigurePackageChanged { assistant_id },
-            );
-        }
-    });
 }
 
 /// What the relay hands to the voice: the text and binary messages of the
@@ -886,15 +817,16 @@ type CoreParts = (RelayCore, Arc<DeviceStore>, Arc<device_copy::DeviceCopy>);
 /// (`device_copy.*`), which the relay answers from.
 #[cfg(test)]
 fn relay_core_with_copy(data_dir: &Path, voice: VoiceTaps) -> Result<CoreParts, Box<dyn Error>> {
-    relay_core_with_finder(data_dir, voice).map(|(parts, _finder)| parts)
+    relay_core_with_finder(data_dir, voice).map(|(parts, _finder, _connection)| parts)
 }
 
 /// Like [`relay_core_with_copy`], and the finder of the way home, which has to
-/// follow the network once the relay runs.
+/// follow the network once the relay runs, and the source of the connection to
+/// get files from home over.
 fn relay_core_with_finder(
     data_dir: &Path,
     voice: VoiceTaps,
-) -> Result<(CoreParts, Arc<HomeFinder>), Box<dyn Error>> {
+) -> Result<(CoreParts, Arc<HomeFinder>, figures::ConnectionSource), Box<dyn Error>> {
     let file = stored_server::path(data_dir);
     let (store, sync) = device_sync(data_dir)?;
     let stored = stored_server::read(&file);
@@ -928,14 +860,15 @@ fn relay_core_with_finder(
     // about the server's push results.
     let copy = Arc::new(device_copy::DeviceCopy::new(
         store.clone(),
-        connection.clone(),
+        Arc::new(device_copy_host::AppHost::new(connection.clone())),
     ));
     let time_keeping_copy = copy.clone();
     tauri::async_runtime::spawn(async move {
         time_keeping_copy.keep_up_to_date_time_each_minute().await;
     });
     let figure_queue = figures::start(
-        figures::FigureService::new(connection, &store).with_stored_notice(copy.figure_notice()),
+        figures::FigureService::new(connection.clone(), &store)
+            .with_stored_notice(copy.figure_notice()),
     );
     let voice_text = voice.text;
     let copy_text = copy.clone();
@@ -1012,7 +945,7 @@ fn relay_core_with_finder(
         }
     });
 
-    Ok(((core, store, copy), finder))
+    Ok(((core, store, copy), finder, connection))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

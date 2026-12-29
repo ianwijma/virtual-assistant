@@ -514,7 +514,7 @@ mod tests {
         let set_up_way = passing_on(listener, SocketAddr::from(([127, 0, 0, 1], port)));
 
         let app = tempfile::tempdir().unwrap();
-        let ((core, store, _copy), finder) =
+        let ((core, store, _copy), finder, _) =
             crate::relay_core_with_finder(app.path(), crate::VoiceTaps::default()).unwrap();
         let mut ui = Ui::over(Arc::new(core));
         let key = server.server_key_fingerprint.clone();

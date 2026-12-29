@@ -2269,7 +2269,7 @@ A building thread. Slice 4 of the web app (decision 2544). The database is merge
 - A save that fails is told, not hidden.
 - Not in it: a screen that uses it (Set up in the browser), and opening without home.
 
-Owns: `crates/device-store`, the storage of `crates/bridge-wasm`, `apps/client/src-tauri/src/device_copy.rs` and the `device_*` files next to it.
+Owns: `crates/device-store`, `crates/device-copy`, the storage of `crates/bridge-wasm`, `apps/client/src-tauri/src/device_copy_host.rs` and `device_clipboard.rs` next to it.
 
 Needs: Device store wired in the client, the web app in the design (#906).
 

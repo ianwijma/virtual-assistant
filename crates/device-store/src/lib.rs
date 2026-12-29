@@ -9,7 +9,7 @@
 // Must stay the first `mod`: its `eprintln!` shadows the standard one below it.
 #[macro_use]
 mod log_lines;
-pub use log_lines::observe_log_lines;
+pub use log_lines::{observe_log_lines, tell_log_line};
 pub mod batch_timers;
 pub mod chosen_microphones;
 pub mod clipboard;

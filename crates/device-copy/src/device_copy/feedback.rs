@@ -21,7 +21,7 @@ use futures::future::{Either, select};
 use futures_timer::Delay;
 use heem_bridge::APP_VERSION;
 use heem_bridge::relay::SessionId;
-use heem_core::ports::PortError;
+use heem_core::ports::{PortError, SendOutsideWasm};
 use heem_protocol::device_copy::DeviceWaitingChange;
 use heem_protocol::feedback::{
     DescribeReportDevice, DeviceFeedbackFile, DeviceFeedbackOutcome, FeedbackFiled, FeedbackKind,
@@ -32,9 +32,8 @@ use heem_protocol::signin::DeviceForm;
 use heem_protocol::{Envelope, MessageId};
 
 use super::{DeviceCopy, lock};
-use crate::app_log_lines;
-use crate::storage::DeviceStore;
 use crate::storage::waiting_feedback_reports::WaitingFeedbackReport;
+use crate::storage::{DeviceStore, now};
 
 /// How long the sender waits after the stored rows could not be read.
 const STORE_RETRY_WAIT: Duration = if cfg!(test) {
@@ -132,13 +131,17 @@ fn cut_words(words: &str) -> String {
 
 /// The message a kept report is sent as. The platform is not kept: it cannot
 /// change on a device.
-fn message_of(report: WaitingFeedbackReport, pictures_base64: Vec<String>) -> FileFeedback {
+fn message_of(
+    report: WaitingFeedbackReport,
+    platform: String,
+    pictures_base64: Vec<String>,
+) -> FileFeedback {
     FileFeedback {
         device_report_key: report.device_report_key,
         kind: report.kind,
         words: report.words,
         app_version: report.app_version,
-        platform: std::env::consts::OS.to_owned(),
+        platform,
         device_type: device_type(report.device_form).to_owned(),
         app_log_lines: report.app_log_lines,
         pictures_base64,
@@ -149,6 +152,7 @@ fn message_of(report: WaitingFeedbackReport, pictures_base64: Vec<String>) -> Fi
 /// signs out, resets or pairs with another server.
 async fn send_rows<F, Fut>(
     store: Arc<DeviceStore>,
+    platform: String,
     feedback: Arc<Mutex<Feedback>>,
     session: SessionId,
     reset_generation: u64,
@@ -179,7 +183,7 @@ async fn send_rows<F, Fut>(
                     .inspect_err(|_| {
                         running.sent.remove(&report.device_report_key);
                     })
-                    .map(|pictures| Some(message_of(report, pictures)))
+                    .map(|pictures| Some(message_of(report, platform.clone(), pictures)))
             });
             // Looked at after the read: rows read after a reset are not this
             // session's to send.
@@ -191,6 +195,18 @@ async fn send_rows<F, Fut>(
         match next {
             Ok(Some(message)) => {
                 let key = message.device_report_key.clone();
+                // Nothing is sent that is not stored yet: it could still be undone.
+                if let Err(error) = store.saved().await {
+                    if let Some(running) = &mut lock(&feedback).running
+                        && running.session == session
+                    {
+                        running.sent.remove(&key);
+                    }
+                    if !wait_to_read_again(&error, &mut woken).await {
+                        return;
+                    }
+                    continue;
+                }
                 let sent_as = Arc::new(OnceLock::new());
                 let mut sending = std::pin::pin!(send(message, sent_as.clone()));
                 let mut enqueued = false;
@@ -303,12 +319,12 @@ impl DeviceCopy {
             words,
             app_version: APP_VERSION.to_owned(),
             device_form: file.device_form,
-            written_at: crate::timers::now(),
-            app_log_lines: app_log_lines::recent(),
+            written_at: now(),
+            app_log_lines: self.host.recent_log_lines(),
         };
         let replaces = file.replaces_device_report_key.as_deref();
         let (answer, mut answered) = oneshot::channel();
-        {
+        let wake = {
             // Held over the write, so no answer comes before the page waits.
             let mut feedback = lock(&self.feedback);
             let kept =
@@ -328,18 +344,27 @@ impl DeviceCopy {
                 running.sent.remove(&report.device_report_key);
                 running.wake.clone()
             });
-            match wake {
-                Some(wake) => {
-                    feedback.waiters.push(Waiter {
-                        device_report_key: report.device_report_key,
-                        sent_as: None,
-                        answer,
-                    });
-                    let _ = wake.unbounded_send(());
-                }
+            match &wake {
+                Some(_) => feedback.waiters.push(Waiter {
+                    device_report_key: report.device_report_key,
+                    sent_as: None,
+                    answer,
+                }),
                 // No signed-in session: nothing to wait for.
                 None => drop(answer),
             }
+            wake
+        };
+        if let Err(error) = self.store.saved().await {
+            eprintln!("heem: could not keep the report: {error}");
+            answered.close();
+            lock(&self.feedback)
+                .waiters
+                .retain(|waiter| !waiter.answer.is_canceled());
+            return FeedbackOutcome::NotSent;
+        }
+        if let Some(wake) = wake {
+            let _ = wake.unbounded_send(());
         }
         let outcome = match select(&mut answered, deadline).await {
             Either::Left((outcome, _)) => outcome.unwrap_or(FeedbackOutcome::Waiting),
@@ -400,9 +425,10 @@ impl DeviceCopy {
                 FeedbackOutcome::Sent
             }
         };
+        // True whatever comes of the row here: home has the report.
         feedback.answer(&key, re, &outcome);
         drop(feedback);
-        self.sync_state_notice.fire(());
+        self.tell_once_saved(&self.sync_state_notice, ());
     }
 
     /// The server asks what goes with a report a person made by talking to an
@@ -417,14 +443,14 @@ impl DeviceCopy {
         let described = ReportDeviceDescribed {
             description_key: asked.description_key,
             app_version: APP_VERSION.to_owned(),
-            platform: std::env::consts::OS.to_owned(),
-            app_log_lines: app_log_lines::recent(),
+            platform: self.host.platform(),
+            app_log_lines: self.host.recent_log_lines(),
         };
-        tauri::async_runtime::spawn(async move {
+        self.host.start_task(Box::pin(async move {
             if !sender.send_signed_in(&described, |_| {}).await {
                 eprintln!("heem: could not add this device's log lines to a report");
             }
-        });
+        }));
     }
 
     /// A connection that signed in: its sender starts.
@@ -446,8 +472,8 @@ impl DeviceCopy {
 
     fn run_feedback_sender<F, Fut>(&self, session: SessionId, send: F)
     where
-        F: Fn(FileFeedback, Arc<OnceLock<MessageId>>) -> Fut + Send + 'static,
-        Fut: Future<Output = bool> + Send + 'static,
+        F: Fn(FileFeedback, Arc<OnceLock<MessageId>>) -> Fut + SendOutsideWasm + 'static,
+        Fut: Future<Output = bool> + SendOutsideWasm + 'static,
     {
         let (wake, woken) = mpsc::unbounded();
         lock(&self.feedback).running = Some(Running {
@@ -455,14 +481,15 @@ impl DeviceCopy {
             sent: HashSet::new(),
             wake,
         });
-        tauri::async_runtime::spawn(send_rows(
+        self.host.start_task(Box::pin(send_rows(
             self.store.clone(),
+            self.host.platform(),
             self.feedback.clone(),
             session,
             self.store.reset_generation(),
             woken,
             send,
-        ));
+        )));
     }
 
     /// A connection ended: its sender stops and nobody waits on it.
@@ -503,6 +530,7 @@ mod tests {
     use tokio::sync::{Semaphore, mpsc::UnboundedReceiver, mpsc::unbounded_channel};
 
     use super::*;
+    use crate::device_copy::tests::OfflineHost;
 
     /// A signed-in device with one waiting report per key.
     async fn copy_with(keys: &[&str]) -> (Arc<DeviceCopy>, Arc<DeviceStore>, tempfile::TempDir) {
@@ -521,7 +549,7 @@ mod tests {
         for (written_at, key) in (1..).zip(keys) {
             add_report(&store, key, written_at);
         }
-        let copy = DeviceCopy::new(store.clone(), Arc::new(|| None));
+        let copy = DeviceCopy::new(store.clone(), Arc::new(OfflineHost));
         (Arc::new(copy), store, dir)
     }
 

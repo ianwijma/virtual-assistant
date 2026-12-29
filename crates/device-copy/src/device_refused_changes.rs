@@ -29,11 +29,10 @@ use crate::device_copy::{SETTING_CHANGE_PREFIX, owner_for_page};
 use crate::device_list_writes::{Writer, log_of, new_change_id};
 use crate::device_timer_writes;
 use crate::refused_values::{Fields, Record, RecordHistory};
-use crate::storage::DeviceStore;
 use crate::storage::lists::{StoredList, StoredListItem};
 use crate::storage::refused_changes::StoredRefusedChange;
+use crate::storage::{DeviceStore, now};
 use crate::system_calendar::{household_calendar, system_calendar};
-use crate::timers::now;
 
 /// These parts of a record, as the page reads them.
 fn page_value(record: &Record, fields: &Fields) -> DeviceChangeValue {

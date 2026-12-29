@@ -84,7 +84,10 @@ outbox. An occurrence this device rang already does not ring again.
 **The rules of the saved copy are written once, and the place where it is
 stored can be swapped** (decision 2628). The installed app and the web app
 share the device store, `crates/device-store`: the same SQLite, tables and
-rules. Under it sits a provider that keeps the database. In the installed
+rules. They also share the logic around it, `crates/device-copy`: it answers
+the page, puts changes in the outbox and folds what the server sends. The
+app or the web app fills in the rest, such as getting files from home and
+the system clipboard. Under the store sits a provider that keeps the database. In the installed
 app that is a file. In a browser it is the browser's own IndexedDB:
 
 - The page reads the saved blocks into memory when it opens, and SQLite
