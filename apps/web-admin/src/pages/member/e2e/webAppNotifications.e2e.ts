@@ -24,13 +24,19 @@ const shown = (webApp: Page) =>
     return all.map(({ title, body }) => ({ title, body }));
   });
 
-/** A report in the web app's own settings, which tells the admins. */
-async function reportBug(webApp: Page, words: string) {
-  await area(webApp, "Settings").click();
-  await webApp.getByRole("button", { name: "Feedback", exact: true }).click();
-  await webApp.getByRole("button", { name: "Report a bug" }).click();
-  await webApp.getByLabel("What went wrong?").fill(words);
-  await webApp.getByRole("button", { name: "Send", exact: true }).click();
+/** A report from the admin panel, which tells the open web apps of the admins. */
+async function reportBug(panel: Page, words: string) {
+  const { type } = await ask(panel, "feedback.file", {
+    device_report_key: words,
+    kind: "bug_report",
+    words,
+    app_version: "",
+    platform: "browser",
+    device_type: "Admin panel",
+    app_log_lines: [],
+    pictures_base64: [],
+  });
+  expect(type).toBe("feedback.filed");
 }
 
 const reported = (words: string) => [
@@ -41,6 +47,8 @@ test("a personal browser shows notifications while it is out of view", async ({
   browser,
 }) => {
   const server = await startTestServer();
+  // What the page asked of the browser, printed when the test fails.
+  const steps: string[] = [];
   try {
     const context = await browser.newContext();
     const panel = await context.newPage();
@@ -51,31 +59,15 @@ test("a personal browser shows notifications while it is out of view", async ({
     });
 
     const webApp = await context.newPage();
-    webApp.on("console", (line) => {
-      if (line.type() !== "log") console.log(`[web app] ${line.text()}`);
-    });
-    // What the page asks of the browser, and how that ends.
+    webApp.on("console", (line) => steps.push(line.text()));
     await webApp.addInitScript(() => {
       const { prototype } = ServiceWorkerRegistration;
       const show = prototype.showNotification;
       prototype.showNotification = async function (title, options) {
-        console.warn(`asks to show: ${title}`);
+        console.log(`asks to show: ${title}`);
         await show.call(this, title, options);
         const all = await this.getNotifications();
-        console.warn(`shown, the browser says that it has ${all.length}`);
-      };
-      // What the core hands to the page of reports and notifications.
-      const OwnWorker = window.Worker;
-      window.Worker = class extends OwnWorker {
-        constructor(path: string | URL, options?: WorkerOptions) {
-          super(path, options);
-          this.addEventListener("message", ({ data }) => {
-            const text = typeof data === "string" ? data : JSON.stringify(data);
-            if (/notifications\.|feedback/.test(text)) {
-              console.warn(`core: ${text.slice(0, 300)}`);
-            }
-          });
-        }
+        console.log(`shown: the browser has ${all.length}`);
       };
     });
     await webApp.goto(webAppAddress(server));
@@ -96,39 +88,32 @@ test("a personal browser shows notifications while it is out of view", async ({
       });
     });
 
-    await reportBug(webApp, "The list does not scroll");
-    // Home has told this page of it: the card that the page shows itself.
-    try {
-      await expect(
-        webApp.getByText(/^Bug report from /).first(),
-      ).toBeAttached();
-    } catch (error) {
-      console.log(await webApp.locator("body").ariaSnapshot());
-      const { type, body } = await ask(panel, "feedback.list", {});
-      console.log(`home has: ${type} ${JSON.stringify(body)}`);
-      throw error;
-    }
+    await reportBug(panel, "The list does not scroll");
+    // The row comes before the card that the page shows for it.
+    const row = webApp.getByText(/^Bug report from /).first();
+    await expect(row).toBeVisible();
     await expect
       .poll(() => shown(webApp))
       .toEqual(reported("The list does not scroll"));
 
-    await area(webApp, "Overview").click();
-    // The row comes before the card that the page shows for it.
-    const row = webApp.getByText(/^Bug report from /).first();
     await row.click({ button: "right" });
     await webApp.getByRole("menuitem", { name: "Mark as settled" }).click();
     await expect.poll(() => shown(webApp)).toEqual([]);
 
-    await reportBug(webApp, "The clock is wrong");
+    await reportBug(panel, "The clock is wrong");
     await expect
       .poll(() => shown(webApp))
       .toEqual(reported("The clock is wrong"));
+    await area(webApp, "Settings").click();
     await webApp.getByRole("button", { name: "Dangerous actions" }).click();
     await webApp.getByRole("button", { name: "Sign out" }).click();
     await webApp.getByPlaceholder("Type it here").fill("Sign out");
     await webApp.getByRole("button", { name: "Sign out" }).click();
     await expect(heading(webApp, "Hello")).toBeVisible();
     expect(await shown(webApp)).toEqual([]);
+  } catch (error) {
+    console.log(`The web app said:\n${steps.join("\n")}`);
+    throw error;
   } finally {
     await server.stop();
   }

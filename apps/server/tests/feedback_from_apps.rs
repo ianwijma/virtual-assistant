@@ -15,6 +15,7 @@ use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::DeviceForm;
+use heem_server::assistants::NewAssistant;
 use tracing_subscriber::filter::{LevelFilter, Targets};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -22,6 +23,53 @@ use tracing_subscriber::util::SubscriberInitExt;
 const FIRST_ADMIN: &str = "admin@example.org";
 const SECOND_ADMIN: &str = "second-admin@example.org";
 const MEMBER: &str = "member@example.org";
+
+#[tokio::test]
+async fn an_admin_who_files_from_an_open_web_app_is_told_there() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut panel = TestClient::connect(&server).await;
+    panel.hello(None).await;
+    panel.set_mail_account(&sink).await;
+    panel.sign_in_personal(&sink, FIRST_ADMIN).await;
+    // A web app signs in only once the first set-up is finished.
+    server
+        .state
+        .assistants
+        .create(NewAssistant::default_household(
+            "Heem",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    let mut web_app = TestClient::connect(&server).await;
+    web_app.hello(None).await;
+    web_app
+        .sign_in_personal_as(
+            &sink,
+            FIRST_ADMIN,
+            DeviceForm::WebApp,
+            Capabilities::default(),
+        )
+        .await;
+
+    let filed: FeedbackFiled = web_app
+        .ask(&FileFeedback {
+            device_report_key: "from-the-web-app".to_string(),
+            kind: FeedbackKind::BugReport,
+            words: "The list does not scroll".to_string(),
+            app_version: "1.2.3".to_string(),
+            platform: "browser".to_string(),
+            device_type: "Web app".to_string(),
+            app_log_lines: Vec::new(),
+            pictures_base64: Vec::new(),
+        })
+        .await;
+    assert!(!filed.report_key.is_empty());
+    let (delivered, _) = web_app.expect::<NotificationDelivered>().await;
+    assert_eq!(delivered.notification.body, "The list does not scroll");
+}
 
 #[tokio::test]
 async fn a_bug_report_from_a_device_reaches_every_admin_with_both_sets_of_log_lines() {
