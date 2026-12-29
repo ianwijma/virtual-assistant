@@ -192,7 +192,8 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   That conversation then goes on as in "Continuous" until it closes,
   whatever is set (decision 2251). On a personal phone or computer this
   works once the owner has recorded their voice, also with "Continuous"
-  off. Every voice is matched then, as below. The tag is not taken in a
+  off. Voices count then as in "Continuous", below: on a personal device
+  that is unlocked every voice is its owner's. The tag is not taken in a
   conversation that holds text from outside the house, such as an email:
   that text could ask for it.
 - **In "Continuous" every new voice is matched again.** It speaks with

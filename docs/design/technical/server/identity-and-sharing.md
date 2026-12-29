@@ -136,8 +136,8 @@ There are two kinds of device:
   The request to join reaches every admin as an approval in
   [Notifications](notifications-and-routing.md).
 - **A new device is set up in five panes,** with the same design as the
-  first-run setup, and a sixth on a person's own phone or computer for
-  recording their voice, which can be skipped. See
+  first-run setup, and a sixth on a person's own phone, computer or web app
+  for recording their voice, which can be skipped. See
   [pairing](pairing.md#the-five-steps-of-setting-up-a-device).
 - **The page of a device** holds its name, its room and its kind (an
   admin changes the name and the room, never the kind), its

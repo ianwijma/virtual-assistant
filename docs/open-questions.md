@@ -659,6 +659,10 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      recorded voice, so that a television ends it, as on a computer. A
      personal web app does the same.
      (from decision 2587) [summoning] [phone and tablet app]
+120. Does a notification of the household also go to the open web apps of the
+     admins, as a personal one does (decision 2586)?
+     Reading: yes, next to their phones.
+     (from decision 2586) [notifications and routing]
 
 ### The size of the launcher
 

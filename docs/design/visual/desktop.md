@@ -47,8 +47,8 @@ Status: agreed.
   since Tab moves between the chips.
 - **Push-to-talk with a global shortcut is the default way to start
   talking.** No keys are set for it at first; a person chooses them in
-  the settings of the desktop client. Always listening, which starts only
-  for its owner's voice, runs only while the computer is unlocked and
+  the settings of the desktop client. Always listening, which takes
+  every voice as its owner's (decision 2587), runs only while the computer is unlocked and
   pauses while another application records, is in
   [summoning](../technical/voice/summoning.md#ways-to-start-talking-on-a-desktop).
 - **The launcher opens on the screen that holds the pointer.** On Wayland

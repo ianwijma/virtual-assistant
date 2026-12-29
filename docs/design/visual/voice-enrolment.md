@@ -21,8 +21,8 @@ The recording step in motion is on
   apps.
 - **The app's first set-up has a step for it,** which a person can skip
   with "Not now". It is the last step, right after the pane with the
-  device's name and room (decision 1957), on a person's own phone or
-  computer. The set-up has six dots. It is left out when the server
+  device's name and room (decision 1957), on a person's own phone,
+  computer or web app. The set-up has six dots. It is left out when the server
   already has their voice.
 - **The set-up waits up to 2 seconds for the voice's state** (decision
   1958). When none has arrived, the step is left out and the set-up

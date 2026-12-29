@@ -222,8 +222,9 @@ approvals and questions from an assistant. How it looks is in
   [web app](../clients/web-voice.md#notifications) of theirs that is open at
   that moment (decision 2586), with or without a phone. With neither it goes
   only into the history. A personal approval that goes to the
-  person's own devices reaches their desktops too. A household one goes to the phone
-  and the open personal web apps of every admin and into the history. The notification of a
+  person's own devices reaches their desktops too. Reading: a household one
+  goes to the phone and the open personal web apps of every admin and into
+  the history. The notification of a
   [feedback report](feedback.md) goes to every admin's own desktops as
   well as their phone, as a report is reviewed on a desktop; a rule that
   matches decides alone, and household devices never get it (decision
@@ -282,8 +283,8 @@ approvals and questions from an assistant. How it looks is in
   a rule names one of them. See [approvals](approvals.md).
 - **A notification a tool sends to a device** belongs to the person the
   device belongs to, or to the household for a household device. A
-  household item that no rule matches goes to the phone of every admin,
-  with a sound, as the fallback says.
+  household item that no rule matches goes to the phone and the open
+  personal web apps of every admin, with a sound, as the fallback says.
 - **An announcement is a notification that arrives spoken.** Sent to a
   person, it goes where that person's rules send it, but is spoken. See
   [modules](../modules/README.md). See
@@ -617,5 +618,7 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-None at the moment.
+- Does a notification of the household also go to the open web apps of the
+  admins, as a personal one does (decision 2586)?
+  Reading: yes, next to their phones. (To confirm.)
 

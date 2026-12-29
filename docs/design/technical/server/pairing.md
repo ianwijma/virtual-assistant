@@ -41,7 +41,7 @@ shows in the welcome and in the list of servers an app finds.
 
 Every client sets up a new device with the same five panes, as the
 first-run setup of the server does, in the density of that device. A
-sixth pane follows on a person's own phone or computer, for recording
+sixth pane follows on a person's own phone, computer or web app, for recording
 their voice, which can be skipped. See
 [the admin panel](../../visual/admin-panel.md).
 
@@ -56,8 +56,8 @@ their voice, which can be skipped. See
 5. **The last pane:** the device's name, its room and, except on the
    desktop, the microphone.
 
-**The sixth pane,** only on a person's own phone or computer, is where
-they record their voice or choose "Not now". It is left out when the
+**The sixth pane,** only on a person's own phone, computer or web app, is
+where they record their voice or choose "Not now". It is left out when the
 server already has their voice. It is not on a household device. See
 [voice enrolment](../../visual/voice-enrolment.md#where-it-is).
 
