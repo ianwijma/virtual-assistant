@@ -71,6 +71,11 @@ test("the card, the bar and the switch follow the choice and the browser", async
   expect(notifications.state()).toBe("offer");
   notifications.postpone();
   expect(notifications.state()).toBe("off");
+  // The browser's question is only closed: "Not now" still holds.
+  browser.answer = "default";
+  notifications.turnOn();
+  await done();
+  expect(notifications.state()).toBe("off");
 
   browser.answer = "denied";
   notifications.turnOn();
@@ -125,5 +130,28 @@ test("shown while out of view, and taken down when settled or for the next perso
   notifications.show(delivered);
   await done();
   expect(titles()).toEqual([]);
+  expect(localStorage.length).toBe(0);
+});
+
+test("a take-down that the page did not finish goes on in the next one", async () => {
+  const browser = fakeBrowser();
+  const first = createSystemNotifications(browser);
+  first.subscribe(() => {});
+  first.turnOn();
+  await done();
+  first.show(delivered);
+  await done();
+  expect(browser.shown.size).toBe(1);
+  const { registration } = browser;
+  // The page closes before the browser has answered.
+  browser.registration = () => new Promise(() => {});
+  void first.takeDownAll();
+  await done();
+  expect(browser.shown.size).toBe(1);
+
+  browser.registration = registration;
+  createSystemNotifications(browser);
+  await done();
+  expect(browser.shown.size).toBe(0);
   expect(localStorage.length).toBe(0);
 });

@@ -97,6 +97,36 @@ function choiceStore() {
   };
 }
 
+/**
+ * There from when all are to go until they are gone, so that the next page goes
+ * on with it. A reset does not clear it: it has none of the prefixes of one.
+ */
+const TAKE_DOWN_KEY = "heem.web-app-take-down";
+
+function noteTakeDown() {
+  try {
+    localStorage.setItem(TAKE_DOWN_KEY, "all");
+  } catch {
+    // This page still takes them down.
+  }
+}
+
+function isTakeDownNoted() {
+  try {
+    return localStorage.getItem(TAKE_DOWN_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function forgetTakeDown() {
+  try {
+    localStorage.removeItem(TAKE_DOWN_KEY);
+  } catch {
+    // Nothing was noted either.
+  }
+}
+
 const warn = (error: unknown) =>
   console.warn("web app: a notification of the browser failed", error);
 
@@ -141,7 +171,19 @@ export function createSystemNotifications(
   // Set by `takeDownAll`, until a page of the app that begins after it reads
   // this.
   let isOver = false;
-  let queue = Promise.resolve();
+
+  /** Closes all, also without a registration of this page. It never rejects. */
+  const closeAll = async () => {
+    try {
+      const registration = await browser?.registration();
+      if (registration) await close(registration);
+      forgetTakeDown();
+    } catch (error) {
+      warn(error);
+    }
+  };
+  // What an earlier page did not finish goes before anything new is shown.
+  let queue = isTakeDownNoted() ? closeAll() : Promise.resolve();
 
   /** Registers the service worker, once. */
   const start = () => {
@@ -207,8 +249,15 @@ export function createSystemNotifications(
     state,
     turnOn() {
       if (!browser) return;
+      const before = chosen.read();
       choose("on");
-      browser.requestPermission().then(changed, warn);
+      browser.requestPermission().then(() => {
+        // The question was only closed: "Not now" still holds.
+        if (browser.permission() === "default" && chosen.read() === "on") {
+          chosen.keep(before);
+        }
+        changed();
+      }, warn);
     },
     turnOff() {
       choose("off");
@@ -222,6 +271,8 @@ export function createSystemNotifications(
         if (section === "settled") {
           await close(registration, tagOf(notification_id));
         } else if (state() === "on" && !browser?.isInView()) {
+          // Not every browser knows `renotify`: a new one always alerts.
+          await close(registration, tagOf(notification_id));
           await draw(registration, notification, {
             isSilent: arrival === "silent",
             alertsAgain: true,
@@ -255,15 +306,10 @@ export function createSystemNotifications(
     async takeDownAll() {
       isOver = true;
       chosen.keep(undefined);
+      noteTakeDown();
       changed();
-      try {
-        await queue;
-        // Without one of its own yet, as in a reset that is taken up again.
-        const registration = await browser?.registration();
-        if (registration) await close(registration);
-      } catch (error) {
-        warn(error);
-      }
+      await queue;
+      await closeAll();
     },
   };
 }

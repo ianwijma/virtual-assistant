@@ -718,6 +718,8 @@ export function AppFrame({
       openArea("overview");
       setScreen("main");
       setOpenRequest({ notificationId, until });
+      // Only now: a report may open in this very tab, over words not saved.
+      setTapped({ notificationId, at: Date.now() });
     };
     setListOpen(false);
     setSheetOpen(false);
@@ -740,9 +742,9 @@ export function AppFrame({
     () =>
       watchTappedNotification?.((notificationId) => {
         const at = Date.now();
-        setTapped({ notificationId, at });
         if (isWebApp)
           openTappedRowNow.current(notificationId, at + REPORT_WAIT_MS);
+        else setTapped({ notificationId, at });
       }),
     [watchTappedNotification, isWebApp],
   );

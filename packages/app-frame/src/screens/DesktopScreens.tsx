@@ -720,8 +720,11 @@ export function DesktopScreens({
   const [toOpen, setToOpen] = useState<OpenRequest>();
   useEffect(() => setToOpen(openRequest), [openRequest]);
   useEffect(() => {
+    if (!toOpen) return;
+    // The person went elsewhere: nothing opens by itself when they come back.
+    if (openKey !== "overview") return setToOpen(undefined);
     // Whose it is says whether an email opens.
-    if (!toOpen || openKey !== "overview" || !session.personId) return;
+    if (!session.personId) return;
     const wanted = notifications.find(
       (one) => one.notification_id === toOpen.notificationId,
     );
