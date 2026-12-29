@@ -252,7 +252,9 @@ const pickerChoices = z.array(
     /** Whether a device is personal or of the household. */
     kind: z.enum(["personal", "household"]).optional(),
     /** What a device is, when it said so. */
-    form: z.enum(["phone", "tablet", "desktop"]).optional(),
+    form: z
+      .enum(["phone", "tablet", "desktop", "web_app", "admin_panel"])
+      .optional(),
   }),
 );
 

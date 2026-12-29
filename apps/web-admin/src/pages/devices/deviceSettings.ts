@@ -275,7 +275,7 @@ export function formWord(form?: DeviceForm): string {
       : "tablet";
 }
 
-/** Whether a household device is held in the app: a computer never is. */
+/** Whether a household device is held in the app: a computer and a web app never are. */
 function kioskGroup(form?: DeviceForm): SettingGroup {
   return {
     heading: "Kiosk mode",
@@ -323,7 +323,7 @@ export function groupsOf(
           : group,
       ),
       PINNED_AREAS,
-      ...(form === "desktop" ? [] : [kioskGroup(form)]),
+      ...(form === "desktop" || form === "web_app" ? [] : [kioskGroup(form)]),
     ];
   }
   return [
@@ -335,7 +335,8 @@ export function groupsOf(
       heading: CONVERSATIONS.heading,
       lines: own
         ? [
-            form === "desktop"
+            // An admin panel keeps the settings of a computer (decision 2610).
+            form === "desktop" || form === "admin_panel"
               ? OWN_COMPUTER_CONVERSATION_MODE
               : OWN_CONVERSATION_MODE,
             CONVERSATION_SILENCE,
