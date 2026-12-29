@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { type AddressInfo, createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,8 +71,31 @@ async function startMailSink() {
 // would otherwise download the speech models (about 200 MB) in every run.
 const NO_NETWORK = "http://127.0.0.1:9";
 
+/**
+ * Where the speech models are kept between runs, for a test that downloads them.
+ * Without it each run downloads them.
+ */
+const KEPT_MODELS = process.env.HEEM_VOICE_MODELS;
+
+/** Give the server the kept models. What it downloads is kept there too. */
+async function linkKeptModels(dataDir: string) {
+  if (!KEPT_MODELS) return false;
+  await mkdir(KEPT_MODELS, { recursive: true });
+  await symlink(KEPT_MODELS, join(dataDir, "models"));
+  // A run is only kept when it passed, and it needs all of them: one tells.
+  return existsSync(
+    join(
+      KEPT_MODELS,
+      "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
+    ),
+  );
+}
+
 interface ServerOptions {
-  /** Its own downloads reach the network. Without this they do not. */
+  /**
+   * Its own downloads reach the network, and the speech models are kept. Without
+   * this they do not.
+   */
   allowNetwork?: boolean;
   /** Without one it picks a free port. */
   httpsPort?: number;
@@ -158,7 +182,9 @@ export async function startTestServer(options: ServerOptions = {}) {
     mail.stop();
     await rm(dataDir, { recursive: true, force: true });
   };
+  let hasSpeechModels = false;
   try {
+    if (options.allowNetwork) hasSpeechModels = await linkKeptModels(dataDir);
     running = await runServer(dataDir, options);
   } catch (error) {
     await stop();
@@ -166,6 +192,8 @@ export async function startTestServer(options: ServerOptions = {}) {
   }
   const { port } = running;
   return {
+    /** The speech models are there already, from an earlier run. */
+    hasSpeechModels,
     origin: `https://localhost:${port}`,
     dataDir,
     mail,
