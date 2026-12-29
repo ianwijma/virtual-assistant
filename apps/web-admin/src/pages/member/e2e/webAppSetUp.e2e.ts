@@ -67,10 +67,7 @@ test("a browser is set up as a personal and as a household device", async ({
 
       await panel.goto(server.origin);
       await setUp(panel, server);
-      // A headless page is always visible, so the person's return is told.
-      await webApp.evaluate(() =>
-        document.dispatchEvent(new Event("visibilitychange")),
-      );
+      // The page stays in view, and notices by itself that it can go on.
       await expect(heading(webApp, "Hello")).toBeVisible();
       expect(webApp.url()).toBe(address);
     });
@@ -114,6 +111,10 @@ test("a browser is set up as a personal and as a household device", async ({
       // It waits on after a restart, as the same request.
       const waiting = await openWebApp(household);
       await expect(heading(waiting, "Waiting for approval")).toBeVisible();
+      // Only a page that is connected offers this.
+      await expect(
+        waiting.getByText("Start over", { exact: true }),
+      ).toBeVisible();
       await waiting.close();
       const devices = await waitingDevices(panel);
       expect(devices).toMatchObject([
@@ -135,6 +136,8 @@ test("a browser is set up as a personal and as a household device", async ({
     });
 
     await test.step("who starts over takes the request back", async () => {
+      const nobodyWaits = () =>
+        expect.poll(() => waitingDevices(panel)).toEqual([]);
       const other = await browser.newContext();
       const page = await openWebApp(other);
       await askToJoin(page, "Hall tablet");
@@ -142,7 +145,7 @@ test("a browser is set up as a personal and as a household device", async ({
         { name: "Hall tablet" },
       ]);
       await startOver(page);
-      expect(await waitingDevices(panel)).toEqual([]);
+      await nobodyWaits();
 
       await askToJoin(page, "Attic tablet");
       await page.close();
@@ -159,7 +162,7 @@ test("a browser is set up as a personal and as a household device", async ({
         heading(told, "An admin did not approve this device"),
       ).toBeVisible();
       await startOver(told);
-      expect(await waitingDevices(panel)).toEqual([]);
+      await nobodyWaits();
     });
   } finally {
     await server.stop();
