@@ -11,6 +11,7 @@
 //! answers the hello) reaches the UI without `re`.
 
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -33,6 +34,9 @@ use heem_protocol::device_copy::{DeviceEnrolment, DeviceEnrolmentChanged, Device
 use heem_protocol::devices::{DeviceDone, RevokeDevice};
 use heem_protocol::email::{EmailReplyOutcome, EmailReplyResult, EmailReplySend};
 use heem_protocol::enrolment::EnrolmentState;
+use heem_protocol::google_sign_in::{
+    GoogleSignInCancel, GoogleSignInCheck, GoogleSignInStart, SignInMethodsRead,
+};
 use heem_protocol::ids::{ChangeId, Credential, DeviceId};
 use heem_protocol::notifications::{
     NotificationActed, NotificationAction, NotificationAnswerNotSent, NotificationsReceived,
@@ -40,11 +44,11 @@ use heem_protocol::notifications::{
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::rooms::ListRooms;
 use heem_protocol::session::{
-    Capabilities, Connect, ConnectFailed, ConnectFailure, ForgetSignIn, Hello, PROTOCOL_VERSION,
-    PageLocation, SessionRetry, Welcome,
+    Capabilities, Connect, ConnectFailed, ConnectFailure, ForgetSignIn, Hello, KeepSignInAgain,
+    PROTOCOL_VERSION, PageLocation, SessionRetry, Welcome,
 };
 use heem_protocol::signin::{
-    Granted, Register, SignInCode, SignInEmail, SignInInvite, WaitingForApproval,
+    Granted, Register, SignInCode, SignInEmail, SignInInvite, SignInNotSaved, WaitingForApproval,
 };
 use heem_protocol::sync::{Change, Events, Push, PushResult, RefusedChange};
 use heem_protocol::voice::Closed;
@@ -79,6 +83,29 @@ impl<T: Fn(&str) + SendOutsideWasm + SyncOutsideWasm + 'static> ServerMessageHoo
 /// Told what happens to a connection.
 pub trait SessionHook: Fn(SessionEvent) + SendOutsideWasm + SyncOutsideWasm + 'static {}
 impl<T: Fn(SessionEvent) + SendOutsideWasm + SyncOutsideWasm + 'static> SessionHook for T {}
+
+/// Asked about a sign-in grant: whether the host agrees with it.
+pub trait GrantGate:
+    Fn(&KeptSignIn, &Granted) -> bool + SendOutsideWasm + SyncOutsideWasm + 'static
+{
+}
+impl<T: Fn(&KeptSignIn, &Granted) -> bool + SendOutsideWasm + SyncOutsideWasm + 'static> GrantGate
+    for T
+{
+}
+
+/// Told what the server answered to this device's own removal.
+pub trait RemovalHook: Fn(OwnRemoval) + SendOutsideWasm + SyncOutsideWasm + 'static {}
+impl<T: Fn(OwnRemoval) + SendOutsideWasm + SyncOutsideWasm + 'static> RemovalHook for T {}
+
+/// Says whether this program may still connect. In a browser a tab may not once
+/// a newer tab has the saved copy.
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+pub trait ConnectCheck: SendOutsideWasm + SyncOutsideWasm {
+    /// False: never again.
+    async fn may_connect(&self) -> bool;
+}
 
 /// What the host answers to a `device_copy.*` message of the UI.
 pub struct DeviceCopyReply {
@@ -226,6 +253,15 @@ struct State {
     connecting: bool,
     /// The host refused a sign-in grant: `run` ends and never starts again.
     halted: bool,
+    /// The host's check said that this program may not connect any more: `run`
+    /// ends for good, and the UI is still answered from the device's copy.
+    may_not_connect: bool,
+    /// A sign-in the server granted and the store did not take, with a relay
+    /// that [holds](RelayCore::holding_unkept_grants) those.
+    unkept_grant: Option<UnkeptGrant>,
+    /// The same grant once it was kept after all. The open connection takes it,
+    /// and goes on as after any grant.
+    grant_kept_late: Option<Envelope>,
     /// Counts the ids of messages on the wire.
     wire_ids: MessageIds,
     /// The UI's id for each wire id the relay sent.
@@ -259,11 +295,31 @@ struct State {
     on_call: Option<Arc<dyn CallHook>>,
 }
 
+/// A sign-in grant that is not in the store.
+#[derive(Clone)]
+struct UnkeptGrant {
+    sign_in: KeptSignIn,
+    /// The `signin.granted` of the server.
+    grant: Envelope,
+}
+
+/// What came of a new try to keep a grant that is held.
+enum KeptAgain {
+    Kept(Envelope),
+    NotStored,
+    /// None is held, or a newer one took its place.
+    NoneHeld,
+}
+
 /// What a device sends to be signed in (`pairing.md`, "The messages").
-const PAIRING_TYPES: [&str; 6] = [
+const PAIRING_TYPES: [&str; 10] = [
     SignInEmail::TYPE,
     SignInCode::TYPE,
     SignInInvite::TYPE,
+    SignInMethodsRead::TYPE,
+    GoogleSignInStart::TYPE,
+    GoogleSignInCheck::TYPE,
+    GoogleSignInCancel::TYPE,
     Register::TYPE,
     heem_protocol::signin::Withdraw::TYPE,
     ListRooms::TYPE,
@@ -386,7 +442,11 @@ pub struct RelayCore {
     /// batch cannot be saved after the stores were wiped.
     sync_writes: futures::lock::Mutex<()>,
     /// Asked before anything of a sign-in grant is kept or told.
-    grant_gate: Option<GrantGate>,
+    grant_gate: Option<Arc<dyn GrantGate>>,
+    /// Asked before each connection attempt, and before its hello.
+    connect_check: Option<Arc<dyn ConnectCheck>>,
+    /// See [`holding_unkept_grants`](Self::holding_unkept_grants).
+    holds_unkept_grants: bool,
     /// Told the text of every message from the server, before it is forwarded.
     server_message_observer: Option<ServerMessageObserver>,
     /// Told every binary frame from the server, such as speech audio.
@@ -419,9 +479,6 @@ pub struct RelayCore {
 /// Adjusts the capabilities of a hello from the host's current state.
 type CapabilitiesResolver = Arc<dyn Fn(Capabilities) -> Capabilities + Send + Sync>;
 
-/// Whether the host agrees with a sign-in grant, given what would be kept of it.
-type GrantGate = Arc<dyn Fn(&KeptSignIn, &Granted) -> bool + Send + Sync>;
-
 /// What the host does with the text of a message from the server.
 type ServerMessageObserver = Arc<dyn ServerMessageHook>;
 
@@ -432,7 +489,7 @@ type BinaryObserver = Arc<dyn Fn(Vec<u8>) + Send + Sync>;
 type SessionObserver = Arc<dyn SessionHook>;
 
 /// What the host does with what the server answered to this device's removal.
-type RemovalObserver = Arc<dyn Fn(OwnRemoval) + Send + Sync>;
+type RemovalObserver = Arc<dyn RemovalHook>;
 
 /// What the host does with whether a signed-in device has a person.
 type SignInObserver = Arc<dyn Fn(bool) + Send + Sync>;
@@ -692,6 +749,8 @@ impl RelayCore {
             device_copy: None,
             sync_writes: futures::lock::Mutex::new(()),
             grant_gate: None,
+            connect_check: None,
+            holds_unkept_grants: false,
             server_message_observer: None,
             binary_observer: None,
             session_observer: None,
@@ -756,11 +815,27 @@ impl RelayCore {
     /// more, and [`run`](Self::run) returns for good; the host restarts the
     /// app. With a gate only the messages of the pairing go out before a
     /// sign-in, and the UI hears nothing while the gate decides.
-    pub fn with_grant_gate(
-        mut self,
-        gate: impl Fn(&KeptSignIn, &Granted) -> bool + Send + Sync + 'static,
-    ) -> Self {
+    pub fn with_grant_gate(mut self, gate: impl GrantGate) -> Self {
         self.grant_gate = Some(Arc::new(gate));
+        self
+    }
+
+    /// Ask `check` before each connection attempt, and again before the hello
+    /// goes out on it. After a no the relay never connects again, and
+    /// [`run`](Self::run) returns for good. The UI hears that the connection
+    /// failed, and is still answered from the device's own copy.
+    pub fn with_connect_check(mut self, check: Arc<dyn ConnectCheck>) -> Self {
+        self.connect_check = Some(check);
+        self
+    }
+
+    /// Hold a sign-in grant that the store did not take. The UI then gets
+    /// `signin.not_saved` in its place and nothing is synced, until it asks with
+    /// `session.keep_sign_in_again`, or home names the device again, and the
+    /// store takes it. For a UI that knows those messages. Without this the UI
+    /// gets the grant all the same, and only the sync does not start.
+    pub fn holding_unkept_grants(mut self) -> Self {
+        self.holds_unkept_grants = true;
         self
     }
 
@@ -793,10 +868,7 @@ impl RelayCore {
     /// this very device, on the connection that sent it, and with
     /// [`OwnRemoval::Unanswered`] at each sign-in and as such a removal is
     /// sent. It must not block.
-    pub fn with_removal_observer(
-        mut self,
-        observer: impl Fn(OwnRemoval) + Send + Sync + 'static,
-    ) -> Self {
+    pub fn with_removal_observer(mut self, observer: impl RemovalHook) -> Self {
         self.removal_observer = Some(Arc::new(observer));
         self
     }
@@ -1287,9 +1359,12 @@ impl RelayCore {
                 },
             };
             next = self.session_or_afresh(target, &ui, &mut inbox).await;
-            if lock(&self.state).halted {
-                // For good: the inbox is not put back.
-                return;
+            {
+                let state = lock(&self.state);
+                if state.halted || state.may_not_connect {
+                    // For good: the inbox is not put back.
+                    return;
+                }
             }
             if next.is_none() {
                 // The connection ended. Go to the server the UI has asked
@@ -1352,6 +1427,10 @@ impl RelayCore {
             }
             state.ui_ids.clear();
         }
+        if !self.may_connect().await {
+            self.never_connect_again(ui, connect_id, attempt);
+            return None;
+        }
         // A dial that stalls must not block the next `session.connect`: race
         // it, and drop it when the UI asks for another server. (No timeout:
         // the crate has no runtime clock for the browser build.)
@@ -1372,6 +1451,12 @@ impl RelayCore {
             }
         };
         let connection: Arc<dyn Connection> = Arc::from(connection);
+        // The dial may have taken long, also since the program stood still.
+        if !self.may_connect().await {
+            self.never_connect_again(ui, connect_id, attempt);
+            close_in_time(&*connection).await;
+            return None;
+        }
         let mut incoming = connection.incoming();
         let key = self.verified_key();
 
@@ -1491,6 +1576,8 @@ impl RelayCore {
         let mut outbox_check = Delay::new(self.outbox_interval);
         // Frames that arrived while the work on an earlier one was pending.
         let mut arrived: VecDeque<Frame> = VecDeque::new();
+        // Home has said on this connection who this device is.
+        let heard_home = AtomicBool::new(false);
         let interrupt = loop {
             let frame = match arrived.pop_front() {
                 Some(frame) => frame,
@@ -1500,7 +1587,25 @@ impl RelayCore {
                     match next {
                         Either::Right(_) => {
                             outbox_check.reset(self.outbox_interval);
-                            let work = self.send_waiting(&*connection, &mut sync_run);
+                            let work = async {
+                                // Before that, one that is there can be of the
+                                // connection before.
+                                let kept_late = match heard_home.load(Ordering::SeqCst) {
+                                    true => lock(&self.state).grant_kept_late.take(),
+                                    false => None,
+                                };
+                                if let Some(grant) = kept_late {
+                                    self.note_signed_in(
+                                        &grant,
+                                        url,
+                                        attempt,
+                                        &connection,
+                                        session_id,
+                                    );
+                                    self.sync_step(&*connection, &grant, &mut sync_run).await;
+                                }
+                                self.send_waiting(&*connection, &mut sync_run).await;
+                            };
                             if let Err(interrupt) =
                                 race(work, &mut incoming, inbox, &mut arrived).await
                             {
@@ -1566,39 +1671,20 @@ impl RelayCore {
                 {
                     observer();
                 }
-                if let Some(device) = signed_in_device(&envelope) {
-                    let (open, first) = {
-                        let mut state = lock(&self.state);
-                        // Only while this connection is the open one.
-                        let open = state.attempt == attempt
-                            && state
-                                .ready
-                                .as_ref()
-                                .is_some_and(|ready| Arc::ptr_eq(ready, &connection));
-                        let first = open && !state.signed_in;
-                        if open {
-                            state.signed_in = true;
-                            state.retry_url = Some(url.to_owned());
-                            state.resets_wait = true;
-                            state.own_device = Some(device);
-                            state.own_revoke = None;
-                            state.own_code_check = None;
-                        }
-                        (open, first)
-                    };
-                    if open {
-                        self.tell_removal(OwnRemoval::Unanswered);
-                        if let Some(observer) = &self.sign_in_observer {
-                            observer(names_a_person(&envelope));
-                        }
-                    }
-                    if first {
-                        self.tell_host(SessionEvent::SignedIn(session_id));
-                    }
+                self.settle_unkept_grant(&mut envelope, hello_had_credential)
+                    .await;
+                if welcome_or_grant {
+                    heard_home.store(true, Ordering::SeqCst);
                 }
+                self.note_signed_in(&envelope, url, attempt, &connection, session_id);
                 let mut kept = true;
                 if let Some(Ok(granted)) = envelope.decode::<Granted>() {
                     let key = self.verified_key();
+                    let sign_in = KeptSignIn {
+                        address: url.to_owned(),
+                        server_key_fingerprint: key.clone(),
+                        credential: granted.credential.clone(),
+                    };
                     let hook = {
                         let mut state = lock(&self.state);
                         // Only the newest sign-in is kept, so an older server
@@ -1606,21 +1692,24 @@ impl RelayCore {
                         state.credentials.clear();
                         state
                             .credentials
-                            .insert(url.to_owned(), (key.clone(), granted.credential.clone()));
+                            .insert(url.to_owned(), (key, granted.credential.clone()));
+                        state.grant_kept_late = None;
+                        // Held from before the store is asked: the connection
+                        // can end while it is.
+                        state.unkept_grant = self.holds_unkept_grants.then(|| UnkeptGrant {
+                            sign_in: sign_in.clone(),
+                            grant: envelope.clone(),
+                        });
                         state.on_credential.clone()
                     };
                     if let Some(hook) = hook {
                         hook(&granted.credential);
                     }
                     if let Some(store) = &self.sign_in_store {
-                        kept = store
-                            .keep(KeptSignIn {
-                                address: url.to_owned(),
-                                server_key_fingerprint: key,
-                                credential: granted.credential.clone(),
-                            })
-                            .await
-                            .is_ok();
+                        kept = store.keep(sign_in).await.is_ok();
+                    }
+                    if kept {
+                        lock(&self.state).unkept_grant = None;
                     }
                 }
                 // Sync needs the server's `re` (the wire id of the relay's own push).
@@ -1695,6 +1784,13 @@ impl RelayCore {
                         guard.keep_enrolment(enrolment, &envelope, ui);
                     }
                     ui.flush();
+                    return;
+                }
+                if !kept && self.holds_unkept_grants {
+                    if let Ok(mut not_saved) = Envelope::new(envelope.id, &SignInNotSaved {}) {
+                        not_saved.re = envelope.re;
+                        let _ = ui.forward(&not_saved);
+                    }
                     return;
                 }
                 let _ = ui.forward(&envelope);
@@ -1777,6 +1873,143 @@ impl RelayCore {
         None
     }
 
+    async fn may_connect(&self) -> bool {
+        match &self.connect_check {
+            Some(check) => check.may_connect().await,
+            None => true,
+        }
+    }
+
+    /// The host's check said no: `run` ends after this attempt.
+    fn never_connect_again(&self, ui: &Ui, connect_id: Option<MessageId>, attempt: u64) {
+        lock(&self.state).may_not_connect = true;
+        let reason = "this program may not connect any more".to_owned();
+        self.connect_failed(ui, connect_id, attempt, reason);
+    }
+
+    /// A welcome or a grant that names the device: `connection` is signed in,
+    /// and the host hears of it. Any other message changes nothing.
+    fn note_signed_in(
+        &self,
+        envelope: &Envelope,
+        url: &str,
+        attempt: u64,
+        connection: &Arc<dyn Connection>,
+        session: SessionId,
+    ) {
+        let Some(device) = signed_in_device(envelope) else {
+            return;
+        };
+        let (open, first) = {
+            let mut state = lock(&self.state);
+            // Only while this connection is the open one.
+            let open = state.attempt == attempt
+                && state
+                    .ready
+                    .as_ref()
+                    .is_some_and(|ready| Arc::ptr_eq(ready, connection));
+            let first = open && !state.signed_in;
+            if open {
+                state.signed_in = true;
+                state.retry_url = Some(url.to_owned());
+                state.resets_wait = true;
+                state.own_device = Some(device);
+                state.own_revoke = None;
+                state.own_code_check = None;
+            }
+            (open, first)
+        };
+        if open {
+            self.tell_removal(OwnRemoval::Unanswered);
+            if let Some(observer) = &self.sign_in_observer {
+                observer(names_a_person(envelope));
+            }
+        }
+        if first {
+            self.tell_host(SessionEvent::SignedIn(session));
+        }
+    }
+
+    /// A welcome on a new connection while a grant is held. When it names the
+    /// device, the store is asked once more. If it refuses again, the welcome
+    /// goes on as one of a device that is not signed in: nothing says otherwise
+    /// to the UI, and no sync starts. A welcome that does not name the device
+    /// says that home does not know that sign-in any more: it goes.
+    async fn settle_unkept_grant(&self, envelope: &mut Envelope, hello_had_credential: bool) {
+        let Some(Ok(welcome)) = envelope.decode::<Welcome>() else {
+            return;
+        };
+        {
+            let mut state = lock(&self.state);
+            // It was for the connection before. This welcome tells for itself.
+            state.grant_kept_late = None;
+            if state.unkept_grant.is_none() {
+                return;
+            }
+        }
+        if welcome.device.is_none() {
+            if hello_had_credential {
+                lock(&self.state).unkept_grant = None;
+            }
+            return;
+        }
+        if !matches!(self.keep_held_grant().await, KeptAgain::NotStored) {
+            return;
+        }
+        if let Some(fields) = envelope.body.as_object_mut() {
+            for field in ["device", "person", "role"] {
+                fields.remove(field);
+            }
+        }
+    }
+
+    /// Ask the store once more to keep the grant that is held.
+    async fn keep_held_grant(&self) -> KeptAgain {
+        // No forget comes in between.
+        let _gate = self.sync_writes.lock().await;
+        let held = lock(&self.state).unkept_grant.clone();
+        let (Some(held), Some(store)) = (held, &self.sign_in_store) else {
+            return KeptAgain::NoneHeld;
+        };
+        let kept = store.keep(held.sign_in.clone()).await.is_ok();
+        let mut state = lock(&self.state);
+        let is_newest =
+            (state.unkept_grant.as_ref()).is_some_and(|newest| newest.sign_in == held.sign_in);
+        if !is_newest {
+            return KeptAgain::NoneHeld;
+        }
+        if !kept {
+            return KeptAgain::NotStored;
+        }
+        state.unkept_grant = None;
+        KeptAgain::Kept(held.grant)
+    }
+
+    /// Answer a `session.keep_sign_in_again` of the UI.
+    async fn keep_sign_in_again(&self, asked: MessageId, ui: &Ui) -> Result<(), PortError> {
+        let (id, answer) = match self.keep_held_grant().await {
+            KeptAgain::Kept(grant) => {
+                let mut state = lock(&self.state);
+                // The connection takes it at its next step.
+                state.grant_kept_late = Some(grant.clone());
+                (state.wire_ids.next(), Ok(grant))
+            }
+            KeptAgain::NotStored => {
+                let id = lock(&self.state).wire_ids.next();
+                (id, Envelope::new(id, &SignInNotSaved {}))
+            }
+            KeptAgain::NoneHeld => return Err(PortError::other("no sign-in waits to be kept")),
+        };
+        if let Ok(answer) = answer {
+            let _ = ui.forward(&Envelope {
+                id,
+                re: Some(asked),
+                ..answer
+            });
+        }
+        Ok(())
+    }
+
     /// Whether this connection waits for a sign-in, as its newest frame tells.
     /// Home counts it as signed in before this side has seen the grant, so
     /// only the messages of the pairing go out on it until the gate agrees.
@@ -1854,6 +2087,8 @@ impl RelayCore {
         state.signed_in = false;
         state.connecting = false;
         state.credentials.clear();
+        state.unkept_grant = None;
+        state.grant_kept_late = None;
         state.retry_url = None;
         state.waiting.clear();
         state.ui_ids.clear();
@@ -2034,6 +2269,8 @@ impl RelayCore {
         {
             let mut state = lock(&self.state);
             state.credentials.clear();
+            state.unkept_grant = None;
+            state.grant_kept_late = None;
             state.retry_url = None;
             state.call_over();
             state.sign_in_generation += 1;
@@ -2155,8 +2392,9 @@ impl Core for RelayCore {
         if lock(&self.state).halted {
             return Ok(());
         }
-        // `session.page_location`, `session.retry` and `session.forget_sign_in`
-        // are between the UI and its own core and never go to the server.
+        // `session.page_location`, `session.retry`, `session.forget_sign_in` and
+        // `session.keep_sign_in_again` are between the UI and its own core and
+        // never go to the server.
         if envelope.is::<SessionRetry>() {
             self.retry_now();
             return Ok(());
@@ -2191,6 +2429,9 @@ impl Core for RelayCore {
                 });
             }
             return Ok(());
+        }
+        if envelope.is::<KeepSignInAgain>() {
+            return self.keep_sign_in_again(envelope.id, ui).await;
         }
         if envelope.is::<ForgetSignIn>() {
             let forgotten = self.forget_sign_in(ui).await;
@@ -2334,6 +2575,8 @@ mod tests {
 
     use super::*;
     use crate::Bridge;
+
+    mod set_up_in_browser;
 
     fn text(frame: Option<Frame>) -> Envelope {
         match frame {

@@ -3,8 +3,10 @@
 //! stored by a save, and undone when the browser refuses it.
 
 use std::cell::{Cell, RefCell};
-use std::fmt;
+use std::collections::HashSet;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use heem_browser_database::{BrowserDatabase, DatabaseError};
 use heem_core::ports::PortError;
@@ -12,39 +14,16 @@ use heem_protocol::device_copy::DeviceCopySaveFailure;
 use rusqlite::Connection;
 use wasm_bindgen_futures::spawn_local;
 
-use super::{SaveFailureObserver, StorePlace, WrittenFile, named_files};
+use super::{
+    FETCHED_FILES, SaveFailureObserver, StoreError, StorePlace, WrittenFile,
+    drop_rows_without_file, named_files,
+};
 
-/// Why the store could not be opened in the browser.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BrowserOpenError {
-    /// The kind of failure.
-    pub reason: DeviceCopySaveFailure,
-    /// The same in words, for a log.
-    pub message: String,
-}
-
-impl fmt::Display for BrowserOpenError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "device store: {}", self.message)
-    }
-}
-
-impl std::error::Error for BrowserOpenError {}
-
-impl From<DatabaseError> for BrowserOpenError {
+impl From<DatabaseError> for StoreError {
     fn from(error: DatabaseError) -> Self {
         Self {
             reason: reason_of(&error),
             message: error.to_string(),
-        }
-    }
-}
-
-impl From<PortError> for BrowserOpenError {
-    fn from(error: PortError) -> Self {
-        Self {
-            reason: DeviceCopySaveFailure::Other,
-            message: error.message,
         }
     }
 }
@@ -54,12 +33,13 @@ fn reason_of(error: &DatabaseError) -> DeviceCopySaveFailure {
         DatabaseError::NoStorage => DeviceCopySaveFailure::NoStorage,
         DatabaseError::Full => DeviceCopySaveFailure::Full,
         DatabaseError::PlaceTaken => DeviceCopySaveFailure::PlaceTaken,
+        DatabaseError::Damaged(_) => DeviceCopySaveFailure::Damaged,
         DatabaseError::Other(_) => DeviceCopySaveFailure::Other,
     }
 }
 
 fn port_error(error: DatabaseError) -> PortError {
-    PortError::other(format!("device store: {error}"))
+    StoreError::from(error).into()
 }
 
 /// Tells the observer of a failure, once for writes that failed together.
@@ -97,26 +77,28 @@ impl SaveFailures {
     }
 }
 
-/// Remove the kept files no row names. A tab that was closed, or lost its place,
-/// between a file and its row leaves them. Only while nothing else is written.
-pub(crate) async fn remove_unnamed_files(
+/// Remove the kept files no row names, and the rows whose file is gone though
+/// home can send it again. A tab that was closed, or lost its place, between a
+/// file and its row leaves the first, and one that made room the second. Only
+/// while nothing else is written.
+pub(crate) async fn match_files_and_rows(
     database: &BrowserDatabase,
     connection: &Connection,
-) -> Result<(), BrowserOpenError> {
+) -> Result<(), StoreError> {
     let named = named_files(connection)?;
-    let removed = async {
-        for file in database.kept_files().await? {
-            if !named.contains(&file) {
-                database.remove_file(&file.0, &file.1).await?;
-            }
+    let matched = async {
+        let kept: HashSet<_> = database.kept_files().await?.into_iter().collect();
+        drop_rows_without_file(connection, &kept)?;
+        for (folder, file_name) in kept.difference(&named) {
+            database.remove_file(folder, file_name).await?;
         }
-        Ok(())
+        Ok::<(), StoreError>(database.save().await?)
     };
-    match removed.await {
-        Err(error @ DatabaseError::PlaceTaken) => Err(error.into()),
+    match matched.await {
+        Err(error) if error.reason == DeviceCopySaveFailure::PlaceTaken => Err(error),
         // The next opening tries again.
         Err(error) => {
-            eprintln!("heem: device store: files no row names: {error}");
+            eprintln!("heem: files and rows that do not match: {error}");
             Ok(())
         }
         Ok(()) => Ok(()),
@@ -127,10 +109,13 @@ pub(crate) async fn remove_unnamed_files(
 pub(crate) struct BrowserPlace {
     database: Rc<BrowserDatabase>,
     failures: Rc<SaveFailures>,
+    /// See `DeviceStore::close`: no new file is written from then on, also by
+    /// work that began before it.
+    store_closed: Arc<AtomicBool>,
 }
 
 impl BrowserPlace {
-    pub(crate) fn new(database: BrowserDatabase) -> Self {
+    pub(crate) fn new(database: BrowserDatabase, store_closed: Arc<AtomicBool>) -> Self {
         let failures: Rc<SaveFailures> = Rc::default();
         // Whatever finds out that the place is taken, also a read or a write
         // nobody waits for. A later write already fails at SQLite's lock.
@@ -146,6 +131,7 @@ impl BrowserPlace {
         Self {
             database: Rc::new(database),
             failures,
+            store_closed,
         }
     }
 
@@ -171,9 +157,25 @@ impl StorePlace for BrowserPlace {
         });
     }
 
-    async fn saved(&self) -> Result<(), PortError> {
+    async fn saved(&self) -> Result<(), StoreError> {
         // The write itself started a save, which tells the observer.
-        self.database.save().await.map_err(port_error)
+        Ok(self.database.save().await?)
+    }
+
+    async fn make_room(&self) -> Result<(), StoreError> {
+        let folders = FETCHED_FILES.map(|(folder, ..)| folder);
+        Ok(self.database.remove_folders_without_room(&folders).await?)
+    }
+
+    async fn clear(&self) -> Result<(), StoreError> {
+        Ok(self.database.clear().await?)
+    }
+
+    async fn is_taken(&self) -> bool {
+        matches!(
+            self.database.check_place().await,
+            Err(DatabaseError::PlaceTaken)
+        )
     }
 
     fn when_saved(&self, then: Box<dyn FnOnce()>) {
@@ -195,6 +197,9 @@ impl StorePlace for BrowserPlace {
         file_name: &str,
         content: &[u8],
     ) -> Result<Box<dyn WrittenFile>, PortError> {
+        if self.store_closed.load(Ordering::SeqCst) {
+            return Err(PortError::other("device store: closed"));
+        }
         self.failures.write_begins();
         // A name of its own, so that this file never replaces the one a row
         // names, and its late removal never takes another one away.

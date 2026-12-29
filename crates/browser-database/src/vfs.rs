@@ -12,7 +12,7 @@ use rsqlite_vfs::{
     SQLiteIoMethods, SQLiteVfs, SyncOptions, VfsError, VfsErrorCode, VfsFile, VfsResult, VfsStore,
     register_vfs,
 };
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use crate::DatabaseError;
 use crate::database_file::{FileRefusal, SharedFile, lock_file};
@@ -49,14 +49,25 @@ pub fn remove_database(file_name: &str, file: &SharedFile) {
 }
 
 /// Open the one connection to a database.
-pub fn connect(file_name: &str) -> rusqlite::Result<Connection> {
+pub fn connect(file_name: &str) -> Result<Connection, DatabaseError> {
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
         | OpenFlags::SQLITE_OPEN_CREATE
         | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let connection = Connection::open_with_flags_and_vfs(file_name, flags, VFS_NAME)?;
-    connection.pragma_update(None, "journal_mode", "MEMORY")?;
-    connection.pragma_update(None, "temp_store", "MEMORY")?;
-    Ok(connection)
+    let open = || {
+        let connection = Connection::open_with_flags_and_vfs(file_name, flags, VFS_NAME)?;
+        connection.pragma_update(None, "journal_mode", "MEMORY")?;
+        connection.pragma_update(None, "temp_store", "MEMORY")?;
+        Ok(connection)
+    };
+    open().map_err(|error: rusqlite::Error| {
+        let text = error.to_string();
+        match error.sqlite_error_code() {
+            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => {
+                DatabaseError::Damaged(text)
+            }
+            _ => DatabaseError::Other(text),
+        }
+    })
 }
 
 fn register() -> Result<(), DatabaseError> {
@@ -347,6 +358,10 @@ mod tests {
     #[test]
     fn a_cleared_database_is_empty_for_the_same_connection() {
         let (file, connection) = open("clear");
+        // The device store has a virtual table too, which SQLite keeps open.
+        let search_table = "CREATE VIRTUAL TABLE note_search USING fts5 (note_text); \
+             INSERT INTO note_search VALUES ('found')";
+        connection.execute_batch(search_table).unwrap();
         add_note(&connection, "stored").unwrap();
         save(&file, Ok(()));
 
@@ -363,6 +378,29 @@ mod tests {
             .execute_batch("CREATE TABLE notes (note_text TEXT NOT NULL)")
             .unwrap();
         assert_eq!(notes(&connection).unwrap(), [""; 0]);
+        connection.execute_batch(search_table).unwrap();
+        let found: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM note_search WHERE note_search MATCH 'found'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(found, 1);
+    }
+
+    #[test]
+    fn a_file_that_is_no_database_is_damaged() {
+        use crate::block_file::BLOCK_SIZE;
+
+        let blocks = BlockFile::from_stored(BLOCK_SIZE as u64, vec![vec![7; BLOCK_SIZE]]);
+        let file = Arc::new(Mutex::new(DatabaseFile::new(blocks.unwrap())));
+        add_database("no-database", file).unwrap();
+        assert!(matches!(
+            connect("no-database"),
+            Err(DatabaseError::Damaged(_))
+        ));
+        assert!(matches!(connect("unknown"), Err(DatabaseError::Other(_))));
     }
 
     #[test]

@@ -26,14 +26,16 @@ export function profilePath(profileName = "profile") {
 
 /**
  * Work in a browser whose profile is kept for the whole test. An error in a
- * page or its worker fails the test, and a failed test prints the console.
- * Another `profileName` is another browser.
+ * page or its worker fails the test, unless it is an `expectedError`, and a
+ * failed test prints the console. Another `profileName` is another browser.
  */
 export async function inBrowser<T>(
   browserType: BrowserType,
   work: (context: BrowserContext) => Promise<T>,
   profileName = "profile",
+  expectedError?: RegExp,
 ): Promise<T> {
+  const isExpected = (line: string) => expectedError?.test(line) ?? false;
   const profile = profilePath(profileName);
   const context = await browserType.launchPersistentContext(profile, {
     // The page has a certificate of its own. Chromium's flag covers the core's
@@ -48,13 +50,13 @@ export async function inBrowser<T>(
     page.on("console", (message) => {
       const line = `${message.type()}: ${message.text()}`;
       consoleLines.push(line);
-      if (message.type() === "error" && !line.includes(SERVER_ADDRESS)) {
-        errors.push(line);
-      }
+      const isKnown = line.includes(SERVER_ADDRESS) || isExpected(line);
+      if (message.type() === "error" && !isKnown) errors.push(line);
     });
     page.on("pageerror", (error) => {
-      consoleLines.push(`uncaught: ${error}`);
-      errors.push(`uncaught: ${error}`);
+      const line = `uncaught: ${error}`;
+      consoleLines.push(line);
+      if (!isExpected(line)) errors.push(line);
     });
   });
   try {

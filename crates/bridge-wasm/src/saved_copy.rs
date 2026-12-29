@@ -3,12 +3,13 @@
 
 use std::sync::Arc;
 
-use heem_bridge::relay::RelayCore;
+use heem_bridge::relay::{ConnectCheck, GrantGate, OwnRemoval, RelayCore};
 use heem_core::sync::SyncClient;
 use heem_device_copy::{DeviceCopy, tell_page_of_changes};
-use heem_device_store::{BrowserOpenError, DeviceStore};
+use heem_device_store::{DeviceStore, StoreError, eprintln, now};
 use heem_protocol::device_copy::{DeviceCopySaveFailed, DeviceCopySaveFailure};
 use heem_protocol::session::Capabilities;
+use serde_json::json;
 use wasm_bindgen::prelude::*;
 
 use crate::browser::{WasmBridge, connection_address};
@@ -17,13 +18,83 @@ use crate::network::BrowserNetwork;
 
 /// A JavaScript `Error` with the kind of failure in its field `reason`, as in
 /// `device_copy.save_failed`.
-fn open_failed(reason: DeviceCopySaveFailure, message: &str) -> JsValue {
-    let error = js_sys::Error::new(message);
+fn failed(StoreError { reason, message }: StoreError) -> JsValue {
+    let error = js_sys::Error::new(&message);
     if let Ok(serde_json::Value::String(reason)) = serde_json::to_value(reason) {
         // Setting a field of a new object cannot fail.
         let _ = js_sys::Reflect::set(&error, &"reason".into(), &reason.into());
     }
     error.into()
+}
+
+/// The way to the page for what is no message of the bridge: the page hears it
+/// also once the bridge hands over nothing more.
+#[derive(Clone)]
+struct Notices(js_sys::Function);
+
+impl Notices {
+    fn tell(&self, notice: serde_json::Value) {
+        if let Ok(notice) = js_sys::JSON::parse(&notice.to_string()) {
+            // A listener that throws must not break the core.
+            let _ = self.0.call1(&JsValue::NULL, &notice);
+        }
+    }
+
+    fn own_removal(&self, answer: OwnRemoval) {
+        let answer = match answer {
+            OwnRemoval::Unanswered => "unanswered",
+            OwnRemoval::Removed => "removed",
+            OwnRemoval::Refused => "refused",
+            OwnRemoval::ConfirmationNeeded => "confirmation_needed",
+        };
+        self.tell(json!({ "ownRemoval": answer }));
+    }
+}
+
+/// The gate for a sign-in grant. For whom the copy is not of, it says no: the
+/// relay ends, nothing of the grant reaches the page, and the copy is cleared
+/// but for the new sign-in. The page then loads anew.
+fn grant_gate(store: Arc<DeviceStore>, notices: Notices) -> impl GrantGate {
+    move |sign_in, granted| {
+        let may_stay = store.may_stay_for(granted.person.as_ref());
+        if matches!(may_stay, Ok(true)) {
+            return true;
+        }
+        store.close();
+        let (store, notices) = (store.clone(), notices.clone());
+        let (sign_in, granted) = (sign_in.clone(), granted.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            let person = granted.person.as_ref();
+            let cleared = match may_stay {
+                Ok(_) => {
+                    store
+                        .clear_for_next_start(&sign_in, &granted.device, person, now().0)
+                        .await
+                }
+                // Clear nothing: it is not known whose copy it is.
+                Err(error) => Err(error.into()),
+            };
+            match cleared {
+                Ok(()) => notices.tell(json!({ "startAgain": true })),
+                Err(error) => {
+                    eprintln!("heem: could not hand this browser to another person: {error}");
+                    notices.tell(json!({ "startAgainFailed": { "reason": error.reason } }));
+                }
+            }
+        });
+        false
+    }
+}
+
+/// A tab may connect only while it has the saved copy: the server would end the
+/// connection of the newer tab for it.
+struct HasTheCopy(Arc<DeviceStore>);
+
+#[async_trait::async_trait(?Send)]
+impl ConnectCheck for HasTheCopy {
+    async fn may_connect(&self) -> bool {
+        !self.0.is_taken().await
+    }
 }
 
 /// The relay on `store`, which answers the page from the device's copy. It is
@@ -33,6 +104,7 @@ fn open_failed(reason: DeviceCopySaveFailure, message: &str) -> JsValue {
 fn relay_with_copy(
     store: &Arc<DeviceStore>,
     capabilities: Capabilities,
+    notices: Notices,
 ) -> (Arc<RelayCore>, Arc<DeviceCopy>) {
     let host = Arc::new(BrowserHost::new((**store).clone()));
     let copy = Arc::new(DeviceCopy::new(store.clone(), host));
@@ -52,6 +124,10 @@ fn relay_with_copy(
             let copy = copy.clone();
             move |event| copy.on_session_event(&event)
         })
+        .with_grant_gate(grant_gate(store.clone(), notices.clone()))
+        .with_removal_observer(move |answer| notices.own_removal(answer))
+        .with_connect_check(Arc::new(HasTheCopy(store.clone())))
+        .holding_unkept_grants()
         .retrying_start_address();
     (Arc::new(relay), copy)
 }
@@ -62,28 +138,39 @@ impl WasmBridge {
     /// this browser. It takes that database from an older tab. `on_message` is
     /// called with the JSON text of every message for the UI, and
     /// `capabilities_json` is what the device tells the server it can do.
+    /// `on_notice` is called with an object that has one of these fields:
+    ///
+    /// - `startAgain: true`: another person signed in, and the copy holds only
+    ///   that sign-in by now. This bridge is dead: the page loads anew.
+    /// - `startAgainFailed: { reason }`: the same, but that is not stored.
+    /// - `ownRemoval`: what the server answered to this device's own
+    ///   `devices.revoke`: `unanswered`, `removed`, `refused` or
+    ///   `confirmation_needed`.
     ///
     /// When the database cannot be opened it rejects with an `Error` that has
-    /// the field `reason`: `full`, `no_storage`, `place_taken` or `other`.
+    /// the field `reason`, a `DeviceCopySaveFailure`.
     #[wasm_bindgen(js_name = openSavedCopy)]
     pub async fn open_saved_copy(
         on_message: js_sys::Function,
+        on_notice: js_sys::Function,
         database_name: String,
         capabilities_json: String,
     ) -> Result<WasmBridge, JsValue> {
         crate::log_lines::start();
         let capabilities: Capabilities =
             serde_json::from_str(&capabilities_json).map_err(|error| {
-                let message = format!("the capabilities cannot be read: {error}");
-                open_failed(DeviceCopySaveFailure::Other, &message)
+                failed(StoreError {
+                    reason: DeviceCopySaveFailure::Other,
+                    message: format!("the capabilities cannot be read: {error}"),
+                })
             })?;
         let store = DeviceStore::open_in_browser(&database_name)
             .await
-            .map_err(|BrowserOpenError { reason, message }| open_failed(reason, &message))?;
+            .map_err(failed)?;
         // The browser has no threads, so `Send` and `Sync` do not matter.
         #[allow(clippy::arc_with_non_send_sync)]
         let store = Arc::new(store);
-        let (relay, copy) = relay_with_copy(&store, capabilities);
+        let (relay, copy) = relay_with_copy(&store, capabilities, Notices(on_notice));
         let bridge = WasmBridge::with_core(relay.clone(), on_message);
         let ui = bridge.ui();
         store.observe_save_failures({
@@ -103,5 +190,17 @@ impl WasmBridge {
         });
         wasm_bindgen_futures::spawn_local(async move { relay.run(ui).await });
         Ok(bridge)
+    }
+
+    /// Clear the database `database_name` of this browser without opening it:
+    /// also when it is damaged or the storage is full. It is taken from any
+    /// other tab. It resolves once the browser stored that, and rejects as
+    /// [`open_saved_copy`](Self::open_saved_copy) does.
+    #[wasm_bindgen(js_name = clearSavedCopy)]
+    pub async fn clear_saved_copy(database_name: String) -> Result<(), JsValue> {
+        crate::log_lines::start();
+        DeviceStore::clear_in_browser(&database_name)
+            .await
+            .map_err(failed)
     }
 }

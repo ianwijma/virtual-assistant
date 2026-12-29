@@ -180,7 +180,10 @@ Waiting lasts until an admin decides:
   The server gives it to the device with `signin.waiting`. The device
   keeps it and sends it with `signin.register` when it announces itself
   again. The server keeps only the token's hash. An announcement without
-  the token, or with one the server does not know, is a new request.
+  the token, or with one the server does not know, is a new request. The web
+  app keeps the token, the name and the room in the table
+  `waiting_household_registration` of the device store, so it also waits on
+  after a restart. The row goes when the sign-in is kept.
 - **Approval is granted on the device's connection:** the server sends
   `signin.granted` to the waiting device. An admin can approve a request
   while its device is away; the device is then granted as soon as it
@@ -296,7 +299,9 @@ browser, and it is set up like any other device.
   that step, it says "Connecting to your home". When home stays away for 15
   seconds the main screens open, and the step comes at the next start. The
   same clearing goes for a change between a person's device and a household
-  device, and when the device does not know whose it was.
+  device, and when the device does not know whose it was. A browser clears
+  its copy at once instead, stores only the new sign-in, and then loads the
+  page anew.
 - **A device that does not surely know whose it is shows nothing** of what
   it holds, until home has said who it belongs to.
 - **While a device is pairing, only the messages of pairing go out,** until

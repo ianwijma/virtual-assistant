@@ -3,8 +3,9 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use heem_core::ports::PortError;
+use heem_protocol::device_copy::DeviceCopySaveFailure;
 
-use super::{SaveFailureObserver, StorePlace, WrittenFile};
+use super::{SaveFailureObserver, StoreError, StorePlace, WrittenFile};
 
 /// A place that refuses its saves, as a full browser does, once those it still
 /// takes are used up.
@@ -12,6 +13,18 @@ use super::{SaveFailureObserver, StorePlace, WrittenFile};
 pub(crate) struct RefusingPlace {
     pub(crate) changes_told: AtomicUsize,
     pub(crate) saves_taken: AtomicUsize,
+    /// How many more it takes once room was made.
+    pub(crate) saves_in_new_room: AtomicUsize,
+    /// The database a clear empties. None: it refuses a clear too.
+    #[cfg(test)]
+    pub(crate) clears_file: Option<std::path::PathBuf>,
+}
+
+fn full() -> StoreError {
+    StoreError {
+        reason: DeviceCopySaveFailure::Full,
+        message: "full".to_owned(),
+    }
 }
 
 #[async_trait::async_trait]
@@ -20,12 +33,39 @@ impl StorePlace for RefusingPlace {
         self.changes_told.fetch_add(1, Ordering::SeqCst);
     }
 
-    async fn saved(&self) -> Result<(), PortError> {
+    async fn saved(&self) -> Result<(), StoreError> {
         let takes_it = |left: usize| left.checked_sub(1);
         self.saves_taken
             .try_update(Ordering::SeqCst, Ordering::SeqCst, takes_it)
             .map(drop)
-            .map_err(|_| PortError::other("full"))
+            .map_err(|_| full())
+    }
+
+    async fn make_room(&self) -> Result<(), StoreError> {
+        let new_room = self.saves_in_new_room.swap(0, Ordering::SeqCst);
+        self.saves_taken.fetch_add(new_room, Ordering::SeqCst);
+        Ok(())
+    }
+
+    #[cfg(test)]
+    async fn clear(&self) -> Result<(), StoreError> {
+        let path = self.clears_file.as_ref().ok_or_else(full)?;
+        let connection = rusqlite::Connection::open(path)?;
+        let tables: Vec<String> = connection
+            .prepare(
+                "SELECT name FROM sqlite_schema \
+                 WHERE type = 'table' AND name NOT LIKE 'sqlite_%' \
+                 ORDER BY sql LIKE 'CREATE VIRTUAL%' DESC",
+            )?
+            .query_map([], |row| row.get(0))?
+            .collect::<Result<_, _>>()?;
+        connection.pragma_update(None, "foreign_keys", "OFF")?;
+        for table in tables {
+            // A virtual one took its own tables with it.
+            connection.execute_batch(&format!("DROP TABLE IF EXISTS {table}"))?;
+        }
+        connection.pragma_update(None, "user_version", 0)?;
+        Ok(())
     }
 
     fn when_saved(&self, _then: Box<dyn FnOnce()>) {}

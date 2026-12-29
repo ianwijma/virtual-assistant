@@ -100,7 +100,10 @@ app that is a file. In a browser it is the browser's own IndexedDB:
   step as each save, so a tab that wakes up later cannot write over what
   the newer one stored. In a browser that does not undo a failed step
   reliably once it is handed over, such as Firefox, a tab that is paused in
-  the middle of a save holds the newer tab up until it wakes.
+  the middle of a save holds the newer tab up until it wakes. A tab also
+  checks its place before it connects, and never connects again without it.
+- **A copy that is damaged is not opened,** and the page is told so. It is
+  cleared without being read, which also works when the storage is full.
 - Pictures, figure packages and the contents of copied files lie next to
   the database, as in the installed app, so they are not all in memory.
 - The admin panel does not load SQLite.

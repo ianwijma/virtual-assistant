@@ -23,9 +23,12 @@ declare module "#heem-bridge-wasm-app" {
     /** Rejects with an `Error` that has the field `reason`. */
     static openSavedCopy(
       onMessage: (text: string) => void,
+      onNotice: (notice: import("./worker-core").CoreNotice) => void,
       databaseName: string,
       capabilitiesJson: string,
     ): Promise<WasmBridge>;
+    /** Rejects as `openSavedCopy` does. */
+    static clearSavedCopy(databaseName: string): Promise<void>;
     send(text: string): Promise<void>;
   }
 }

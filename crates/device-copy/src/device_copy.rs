@@ -107,6 +107,8 @@ mod home_removed;
 /// When the copy was last up to date.
 mod last_up_to_date;
 use last_up_to_date::LastUpToDate;
+/// The registration of a household device that waits for an admin.
+mod waiting_registration;
 
 /// The wallpaper gallery assigned to this device.
 mod wallpaper;
@@ -416,7 +418,12 @@ impl DeviceCopy {
     /// be. On a disk it runs before this returns.
     fn once_saved(&self, then: impl FnOnce(Result<(), PortError>) + SendOutsideWasm + 'static) {
         let store = self.store.clone();
-        let mut task: Task = Box::pin(async move { then(store.saved().await) });
+        self.run(Box::pin(async move { then(store.saved().await) }));
+    }
+
+    /// Run this task: before this returns when it has nothing to wait for, as
+    /// on a disk, and else on its own.
+    fn run(&self, mut task: Task) {
         if (&mut task).now_or_never().is_none() {
             self.host.start_task(task);
         }
@@ -693,27 +700,32 @@ impl DeviceCopy {
         // The person of this device, for the people list (kept in memory: the
         // device store has no place for it). A sign-in without a person
         // clears it, and what was cached of the household goes with it.
-        let signed_in = match (envelope.decode::<Welcome>(), envelope.decode::<Granted>()) {
+        match (envelope.decode::<Welcome>(), envelope.decode::<Granted>()) {
             // A welcome that does not know the device (before sign-in, or
             // after its removal): no person is kept, and nothing says that
             // the device is the household's.
-            (Some(Ok(welcome)), _) if welcome.device.is_none() => {
-                self.forget_person();
-                None
+            (Some(Ok(welcome)), _) if welcome.device.is_none() => self.forget_person(),
+            (Some(Ok(welcome)), _) => {
+                self.signed_in_as(welcome.person);
+                self.keep_person();
+                self.ask_for_people();
             }
-            (Some(Ok(welcome)), _) => Some(welcome.person),
+            // The relay keeps the new sign-in right after this. The store
+            // writes all three together, or none of them.
             (_, Some(Ok(granted))) => {
                 self.store.keep_device_with_sign_in(&granted.device);
-                Some(granted.person)
+                self.store.keep_person_with_sign_in(granted.person.as_ref());
+                self.signed_in_as(granted.person);
+                self.ask_for_people();
             }
-            _ => None,
-        };
-        if let Some(person) = signed_in {
-            *lock(&self.own_person) = person;
-            *lock(&self.household) = None;
-            self.keep_person();
-            self.ask_for_people();
+            _ => {}
         }
+    }
+
+    /// Home told whose device this is.
+    fn signed_in_as(&self, person: Option<PersonId>) {
+        *lock(&self.own_person) = person;
+        *lock(&self.household) = None;
     }
 
     /// Keep a delivered, changed or removed notification of the server in the
@@ -819,11 +831,10 @@ impl DeviceCopy {
         self.store.kept_now().ok().flatten().is_some()
     }
 
-    /// Keep the own person in the store, so it is known offline after a
-    /// restart. The relay keeps the sign-in just after it shows a grant to the
-    /// host: before the first one the person waits, and the store writes both
-    /// together. A device that home removed still holds the last sign-in: its
-    /// new person is written at once, which ends the removal.
+    /// Keep the own person of a welcome in the store, so it is known offline
+    /// after a restart. Without a kept sign-in the person waits, and the store
+    /// writes both together. On a device that home had removed this ends the
+    /// removal.
     fn keep_person(&self) {
         let person = lock(&self.own_person).clone();
         let holds_sign_in = self.store.last_kept_sign_in().ok().flatten().is_some();
@@ -849,11 +860,15 @@ impl DeviceCopy {
         }
         match self.store.mark_home_removed_device() {
             Ok(true) => {
+                let store = self.store.clone();
                 let notice = self.home_removed_notice.clone();
-                self.once_saved(move |saved| match saved {
-                    Ok(()) => notice.fire(()),
-                    Err(error) => removal_not_noted(&error),
-                });
+                self.run(Box::pin(async move {
+                    match store.store_home_removal().await {
+                        Ok(true) => notice.fire(()),
+                        Ok(false) => {}
+                        Err(error) => removal_not_noted(&error.into()),
+                    }
+                }));
             }
             Ok(false) => {}
             Err(error) => removal_not_noted(&error),
@@ -1777,6 +1792,10 @@ impl DeviceCopyHost for DeviceCopy {
         // The layouts of our own screens are nobody's.
         if message.is::<DeviceLayoutRead>() {
             return self.answer_from_store(message).await;
+        }
+        // It is about a device that is not signed in, so no sign-in hides it.
+        if let Some(reply) = waiting_registration::answer(&self.store, message).await {
+            return reply;
         }
         match self.store.home_removed_device() {
             Ok(false) => {}

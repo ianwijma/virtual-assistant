@@ -24,6 +24,8 @@ use super::signed_in_device::SignedInGeneration;
 use super::waiting_feedback_reports::WaitingFeedbackReport;
 use super::{DeviceStore, MIGRATIONS};
 
+mod set_up_in_browser;
+
 #[test]
 fn a_timer_round_trips_with_its_repeat_days() {
     use heem_core::notifications::schedule::Weekday;

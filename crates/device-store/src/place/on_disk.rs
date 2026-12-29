@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use heem_core::ports::PortError;
 
-use super::{SaveFailureObserver, StorePlace, WrittenFile};
+use super::{SaveFailureObserver, StoreError, StorePlace, WrittenFile};
 use crate::clipboard::create_private_dir_all;
 
 /// The folder the database is in.
@@ -65,7 +65,7 @@ impl StorePlace for FolderOnDisk {
 
     fn database_changed(&self) {}
 
-    async fn saved(&self) -> Result<(), PortError> {
+    async fn saved(&self) -> Result<(), StoreError> {
         Ok(())
     }
 

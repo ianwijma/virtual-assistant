@@ -94,6 +94,7 @@ pub fn protocol_ts() -> String {
     o.message::<session::ConnectFailed>();
     o.message::<session::PageLocation>();
     o.message::<session::ForgetSignIn>();
+    o.message::<session::KeepSignInAgain>();
     o.message::<session::SessionRetry>();
     // Sign-in.
     o.plain::<signin::DeviceKind>();
@@ -108,6 +109,7 @@ pub fn protocol_ts() -> String {
     o.message::<signin::Withdraw>();
     o.message::<signin::Withdrawn>();
     o.message::<signin::Granted>();
+    o.message::<signin::SignInNotSaved>();
     o.plain::<signin::RefusedReason>();
     o.message::<signin::Refused>();
     // An admin confirms at a household device.
@@ -629,6 +631,11 @@ pub fn protocol_ts() -> String {
     o.message::<device_copy::DeviceCopyReadFailed>();
     o.plain::<device_copy::DeviceCopySaveFailure>();
     o.message::<device_copy::DeviceCopySaveFailed>();
+    o.plain::<device_copy::WaitingRegistration>();
+    o.message::<device_copy::DeviceWaitingRegistrationSave>();
+    o.message::<device_copy::DeviceWaitingRegistrationRead>();
+    o.message::<device_copy::DeviceWaitingRegistrationForget>();
+    o.message::<device_copy::DeviceWaitingRegistration>();
     o.message::<device_copy::DeviceTimersRead>();
     o.message::<device_copy::DeviceTimers>();
     o.message::<device_copy::DeviceTimersChanged>();

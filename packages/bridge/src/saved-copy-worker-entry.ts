@@ -1,25 +1,35 @@
 // Runs inside the Web Worker of the web app, whose core keeps the saved copy in
-// this browser. The page's first message is `{ init: SavedCopyStart }`.
+// this browser. The page's first message is `{ init: SavedCopyStart }`, or
+// `{ init: SavedCopyClear }` for a worker that only clears the copy.
 import init, { WasmBridge } from "#heem-bridge-wasm-app";
-import type { SavedCopyStart } from "./saved-copy-worker";
-import { postToPage, runCore } from "./worker-core";
+import type { SavedCopyClear, SavedCopyStart } from "./saved-copy-worker";
+import { postToPage, runCore, type WorkerFailure } from "./worker-core";
+
+function failureOf(error: unknown): WorkerFailure {
+  const { reason, message } = error as Partial<WorkerFailure>;
+  return { reason: reason ?? "other", message: message ?? String(error) };
+}
 
 runCore(init, async (first) => {
-  const { databaseName, capabilities } = first as SavedCopyStart;
+  const asked = first as SavedCopyStart | SavedCopyClear;
+  if ("clear" in asked) {
+    try {
+      await WasmBridge.clearSavedCopy(asked.clear);
+      postToPage({ cleared: true });
+    } catch (error) {
+      postToPage({ clearFailed: failureOf(error) });
+    }
+    return undefined;
+  }
   try {
     return await WasmBridge.openSavedCopy(
       postToPage,
-      databaseName,
-      JSON.stringify(capabilities),
+      postToPage,
+      asked.databaseName,
+      JSON.stringify(asked.capabilities),
     );
   } catch (error) {
-    const { reason, message } = error as { reason?: string; message?: string };
-    postToPage({
-      openFailed: {
-        reason: reason ?? "other",
-        message: message ?? String(error),
-      },
-    });
+    postToPage({ openFailed: failureOf(error) });
     throw error;
   }
 });

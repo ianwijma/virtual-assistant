@@ -51,9 +51,11 @@
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
+use std::time::Duration;
 
 use futures::channel::oneshot;
 use futures::future::{Either, select};
+use futures_timer::Delay;
 use js_sys::{Array, Object, Reflect};
 use uuid::Uuid;
 use wasm_bindgen::prelude::*;
@@ -122,7 +124,7 @@ pub fn stopped<T>(_: oneshot::Canceled) -> Result<T, DatabaseError> {
     ))
 }
 
-type EventCallback = Closure<dyn FnMut(Event)>;
+pub type EventCallback = Closure<dyn FnMut(Event)>;
 
 /// Sends the end of a request or a transaction, once.
 struct EndSender<E>(RefCell<Option<oneshot::Sender<E>>>);
@@ -138,28 +140,87 @@ impl<E> EndSender<E> {
             let _ = sender.send(end);
         }
     }
+
+    /// Nobody waits for the end any more.
+    fn is_given_up(&self) -> bool {
+        self.0
+            .borrow()
+            .as_ref()
+            .is_none_or(oneshot::Sender::is_canceled)
+    }
+}
+
+/// How long the browser may take to open or delete a database. Both wait
+/// without a word while another tab stands in the way: a delete for a paused tab
+/// that has the database open, and an open for such a delete.
+const ANSWER_WAIT: Duration = Duration::from_secs(10);
+
+/// The answer to an open or a delete. `None`: it took too long, and nobody waits
+/// for it any more.
+async fn answer_in_time(
+    end: oneshot::Receiver<Result<(), DatabaseError>>,
+) -> Option<Result<(), DatabaseError>> {
+    match select(end, Delay::new(ANSWER_WAIT)).await {
+        Either::Left((end, _)) => Some(end.unwrap_or_else(stopped)),
+        Either::Right(_) => None,
+    }
+}
+
+fn factory() -> Result<IdbFactory, DatabaseError> {
+    Reflect::get(&js_sys::global(), &"indexedDB".into())
+        .ok()
+        .and_then(|factory| factory.dyn_into().ok())
+        .ok_or(DatabaseError::NoStorage)
+}
+
+/// Delete the whole IndexedDB database. It is no error when there is none. Run
+/// it to the end: the browser calls back into it.
+///
+/// Every tab that runs closes the database for it. A paused tab does not: after
+/// [`ANSWER_WAIT`] this gives up with [`DatabaseError::PlaceTaken`]. The browser
+/// may still delete the database once that tab wakes or is closed.
+pub async fn delete_database(name: &str) -> Result<(), DatabaseError> {
+    let request = factory()?.delete_database(name).map_err(from_js_at_open)?;
+    let (sender, end) = EndSender::new();
+    let on_success: EventCallback = Closure::new({
+        let sender = sender.clone();
+        move |_| sender.send(Ok(()))
+    });
+    let on_error: EventCallback = Closure::new({
+        let request = request.clone();
+        move |_| {
+            let error = request.error().ok().flatten();
+            sender.send(Err(from_js_at_open(error.into())));
+        }
+    });
+    request.set_onsuccess(Some(on_success.as_ref().unchecked_ref()));
+    request.set_onerror(Some(on_error.as_ref().unchecked_ref()));
+    let deleted = answer_in_time(end).await;
+    // The browser may still call back, and these go now.
+    request.set_onsuccess(None);
+    request.set_onerror(None);
+    deleted.unwrap_or(Err(DatabaseError::PlaceTaken))
 }
 
 /// Open IndexedDB, and make its stores the first time. Run it to the end: the
-/// browser calls back into it.
+/// browser calls back into it. It waits [`ANSWER_WAIT`] at most, and then fails
+/// with [`DatabaseError::PlaceTaken`].
 pub async fn open_database(name: &str) -> Result<IdbDatabase, DatabaseError> {
-    let factory: IdbFactory = Reflect::get(&js_sys::global(), &"indexedDB".into())
-        .ok()
-        .and_then(|factory| factory.dyn_into().ok())
-        .ok_or(DatabaseError::NoStorage)?;
-    let request = factory
+    let request = factory()?
         .open_with_u32(name, LAYOUT_VERSION)
         .map_err(from_js_at_open)?;
     let (sender, end) = EndSender::new();
 
     let on_upgrade: EventCallback = Closure::new({
         let request = request.clone();
+        let sender = sender.clone();
         move |_| {
             let made = request
                 .result()
                 .and_then(|database| make_stores(database.unchecked_ref()));
-            // Without all stores there is no database: the open then fails.
-            if made.is_err()
+            // Without all stores there is no database: the open then fails. The
+            // same when nobody waits for a new one.
+            if (made.is_err() || sender.is_given_up())
                 && let Some(transaction) = request.transaction()
             {
                 let _ = transaction.abort();
@@ -167,8 +228,17 @@ pub async fn open_database(name: &str) -> Result<IdbDatabase, DatabaseError> {
         }
     });
     let on_success: EventCallback = Closure::new({
+        let request = request.clone();
         let sender = sender.clone();
-        move |_| sender.send(Ok(()))
+        move |_| {
+            // One that nobody uses would stand in the way of a later delete.
+            if sender.is_given_up()
+                && let Ok(database) = request.result()
+            {
+                database.unchecked_ref::<IdbDatabase>().close();
+            }
+            sender.send(Ok(()));
+        }
     });
     let on_error: EventCallback = Closure::new({
         let request = request.clone();
@@ -181,7 +251,14 @@ pub async fn open_database(name: &str) -> Result<IdbDatabase, DatabaseError> {
     request.set_onsuccess(Some(on_success.as_ref().unchecked_ref()));
     request.set_onerror(Some(on_error.as_ref().unchecked_ref()));
 
-    end.await.unwrap_or_else(stopped)?;
+    let Some(opened) = answer_in_time(end).await else {
+        // The browser may still open it, and calls these then.
+        for callback in [on_upgrade, on_success, on_error] {
+            callback.forget();
+        }
+        return Err(DatabaseError::PlaceTaken);
+    };
+    opened?;
     Ok(request.result().map_err(from_js)?.unchecked_into())
 }
 
@@ -214,8 +291,18 @@ impl Opener {
     /// Run it to the end: the browser calls back into it.
     pub async fn new(database: &IdbDatabase) -> Self {
         Self {
-            token: Uuid::new_v4().to_string().into(),
             can_commit: failure_undoes_after_commit(database).await,
+            ..Self::one_by_one()
+        }
+    }
+
+    /// One that finds nothing out about the browser, and so never calls
+    /// `commit()`. That works everywhere, also in a database with a store
+    /// missing.
+    pub fn one_by_one() -> Self {
+        Self {
+            token: Uuid::new_v4().to_string().into(),
+            can_commit: false,
         }
     }
 
@@ -236,7 +323,8 @@ impl Opener {
                 put_record(token),
             ]),
             TransactionKind::Write => VecDeque::from([put_record(token)]),
-            TransactionKind::Read => {
+            TransactionKind::OnlyClear => VecDeque::new(),
+            TransactionKind::Read | TransactionKind::MakeRoom => {
                 VecDeque::from([request_on(DATABASE_HOLDER, move |holders| {
                     holders.get(&token)
                 })])
@@ -273,8 +361,14 @@ async fn failure_undoes_after_commit(database: &IdbDatabase) -> bool {
 /// the middle is refused and the last one works. `None` when it cannot be tried,
 /// also when there is no `commit`.
 async fn probe_commit(database: &IdbDatabase, refusal: bool) -> Option<TransactionEnd> {
-    let transaction =
-        begin_transaction(database, &[COMMIT_PROBE_KEYS], "readwrite", "relaxed").ok()?;
+    let transaction = begin_transaction(
+        database,
+        &[COMMIT_PROBE_KEYS],
+        "readwrite",
+        "relaxed",
+        false,
+    )
+    .ok()?;
     let requests = transaction
         .object_store(COMMIT_PROBE_KEYS)
         .and_then(|store| {
@@ -300,6 +394,7 @@ fn begin_transaction(
     stores: &[&str],
     mode: &str,
     durability: &str,
+    may_be_cleanup: bool,
 ) -> Result<IdbTransaction, JsValue> {
     let options = Object::new();
     Reflect::set(&options, &"durability".into(), &durability.into())?;
@@ -313,11 +408,12 @@ fn begin_transaction(
             .transaction(&store_names, mode, &options)
     };
     let transaction = begin()?;
-    if text_field(&transaction, "mode").as_deref() == Some(mode) {
+    if may_be_cleanup || text_field(&transaction, "mode").as_deref() == Some(mode) {
         return Ok(transaction);
     }
     // After a write for which there was no room, Firefox makes the next one of
     // the mode "cleanup", which refuses to put anything. It does that once.
+    // One that only clears takes it: that is what the mode is for.
     let _ = transaction.abort();
     begin()
 }
@@ -409,6 +505,23 @@ pub enum TransactionKind {
     Write,
     /// The same, but it changes nothing.
     Read,
+    /// Refused as a write is, but it puts nothing, so that it works without any
+    /// room: only for requests that delete. The requests go out one by one.
+    MakeRoom,
+    /// The same without a look at who has the place.
+    OnlyClear,
+}
+
+impl TransactionKind {
+    fn puts_nothing(self) -> bool {
+        matches!(self, Self::MakeRoom | Self::OnlyClear)
+    }
+}
+
+/// Whether the browser does not have our record in `database_holder`, by the
+/// request that got it.
+fn is_missing(own_record: &IdbRequest) -> Result<bool, DatabaseError> {
+    Ok(own_record.result().map_err(from_js)?.is_undefined())
 }
 
 /// A transaction that has its place among the others. It calls back into this
@@ -451,6 +564,14 @@ impl RunningTransaction {
                 early_end = Some(ended);
                 break;
             }
+            // Nothing refuses it by itself, as the index does for a write.
+            let looked = matches!(kind, TransactionKind::MakeRoom) && issued.len() == 1;
+            if looked && is_missing(&issued[0])? {
+                let _ = transaction.abort();
+                // It still calls back.
+                let _ = end.await;
+                return Err(DatabaseError::PlaceTaken);
+            }
             match request(&transaction) {
                 Ok(request) => issued.push(request),
                 Err(error) => {
@@ -475,7 +596,7 @@ impl RunningTransaction {
         end.result?;
         let requests = issued.split_off(holder_request_count);
         if let (TransactionKind::Read, Some(own_record)) = (kind, issued.first())
-            && own_record.result().map_err(from_js)?.is_undefined()
+            && is_missing(own_record)?
         {
             return Err(DatabaseError::PlaceTaken);
         }
@@ -493,15 +614,18 @@ pub fn start_transaction(
 ) -> Result<RunningTransaction, DatabaseError> {
     let mode = match kind {
         TransactionKind::Read => "readonly",
-        TransactionKind::TakePlace | TransactionKind::Write => "readwrite",
+        _ => "readwrite",
     };
     // Strict: done means on the disk, not only handed to the system.
-    let transaction = begin_transaction(database, &STORES, mode, "strict").map_err(from_js)?;
+    let transaction = begin_transaction(database, &STORES, mode, "strict", kind.puts_nothing())
+        .map_err(from_js)?;
+    // The first request of these has to be looked at before the next one.
+    let can_commit = opener.can_commit && !matches!(kind, TransactionKind::MakeRoom);
 
     let mut waiting = opener.holder_requests(kind);
     let holder_request_count = waiting.len();
     waiting.extend(requests);
-    let all_at_once = opener.can_commit || matches!(kind, TransactionKind::Read);
+    let all_at_once = can_commit || matches!(kind, TransactionKind::Read);
     let count_now = if all_at_once { waiting.len() } else { 1 };
     let issued: Result<Vec<_>, _> = waiting
         .drain(..count_now)
@@ -515,7 +639,7 @@ pub fn start_transaction(
             return Err(from_js(error));
         }
     };
-    if opener.can_commit {
+    if can_commit {
         // It worked in the probe. If not here, the transaction ends by itself.
         let _ = commit(&transaction);
     }
