@@ -20,6 +20,12 @@ function Banners() {
         Home cannot be reached. Showing the copy from 14:32.
       </Banner>
       <Banner>3 changes are waiting to be sent</Banner>
+      <Banner
+        kind="news"
+        action={<Button size="small">See what is new</Button>}
+      >
+        Heem 0.0.1-rc.7 is ready
+      </Banner>
       <Banner kind="error" action={<Button size="small">Reload</Button>}>
         Someone else changed this. Your change was not saved.
       </Banner>

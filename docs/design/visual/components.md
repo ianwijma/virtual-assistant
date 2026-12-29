@@ -336,6 +336,10 @@ rules above hold for all of them. Each is drawn on its page in
 - **On a narrow screen the wait line sits under the pill,** as wide as the
   pill less 20 at each side.
 - **The banner pushes the content down;** it does not lie over it.
+- **A banner with news has its dot and line in the accent colour,** as for a
+  new version of Heem.
+- **A button that carries a risk is filled in the warning colour,** as
+  "Upgrade anyway" is (decision 2648).
 - **The avatar and the back link are 32 high,** and the whole end of the
   bar is the touch area.
 

@@ -1,6 +1,8 @@
 import { type AppPlatform, deviceForm } from "@heem/app-frame/platform";
 import {
+  appUpdateFromUrl,
   commandKeysFromUrl,
+  fakeAppUpdateApi,
   fakeAssistantWindowApi,
   fakeCardTextApi,
   fakeCommandKeysApi,
@@ -46,6 +48,7 @@ export function mockPlatform(): AppPlatform {
     microphone: fakeMicrophoneApi(),
     commandKeys: fakeCommandKeysApi(commandKeysFromUrl(location.search)),
     cardText: fakeCardTextApi(),
+    appUpdate: fakeAppUpdateApi(appUpdateFromUrl(location.search)),
     assistantWindowSettings: fakeAssistantWindowApi(),
   };
 }

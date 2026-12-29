@@ -673,6 +673,7 @@ export function AppFrame({
             listeningApi={platform.listening}
             microphoneApi={platform.microphone}
             cardTextApi={kiosk ? undefined : platform.cardText}
+            appUpdateApi={kiosk ? undefined : platform.appUpdate}
             // The household tablet's accent is in its own settings (TabletRoot).
             accent={
               kiosk

@@ -29,6 +29,7 @@ pub mod phone_settings;
 mod place;
 pub mod refused_changes;
 pub mod refused_values;
+mod release_candidate_choices;
 pub mod room_light_readings;
 mod saved_copy_freshness;
 mod server_addresses;
