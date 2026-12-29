@@ -62,7 +62,7 @@ fn form_of(text: &str) -> Result<DeviceForm, PortError> {
         "web_app" => Ok(DeviceForm::WebApp),
         "admin_panel" => Ok(DeviceForm::AdminPanel),
         _ => Err(PortError::other(format!(
-            "device store: bad device type {text:?}"
+            "device store: bad device form {text:?}"
         ))),
     }
 }
@@ -97,11 +97,14 @@ impl DeviceStore {
                 )
                 .map_err(port_error)?;
         }
+        // Only a key that is there already is passed over. `OR IGNORE` would do so
+        // with every value that the table refuses, and the report would be lost.
         let added = transaction
             .execute(
-                "INSERT OR IGNORE INTO waiting_feedback_reports \
-                 (device_report_key, report_kind, words, app_version, device_type, written_at_ms) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO waiting_feedback_reports \
+                 (device_report_key, report_kind, words, app_version, device_form, written_at_ms) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+                 ON CONFLICT (device_report_key) DO NOTHING",
                 params![
                     report.device_report_key,
                     kind_text(report.kind),
@@ -188,7 +191,7 @@ impl DeviceStore {
         let connection = self.lock()?;
         let mut statement = connection
             .prepare(
-                "SELECT device_report_key, report_kind, words, app_version, device_type, \
+                "SELECT device_report_key, report_kind, words, app_version, device_form, \
                  written_at_ms FROM waiting_feedback_reports ORDER BY written_at_ms, rowid",
             )
             .map_err(port_error)?;
