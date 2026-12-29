@@ -18,8 +18,9 @@ const scope = self as unknown as {
 let core: WasmBridge | undefined;
 // Text that arrives before the core exists waits here, in order.
 let queue: string[] | undefined = [];
-// The page's first message: `{ init: { tabStorage } }`. Undefined until it comes.
+// The page's first message: `{ init: { tabStorage, page } }`. Undefined until it comes.
 let tabStorage: string | null | undefined;
+let isAdminPanel = false;
 let wasmReady = false;
 
 function forward(text: string) {
@@ -40,6 +41,7 @@ function start() {
     (text) => scope.postMessage(text),
     tabStorage,
     (text) => scope.postMessage({ tabStorage: text }),
+    isAdminPanel,
   );
   const waiting = queue ?? [];
   queue = undefined;
@@ -53,8 +55,11 @@ scope.addEventListener("message", (event) => {
     if (queue) queue.push(data);
     else forward(data);
   } else if (typeof data === "object" && data !== null && "init" in data) {
-    const kept = (data as { init?: { tabStorage?: unknown } }).init?.tabStorage;
+    const given = (data as { init?: { tabStorage?: unknown; page?: unknown } })
+      .init;
+    const kept = given?.tabStorage;
     tabStorage = typeof kept === "string" ? kept : null;
+    isAdminPanel = given?.page === "admin_panel";
     start();
   }
 });

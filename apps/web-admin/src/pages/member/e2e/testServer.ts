@@ -71,7 +71,8 @@ async function startMailSink() {
 const NO_NETWORK = "http://127.0.0.1:9";
 
 /**
- * The built server with a fresh database, the built panel and a mail sink.
+ * The built server with a fresh database, the built panel, the built web app
+ * and a mail sink.
  * The server picks its own free ports and says in its log which ones. Its own
  * downloads reach no network, unless `allowNetwork` is set.
  */
@@ -85,6 +86,7 @@ export async function startTestServer(
     [
       ...["--data-dir", dataDir],
       ...["--admin-dir", join(REPO, "apps/web-admin/dist")],
+      ...["--web-app-dir", join(REPO, "apps/web-voice/dist")],
       ...["--https-port", "0", "--http-port", "0"],
     ],
     {

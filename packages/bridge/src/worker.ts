@@ -1,20 +1,30 @@
 import { type Bridge, createBridge } from "./bridge";
 import type { DeliveryId, Envelope } from "./types/protocol";
 
-const TAB_KEY = "heem.tab";
+/** The pages of the server that run the core in the browser. */
+export type BrowserPage = "admin_panel" | "web_app";
+
+/**
+ * Where each page keeps its own text. They share one address, so one tab that
+ * goes from the one to the other must not take its sign-in along.
+ */
+const TAB_KEYS: Record<BrowserPage, string> = {
+  admin_panel: "heem.tab",
+  web_app: "heem.web-app.tab",
+};
 
 /** The text the tab kept for the core, or null (also when storage is blocked). */
-function readTab(): string | null {
+function readTab(key: string): string | null {
   try {
-    return sessionStorage.getItem(TAB_KEY);
+    return sessionStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function writeTab(text: string) {
+function writeTab(key: string, text: string) {
   try {
-    sessionStorage.setItem(TAB_KEY, text);
+    sessionStorage.setItem(key, text);
   } catch {
     // Storage is blocked: the core still works, it just forgets on reload.
   }
@@ -23,10 +33,11 @@ function writeTab(text: string) {
 /**
  * Page side of the browser bridge. Text goes both ways with `postMessage`.
  * The page holds the tab's sessionStorage for the core, which cannot reach it:
- * the first message to the worker is `{ init: { tabStorage } }`, and the worker
- * posts `{ tabStorage: text }` after every change.
+ * the first message to the worker is `{ init: { tabStorage, page } }`, and the
+ * worker posts `{ tabStorage: text }` after every change.
  */
-export function createWorkerBridge(worker: Worker): Bridge {
+export function createWorkerBridge(worker: Worker, page: BrowserPage): Bridge {
+  const tabKey = TAB_KEYS[page];
   let onMessage: ((event: MessageEvent) => void) | undefined;
   let onBroken: ((event: Event) => void) | undefined;
   // Messages arrive only after `createBridge` returned, so `bridge` is set.
@@ -47,7 +58,7 @@ export function createWorkerBridge(worker: Worker): Bridge {
           data !== null &&
           typeof (data as { tabStorage?: unknown }).tabStorage === "string"
         ) {
-          writeTab((data as { tabStorage: string }).tabStorage);
+          writeTab(tabKey, (data as { tabStorage: string }).tabStorage);
         } else if (
           typeof data === "object" &&
           data !== null &&
@@ -66,7 +77,7 @@ export function createWorkerBridge(worker: Worker): Bridge {
       worker.addEventListener("error", onBroken);
       worker.addEventListener("messageerror", onBroken);
       // Before any bridge text.
-      worker.postMessage({ init: { tabStorage: readTab() } });
+      worker.postMessage({ init: { tabStorage: readTab(tabKey), page } });
     },
     post(text) {
       worker.postMessage(text);

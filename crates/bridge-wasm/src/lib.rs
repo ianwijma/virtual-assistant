@@ -53,12 +53,14 @@ mod browser {
     impl WasmBridge {
         /// `on_message` is called with the JSON text of every message for the UI.
         /// `tab_text` is the text the page kept for the tab (or none), and
-        /// `save_tab` is called with the new text after every change.
+        /// `save_tab` is called with the new text after every change. The page is
+        /// the admin panel or the web app.
         #[wasm_bindgen(constructor)]
         pub fn new(
             on_message: js_sys::Function,
             tab_text: Option<String>,
             save_tab: js_sys::Function,
+            is_admin_panel: bool,
         ) -> WasmBridge {
             // The page or the worker the code runs in: both have a `location`.
             let host = js_sys::Reflect::get(&js_sys::global(), &"location".into())
@@ -72,11 +74,10 @@ mod browser {
             #[allow(clippy::arc_with_non_send_sync)]
             let relay = Arc::new(
                 RelayCore::new(Arc::new(BrowserNetwork), format!("wss://{host}/connection"))
-                    // The admin panel is the only page that runs this core.
                     .with_capabilities(Capabilities {
                         screen: true,
                         text_input: true,
-                        admin_panel: true,
+                        admin_panel: is_admin_panel,
                         ..Capabilities::default()
                     })
                     .with_stores(tab.clone(), tab)

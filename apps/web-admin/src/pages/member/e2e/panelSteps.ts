@@ -111,7 +111,7 @@ export async function ask<T extends keyof Messages>(
           }
         });
         const tabStorage = sessionStorage.getItem("heem.tab");
-        core.postMessage({ init: { tabStorage } });
+        core.postMessage({ init: { tabStorage, page: "admin_panel" } });
       }),
     { type, id: 5000, body },
   );

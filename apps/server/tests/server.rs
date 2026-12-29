@@ -58,11 +58,16 @@ async fn empty_folder_serves_certificate_and_test_page() {
     let install_page = http_get(&server, "/").await;
     assert_eq!(install_page.status, 200);
     assert!(install_page.body.contains("/ca.crt"));
-    assert!(
-        install_page
-            .body
-            .contains(&format!("https://localhost:{}/", server.https_addr.port()))
-    );
+    for path in ["/", "/app/"] {
+        let link = format!(
+            "href=\"https://localhost:{}{path}\"",
+            server.https_addr.port()
+        );
+        assert!(install_page.body.contains(&link), "{link}");
+    }
+    for path in ["/app", "/app/"] {
+        assert_eq!(http_get(&server, path).await.body, install_page.body);
+    }
     assert_eq!(http_get(&server, "/other").await.status, 404);
 
     let test_page = https_get(&server, &certificate.body, "/").await;

@@ -112,6 +112,10 @@ icons:
 admin-panel: wasm-bundle licences
     bun run --filter @heem/web-admin build
 
+# Build the web app for production.
+web-app: wasm-bundle
+    bun run --filter @heem/web-voice build
+
 # Make the Kotlin bindings of the Android voice service. They are read from
 # the client's Android library, so that is built first.
 android-bindings:
@@ -140,9 +144,10 @@ phone-screens-proof:
 household-tablet-proof:
     scripts/household-tablet-proof.sh
 
-# Sign in to the built admin panel on a real server, in a browser.
+# Sign in to the built admin panel on a real server, in a browser, and open the
+# built web app from it.
 # Other browser versions on the machine are left alone (no clean-up).
-e2e: admin-panel
+e2e: admin-panel web-app
     cargo build -p heem-server --bin heem-server
     PLAYWRIGHT_SKIP_BROWSER_GC=1 bun run --filter @heem/web-admin e2e:browser
     bun run --filter @heem/web-admin e2e

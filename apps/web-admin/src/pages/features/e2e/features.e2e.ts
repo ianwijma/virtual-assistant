@@ -55,7 +55,7 @@ function exchange(
           }
         });
         const tabStorage = sessionStorage.getItem("heem.tab");
-        core.postMessage({ init: { tabStorage } });
+        core.postMessage({ init: { tabStorage, page: "admin_panel" } });
       }),
     { requests, until, eventKind },
   );
