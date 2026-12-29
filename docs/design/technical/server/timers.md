@@ -150,11 +150,11 @@ Status: draft. Only the outline is decided.
   the moment, the server treats it as a device that is not connected, as it
   does a closed page, and the ring falls back as for any device that is off:
   to the phone of the person who set it, or to the other household devices
-  when that person has no phone or was not recognised, never back to the
-  silent page. When there is none of these,
-  nothing rings, and the timer waits on the page as missed until somebody
-  stops it. A timer that was set without home has no other device to fall
-  back to until home knows about it.
+  when that person has no phone or was not recognised. Those can be other
+  web apps that are open. It never goes back to the silent page. When there
+  is none of these, nothing rings, and the timer waits on the page as missed
+  until somebody stops it. A timer that was set without home has no other
+  device to fall back to until home knows about it.
 - **A device reports a ring only once it is heard,** and the phone does not
   ring again for one that rings, waits or was stopped there.
 - **A late report never takes a snooze away.** A ring that was snoozed on
@@ -180,11 +180,11 @@ Status: draft. Only the outline is decided.
   timer id and its due time. The device's report on reconnect settles the
   server's other rings of that occurrence.
 - **A device that holds its own copy always rings from its own copy,**
-  also while it is connected. The server never sends a computer or a web app
-  a timer ring, and a phone or tablet only the late one above. It falls back
-  to other devices only when that device is not connected, or is a web app
-  that did not report in time. The
-  owner's words: "the device's timer, because you are at the device".
+  also while it is connected. For a timer that rings on a
+  computer or a web app, the server never sends that device the ring itself,
+  and a phone or tablet only the late one above. It falls back to other
+  devices only when that device is not connected, or is a web app that did
+  not report in time. The owner's words: "the device's timer, because you are at the device".
 - **The desktop app rings timers from its own copy.** The package "Timer
   and list messages" wires the device tables, the event apply, the due
   runner and the `timer.rang_on_device` report into the desktop app, in a

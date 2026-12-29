@@ -214,8 +214,9 @@ general question, ask for a joke, report a bug.
 - **A wrong match is reported,** by touch or by voice, not corrected.
   The conversation carries on as a guest. See
   [speaker identification](../voice/speaker-identification.md).
-- **Whether any browser may reach the guest assistant** is a household
-  setting. See [pairing](pairing.md).
+- **A guest always talks to a device that is set up.** A browser that is not
+  set up reaches no assistant (decision 2583). See
+  [pairing](pairing.md#the-web-app).
 
 This is done with **guest assistants**. "Guest" is a setting of an
 assistant:

@@ -21,8 +21,6 @@ Status: the design is that of the app.
 - **It is set up with the same choice screen as other devices:** the pane
   of the set-up of a new device that asks whether it is a personal or a
   household device. See [admin panel](admin-panel.md).
-- **Where a guest gets in without pairing, a quiet link on the page leads
-  to the set-up.** See [pairing](../technical/server/pairing.md#the-web-app).
 - **A second tab shows one short message** in the middle of the page: "Heem
   is open in another tab", with the button "Use here" (decision 2580).
 - **The set-up of a personal page has a note about a shared computer:** "Do

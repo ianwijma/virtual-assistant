@@ -41,7 +41,8 @@ a proper domain name. It is chosen at the beginning (decision 2551).
   it fixed in the router. Or an admin enters a domain name they own that
   leads to the server. It is part of the household pane, travels as
   `household_address` in `setup.household`, and is kept as a household
-  setting.
+  setting. It is fixed once the first set-up is finished: the same message
+  does not change it later.
 - Reading: at home the [web app](../clients/web-voice.md) always opens at
   it. The link in the admin panel leads to `/app` at the household's
   address, and `/app` at another address of the server sends the browser on
@@ -145,13 +146,10 @@ tab's temporary storage, and says that the server cannot be reached. See [data a
   name of its own with a public certificate, as Plex does. The project
   runs the small DNS service this needs. It is optional for a household,
   and the server's own certificate authority stays the way without it.
-- **A browser that is not set up** can reach the guest assistant when the
-  household setting allows guest access. Voice is a separate condition:
-  it needs HTTPS that the browser already trusts, which means the
-  server's own certificate installed on that device. A guest on a browser
+- **Voice in a browser** needs HTTPS that the browser already trusts, which
+  means the server's own certificate installed on that device. A browser
   without it gets no microphone. A certificate that browsers already
-  trust, which the public name per household gives, lifts that. See
-  [pairing](pairing.md).
+  trust, which the public name per household gives, lifts that.
 
 ## Verified and assumed
 

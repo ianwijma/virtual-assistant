@@ -309,7 +309,9 @@ messages:
 - `setup.needed`: while the server has no admin, the server sends it
   after the welcome. It also sends it to a returning admin while the
   default household assistant does not exist yet, so a reload during the
-  first set-up returns to the set-up.
+  first set-up returns to the set-up. A [web app](pairing.md#the-web-app)
+  that is not signed in gets it too until then, and sends the person to the
+  admin panel.
 - `setup.mail_account`: the set-up sends the mail account the server
   sends its codes from. Encryption is on unless the message turns it off.
 - `setup.household`: the set-up sends the household's name

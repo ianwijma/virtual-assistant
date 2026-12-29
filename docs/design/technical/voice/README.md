@@ -44,8 +44,8 @@ Steps 1 to 3 are [summoning](summoning.md).
 - **Licences matter.** Every model and voice must allow use in hardware
   that is sold. See
   [licensing and hardware](../licensing-and-hardware.md).
-- **A browser needs the household's certificate to talk.** A guest whose
-  browser does not have it can type only. See
+- **A browser needs the household's certificate to talk.** Without it a
+  person can type only. See
   [web app](../clients/web-voice.md#the-certificate).
 - **A screen is optional.** A device with a screen can also show the
   answer. A device without one gets it by voice. See [A2UI](../a2ui.md).

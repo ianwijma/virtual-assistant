@@ -37,7 +37,9 @@ to install the app.
 - **Away from home it opens at the server's Tailscale address** (decision
   2579), when the household's address cannot be reached from there. The
   browser sees that as another web app: it is set up a second time, with
-  its own sign-in and its own saved copy.
+  its own sign-in and its own saved copy. Back home the person opens the
+  household's address again. The install guide says where to find the
+  Tailscale address.
 - **A public domain comes later.** The same page on a domain of the project
   would need no certificate to be installed. That is
   [issue 905](https://github.com/ianwijma/virtual-assistant/issues/905).
@@ -63,8 +65,10 @@ reach what the other stores. They are kept apart in the build:
 The web app works in one tab of a browser at a time (decision 2580). That
 tab has the connection, the microphone, the saved copy and the timers.
 Another tab says "Heem is open in another tab", with the button "Use here",
-which moves the web app to it. A tab that lost its place also stops after a
-reset or a sign-out in the other one.
+which moves the web app to it. That also works when the browser paused the
+other tab: the server ends the old connection, and the new tab starts only
+after that. A tab that wakes up first checks that it still has its place
+and its sign-in, before it shows or sends anything.
 
 One browser holds one set-up per address, and this rule holds per address
 too: the web app at the Tailscale address is a device of its own. To change
@@ -102,14 +106,14 @@ after it was closed in between. See [pairing](../server/pairing.md).
   sign out when done.
 - **When home removed the device,** the page hides its copy as soon as it
   hears that, and keeps it hidden at the next start without home.
-- **On a server that is not set up yet,** the page says so and leads to the
-  admin panel.
-- **A page that is not set up shows the choice screen first.** The
-  exception is a household that allows any browser to reach its guest
-  assistant: there a guest reaches it without set-up, and a quiet link on
-  the page leads to the set-up. Without a trusted certificate the guest has
-  to go past the browser's warning, and can then type but not talk. See
-  [identity and sharing](../server/identity-and-sharing.md).
+- **While the first set-up of the server is not finished,** the page says
+  "Finish setting up Heem" and leads to the admin panel. No browser is set
+  up before that, since the household's address may still change.
+- **A page that is not set up shows only the set-up** (decision 2583). There
+  is no way in for a visitor without it. A guest talks to a household
+  device, which can be a web app that is set up.
+- **Set-up and reset end only when the browser really saved or cleared the
+  copy.** When that fails, the page says so and offers "Try again".
 
 ## While home cannot be reached
 
@@ -127,8 +131,10 @@ voice need home, as on every client.
 - **The page is replaced as a whole.** The parts of one version are kept
   and used together. When the server has a newer version, the page offers to
   load it, and changes that wait are kept. When the server is the older one,
-  the page says so and goes on with its copy. See
-  [versions](../server/protocol.md#versions).
+  after a step back, the page says so, goes on with its copy and holds its
+  changes until home is ready again. The page asks which version the server
+  has before it syncs, in a way that also works when the two cannot connect.
+  See [versions](../server/protocol.md#versions).
 - **A timer rings only while the page is open.** A closed page cannot ring.
   A page in the background may be paused by the browser, and sound may need
   one touch on the page first. Then the ring goes to another device, see
@@ -175,8 +181,14 @@ Who wants them at any time installs the app.
   view, and never from a closed page (decision 2548). The page makes them
   itself, through its service worker since most phone browsers want that, so
   nothing goes through another company. Where a browser cannot show them,
-  the list in the page still has them. A browser that paused
-  the page may show one late.
+  the list in the page still has them. A browser that paused the page may
+  show one late.
+- **They are switched on with a button** in Notifications, since a browser
+  asks for leave only after a touch. When the person refused, the page says
+  how to allow them later.
+- **They belong to the person who is signed in.** One is taken away when it
+  is settled, and all of them at a reset, a sign-out or when home removed
+  the device.
 - **A notification counts as received once it is stored** in the saved copy.
   When the page opens again, it catches up without telling the same thing
   twice.
@@ -194,7 +206,9 @@ Who wants them at any time installs the app.
   browser cannot draw it, a still picture takes its place, and the buttons,
   the captions and the chat keep working.
 - **What needs the installed app is left out:** kiosk mode, being a target
-  in the share sheet of other apps, listening with the screen off, and alarms while the app is closed.
+  in the share sheet of other apps, listening with the screen off, and
+  alarms while the app is closed. A setting the browser cannot carry out,
+  such as the brightness of the screen, is not shown.
 
 ## Verified and assumed
 
@@ -211,7 +225,8 @@ Assumed, needing a build to confirm:
   Reading: after 10 seconds it rings where it would for any device that is
   off: on the phone of the person who set it, or on the other household
   devices when that person has no phone or was not recognised. Without any of
-  these nothing rings, and it waits on the page as missed until somebody stops it. (To confirm.)
+  these nothing rings, and it waits on the page as missed until somebody
+  stops it. (To confirm.)
 - When and how is the household's address chosen?
   Reading: in the first set-up of the server, and at home the web app
   always opens at it. See [networking](../server/networking.md#the-households-address).

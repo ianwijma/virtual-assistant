@@ -249,22 +249,13 @@ browser, and it is set up like any other device.
    credential.
 3. Household follows steps 2 to 5 of a household device, or uses an
    invite that is typed in.
-4. **A household can allow any browser to reach its guest assistant.**
-   This is a household setting, off at first: a web app is set up
-   before use, until an admin allows any browser. Where it is on, a
-   browser that is not set up can reach the guest assistant, and a
-   quiet link on the page leads to the set-up. Where it is off, the page
-   must be set up first. See [settings](settings.md).
-   The server opens a guest session for such a browser, when guests are
-   allowed in the household too. The session reaches only the guest
-   assistants, by typing and by voice, with the rights of a guest. It gets
-   no credential, no sync and nothing of the household's records, and the
-   page keeps nothing of it. It ends when the page is closed or when either
-   switch goes off.
-   With the server's own certificate authority, a guest on a browser that
-   has not installed the certificate gets no microphone. A public name
-   per household would lift that, see
-   [certificates](networking.md#certificates).
+   The server keeps the form with the request that waits, so a page that is
+   closed when an admin approves it still gets the right form.
+4. **A browser is always set up first** (decision 2583). Until then it
+   reaches no assistant, also not a guest assistant.
+5. **No web app is set up before the first set-up of the server is
+   finished.** The server tells a browser that is not signed in whether it
+   is, also when the first admin already exists.
 
 ## Removing a device
 
