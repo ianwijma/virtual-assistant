@@ -254,7 +254,7 @@ pub struct ListedDevice {
     pub name: String,
     /// Whether the device is a person's or the household's.
     pub kind: DeviceKind,
-    /// Whether it is a phone, a tablet or a desktop. Absent when it never said.
+    /// What the device is. Absent when it never said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub form: Option<DeviceForm>,

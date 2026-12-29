@@ -125,6 +125,11 @@ costs what was typed.
   [phone and tablet app](mobile.md#personal-use) and
   [pairing](../server/pairing.md). The code still says desktop; that
   changes when the web app gets its own form.
+- **The list of devices names a browser for what it is** (decisions 2608 and
+  2609): "Admin panel", with sliders as its icon, or "Personal web app" and
+  "Household web app", with a browser window. The page of an admin panel in
+  that list has the same settings as the page of a person's own computer
+  (decision 2610).
 - **The sign-in screen of a returning admin** is a "Sign in" card with the
   email field, then the mail code, built from the set-up's own email and
   code card without the step dots. Every member can sign in to the panel

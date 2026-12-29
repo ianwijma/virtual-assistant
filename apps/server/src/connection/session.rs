@@ -3153,6 +3153,7 @@ impl Session {
                 name: register.name,
                 room: register.room,
                 capabilities: register.capabilities,
+                form: register.form,
                 invite: self.invite.clone(),
                 approved: false,
             },
@@ -3362,7 +3363,8 @@ impl Session {
                     return Ok(());
                 }
             };
-            // The invite is checked again, counted and the device stored in one transaction.
+            // The invite is checked again, counted and the device stored in one transaction,
+            // with its form: the device list is right also while the device is away.
             let registered = self.state.identity.register_device_with_invite(
                 NewDevice {
                     id: request.device.clone(),
@@ -3372,6 +3374,7 @@ impl Session {
                     room: request.room.clone(),
                     capabilities: request.capabilities.clone(),
                 },
+                request.form,
                 request.invite.as_deref(),
             );
             let credential = match registered {

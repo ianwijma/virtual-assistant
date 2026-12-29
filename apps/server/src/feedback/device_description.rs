@@ -137,6 +137,8 @@ impl ReportAttachments for LiveReportAttachments {
                 DeviceForm::Phone => "Phone",
                 DeviceForm::Tablet => "Tablet",
                 DeviceForm::Desktop => "Desktop",
+                DeviceForm::WebApp => "Web app",
+                DeviceForm::AdminPanel => "Admin panel",
             }
             .to_string()
         });

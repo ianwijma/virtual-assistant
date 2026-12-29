@@ -219,6 +219,35 @@ mod migration_tests {
     }
 
     #[test]
+    fn device_form_migration_keeps_the_forms_and_the_requests_that_wait() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.pragma_update(None, "foreign_keys", "ON").unwrap();
+        MIGRATIONS.to_version(&mut c, 88).unwrap();
+        c.execute_batch(
+            "INSERT INTO devices (device_id, device_kind, device_name,
+                     capabilities_json, credential_hash, registered_at)
+                 VALUES ('d1', 'household', 'x', '{}', 'd1', 1);
+             INSERT INTO device_forms (device_id, device_form, stated_at) VALUES ('d1', 'phone', 1);
+             INSERT INTO waiting_devices (device_id, device_name, capabilities_json, invite_code,
+                     waiting_token_hash, requested_at, approved_at)
+                 VALUES ('d1', 'x', '{}', '123456', 'h1', 1, 2),
+                        ('d2', 'y', '{}', NULL, 'h2', 1, NULL);",
+        )
+        .unwrap();
+        MIGRATIONS.to_latest(&mut c).unwrap();
+        let kept = |query: &str| -> String { c.query_row(query, [], |r| r.get(0)).unwrap() };
+        assert_eq!(kept("SELECT device_form FROM device_forms"), "phone");
+        assert_eq!(
+            kept(
+                "SELECT group_concat(device_id || ' ' || device_form || ' ' || waiting_token_hash
+                     || ' ' || coalesce(invite_code, '-') || ' ' || coalesce(approved_at, '-'), ', ')
+                 FROM (SELECT * FROM waiting_devices ORDER BY device_id)"
+            ),
+            "d1 phone h1 123456 2, d2 tablet h2 - -"
+        );
+    }
+
+    #[test]
     fn migrations_validate() {
         MIGRATIONS.validate().unwrap();
     }

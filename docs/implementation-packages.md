@@ -2224,6 +2224,24 @@ Done when: On the desktop app with a test server, a notification plays the notif
 
 Design: [motion](design/visual/motion.md), [notifications-and-routing](design/technical/server/notifications-and-routing.md).
 
+### The server knows a web app
+
+A building thread. Slice 2 of the web app (decision 2544). The server part is merged before the screen.
+
+- Devices get two new forms: web app and admin panel. The server stores both, also with the request of a household device that waits for an admin.
+- The rules know them: neither is a phone or a computer, and the admin panel holds no timers. Until the web app has its own timers, in a later slice, the server treats it as a device without a copy and sends it the ring.
+- The admin panel stops saying that it is a desktop, and the list of devices names both.
+- The setting that let any browser reach the guest assistant is removed (decision 2583).
+- Not in it: the page at `/app`, and the timers and the voice of the web app.
+
+Owns: `DeviceForm` in `crates/protocol/src/signin.rs`, `apps/server/src/identity/device_forms.rs`, `apps/server/src/pairing/waiting.rs`, `apps/server/src/timers/copies.rs`, `apps/web-admin/src/pages/devices`.
+
+Needs: S2 Server, identity and pairing, Sign-in codes kept, Settings tables, the web app in the design (#906).
+
+Done when: On a test server, a device signs in as a web app and another as an admin panel, and the list of devices names both. A household web app that is closed when an admin approves it is listed as a web app, before and after it comes back.
+
+Design: [pairing](design/technical/server/pairing.md#the-web-app), [web admin](design/technical/clients/web-admin.md), [web app](design/technical/clients/web-voice.md).
+
 ### M3 The joined release path
 
 A building thread. Joins the parts of milestone 3 on the real server, in the manner of M1 The joined path.

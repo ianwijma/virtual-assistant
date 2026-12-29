@@ -31,6 +31,8 @@ export const deviceWords: Record<DeviceForm, string> = {
   phone: "phone",
   tablet: "tablet",
   desktop: "computer",
+  web_app: "web app",
+  admin_panel: "admin panel",
 };
 
 /** The summary of "Sign out" on a household device. */
