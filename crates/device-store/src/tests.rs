@@ -1242,6 +1242,8 @@ impl StorePlace for RefusingPlace {
         Ok(())
     }
 
+    fn drop_file(&self, _: &str, _: &str) {}
+
     async fn remove_folder(&self, _: &str) -> Result<(), PortError> {
         Ok(())
     }

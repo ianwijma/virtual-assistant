@@ -23,7 +23,7 @@
     "demo:build": "vite build --config demo/vite.config.ts demo",
     "demo:check-browser": "bun demo/check-browser.ts",
     "demo:check-tauri": "bun demo/check-tauri.ts",
-    "e2e:browser": "playwright install --only-shell chromium",
+    "e2e:browser": "playwright install --only-shell chromium firefox",
     "e2e:page": "vite build --config e2e/vite.config.ts e2e",
     "e2e:serve": "vite preview --config e2e/vite.config.ts e2e",
     "e2e": "playwright test --config e2e/playwright.config.ts"

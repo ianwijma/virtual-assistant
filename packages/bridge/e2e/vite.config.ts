@@ -6,5 +6,15 @@ import { defineConfig } from "vite";
 export default defineConfig({
   worker: { format: "es" },
   build: { outDir: "dist", emptyOutDir: true, target: "esnext" },
-  preview: { host: "127.0.0.1", port: 5198, strictPort: true },
+  preview: {
+    host: "127.0.0.1",
+    port: 5198,
+    strictPort: true,
+    // A page only gets memory it shares with its worker when it is isolated
+    // from other sites. The test pauses the worker with it.
+    headers: {
+      "Cross-Origin-Opener-Policy": "same-origin",
+      "Cross-Origin-Embedder-Policy": "require-corp",
+    },
+  },
 });

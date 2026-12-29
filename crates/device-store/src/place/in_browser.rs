@@ -220,6 +220,15 @@ impl StorePlace for BrowserPlace {
         self.told(removed)
     }
 
+    fn drop_file(&self, folder: &str, file_name: &str) {
+        let database = self.database.clone();
+        let (folder, file_name) = (folder.to_owned(), file_name.to_owned());
+        // One that stays behind goes at the next opening: no row names it.
+        spawn_local(async move {
+            let _ = database.remove_file(&folder, &file_name).await;
+        });
+    }
+
     async fn remove_folder(&self, folder: &str) -> Result<(), PortError> {
         self.failures.write_begins();
         let removed = self.database.remove_folder(folder).await;

@@ -98,7 +98,9 @@ app that is a file. In a browser it is the browser's own IndexedDB:
 - **The newest tab has the copy.** Opening it takes the place of the tab
   before, also of one that the browser paused. The check sits in the same
   step as each save, so a tab that wakes up later cannot write over what
-  the newer one stored.
+  the newer one stored. In a browser that does not undo a failed step
+  reliably once it is handed over, such as Firefox, a tab that is paused in
+  the middle of a save holds the newer tab up until it wakes.
 - Pictures, figure packages and the contents of copied files lie next to
   the database, as in the installed app, so they are not all in memory.
 - The admin panel does not load SQLite.
