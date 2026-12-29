@@ -7,12 +7,46 @@ import { createRoot } from "react-dom/client";
 import { createBrowserSound } from "../../../apps/web-voice/src/sound/browserSound";
 import { SoundNotice } from "../../../apps/web-voice/src/sound/SoundNotice";
 import { browserSoundDevices } from "../../../apps/web-voice/src/sound/soundDevices";
+import type { FromSoundPort } from "../src/core-sound";
 import { bridge as coreBridge } from "./main";
+
+declare global {
+  interface Window {
+    /** Samples of speech that the audio thread itself says it played. */
+    renderedSamples: number;
+  }
+}
+window.renderedSamples = 0;
+
+/** Listen in on the port between the audio thread and the core. */
+function listeningIn(workletPort: MessagePort) {
+  const { port1, port2: corePort } = new MessageChannel();
+  port1.onmessage = ({ data }) => workletPort.postMessage(data);
+  workletPort.onmessage = ({ data }: MessageEvent<FromSoundPort>) => {
+    if ("heardSamples" in data) {
+      window.renderedSamples = Math.max(
+        window.renderedSamples,
+        data.heardSamples,
+      );
+    }
+    port1.postMessage(data);
+  };
+  return corePort;
+}
 
 const sound = createBrowserSound({
   bridge: coreBridge,
   core: coreBridge.sound,
-  devices: browserSoundDevices,
+  devices: {
+    ...browserSoundDevices,
+    openOutput(onChange) {
+      const output = browserSoundDevices.openOutput(onChange);
+      return {
+        ...output,
+        openCorePort: () => listeningIn(output.openCorePort()),
+      };
+    },
+  },
   page: document,
   capabilities: { screen: true, text_input: true, web_app: true },
   keepsMicrophone: false,

@@ -34,7 +34,13 @@ export interface SoundOutput {
   resume(): void;
   /** Whether the browser plays now. It may stop by itself, as in a phone call. */
   isPlaying(): boolean;
-  hear(microphone: OpenMicrophone | undefined): void;
+  /**
+   * Once ready: send this microphone to the core, or none. Throws when the
+   * browser cannot join the two.
+   */
+  hear(
+    heard: { microphone: OpenMicrophone; listening: number } | undefined,
+  ): void;
   close(): void;
 }
 
@@ -117,18 +123,8 @@ export const browserSoundDevices: SoundDevices = {
     context.onstatechange = onChange;
     let node: AudioWorkletNode | undefined;
     let source: MediaStreamAudioSourceNode | undefined;
-    let microphone: OpenMicrophone | undefined;
     const tell = (message: ToWorklet, transfer: Transferable[] = []) =>
       node?.port.postMessage(message, transfer);
-
-    const connect = () => {
-      source?.disconnect();
-      source = undefined;
-      tell({ isHeard: microphone !== undefined });
-      if (!node || !microphone) return;
-      source = context.createMediaStreamSource(microphone.stream);
-      source.connect(node);
-    };
     const start = async () => {
       if (!context.audioWorklet) throw new Error("no audio worklet");
       await context.audioWorklet.addModule(workletUrl);
@@ -136,7 +132,6 @@ export const browserSoundDevices: SoundDevices = {
         outputChannelCount: [1],
       });
       node.connect(context.destination);
-      connect();
     };
     return {
       ready: start(),
@@ -148,10 +143,13 @@ export const browserSoundDevices: SoundDevices = {
       // Rejects when the browser does not allow it: `isPlaying` tells that.
       resume: () => void context.resume().catch(() => {}),
       isPlaying: () => context.state === "running",
-      hear(next) {
-        if (next === microphone) return;
-        microphone = next;
-        connect();
+      hear(heard) {
+        source?.disconnect();
+        source = undefined;
+        tell({ listening: heard?.listening ?? null });
+        if (!node || !heard) return;
+        source = context.createMediaStreamSource(heard.microphone.stream);
+        source.connect(node);
       },
       close() {
         context.onstatechange = null;

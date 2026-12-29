@@ -6,5 +6,5 @@ export const SOUND_NODE = "heem-sound";
 export type ToWorklet =
   /** The way to the core. */
   | { core: MessagePort }
-  /** Whether the microphone may be heard. */
-  | { isHeard: boolean };
+  /** The microphone goes to the core, in this time of listening. Null: not. */
+  | { listening: number | null };

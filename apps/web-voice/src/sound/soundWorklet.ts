@@ -25,15 +25,18 @@ class SoundProcessor extends AudioWorkletProcessor {
     super();
     this.port.onmessage = ({ data }: MessageEvent<ToWorklet>) => {
       if ("core" in data) this.join(data.core);
-      // A new one each time: nothing of before the mute goes out after it.
-      else {
-        this.microphone = data.isHeard
-          ? new MicrophoneFrames(sampleRate, (frame) =>
-              this.core?.postMessage(frame satisfies FromSoundPort, [frame]),
-            )
-          : undefined;
-      }
+      else this.listen(data.listening);
     };
+  }
+
+  private listen(listening: number | null) {
+    this.microphone = undefined;
+    if (listening === null) return;
+    this.core?.postMessage({ listening } satisfies FromSoundPort);
+    // A new one each time: nothing of before a mute goes out after it.
+    this.microphone = new MicrophoneFrames(sampleRate, (frame) =>
+      this.core?.postMessage(frame satisfies FromSoundPort, [frame]),
+    );
   }
 
   private join(core: MessagePort) {

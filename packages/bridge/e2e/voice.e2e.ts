@@ -150,11 +150,23 @@ test("a person talks with the assistant, also after the microphone was refused",
         await test.step("a refused microphone is told, and the call stays", async () => {
           // The server denies a call until its last speech model is loaded. One
           // that it takes gets a state.
+          const states = async () =>
+            (await received(tab, "voice.state")) as Messages["voice.state"][];
+          let statesBefore = 0;
           await expect(async () => {
-            if (await start.isVisible()) await start.click();
+            if (await start.isVisible()) {
+              statesBefore = (await states()).length;
+              await start.click();
+            }
             await expect
-              .poll(() => received(tab, "voice.state"), { timeout: 3000 })
-              .not.toHaveLength(0);
+              .poll(
+                async () =>
+                  (await states())
+                    .slice(statesBefore)
+                    .some(({ state }) => state === "listening"),
+                { timeout: 3000 },
+              )
+              .toBe(true);
           }).toPass({ timeout: TURN_WAIT_MS });
           await expect(notice).toBeVisible();
           await expect(tab.getByRole("button", { name: "End" })).toBeVisible();
@@ -184,9 +196,13 @@ test("a person talks with the assistant, also after the microphone was refused",
               { timeout: TURN_WAIT_MS },
             )
             .toBe(true);
-          const heard = (await reports()).map((r) => r.samples_played);
+          const stop = (await reports()).find((r) => r.playback_stopped);
+          // The audio thread says itself what it played: the core would also
+          // count speech as heard without a speaker.
+          const rendered = await tab.evaluate(() => window.renderedSamples);
+          expect(stop?.samples_played).toBe(rendered);
           // Speaking it twice gives not quite the same length.
-          expect(Math.max(...heard)).toBeGreaterThan(answerSamples * 0.8);
+          expect(rendered).toBeGreaterThan(answerSamples * 0.8);
           await expect(
             tab.getByText("The browser plays no sound yet."),
           ).toBeHidden();

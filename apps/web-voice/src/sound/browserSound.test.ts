@@ -45,6 +45,8 @@ function setUp({ keepsMicrophone = false } = {}) {
     /** The browser asks the person, who does not answer. */
     isAsking: false,
     outputFails: false,
+    joiningFails: false,
+    closedOutputs: 0,
     isPlaying: true,
     /** The browser starts or stops playing by itself. */
     play: (_isPlaying: boolean) => {},
@@ -79,10 +81,13 @@ function setUp({ keepsMicrophone = false } = {}) {
         openCorePort: () => ({}) as MessagePort,
         resume: () => {},
         isPlaying: () => browser.isPlaying,
-        hear: (microphone) => {
-          browser.isHeard = microphone !== undefined;
+        hear: (heard) => {
+          if (heard && browser.joiningFails) throw new Error("other rates");
+          browser.isHeard = heard !== undefined;
         },
-        close: () => {},
+        close: () => {
+          browser.closedOutputs++;
+        },
       };
     },
   };
@@ -98,6 +103,7 @@ function setUp({ keepsMicrophone = false } = {}) {
     core: {
       join: () => sent.push("join"),
       leave: () => sent.push("leave"),
+      listen: (listening) => sent.push(`listen ${listening ?? "no more"}`),
       microphoneQuiet: () => sent.push("quiet"),
     },
     devices,
@@ -105,13 +111,16 @@ function setUp({ keepsMicrophone = false } = {}) {
     capabilities: {},
     keepsMicrophone,
   });
+  const allNews = () =>
+    sent.splice(0).filter((what) => what !== "session.capabilities");
   return {
     sound,
     browser,
     show,
     /** What went out since the last look, without the capabilities. */
-    news: () =>
-      sent.splice(0).filter((what) => what !== "session.capabilities"),
+    allNews,
+    /** The same, also without what is only for the core's own worker. */
+    news: () => allNews().filter((what) => !what.startsWith("listen")),
     async startCall() {
       sound.bridge.send("call.start", { assistant: "jeff" });
       await settle();
@@ -121,20 +130,22 @@ function setUp({ keepsMicrophone = false } = {}) {
 }
 
 test("a call opens the microphone at the touch, and lets go of it at its end", async () => {
-  const { sound, browser, news, startCall } = setUp();
+  const { sound, browser, allNews, startCall } = setUp();
   expect(browser.openCount).toBe(0);
   await startCall();
   expect(browser.isHeard).toBe(true);
-  expect(news()).toEqual(["call.start", "join"]);
+  expect(allNews()).toEqual(["call.start", "join", "listen 1"]);
 
-  // The silence goes before the mute, so that the turn ends.
+  // No frame comes after the silence, and the silence goes before the mute.
   sound.bridge.send("call.mute", { muted: true });
   expect(browser.isHeard).toBe(false);
+  expect(allNews()).toEqual(["listen no more", "quiet", "call.mute true"]);
   sound.bridge.send("call.mute", { muted: false });
   expect(browser.isHeard).toBe(true);
-  expect(news()).toEqual(["quiet", "call.mute true", "call.mute false"]);
+  expect(allNews()).toEqual(["listen 2", "call.mute false"]);
 
   sound.bridge.send("call.end", {});
+  expect(allNews()).toEqual(["listen no more", "call.end"]);
   expect(browser.isHeard).toBe(false);
   expect(browser.openMicrophones).toBe(0);
 });
@@ -264,6 +275,50 @@ test("a browser that cannot play at all leaves no microphone open", async () => 
   sound.tryAgain();
   await settle();
   expect(browser.isHeard).toBe(true);
+});
+
+test("sound that Safari left silent for good is made anew at a touch", async () => {
+  const { sound, browser, startCall } = setUp();
+  await startCall();
+  browser.play(false);
+  // More changes do not put the notice off.
+  await vi.advanceTimersByTimeAsync(PLAYING_WAIT_MS / 2);
+  browser.play(false);
+  await vi.advanceTimersByTimeAsync(PLAYING_WAIT_MS / 2);
+  expect(sound.problem()).toBe("no_sound");
+  browser.isPlaying = true;
+  sound.tryAgain();
+  await settle();
+  expect(browser.closedOutputs).toBe(1);
+  expect(sound.problem()).toBeUndefined();
+  expect(browser.isHeard).toBe(true);
+});
+
+test("a microphone the browser cannot join is let go of, and told", async () => {
+  const { sound, browser, news, startCall } = setUp();
+  browser.joiningFails = true;
+  await startCall();
+  expect(sound.problem()).toBe("taken");
+  expect(browser.openMicrophones).toBe(0);
+  expect(news()).toEqual(["call.start", "join", "quiet", "call.mute true"]);
+});
+
+test("a page without a trusted certificate says so, also when it cannot play", async () => {
+  const { sound, browser, startCall } = setUp();
+  browser.failure = "no_certificate";
+  browser.outputFails = true;
+  await startCall();
+  expect(sound.problem()).toBe("no_certificate");
+});
+
+test("nothing opens any more once it is closed", async () => {
+  const { sound, browser, startCall } = setUp();
+  await startCall();
+  sound.close();
+  expect(browser.openMicrophones).toBe(0);
+  sound.tryAgain();
+  await startCall();
+  expect(browser.openCount).toBe(1);
 });
 
 test("a question of the browser that nobody answers is told, and can be asked again", async () => {
