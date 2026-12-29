@@ -48,6 +48,7 @@ pub fn start_updates(state: &AppState, stop_requested: Arc<Notify>) {
                 state.config.data_dir.clone(),
                 stop_requested,
                 crate::bootstrap::served_admin_dir(state.config.admin_dir.clone()),
+                crate::bootstrap::served_web_app_dir(state.config.web_app_dir.clone()),
             )));
     }
     state.update.tell_rolled_back();

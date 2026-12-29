@@ -1,7 +1,7 @@
 //! Where the installed programs and the hand-off files are in the data folder.
 //!
 //! ```text
-//! versions/<version>/heem-server   one folder per installed version (and admin/)
+//! versions/<version>/heem-server   one folder per installed version (and admin/, web-app/)
 //! versions/current                 link to the folder that runs
 //! versions/previous                link to the folder that ran before
 //! update/pending                   "<new version>\n<old version>\n<database copy file name>\n<phase>", until the new version is ready

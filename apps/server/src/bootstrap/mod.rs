@@ -13,6 +13,7 @@ mod spoken_notifications;
 mod state;
 mod voice;
 pub(crate) mod voice_session;
+mod web_app;
 
 use std::fmt;
 use std::io;
@@ -34,11 +35,12 @@ pub use notifications::{
     HOUSEHOLD_TIME_ZONE_SETTING, HouseholdCalendar, NOTIFICATION_ROUTING_RULES_SETTING,
     QUIET_HOURS_SETTING, TIME_ZONE_FROM_DEVICE_SETTING, is_known_time_zone,
 };
-pub(crate) use routes::served_admin_dir;
+pub(crate) use routes::{INSTALLED_ADMIN_DIR_NAME, served_admin_dir};
 pub use routes::{http_router, https_router};
 pub use state::AppState;
 pub use voice::WAKE_WORD_SENSITIVITY_SETTING;
 pub use voice_session::{SummonerCheck, VoiceEngines, VoiceWiring, is_stop_word};
+pub(crate) use web_app::{INSTALLED_WEB_APP_DIR_NAME, served_web_app_dir};
 
 use crate::db::Database;
 use crate::settings::SqliteSettingStore;
@@ -61,6 +63,10 @@ pub struct ServerConfig {
     /// next to the server program, when that holds an `index.html`, and the
     /// test page when neither exists.
     pub admin_dir: Option<PathBuf>,
+    /// The folder with the web app's build, served at `/app`. When not set, the
+    /// `web-app` folder next to the server program is served when it holds an
+    /// `index.html`.
+    pub web_app_dir: Option<PathBuf>,
     /// Tools added at start-up, besides the modules' tools. Used by tests.
     pub extra_tools: Vec<Arc<dyn Tool>>,
     /// The address of the releases list (a GitHub releases page as JSON). Update
@@ -78,6 +84,7 @@ impl fmt::Debug for ServerConfig {
             .field("http_port", &self.http_port)
             .field("announce_on_mdns", &self.announce_on_mdns)
             .field("admin_dir", &self.admin_dir)
+            .field("web_app_dir", &self.web_app_dir)
             .field("extra_tools", &self.extra_tools.len())
             .field("update_releases_url", &self.update_releases_url)
             .finish()
@@ -94,6 +101,7 @@ impl ServerConfig {
             http_port: 80,
             announce_on_mdns: true,
             admin_dir: None,
+            web_app_dir: None,
             extra_tools: Vec::new(),
             update_releases_url: None,
             update_public_key: None,

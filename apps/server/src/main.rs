@@ -12,8 +12,8 @@ use tracing_subscriber::util::SubscriberInitExt;
 /// The data folder when none is given.
 const DEFAULT_DATA_DIR: &str = "/var/lib/heem";
 
-/// Read the options: `--data-dir`, `--admin-dir`, `--https-port` and
-/// `--http-port`. The data folder can also come from the `HEEM_DATA_DIR`
+/// Read the options: `--data-dir`, `--admin-dir`, `--web-app-dir`,
+/// `--https-port` and `--http-port`. The data folder can also come from the `HEEM_DATA_DIR`
 /// environment variable, and the admin panel's folder from `HEEM_ADMIN_DIR`.
 /// Update checking is on when `HEEM_UPDATE_RELEASES_URL` and
 /// `HEEM_UPDATE_PUBLIC_KEY` are both set.
@@ -26,6 +26,7 @@ fn read_config(
 ) -> Result<ServerConfig, String> {
     let mut data_dir = data_dir_from_environment.map(PathBuf::from);
     let mut admin_dir = admin_dir_from_environment.map(PathBuf::from);
+    let mut web_app_dir = None;
     let mut https_port = 443;
     let mut http_port = 80;
     while let Some(argument) = arguments.next() {
@@ -37,6 +38,7 @@ fn read_config(
         match argument.as_str() {
             "--data-dir" => data_dir = Some(PathBuf::from(value("--data-dir")?)),
             "--admin-dir" => admin_dir = Some(PathBuf::from(value("--admin-dir")?)),
+            "--web-app-dir" => web_app_dir = Some(PathBuf::from(value("--web-app-dir")?)),
             "--https-port" => {
                 https_port = value("--https-port")?
                     .parse()
@@ -54,6 +56,7 @@ fn read_config(
     config.https_port = https_port;
     config.http_port = http_port;
     config.admin_dir = admin_dir;
+    config.web_app_dir = web_app_dir;
     config.update_releases_url = update_releases_url;
     config.update_public_key = update_public_key;
     Ok(config)
