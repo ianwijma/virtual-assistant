@@ -10,8 +10,8 @@ Status: draft.
 | Client | Document | Kind of device | First release |
 |---|---|---|---|
 | Desktop client | [desktop.md](desktop.md) | Personal | Linux; macOS and Windows after |
-| Phone and tablet app | [mobile.md](mobile.md) | One app, set up as personal or as household | Android; iOS after, planned for |
-| Household tablet | [household-tablet.md](household-tablet.md) | The app as a household device, in a room: in kiosk mode, or full screen on a computer | Android and Linux; iOS after |
+| Phone and tablet app | [mobile.md](mobile.md) | One app, set up as personal or as household | Android. An iPhone and an iPad use the web app |
+| Household tablet | [household-tablet.md](household-tablet.md) | The app as a household device, in a room: in kiosk mode, or full screen on a computer | Android and Linux. An iPad uses the web app |
 | Admin panel | [web-admin.md](web-admin.md) | A web application | Yes |
 | Web app | [web-voice.md](web-voice.md) | The phone and tablet app in a browser, set up as personal or as household | Yes |
 

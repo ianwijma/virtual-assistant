@@ -3,7 +3,8 @@
 The app for phones and tablets, in personal use and as a household voice
 device. Part of [the clients design](README.md).
 
-Status: draft. Android is in the first release. iOS follows after it and
+Status: draft. Android is in the first release. An iOS app is set aside: an
+iPhone uses the web app (decision 2629). It was to follow after it and
 is planned for from the start.
 
 ## Two uses
@@ -72,6 +73,9 @@ which screen it opens on, in the settings of the app on that device.
 - **A call has one device message each for starting, muting and ending
   it:** `call.start`, `call.mute` and `call.end`. See
   [the protocol](../server/protocol.md).
+- **A widget starts a conversation** (decision 2632). A touch on it opens
+  Heem, and the assistant listens at once. How it looks is not designed yet.
+  See [the plan](../../../web-app-iphone-plan.md#widget-design).
 - **A touch on a clipboard item copies it to the phone.** Holding it
   opens the item, with its whole content and where and when it was
   copied. Its buttons are the actions of the desktop: Copy, Open, Save to
@@ -298,13 +302,18 @@ admin's approval. See [pairing](../server/pairing.md).
 
 ## iOS and macOS
 
-iOS and macOS are built after the first release. A Mac is planned to be
+**An iPhone and an iPad use the [web app](web-voice.md#iphone-and-ipad)**
+(decision 2629). An iOS app is set aside, without a date. What it would need
+is in [the research](../../../reference/ios.md). The rest of this section on
+iOS holds only if it is taken up again.
+
+macOS is built after the first release. A Mac is planned to be
 available by then; until then a macOS build can be made in GitHub's CI.
 The project publishes its own builds for each platform. Someone who
 builds their own version publishes it themselves.
 
-**Notifications reach an iPhone through a small relay run by the
-project,** once iOS is built, after the first release. The relay sends a
+**Notifications would reach an iOS app through a small relay run by the
+project.** The relay sends a
 wake-up without content through Apple's push. The iPhone then fetches
 the notification from the home server itself, so the relay never sees
 what it says.
@@ -317,6 +326,10 @@ dependency under the GPL that lacks such a permission. See
 
 ## Open questions
 
+- Does the widget also start listening on a locked phone, and is it in the
+  first release?
+  Reading: the phone asks to be unlocked first, and then Heem listens. It is
+  in the first release, like the rest of its plan.
 - Which component is the assistant's card on top of the Overview? The
   phone design and the components page show it, but no component is
   named for it. The screens package draws it with a notification row for

@@ -188,7 +188,8 @@ Status: draft. Only the outline is decided.
   computer or a web app, the server never sends that device the ring itself,
   and a phone or tablet only the late one above. It falls back to other
   devices only when that device is not connected, or is a web app that did
-  not report in time. The owner's words: "the device's timer, because you are at the device".
+  not report in time. The one notification to a closed web app, below, is not
+  a ring. The owner's words: "the device's timer, because you are at the device".
 - **The desktop app rings timers from its own copy.** The package "Timer
   and list messages" wires the device tables, the event apply, the due
   runner and the `timer.rang_on_device` report into the desktop app, in a
@@ -312,6 +313,16 @@ Status: draft. Only the outline is decided.
   that person has no phone or was not recognised. Without any of these it
   shows on the page as missed, and rings there once as soon as the page can
   make a sound again.
+- **A personal web app that is closed also gets one notification** when a
+  timer or an alarm of its own is due (decision 2631), where notifications
+  are switched on. It is an ordinary notification, which a phone may show
+  without a sound, so it does not count as a ring: the ring still goes to the
+  other devices as above. It is not sent for one that was stopped or settled
+  before that. See
+  [a web app that is closed](notifications-and-routing.md#a-web-app-that-is-closed).
+- **Heem says so when it is set.** A timer or an alarm set on a personal web
+  app, by hand or through an assistant, comes with a line that this device
+  does not ring while Heem is closed.
 
 ## Open questions
 

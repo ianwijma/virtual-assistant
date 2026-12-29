@@ -220,10 +220,12 @@ approvals and questions from an assistant. How it looks is in
 - **There is always a fallback.** A notification that matches no rule is
   never lost. A personal one goes to its owner's phone, and to each personal
   [web app](../clients/web-voice.md#notifications) of theirs that is open at
-  that moment (decision 2586), with or without a phone. With neither it goes
+  that moment (decision 2586), or closed with
+  [notifications switched on](#a-web-app-that-is-closed), with or without a
+  phone. With neither it goes
   only into the history. A personal approval that goes to the
   person's own devices reaches their desktops too. A household one goes to
-  the phone and the open personal web apps of every admin and into the
+  the phone and the same personal web apps of every admin and into the
   history (decision 2594). The notification of a
   [feedback report](feedback.md) goes to every admin's own desktops as
   well as their phone, as a report is reviewed on a desktop; a rule that
@@ -421,9 +423,30 @@ to personal devices.
 - **There is no Google push and no relay in the first release.** Away from
   home without Tailscale a phone gets nothing until it reconnects, and the
   app says so. UnifiedPush can come later.
-- **On an iPhone, after the first release,** a small relay run by the
-  project wakes the phone. See
-  [the phone and tablet app](../clients/mobile.md#ios-and-macos).
+- **An iPhone uses the web app** (decision 2629), as below.
+
+## A web app that is closed
+
+A personal web app gets notifications while it is closed, in every browser
+that can (decision 2630). The server sends them as Web Push, through the
+service of the browser's maker, without a relay of the project.
+
+- **Only where the person switched it on.** The browser then gives an
+  address of its own for that web app, which the server keeps with the
+  device. A household web app does not use it.
+- **It is sent when the page does not take the notification itself:** at once
+  when the web app is not connected, and after 10 seconds when it is
+  connected and did not confirm, as the browser may have paused it.
+- **Once for each delivery.** It carries the delivery id, so the page does
+  not alert again for one that was shown. A push does not confirm anything:
+  the delivery stays unconfirmed until the page has stored it. The limit of
+  128 below does not hold a push back.
+- **Quiet hours and snoozes hold it back** as they hold any delivery. A
+  change or a removal sends no push, since every push has to show something.
+- **What it says is encrypted for that one browser:** the title, the text,
+  cut to what fits in about 4 KB, and the ids the page needs.
+- **The server sends only to the known services** of Apple, Google, Mozilla
+  and Microsoft. An address that no longer exists is deleted.
 
 ## Devices confirm what they received
 
@@ -455,8 +478,8 @@ every kind and source (decision 1717).
   copy on the phone does not confirm. The admin panel keeps no
   copy: it confirms each message as soon as the page has it, so the server
   keeps nothing for it. The web app keeps a copy: it confirms once its
-  store in the browser has written the message, and it alerts only while
-  its page is open (decision 2548).
+  store in the browser has written the message. A push to a
+  [closed page](#a-web-app-that-is-closed) confirms nothing.
 - **Settled anywhere, the phone takes its system notification down**
   (decision 1719). A change that moves a notification to Settled, on
   another device or on the phone itself, is handled on the phone as a
@@ -618,5 +641,10 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-None at the moment.
+- Does a personal notification that matches no rule also go to a closed web
+  app, next to the open ones of decision 2586?
+  Reading: yes, where the person switched notifications on there. The same
+  holds for the household's notifications and the web apps of the admins.
+- When does the server count a web app as closed?
+  Reading: when it is not connected, or did not confirm within 10 seconds.
 

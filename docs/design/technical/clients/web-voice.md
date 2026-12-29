@@ -19,7 +19,8 @@ is not a design of its own. Like the app, it is one app in two forms:
 | Personal | The full app: talking, Overview, Timeline, lists, timers and settings, as on a person's phone |
 
 It is for devices the app does not support, and for people who do not want
-to install the app.
+to install the app. It is how Heem runs on an iPhone and an iPad (decision
+2629), see [below](#iphone-and-ipad).
 
 ## Where it opens
 
@@ -148,7 +149,9 @@ voice need home, as on every client.
 - **A timer rings only while the page is open.** A closed page cannot ring.
   A page in the background may be paused by the browser, and sound may need
   one touch on the page first. Then the ring goes to another device after
-  10 seconds (decision 2591), see [timers](../server/timers.md).
+  10 seconds (decision 2591), see [timers](../server/timers.md). A closed
+  personal page gets one notification when it is due, and Heem says so when
+  the timer or alarm is set (decision 2631).
 - **A browser may delete the copy.** Safari may do so after 7 days on which
   the browser was used but nobody touched this site. A web app that is
   opened from the Home Screen keeps its own copy, for which this does not
@@ -187,20 +190,28 @@ voice need home, as on every client.
 
 ## Notifications
 
-A personal page shows notifications only while it is open (decision 2548).
-Notifications to a closed page would go through Google, Apple or Mozilla.
-Who wants them at any time installs the app.
+A personal page shows notifications while it is open and while it is closed,
+in every browser that can (decision 2630).
 
 - **They come to every personal web app that is open** (decision 2586), next
-  to the person's phone, unless a rule of the person says otherwise. See
+  to the person's phone, unless a rule of the person says otherwise, and to
+  a closed one where notifications are switched on. See
   [notifications and routing](../server/notifications-and-routing.md).
+- **To a closed page they go through the maker of the browser:** Apple,
+  Google, Mozilla or Microsoft. The text is encrypted for that one browser,
+  so the maker cannot read it. It does see that this browser gets a
+  notification, when, and about how long it is. The page says so where
+  notifications are switched on.
+- **The home server needs the internet for that,** and so does the device.
+  It then works away from home too, without Tailscale. Opening Heem there
+  still needs Tailscale.
 - **Inside the page they are the same as in the app:** the same list, cards
   and actions.
 - **The browser's own notifications are used too** (decision 2582), when the
   person allows them. They show while the page is open but not in view, and
-  never from a closed page (decisions 2548 and 2592). The page makes them
-  itself, through its service worker since most phone browsers want that, so
-  nothing goes through another company. Where a browser cannot show them,
+  while it is closed. An open page makes them itself, through its service
+  worker since most phone browsers want that, so nothing goes through
+  another company then. Where a browser cannot show them,
   the list in the page still has them. A browser that paused the page may
   show one late.
 - **They say the title and the text,** as the app does (decision 2585). The
@@ -212,10 +223,28 @@ Who wants them at any time installs the app.
   how to allow them later.
 - **They belong to the person who is signed in.** One is taken away when it
   is settled, and all of them at a reset, a sign-out or when home removed
-  the device.
+  the device. A closed page cannot take one away: it does so when it opens.
+  After a sign-out, a reset or a removal the server sends that browser
+  nothing any more.
 - **A notification counts as received once it is stored** in the saved copy.
-  When the page opens again, it catches up without telling the same thing
-  twice.
+  One that was shown while the page was closed is stored when it opens. When
+  the page opens again, it catches up without telling the same thing twice.
+
+## iPhone and iPad
+
+The web app is what an iPhone and an iPad use, from iOS 26 (decisions 2629
+and 2634). An older version may open the page, but it is not tested. The
+work is in [the plan](../../../web-app-iphone-plan.md), and what iOS allows
+in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
+
+- **It belongs on the Home Screen.** Only there does iOS allow notifications
+  while it is closed, and the saved copy is not cleared after 7 days. The
+  page shows how, before the set-up, since Safari and the icon each keep a
+  set-up of their own.
+- **Talking takes one touch after opening it.** iOS asks for the microphone
+  again at each start (reported). A widget is not possible for a web app.
+- **An iPad in a room is a household web app.** Guided Access, which a person
+  starts by hand, can hold it in Heem.
 
 ## How it is built
 
@@ -250,7 +279,19 @@ Assumed, needing a build to confirm:
   low-power box.
 - The figure runs well enough through WebGL 2 in the browser of a tablet
   of about four years old.
+- A service worker and push work on an iPhone with the household's own
+  certificate, once it is trusted there.
 
 ## Open questions
 
-None at the moment.
+- A closed web app gets one notification for an alarm that is due. The owner
+  was asked about the iPhone. Does it hold for the other browsers too?
+  Reading: yes, for every closed personal web app with notifications on.
+- A person set up the web app at the household's address and at the Tailscale
+  address on one phone. Which one notifies?
+  Reading: each one where it was switched on. The page advises to switch it
+  on in one of them.
+- A notification was settled on another device while the web app is closed.
+  Does it go away?
+  Reading: only when the page opens, since a browser does not let a closed
+  page do something unseen.
