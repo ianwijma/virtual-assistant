@@ -209,6 +209,8 @@ export type SettingsViewProps = {
   showVibration?: boolean;
   /** Leave out settings for a desktop only (the phone has no launcher). */
   hideDesktopOnly?: boolean;
+  /** Leave out the settings of sounds, for a device that plays none. */
+  hideSounds?: boolean;
   /** The small rows of what plays and of a call, under the page and in a place of their own. */
   playingRow?: ReactNode;
   /**
@@ -321,6 +323,7 @@ export function SettingsView({
   showOpeningScreen = false,
   showVibration = false,
   hideDesktopOnly = false,
+  hideSounds = false,
   microphoneApi,
   cardTextApi,
   appUpdateApi,
@@ -639,6 +642,7 @@ export function SettingsView({
           !(
             hideDesktopOnly && desktopOnlySettings.has(definition.setting_key)
           ) &&
+          !(hideSounds && definition.group_id === "sound") &&
           (!search.trim() ||
             matches(definition.label, search) ||
             matches(definition.description, search)),
@@ -650,6 +654,7 @@ export function SettingsView({
       showOpeningScreen,
       showVibration,
       hideDesktopOnly,
+      hideSounds,
       householdDevices,
     ],
   );

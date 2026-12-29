@@ -88,7 +88,8 @@ browser is another device.
 It works as for the admin panel (decision 2547). The plain HTTP address
 serves the page with the household's own certificate and the steps to
 install it, and the buttons "Open web app" and "Open admin panel" (decision
-2614). `/app` at the plain HTTP address shows that page too (decision 2617).
+2614). `/app`, and each address under it, shows that page too at the plain
+HTTP address (decision 2617).
 See [networking](../server/networking.md#ports-and-addresses).
 
 A browser that does not trust the certificate first shows a warning. Where
@@ -145,6 +146,24 @@ after it was closed in between. See [pairing](../server/pairing.md).
 - **A saved copy that is damaged is cleared only when the person says so.**
   The page says "Heem cannot open what this browser saved", with "Try again"
   and "Reset this app" (decision 2663).
+
+## The pages of a personal web app
+
+They are those of the [phone app](mobile.md#the-main-screens), on the same
+bar and in the same "All" menu. Four points differ or are chosen for a
+browser:
+
+- **The browser's Back button goes to the page that was open before,** as on
+  every website (decision 2666). The phone app goes out step by step instead.
+- **It opens on the page chosen under "Opens on"** in its settings (decision
+  2667). An address of a page, or loading the page anew, opens that page.
+- **Clipboard is not in the menu** until its page is built (decision 2668).
+- **On a wide window the settings have two panels,** as on the computer: the
+  groups at the left and the chosen group beside it (decision 2669). A narrow
+  window has the phone's list first.
+
+A link to the admin panel opens nothing while home cannot be reached. The
+page says so at once.
 
 ## While home cannot be reached
 

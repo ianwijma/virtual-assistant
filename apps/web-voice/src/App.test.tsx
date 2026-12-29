@@ -284,7 +284,6 @@ test("a personal browser is the app by typing alone, with no way to call", async
   expect(names.filter(Boolean)).toEqual([
     "Back",
     "Look",
-    "Sound",
     "About you",
     "Feedback",
     "About",

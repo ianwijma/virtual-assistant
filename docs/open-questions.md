@@ -822,25 +822,6 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      It cannot tell a closed page from one that is open without home. That
      page may ring by itself and get the notification too.
      (from decision 2630) [notifications and routing]
-156. What does the browser's own Back button do in a personal web app?
-     Suggested answer: it goes to the page that was open before, as on every
-     website. In the phone app Back goes out step by step to the screen the
-     app opens on.
-     (from slice 7 of the web app) [web app]
-157. Which page does a personal web app open on?
-     Suggested answer: the one chosen under "Opens on" in the settings, as on
-     the phone. An address of a page, or loading the page anew, opens that
-     page.
-     (from slice 7 of the web app) [web app]
-158. Clipboard is in the menu of the phone app, but its page is not built
-     there yet. Is it in the menu of the web app?
-     Suggested answer: no, it is left out until the page is built.
-     (from slice 7 of the web app) [web app]
-159. How are the settings laid out on a wide window of the web app?
-     Suggested answer: as on the computer, with the groups in a panel at the
-     left and the chosen group beside it. A narrow window has the phone's
-     list first.
-     (from slice 7 of the web app) [web app]
 
 ## 1. Now
 

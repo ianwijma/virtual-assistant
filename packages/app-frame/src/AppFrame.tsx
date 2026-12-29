@@ -91,11 +91,13 @@ export function startAppFrame(bridge: Bridge, platform: AppPlatform) {
   // A main window made again gets the latest session state at once, before the
   // screens mount: the session facts listen from the start too. The screens get
   // the hub's bridge, so the store is watched on that same one.
-  watchSession(notificationHub.bridge);
+  const session = watchSession(notificationHub.bridge);
   watchVoiceState(notificationHub.bridge);
   watchQuietState(notificationHub.bridge);
-  /** Opens a page of the admin panel, and gives why that failed. */
-  const openPanelPage = async (page: string) => {
+  /** Opens the admin panel, or a page of it, and gives why that failed. */
+  const openPanelPage = async (page?: string) => {
+    // Nobody would answer: a browser would show an empty tab until then.
+    if (!session.facts.signedIn) return "Home cannot be reached.";
     const result = await openAdminPanel(
       notificationHub.bridge,
       platform.openPage,
@@ -221,7 +223,6 @@ export function AppFrame({
   const platform = usePlatform();
   const {
     isPhoneApp: phone,
-    openPage,
     watchTappedNotification,
     mainWindow,
     launcher,
@@ -522,14 +523,12 @@ export function AppFrame({
     (page?: string) => {
       setAdminBusy(true);
       setAdminError(undefined);
-      void openAdminPanel(notificationHub.bridge, openPage, page).then(
-        (result) => {
-          setAdminBusy(false);
-          if (!result.ok) setAdminError(result.error);
-        },
-      );
+      void openPanelPage(page).then((problem) => {
+        setAdminBusy(false);
+        setAdminError(problem);
+      });
     },
-    [notificationHub, openPage],
+    [openPanelPage],
   );
   const adminLink: AllAreasLink = {
     key: "admin-panel",
@@ -768,6 +767,7 @@ export function AppFrame({
                 personId === undefined ? ["reset"] : ["reset", "sign_out"],
             }}
             hideDesktopOnly={!isComputerApp}
+            hideSounds={!platform.canTalk}
             showOpeningScreen={hasOpeningScreen}
             showVibration={phone && deviceForm() === "phone"}
             // A household device has no person it could be about.
