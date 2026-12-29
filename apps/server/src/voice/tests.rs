@@ -491,6 +491,21 @@ async fn sound_while_muted_reaches_no_turn_and_sound_after_unmuting_does() {
     assert_eq!(device.texts()[0].append, "hello");
 }
 
+/// The pause that ends a sentence can be 5 seconds, and a muted device sends none of it.
+#[tokio::test]
+async fn a_mute_gives_the_recogniser_the_whole_pause_that_ends_a_sentence() {
+    let received = Arc::new(Mutex::new(Vec::new()));
+    let stt = RecordingStt {
+        // Three of sound, and then five seconds.
+        after_frames: 3 + 250,
+        received,
+    };
+    let mut device = device_with(Arc::new(stt), Arc::new(MarkedVoice), timelines());
+    device.say(3);
+    device.session.end_sentence(5000);
+    device.wait_until(|seen| binaries(seen) == 4).await;
+}
+
 #[tokio::test]
 async fn the_request_sound_and_the_answer_sound_arrive_whole_and_in_order() {
     let received = Arc::new(Mutex::new(Vec::new()));
