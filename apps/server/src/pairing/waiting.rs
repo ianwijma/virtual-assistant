@@ -46,7 +46,9 @@ pub struct WaitingRequest {
     /// Whether an admin approved it. It stays until the device says hello with its
     /// credential, also when the device was connected.
     pub approved: bool,
-    /// Whether an admin rejected it. It stays until the device has heard that.
+    /// Whether an admin rejected it. It stays until its device announces itself with
+    /// the token, or for 90 days: also when a connected device was told, as the server
+    /// cannot know that the answer arrived.
     pub rejected: bool,
 }
 

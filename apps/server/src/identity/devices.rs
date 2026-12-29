@@ -220,10 +220,10 @@ impl Identity {
             .map(|changed| (changed > 0).then_some(credential))
     }
 
-    /// Undo [`Self::register_device_with_invite`] for a request that was withdrawn
-    /// while it was approved: revoke the device if it is not revoked yet, and give
-    /// the invite its use back in any case, in one transaction. Call it once per
-    /// approval.
+    /// Undo [`Self::register_device_with_invite`] for a device that has not said
+    /// hello with its credential: revoke it if it is not revoked yet, give the invite
+    /// its use back in any case and remove its request to join, in one transaction.
+    /// Call it once per grant.
     pub fn undo_device_with_invite(
         &self,
         id: &DeviceId,
@@ -243,6 +243,7 @@ impl Identity {
                     [code],
                 )?;
             }
+            tx.execute("DELETE FROM waiting_devices WHERE device_id = ?1", [&id.0])?;
             tx.commit()
         })
     }

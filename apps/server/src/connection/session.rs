@@ -3419,20 +3419,21 @@ impl Session {
     }
 
     /// Take out the request of a waiting token. One that was approved had its device
-    /// registered, which never came for its credential: that is undone, as for a grant
-    /// that was never delivered, and the invite gets its use back. Must not call the
+    /// registered, which has not said hello with its credential yet, also when the grant
+    /// reached it: that is undone, and the invite gets its use back. Must not call the
     /// connections' registry.
     fn take_back_request(&self, token: &str) -> Result<Option<WaitingRequest>, PortError> {
         let Some(request) = self.state.waiting_devices.request_of_token(token)? else {
             return Ok(None);
         };
-        // The request first: without it the invite's use is never given back twice.
-        self.state.waiting_devices.remove(&request.device)?;
         if request.approved {
+            // The device, the invite's use and the row of the request, all or nothing.
             self.state
                 .identity
                 .undo_device_with_invite(&request.device, request.invite.as_deref())?;
         }
+        // The row of one that was not approved, and the live link of any.
+        self.state.waiting_devices.remove(&request.device)?;
         Ok(Some(request))
     }
 
