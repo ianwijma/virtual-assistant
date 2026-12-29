@@ -173,6 +173,7 @@ test("after a reload on the provider step, a changed address is said and Back sh
   keepTyped("setup/seen-household-address", "home-a.lan");
   const sent: Record<string, unknown>[] = [];
   let suggest = () => {};
+  let stored = "home-b.lan";
   const bridge = {
     send: () => {},
     on: () => () => {},
@@ -184,7 +185,7 @@ test("after a reload on the provider step, a changed address is said and Back sh
       suggest();
       return {
         type: "setup.refused",
-        body: { reason: "household_address_changed", detail: "home-b.lan" },
+        body: { reason: "household_address_changed", detail: stored },
       };
     },
   } as unknown as Bridge;
@@ -209,12 +210,15 @@ test("after a reload on the provider step, a changed address is said and Back sh
   await screen.findByText(/was changed to home-b\.lan in another window/);
   expect(sent[0]?.household_address).toBe("home-a.lan");
 
-  // A third one, not shown here: Continue sends the one the line names.
+  // A third one, not shown here: Continue sends the one the line names, and is
+  // refused with the third.
+  stored = "home-c.lan";
   suggest = () => view.rerender(step("home-c.lan"));
   view.rerender(step("home-c.lan"));
   await press("Continue");
   await waitFor(() => expect(sent).toHaveLength(2));
   expect(sent[1]?.household_address).toBe("home-b.lan");
+  await screen.findByText(/was changed to home-c\.lan in another window/);
 
   await press("Back");
   await screen.findByRole("heading", { name: "Your household" });
