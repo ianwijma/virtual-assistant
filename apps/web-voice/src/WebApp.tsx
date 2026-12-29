@@ -181,7 +181,7 @@ export function WebApp({
         }
         // Only home can take the request back.
         onStartOver={
-          connection === "connected"
+          connection === "connected" && view.isAnnounced
             ? () => session.current?.startOver()
             : undefined
         }

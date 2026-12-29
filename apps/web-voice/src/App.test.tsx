@@ -268,8 +268,10 @@ test("who stops waiting goes on waiting until home took the request back", async
     const startOver = () =>
       screen.queryByRole("button", { name: "Start over" });
     const problem = () => screen.queryByText("Home did not answer. Try again.");
-    expect(startOver()).toBeNull();
     await say(...welcome());
+    // Home may still make a new request, with another token.
+    expect(startOver()).toBeNull();
+    await say("signin.waiting", { waiting_token: "t1" });
     await press("Start over");
     await press("Start over");
     expect(bodiesOf("signin.withdraw")).toEqual([{ waiting_token: "t1" }]);
@@ -286,6 +288,8 @@ test("who stops waiting goes on waiting until home took the request back", async
     expect(problem()).not.toBeNull();
     expect(bodiesOf("device_copy.waiting_registration_forget")).toEqual([]);
 
+    expect(startOver()).toBeNull();
+    await say("signin.waiting", { waiting_token: "t1" });
     await press("Start over");
     await say("signin.withdrawn", {});
     expect(bodiesOf("device_copy.waiting_registration_forget")).toHaveLength(1);
@@ -370,6 +374,7 @@ test("after a removal nothing shows, and the page waits until that is stored", a
 
 test("who stops waiting starts over only when that is stored", async () => {
   const { say, answers, loadAnew } = await openPage({
+    "signin.register": ["signin.waiting", { waiting_token: "t1" }],
     "signin.withdraw": ["signin.withdrawn", {}],
     "device_copy.waiting_registration_read": waits,
     "device_copy.waiting_registration_forget": [
