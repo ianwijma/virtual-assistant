@@ -3,7 +3,7 @@
 //! picked, and put back on the system clipboard.
 //!
 //! The history rows and the file on the device are the store's
-//! (`storage/clipboard.rs`); the server's route is `PUT/GET /clipboard/contents/{id}`
+//! (`crates/device-store/src/clipboard.rs`); the server's route is `PUT/GET /clipboard/contents/{id}`
 //! with the device's bearer credential.
 
 use std::path::{Path, PathBuf};

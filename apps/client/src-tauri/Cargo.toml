@@ -24,10 +24,8 @@ futures = { version = "0.3.34", default-features = false, features = ["alloc", "
 futures-timer = { version = "3.0.4" }
 heem-bridge = { path = "../../../crates/bridge", features = ["native-network", "tauri"] }
 heem-core = { path = "../../../crates/core" }
-# The household's time zone, by its name, with the server's own version and
-# rules. The zones are in the app: where a system keeps them differs, above all
-# on Android. MIT or Unlicense, and the zones are in the public domain.
-jiff = { version = "0.2.46", features = ["tzdb-bundle-always"] }
+# The device's SQLite store, shared with the browser build to come.
+heem-device-store = { path = "../../../crates/device-store" }
 heem-protocol = { path = "../../../crates/protocol" }
 # Decodes the JPEG of a copied image before it is pasted. Already in the build through arboard.
 image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
@@ -36,7 +34,6 @@ include_dir = "0.7.4"
 png = { version = "0.18.1", default-features = false }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
-rusqlite_migration = { version = "2.9.0", features = ["from-directory"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
 # The SHA-256 of the bytes of a copied image or file.

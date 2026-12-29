@@ -8,136 +8,26 @@
 //! transaction with the new position, so it is safe to run again at any time.
 
 use heem_bridge::relay::DeviceCopyReply;
-use heem_core::clipboard::device::{self, DeviceClipboardHistory, SystemClipboard};
+use heem_core::clipboard::device::{self, SystemClipboard};
 use heem_core::ports::PortError;
 use heem_core::ports::storage::ReadPositionStore;
 use heem_core::sync::SyncClient;
 use heem_protocol::clipboard::{
-    CLIPBOARD_DELETED, CLIPBOARD_EVENT_PREFIX, CLIPBOARD_PINNED, CLIPBOARD_SENT, ClipboardContent,
-    ClipboardCopied, ClipboardDeleted, ClipboardDeviceActionDone, ClipboardDeviceDelete,
-    ClipboardDeviceHistoryRead, ClipboardDeviceOpen, ClipboardDevicePaste, ClipboardDevicePasted,
-    ClipboardDevicePin, ClipboardDevicePreview, ClipboardDevicePreviewRead, ClipboardDeviceSave,
-    ClipboardDeviceSaved, ClipboardDeviceSecretWritten, ClipboardDeviceSend,
-    ClipboardDeviceWriteSecret, ClipboardHistoryLimit, ClipboardItemId, ClipboardItemSummary,
+    CLIPBOARD_DELETED, CLIPBOARD_EVENT_PREFIX, CLIPBOARD_PINNED, CLIPBOARD_SENT, ClipboardDeleted,
+    ClipboardDeviceActionDone, ClipboardDeviceDelete, ClipboardDeviceHistoryRead,
+    ClipboardDeviceOpen, ClipboardDevicePaste, ClipboardDevicePasted, ClipboardDevicePin,
+    ClipboardDevicePreview, ClipboardDevicePreviewRead, ClipboardDeviceSave, ClipboardDeviceSaved,
+    ClipboardDeviceSecretWritten, ClipboardDeviceSend, ClipboardDeviceWriteSecret, ClipboardItemId,
     ClipboardPinned, ClipboardSent,
 };
-use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Timestamp};
+use heem_protocol::ids::{ChangeId, LogId, Seq, Timestamp};
 use heem_protocol::sync::Change;
 use heem_protocol::{Envelope, sync::LogEvent};
 
 use crate::figures::ConnectionSource;
 use crate::storage::DeviceStore;
-use crate::storage::clipboard::{
-    ClipboardEffect, StoredClipboardContent, StoredClipboardItem, StoredClipboardRow,
-};
-
-/// The item as the device keeps it.
-pub fn stored_item(copied: &ClipboardCopied) -> StoredClipboardItem {
-    StoredClipboardItem {
-        clipboard_item_id: copied.clipboard_item_id.0.clone(),
-        content_kind: copied.content_kind.clone(),
-        plain_text: copied.plain_text.clone(),
-        cleaned_html: copied.cleaned_html.clone(),
-        source_app_name: copied.source_app_name.clone(),
-        source_device_id: copied.source_device_id.0.clone(),
-        copied_at_ms: copied.copied_at.0,
-        from_password_manager: copied.from_password_manager,
-        arrived_at_ms: None,
-        content: copied
-            .content
-            .as_ref()
-            .map(|content| StoredClipboardContent {
-                media_type: content.media_type.clone(),
-                file_name: content.file_name.clone(),
-                size_bytes: content.size_bytes,
-                content_sha256: content.content_sha256.clone(),
-                local_file_name: None,
-                uploaded_at_ms: None,
-            }),
-    }
-}
-
-fn summary(row: StoredClipboardRow) -> ClipboardItemSummary {
-    let StoredClipboardRow {
-        item,
-        pinned,
-        local_only,
-    } = row;
-    let content_on_device = item
-        .content
-        .as_ref()
-        .is_some_and(|content| content.local_file_name.is_some());
-    ClipboardItemSummary {
-        clipboard_item_id: ClipboardItemId(item.clipboard_item_id),
-        content_kind: item.content_kind,
-        plain_text: item.plain_text,
-        content: item.content.map(|content| ClipboardContent {
-            media_type: content.media_type,
-            file_name: content.file_name,
-            size_bytes: content.size_bytes,
-            content_sha256: content.content_sha256,
-        }),
-        content_on_device,
-        arrived_at: item.arrived_at_ms.map(Timestamp),
-        cleaned_html: item.cleaned_html,
-        source_app_name: item.source_app_name,
-        source_device_id: DeviceId(item.source_device_id),
-        copied_at: Timestamp(item.copied_at_ms),
-        pinned,
-        from_password_manager: item.from_password_manager,
-        local_only,
-    }
-}
-
-impl DeviceClipboardHistory for DeviceStore {
-    fn upsert_copied(&self, copied: &ClipboardCopied) -> Result<(), PortError> {
-        self.insert_clipboard_item(&stored_item(copied))
-    }
-
-    fn set_pinned(
-        &self,
-        clipboard_item_id: &ClipboardItemId,
-        pinned: bool,
-        at: Timestamp,
-    ) -> Result<(), PortError> {
-        self.set_clipboard_pin(&clipboard_item_id.0, pinned, at.0)
-    }
-
-    fn delete(&self, clipboard_item_id: &ClipboardItemId) -> Result<(), PortError> {
-        self.delete_clipboard_item(&clipboard_item_id.0)
-    }
-
-    fn mark_arrived(
-        &self,
-        clipboard_item_id: &ClipboardItemId,
-        at: Timestamp,
-    ) -> Result<(), PortError> {
-        self.mark_clipboard_arrived(&clipboard_item_id.0, at.0)
-    }
-
-    fn set_history_limit(&self, history_limit: ClipboardHistoryLimit) -> Result<(), PortError> {
-        self.set_clipboard_history_limit(history_limit)
-    }
-
-    fn list(
-        &self,
-        query: Option<&str>,
-        limit: u32,
-    ) -> Result<Vec<ClipboardItemSummary>, PortError> {
-        Ok(self
-            .clipboard_rows(query, limit)?
-            .into_iter()
-            .map(summary)
-            .collect())
-    }
-
-    fn get(
-        &self,
-        clipboard_item_id: &ClipboardItemId,
-    ) -> Result<Option<ClipboardItemSummary>, PortError> {
-        Ok(self.clipboard_item(&clipboard_item_id.0)?.map(summary))
-    }
-}
+use crate::storage::clipboard::ClipboardEffect;
+pub use crate::storage::clipboard::stored_item;
 
 /// The operating system's clipboard, written through arboard.
 pub struct ArboardClipboard;
@@ -756,8 +646,10 @@ mod tests {
     }
 
     use heem_protocol::clipboard::{
-        CLIPBOARD_COPIED, CLIPBOARD_DELETED, CLIPBOARD_PINNED, ClipboardDeviceHistoryRead,
+        CLIPBOARD_COPIED, CLIPBOARD_DELETED, CLIPBOARD_PINNED, ClipboardCopied,
+        ClipboardDeviceHistoryRead,
     };
+    use heem_protocol::ids::DeviceId;
     use serde_json::json;
 
     fn event(seq: u64, kind: &str, data: serde_json::Value) -> LogEvent {

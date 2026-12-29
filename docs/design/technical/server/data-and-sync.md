@@ -81,8 +81,27 @@ worked out again from the saved events, with the changes that still wait
 on top, in the transaction that takes the refused change out of the
 outbox. An occurrence this device rang already does not ring again.
 
+**The rules of the saved copy are written once, and the place where it is
+stored can be swapped** (decision 2628). The installed app and the web app
+share the device store, `crates/device-store`: the same SQLite, tables and
+rules. Under it sits a provider that keeps the database. In the installed
+app that is a file. In a browser it is the browser's own IndexedDB:
+
+- The page reads the saved blocks into memory when it opens, and SQLite
+  works there. Each save writes the blocks that changed, all or nothing.
+- **A change counts only once it is stored.** Before that nothing says that
+  it is saved, and nothing of it is sent. When the browser refuses the
+  save, the change is undone and the page says so.
+- **The newest tab has the copy.** Opening it takes the place of the tab
+  before, also of one that the browser paused. The check sits in the same
+  step as each save, so a tab that wakes up later cannot write over what
+  the newer one stored.
+- Pictures, figure packages and the contents of copied files lie next to
+  the database, as in the installed app, so they are not all in memory.
+- The admin panel does not load SQLite.
+
 On the Tauri clients the saved copy, the outbox and the read positions are
-kept in the device store (SQLite, `apps/client/src-tauri/src/storage`),
+kept in the device store (SQLite, `crates/device-store`),
 which the app opens in its data folder at start. The app builds its core
 with the sync client and hands it the device store's typed stores. A
 small change in `crates/bridge` lets `RelayCore` take the sync client
@@ -110,7 +129,7 @@ key-value store is allowed only for a cache.
 
 **Lists are kept on a device in tables of their own,** so that they are
 there while home cannot be reached. They sit in the device store, in
-`apps/client/src-tauri/src/storage`, and are added in a small pull
+`crates/device-store`, and are added in a small pull
 request of their own from the lists work, since the Device store package
 owns that folder. The table names are chosen in the build. The A2UI
 renderer and bundled layouts package copies synced list changes into
