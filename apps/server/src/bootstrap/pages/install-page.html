@@ -60,7 +60,10 @@ fieldset > input:checked + label { background: var(--accent); color: var(--on-ac
   fieldset > input:checked + label { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
 .steps { display: none; margin: 8px 0 0; padding: 0; list-style: none; gap: 16px 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
-#android:checked ~ .android, #ios:checked ~ .ios, #mac:checked ~ .mac, #windows:checked ~ .windows, #linux:checked ~ .linux, #firefox:checked ~ .firefox { display: block; display: grid; }
+#android:checked ~ .android, #ios:checked ~ .ios, #mac:checked ~ .mac, #windows:checked ~ .windows, #linux:checked ~ .linux, #firefox:checked ~ .firefox { display: block; }
+@supports (display: grid) {
+  #android:checked ~ .android, #ios:checked ~ .ios, #mac:checked ~ .mac, #windows:checked ~ .windows, #linux:checked ~ .linux, #firefox:checked ~ .firefox { display: grid; }
+}
 .steps li { font-size: 13px; line-height: 18px; color: var(--text-2); }
 /* A drawn screen. Its words are in the text under it too. */
 .screen { display: grid; gap: 6px; align-content: start; min-height: 156px; margin-bottom: 8px; padding: 14px 10px 10px; border: 2px solid var(--line); border-radius: 18px; background: var(--screen); font-size: 11px; line-height: 14px; }
