@@ -2,7 +2,7 @@
 //!
 //! The browser does TLS and trusts the server's certificate itself.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use futures::StreamExt;
@@ -17,6 +17,14 @@ use wasm_bindgen::closure::Closure;
 use web_sys::{BinaryType, Event, MessageEvent, WebSocket};
 
 use crate::keep_alive::{Beat, KeepAlive, PING_EVERY, is_own_pong, ping};
+
+/// With this many bytes still to be sent, a frame of the microphone is dropped:
+/// one second of sound. They are the only binary messages of a browser.
+const SOUND_WAITING_MAX: u32 = 32_000;
+
+/// So many frames of silence after a sound that went out are never dropped: 0.8 s,
+/// which goes before a mute to end what was said.
+const SILENCE_KEPT_FRAMES: u32 = 40;
 
 /// Opens a `WebSocket` for the address it is given.
 pub struct BrowserNetwork;
@@ -88,6 +96,7 @@ impl Network for BrowserNetwork {
             socket,
             frames: RefCell::new(Some(frames_out)),
             pinger,
+            silent_frames: Cell::new(0),
         }))
     }
 }
@@ -147,6 +156,24 @@ struct BrowserConnection {
     socket: HandledSocket,
     frames: RefCell<Option<mpsc::UnboundedReceiver<Frame>>>,
     pinger: AbortHandle,
+    /// Frames of silence since the last sound that went out.
+    silent_frames: Cell<u32>,
+}
+
+impl BrowserConnection {
+    /// Whether the line is too slow for this sound: old sound helps nobody.
+    fn is_too_late(&self, sound: &[u8]) -> bool {
+        let is_late = self.socket.socket.buffered_amount() > SOUND_WAITING_MAX;
+        if sound.iter().any(|byte| *byte != 0) {
+            if !is_late {
+                self.silent_frames.set(0);
+            }
+            return is_late;
+        }
+        let silent_frames = self.silent_frames.get().saturating_add(1);
+        self.silent_frames.set(silent_frames);
+        is_late && silent_frames > SILENCE_KEPT_FRAMES
+    }
 }
 
 impl Drop for BrowserConnection {
@@ -161,6 +188,7 @@ impl Connection for BrowserConnection {
         let socket = &self.socket.socket;
         match frame {
             Frame::Text(text) => socket.send_with_str(&text),
+            Frame::Binary(sound) if self.is_too_late(&sound) => return Ok(()),
             Frame::Binary(bytes) => socket.send_with_u8_array(&bytes),
         }
         .map_err(|e| PortError::unavailable(format!("send failed: {e:?}")))

@@ -26,6 +26,8 @@ export type CoreNotice =
 /** The core, as far as a worker uses it. */
 interface RunningCore {
   send(text: string): Promise<void>;
+  /** What the page sends that is no text. Only the web app's core has it. */
+  onRequest?(request: object): void;
 }
 
 // Only the worker globals used here.
@@ -53,16 +55,20 @@ export function runCore(
   ) => RunningCore | undefined | Promise<RunningCore | undefined>,
 ) {
   let core: RunningCore | undefined;
-  // Text that arrives before the core exists waits here, in order.
-  let queue: string[] | undefined = [];
+  // What arrives before the core exists waits here, in order.
+  let queue: (string | object)[] | undefined = [];
   // Set when the start failed: nothing is queued or forwarded any more.
   let failed = false;
 
-  const forward = (text: string) => {
-    core?.send(text).catch((error) => {
+  const forward = (message: string | object) => {
+    if (typeof message !== "string") {
+      core?.onRequest?.(message);
+      return;
+    }
+    core?.send(message).catch((error) => {
       console.error("bridge worker: send failed", error);
       // Tell the page which message failed, so it can reject the request.
-      postToPage({ failed: text, error: String(error) });
+      postToPage({ failed: message, error: String(error) });
     });
   };
 
@@ -70,11 +76,11 @@ export function runCore(
     scope.addEventListener("message", (event) => {
       if (failed) return;
       const data: unknown = event.data;
-      if (typeof data === "string") {
+      const isObject = typeof data === "object" && data !== null;
+      if (isObject && "init" in data) resolve(data.init);
+      else if (typeof data === "string" || isObject) {
         if (queue) queue.push(data);
         else forward(data);
-      } else if (typeof data === "object" && data !== null && "init" in data) {
-        resolve(data.init);
       }
     });
   });
@@ -84,7 +90,7 @@ export function runCore(
       core = await open(init);
       const waiting = queue ?? [];
       queue = undefined;
-      for (const text of waiting) forward(text);
+      for (const message of waiting) forward(message);
     })
     .catch((error) => {
       failed = true;

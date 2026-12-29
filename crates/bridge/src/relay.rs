@@ -80,6 +80,10 @@ impl<T: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 'static> Ke
 pub trait ServerMessageHook: Fn(&str) + SendOutsideWasm + SyncOutsideWasm + 'static {}
 impl<T: Fn(&str) + SendOutsideWasm + SyncOutsideWasm + 'static> ServerMessageHook for T {}
 
+/// Told every binary frame from the server.
+pub trait BinaryHook: Fn(Vec<u8>) + SendOutsideWasm + SyncOutsideWasm + 'static {}
+impl<T: Fn(Vec<u8>) + SendOutsideWasm + SyncOutsideWasm + 'static> BinaryHook for T {}
+
 /// Told what happens to a connection.
 pub trait SessionHook: Fn(SessionEvent) + SendOutsideWasm + SyncOutsideWasm + 'static {}
 impl<T: Fn(SessionEvent) + SendOutsideWasm + SyncOutsideWasm + 'static> SessionHook for T {}
@@ -483,7 +487,7 @@ type CapabilitiesResolver = Arc<dyn Fn(Capabilities) -> Capabilities + Send + Sy
 type ServerMessageObserver = Arc<dyn ServerMessageHook>;
 
 /// What the host does with a binary frame from the server.
-type BinaryObserver = Arc<dyn Fn(Vec<u8>) + Send + Sync>;
+type BinaryObserver = Arc<dyn BinaryHook>;
 
 /// What the host does when a connection ends.
 type SessionObserver = Arc<dyn SessionHook>;
@@ -849,10 +853,7 @@ impl RelayCore {
 
     /// Call `observer` with every binary frame from the server, instead of
     /// dropping it. It must not block.
-    pub fn with_binary_observer(
-        mut self,
-        observer: impl Fn(Vec<u8>) + Send + Sync + 'static,
-    ) -> Self {
+    pub fn with_binary_observer(mut self, observer: impl BinaryHook) -> Self {
         self.binary_observer = Some(Arc::new(observer));
         self
     }

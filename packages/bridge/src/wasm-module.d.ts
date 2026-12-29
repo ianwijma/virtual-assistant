@@ -30,5 +30,12 @@ declare module "#heem-bridge-wasm-app" {
     /** Rejects as `openSavedCopy` does. */
     static clearSavedCopy(databaseName: string): Promise<void>;
     send(text: string): Promise<void>;
+    setSpeaker(
+      speaker: ((what: import("./core-sound").ToSpeaker) => void) | undefined,
+    ): void;
+    speechHeard(round: number, samples: number): void;
+    setListening(isListening: boolean): void;
+    microphoneFrame(bytes: Uint8Array): void;
+    microphoneQuiet(): void;
   }
 }
