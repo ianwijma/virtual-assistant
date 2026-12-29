@@ -111,6 +111,7 @@ async function runServer(dataDir: string, options: ServerOptions) {
   const stop = async () => {
     // Ctrl-C is the server's own way to stop. A server that hangs is killed.
     server.kill("SIGINT");
+    server.kill("SIGCONT");
     const timer = setTimeout(() => server.kill("SIGKILL"), STOP_WAIT_MS);
     await exited;
     clearTimeout(timer);
@@ -128,7 +129,11 @@ async function runServer(dataDir: string, options: ServerOptions) {
         resolve(found);
       });
     });
-    return { port: Number(port), stop };
+    return {
+      port: Number(port),
+      stop,
+      freeze: () => void server.kill("SIGSTOP"),
+    };
   } catch (error) {
     await stop();
     throw error;
@@ -166,6 +171,8 @@ export async function startTestServer(options: ServerOptions = {}) {
     mail,
     stop,
     stopForNow,
+    /** It answers no more, and its connections stay open, as after a power cut. */
+    freeze: () => running?.freeze(),
     /** Start it after `stopForNow`, on the same port. */
     async startAgain() {
       running = await runServer(dataDir, { ...options, httpsPort: port });
