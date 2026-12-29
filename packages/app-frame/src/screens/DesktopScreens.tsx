@@ -225,6 +225,8 @@ export type DesktopScreensProps = {
    */
   coveredCallPlace?: HTMLElement | null;
   onLiveChange?: (live: boolean) => void;
+  /** Words that were not sent wait in the bar of Chat, or not any more. */
+  onHoldsWordsChange?: (holds: boolean) => void;
   /** The call was unfolded on that page: the page makes way. */
   onUncover?: () => void;
 };
@@ -276,6 +278,7 @@ export function DesktopScreens({
   covered = false,
   coveredCallPlace,
   onLiveChange,
+  onHoldsWordsChange,
   onUncover,
 }: DesktopScreensProps) {
   const {
@@ -668,6 +671,11 @@ export function DesktopScreens({
     onLiveChange?.(talking && !assistantWindow);
     return () => onLiveChange?.(false);
   }, [talking, assistantWindow, onLiveChange]);
+  const { holdsWords } = emailWords;
+  useEffect(() => {
+    onHoldsWordsChange?.(holdsWords);
+    return () => onHoldsWordsChange?.(false);
+  }, [holdsWords, onHoldsWordsChange]);
   // To talk to another assistant a person ends the call first: the name has no
   // menu while a call or a spoken conversation is on.
   const assistantChoice = {
@@ -722,7 +730,7 @@ export function DesktopScreens({
   useEffect(() => {
     if (!toOpen) return;
     // The person went elsewhere: nothing opens by itself when they come back.
-    if (openKey !== "overview") return setToOpen(undefined);
+    if (openKey !== "overview" || covered) return setToOpen(undefined);
     // Whose it is says whether an email opens.
     if (!session.personId) return;
     const wanted = notifications.find(
@@ -734,7 +742,7 @@ export function DesktopScreens({
     // An email that is open goes, as for whoever touches another row.
     setOpenedEmail(undefined);
     openRow(wanted);
-  }, [toOpen, openKey, session.personId, notifications]);
+  }, [toOpen, openKey, covered, session.personId, notifications]);
 
   const sidePerson = sidePersonOf(me);
   const { name, initial } = sidePerson;

@@ -471,6 +471,13 @@ export function AppFrame({
 
   // A call goes on in Settings too: its folded row has a place there.
   const [callLive, setCallLive] = useState(false);
+  const callLiveNow = useRef(callLive);
+  callLiveNow.current = callLive;
+  // Words in the bar of Chat go with the page.
+  const chatHoldsWords = useRef(false);
+  const noteChatWords = useCallback((holds: boolean) => {
+    chatHoldsWords.current = holds;
+  }, []);
   const [callPlace, setCallPlace] = useState<HTMLElement | null>(null);
 
   // The phone and the web app: open the screen the person chose, once, when it is
@@ -620,7 +627,8 @@ export function AppFrame({
   useEffect(
     () =>
       addresses?.onChange({
-        holdsInput: () => unsaved.current || sheetsHoldInput(),
+        holdsInput: () =>
+          unsaved.current || sheetsHoldInput() || chatHoldsWords.current,
         leave: (address, go) => addressNow.current.leaveForAddress(address, go),
         goTo: (address) => addressNow.current.goToAddress(address),
       }),
@@ -748,20 +756,46 @@ export function AppFrame({
       }),
     [watchTappedNotification, isWebApp],
   );
+  // In a web app the person may have gone elsewhere since. And a browser opens no
+  // new tab here, so the panel would take the place of Heem: then a call or words
+  // in Chat keep it, and the person touches the row.
+  const mayOpenReport = useCallback(
+    () =>
+      !isWebApp ||
+      (screenNow.current === "main" &&
+        openKeyNow.current === "overview" &&
+        !callLiveNow.current &&
+        !chatHoldsWords.current),
+    [isWebApp],
+  );
+  // Read again at each change of these.
+  const isOnOverview = screen === "main" && openKey === "overview";
   useEffect(() => {
-    if (!tapped || !signedIn) return;
+    if (!tapped) return;
+    if (isWebApp && !isOnOverview) return setTapped(undefined);
+    if (!signedIn) return;
     setTapped(undefined);
     // Not a browser out of nowhere, when home is only reached much later.
     const isLate = () => Date.now() - tapped.at > REPORT_WAIT_MS;
     if (isLate()) return;
     reportOfNotification(notificationHub.bridge, tapped.notificationId).then(
       (reportKey) => {
-        if (reportKey && !isLate()) openPanel(`feedback/${reportKey}`);
+        if (reportKey && !isLate() && mayOpenReport()) {
+          openPanel(`feedback/${reportKey}`);
+        }
       },
       // The connection was lost: Heem is open, and its list has the row.
       () => {},
     );
-  }, [tapped, signedIn, openPanel, notificationHub]);
+  }, [
+    tapped,
+    signedIn,
+    isWebApp,
+    isOnOverview,
+    mayOpenReport,
+    openPanel,
+    notificationHub,
+  ]);
 
   // Only the set-up is left for the main screens; a visit to Settings stays.
   const [onlyVoiceStep, setOnlyVoiceStep] = useState(false);
@@ -858,6 +892,7 @@ export function AppFrame({
               covered={screen !== "main"}
               coveredCallPlace={callPlace}
               onLiveChange={setCallLive}
+              onHoldsWordsChange={noteChatWords}
               onUncover={() => leaveSettingsThen(() => setScreen("main"))}
               onOpenYourVoice={
                 platform.enrolment &&

@@ -283,7 +283,10 @@ export function createSystemNotifications(
     update(notification) {
       inTurn(async (registration) => {
         const tag = tagOf(notification.notification_id);
-        if (notification.section === "settled") {
+        // As on the phone: a ring that was snoozed is delivered again later.
+        const isSnoozedRing =
+          notification.timer_ring && notification.snoozed_until;
+        if (notification.section === "settled" || isSnoozedRing) {
           await close(registration, tag);
           return;
         }

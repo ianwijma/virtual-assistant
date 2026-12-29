@@ -288,7 +288,10 @@ in every browser that can (decision 2630).
   Settings, where the switch is then off, for as long as it lasts.
 - **A touch on one opens the same as a touch on its row** (decision 2709): an
   email opens that email, a list that list, a report its review in the admin
-  panel. Everything else opens the Overview.
+  panel. Everything else opens the Overview. While a call runs or words wait in
+  Chat, a report opens the Overview only, where the person touches the row: the
+  browser would put the admin panel in the place of Heem, and both would be
+  lost. (A reading, to confirm.)
 - **They belong to the person who is signed in.** One is taken away when it
   is settled, and all of them at a reset, a sign-out or when home removed
   the device. A closed page cannot take one away: it does so when it opens.
@@ -372,3 +375,7 @@ Assumed, needing a build to confirm:
   Does it go away?
   Reading: only when the page opens, since a browser does not let a closed
   page do something unseen.
+- A person touches the browser's notification of a report while a call runs, or
+  while words wait in Chat. Does its review open?
+  Reading: no, only the Overview. The browser would put the admin panel in the
+  place of Heem, and the call or the words would be lost.
