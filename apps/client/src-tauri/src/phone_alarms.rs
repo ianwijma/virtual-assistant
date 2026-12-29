@@ -12,6 +12,7 @@ use heem_core::notifications::schedule::LocalCalendar;
 use heem_core::ports::PortError;
 use heem_core::timers::device::{DeviceTimer, DeviceTimerStore};
 use heem_core::timers::{SNOOZE_MS, TimerId, TimerKind, TimerState, next_repeat};
+use heem_device_copy::{snooze_timer, stop_timer};
 use heem_protocol::ids::{DeviceId, Timestamp};
 use heem_protocol::sync::LogEvent;
 use heem_protocol::timers::{
@@ -21,7 +22,7 @@ use heem_protocol::timers::{
 
 use crate::lock;
 use crate::storage::DeviceStore;
-use crate::timers::{DesktopTimers, RefusedSignIn, snooze_timer, stop_timer};
+use crate::timers::{DesktopTimers, RefusedSignIn};
 
 /// One occurrence of an alarm or a timer that rings on this phone.
 #[cfg_attr(target_os = "android", derive(uniffi::Record))]

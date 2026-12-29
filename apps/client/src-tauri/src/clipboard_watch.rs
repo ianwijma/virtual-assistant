@@ -646,7 +646,6 @@ mod tests {
         use heem_protocol::{Envelope, Message, MessageId};
 
         let (_directory, store) = signed_in_store();
-        let sync = heem_core::sync::SyncClient::new(store.sync_stores());
         let clipboard = MemorySystemClipboard::default();
         let offline: ConnectionSource = Arc::new(|| None);
         // The Copy code button, once the server gave the code.
@@ -655,7 +654,6 @@ mod tests {
         };
         let answered = futures::executor::block_on(crate::device_clipboard::answer_with(
             &store,
-            &sync,
             &offline,
             &clipboard,
             &crate::device_clipboard::SystemOpener,

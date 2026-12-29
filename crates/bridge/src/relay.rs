@@ -72,6 +72,14 @@ impl<T: Fn() + SendOutsideWasm + SyncOutsideWasm + 'static> CallStartHook for T 
 pub trait KeyHook: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 'static {}
 impl<T: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 'static> KeyHook for T {}
 
+/// Told the text of every message from the server.
+pub trait ServerMessageHook: Fn(&str) + SendOutsideWasm + SyncOutsideWasm + 'static {}
+impl<T: Fn(&str) + SendOutsideWasm + SyncOutsideWasm + 'static> ServerMessageHook for T {}
+
+/// Told what happens to a connection.
+pub trait SessionHook: Fn(SessionEvent) + SendOutsideWasm + SyncOutsideWasm + 'static {}
+impl<T: Fn(SessionEvent) + SendOutsideWasm + SyncOutsideWasm + 'static> SessionHook for T {}
+
 /// What the host answers to a `device_copy.*` message of the UI.
 pub struct DeviceCopyReply {
     /// The type of the answer, such as `device_copy.settings`.
@@ -414,13 +422,13 @@ type CapabilitiesResolver = Arc<dyn Fn(Capabilities) -> Capabilities + Send + Sy
 type GrantGate = Arc<dyn Fn(&KeptSignIn, &Granted) -> bool + Send + Sync>;
 
 /// What the host does with the text of a message from the server.
-type ServerMessageObserver = Arc<dyn Fn(&str) + Send + Sync>;
+type ServerMessageObserver = Arc<dyn ServerMessageHook>;
 
 /// What the host does with a binary frame from the server.
 type BinaryObserver = Arc<dyn Fn(Vec<u8>) + Send + Sync>;
 
 /// What the host does when a connection ends.
-type SessionObserver = Arc<dyn Fn(SessionEvent) + Send + Sync>;
+type SessionObserver = Arc<dyn SessionHook>;
 
 /// What the host does with what the server answered to this device's removal.
 type RemovalObserver = Arc<dyn Fn(OwnRemoval) + Send + Sync>;
@@ -543,9 +551,9 @@ impl Eq for SessionSender {}
 
 impl SessionSender {
     /// A handle on `connection`, ready and signed in, for tests of the host.
-    #[cfg(test)]
-    #[allow(dead_code)] // used by the UniFFI module's tests, in the next pull request
-    pub(crate) fn for_test(connection: Arc<dyn Connection>) -> Self {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn for_test(connection: Arc<dyn Connection>) -> Self {
         let session = SessionId(1);
         let state = State {
             ready: Some(connection.clone()),
@@ -758,10 +766,7 @@ impl RelayCore {
     /// Call `observer` with the text of every message from the server, before
     /// the relay forwards it. The host uses it to act on a message type the
     /// page does not handle. It must not block.
-    pub fn with_server_message_observer(
-        mut self,
-        observer: impl Fn(&str) + Send + Sync + 'static,
-    ) -> Self {
+    pub fn with_server_message_observer(mut self, observer: impl ServerMessageHook) -> Self {
         self.server_message_observer = Some(Arc::new(observer));
         self
     }
@@ -778,10 +783,7 @@ impl RelayCore {
 
     /// Call `observer` once each time a connection that had been opened
     /// ends. It must not block.
-    pub fn with_session_observer(
-        mut self,
-        observer: impl Fn(SessionEvent) + Send + Sync + 'static,
-    ) -> Self {
+    pub fn with_session_observer(mut self, observer: impl SessionHook) -> Self {
         self.session_observer = Some(Arc::new(observer));
         self
     }

@@ -70,24 +70,22 @@ async function startMailSink() {
 // would otherwise download the speech models (about 200 MB) in every run.
 const NO_NETWORK = "http://127.0.0.1:9";
 
-/**
- * The built server with a fresh database, the built panel, the built web app
- * and a mail sink.
- * The server picks its own free ports and says in its log which ones. Its own
- * downloads reach no network, unless `allowNetwork` is set.
- */
-export async function startTestServer(
-  options: { allowNetwork?: boolean } = {},
-) {
-  const dataDir = await mkdtemp(join(tmpdir(), "heem-e2e-"));
-  const mail = await startMailSink();
+interface ServerOptions {
+  /** Its own downloads reach the network. Without this they do not. */
+  allowNetwork?: boolean;
+  /** Without one it picks a free port. */
+  httpsPort?: number;
+}
+
+/** The built server on this data folder. It says in its log on which port. */
+async function runServer(dataDir: string, options: ServerOptions) {
   const server = spawn(
     join(REPO, "target/debug/heem-server"),
     [
       ...["--data-dir", dataDir],
       ...["--admin-dir", join(REPO, "apps/web-admin/dist")],
       ...["--web-app-dir", join(REPO, "apps/web-voice/dist")],
-      ...["--https-port", "0", "--http-port", "0"],
+      ...["--https-port", String(options.httpsPort ?? 0), "--http-port", "0"],
     ],
     {
       stdio: ["ignore", "pipe", "inherit"],
@@ -116,8 +114,6 @@ export async function startTestServer(
     const timer = setTimeout(() => server.kill("SIGKILL"), STOP_WAIT_MS);
     await exited;
     clearTimeout(timer);
-    mail.stop();
-    await rm(dataDir, { recursive: true, force: true });
   };
   try {
     const port = await new Promise<string>((resolve, reject) => {
@@ -132,11 +128,49 @@ export async function startTestServer(
         resolve(found);
       });
     });
-    return { origin: `https://localhost:${port}`, dataDir, mail, stop };
+    return { port: Number(port), stop };
   } catch (error) {
     await stop();
     throw error;
   }
+}
+
+/**
+ * The built server with a fresh database, the built panel, the built web app
+ * and a mail sink.
+ */
+export async function startTestServer(options: ServerOptions = {}) {
+  const dataDir = await mkdtemp(join(tmpdir(), "heem-e2e-"));
+  const mail = await startMailSink();
+  let running: Awaited<ReturnType<typeof runServer>> | undefined;
+  /** Stop the server. What it stored stays, for `startAgain`. */
+  const stopForNow = async () => {
+    await running?.stop();
+    running = undefined;
+  };
+  const stop = async () => {
+    await stopForNow();
+    mail.stop();
+    await rm(dataDir, { recursive: true, force: true });
+  };
+  try {
+    running = await runServer(dataDir, options);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  const { port } = running;
+  return {
+    origin: `https://localhost:${port}`,
+    dataDir,
+    mail,
+    stop,
+    stopForNow,
+    /** Start it after `stopForNow`, on the same port. */
+    async startAgain() {
+      running = await runServer(dataDir, { ...options, httpsPort: port });
+    },
+  };
 }
 
 export type TestServer = Awaited<ReturnType<typeof startTestServer>>;

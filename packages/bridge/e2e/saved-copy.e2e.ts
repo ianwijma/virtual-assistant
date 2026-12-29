@@ -3,20 +3,18 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { expect, type Page } from "@playwright/test";
 import {
-  type BrowserContext,
-  type BrowserType,
-  expect,
-  type Page,
-  test as playwrightTest,
-} from "@playwright/test";
+  expectStored,
+  hasStored,
+  inBrowser,
+  openTab,
+  profilePath,
+  received,
+  send,
+  test,
+} from "./browser";
 import { PAGE_ORIGIN } from "./page-address";
-
-/** `browserType` is the browser of the project, see playwright.config.ts. */
-const test = playwrightTest.extend<{ browserType: BrowserType }>({
-  browserType: ({ playwright, browserName }, use) =>
-    use(playwright[browserName]),
-});
 
 const MEGABYTE = 1024 * 1024;
 
@@ -24,87 +22,9 @@ const MEGABYTE = 1024 * 1024;
  * background may slow its timers down to one a second, which is not a pause. */
 const PAUSE_MS = 3000;
 
-/** Where the core looks for its server. None runs there, so an error that names
- * it belongs here. Each browser has its own words for it. */
-const SERVER_ADDRESS = `${PAGE_ORIGIN.replace(/^http/, "wss")}/connection`;
-
-function profilePath() {
-  return test.info().outputPath("profile");
-}
-
-/**
- * Work in a browser whose profile is kept for the whole test. An error in a
- * page or its worker fails the test, and a failed test prints the console.
- */
-async function inBrowser(
-  browserType: BrowserType,
-  work: (context: BrowserContext) => Promise<void>,
-) {
-  const profile = profilePath();
-  const context = await browserType.launchPersistentContext(profile);
-  const consoleLines: string[] = [];
-  const errors: string[] = [];
-  context.on("page", (page) => {
-    page.on("console", (message) => {
-      const line = `${message.type()}: ${message.text()}`;
-      consoleLines.push(line);
-      if (message.type() === "error" && !line.includes(SERVER_ADDRESS)) {
-        errors.push(line);
-      }
-    });
-    page.on("pageerror", (error) => {
-      consoleLines.push(`uncaught: ${error}`);
-      errors.push(`uncaught: ${error}`);
-    });
-  });
-  try {
-    await work(context);
-    expect(errors, "errors in the browser").toEqual([]);
-  } catch (error) {
-    console.log("The console of the browser:", consoleLines);
-    throw error;
-  } finally {
-    await context.close();
-  }
-}
-
-/** A new tab with the bridge started. It takes the copy from an older one. */
-async function openTab(context: BrowserContext) {
-  const page = await context.newPage();
-  await page.goto(PAGE_ORIGIN);
-  await page.waitForFunction(() => window.savedCopy !== undefined);
-  return page;
-}
-
-function send(page: Page, type: string, body: unknown) {
-  return page.evaluate(([type, body]) => window.savedCopy.send(type, body), [
-    type,
-    body,
-  ] as const);
-}
-
-/** The bodies of the messages of one type that the core sent to the page. */
-function received(page: Page, type: string) {
-  return page.evaluate(
-    (type) =>
-      window.savedCopy.received
-        .filter((envelope) => envelope.type === type)
-        .map((envelope) => envelope.body),
-    type,
-  );
-}
-
 /** Go to a place in the app, which the core keeps. */
 function goTo(page: Page, location: string) {
   return send(page, "session.page_location", { location });
-}
-
-function hasStored(page: Page, text: string) {
-  return page.evaluate((text) => window.savedCopy.hasStored(text), text);
-}
-
-async function expectStored(page: Page, text: string) {
-  await expect.poll(() => hasStored(page, text)).toBe(true);
 }
 
 /** The core tells a page that opens where it was. */
@@ -239,23 +159,20 @@ test("a save the browser refuses is told, and the change is gone", async ({
 
       // The tab itself does not have it any more either: what it still had
       // would go along with its next save, which would then not fit. Firefox
-      // may refuse that small save too, while its own log still fills the room.
-      // Then it is told, like any other.
-      await goTo(tab, "after_the_refusal");
-      const isStored = () => hasStored(tab, "after_the_refusal");
+      // may refuse a small save too, while its own log still fills the room. Then
+      // it is told, like any other, and a later one is stored.
       await expect
-        .poll(async () => (await isStored()) || (await failures()).length > 1)
+        .poll(async () => {
+          await goTo(tab, "after_the_refusal");
+          return hasStored(tab, "after_the_refusal");
+        })
         .toBe(true);
-      const stored = await isStored();
-      if (browserName === "chromium") expect(stored).toBe(true);
-      const full = { reason: "full" };
-      expect(await failures()).toEqual(stored ? [full] : [full, full]);
+      for (const { reason } of (await failures()) as { reason: string }[]) {
+        expect(reason).toBe("full");
+      }
       expect(await hasStored(tab, partOfIt)).toBe(false);
 
-      await expectKeptLocation(
-        await openTab(context),
-        stored ? "after_the_refusal" : "before_the_refusal",
-      );
+      await expectKeptLocation(await openTab(context), "after_the_refusal");
     } catch (error) {
       // Shows whether the browser kept to the room above, and whether what it
       // stored fits together.

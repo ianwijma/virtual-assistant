@@ -2308,6 +2308,7 @@ dependencies = [
  "gtk",
  "heem-bridge",
  "heem-core",
+ "heem-device-copy",
  "heem-device-store",
  "heem-figure",
  "heem-protocol",
@@ -2358,6 +2359,24 @@ dependencies = [
  "serde_json",
  "sha2",
  "toml",
+]
+
+[[package]]
+name = "heem-device-copy"
+version = "0.0.1-rc.7"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "futures",
+ "futures-timer",
+ "heem-bridge",
+ "heem-core",
+ "heem-device-store",
+ "heem-protocol",
+ "serde",
+ "serde_json",
+ "sha2",
+ "uuid",
 ]
 
 [[package]]

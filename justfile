@@ -1,8 +1,8 @@
 # The one place for commands, Rust and TypeScript alike.
 
-# The nine crates that also build for the browser, with the web app's part of
+# The ten crates that also build for the browser, with the web app's part of
 # heem-bridge-wasm.
-wasm_crates := "-p heem-protocol -p heem-core -p heem-modules -p heem-ai -p heem-figure -p heem-bridge -p heem-bridge-wasm -p heem-browser-database -p heem-device-store --features heem-bridge-wasm/saved-copy"
+wasm_crates := "-p heem-protocol -p heem-core -p heem-modules -p heem-ai -p heem-figure -p heem-bridge -p heem-bridge-wasm -p heem-browser-database -p heem-device-store -p heem-device-copy --features heem-bridge-wasm/saved-copy"
 
 # List the recipes.
 default:
@@ -163,9 +163,10 @@ e2e: admin-panel web-app
     bun run --filter @heem/web-admin e2e
     bun run --filter @heem/web-admin e2e:people
 
-# Test the saved copy of the web app in a browser, on a page of its own and
-# without a server.
+# Test the saved copy of the web app in a browser, on a page of its own, with a
+# real server and without one.
 e2e-saved-copy: wasm-bundle-app
+    cargo build -p heem-server --bin heem-server
     PLAYWRIGHT_SKIP_BROWSER_GC=1 bun run --filter @heem/bridge e2e:browser
     bun run --filter @heem/bridge e2e:page
     bun run --filter @heem/bridge e2e

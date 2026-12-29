@@ -19,6 +19,13 @@ with the same core and a saved copy is part of the first release (decisions
 2544 to 2546). Where this research says otherwise, that design holds: about
 the release, the admin panel, timers, and how sound is sent.
 
+Built since, for the web app: the core keeps the saved copy in the browser's
+IndexedDB and answers `device_copy.*` with the same code as the installed app
+(`crates/device-store`, `crates/device-copy`). `crates/bridge-wasm` fills in
+what the browser does itself: its tasks, `fetch` for the files of home, and the
+console for its log lines. Timers are kept up to date there, and do not ring
+yet. The page itself is not built yet.
+
 ## In short
 
 - **The core can run in a browser.** Protocol, sync, storage and the

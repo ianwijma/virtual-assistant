@@ -43,6 +43,9 @@ Status: draft. The first version is built.
   checks the server with. The core answers `health.pong` itself. Until
   the core has logic of its own, a stand-in behind the bridge answers
   only this message.
+- **The saved copy answers `device_copy.*`** in the installed app and in the
+  web app, also without home. In the web app the core itself tells home that
+  a notification was received, once it is stored. The page does not.
 
 ## Where it lives
 
