@@ -2019,9 +2019,6 @@ impl Session {
         if self.voice_session.is_none() {
             self.start_voice_session(None);
         }
-        if let Some(voice_session) = self.voice_session.as_ref().filter(|_| muted) {
-            voice_session.end_sentence(self.state.voice.turn_end_ms(&device));
-        }
         if !self.state.voice.set_muted(&device, self.connection, muted) {
             self.deny(re, "voice is not available");
         }
