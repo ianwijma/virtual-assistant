@@ -141,8 +141,12 @@ tab's temporary storage, and says that the server cannot be reached. See [data a
   trust it, and the buttons "Open web app" and "Open admin panel" to the
   HTTPS address (decision 2614). This is where a browser gets the
   certificate authority. It looks like the other pages of Heem, light and
-  dark, with the logo and with pictures of the steps (decision 2615). `/app`
-  shows the same page, for who types the address without `https` (decision
+  dark, with the logo and with pictures of the steps (decision 2615). Its
+  three cards are download, trust and open (decision 2618). The second one
+  shows the steps of the device the page is opened on, and those of another
+  device with a touch. The pictures are drawn for now, and real screenshots
+  replace them later (decision 2619). The page is one file that works in a
+  browser without scripts. `/app` shows the same page, for who types the address without `https` (decision
   2617).
 - **Both ports can be changed** when the server is started.
 - **The server listens on every address of the machine,** IPv4 and
@@ -169,7 +173,9 @@ tab's temporary storage, and says that the server cannot be reached. See [data a
   and the server's own certificate authority stays the way without it.
 - **The certificate comes over plain HTTP, without a code to compare**
   (decision 2584). Somebody on the home network could hand out a false one.
-  That is accepted for now, for the admin panel and the web app alike.
+  That is accepted for now, for the admin panel and the web app alike. Who
+  wants to can open "Check the certificate first" on the page: it tells how to
+  compare the fingerprint with the server's log (decision 2620).
 - **Voice in a browser** needs HTTPS that the browser already trusts, which
   means the server's own certificate installed on that device. A browser
   without it gets no microphone. A certificate that browsers already
