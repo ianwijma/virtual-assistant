@@ -378,3 +378,9 @@ These are about iOS, from [the research](../../../reference/ios.md):
   way in.
 - Does the widget also start listening on a locked phone?
   Reading: no. The phone asks to be unlocked first, and then Heem listens.
+- Apple allows "Sign in with Google" in an app of the App Store only beside a
+  way to sign in that lets a person keep their email address private. It is
+  not certain that the mailed code counts as one. What does the iOS app do?
+  Suggested answer: the App Store build leaves "Sign in with Google" out and
+  keeps the mailed code. Waits for stage 5 of
+  [the iOS plan](../../../ios-plan.md#stage-5-app-store-later).

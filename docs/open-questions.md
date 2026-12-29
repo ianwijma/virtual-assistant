@@ -912,6 +912,13 @@ All of these are in [mobile], and come from
     side. See [media sources](design/technical/media-sources.md#spotify).
     [a2ui]
 24. What does the Timeline row of a waiting change say? [visual phone]
+139. Apple allows "Sign in with Google" in an app of the App Store only
+     beside a way to sign in that lets a person keep their email address
+     private. It is not certain that the mailed code counts as one. What
+     does the iOS app do?
+     Suggested answer: the App Store build leaves "Sign in with Google" out
+     and keeps the mailed code. Waits for stage 5 of
+     [the iOS plan](ios-plan.md#stage-5-app-store-later). [mobile]
 
 ### Described screens, tokens and the repository
 

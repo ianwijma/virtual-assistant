@@ -18,7 +18,7 @@ No iOS app was built.
 - **A real iPhone is needed.** A free Apple account is enough to start. Push,
   TestFlight and the App Store need the paid Apple Developer Program.
 - **The screens and the core carry over.** The work is the native part: about
-  4,100 lines of Kotlin have to get a counterpart in Swift.
+  4,300 lines of Kotlin have to get a counterpart in Swift.
 - **Three things cannot work as on Android:** the wake word with the app
   closed, an alarm that was set elsewhere while the app is closed, and kiosk
   mode that the app switches on by itself.
@@ -42,7 +42,7 @@ No iOS app was built.
 | `pymobiledevice3` or `libimobiledevice` | Free | Logs and page inspection from Linux. Support for the newest iOS was not confirmed |
 | Push relay | Hosting | A small service of the project (decision 762). It is infrastructure, so it goes through the homelab project |
 
-- **Apple asks for the iOS 27 SDK from April 2027** for uploads (reported).
+- **Apple asks for the iOS 27 SDK from April 2027** for uploads (verified).
   Tauri 2.13 with tao 0.38, which the app uses, is newer than the versions
   reported to start on it. `Info.plist` needs a scene manifest.
 - **Tools that build on Linux exist** (`xtool`, `xcross`), but their own
@@ -52,7 +52,9 @@ No iOS app was built.
   devices with 3 apps each (verified), and without push (reported). GitHub
   then builds an unsigned app, and a tool on Linux signs and installs it.
   Impactor and iloader run on Linux (reported, up to iOS 26). The tool is
-  chosen in the trial.
+  chosen in the trial. The iPhone has to be in Developer Mode for it. Its
+  switch shows in the settings only after a computer paired with the iPhone
+  (verified for a Mac, assumed for Linux).
 
 ## What was tried
 
@@ -65,7 +67,8 @@ No iOS app was built.
 
 ## Code
 
-Read in the code (verified). The size of each piece of work is a judgement.
+Read in the code (verified, lines counted on 29 December 2026). The size of
+each piece of work is a judgement.
 
 | Part | Android now | On iOS | Work |
 |---|---|---|---|
@@ -76,10 +79,10 @@ Read in the code (verified). The size of each piece of work is a judgement.
 | Page | `isPhone()` looks for Android | Must know iOS. An iPad says it is a Macintosh, so `deviceForm()` takes it for a desktop | Small |
 | Finding the server | `NsdManager` | Apple's Bonjour browser, with the service named in `Info.plist` | Small |
 | Restart after a reset | `RestartActivity` | iOS does not let an app restart itself: start anew inside the process | Medium |
-| Voice | `VoiceService`, 1,232 lines | `AVAudioEngine` and an audio session, with calls and headsets that interrupt | Large |
-| Notifications | `VoiceNotifications`, 609 lines | Apple's push, an extension that fills in the text, and storage shared with it | Large |
-| Alarms | about 1,250 lines | AlarmKit, from iOS 26. Apple draws the ringing screen, and a small widget extension shows a timer that counts down | Large |
-| Server | None | Keeps the push address of each iPhone, and talks to the relay | Medium |
+| Voice | `VoiceService`, 1,240 lines | `AVAudioEngine` and an audio session, with calls and headsets that interrupt | Large |
+| Notifications | `VoiceNotifications`, 623 lines | Apple's push, an extension that fills in the text, and storage shared with it | Large |
+| Alarms | 1,330 lines | AlarmKit, from iOS 26, with a permission of its own. Apple draws the ringing screen, and a small widget extension shows a timer that counts down | Large |
+| Server | None | Keeps the push address of each iPhone and which alarms it confirmed, and talks to the relay | Medium |
 | Kiosk | `Kiosk.kt` | Guided Access, which a person starts by hand | Small |
 | Room light | Light sensor | The camera (decision 731) | Medium |
 
@@ -89,7 +92,8 @@ Read in the code (verified). The size of each piece of work is a judgement.
   recording began with the app on the screen. It cannot begin in the
   background (reported). So it ends with a phone call or when the app is
   swiped away, until the app is opened. An orange dot shows all the time,
-  and Apple's review may refuse it.
+  and Apple's review may refuse it. The design does not use this: an iPhone
+  hears the wake word only while the app is open.
 - **Another assistant in the place of Siri** is possible only in Japan: on
   the side button, without a wake word, with an entitlement of Apple
   (verified). No such choice was found for the EU. A widget that opens the app
@@ -99,7 +103,9 @@ Read in the code (verified). The size of each piece of work is a judgement.
   and Focus (verified), and rings with the app closed.
 - **An alarm set elsewhere may not reach a closed iPhone.** Apple does not
   promise that a silent push arrives, and advises at most two or three an
-  hour (verified). An app that was swiped away does not get it (assumed).
+  hour (verified). One that is held back is lost when the app is swiped away
+  (verified), and an app that was swiped away does not get a new one
+  (assumed).
   Whether the notification extension may set an alarm is disputed: a forum
   answer says no, one blog says it worked (reported). An ordinary
   notification, 10 seconds after the moment as on every phone, is more
@@ -123,6 +129,17 @@ Read in the code (verified). The size of each piece of work is a judgement.
   demo mode (verified), so a public demo server is needed.
 - **Third-party AI** needs a clear notice and the person's permission
   (verified).
+- **A privacy policy** has to be linked in the app and in App Store Connect,
+  and Apple's form on what data the app collects has to be filled in
+  (verified).
+- **"Sign in with Google"** is allowed only beside a way to sign in that takes
+  no more than a name and an email address, lets a person keep that address
+  private, and does not follow them for advertising (verified). It is not
+  certain that the mailed code counts as one. Leaving the Google button out of
+  the App Store build avoids the question.
+- **Deleting an account in the app** is asked of an app in which people can
+  make one (verified). An invited person signs in to a household here, so
+  whether this counts is not certain.
 - **TestFlight for the household** needs no App Store review for members of
   the team. Each build works for 90 days (assumed).
 
@@ -142,7 +159,8 @@ Read in the code (verified). The size of each piece of work is a judgement.
 - [AlarmKit in an extension: no](https://developer.apple.com/forums/thread/863185)
   and [yes](https://blog.jacobstechtavern.com/p/apps-system-design)
 - [Recording in the background](https://github.com/thomaseude/t3code-voice/issues/6)
-- [iOS 27 SDK from April 2027](https://www.macobserver.com/news/april-2027-sdk-requirement-five-platforms/)
+- [Apple: Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)
+- [Apple: iOS 27 SDK from April 2027](https://developer.apple.com/app-store/submitting/)
   and [Tauri on it](https://github.com/CrispStrobe/crispaudio/pull/38)
 - [Signing Tauri from CI](https://github.com/yoke-is/yoke/pull/2136)
 - [Which iPhones run iOS 27](https://www.macworld.com/article/1811287/which-version-of-ios-can-my-iphone-run.html)
