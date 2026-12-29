@@ -66,8 +66,10 @@ impl SpeechPlayer {
         self.machine.on_audio(SPEECH_FRAME_SAMPLES);
         self.loudness.written(
             bytes
-                .chunks_exact(2)
-                .map(|sample| i16::from_le_bytes([sample[0], sample[1]])),
+                .as_chunks()
+                .0
+                .iter()
+                .map(|sample| i16::from_le_bytes(*sample)),
         );
         if self.has_speaker {
             return vec![Output::Play(bytes)];

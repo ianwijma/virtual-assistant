@@ -3,15 +3,20 @@
 //! The browser does TLS and trusts the server's certificate itself.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use futures::StreamExt;
 use futures::channel::mpsc;
+use futures::future::{AbortHandle, abortable};
+use futures_timer::Delay;
 use heem_core::ports::network::{Connection, Frame, Network};
 use heem_core::ports::{PortError, Stream, boxed};
 use js_sys::Uint8Array;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use web_sys::{BinaryType, Event, MessageEvent, WebSocket};
+
+use crate::keep_alive::{Beat, KeepAlive, PING_EVERY, is_own_pong, ping};
 
 /// With this many bytes still to be sent, a frame of the microphone is dropped.
 /// They are the only binary messages of a browser. It is one second of sound, and
@@ -30,6 +35,7 @@ impl Network for BrowserNetwork {
 
         let (frames_in, frames_out) = mpsc::unbounded::<Frame>();
         let (opened_in, mut opened_out) = mpsc::unbounded::<bool>();
+        let keep_alive = Rc::new(RefCell::new(KeepAlive::new(js_sys::Date::now())));
 
         let on_open = {
             let opened = opened_in.clone();
@@ -39,9 +45,14 @@ impl Network for BrowserNetwork {
         };
         let on_message = {
             let frames = frames_in.clone();
+            let keep_alive = Rc::clone(&keep_alive);
             Closure::<dyn FnMut(MessageEvent)>::new(move |event: MessageEvent| {
+                keep_alive.borrow_mut().hear();
                 let data = event.data();
                 let frame = if let Some(text) = data.as_string() {
+                    if is_own_pong(&text) {
+                        return;
+                    }
                     Frame::Text(text)
                 } else {
                     Frame::Binary(Uint8Array::new(&data).to_vec())
@@ -49,11 +60,14 @@ impl Network for BrowserNetwork {
                 let _ = frames.unbounded_send(frame);
             })
         };
-        let on_end = Closure::<dyn FnMut(Event)>::new(move |_| {
-            // Before the open this is a failed connect. After it, the end.
-            let _ = opened_in.unbounded_send(false);
-            frames_in.close_channel();
-        });
+        let on_end = {
+            let frames = frames_in.clone();
+            Closure::<dyn FnMut(Event)>::new(move |_| {
+                // Before the open this is a failed connect. After it, the end.
+                let _ = opened_in.unbounded_send(false);
+                frames.close_channel();
+            })
+        };
         socket.set_onopen(Some(on_open.as_ref().unchecked_ref()));
         socket.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
         socket.set_onclose(Some(on_end.as_ref().unchecked_ref()));
@@ -69,10 +83,43 @@ impl Network for BrowserNetwork {
                 "cannot connect to {address}"
             )));
         }
+        // Counted from the open: the dial may have taken long.
+        *keep_alive.borrow_mut() = KeepAlive::new(js_sys::Date::now());
+        let (pings, pinger) = abortable(send_pings(socket.socket.clone(), keep_alive, frames_in));
+        wasm_bindgen_futures::spawn_local(async move {
+            let _ = pings.await;
+        });
         Ok(Box::new(BrowserConnection {
             socket,
             frames: RefCell::new(Some(frames_out)),
+            pinger,
         }))
+    }
+}
+
+/// Pings the server until it no longer answers, and then ends the frames: the
+/// browser itself may take minutes to say that the connection is gone.
+async fn send_pings(
+    socket: WebSocket,
+    keep_alive: Rc<RefCell<KeepAlive>>,
+    frames: mpsc::UnboundedSender<Frame>,
+) {
+    loop {
+        Delay::new(PING_EVERY).await;
+        let beat = keep_alive
+            .borrow_mut()
+            .beat(js_sys::Date::now(), socket.buffered_amount());
+        match beat {
+            Beat::Ping => {
+                if let Some(ping) = ping() {
+                    let _ = socket.send_with_str(&ping);
+                }
+            }
+            Beat::Lost => {
+                frames.close_channel();
+                return;
+            }
+        }
     }
 }
 
@@ -104,6 +151,13 @@ impl Drop for HandledSocket {
 struct BrowserConnection {
     socket: HandledSocket,
     frames: RefCell<Option<mpsc::UnboundedReceiver<Frame>>>,
+    pinger: AbortHandle,
+}
+
+impl Drop for BrowserConnection {
+    fn drop(&mut self) {
+        self.pinger.abort();
+    }
 }
 
 #[async_trait::async_trait(?Send)]
