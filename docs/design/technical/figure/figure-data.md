@@ -293,6 +293,8 @@ already. It is kept by the hash of that file, as in
   core path and the server's live test; until a figure is fetched, a
   first start, or a device that cannot reach home, shows the figure's
   still picture or the plain ring.
+- **The web app fetches and keeps them the same way,** in the browser's
+  storage next to its saved copy.
 - **Every device is told its assistants' figures,** whatever its
   capabilities, whether or not it shows the character.
 - **When an admin creates, changes or removes an assistant, or changes

@@ -5,10 +5,12 @@ use std::time::Duration;
 
 use futures::future::{Either, select};
 use futures_timer::Delay;
+use heem_core::figures::port::{FetchError, FigurePackageFetch};
 use heem_core::ports::PortError;
 use heem_core::ports::storage::KeptSignIn;
 use heem_device_copy::{
-    HomeFileRoute, HomeFiles, clipboard_content_route, person_photo_route, wallpaper_picture_route,
+    HomeFileRoute, HomeFiles, clipboard_content_route, figure_package_route, person_photo_route,
+    wallpaper_picture_route,
 };
 use heem_device_store::DeviceStore;
 use js_sys::{Reflect, Uint8Array};
@@ -19,7 +21,7 @@ use web_sys::{
     RequestCredentials, RequestInit, RequestRedirect, Response, WorkerGlobalScope,
 };
 
-use crate::browser::page_host;
+use crate::browser::{connection_address, page_host};
 
 /// How long one file may take in all.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
@@ -80,6 +82,24 @@ impl HomeFiles for FetchedFiles {
 
     fn is_same_sign_in(&self) -> bool {
         matches!(self.store.kept_now(), Ok(Some(now)) if now == self.sign_in)
+    }
+}
+
+#[async_trait::async_trait(?Send)]
+impl FigurePackageFetch for FetchedFiles {
+    async fn fetch(&self, package_hash: &str) -> Result<Vec<u8>, FetchError> {
+        // A credential goes only to the server that granted it.
+        if self.sign_in.address != connection_address() {
+            return Err(PortError::other("the sign-in is of another server"));
+        }
+        let route = figure_package_route(package_hash)
+            .ok_or_else(|| PortError::other("figure package: not a hash"))?;
+        let (_media_type, package_bytes) = self
+            .get(&route)
+            .await?
+            .ok_or_else(|| PortError::not_found("home has no such figure package"))?;
+        // `figure_updates` checks that the sign-in is still the kept one.
+        Ok(package_bytes)
     }
 }
 

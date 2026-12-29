@@ -138,6 +138,13 @@ export async function startTalkingHome(browserType: BrowserType) {
             voice: VOICE,
           },
         },
+        // The assistant shows a figure, so a device is sent its package.
+        { type: "assistants.list", body: {} },
+        {
+          type: "assistants.change",
+          body: { figure: { figure_id: "axolotl", choices: {} } },
+          until: "assistants.changed",
+        },
         ...(server.hasSpeechModels
           ? []
           : [{ type: "models.download", body: {} }]),
