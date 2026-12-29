@@ -518,11 +518,6 @@ impl VoiceWiring {
         true
     }
 
-    /// The silence that ends a person's turn on the device, in milliseconds.
-    pub fn turn_end_ms(&self, device: &DeviceId) -> u32 {
-        turn_end_silence_of(&self.settings, device)
-    }
-
     /// Mute or unmute the device's conversation, and tell the device. `false` when the
     /// connection has no voice session.
     pub fn set_muted(&self, device: &DeviceId, connection: ConnectionId, muted: bool) -> bool {
