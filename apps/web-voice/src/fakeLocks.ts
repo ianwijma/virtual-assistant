@@ -41,6 +41,7 @@ export function fakeLocks() {
         typeof rest[0] === "function" ? rest[0] : rest[1]
       ) as LockGrantedCallback<unknown>;
       return new Promise((resolve, reject) => {
+        let hasRun = false;
         const grant = () => {
           const lock: Held = {
             name,
@@ -58,11 +59,12 @@ export function fakeLocks() {
             return true;
           };
           // As the standard says: the callback comes later, also when the lock
-          // was stolen meanwhile, but not when the signal aborted.
+          // was stolen meanwhile, but not when the signal aborted. The lock is
+          // held until then.
           const run = async () => {
+            hasRun = true;
             if (options.signal?.aborted) {
               release();
-              reject(aborted());
               return;
             }
             const result = await callback({ name, mode: "exclusive" });
@@ -78,10 +80,12 @@ export function fakeLocks() {
           return;
         }
         const waiting = { name, grant };
+        // The request fails at once, also one that is granted and whose callback
+        // has not run yet.
         options.signal?.addEventListener("abort", () => {
+          if (hasRun) return;
           const index = queue.indexOf(waiting);
-          if (index < 0) return;
-          queue.splice(index, 1);
+          if (index >= 0) queue.splice(index, 1);
           reject(aborted());
         });
         queue.push(waiting);
