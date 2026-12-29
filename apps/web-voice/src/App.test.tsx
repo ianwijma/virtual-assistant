@@ -1,16 +1,28 @@
 // @vitest-environment jsdom
 
-import type { Bridge } from "@heem/bridge";
 import { createBridge } from "@heem/bridge";
-import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 
 afterEach(cleanup);
 
-/** A bridge whose server says what the test tells it to. */
-function openTestBridge(): { bridge: Bridge; say(text: string): void } {
+const envelope = (type: string, body: unknown) =>
+  JSON.stringify({ type, id: 1, body });
+const welcome = envelope("session.welcome", { household_name: "Casa Test" });
+const failed = envelope("session.connect_failed", {});
+
+/** A page whose core says `early` before the page listens. */
+async function openPage(early: string[] = []) {
   let receive: (text: string) => void = () => {};
+  let breakDown = () => {};
+  const reload = vi.fn();
   const bridge = createBridge({
     start: (give) => {
       receive = give;
@@ -18,24 +30,51 @@ function openTestBridge(): { bridge: Bridge; say(text: string): void } {
     post: () => {},
     close: () => {},
   });
-  return { bridge, say: (text) => act(() => receive(text)) };
+  for (const text of early) receive(text);
+  const open = async (onBroken: () => void) => {
+    breakDown = onBroken;
+    return bridge;
+  };
+  await act(async () => {
+    render(<App open={open} reload={reload} />);
+  });
+  return {
+    reload,
+    say: (text: string) => act(() => receive(text)),
+    breakDown: () => act(() => breakDown()),
+  };
 }
 
-const envelope = (type: string, body: unknown) =>
-  JSON.stringify({ type, id: 1, body });
+const away = () => screen.queryByText(/Home cannot be reached/);
 
-test("the page follows the connection to its server", () => {
-  const { bridge, say } = openTestBridge();
-  render(<App bridge={bridge} />);
+test("the page follows the connection to its server", async () => {
+  const { say } = await openPage();
   expect(screen.getByRole("status").textContent).toBe("Connecting…");
 
-  say(envelope("session.welcome", { household_name: "Casa Test" }));
+  say(welcome);
   expect(screen.getByRole("heading").textContent).toBe("Casa Test");
   expect(screen.getByRole("status").textContent).toBe("Connected.");
+  say(failed);
+  expect(away()).not.toBeNull();
+  say(welcome);
+  expect(away()).toBeNull();
+});
 
-  say(envelope("session.connect_failed", {}));
-  expect(screen.getByText(/Home cannot be reached/)).toBeDefined();
+test("a connection that was mended before the page listened is connected", async () => {
+  await openPage([failed, welcome]);
+  expect(screen.getByRole("status").textContent).toBe("Connected.");
+});
 
-  say(envelope("session.welcome", { household_name: "Casa Test" }));
-  expect(screen.queryByText(/Home cannot be reached/)).toBeNull();
+test("a core that does not run is told, and tried again with a new page", async () => {
+  const { breakDown, reload } = await openPage();
+  breakDown();
+  expect(away()).not.toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(reload).toHaveBeenCalledOnce();
+
+  cleanup();
+  await act(async () => {
+    render(<App open={() => Promise.reject(new Error())} reload={reload} />);
+  });
+  expect(away()).not.toBeNull();
 });
