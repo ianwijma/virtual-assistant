@@ -5,6 +5,11 @@
 //! It runs in the installed app and in a browser. Only where it is kept
 //! differs, see `place.rs`. In a browser a change counts once
 //! [`DeviceStore::saved`] says so.
+
+// Must stay the first `mod`: its `eprintln!` shadows the standard one below it.
+#[macro_use]
+mod log_lines;
+pub use log_lines::observe_log_lines;
 pub mod batch_timers;
 pub mod chosen_microphones;
 pub mod clipboard;
@@ -378,7 +383,8 @@ impl DeviceStore {
 }
 
 /// The page location that opens the voice step of the set-up, until the page
-/// says that it was shown or is not needed (`src/setup/followSession.ts`).
+/// says that it was shown or is not needed
+/// (`packages/app-frame/src/setup/followSession.ts`).
 pub const VOICE_STEP_PAGE: &str = "setup_voice";
 /// What the page says then. The main screens are kept in its place.
 const VOICE_STEP_DONE_PAGE: &str = "setup_voice_done";
