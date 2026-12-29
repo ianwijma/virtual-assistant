@@ -45,7 +45,9 @@ pub struct WaitingRequest {
     pub invite: Option<String>,
     /// Whether an admin approved it while the device was away.
     pub approved: bool,
-    /// Whether an admin rejected it. It stays until the device has heard that.
+    /// Whether an admin rejected it. It stays until its device announces itself with
+    /// the token, or for 90 days: also when a connected device was told, as the server
+    /// cannot know that the answer arrived.
     pub rejected: bool,
 }
 
