@@ -1,4 +1,5 @@
 import type { SettingValue } from "@heem/bridge";
+import { DIGEST_DEFAULTS, type DigestChoice } from "../../digest/DigestFields";
 
 /**
  * The person-scope settings the own settings page shows: the switches and
@@ -11,13 +12,14 @@ export type OwnSettings = {
   approval_reminder_on_silence: boolean;
   notification_main_action: "open" | "acknowledge";
   chat_history_advanced_mode: boolean;
-};
+} & DigestChoice;
 
 export const OWN_SETTING_DEFAULTS: OwnSettings = {
   approval_reminder_after_answers: true,
   approval_reminder_on_silence: true,
   notification_main_action: "open",
   chat_history_advanced_mode: false,
+  ...DIGEST_DEFAULTS,
 };
 
 type Key = keyof OwnSettings;

@@ -35,6 +35,7 @@ and tablet app, the admin panel and the voice page.
 | Assistants, summoning and speech | [../voice/README.md](../voice/README.md) |
 | Feedback: bug reports and feature suggestions | [feedback.md](feedback.md) |
 | Email | [email.md](email.md) |
+| The digest email: what a person missed | [digest-email.md](digest-email.md) |
 | Clipboard history and sharing | [clipboard.md](clipboard.md) |
 | Lists, and remembering on request | [lists.md](lists.md) |
 | Timers, alarms and reminders | [timers.md](timers.md) |

@@ -387,6 +387,16 @@ export type HomeSettings = {
   zoneFromDevice: boolean;
   /** How every assistant without its own words talks. */
   wayOfTalking: string;
+  /** No hourly digest email from this minute of the day. */
+  digestNightStartsMinute: number;
+  /** Until this one. */
+  digestNightEndsMinute: number;
+};
+
+/** The night while an admin has not chosen one: 22:00 to 07:00, as on the server. */
+export const DEFAULT_DIGEST_NIGHT = {
+  digestNightStartsMinute: 22 * 60,
+  digestNightEndsMinute: 7 * 60,
 };
 
 // Live information.
@@ -1072,6 +1082,7 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     timeZone: "Europe/Amsterdam",
     zoneFromDevice: true,
     wayOfTalking: BUILT_IN_WAY_OF_TALKING,
+    ...DEFAULT_DIGEST_NIGHT,
   });
   const liveInformation = makeStore(SEED_LIVE_INFORMATION);
   const usage = makeStore(seedUsage());

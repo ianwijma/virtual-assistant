@@ -137,6 +137,12 @@ Status: agreed.
   admin can hand it to a person or type it on a device. Once the code is
   used it is never shown again (decision 1516). Only an admin makes a
   sign-in code for a new device; a signed-in app never shows one.
+- **The digest email is chosen in a group "Digest email":** Off, Every hour
+  or Every day, and a time in half-hour steps for every day. It is on a
+  member's own settings, saved with the save bar, and on the page of a
+  person, where it acts at once. The night without an hourly one is two
+  times on the Household page. See
+  [the digest email](../technical/server/digest-email.md).
 - **The pictures of a gallery change every 5 minutes at first,** set per
   gallery from one minute to a day. Photos in the common formats can be
   added; for now they are kept as uploaded, and each covers the whole

@@ -16,7 +16,7 @@ const HALF_HOURS = Array.from({ length: 48 }, (_, half) => {
 });
 
 /** The half-hour options, plus the stored time when it is between them. */
-function hourOptionsWith(time: string) {
+export function hourOptionsWith(time: string) {
   return HALF_HOURS.some((option) => option.value === time)
     ? HALF_HOURS
     : [...HALF_HOURS, { value: time, label: time }].sort((first, second) =>

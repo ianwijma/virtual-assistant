@@ -56,13 +56,15 @@ export async function getOwnPerson(
   return (answer.body as PersonFound).person;
 }
 
-/** The person's own settings: every key the server keeps at the person scope. */
+/** The person's own settings: every key the server keeps at the person scope, or only `keys`. */
 export async function readOwnSettings(
   bridge: Bridge,
   person: string,
+  keys?: string[],
 ): Promise<SettingValue[]> {
   const answer = await bridge.request("settings.read", {
     owner: { type: "person", person },
+    ...(keys ? { setting_keys: keys } : {}),
   });
   expect(answer, "settings.values");
   return (answer.body as SettingsValues).values;
