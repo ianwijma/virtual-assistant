@@ -4,7 +4,7 @@ use heem_core::ports::PortError;
 use heem_protocol::ids::{Credential, DeviceId, PersonId};
 use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
-use heem_protocol::signin::DeviceKind;
+use heem_protocol::signin::{DeviceForm, DeviceKind};
 use rusqlite::{OptionalExtension, Row, params};
 
 use super::Identity;
@@ -170,11 +170,13 @@ impl Identity {
 
     /// Register a household device that was approved with an invite, if it has
     /// one. In one transaction the invite is checked again (not withdrawn, not
-    /// expired, uses left), its use is counted, and the device is stored.
-    /// Gives `None` when the invite no longer works; nothing is stored then.
+    /// expired, uses left), its use is counted, and the device is stored with
+    /// its form. Gives `None` when the invite no longer works; nothing is stored
+    /// then.
     pub fn register_device_with_invite(
         &self,
         device: NewDevice,
+        form: DeviceForm,
         invite: Option<&str>,
     ) -> Result<Option<Credential>, PortError> {
         let credential = new_credential();
@@ -195,7 +197,9 @@ impl Identity {
                     return Ok(None);
                 }
             }
+            let id = device.id.clone();
             insert_device(&tx, device, &credential, &capabilities_json, now)?;
+            super::device_forms::put_device_form(&tx, &id, form, now)?;
             tx.commit()?;
             Ok(Some(credential))
         })
@@ -404,7 +408,7 @@ mod tests {
             capabilities: Capabilities::default(),
         };
         let credential = identity
-            .register_device_with_invite(device, Some(&code))
+            .register_device_with_invite(device, DeviceForm::Tablet, Some(&code))
             .unwrap();
         assert!(credential.is_some());
         assert!(invites.check(&code).unwrap().is_err());

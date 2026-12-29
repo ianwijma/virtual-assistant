@@ -37,21 +37,29 @@ impl Identity {
     /// Keep the form a device said it has, replacing an earlier one.
     pub fn set_device_form(&self, device: &DeviceId, form: DeviceForm) -> Result<(), PortError> {
         let now = self.clock.now().0;
-        self.db.with(|c| {
-            c.execute(
-                "INSERT INTO device_forms (device_id, device_form, stated_at) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (device_id) DO UPDATE
-                 SET device_form = excluded.device_form, stated_at = excluded.stated_at",
-                params![device.0, form_text(form), now],
-            )?;
-            Ok(())
-        })
+        self.db.with(|c| put_device_form(c, device, form, now))
     }
 
     /// The form a device said it has. None when it never said.
     pub fn device_form(&self, device: &DeviceId) -> Result<Option<DeviceForm>, PortError> {
         form_of_device(&self.db, device)
     }
+}
+
+/// Write the form of a device on a connection, also inside a transaction.
+pub(super) fn put_device_form(
+    c: &rusqlite::Connection,
+    device: &DeviceId,
+    form: DeviceForm,
+    now: i64,
+) -> rusqlite::Result<()> {
+    c.execute(
+        "INSERT INTO device_forms (device_id, device_form, stated_at) VALUES (?1, ?2, ?3)
+         ON CONFLICT (device_id) DO UPDATE
+         SET device_form = excluded.device_form, stated_at = excluded.stated_at",
+        params![device.0, form_text(form), now],
+    )?;
+    Ok(())
 }
 
 /// The form a device said it has. None when it never said.

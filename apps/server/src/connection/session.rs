@@ -3242,7 +3242,8 @@ impl Session {
                     return Ok(());
                 }
             };
-            // The invite is checked again, counted and the device stored in one transaction.
+            // The invite is checked again, counted and the device stored in one transaction,
+            // with its form: the device list is right also while the device is away.
             let registered = self.state.identity.register_device_with_invite(
                 NewDevice {
                     id: request.device.clone(),
@@ -3252,6 +3253,7 @@ impl Session {
                     room: request.room.clone(),
                     capabilities: request.capabilities.clone(),
                 },
+                request.form,
                 request.invite.as_deref(),
             );
             let credential = match registered {
@@ -3284,14 +3286,6 @@ impl Session {
                     .undo_device_with_invite(&request.device, request.invite.as_deref())?;
                 self.deny(re, "the device is no longer waiting");
                 return Ok(());
-            }
-            // The device list is right also while the device is away.
-            if let Err(error) = self
-                .state
-                .identity
-                .set_device_form(&request.device, request.form)
-            {
-                tracing::warn!("cannot keep the form of an approved device: {error}");
             }
             (request, credential, live)
         };
