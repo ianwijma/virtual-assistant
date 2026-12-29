@@ -743,6 +743,15 @@ All of these are in [visual desktop](design/visual/desktop.md).
      and the conversation is the same. A card with a password field sends
      nothing before its button is pressed. (from feedback 66) [a2ui]
 
+### Usage limits
+
+130. "Configurable I think": what of the warnings about usage limits is set
+     by an admin?
+     Reading: from which percentage a limit is near, 80 at first. A limit
+     that is reached always tells.
+     (from feedback 70)
+     [usage limits](design/technical/server/usage-limits.md)
+
 ### The digest email
 
 All of these are in [the digest email](design/technical/server/digest-email.md).

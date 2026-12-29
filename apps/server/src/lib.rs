@@ -36,6 +36,7 @@ pub mod tags;
 pub mod timers;
 pub mod tls;
 pub mod update;
+pub mod usage_limits;
 pub mod vault;
 pub mod vendor_tools;
 pub mod voice;

@@ -11,8 +11,8 @@ use crate::{
     clipboard, conversations, device_control, device_copy, devices, email, enrolment, favourites,
     feedback, figure, figure_files, glance, health, ids, layouts, lists, live_information, media,
     models, notifications, people, permission, pinned_areas, push_to_talk, reference, rooms,
-    session, setup, signin, speaker, sync, timer_commands, timers, update, vendor_tools, voice,
-    wallpapers,
+    session, setup, signin, speaker, sync, timer_commands, timers, update, usage_limits,
+    vendor_tools, voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -548,6 +548,16 @@ pub fn protocol_ts() -> String {
     o.message::<live_information::LiveInformationTested>();
     o.message::<live_information::TownsFind>();
     o.message::<live_information::TownsFound>();
+    // Usage limits.
+    o.plain::<usage_limits::UsageService>();
+    o.plain::<usage_limits::UsageUnit>();
+    o.plain::<usage_limits::UsageAmount>();
+    o.plain::<usage_limits::UsageLimit>();
+    o.plain::<usage_limits::ServiceUsage>();
+    o.message::<usage_limits::UsageLimitsRead>();
+    o.plain::<usage_limits::UsageBalanceWarning>();
+    o.message::<usage_limits::UsageLimitsSettingsWrite>();
+    o.message::<usage_limits::UsageLimitsState>();
     // Media sources.
     o.plain::<media::MediaSourceKind>();
     o.plain::<media::MediaFindKind>();

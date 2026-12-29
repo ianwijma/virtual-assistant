@@ -2225,6 +2225,8 @@ dependencies = [
  "async-trait",
  "futures",
  "heem-core",
+ "heem-protocol",
+ "jiff 0.2.46",
  "reqwest",
  "serde",
  "serde_json",

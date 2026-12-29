@@ -9,6 +9,7 @@
 import type {
   ClipboardHistoryLimit,
   EmailNotificationLevel,
+  ServiceUsage,
   SmtpSecurity,
   Weekday,
 } from "@heem/bridge";
@@ -428,6 +429,30 @@ export type LiveInformation = {
 
 export type LiveInformationKind = "web_search" | "weather";
 
+export type UsageService = ServiceUsage["service_name"];
+
+/** When the admins are warned about a limit. */
+export type UsageSettings = {
+  /** In percent, as it is typed. Empty: only when a limit is reached. */
+  warnAtPercent: string;
+  /** What is left at Cartesia, in credits, as it is typed. Empty: no warning. */
+  warnBelowCartesia: string;
+  /** What is left at Deepgram, in dollars, as it is typed. Empty: no warning. */
+  warnBelowDeepgram: string;
+  /** Whether a key is stored. The key is never given back. */
+  hasCartesiaAdminKey: boolean;
+  /** What was typed for the key. Empty: the stored one stays. */
+  newCartesiaAdminKey: string;
+};
+
+/** What the services told, and the settings. */
+export type UsageNow = {
+  services: ServiceUsage[];
+  /** The server is asking them now: look again in a moment. */
+  isAsking: boolean;
+  settings: UsageSettings;
+};
+
 export interface FeaturesInterface {
   listRoutingPeople(): Promise<RoutingPerson[]>;
   loadRouting(personEmail: string): Promise<PersonRouting>;
@@ -518,6 +543,9 @@ export interface FeaturesInterface {
   ): Promise<{ works: boolean; line: string }>;
   /** The towns with a name that starts like this, the largest first. */
   findTowns(nameStart: string): Promise<Town[]>;
+  loadUsage(): Promise<UsageNow>;
+  /** `saved` is what the page was made from: only what differs is changed. */
+  saveUsage(draft: UsageSettings, saved: UsageSettings): Promise<UsageNow>;
 }
 
 /** A small gradient picture as a data address, so no binary file is needed. */
@@ -917,6 +945,95 @@ const SEED_LIVE_INFORMATION: LiveInformation = {
   town: { townId: 1, townName: "Utrecht", place: "NL" },
 };
 
+/** Usage limits around now, so that the times on the page are believable. */
+function seedUsage(): UsageNow {
+  const now = Date.now();
+  const hour = 60 * 60 * 1000;
+  const percent = (used_percent: number) =>
+    ({ type: "percent", used_percent }) as const;
+  return {
+    services: [
+      {
+        service_name: "claude_code",
+        limits: [
+          {
+            limit_key: "five_hour",
+            limit_name: "5 hours",
+            amount: percent(86),
+            starts_again_at: now + 2 * hour,
+          },
+          {
+            limit_key: "seven_day",
+            limit_name: "Week",
+            amount: percent(41),
+            starts_again_at: now + 70 * hour,
+          },
+        ],
+        told_at: now,
+        problem: null,
+      },
+      {
+        service_name: "codex",
+        limits: [
+          {
+            limit_key: "codex:primary",
+            limit_name: "Week",
+            amount: percent(12),
+            starts_again_at: now + 110 * hour,
+          },
+        ],
+        told_at: now,
+        problem: null,
+      },
+      {
+        service_name: "elevenlabs",
+        limits: [
+          {
+            limit_key: "characters",
+            limit_name: "Characters",
+            amount: {
+              type: "out_of",
+              used_amount: 62_300,
+              limit_amount: 100_000,
+              unit: "characters",
+            },
+            starts_again_at: now + 400 * hour,
+          },
+        ],
+        told_at: now,
+        problem: null,
+      },
+      {
+        service_name: "cartesia",
+        limits: [],
+        told_at: null,
+        problem: "Cartesia tells what is left only with an admin key.",
+      },
+      {
+        service_name: "deepgram",
+        limits: [
+          {
+            limit_key: "balance:home",
+            limit_name: "Money left",
+            amount: { type: "left", left_amount: 41.2, unit: "dollars" },
+            starts_again_at: null,
+          },
+        ],
+        told_at: now,
+        problem: null,
+      },
+    ],
+    isAsking: false,
+    settings: {
+      warnAtPercent: "80",
+      warnBelowCartesia: "",
+      warnBelowDeepgram: "10",
+      hasCartesiaAdminKey: false,
+      newCartesiaAdminKey: "",
+    },
+  };
+}
+
 /** One stored value: load gives a copy, save stores a copy and gives it back. */
 function makeStore<T>(seed: T) {
   let stored = structuredClone(seed);
@@ -968,6 +1085,7 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
     ...DEFAULT_DIGEST_NIGHT,
   });
   const liveInformation = makeStore(SEED_LIVE_INFORMATION);
+  const usage = makeStore(seedUsage());
 
   return {
     async listRoutingPeople() {
@@ -1114,5 +1232,16 @@ export function createFakeFeaturesInterface(): FeaturesInterface {
       SEED_TOWNS.filter((town) =>
         town.townName.toLowerCase().startsWith(nameStart.toLowerCase()),
       ),
+    loadUsage: usage.load,
+    saveUsage: ({ newCartesiaAdminKey, ...next }) =>
+      usage.change((current) => ({
+        ...current,
+        settings: {
+          ...next,
+          newCartesiaAdminKey: "",
+          hasCartesiaAdminKey:
+            next.hasCartesiaAdminKey || newCartesiaAdminKey !== "",
+        },
+      })),
   };
 }

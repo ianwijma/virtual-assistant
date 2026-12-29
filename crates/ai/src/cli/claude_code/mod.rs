@@ -8,6 +8,7 @@
 mod process;
 #[cfg(test)]
 mod tests;
+mod usage;
 mod wire;
 
 use std::collections::HashMap;
@@ -26,6 +27,8 @@ use heem_core::ports::conversation_backend::{
 use heem_core::ports::{PortError, Stream, boxed};
 use process::{Launch, Process, Slot, command};
 use serde::Deserialize;
+
+pub use usage::plan_usage;
 
 /// How long a process may stay unused before it is closed.
 const IDLE_TIMEOUT: Duration = Duration::from_secs(10 * 60);

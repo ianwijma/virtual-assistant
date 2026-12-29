@@ -846,6 +846,9 @@ impl Session {
             {
                 return Ok(());
             }
+            if self.state.usage_limits.handle(&actor, &envelope) {
+                return Ok(());
+            }
             if self
                 .state
                 .vendor_tools
