@@ -2386,6 +2386,7 @@ version = "0.0.1-rc.7"
 dependencies = [
  "async-trait",
  "chrono",
+ "futures-timer",
  "heem-browser-database",
  "heem-core",
  "heem-protocol",
