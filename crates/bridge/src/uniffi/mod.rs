@@ -20,7 +20,7 @@ use futures::future::{BoxFuture, Either, select};
 use futures_timer::Delay;
 use heem_echo::EchoCanceller;
 use heem_protocol::Envelope;
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
+use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SPEECH_FRAME_SAMPLES, SPEECH_SAMPLE_RATE};
 use heem_protocol::notifications::{
     Arrival, DeliveryId, NotificationChanged, NotificationDelivered, NotificationRemoved,
     NotificationsConfirmed, NotificationsReceived, Section,
@@ -34,8 +34,11 @@ use crate::enrolment_run::{
 use crate::relay::{RelayCore, SessionSender};
 use crate::spoken_loudness::SpokenLoudness;
 
-/// Bytes in one frame on the wire: 320 samples of 16-bit sound.
+/// Bytes in one microphone frame on the wire.
 const FRAME_BYTES: usize = FRAME_SAMPLES * 2;
+
+/// Bytes in one frame of speech on the wire.
+const SPEECH_FRAME_BYTES: usize = SPEECH_FRAME_SAMPLES * 2;
 
 /// Microphone frames that may wait to be sent: 200 ms. The oldest is dropped
 /// beyond this.
@@ -58,7 +61,7 @@ const MAX_HELD_NOTIFICATIONS: usize = 32;
 
 /// Samples of speech written to the track and not yet played, at most: ten
 /// seconds. Only a guard against a track that never plays.
-const MAX_WRITTEN_SAMPLES: usize = 10 * 16_000;
+const MAX_WRITTEN_SAMPLES: usize = 10 * SPEECH_SAMPLE_RATE as usize;
 
 /// Played frames waiting to be fed to the echo canceller: one second, at most.
 const MAX_READY_FRAMES: usize = 50;
@@ -508,7 +511,7 @@ impl SpeechTrack {
     /// comes on the thread that writes the speech, so its delay is what this
     /// generation was given and has not played, to a millisecond.
     fn loudness_ahead(&mut self, played: &Played) -> SpeechLoudness {
-        let waiting = u64::from(played.output_delay_ms) * u64::from(SAMPLE_RATE) / 1000;
+        let waiting = u64::from(played.output_delay_ms) * u64::from(SPEECH_SAMPLE_RATE) / 1000;
         let heard = self.loudness.written_samples().saturating_sub(waiting);
         self.loudness.ahead(heard, played.samples_played)
     }
@@ -537,10 +540,10 @@ impl SpeechTrack {
         self.partial.extend(self.written.drain(..popped));
         if self.written.is_empty() && due == 0 && !self.partial.is_empty() {
             // The speech ended mid-frame: finish the frame with silence.
-            self.partial.resize(FRAME_SAMPLES, 0);
+            self.partial.resize(SPEECH_FRAME_SAMPLES, 0);
         }
-        while self.partial.len() >= FRAME_SAMPLES {
-            let samples = self.partial.drain(..FRAME_SAMPLES).collect();
+        while self.partial.len() >= SPEECH_FRAME_SAMPLES {
+            let samples = self.partial.drain(..SPEECH_FRAME_SAMPLES).collect();
             self.ready.push_back(AudioFrame { samples });
         }
         while self.ready.len() > MAX_READY_FRAMES {
@@ -1061,7 +1064,7 @@ impl Hub {
     }
 
     fn server_binary(&self, bytes: &[u8]) {
-        if bytes.len() != FRAME_BYTES {
+        if bytes.len() != SPEECH_FRAME_BYTES {
             return;
         }
         if let Some(listener) = self.listener() {
@@ -1113,7 +1116,7 @@ pub fn server_text(text: &str, stored: bool) {
     hub().server_text(text, stored);
 }
 
-/// Act on a binary message from the server: a 640-byte speech frame is
+/// Act on a binary message from the server: a 960-byte speech frame is
 /// played through the listener. Other sizes are ignored. Must not block.
 pub fn server_binary(bytes: Vec<u8>) {
     hub().server_binary(&bytes);
@@ -1544,14 +1547,14 @@ mod tests {
         .to_json()
         .unwrap();
         hub.server_text(&state, true);
-        hub.server_binary(&[1_u8; FRAME_BYTES]);
+        hub.server_binary(&[1_u8; SPEECH_FRAME_BYTES]);
         hub.server_binary(&[1_u8; 3]);
         assert_eq!(states.try_recv().unwrap(), "speaking");
-        assert_eq!(played.try_recv().unwrap().len(), FRAME_BYTES);
+        assert_eq!(played.try_recv().unwrap().len(), SPEECH_FRAME_BYTES);
         assert!(played.try_recv().is_err());
 
         hub.unlisten();
-        hub.server_binary(&[1_u8; FRAME_BYTES]);
+        hub.server_binary(&[1_u8; SPEECH_FRAME_BYTES]);
         hub.server_text(&state, true);
         assert!(played.try_recv().is_err());
         assert!(states.try_recv().is_err());
@@ -1856,8 +1859,8 @@ mod tests {
     #[test]
     fn the_loudness_is_that_of_the_speech_at_the_reported_place() {
         let mut track = SpeechTrack::default();
-        let quiet = [0_u8; FRAME_BYTES];
-        let loud: Vec<u8> = [16_384_i16; FRAME_SAMPLES]
+        let quiet = [0_u8; SPEECH_FRAME_BYTES];
+        let loud: Vec<u8> = [16_384_i16; SPEECH_FRAME_SAMPLES]
             .iter()
             .flat_map(|sample| sample.to_le_bytes())
             .collect();
@@ -1865,60 +1868,60 @@ mod tests {
             track.written(pcm, 0);
         }
         // 80 ms written, 40 ms of it not played, in an answer that went on
-        // from 32000.
+        // from 48000.
         let ahead = track.loudness_ahead(&Played {
-            samples_played: 32_640,
+            samples_played: 48_960,
             output_delay_ms: 40,
             playback_stopped: false,
         });
-        assert_eq!(ahead.from_sample, 32_320);
+        assert_eq!(ahead.from_sample, 48_480);
         assert_eq!(ahead.loudness, [0.0, 0.5, 0.5]);
     }
 
     #[test]
     fn played_frames_follow_the_playback_head_not_the_writes() {
         let mut track = SpeechTrack::default();
-        let samples: Vec<i16> = (0..(FRAME_SAMPLES * 2) as i16).collect();
+        let samples: Vec<i16> = (0..(SPEECH_FRAME_SAMPLES * 2) as i16).collect();
         let pcm: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
         // A burst of two frames is accepted at once.
         track.written(&pcm, 0);
         assert!(track.played_frame(0).is_none());
         // Half a frame played: nothing whole yet.
-        assert!(track.played_frame(160).is_none());
+        assert!(track.played_frame(240).is_none());
         // The head reaches one frame: the first frame, exactly.
-        let frame = track.played_frame(320).unwrap();
-        assert_eq!(frame.samples, samples[..FRAME_SAMPLES]);
+        let frame = track.played_frame(480).unwrap();
+        assert_eq!(frame.samples, samples[..SPEECH_FRAME_SAMPLES]);
         // The head stalls: nothing, the canceller feeds silence.
-        assert!(track.played_frame(320).is_none());
+        assert!(track.played_frame(480).is_none());
         // Played to the end.
-        let frame = track.played_frame(640).unwrap();
-        assert_eq!(frame.samples, samples[FRAME_SAMPLES..]);
+        let frame = track.played_frame(960).unwrap();
+        assert_eq!(frame.samples, samples[SPEECH_FRAME_SAMPLES..]);
         // A reset starts again from zero, on a new generation; old writes are ignored.
         track.reset(1);
         track.written(&pcm, 0);
-        track.written(&pcm[..FRAME_BYTES], 1);
-        assert!(track.played_frame(320).is_some());
-        assert!(track.played_frame(320).is_none());
+        track.written(&pcm[..SPEECH_FRAME_BYTES], 1);
+        assert!(track.played_frame(480).is_some());
+        assert!(track.played_frame(480).is_none());
     }
 
     #[test]
     fn a_head_that_moves_before_the_write_is_registered_is_owed_not_lost() {
         let mut track = SpeechTrack::default();
-        let samples: Vec<i16> = (0..(FRAME_SAMPLES * 2) as i16).collect();
+        let samples: Vec<i16> = (0..(SPEECH_FRAME_SAMPLES * 2) as i16).collect();
         let pcm: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
         // The head moves a whole frame, then two frames are registered.
-        assert!(track.played_frame(320).is_none());
+        assert!(track.played_frame(480).is_none());
         track.written(&pcm, 0);
         // The owed frame is consumed, exactly, on the next call.
-        let frame = track.played_frame(320).unwrap();
-        assert_eq!(frame.samples, samples[..FRAME_SAMPLES]);
+        let frame = track.played_frame(480).unwrap();
+        assert_eq!(frame.samples, samples[..SPEECH_FRAME_SAMPLES]);
         // A head that jumps two frames feeds one frame per call; the rest waits.
         track.written(&pcm, 0);
-        let first = track.played_frame(960).unwrap();
-        assert_eq!(first.samples, samples[FRAME_SAMPLES..]);
-        let second = track.played_frame(960).unwrap();
-        assert_eq!(second.samples, samples[..FRAME_SAMPLES]);
-        assert!(track.played_frame(960).is_none());
+        let first = track.played_frame(1440).unwrap();
+        assert_eq!(first.samples, samples[SPEECH_FRAME_SAMPLES..]);
+        let second = track.played_frame(1440).unwrap();
+        assert_eq!(second.samples, samples[..SPEECH_FRAME_SAMPLES]);
+        assert!(track.played_frame(1440).is_none());
     }
 
     #[test]

@@ -52,7 +52,7 @@ export function CallScreen({
 }: CallScreenProps) {
   const figureRef = useUnfold<HTMLDivElement>();
   return (
-    <div className="absolute inset-[0px] flex flex-col pt-4 pb-[calc(var(--s-16)+var(--s-8))]">
+    <div className="absolute inset-[0px] flex flex-col pt-[calc(var(--s-4)+var(--safe-top,0px))] pr-[var(--safe-right,0px)] pb-[calc(var(--s-16)+var(--s-8)+var(--safe-bottom,0px))] pl-[var(--safe-left,0px)]">
       {/* Above the figure, so that the chip's menu lies over it. */}
       <div className="relative z-10 flex-none px-3">
         <CallHeader

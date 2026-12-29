@@ -286,7 +286,7 @@ fn category(error: &MailError) -> &'static str {
     match error {
         MailError::Address(_) => "address",
         MailError::Message(_) => "message",
-        MailError::Server(_) => "server",
+        MailError::Server(_) | MailError::Refused { .. } => "server",
     }
 }
 

@@ -6,10 +6,12 @@ import {
   Clipboard,
   CloudSun,
   EnvelopeSimple,
+  Gauge,
   House,
   Images,
   ListChecks,
   type Icon as PhosphorIcon,
+  SignIn,
   Timer,
 } from "@heem/assets/icons";
 import type { ComponentType } from "react";
@@ -20,11 +22,13 @@ import { EmailPage } from "./EmailPage";
 import type { PageProps } from "./FeaturePage";
 import { FeedbackPage } from "./FeedbackPage";
 import type { FeaturesInterface } from "./features";
+import { GoogleSignInPage } from "./GoogleSignInPage";
 import { HomePage } from "./HomePage";
 import { ListsPage } from "./ListsPage";
 import { LiveInformationPage } from "./LiveInformationPage";
 import { RoutingPage } from "./RoutingPage";
 import { TimersPage } from "./TimersPage";
+import { UsagePage } from "./UsagePage";
 import { WallpapersPage } from "./WallpapersPage";
 
 export {
@@ -46,6 +50,8 @@ const SHOWN_FEATURE_PAGES = [
   "email",
   "clipboard",
   "live-information",
+  "usage",
+  "google-sign-in",
 ];
 
 export type FeaturePageEntry = {
@@ -136,6 +142,20 @@ export const FEATURE_PAGES: FeaturePageEntry[] = [
     summary: "Where the web search and the weather come from.",
     icon: CloudSun,
     Page: LiveInformationPage,
+  },
+  {
+    name: "usage",
+    title: "Usage",
+    summary: "How much of each outside service is used.",
+    icon: Gauge,
+    Page: UsagePage,
+  },
+  {
+    name: "google-sign-in",
+    title: "Google sign-in",
+    summary: "Signing in to Heem with a Google account.",
+    icon: SignIn,
+    Page: GoogleSignInPage,
   },
 ];
 

@@ -27,9 +27,10 @@ use heem_protocol::signin::{DeviceForm, DeviceKind};
 use heem_protocol::speaker::{SpeakerGuest, SpeakerRecognised};
 use heem_protocol::voice::{Closed, DeviceState, Speaker as LineSpeaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
+use heem_voice::cloud::{DEFAULT_ELEVENLABS_MODEL, elevenlabs_model_expresses};
 use heem_voice::stream::{
-    AnnouncementEnd, AnswerOutcome, AnswerStart, InterruptionSettings, KeptSpeech, SpeechGate,
-    SpeechOrigin, SummonCheck, SummonVerdict, VoiceAssistant,
+    AnnouncementEnd, AnswerOutcome, AnswerStart, InterruptionSettings, KeptSpeech, RequestWriter,
+    SpeechGate, SpeechOrigin, SummonCheck, SummonVerdict, VoiceAssistant,
 };
 use heem_voice::wake::{WakeMatch, WakeSensitivity, best_match};
 use rusqlite::OptionalExtension;
@@ -52,7 +53,9 @@ use crate::summoning::{
     SummoningState,
 };
 use crate::tags::{attach, log_context};
-use crate::voice::{RequestScreens, VoiceParts, VoiceSession, VoiceSink, VoiceTimelines};
+use crate::voice::{
+    CloudCompany, RequestScreens, VoiceParts, VoiceSession, VoiceSink, VoiceTimelines,
+};
 
 /// The language heard when the household has not set one. The same as the admin speech test.
 const DEFAULT_SPEECH_LANGUAGE: &str = "en";
@@ -129,6 +132,8 @@ pub struct VoiceWiring {
     sessions: Mutex<HashMap<DeviceId, (ConnectionId, Arc<SessionLink>)>>,
     /// Who knows the cards shown in the requests, for their timelines.
     request_screens: OnceLock<Arc<dyn RequestScreens>>,
+    /// Writes down the requests in the cloud, when the household chose that.
+    request_writer: OnceLock<Arc<dyn RequestWriter>>,
     /// Counts the ticks, so the settings are not read at each of them.
     ticks: AtomicU64,
 }
@@ -173,8 +178,14 @@ impl VoiceWiring {
             wake_sensitivity,
             sessions: Mutex::new(HashMap::new()),
             request_screens: OnceLock::new(),
+            request_writer: OnceLock::new(),
             ticks: AtomicU64::new(0),
         }
+    }
+
+    /// Have the requests written down by the company the household chooses. Set once.
+    pub fn set_request_writer(&self, writer: Arc<dyn RequestWriter>) {
+        let _ = self.request_writer.set(writer);
     }
 
     /// The device's connection closed, after its voice session was closed: the summoner
@@ -468,9 +479,11 @@ impl VoiceWiring {
             gate: (engines.speech_gate)(),
             clock: self.clock.clone(),
             interruption: turn_taking.interruption,
+            request_writer: self.request_writer.get().cloned(),
             timelines: {
                 let timelines = VoiceTimelines::new(self.database.clone(), self.clock.clone())
-                    .with_origin(device, person);
+                    .with_origin(device, person)
+                    .with_details(self.conversations.clone());
                 match self.request_screens.get() {
                     Some(screens) => timelines.with_screens(screens.clone()),
                     None => timelines,
@@ -818,11 +831,13 @@ fn interruption_of(settings: &SqliteSettingStore, device: &DeviceId) -> Interrup
 /// own value, else the household's, else the default. One that cannot be read counts as not
 /// set. A device of one person listens on only when that person turned it on there or asks
 /// for it, never because the household does, and only when their voice can be told from others:
-/// `owner_voice_known` says so, and is `None` on a household device.
+/// `owner_voice_known` says so, and is `None` on a household device. A person's own computer
+/// listens on unless they turned that off, also after the push-to-talk key.
 fn conversation_rules_of(
     settings: &SqliteSettingStore,
     device: &DeviceId,
     owner_voice_known: Option<bool>,
+    is_own_computer: bool,
 ) -> ConversationRules {
     let stored_at = |owner: SettingOwner, setting_key: &str| {
         settings.value(&owner, setting_key).unwrap_or_else(|error| {
@@ -843,6 +858,7 @@ fn conversation_rules_of(
         mode: match mode {
             Some(mode) if mode == CONTINUOUS_CONVERSATION => ConversationMode::Continuous,
             Some(_) => ConversationMode::AssistantDecides,
+            None if is_own_computer => ConversationMode::Continuous,
             None => default.mode,
         },
         silence_ms: at_device(CONVERSATION_SILENCE_SECONDS)
@@ -850,6 +866,7 @@ fn conversation_rules_of(
             .and_then(|seconds| seconds.as_u64())
             .map_or(default.silence_ms, |seconds| seconds.saturating_mul(1000)),
         may_listen_on: owner_voice_known.unwrap_or(true),
+        is_own_computer,
     }
 }
 
@@ -882,15 +899,38 @@ fn current_guest_policy(
 }
 
 /// The assistant's voice, else the household's, else the default.
-fn voice_for(settings: &SqliteSettingStore, assistant: &Assistant) -> Voice {
+fn voice_for(
+    settings: &SqliteSettingStore,
+    assistants: &AssistantStore,
+    assistant: &Assistant,
+) -> Voice {
     let id = assistant
         .voice_id
         .clone()
         .unwrap_or_else(|| household_text(settings, SPEECH_VOICE, DEFAULT_SPEECH_VOICE));
+    let elevenlabs = assistants
+        .elevenlabs_settings(&assistant.id)
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, "cannot read how the voice of an assistant speaks");
+            None
+        });
     Voice {
         id,
         language: assistant.language.clone(),
+        elevenlabs,
     }
+}
+
+/// Whether a voice can laugh, whisper and so on.
+fn voice_expresses(voice: &Voice) -> bool {
+    let model_name = voice
+        .elevenlabs
+        .as_ref()
+        .map_or(DEFAULT_ELEVENLABS_MODEL, |settings| &settings.model_name);
+    matches!(
+        CloudCompany::of_voice(&voice.id),
+        Some((CloudCompany::ElevenLabs, _))
+    ) && elevenlabs_model_expresses(model_name)
 }
 
 /// A text setting of the household, or `fallback` when it is not set.
@@ -999,6 +1039,8 @@ struct ConversationVoiceAssistant {
     state_sink: Arc<DeviceStateSink>,
     /// The spoken turn that waits to be finished.
     pending: Mutex<Option<SpokenEnding>>,
+    /// The request that was dropped before its answer could start.
+    unanswered_request: Mutex<Option<String>>,
     /// The model was told in this turn what a notification said.
     told_of_notification: AtomicBool,
     /// Where the answering assistant's voice and figure are read, for each answer.
@@ -1032,6 +1074,7 @@ impl ConversationVoiceAssistant {
             policy,
             state_sink,
             pending: Mutex::new(None),
+            unanswered_request: Mutex::new(None),
             told_of_notification: AtomicBool::new(false),
             assistants,
             settings: SqliteSettingStore::new(database),
@@ -1188,6 +1231,10 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         }
     }
 
+    fn take_unanswered_request(&self) -> Option<String> {
+        self.unanswered_request.lock().unwrap().take()
+    }
+
     async fn answer(&self, request_text: String) -> Result<AnswerStart, PortError> {
         // An earlier answer that was never finished ended without being heard.
         let earlier = self.pending.lock().unwrap().take();
@@ -1225,10 +1272,11 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             }
         };
         let voice = match &record {
-            Some(record) => voice_for(&self.settings, record),
+            Some(record) => voice_for(&self.settings, &self.assistants, record),
             None => Voice {
                 id: household_text(&self.settings, SPEECH_VOICE, DEFAULT_SPEECH_VOICE),
                 language: household_text(&self.settings, SPEECH_LANGUAGE, DEFAULT_SPEECH_LANGUAGE),
+                ..Voice::default()
             },
         };
         // A refused voice never reaches the model: the fixed refusal is the answer, and
@@ -1285,6 +1333,9 @@ impl VoiceAssistant for ConversationVoiceAssistant {
         if self.summoner.lock().unwrap().may_listen_on(device) {
             offer = offer.with_converse();
         }
+        if voice_expresses(&voice) {
+            offer = offer.with_voice_expressions();
+        }
         let context = match &record {
             Some(record) => log_context(record),
             None => TagLogContext {
@@ -1335,6 +1386,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
                     heard_text: String::new(),
                 })
                 .await;
+            *self.unanswered_request.lock().unwrap() = Some(turn.request_id);
             return Err(PortError::unavailable("the request is no longer answered"));
         };
         *self.pending.lock().unwrap() = Some(turn.ending);
@@ -1456,7 +1508,7 @@ impl VoiceAssistant for ConversationVoiceAssistant {
             .assistants
             .assigned_to(device)
             .is_ok_and(|assigned| assigned.iter().any(|one| one.assistant == speaker.id));
-        let voice = voice_for(&self.settings, &speaker);
+        let voice = voice_for(&self.settings, &self.assistants, &speaker);
         self.state_sink.begin_answer_of(&speaker.id);
         let follow_up_assistant = if on_device {
             speaker.id
@@ -1795,7 +1847,12 @@ impl SessionLink {
             self.turns.get().is_some() && matches!(self.voice_recorded(owner), Ok(true))
         });
         let settings = SqliteSettingStore::new(self.database.clone());
-        let rules = conversation_rules_of(&settings, &self.device, owner_voice_known);
+        let rules = conversation_rules_of(
+            &settings,
+            &self.device,
+            owner_voice_known,
+            self.is_own_computer(),
+        );
         self.summoner
             .lock()
             .unwrap()
@@ -1824,20 +1881,30 @@ impl SessionLink {
         Ok(voices.voiceprint(person)?.is_some())
     }
 
-    /// Whether the wake word of this person's own device works for their voice only: always
-    /// on a computer. A phone or a tablet hears the wake word all the time without being
-    /// asked to, so there it holds once the voice is recorded (decision 2297). What cannot
-    /// be read counts as a computer with a recorded voice.
-    fn wake_is_for_owner_only(&self, owner: &PersonId) -> bool {
-        let form = form_of_device(&self.database, &self.device).unwrap_or_else(|error| {
+    /// The form the device said it has. `None` when it said none, or it cannot be read.
+    fn device_form(&self) -> Option<DeviceForm> {
+        form_of_device(&self.database, &self.device).unwrap_or_else(|error| {
             tracing::warn!(%error, "cannot read the form of a device");
             None
-        });
-        match form {
+        })
+    }
+
+    /// Whether this is a person's own computer: every voice there is taken as theirs
+    /// (decision 2441).
+    fn is_own_computer(&self) -> bool {
+        self.owner.is_some() && self.device_form() == Some(DeviceForm::Desktop)
+    }
+
+    /// Whether the wake word of this person's own device works for their voice only: never
+    /// on a computer (decision 2441). On a phone or a tablet it holds once the voice is
+    /// recorded (decision 2297). A device whose form is not known takes no chances.
+    fn wake_is_for_owner_only(&self, owner: &PersonId) -> bool {
+        match self.device_form() {
+            Some(DeviceForm::Desktop) => false,
             Some(DeviceForm::Phone | DeviceForm::Tablet) => {
                 !matches!(self.voice_recorded(owner), Ok(false))
             }
-            Some(DeviceForm::Desktop) | None => true,
+            None => true,
         }
     }
 
@@ -1855,9 +1922,10 @@ impl SessionLink {
             }
         }
         match &self.owner {
-            // Any voice counts as the owner's on their own phone or tablet, as long as no
-            // voice of them is recorded (decision 2297). Not one that was refused just before:
-            // the recording can have been deleted since.
+            // Any voice counts as the owner's on their own computer (decision 2441), and on
+            // their own phone or tablet as long as no voice of them is recorded (decision
+            // 2297). Not one that was refused just before: the recording can have been
+            // deleted since.
             Some(owner) if !origin.second_try && !self.wake_is_for_owner_only(owner) => {
                 KeptRights::Of(Speaker::Person(owner.clone()))
             }
@@ -2248,15 +2316,24 @@ impl SummonerCheck {
         policy.guest_assistant &= !owner_must_wake;
         // A household device tells who spoke by the voice, before the summoner is locked.
         // Without the engines the summoner's time-out decides.
-        // On a device of one person the voice is taken as theirs with the key and in a call.
-        // Otherwise anyone in the room can be the one who speaks, also after the wake word
-        // (decision 724). A voice that cannot be matched is not taken as the owner's.
+        // On a device of one person the voice is taken as theirs with the key and in a call,
+        // and on their own computer always (decision 2441). Otherwise anyone in the room can
+        // be the one who speaks, also after the wake word (decision 724). A voice that cannot
+        // be matched is not taken as the owner's.
+        let is_own_computer = self.link.is_own_computer();
         let owner_is_checked = self.speaker.owner.is_some()
+            && !is_own_computer
             && voice_is_checked
             && (owner_must_wake || !began_by_wake_word);
+        // On that computer a voice is matched only to count the ones nobody recognises, where
+        // it listens on: a television must not keep the conversation going.
+        let is_only_counted = is_own_computer
+            && !began_by_wake_word
+            && self.link.push_to_talk_assistant.lock().unwrap().is_none()
+            && self.summoner.lock().unwrap().listens_on(&self.device);
         let mut voice_score = None;
-        let voice_match = match (&self.speaker.owner, &self.household) {
-            (Some(_), _) if !owner_is_checked => None,
+        let mut voice_match = match (&self.speaker.owner, &self.household) {
+            (Some(_), _) if !owner_is_checked && !is_only_counted => None,
             (owner, Some(household)) => {
                 // The strictness of the assistant of the turn, read now.
                 let strictness = strictness_of(&household.database, &turn_assistant);
@@ -2285,6 +2362,12 @@ impl SummonerCheck {
             (Some(_), None) => Some(SpeakerMatch::Unrecognised),
             (None, None) => None,
         };
+        let mut sounds_like_owner = true;
+        if is_only_counted {
+            // It decides nothing, so the log of decisions gets no score of it.
+            voice_score = None;
+            sounds_like_owner = matches!(voice_match.take(), Some(SpeakerMatch::Person(_)));
+        }
         // The chips are for the devices of the household.
         let chips = self
             .household
@@ -2319,7 +2402,7 @@ impl SummonerCheck {
                 return SummonVerdict::NotForAssistant;
             }
             if let Some(owner) = self.speaker.owner.as_ref().filter(|_| !owner_is_checked) {
-                summoner.on_speaker(&self.device, SpeakerMatch::Person(owner.clone()), &policy);
+                summoner.on_owner_speaks(&self.device, owner.clone(), &policy, sounds_like_owner);
             }
             summoner.on_request_end(&self.device, true);
             thinking = summoner.state(&self.device) == SummoningState::Thinking;
@@ -2575,6 +2658,24 @@ impl SummonCheck for SummonerCheck {
 
     fn speech_origin(&self) -> SpeechOrigin {
         self.summoner.lock().unwrap().speech_origin(&self.device)
+    }
+
+    fn is_spoken_to(&self) -> bool {
+        matches!(
+            self.state_now(),
+            SummoningState::Listening | SummoningState::FollowUp
+        )
+    }
+
+    fn is_answered(&self) -> bool {
+        self.state_now() == SummoningState::Thinking
+    }
+
+    fn request_in(&self, heard_text: &str) -> String {
+        match self.wake_phrase_in(heard_text) {
+            Some(found) => text_after(heard_text, found.heard_at.end),
+            None => heard_text.to_string(),
+        }
     }
 
     async fn check_said(&self, heard_text: &str, speech: KeptSpeech<'_>) -> SummonVerdict {
@@ -3834,6 +3935,11 @@ mod tests {
     /// Ana lives here, and her voice is enrolled.
     fn ana_lives_here(check: &SummonerCheck, role: &str) {
         enrol_voiceprint(check, "ana");
+        ana_is_a_member(check, role);
+    }
+
+    /// Ana lives here, and no voice of hers is recorded.
+    fn ana_is_a_member(check: &SummonerCheck, role: &str) {
         check
             .link()
             .database
@@ -3955,7 +4061,7 @@ mod tests {
         let (check, _, _, _) = rig();
         let settings = &check.settings;
         assert_eq!(
-            conversation_rules_of(settings, &kitchen(), None),
+            conversation_rules_of(settings, &kitchen(), None, false),
             ConversationRules::default()
         );
         store_kitchen(&check);
@@ -3967,26 +4073,31 @@ mod tests {
         put(&household, CONVERSATION_MODE, "continuous".into());
         put(&household, CONVERSATION_SILENCE_SECONDS, 60.into());
         // A device of one person follows the household's silence, never its mode.
-        let mode_of = |voice_known| conversation_rules_of(settings, &kitchen(), voice_known).mode;
+        let mode_of =
+            |voice_known| conversation_rules_of(settings, &kitchen(), voice_known, false).mode;
         assert_eq!(mode_of(None), ConversationMode::Continuous);
         assert_eq!(mode_of(Some(true)), ConversationMode::AssistantDecides);
+        // Their own computer listens on until they turn it off there.
+        let on_computer = || conversation_rules_of(settings, &kitchen(), Some(true), true);
+        assert_eq!(on_computer().mode, ConversationMode::Continuous);
+        assert!(on_computer().is_own_computer);
         // Its person turned it on: it holds only while their voice can be told.
         put(&device, CONVERSATION_MODE, "continuous".into());
         assert_eq!(mode_of(Some(true)), ConversationMode::Continuous);
         assert_eq!(mode_of(Some(false)), ConversationMode::AssistantDecides);
 
         put(&device, CONVERSATION_MODE, "assistant_decides".into());
+        assert_eq!(on_computer().mode, ConversationMode::AssistantDecides);
         assert_eq!(
-            conversation_rules_of(settings, &kitchen(), None),
+            conversation_rules_of(settings, &kitchen(), None, false),
             ConversationRules {
-                mode: ConversationMode::AssistantDecides,
                 silence_ms: 60_000,
-                may_listen_on: true,
+                ..ConversationRules::default()
             }
         );
         put(&device, CONVERSATION_SILENCE_SECONDS, 10.into());
         assert_eq!(
-            conversation_rules_of(settings, &kitchen(), None).silence_ms,
+            conversation_rules_of(settings, &kitchen(), None, false).silence_ms,
             10_000
         );
     }
@@ -4241,6 +4352,73 @@ mod tests {
         assert_eq!(state_of(&summoner), SummoningState::Refusing);
     }
 
+    /// The kitchen's device is a computer.
+    fn is_a_computer(check: &SummonerCheck) {
+        store_kitchen(check);
+        check
+            .link()
+            .database
+            .with(|connection| {
+                connection.execute(
+                    "INSERT INTO device_forms (device_id, device_form, stated_at)
+                     VALUES ('kitchen', 'desktop', 1)",
+                    [],
+                )
+            })
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn on_somebodys_own_computer_every_voice_is_theirs() {
+        let ana_id = PersonId("ana".into());
+        // Nobody is ever recognised.
+        let (check, summoner, state_sink, _, _) = voices_rig(Some(ana_id.clone()), Vec::new());
+        is_a_computer(&check);
+        ana_is_a_member(&check, "admin");
+        let (mut side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(5));
+        side.origin.actor.person = Some(ana_id.clone());
+
+        // Without a recorded voice it answers, and needs the wake word again.
+        assert_eq!(
+            ask(&check, &side, "Hey Jeff what time").await,
+            "It is noon."
+        );
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+
+        // With one it listens on, and three voices nobody recognises end that.
+        enrol_voiceprint(&check, "ana");
+        for words in ["Hey Jeff what time", "and tomorrow", "and after that"] {
+            assert_eq!(ask(&check, &side, words).await, "It is noon.");
+            assert_eq!(state_of(&summoner), SummoningState::FollowUp, "{words}");
+        }
+        assert_eq!(ask(&check, &side, "and then").await, "It is noon.");
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+        assert!(!summoner.lock().unwrap().conversation_open(&kitchen()));
+        // All of it was hers.
+        assert!(
+            stored_speakers(&check)
+                .iter()
+                .all(|speaker| speaker.as_deref() == Some("ana"))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_computer_listens_on_after_the_held_key() {
+        let ana_id = PersonId("ana".into());
+        let (check, summoner, state_sink, _, _) = voices_rig(Some(ana_id.clone()), vec![ana()]);
+        ana_lives_here(&check, "admin");
+        is_a_computer(&check);
+        let (mut side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(2));
+        side.origin.actor.person = Some(ana_id);
+
+        assert!(check.on_push_to_talk_pressed().await);
+        ask(&check, &side, "what time is it").await;
+        check.on_push_to_talk_ended(false).await;
+        assert_eq!(state_of(&summoner), SummoningState::FollowUp);
+        assert_eq!(ask(&check, &side, "and tomorrow").await, "It is noon.");
+        assert_eq!(state_of(&summoner), SummoningState::FollowUp);
+    }
+
     #[tokio::test]
     async fn the_held_key_is_the_owners_also_after_a_strangers_wake_word() {
         let ana_id = PersonId("ana".into());
@@ -4388,6 +4566,31 @@ mod tests {
             SpokenNotice::card_reply("It is done.".into(), check.assistant.clone(), reply_for);
         check.link().announcing.hand_over(notice);
         ended
+    }
+
+    #[tokio::test]
+    async fn a_cards_reply_is_said_on_ones_own_device_when_no_conversation_is_open() {
+        let (check, summoner, state_sink, _sent, _) =
+            rig_with_matcher(Some(PersonId("ana".into())), Arc::new(TwoVoices));
+        ana_lives_here(&check, "member");
+        store_kitchen(&check);
+        let (side, _folder) = answer_side_over(&check, &summoner, &state_sink, answering(1));
+        assert_eq!(state_of(&summoner), SummoningState::Idle);
+        assert!(!summoner.lock().unwrap().conversation_open(&kitchen()));
+        // As noted at the press on a personal device: no conversation, and nobody matched.
+        let (notice, mut ended) = SpokenNotice::card_reply(
+            "It is done.".into(),
+            check.assistant.clone(),
+            CardReplyFor {
+                ends_before: summoner.lock().unwrap().ends_pressed(&kitchen()),
+                conversation_serial: None,
+                recognised: None,
+            },
+        );
+        check.link().announcing.hand_over(notice);
+        assert!(side.start_announcement().await.is_some(), "it is said");
+        side.finish_announcement(AnnouncementEnd::Spoken).await;
+        assert_eq!(ended.try_recv().unwrap(), AnnouncementEnd::Spoken);
     }
 
     #[tokio::test]

@@ -9,7 +9,8 @@ the tools to use it.
 
 ## Why it exists
 
-Reports become issues in a public GitHub repository of their own,
+Reports become issues in a private GitHub repository of their own
+(decision 2476),
 [ianwijma/virtual-assistant-feedback](https://github.com/ianwijma/virtual-assistant-feedback),
 apart from the code. This collects
 feedback quickly, and agents can be pointed at the issues to fix bugs and
@@ -31,19 +32,39 @@ release.
   desktops, as the preview opens there.
 - **An admin reviews it** from the report's own notification on the
   desktop, which opens a preview of the GitHub issue exactly as it will
-  be created. The repository is public, and logs can contain email
+  be created. The report leaves the house, and logs can contain email
   subjects or clipboard text. The preview is drawn in
   [components](../../visual/components.md#feedback-preview). The
   [admin panel](../clients/web-admin.md) can use the same card later, in
   its own package.
+- **On a phone a report is reviewed in the admin panel.** A touch on its
+  notification, in the phone's own list or in the app, opens the browser
+  with the panel at that report, signed in with the
+  [quick link](../clients/web-admin.md#the-admin-backend). The link leads
+  to the household's own server.
+- **A touch also works after Android ended the app.** The notification in
+  the phone's list holds only its id. The app starts, connects, and asks the
+  server which report it is about, with `feedback.find_report`. The server
+  answers only an admin. When home cannot be reached within a minute, Heem
+  is open and no browser opens.
+- **When the report was dealt with meanwhile, the panel says only that.** It
+  shows no other report in its place.
 - **The table `notification_feedback_reports` says which report a
   notification is about,** with exactly the columns `notification_id` and
   `report_key`. A row is deleted when either the notification or the
   report is.
 - **The admin can remove attached facts, single log lines or all logs**
   before the issue is created, in case they hold sensitive information.
-  The issue is created from what is left. The person's own words cannot be
-  changed in the preview. The person who files a report sees no preview.
+  The issue is created from what is left. The person who files a report
+  sees no preview.
+- **The admin can change the title and the words on the Feedback page,** in
+  two fields that are always open (decision 2474). The issue gets the
+  edit. What the person wrote is kept beside it, on the server only. The
+  preview on the desktop shows the edit, and does not change it.
+- **The table `feedback_report_text_edits`** holds one row for each report
+  that was edited, with exactly the columns `report_key`, `edited_title`,
+  `edited_words`, `edited_by_person_key` and `edited_at`. A later edit
+  takes the place of the earlier one.
 - **The admin creates the issue,** and it is filed under their own GitHub
   account. Each admin enters their own GitHub token for this. An
   admin without a token can read reports but cannot send them on. No app
@@ -57,15 +78,17 @@ release.
   token",** in the place of Create issue. It opens the Feedback page of
   the admin panel, signed in. The preview stays open, and is read again
   when the admin comes back to it.
-- **The admin panel explains how** to make a GitHub account and a token,
-  in that sheet. It first points the owner of the repository to a token
-  for only that repository. Anyone else needs a classic token with the
-  one right `public_repo`, as GitHub's newer tokens cannot create an issue
-  in a public repository of someone else. The sheet says that this right
-  can also change the code in all their public repositories.
+- **The admin panel explains how** to make a token, in that sheet. It is a
+  token for only the feedback repository, with two rights: to write
+  issues, and to write contents for the pictures. GitHub gives such a
+  token only to the owner of the repository. Someone the owner invited
+  needs a classic token with the right `repo`, which opens all their
+  repositories. The sheet says so.
 - **A token is checked before it is stored.** The server asks GitHub
-  whose it is and what it may do. A token GitHub does not take, or one
-  that may not create issues, is refused, and the earlier one stays. When
+  whose it is, what it may do, and whether it opens the feedback
+  repository. A token GitHub does not take, one that may not create
+  issues, and one that cannot open that repository are refused, and the
+  earlier one stays. When
   GitHub cannot be reached the token is stored, and the page says it was
   not checked. For a token of chosen repositories GitHub does not say what
   it may do, and the page says so.
@@ -80,11 +103,22 @@ release.
   report too long for a link of 4,500 characters is cut: the oldest log
   lines first, then the end of the person's words, and the issue says so.
   GitHub loses a longer link when the admin still has to sign in.
+- **That link is made at the press,** from the report as the server holds
+  it then, as it carries the report's words. When the report is not what
+  the page shows, GitHub is not opened and the page shows how it is now.
 - **An admin can mark a report as reported,** as the server cannot see
   that an issue was created by hand (decision 2218). The panel asks first.
-  The report then leaves the list and counts as sent, without the address
-  of an issue. This also clears a report whose send ended without an
-  answer from GitHub.
+  The report then counts as sent, without the address of an issue. This
+  also clears a report whose send ended without an answer from GitHub.
+- **After a send the report stays on the Feedback page.** Its button says
+  "Sent to GitHub", and beside it stands "Issue created. Open issue"
+  (decision 2473). One marked by hand says "Marked as reported." there.
+  It cannot be changed any more, and is gone when the page is opened
+  again.
+- **The Feedback page follows the server.** A report that comes in shows at
+  once, and one that another admin sent goes. The report that is open
+  stays open, with what was typed in it. The server tells the devices of
+  the admins only that the list changed, not what is in it.
 - **The issue names who filed it,** in a chip, "From Sam", in the issue and
   in its preview. Until the server stores a person's name (decision 519),
   the chip says "From a member" or "From a guest", so no part of an email
@@ -92,16 +126,79 @@ release.
 - **Attached automatically:** app version, platform, device type and recent
   logs. The app that files the report sends its version, platform, device
   type and its own recent log lines with the report, and the server adds
-  its own recent log lines.
+  its own version and its own recent log lines.
+- **A report made by talking to an assistant has the same.** The server asks
+  the app on the device the person talks to for its version, platform and
+  log lines, and waits 3 seconds at most. Without an answer the report is
+  kept without them.
+- **An app always has a few lines to send:** it notes its version when it
+  starts, and each time it connects to home or loses the connection.
+- **The admin panel files reports too** (decision 2475). "Report a bug or
+  idea" at the foot of the side bar, above "Sign out", is there on every
+  page, for a member too. It opens a sheet with the choice between a bug
+  and a suggestion, and the same form as the apps. It sends the errors and
+  warnings of the page and the name of the browser as its log lines: only
+  the messages, never an object.
+- **A person can add up to 4 pictures** to a report, in the apps and in the
+  admin panel (decision 2471). The page makes each smaller first, so that a
+  report also goes out over a phone's connection. The form says that an
+  admin can send them to GitHub. A report made by talking has none.
+- **The server makes every picture anew,** from what is seen in it. The
+  place, the device and the time that a photo can carry are gone before it
+  is stored. What see-through parts hide becomes white. It takes JPEG and
+  PNG, 4 pictures of 500,000 bytes each, that unpack to at most 32 MB, and
+  keeps a JPEG of at most 2,000 pixels a side. It unpacks one picture at a
+  time. A report with a picture it cannot read is refused.
+- **Pictures get time by their size, both ways:** the app and the server
+  count on a line of at least 16 KB a second, so a slow line does not break
+  the connection. The extra time ends as soon as the other side has them.
+- **The admin sees every picture whole** and can remove each one, on the
+  Feedback page and in the preview on the desktop. The report cannot be
+  sent until every picture is drawn. The page says that the pictures go
+  into the repository, only while it is private, and stay in its history.
+- **The pictures go to the branch `attachments`** of the feedback
+  repository, in a folder with the number of the issue (decisions 2472 and
+  2478). The issue is made first, then the pictures are stored as one
+  commit, and then the issue shows them. A repository without any commit
+  gets a README first, that says what it is for: GitHub takes no files for a
+  branch before that. A removed picture never leaves the
+  server. The link for an admin without a token takes no pictures along.
+- **Pictures go only to a private repository.** The server asks GitHub each
+  time, just before they go. The owner of the repository and everyone they
+  invited to it can see them. When GitHub does not say that it is private,
+  the issue is made without them and the page says why.
+- **When the pictures cannot be added the issue stays,** and says that the
+  Heem server still has them. The report stays on the Feedback page with the
+  reason, "Try the pictures again" for the same issue, and "Leave them out".
+  A server that stopped while it added them counts as failed when it starts
+  again. A new try changes only the line about the pictures in the issue.
+- **The table `feedback_picture_uploads`** says how that went, one row for
+  each report sent with pictures, with exactly the columns `report_key`,
+  `upload_state` (`running`, `added`, `failed` or `left_out`),
+  `failure_text` and `changed_at`.
+- **Picture files without a report are deleted** when the server starts. A
+  server that stops while it stores a report can leave them.
+- **The table `feedback_report_pictures`** holds one row for each picture,
+  with exactly the columns `report_key`, `picture_position`,
+  `picture_file_name`, `width_pixels`, `height_pixels`,
+  `removed_by_person_key` and `removed_at`. The files are in the folder
+  `feedback-pictures` of the data folder.
+- **The table `waiting_feedback_report_pictures` on the device** holds the
+  pictures of a report that waits for home, with exactly the columns
+  `device_report_key`, `picture_position` and `picture_base64`. They are
+  deleted with the report.
 - **The title of a report filed from an app** is the first line of the
   person's words, cut to 80 characters. The person types no separate
   title (decision 1960).
 - **The app sends at most its last 200 log lines.** The server adds its
   own last 100, kept in memory and forgotten on restart. Each line is
   marked `[app]` or `[server]` (decision 1961).
-- **The server's log lines are not scrubbed or filtered.** The admin
-  reviews them in the preview and removes what should not go out
-  (decision 1962).
+- **The server takes keys out of every log line,** of an app, of the admin
+  panel and its own, before it keeps the line (decision 2477). A password,
+  a token or a key becomes "[removed]", and an address loses what comes
+  after the `?`. This is by what such things look like, so it can miss
+  one. The admin still reviews every line in the preview and removes what
+  should not go out.
 - **The server cuts what an app sends,** so a full report fits in one
   GitHub issue (limit 65,536 characters): the person's words to 4,000
   characters, each log line to 180 characters, and the version, platform
@@ -161,8 +258,6 @@ release.
   `waiting_feedback_report_log_lines` with exactly the columns
   `device_report_key`, `line_position` and `log_line`, and are deleted
   with it (decision 2146).
-- **The app's log lines are not scrubbed or filtered,** as the server's
-  are not (decision 2144).
 - **Trimming the preview is saved with the save bar.** An admin removes
   facts or log lines from the preview, and the trim is kept with the save
   bar before the report is sent.
@@ -192,4 +287,11 @@ Its repository name is hard-coded. Here it is a setting with a default.
 
 ## Open questions
 
-None at the moment.
+- The feedback repository is private now, so only its owner and people they
+  let in can create issues there. A token with `public_repo` cannot. The
+  owner thinks of a relay server that creates the issues, so that a
+  household needs no GitHub token. Does it come, where does it run, and
+  how does it keep out spam?
+
+Two readings are listed under "To confirm": how the pictures get into the
+repository, and the server's version in a report.

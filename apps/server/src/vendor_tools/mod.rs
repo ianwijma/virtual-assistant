@@ -33,6 +33,7 @@ use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
 use heem_protocol::permission::PermissionDenied;
+use heem_protocol::usage_limits::UsageLimit;
 use heem_protocol::vendor_tools::{
     InstallStage, SignInStage, SignInWarning, VendorToolInstall, VendorToolName, VendorToolRefused,
     VendorToolSignIn, VendorToolSignInCancel, VendorToolSignInCode, VendorToolState,
@@ -264,6 +265,30 @@ impl VendorTools {
             _ => return Ok(false),
         }
         Ok(true)
+    }
+
+    /// How much of the plan of a tool is used, as the tool tells it. None when nobody
+    /// is signed in to it. No message goes to a model.
+    pub async fn plan_usage(
+        &self,
+        tool: VendorToolName,
+    ) -> Option<Result<Vec<UsageLimit>, PortError>> {
+        match self.check(tool).await {
+            Ok(state) if state.sign_in == SignInStage::SignedIn => {}
+            Ok(_) => return None,
+            Err(error) => return Some(Err(error)),
+        }
+        let program = match self.store.installed(tool) {
+            Ok(installed) => PathBuf::from(installed?.binary_path),
+            Err(error) => return Some(Err(error)),
+        };
+        let home = home_folder(&self.data_dir, tool);
+        Some(match tool {
+            VendorToolName::ClaudeCode => {
+                heem_ai::cli::claude_code::plan_usage(&program, &home).await
+            }
+            VendorToolName::Codex => heem_ai::cli::codex::plan_usage(&program, &home).await,
+        })
     }
 
     /// The state of a tool, as the admin panel shows it. The live lock is taken

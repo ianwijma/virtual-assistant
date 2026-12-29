@@ -4,10 +4,14 @@
 import type {
   AudioFrame,
   Bridge,
+  ElevenLabsVoice,
   Favourite,
   ListedVoice,
+  ParakeetState,
   SettingValue,
+  WakeWordTested,
 } from "@heem/bridge";
+import { unlessLost } from "../../models/modelStates";
 import {
   DEFAULT_TURN_END_MS,
   INTERRUPTION_KEY,
@@ -19,7 +23,11 @@ import {
 } from "../../turnTaking/turnTaking";
 import { unsavedFields } from "../../typed/keptTyped";
 import { ask } from "../assistants/ask";
-import { type CloudCompany, companyOfVoice } from "./cloudVoices";
+import {
+  type CloudCompany,
+  companyOfVoice,
+  type TranscriptionCompany,
+} from "./cloudVoices";
 import { sameFavourite } from "./favourites";
 
 /** A choice in a list: what is stored, and what the admin reads. */
@@ -62,9 +70,15 @@ export type DeviceSensitivity = {
   wakeSensitivity: number | null;
 };
 
+/** The choice for the larger model on the server, which has a download of its own. */
+export const PARAKEET = "parakeet";
+
 export const SPEECH_TO_TEXT: readonly SpeechChoice[] = [
-  // The server takes `local` only until a cloud engine exists (crates/core/src/settings/catalogue.rs).
+  // The values the server takes: crates/core/src/settings/catalogue.rs.
   { value: "local", title: "Moonshine, on this server" },
+  { value: PARAKEET, title: "Parakeet, on this server" },
+  { value: "elevenlabs", title: "ElevenLabs, in the cloud" },
+  { value: "deepgram", title: "Deepgram, in the cloud" },
 ];
 
 export const TEXT_TO_SPEECH: readonly SpeechChoice[] = [
@@ -91,13 +105,22 @@ export type SpeechVoice = {
   downloadBytes?: number;
 };
 
-/** The voices an admin can choose, and the companies that offer cloud voices. */
-export type VoiceList = { voices: SpeechVoice[]; companies: CloudCompany[] };
+/** The voices an admin can choose, and the companies that offer cloud voices or write down speech. */
+export type VoiceList = {
+  voices: SpeechVoice[];
+  companies: CloudCompany[];
+  writers: TranscriptionCompany[];
+  /** Parakeet on the server, while it is the saved choice. */
+  parakeet?: ParakeetState;
+};
 
 export interface SpeechApi {
   voiceList(): Promise<VoiceList>;
   /** Keeps a company's key in the vault, in place of an earlier one. */
-  saveCompanyKey(company: CloudCompany, key: string): Promise<void>;
+  saveCompanyKey(
+    company: { providerName: string; keySecretName: string },
+    key: string,
+  ): Promise<void>;
   /** The voices and models the person who asks has starred. */
   favourites(): Promise<Favourite[]>;
   /** Stars a voice or a model; resolves with every favourite. */
@@ -112,19 +135,33 @@ export interface SpeechApi {
   ): Promise<SpeechSaved>;
   devices(): Promise<DeviceSensitivity[]>;
   saveDevice(device: DeviceSensitivity): Promise<DeviceSensitivity>;
-  /** Listens once with the chosen provider (saved or not) and returns what was heard. */
-  testSpeechToText(speechToText: string): Promise<string>;
+  /** Has the household's speech to text write down what the admin said; "" when it heard nothing. */
+  testSpeechToText(frames: AudioFrame[]): Promise<string>;
   /** Says the text with the chosen provider, voice and language (saved or not); resolves when done. Aborting the signal stops the sound, or keeps it from starting. */
   testVoice(
-    voice: { textToSpeech: string; voice: string; language: string },
+    voice: {
+      textToSpeech: string;
+      voice: string;
+      language: string;
+      /** How a voice of ElevenLabs says it; left out, as it does by itself. */
+      elevenLabsVoice?: ElevenLabsVoice;
+    },
     text: string,
     signal?: AbortSignal,
   ): Promise<void>;
   /** Says a wake phrase with the household's voice; resolves with the spellings it was heard as that would not wake. */
   tryWakePhrase(phrase: string, language: string): Promise<string[]>;
-  /** Waits for the wake word once; true when it woke. */
-  testWakeWord(wakeSensitivity: number): Promise<boolean>;
+  /** Whether what the admin said wakes an assistant, with this sensitivity (saved or not). */
+  testWakeWord(
+    frames: AudioFrame[],
+    wakeSensitivity: number,
+  ): Promise<WakeWordTested>;
+  /** Tells each time the connection is lost. Gives a function that stops it. */
+  onConnectionLost(tell: () => void): () => void;
 }
+
+/** How long a test of what the admin said may take: a little longer than the server's own limit. */
+const LISTENING_TEST_MS = 25_000;
 
 /** The one provider value the server accepts for each side. */
 const LOCAL_PROVIDER = "local";
@@ -165,9 +202,8 @@ function untouchedDefaults(saved: SpeechSettings, settings: SpeechSettings) {
   ].filter((name) => settings[name] === DEFAULT_SETTINGS[name]);
 }
 
-const NOT_ON_THE_SERVER = "Not on the server yet.";
-// Sound from the server: mono 16-bit at 16 kHz (crates/protocol/src/audio.rs).
-const SAMPLE_RATE = 16_000;
+// The assistant's speech: mono 16-bit at 24 kHz (crates/protocol/src/audio.rs).
+const SPEECH_SAMPLE_RATE = 24_000;
 
 const SETTING_KEYS = {
   speechToText: "speech_to_text_provider",
@@ -229,7 +265,7 @@ async function playFrames(
     typeof window === "undefined" ? undefined : window.AudioContext;
   if (!Context || total === 0) return;
   const context = new Context();
-  const buffer = context.createBuffer(1, total, SAMPLE_RATE);
+  const buffer = context.createBuffer(1, total, SPEECH_SAMPLE_RATE);
   const channel = buffer.getChannelData(0);
   let at = 0;
   for (const frame of frames) {
@@ -265,6 +301,12 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
         keySecretName: one.key_secret_name,
         state: one.state,
       })),
+      writers: listed.transcription_providers.map((one) => ({
+        providerName: one.provider_name,
+        keySecretName: one.key_secret_name,
+        hasKey: one.has_key,
+      })),
+      parakeet: listed.parakeet,
     };
   };
   const readHousehold = async (): Promise<SpeechSettings> => {
@@ -420,21 +462,32 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
       }
       return { ...device };
     },
-    async testSpeechToText(speechToText) {
-      const answer = await ask(
+    async testSpeechToText(frames) {
+      const answer = await unlessLost(
         bridge,
-        "speech.test_transcription",
-        { provider_name: speechToText, language: "en" },
-        "speech.transcription_tested",
+        () =>
+          ask(
+            bridge,
+            "speech.test_transcription",
+            { language: "en", frames },
+            "speech.transcription_tested",
+          ),
+        LISTENING_TEST_MS,
       );
-      if (!answer.works) throw new Error("The provider could not transcribe.");
-      return answer.transcript;
+      return answer.transcript.trim();
     },
     async testVoice(voice, text, signal) {
       const answer = await ask(
         bridge,
         "speech.test_voice",
-        { voice_id: voice.voice, language: voice.language, sentence: text },
+        {
+          voice_id: voice.voice,
+          language: voice.language,
+          sentence: text,
+          ...(voice.elevenLabsVoice
+            ? { elevenlabs_voice: voice.elevenLabsVoice }
+            : {}),
+        },
         "speech.voice_tested",
       );
       // Audio of an older request that arrives after a newer one began is dropped.
@@ -449,9 +502,30 @@ export function createServerSpeechApi(bridge: Bridge): SpeechApi {
       );
       return answer.suggested_spellings;
     },
-    // Gap: no message tests the wake word yet.
-    testWakeWord: async () => {
-      throw new Error(NOT_ON_THE_SERVER);
+    testWakeWord: (frames, wakeSensitivity) =>
+      unlessLost(
+        bridge,
+        () =>
+          ask(
+            bridge,
+            "speech.test_wake_word",
+            {
+              language: "en",
+              frames,
+              needed_score: turnedAround(wakeSensitivity),
+            },
+            "speech.wake_word_tested",
+          ),
+        LISTENING_TEST_MS,
+      ),
+    onConnectionLost(tell) {
+      // A message kept from before is handed over inside `on`: not a new loss.
+      let armed = false;
+      const stop = bridge.on("session.connect_failed", () => {
+        if (armed) tell();
+      });
+      armed = true;
+      return stop;
     },
   };
 }
@@ -488,6 +562,7 @@ export function createFakeSpeechApi(
 ): SpeechApi {
   let saved: SpeechSettings = { ...DEFAULT_SETTINGS };
   let listed = companies;
+  const savedKeys = new Set<string>();
   let favourites: Favourite[] = [{ type: "voice", voice_id: "heart" }];
   const devices: DeviceSensitivity[] = [
     {
@@ -511,8 +586,19 @@ export function createFakeSpeechApi(
         ),
       ).map((voice) => ({ ...voice })),
       companies: listed.map((one) => ({ ...one })),
+      writers: ["elevenlabs", "deepgram"].map((providerName) => ({
+        providerName,
+        keySecretName: `${providerName}_api_key`,
+        hasKey:
+          savedKeys.has(providerName) ||
+          listed.some(
+            (one) =>
+              one.providerName === providerName && one.state !== "not_set_up",
+          ),
+      })),
     }),
     async saveCompanyKey(company) {
+      savedKeys.add(company.providerName);
       listed = listed.map((one) =>
         one.providerName === company.providerName
           ? { ...one, state: "ready" }
@@ -546,7 +632,15 @@ export function createFakeSpeechApi(
     testVoice: async () => {},
     tryWakePhrase: async (phrase) =>
       phrase.toLowerCase() === "hey cheese" ? ["hey chef"] : [],
-    // A test word scoring 0.7 wakes from a sensitivity of 0.3.
-    testWakeWord: async (wakeSensitivity) => wakeSensitivity >= 0.3,
+    // What is said scores 0.7, so it wakes from a sensitivity of 0.3.
+    testWakeWord: async (_, wakeSensitivity) => ({
+      transcript: "Hey, chef.",
+      closest: {
+        phrase: "Hey Jeff",
+        score: 0.7,
+        wakes: wakeSensitivity >= 0.3,
+      },
+    }),
+    onConnectionLost: () => () => {},
   };
 }

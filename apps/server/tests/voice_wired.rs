@@ -18,7 +18,7 @@ use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_core::settings::SettingOwner;
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SPEECH_FRAME_SAMPLES};
 use heem_protocol::character::TagEvent;
 use heem_protocol::enrolment::{Done, EnrolmentRecording, EnrolmentRefused, RecordingKind, Submit};
 use heem_protocol::ids::{Credential, DeviceId};
@@ -98,7 +98,7 @@ impl TextToSpeech for MarkedSpeech {
                 .frames
                 .iter()
                 .map(|_| AudioFrame {
-                    samples: vec![marker; FRAME_SAMPLES],
+                    samples: vec![marker; SPEECH_FRAME_SAMPLES],
                 })
                 .collect();
             chunk
@@ -132,18 +132,8 @@ async fn setup(heard: Vec<&'static str>) -> Setup {
     let granted = client
         .sign_in_personal_with(&sink, "admin@example.org", shows_the_character)
         .await;
-    // The wake word of a personal device needs its owner's recorded voice.
-    let person = granted.person.clone().expect("a personal device");
-    server
-        .state
-        .database
-        .with(|connection| {
-            connection.execute(
-                "INSERT INTO voiceprints (person_id, voiceprint_bytes) VALUES (?1, x'01')",
-                [&person.0],
-            )
-        })
-        .unwrap();
+    // It is a computer whose owner has no recorded voice: it is idle after an answer, and
+    // needs the wake word again.
     server
         .state
         .assistants
@@ -390,7 +380,7 @@ async fn an_announcement_is_spoken_over_the_voice_path() {
     setup
         .client
         .send(&Played {
-            samples_played: 3 * FRAME_SAMPLES as u64,
+            samples_played: 3 * SPEECH_FRAME_SAMPLES as u64,
             output_delay_ms: 0,
             playback_stopped: true,
         })
@@ -1033,6 +1023,19 @@ async fn a_clear_at_an_old_revision_leaves_newer_engines() {
 #[tokio::test]
 async fn stop_said_while_speaking_interrupts() {
     let mut setup = setup(vec!["Hey Jeff, what time is it", "stop"]).await;
+    // With a recorded voice this computer listens on after an answer, but not after "stop".
+    setup
+        .server
+        .state
+        .database
+        .with(|connection| {
+            connection.execute(
+                "INSERT INTO voiceprints (person_id, voiceprint_bytes)
+                 SELECT person_id, x'01' FROM people",
+                [],
+            )
+        })
+        .unwrap();
     say(&mut setup.client, 6, 4).await;
     let mut heard = Heard::default();
     collect(
@@ -1086,11 +1089,13 @@ async fn stop_said_while_speaking_interrupts() {
     )
     .await;
     assert_eq!(heard.binaries, before, "no speech after the stop");
-    assert!(
-        !heard.states[spoke_from..].contains(&DeviceState::Listening),
-        "{:?}",
-        heard.states
-    );
+    for listens in [DeviceState::Listening, DeviceState::FollowUp] {
+        assert!(
+            !heard.states[spoke_from..].contains(&listens),
+            "{:?}",
+            heard.states
+        );
+    }
     assert_eq!(heard.states.last(), Some(&DeviceState::Idle));
     setup.server.shutdown().await;
 }

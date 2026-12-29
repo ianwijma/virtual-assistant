@@ -140,7 +140,7 @@ stored, at which scope and what it starts as.
 | Kiosk mode | Device, on a household tablet or phone | On | Set by an admin on the device's page. Off lets the device leave kiosk mode. See [household tablet](../clients/household-tablet.md#what-it-is) |
 | How long a card that was asked for stays large | Household, device | 10 seconds | 1 to 300 seconds. It cannot be switched off |
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
-| How a conversation started by the wake word goes on after an answer | Household, device | The assistant decides | The other choice is Continuous. Each household device can differ from the household. A personal device never follows it: only its owner turns it on there. A call started with a button, and a typed conversation, have none. Key `conversation_mode`. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
+| How a conversation started by the wake word goes on after an answer | Household, device | The assistant decides | The other choice is Continuous. Each household device can differ from the household. A personal device never follows it: only its owner chooses there. (reading) A person's own computer is Continuous until they turn it off. A call started with a button, and a typed conversation, have none. Key `conversation_mode`. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
 | The long silence that ends a conversation started by the wake word | Household, device | 30 seconds | One setting for the whole household, and each device can differ from it: 5 seconds to 5 minutes. A call started with a button, and a typed conversation, have none. Key `conversation_silence_seconds`; a device's value is set on the device's page in the admin panel. See [summoning](../voice/summoning.md#how-a-conversation-closes) |
 | Archive old conversations | Household | Off | Only an admin can switch it on, and it holds for the whole household. A conversation not touched for a month, or for a time that can be set, is archived first and deleted later. See [assistants](../voice/assistants.md) |
 | A reminder that an approval is waiting, at the end of an answer | Person | On | Key `approval_reminder_after_answers`, true or false. Starts from the end of every third answer; the number is settled while building. See [approvals](approvals.md) |
@@ -156,6 +156,9 @@ stored, at which scope and what it starts as.
 | The household time zone | Household | Asked in the set-up, filled with the browser's own | Timers, work hours and quiet hours use this time, and the assistants are told it. Saved as `household_time_zone`, an IANA name such as `Europe/Amsterdam`. An unknown name is refused, and a missing one means UTC. While none is set, the first device of an admin that connects fills in its own, once; `household_time_zone_from_device` then says so, until an admin saves the zone. A new zone and the alarms that move to it are stored in one transaction and in use before the save is answered; when that fails, the save fails. Only the start and a save change the zone in use. See [notifications and routing](notifications-and-routing.md) |
 | How the assistants talk | Household | The words that come with Heem | Saved as `assistant_way_of_talking`, a text in the instructions of every assistant without its own. See [harness core](../harness/core.md) |
 | A person's morning time | Person | 08:00 | The time "tomorrow morning" means for a snooze. Saved as `morning_time`, a number: the minute of the day, so 08:00 is 480. Stored in the column `morning_minute`. See [notifications and routing](notifications-and-routing.md) |
+| How often a person gets the digest email | Person | Off | Saved as `digest_frequency`: `off`, `hourly` or `daily`. See [the digest email](digest-email.md) |
+| When the daily digest email comes | Person | 08:00 | Saved as `digest_daily_minute`, the minute of the day. See [the digest email](digest-email.md) |
+| The night without an hourly digest email | Household | 22:00 to 07:00 | Saved as `digest_night_starts_minute` and `digest_night_ends_minute`, minutes of the day. Both the same: no night. See [the digest email](digest-email.md) |
 | The notification routing rules | Household | None | Saved as `notification_routing_rules`, a list of rules, and stored in the tables `notification_routing_rules`, `notification_routing_rule_targets` and `notification_routing_rule_windows`. A rule has `rule_id`, `owner`, `what` (`"everything"` or `{"source": {"source_name": ...}}`), `when` (`"always"` or `{"schedule": <weekly schedule>}`), `targets` (a list of `{"device": id}` or `{"person": id}`) and `arrival`. See [notifications and routing](notifications-and-routing.md) |
 | Quiet hours | Person, device | None | Saved as `quiet_hours`, a weekly schedule, and stored in the tables `person_quiet_hours_windows` and `device_quiet_hours_windows`, a row per weekday a window holds: `{"windows": [{"weekdays": ["monday", ...], "start_minute": 1320, "end_minute": 420}]}`. Weekdays are lower case; minutes are of the day; an end that is not after the start runs past midnight. See [notifications and routing](notifications-and-routing.md) |
 | The advanced mode of the chat's history | Person | Off | Shows that a screen was composed and which tools were used. See [A2UI](../a2ui.md) |
@@ -183,17 +186,18 @@ The speech provider is the text-to-speech provider
 Speech to text has a provider of its own (`speech_to_text_provider`). The
 voice no longer implies the provider.
 
-The running server builds its speech engines from these settings, local
-engines only for now:
+The running server builds its speech engines from these settings:
 
 - **The model files are in `<data_dir>/models/`,** with the layout of
   `HEEM_VOICE_MODELS`. Downloading them stays with set-up, a later
   package.
 - **The provider is chosen per side:** `speech_to_text_provider` for
   speech to text and `text_to_speech_provider` for text to speech. They
-  replace the single `speech_provider`. Each takes `local` only for now,
-  and any other name is refused until a cloud engine exists. With
-  `local`, speech to text is Moonshine, and `speech_voice` is a Piper
+  replace the single `speech_provider`. Speech to text takes `local`,
+  `parakeet`, `elevenlabs` or `deepgram`. The local engine is built with
+  each of them, as it finds the wake word, and the choice is read again for
+  each request. Parakeet is loaded beside it while it is chosen and
+  downloaded. With `local`, speech to text is Moonshine, and `speech_voice` is a Piper
   voice file name or `kokoro:<speaker>`. `speech_voice` belongs to text
   to speech, and `speech_language` stays shared.
 - **The set-up message carries both providers.** `setup.speech` has
@@ -228,9 +232,9 @@ engines only for now:
   run by hand. CI skips it like the other model tests.
 
 The voice test speaks a fixed sentence and returns the audio. The
-transcription test stores no clip. It speaks a fixed sentence with the
-household's voice and transcribes that audio.
-Wake sensitivity has no server test, as it needs the device's microphone.
+transcription test and the wake word test take what the admin says into
+the browser's microphone, 8 seconds at most, and keep none of it. See
+[speech to text](../voice/speech-to-text.md#the-tests-on-the-speech-page).
 
 Household-level retention is a household setting too. The kinds that
 exist so far:
@@ -291,6 +295,9 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | Whether the time zone was taken from a device and not chosen | household | `household_time_zone_from_device` | switch |
 | How the assistants talk | household | `assistant_way_of_talking` | `TEXT`; empty is the words that come with Heem |
 | A person's morning time | person | `morning_minute` | `INTEGER`, a minute of the day |
+| How often a person gets the digest email | person | `digest_frequency` | `TEXT`: `off`, `hourly`, `daily`; empty is off |
+| When the daily digest email comes | person | `digest_daily_minute` | `INTEGER`, a minute of the day; empty is 480 |
+| The night without an hourly digest email | household | `digest_night_starts_minute`, `digest_night_ends_minute` | `INTEGER` each, a minute of the day; empty is 1320 and 420 |
 | The notification routing rules | `notification_routing_rules`, a row per rule; `notification_routing_rule_targets`, a row per target; `notification_routing_rule_windows`, a row per weekday a window holds | rules: `rule_id`, `rule_position`, `owner_person_id`, `source_name`, `arrival`; targets: `rule_id`, `target_position`, `target_device_id`, `target_person_id`; windows: `rule_id`, `weekday`, `start_minute`, `end_minute` | rules: `TEXT` key, `INTEGER`, `TEXT` (empty for the household's), `TEXT` (empty for everything), `TEXT`: `silent`, `sound`, `spoken`; targets: `TEXT`, `INTEGER`, `TEXT`, `TEXT`, exactly one of the two set; windows: `TEXT`, weekday, minute, minute. A rule with no windows holds always |
 | Quiet hours | `person_quiet_hours_windows` and `device_quiet_hours_windows`, a row per weekday a window holds | `person_id` or `device_id`, `weekday`, `start_minute`, `end_minute` | `TEXT`, weekday, minute, minute; an end that is not after the start runs past midnight |
 | The advanced mode of the chat's history | person | `chat_history_advanced_mode` | switch |

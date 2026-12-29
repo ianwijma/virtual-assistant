@@ -1,20 +1,31 @@
 import {
+  ChatCircle,
   CloudSlash,
+  ListChecks,
   MicrophoneSlash,
   Sparkle,
   Timer,
+  WarningCircle,
 } from "@heem/assets/icons";
 import type { Bridge, HouseholdTimer, Notification } from "@heem/bridge";
 import {
+  chatsNotReadWords,
   defaultBarKeys,
   kindIcons,
+  listIdOfSlotKey,
+  listSlotKey,
   maybeReplied,
   maybeRepliedWords,
   opensEmail,
   pinnedAreasToKeys,
+  placeInSlot,
   screenAreas,
   sortIntoSections,
   useApprovalAnswer,
+  useConversationList,
+  useHeemVersions,
+  useListsCopy,
+  useRefusedChanges,
 } from "@heem/screens";
 import {
   ActionPanel,
@@ -22,6 +33,7 @@ import {
   ApprovalButtons,
   ApprovalView,
   Banner,
+  dropSheets,
   Field,
   Icon,
   LauncherFoot,
@@ -30,30 +42,42 @@ import {
   type LauncherResultGroup,
   type LauncherResultRow,
   LauncherResults,
+  leaveSheets,
   type PanelAction,
+  sheetsHoldInput,
 } from "@heem/ui";
+import { invoke } from "@tauri-apps/api/core";
 import {
   type KeyboardEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useRef,
   useState,
 } from "react";
-import { ClipboardLauncherView } from "../clipboard/ClipboardLauncherView";
+import {
+  agoLabel,
+  ClipboardLauncherView,
+} from "../clipboard/ClipboardLauncherView";
+import { useSignInEnded } from "../notifications/useSignInEnded";
+import { openAdminPanel } from "../phone";
+import type { AreaRequest } from "../screens";
 import {
   acknowledgeAction,
   sendActed,
   snoozeAction,
 } from "../screens/notificationActions";
 import { readOwnDeviceSettings } from "../screens/ownDeviceSettings";
-import { readDeviceSetting } from "../screens/usePinnedAreas";
+import { readDeviceSetting, savePinnedAreas } from "../screens/usePinnedAreas";
 import {
+  type AreaToOpen,
   type LauncherAction,
   type LauncherContext,
   type LauncherListView,
   type LauncherMicrophone,
   launcherActions,
   muteAction,
+  openOneActions,
 } from "./actions";
 import {
   applicationActionPrefix,
@@ -70,9 +94,13 @@ import { EmailReply } from "./EmailReply";
 import { emailReplies, useHeldReply } from "./emailReplies";
 import { GlassPanel, LauncherBackdrop } from "./glass";
 import { matchesCtrlHint } from "./keys";
-import { onPinnedAreasChanged, onPinnedAreasRequest } from "./launcherHost";
+import {
+  announcePinnedAreas,
+  onPinnedAreasChanged,
+  onPinnedAreasRequest,
+} from "./launcherHost";
+import type { LauncherLayout } from "./layoutSizes";
 import { orderActions } from "./order";
-import { TimerSheet, timerSheetReason } from "./TimerSheet";
 import type { LauncherUsage } from "./usage";
 import { useDeliveredNotifications } from "./useDeliveredNotifications";
 import { isRunningNow, timeLabel, useRunningTimers } from "./useRunningTimers";
@@ -82,7 +110,8 @@ const rememberMs = 60_000;
 // A reply with no answer and no refusal after this long gives the field back.
 const replyWaitMs = 10_000;
 
-type View = "home" | LauncherListView | "notification";
+/** `area`: an area of the shared screens, drawn inside the launcher. */
+type View = "home" | LauncherListView | "notification" | "area";
 
 export type LauncherViewProps = {
   bridge: Bridge;
@@ -98,12 +127,17 @@ export type LauncherViewProps = {
   personAccent?: string;
   /** The microphone to mute. None: there is no action for it. */
   microphone?: LauncherMicrophone;
-  /** A chip or an action chose an area of the shared screens. */
-  onOpenArea: (key: string) => void;
+  /** Draws the area that was asked for last. `shown`: it is on show now. */
+  renderArea?: (request: AreaRequest, shown: boolean) => ReactNode;
+  /** Another part of the app opens this area now. A new `at` asks again. */
+  areaAsked?: { key: string; at: number };
+  /** Home does not know this computer any more: the first row sets it up. */
+  setUpNeeded?: boolean;
+  onOpenAssistant: () => void;
   onOpenSettings: () => void;
   onClose: () => void;
-  /** The view needs the wide window (a list with a preview beside it). */
-  onWideChange?: (wide: boolean) => void;
+  /** The open view needs a window of this layout. */
+  onLayoutChange?: (layout: LauncherLayout) => void;
 };
 
 /** One thing the highlighted row can do. The first one is the main action (Enter). */
@@ -153,7 +187,17 @@ const viewHints: Record<View, LauncherFootProps["hints"]> = {
     { keys: ["Ctrl", "K"], label: "Actions" },
     { keys: "Esc", label: "Back" },
   ],
-  timers: [{ keys: "Esc", label: "Back" }],
+  chats: [
+    { keys: enterHint, label: "Open" },
+    { keys: ["Ctrl", "N"], label: "New chat" },
+    { keys: "Esc", label: "Back" },
+  ],
+  lists: [
+    { keys: enterHint, label: "Open" },
+    { keys: ["Ctrl", "N"], label: "New list" },
+    { keys: "Esc", label: "Back" },
+  ],
+  area: [{ keys: "Esc", label: "Back" }],
   clipboard: [
     { keys: enterHint, label: "Copy" },
     { keys: ["Ctrl", "K"], label: "More" },
@@ -169,7 +213,10 @@ const viewHints: Record<View, LauncherFootProps["hints"]> = {
 const placeholders: Record<View, string> = {
   home: "Search commands and views",
   notifications: "Search notifications",
-  timers: "Search timers",
+  chats: "Search chats",
+  lists: "Search lists",
+  // Words typed over an area search the first page.
+  area: "Search commands and views",
   clipboard: "Search what you copied",
   notification: "Search notifications",
 };
@@ -219,23 +266,80 @@ export function LauncherView({
   personName,
   personAccent,
   microphone,
-  onOpenArea,
+  renderArea,
+  areaAsked,
+  setUpNeeded = false,
+  onOpenAssistant,
   onOpenSettings,
   onClose,
-  onWideChange,
+  onLayoutChange,
 }: LauncherViewProps) {
   const root = useRef<HTMLDivElement>(null);
+  const version = useHeemVersions(bridge);
   const closedAt = useRef<number | undefined>(undefined);
   const [view, setView] = useState<View>("home");
-  // The clipboard has a preview beside its list: the window widens for it.
-  useEffect(() => onWideChange?.(view === "clipboard"), [view]);
+  // The clipboard has a preview beside its list, and an area its own columns:
+  // the window widens for them.
+  useEffect(
+    () =>
+      onLayoutChange?.(
+        view === "clipboard" ? "wide" : view === "area" ? "area" : "list",
+      ),
+    [view],
+  );
+  // The area that was asked for last, and where Back goes from it. It stays drawn
+  // while another view shows, so nothing typed in it is lost.
+  const [area, setArea] = useState<{ request: AreaRequest; from: View }>();
+  const { conversations: chats, known: chatsKnown } = useConversationList(
+    bridge,
+    personId === "" ? undefined : personId,
+  );
+  const { lists } = useListsCopy(bridge);
+  const refusedChanges = useRefusedChanges(bridge);
   const [query, setQuery] = useState("");
   const [highlightedId, setHighlightedId] = useState<string | undefined>();
   const [panelOpen, setPanelOpen] = useState(false);
   const [readingId, setReadingId] = useState<string | undefined>();
-  const [sheetTimerId, setSheetTimerId] = useState<string | undefined>();
   const [allOpen, setAllOpen] = useState(false);
+  // The place among the chips (1 to 4) that gets another area, while the four
+  // are changed in the sheet of all areas.
+  const [chosenSlot, setChosenSlot] = useState<number | undefined>();
+  const [adminError, setAdminError] = useState<string | undefined>();
   const [replyText, setReplyText] = useState("");
+  // The words of each reply that did not go out, by notification, for as long as
+  // the page lives: what a person typed is not lost by going back. They are not
+  // there for who signs in after them.
+  const unsentReplies = useRef(new Map<string, string>());
+  const showNeutral = useCallback(() => {
+    setView("home");
+    setQuery("");
+    setHighlightedId(undefined);
+    setPanelOpen(false);
+    setReadingId(undefined);
+    setAllOpen(false);
+    setReplyText("");
+  }, []);
+  // Nothing of the last person stays: not the open area, nor a word they typed.
+  const closeNow = useRef(onClose);
+  closeNow.current = onClose;
+  const startClean = useCallback(() => {
+    unsentReplies.current.clear();
+    dropSheets();
+    showNeutral();
+    setArea(undefined);
+    closeNow.current();
+  }, [showNeutral]);
+  useSignInEnded(bridge, startClean);
+  const typeReply = (text: string) => {
+    setReplyText(text);
+    // An emptied field is a choice too: a reply that failed does not come back.
+    if (readingId !== undefined) unsentReplies.current.set(readingId, text);
+  };
+  /** This text went out: the words of that reply go, unless they were changed. */
+  const replyWentOut = (id: string, text: string) => {
+    if (unsentReplies.current.get(id)?.trim() === text)
+      unsentReplies.current.delete(id);
+  };
   // The open notification is of an email: its reply goes out by email. Kept
   // when the notification goes away while the person types.
   const [readingEmail, setReadingEmail] = useState(false);
@@ -316,10 +420,12 @@ export function LauncherView({
     if (answered && outcome === undefined) return;
     window.clearTimeout(sent.timeout);
     sentReply.current = undefined;
+    if (outcome === sent.text) replyWentOut(sent.notificationId, sent.text);
     // Another question may be open by now: its draft and view are not touched.
     if (readingId !== sent.notificationId) return;
     // The notification is gone, or another device replied first: the draft stays.
-    if (outcome !== sent.text) return;
+    // So do words that were changed after Send.
+    if (outcome !== sent.text || replyText.trim() !== sent.text) return;
     setReplyText("");
     // The read view stays, and says that the reply did not arrive.
     if (failed !== undefined) {
@@ -346,6 +452,7 @@ export function LauncherView({
   useEffect(() => {
     if (!emailSent || readingId === undefined) return;
     emailReplies(bridge).forget(readingId);
+    unsentReplies.current.delete(readingId);
     setReplyText("");
     if (view !== "notification") return;
     showView("notifications");
@@ -427,22 +534,20 @@ export function LauncherView({
       return;
     }
     const away = closedAt.current;
-    const forgotten = away !== undefined && Date.now() - away > rememberMs;
+    // A sheet with words that are not saved is still there after any time.
+    const forgotten =
+      away !== undefined &&
+      Date.now() - away > rememberMs &&
+      !sheetsHoldInput();
     if (forgotten) {
-      setView("home");
-      setQuery("");
-      setHighlightedId(undefined);
-      setPanelOpen(false);
-      setReadingId(undefined);
-      setAllOpen(false);
-      setSheetTimerId(undefined);
-      setReplyText("");
+      dropSheets();
+      showNeutral();
     }
     refreshScores();
     refreshApplications();
-    // A timer sheet kept open from before takes the keyboard, not the line.
+    // A sheet kept open in an area takes the keyboard, not the line.
     const sheet =
-      !forgotten && sheetTimerId !== undefined
+      !forgotten && view === "area"
         ? root.current?.querySelector<HTMLElement>('[role="dialog"]')
         : null;
     // The action panel kept open from before takes the keyboard too.
@@ -456,6 +561,7 @@ export function LauncherView({
       panelRoot?.querySelector<HTMLElement>('[role="menu"]');
     if (sheet) sheet.focus();
     else if (panel) panel.focus();
+    else if (view === "area" && !forgotten) return enterArea();
     else focusLine();
   }, [active]);
 
@@ -488,6 +594,20 @@ export function LauncherView({
       live = false;
     };
   }, [bridge]);
+  // The four are changed here: shown at once, and saved one after the other on
+  // the version that is there then.
+  const pinnedSaves = useRef<Promise<void>>(Promise.resolve());
+  const changePinned = (keys: string[]) => {
+    pinnedKnown.current = true;
+    setPinnedKeys(keys);
+    // The bar of the main window follows, where that has the areas.
+    announcePinnedAreas(keys);
+    pinnedSaves.current = pinnedSaves.current
+      .then(() => savePinnedAreas(bridge, keys))
+      .catch((error) =>
+        console.warn("launcher: could not save the chips", error),
+      );
+  };
   // A main window made again asks for the four shown here.
   const pinnedNow = useRef(pinnedKeys);
   pinnedNow.current = pinnedKeys;
@@ -508,9 +628,78 @@ export function LauncherView({
   // A chip and a tile of the sheet open an area the same way.
   const openAreaKey = (key: string) => {
     if (key === "settings") onOpenSettings();
-    else if (key === "clipboard") showView("clipboard");
-    else onOpenArea(key);
+    else if (key === "assistant") onOpenAssistant();
+    // The launcher's first page is the overview.
+    else if (key === "overview") leaveArea(() => showView("home"));
+    else if (key === "clipboard") leaveArea(() => showView("clipboard"));
+    else if (key === "chat") leaveArea(() => showView("chats"));
+    else if (key === "lists") leaveArea(() => showView("lists"));
+    else openArea({ key });
   };
+
+  /**
+   * Every way out of an area. Words in a sheet that are not saved are asked about
+   * first. The area stays drawn, so its sheet is closed here: out of sight it
+   * would keep Esc and Tab.
+   */
+  const leaveArea = (go: () => void) => {
+    if (view !== "area") return go();
+    leaveSheets(() => {
+      dropSheets();
+      go();
+    });
+  };
+  // Another part of the app asked for an area, such as the card of a timer.
+  const openAsked = useRef(openAreaKey);
+  openAsked.current = openAreaKey;
+  useEffect(() => {
+    if (!areaAsked) return;
+    setAllOpen(false);
+    openAsked.current(areaAsked.key);
+  }, [areaAsked]);
+  const openArea = (wanted: AreaToOpen) =>
+    leaveArea(() => {
+      setArea({
+        request: { ...wanted, at: Date.now() },
+        // From one area to another, Back goes where the first came from.
+        from: view === "area" ? (area?.from ?? "home") : view,
+      });
+      showView("area");
+    });
+  /**
+   * The keyboard goes into the open area: in a chat to its bar, which may be
+   * drawn a moment later, and else to the area itself, so that Tab goes on in it.
+   */
+  const enterArea = () => {
+    const isChat = area?.request.key === "chat";
+    let looksLeft = isChat ? 20 : 0;
+    let timer: number | undefined;
+    const enter = (isFirst: boolean) => {
+      const place = root.current?.querySelector<HTMLElement>("[data-area]");
+      // The part that scrolls, for the arrow keys.
+      const page =
+        place?.querySelector<HTMLElement>("[data-area-page]") ?? place;
+      const now = document.activeElement;
+      // A sheet or a field took it, or the person put it elsewhere meanwhile.
+      if (!place || !page) return;
+      if (now !== page && now !== place && place.contains(now)) return;
+      if (!isFirst && !place.contains(now) && now !== document.body) return;
+      const bar = isChat
+        ? place.querySelector<HTMLElement>("textarea:not([disabled])")
+        : null;
+      if (bar) return bar.focus();
+      page.focus({ preventScroll: true });
+      if (looksLeft > 0) {
+        looksLeft -= 1;
+        timer = window.setTimeout(() => enter(false), 50);
+      }
+    };
+    enter(true);
+    return () => window.clearTimeout(timer);
+  };
+  useEffect(() => {
+    if (view === "area" && active) return enterArea();
+  }, [view, area]);
 
   // Arrows move over the tiles (three to a row); Enter on a tile is its click.
   const onSheetKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -541,9 +730,19 @@ export function LauncherView({
 
   const context: LauncherContext = {
     openView: showView,
-    openArea: onOpenArea,
+    openArea,
+    openAssistant: onOpenAssistant,
     openSettings: onOpenSettings,
-    assistantName,
+    openAdminPanel: () => {
+      setAdminError(undefined);
+      void openAdminPanel(bridge, (url) => invoke("open_page", { url })).then(
+        (result) => (result.ok ? onClose() : setAdminError(result.error)),
+      );
+    },
+    changeChips: () => {
+      setChosenSlot(1);
+      setAllOpen(true);
+    },
   };
 
   const runAction = (action: LauncherAction) => {
@@ -579,21 +778,41 @@ export function LauncherView({
       if (reading) showView("notifications");
     };
     const open = () => {
-      setReadingId(notification.notification_id);
+      const id = notification.notification_id;
+      setReadingId(id);
       setView("notification");
       setQuery("");
       setPanelOpen(false);
       setReadingEmail(opensEmail(notification, personId));
-      // Words of an email reply that did not go out are still there.
+      // Words of a reply that did not go out are still there.
       const replies = emailReplies(bridge);
-      const held = replies.get(notification.notification_id);
-      if (held?.state === "sent") replies.forget(notification.notification_id);
-      setReplyText(held && held.state !== "sent" ? held.text : "");
+      const held = replies.get(id);
+      if (notification.answer_text !== undefined)
+        replyWentOut(id, notification.answer_text);
+      if (held?.state === "sent") {
+        replyWentOut(id, held.text);
+        replies.forget(id);
+      }
+      setReplyText(
+        unsentReplies.current.get(id) ??
+          (held && held.state !== "sent" ? held.text : ""),
+      );
     };
+    // The full page has every button: Review a report, Copy code, Move to.
+    const openPage = () => openArea({ key: "overview" });
+    const isReport = notification.feedback_report_key !== undefined;
     return [
       ...(reading
         ? []
-        : [{ id: "open", label: "Open", keyHint: enterHint, run: open }]),
+        : [
+            {
+              id: "open",
+              label: isReport ? "Review" : "Open",
+              keyHint: enterHint,
+              run: isReport ? openPage : open,
+            },
+          ]),
+      { id: "page", label: "Show all with buttons", run: openPage },
       // The read view puts the keyboard in the reply field.
       ...(takesReply(notification, personId)
         ? [
@@ -633,31 +852,45 @@ export function LauncherView({
     ];
   };
 
-  // Enter opens the timer sheet; the changes to the timer cannot be made from
-  // the page yet (the server needs the record version only the core holds).
-  const timerActions = (item: HouseholdTimer): RowAction[] => {
-    const unavailable = (id: string, label: string, keyHint: string) => ({
-      id,
-      label,
-      keyHint,
-      disabled: true,
-      reason: timerSheetReason,
-      run: () => {},
-    });
-    return [
+  // Enter opens the timers, where one can be paused, changed and cancelled.
+  const timerActions = (): RowAction[] => [
+    {
+      id: "open",
+      label: "Open",
+      keyHint: enterHint,
+      run: () => openArea({ key: "timers" }),
+    },
+  ];
+
+  /** A row of the lists or the chats: Enter opens it, Ctrl N starts a new one. */
+  const oneOfMany = (
+    row: LauncherResultRow,
+    wanted: AreaToOpen,
+    startNew: { label: string; area: AreaToOpen },
+  ): Entry => ({
+    row,
+    actions: [
       {
         id: "open",
         label: "Open",
         keyHint: enterHint,
-        run: () => {
-          setSheetTimerId(item.timer.timer_id);
-          setPanelOpen(false);
-        },
+        run: () => openArea(wanted),
       },
-      unavailable("pause", "Pause", "Ctrl P"),
-      unavailable("add-minute", "+1 minute", "Ctrl +"),
-      unavailable("cancel", "Cancel", "Ctrl Backspace"),
-    ];
+      {
+        id: "new",
+        label: startNew.label,
+        keyHint: "Ctrl N",
+        run: () => openArea(startNew.area),
+      },
+    ],
+  });
+  const newChat = {
+    label: "New chat",
+    area: { key: "chat", conversation: "new" } satisfies AreaToOpen,
+  };
+  const newList = {
+    label: "New list",
+    area: { key: "lists", startNew: "list" } satisfies AreaToOpen,
   };
 
   // The rows of the open view.
@@ -686,7 +919,35 @@ export function LauncherView({
             matches(query, notification.title, notification.source_name),
           )
           .map(row);
+      const refused = refusedChanges.changes.length;
+      const refusedWords =
+        refused === 1
+          ? "A change was not saved"
+          : `${refused} changes were not saved`;
       return [
+        {
+          entries:
+            refused > 0 && matches(query, refusedWords)
+              ? [
+                  {
+                    row: {
+                      id: "refused-changes",
+                      icon: WarningCircle,
+                      title: refusedWords,
+                      description: "Keep it, or use yours",
+                    },
+                    actions: [
+                      {
+                        id: "open",
+                        label: "Open",
+                        keyHint: enterHint,
+                        run: () => openArea({ key: "overview" }),
+                      },
+                    ],
+                  },
+                ]
+              : [],
+        },
         { label: "Needs attention", entries: keep(sections.needsAttention) },
         { label: "Being worked on", entries: keep(sections.beingWorkedOn) },
         {
@@ -695,21 +956,51 @@ export function LauncherView({
         },
       ];
     }
-    if (view === "timers") {
+    if (view === "chats") {
       return [
         {
-          entries: timers
-            .filter((item) =>
-              matches(query, item.timer.label, timerWords[item.timer.kind]),
-            )
-            .map((item) => ({
-              row: timerRow(item, now, true),
-              actions: timerActions(item),
-            })),
+          entries: chats
+            .filter((chat) => matches(query, chat.title))
+            .map((chat) =>
+              oneOfMany(
+                {
+                  id: chat.conversationId,
+                  icon: ChatCircle,
+                  title: chat.title,
+                  age: agoLabel(chat.lastAt, now),
+                },
+                { key: "chat", conversation: chat },
+                newChat,
+              ),
+            ),
         },
       ];
     }
-    if (view === "notification") return [];
+    if (view === "lists") {
+      return [
+        {
+          entries: lists
+            .filter((list) => matches(query, list.list_name))
+            .map((list) => {
+              const left = list.lines.filter((line) => !line.ticked).length;
+              return oneOfMany(
+                {
+                  id: list.list_id,
+                  icon: ListChecks,
+                  title: list.list_name,
+                  description:
+                    list.list_kind === "note"
+                      ? "Note"
+                      : `${left} of ${list.lines.length} left`,
+                },
+                { key: listSlotKey(list.list_id) },
+                newList,
+              );
+            }),
+        },
+      ];
+    }
+    if (view === "notification" || view === "area") return [];
     // Home.
     // Before anything is typed only the applications started from here
     // before are listed, each counting a little less than an action; a search
@@ -728,6 +1019,10 @@ export function LauncherView({
           assistantName,
           microphone?.muted && !typing ? undefined : microphone,
         ),
+        // One list or chat is found by its name, and listed once it was used.
+        ...openOneActions(lists, chats).filter(
+          (action) => typing || (scores.get(action.name) ?? 0) > 0,
+        ),
         ...(typing ? applicationList : beforeTyping.actions),
       ],
       typing ? scores : beforeTyping.scores,
@@ -737,6 +1032,28 @@ export function LauncherView({
       .filter((action) => action.name.startsWith(applicationActionPrefix))
       .map((action) => action.name.slice(applicationActionPrefix.length));
     const groups: EntryGroup[] = [];
+    if (setUpNeeded) {
+      groups.push({
+        entries: [
+          {
+            row: {
+              id: "set-up",
+              icon: WarningCircle,
+              title: "Set up this computer again",
+              description: "Home does not know it any more",
+            },
+            actions: [
+              {
+                id: "open",
+                label: "Set up",
+                keyHint: enterHint,
+                run: onOpenSettings,
+              },
+            ],
+          },
+        ],
+      });
+    }
     if (query.trim() === "") {
       // On top while it is muted, so that Enter unmutes at once.
       if (microphone?.muted) {
@@ -766,14 +1083,7 @@ export function LauncherView({
         label: "Running now",
         entries: timers.filter(isRunningNow).map((item) => ({
           row: timerRow(item, now, true),
-          actions: [
-            ...timerActions(item),
-            {
-              id: "show-timers",
-              label: "Show timers",
-              run: () => showView("timers"),
-            },
-          ],
+          actions: timerActions(),
         })),
       });
     }
@@ -787,7 +1097,7 @@ export function LauncherView({
                 id: "open",
                 label: `Ask ${assistantName}`,
                 keyHint: enterHint,
-                run: () => onOpenArea("assistant"),
+                run: onOpenAssistant,
               },
             ],
           },
@@ -884,15 +1194,49 @@ export function LauncherView({
 
   // Esc with no words: one view back, then the launcher closes.
   const back = () => {
-    // A timer sheet on show closes first.
-    if (sheetTimerId !== undefined) setSheetTimerId(undefined);
+    if (view === "area") leaveArea(() => showView(area?.from ?? "home"));
     else if (view === "notification") showView("notifications");
     else if (view !== "home") showView("home");
     else onClose();
   };
 
+  // Esc works wherever the keyboard is, also after a click beside the search
+  // line. The line, a panel and a sheet take the key first and say so.
+  const escapeNow = useRef(() => {});
+  escapeNow.current = () => {
+    // Changing the four ends first; the sheet of all areas stays.
+    if (allOpen && chosenSlot !== undefined) {
+      setChosenSlot(undefined);
+      return;
+    }
+    if (query !== "") setQuery("");
+    else back();
+    focusLine();
+  };
+  useEffect(() => {
+    if (!active) return;
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      escapeNow.current();
+    };
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, [active]);
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (panelOpen || event.defaultPrevented) return;
+    // An area has its own keys and fields.
+    if (panelOpen || event.defaultPrevented || view === "area") return;
+    // A list with nothing in it has no row to start a new one from.
+    if (event.ctrlKey && event.key.toLowerCase() === "n" && flat.length === 0) {
+      const startNew =
+        view === "chats" ? newChat : view === "lists" ? newList : undefined;
+      if (startNew) {
+        event.preventDefault();
+        openArea(startNew.area);
+        return;
+      }
+    }
     const inLine = event.target instanceof HTMLInputElement;
     if (event.ctrlKey && !event.altKey && event.key.toLowerCase() === "k") {
       event.preventDefault();
@@ -929,25 +1273,39 @@ export function LauncherView({
   };
 
   const chips = pinnedKeys.flatMap((key) => {
-    const area = screenAreas.find((one) => one.key === key);
-    return area
-      ? [
+    const pinned = screenAreas.find((one) => one.key === key);
+    // A list on the bar has a chip of its own.
+    const list = lists.find((one) => one.list_id === listIdOfSlotKey(key));
+    const name = pinned?.label ?? list?.list_name;
+    return name === undefined
+      ? []
+      : [
           {
-            id: area.key,
-            name: area.label,
-            icon: <Icon icon={area.icon} />,
-            placeholder: `Open ${area.label}`,
+            id: key,
+            name,
+            icon: <Icon icon={pinned?.icon ?? ListChecks} />,
+            placeholder: placeholders[view],
           },
-        ]
-      : [];
+        ];
   });
+  // The chip of what is open.
+  const openKey = view === "area" ? area?.request.key : view;
+  const chosenChip =
+    openKey === "home"
+      ? "overview"
+      : openKey === "chats"
+        ? "chat"
+        : chips.some((chip) => chip.id === openKey)
+          ? openKey
+          : openKey && listIdOfSlotKey(openKey) !== undefined
+            ? "lists"
+            : openKey;
 
-  const emptyWords =
-    view === "notifications"
-      ? "No notifications."
-      : view === "timers"
-        ? "No timers."
-        : undefined;
+  const emptyWords: Partial<Record<View, string>> = {
+    notifications: "No notifications.",
+    chats: chatsKnown ? "No chats yet. Ctrl N starts one." : chatsNotReadWords,
+    lists: "No lists yet. Ctrl N makes one.",
+  };
   const nothingToShow = view !== "home" && flat.length === 0;
 
   let body: ReactNode;
@@ -1046,7 +1404,7 @@ export function LauncherView({
                 mayHaveGoneOut={reading !== undefined && maybeReplied(reading)}
                 hasAnswer={reading?.answer_text !== undefined}
                 text={replyText}
-                onTextChange={setReplyText}
+                onTextChange={typeReply}
                 onFocusChange={setReplyFocused}
                 onLeave={() => {
                   showView("notifications");
@@ -1059,7 +1417,7 @@ export function LauncherView({
                 aria-label="Your reply"
                 placeholder="Reply, then Enter to send"
                 value={replyText}
-                onValueChange={setReplyText}
+                onValueChange={typeReply}
                 onFocus={() => setReplyFocused(true)}
                 onBlur={() => setReplyFocused(false)}
                 onKeyDown={(event) => {
@@ -1088,18 +1446,18 @@ export function LauncherView({
         onPasted={onClose}
       />
     );
-  } else {
+  } else if (view !== "area") {
     body = (
       <LauncherResults
         groups={resultGroups}
         highlightedId={currentId}
         query={query}
         dense={view === "notifications"}
-        enterHint={view !== "timers"}
+        enterHint
         empty={
           nothingToShow
             ? query.trim() === ""
-              ? emptyWords
+              ? emptyWords[view]
               : `Nothing matches “${query.trim()}”.`
             : undefined
         }
@@ -1127,25 +1485,55 @@ export function LauncherView({
             areas={chips}
             placeholder={placeholders[view]}
             value={query}
-            onValueChange={(words) => {
-              setQuery(words);
-              setHighlightedId(undefined);
-            }}
-            area={null}
+            onValueChange={(words) =>
+              leaveArea(() => {
+                // Words typed over an area search the first page.
+                if (view === "area") setView("home");
+                setQuery(words);
+                setHighlightedId(undefined);
+              })
+            }
+            tabGoesOn={view === "area"}
+            // The chip of the open view is the chosen one.
+            area={chosenChip}
             onAreaChange={(id) => {
-              if (id !== null) openAreaKey(id);
+              if (id === null) back();
+              else openAreaKey(id);
             }}
             onAllChosen={() => setAllOpen(true)}
             onClose={back}
+            onBack={view === "home" ? undefined : back}
           />
+          {adminError && view === "home" ? (
+            <Banner kind="error" className="flex-none">
+              {adminError}
+            </Banner>
+          ) : null}
           {body}
+          {area && renderArea ? (
+            <div
+              data-area=""
+              tabIndex={-1}
+              className={
+                view === "area" ? "min-h-[0] flex-1 outline-none" : "hidden"
+              }
+            >
+              {renderArea(area.request, view === "area")}
+            </div>
+          ) : null}
           <LauncherFoot
+            version={version}
             person={{
               name: personName,
               initial: personName.trim().slice(0, 1).toUpperCase(),
               accentClass: `accent-${personAccent ?? "tide"}`,
             }}
-            hints={viewHints[view]}
+            // With words in the search line Esc clears those first.
+            hints={viewHints[view].map((hint) =>
+              hint.keys === "Esc" && query !== ""
+                ? { ...hint, label: "Clear" }
+                : hint,
+            )}
           />
         </GlassPanel>
         {panelOpen && panelActions.length > 0 ? (
@@ -1163,27 +1551,51 @@ export function LauncherView({
           // biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys of the sheet's tiles are caught where they bubble up
           <div onKeyDown={onSheetKeyDown} className="contents">
             <AllAreasSheet
-              areas={screenAreas}
+              // A list can be a chip too, so it is offered while they change.
+              areas={
+                chosenSlot === undefined
+                  ? screenAreas
+                  : [
+                      ...screenAreas,
+                      ...lists.map((list) => ({
+                        key: listSlotKey(list.list_id),
+                        label: list.list_name,
+                        icon: ListChecks,
+                      })),
+                    ]
+              }
               barKeys={pinnedKeys}
+              editing={chosenSlot !== undefined}
+              chosenSlot={chosenSlot}
+              chosenKey={
+                chosenSlot === undefined
+                  ? undefined
+                  : pinnedKeys[chosenSlot - 1]
+              }
+              slotTitle={(slot) => `Choose chip ${slot}`}
+              onEdit={() => setChosenSlot(1)}
+              onDone={() => setChosenSlot(undefined)}
               onClose={() => {
                 setAllOpen(false);
                 focusLine();
               }}
-              onChoose={(area) => {
+              onChoose={(chosen) => {
+                if (chosenSlot !== undefined) {
+                  // One of the four: that place is changed next.
+                  const at = pinnedKeys.indexOf(chosen.key);
+                  if (at >= 0) setChosenSlot(at + 1);
+                  else
+                    changePinned(
+                      placeInSlot(pinnedKeys, chosenSlot, chosen.key),
+                    );
+                  return;
+                }
                 setAllOpen(false);
-                openAreaKey(area.key);
+                openAreaKey(chosen.key);
               }}
             />
           </div>
         ) : null}
-        <TimerSheet
-          timer={timers.find((item) => item.timer.timer_id === sheetTimerId)}
-          now={now}
-          onClose={() => {
-            setSheetTimerId(undefined);
-            focusLine();
-          }}
-        />
       </div>
     </div>
   );

@@ -69,8 +69,8 @@ impl Message for ModelsList {
     const TYPE: &'static str = "models.list";
 }
 
-/// Admin to server: download every model that is not installed. Sending it
-/// again retries a failed download.
+/// Admin to server: download every model that this server needs and that is not
+/// installed. Sending it again retries a failed download.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(type = "Record<string, never>")]
 pub struct ModelsDownload {}
@@ -79,8 +79,8 @@ impl Message for ModelsDownload {
     const TYPE: &'static str = "models.download";
 }
 
-/// Server to admin: the state of every model. The answer to both requests,
-/// and pushed again as a download moves on.
+/// Server to admin: the state of every model that this server needs. The answer
+/// to both requests, and pushed again as a download moves on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ModelsStates {
     pub models: Vec<ModelState>,

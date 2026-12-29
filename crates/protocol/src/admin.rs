@@ -14,6 +14,7 @@ use crate::audio::AudioFrame;
 use crate::envelope::Message;
 use crate::feedback::FeedbackKind;
 use crate::ids::{AssistantId, DeviceId, PersonId, Timestamp};
+use crate::notifications::NotificationId;
 use crate::people::Role;
 use crate::rooms::RoomId;
 use crate::session::Capabilities;
@@ -82,6 +83,23 @@ pub struct FigureChoice {
     pub choices: BTreeMap<String, String>,
 }
 
+/// How a voice of ElevenLabs is to speak.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ElevenLabsVoice {
+    /// The model, for example `eleven_v4_turbo`.
+    pub model_name: String,
+    /// How steady the voice is, from 0 (lively) to 100 (always the same).
+    /// Absent while nobody has set it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub stability_percent: Option<u8>,
+    /// How close it stays to the original voice, from 0 to 100. Absent while
+    /// nobody has set it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub similarity_percent: Option<u8>,
+}
+
 /// What an admin (or the owner) fills in to make or change an assistant.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct AssistantDraft {
@@ -132,6 +150,11 @@ pub struct AssistantDraft {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub strictness_percent: Option<u8>,
+    /// How it speaks with a voice of ElevenLabs. Absent keeps what is stored.
+    /// Only an admin sets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub elevenlabs_voice: Option<ElevenLabsVoice>,
 }
 
 /// An assistant, as the server keeps it.
@@ -186,6 +209,11 @@ pub struct AssistantRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub strictness_percent: Option<u8>,
+    /// How it speaks with a voice of ElevenLabs. Absent means no stored row:
+    /// the default model, and the voice's own settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub elevenlabs_voice: Option<ElevenLabsVoice>,
 }
 
 /// Whose settings are read or written.
@@ -265,6 +293,9 @@ pub struct PersonRecord {
     pub has_photo: bool,
     /// The devices of the person.
     pub devices: Vec<DeviceId>,
+    /// How many things the assistants know about the person. What they are is on the
+    /// person's own page "About you" only.
+    pub known_things_count: u32,
 }
 
 /// A device invite, as the admin panel lists it.
@@ -343,6 +374,8 @@ pub struct ListedReport {
     pub filed_at: Timestamp,
     /// Where it is in its life.
     pub status: FeedbackStatus,
+    /// It is sent, but its pictures could not be put into the issue.
+    pub is_missing_pictures: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -682,6 +715,17 @@ pub struct CloudVoiceProvider {
     pub state: CloudVoiceState,
 }
 
+/// A company that can write down what is said to an assistant: the sound is sent to it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct CloudTranscriptionProvider {
+    /// The provider's name, as in the setting `speech_to_text_provider`.
+    pub provider_name: String,
+    /// The name its key has in the vault.
+    pub key_secret_name: String,
+    /// The vault holds a key for it.
+    pub has_key: bool,
+}
+
 /// Server to device: the voices. Answers `speech.list_voices`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct VoicesListed {
@@ -689,6 +733,27 @@ pub struct VoicesListed {
     pub voices: Vec<ListedVoice>,
     /// The cloud voice companies the server knows.
     pub cloud_providers: Vec<CloudVoiceProvider>,
+    /// The companies that can write down speech.
+    pub transcription_providers: Vec<CloudTranscriptionProvider>,
+    /// How Parakeet on this server is doing, while it is the saved choice for speech to text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub parakeet: Option<ParakeetState>,
+}
+
+/// Whether Parakeet, the larger speech to text model of the server, can be used.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ParakeetState {
+    /// It writes down the requests.
+    Ready,
+    /// It is not downloaded, or still loading.
+    NotReady,
+    /// It cannot be loaded.
+    Failed {
+        /// Why, written for the admin.
+        reason: String,
+    },
 }
 
 impl Message for VoicesListed {
@@ -706,6 +771,10 @@ pub struct TestVoice {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub sentence: Option<String>,
+    /// How a voice of ElevenLabs is to speak it. Absent: as it does by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub elevenlabs_voice: Option<ElevenLabsVoice>,
 }
 
 impl Message for TestVoice {
@@ -723,32 +792,72 @@ impl Message for VoiceTested {
     const TYPE: &'static str = "speech.voice_tested";
 }
 
-/// Device to server: transcribe a short clip the server holds.
+/// Device to server: write down what the admin just said, with the household's speech to
+/// text. The sound is not kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct TestTranscription {
-    /// The speech-to-text provider. The household's choice when absent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub provider_name: Option<String>,
-    /// The language of the clip, for example `en`.
+    /// The language of the sound, for example `en`.
     pub language: String,
+    /// What was said, in microphone frames, in order.
+    pub frames: Vec<AudioFrame>,
 }
 
 impl Message for TestTranscription {
     const TYPE: &'static str = "speech.test_transcription";
 }
 
-/// Server to device: the result of the transcription test.
+/// Server to device: what was heard. Answers `speech.test_transcription`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct TranscriptionTested {
-    /// The provider transcribed the clip.
-    pub works: bool,
-    /// What the provider heard. Empty when it did not work.
+    /// The words. Empty when no speech was heard.
     pub transcript: String,
 }
 
 impl Message for TranscriptionTested {
     const TYPE: &'static str = "speech.transcription_tested";
+}
+
+/// Device to server: would what the admin just said wake an assistant? The sound is not
+/// kept.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct TestWakeWord {
+    /// The language of the sound, for example `en`.
+    pub language: String,
+    /// What was said, in microphone frames, in order.
+    pub frames: Vec<AudioFrame>,
+    /// The lowest score that wakes, from 0 to 1, as on the page: it may not be saved yet.
+    pub needed_score: f32,
+}
+
+impl Message for TestWakeWord {
+    const TYPE: &'static str = "speech.test_wake_word";
+}
+
+/// Server to device: how close it was. Answers `speech.test_wake_word`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct WakeWordTested {
+    /// The words that were heard. Empty when no speech was heard.
+    pub transcript: String,
+    /// The wake phrase of an assistant that came closest. Absent when nothing was heard, or
+    /// no assistant has a wake phrase.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub closest: Option<ClosestWakePhrase>,
+}
+
+impl Message for WakeWordTested {
+    const TYPE: &'static str = "speech.wake_word_tested";
+}
+
+/// How close what was said came to a wake phrase.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ClosestWakePhrase {
+    /// The phrase, as the household typed it.
+    pub phrase: String,
+    /// How alike it was, from 0 to 1.
+    pub score: f32,
+    /// It would have woken the assistant.
+    pub wakes: bool,
 }
 
 /// Device to server: say a wake phrase with the household's voice and see how the server's
@@ -976,6 +1085,32 @@ impl Message for ReportsListed {
     const TYPE: &'static str = "feedback.reports";
 }
 
+/// Device to server: which report a notification is about. For a notification that
+/// was touched in the list of the device itself, which holds no more than its id.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct FindReportOfNotification {
+    /// The notification.
+    pub notification_id: NotificationId,
+}
+
+impl Message for FindReportOfNotification {
+    const TYPE: &'static str = "feedback.find_report";
+}
+
+/// Server to device: the report. Answers `feedback.find_report`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ReportOfNotification {
+    /// The report's key. None for a notification that is about no report, or is
+    /// gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub report_key: Option<String>,
+}
+
+impl Message for ReportOfNotification {
+    const TYPE: &'static str = "feedback.report_found";
+}
+
 /// Device to server: the issue a report would become.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct PreviewReport {
@@ -994,6 +1129,9 @@ pub struct ReportPreviewed {
     pub repository: String,
     /// The issue title.
     pub title: String,
+    /// The title as it was written, to edit it. `title` has invisible breaks
+    /// where GitHub would make a mention or a reference of it.
+    pub written_title: String,
     /// The issue text, in Markdown.
     pub body: String,
     /// The revision of the report the preview was built from. Sending needs it.
@@ -1008,16 +1146,25 @@ pub struct ReportPreviewed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub device_type: Option<String>,
-    /// The person's own words, as they stand in the issue.
+    /// The words as they stand in the issue: the person's own, or an admin's
+    /// edit of them.
     pub words: String,
     /// Every fact and log line, the removed ones too.
     pub report_attachments: Vec<ReportAttachment>,
+    /// Every picture, the removed ones too. `feedback.read_picture` gives the
+    /// picture itself.
+    pub report_pictures: Vec<ReportPicture>,
     /// Where the report is in its life.
     pub report_status: FeedbackStatus,
     /// The address of the issue, once it is sent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub issue_url: Option<String>,
+    /// Why the pictures of a sent report are not in its issue. Absent when they
+    /// are, and when there are none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pictures_problem: Option<String>,
     /// Whether the sender has stored a GitHub token. Without one they cannot send.
     pub has_github_token: bool,
     /// GitHub's page for a new issue with this report filled in, for an admin
@@ -1075,6 +1222,66 @@ pub struct ReportAttachment {
     pub is_removed: bool,
 }
 
+/// One picture of a report.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ReportPicture {
+    /// The place of the picture in the report, from 0.
+    #[ts(type = "number")]
+    pub picture_position: i64,
+    /// Its width, in pixels.
+    pub width: u32,
+    /// Its height, in pixels.
+    pub height: u32,
+    /// Whether it is left out of the issue.
+    pub is_removed: bool,
+}
+
+/// Device to server: one picture of a report.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ReadReportPicture {
+    /// The key of the report.
+    pub report_key: String,
+    /// The place of the picture in the report, from 0.
+    #[ts(type = "number")]
+    pub picture_position: i64,
+}
+
+impl Message for ReadReportPicture {
+    const TYPE: &'static str = "feedback.read_picture";
+}
+
+/// Server to device: the picture, exactly as it would go to GitHub. Answers
+/// `feedback.read_picture`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ReportPictureRead {
+    /// The JPEG file, as base64.
+    pub picture_base64: String,
+}
+
+impl Message for ReportPictureRead {
+    const TYPE: &'static str = "feedback.picture";
+}
+
+/// Device to server: leave a picture out of the issue, or put it back. Answered
+/// with `feedback.edited`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SetReportPictureRemoved {
+    /// The key of the report.
+    pub report_key: String,
+    /// The revision that was looked at. Refused when the report changed since.
+    #[ts(type = "number")]
+    pub review_revision: i64,
+    /// The place of the picture in the report, from 0.
+    #[ts(type = "number")]
+    pub picture_position: i64,
+    /// Whether it is left out of the issue from now on.
+    pub is_removed: bool,
+}
+
+impl Message for SetReportPictureRemoved {
+    const TYPE: &'static str = "feedback.set_picture_removed";
+}
+
 impl Message for ReportPreviewed {
     const TYPE: &'static str = "feedback.previewed";
 }
@@ -1101,10 +1308,40 @@ impl Message for SendReport {
 pub struct ReportSent {
     /// The address of the issue.
     pub issue_url: String,
+    /// Why the pictures are not in the issue. Absent when they are, and when the
+    /// report has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pictures_problem: Option<String>,
 }
 
 impl Message for ReportSent {
     const TYPE: &'static str = "feedback.sent";
+}
+
+/// Device to server: try again to put the pictures of a sent report into its
+/// issue, after that failed. Answered with `feedback.sent`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct AddReportPictures {
+    /// The key of the report.
+    pub report_key: String,
+}
+
+impl Message for AddReportPictures {
+    const TYPE: &'static str = "feedback.add_pictures";
+}
+
+/// Device to server: leave the issue of a sent report without the pictures that
+/// could not be put into it. Refused as already sent when they are in it, or on
+/// their way again. Answered with `feedback.edited`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct LeaveReportPicturesOut {
+    /// The key of the report.
+    pub report_key: String,
+}
+
+impl Message for LeaveReportPicturesOut {
+    const TYPE: &'static str = "feedback.leave_pictures_out";
 }
 
 /// Device to server: a report was filed on GitHub by hand, so it leaves the
@@ -1192,6 +1429,26 @@ impl std::fmt::Debug for SetGithubToken {
 
 impl Message for SetGithubToken {
     const TYPE: &'static str = "feedback.set_token";
+}
+
+/// Device to server: change the title and the words of a report that waits for
+/// review. What the person wrote is kept beside it. Answered with
+/// `feedback.edited`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct EditReportText {
+    /// The key of the report.
+    pub report_key: String,
+    /// The revision that was looked at. Refused when the report changed since.
+    #[ts(type = "number")]
+    pub review_revision: i64,
+    /// The title from now on. Not empty.
+    pub title: String,
+    /// The words from now on. Not empty.
+    pub words: String,
+}
+
+impl Message for EditReportText {
+    const TYPE: &'static str = "feedback.edit_text";
 }
 
 /// Device to server: leave one attachment out of the issue.
@@ -1584,6 +1841,39 @@ impl Message for SignInLink {
     const TYPE: &'static str = "signin.link";
 }
 
+/// Browser to server, when it is signed in already: who a one-time link is for.
+/// The link is not used up by this.
+#[derive(Clone, Serialize, Deserialize, TS)]
+pub struct ReadAdminLink {
+    /// The token from the link.
+    pub link_token: String,
+}
+
+impl std::fmt::Debug for ReadAdminLink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ReadAdminLink(..)")
+    }
+}
+
+impl Message for ReadAdminLink {
+    const TYPE: &'static str = "admin_link.read";
+}
+
+/// Server to browser: who a link is for. Answers `admin_link.read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct AdminLinkRead {
+    /// The link is for the person who is signed in here.
+    pub is_for_signed_in_person: bool,
+    /// The name of the person the link is for.
+    pub link_person_name: String,
+    /// The name of the person who is signed in here.
+    pub signed_in_person_name: String,
+}
+
+impl Message for AdminLinkRead {
+    const TYPE: &'static str = "admin_link.was_read";
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1616,6 +1906,7 @@ mod tests {
             },
             listen_after_wake_ms: None,
             strictness_percent: None,
+            elevenlabs_voice: None,
         }
     }
 

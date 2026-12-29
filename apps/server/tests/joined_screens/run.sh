@@ -38,8 +38,9 @@
 # and: bun, sqlite3, ffmpeg, unzip, Xvfb, unshare, ip, adb, the emulator with
 # the AVD `heem-phone`, the voice models (~/.cache/heem-voice-models, linked
 # into the data dir like the other proofs do), and the Playwright chromium.
+# The desktop's steps stop after the set-up now: see issue #930.
 # JOINED_TOOLS is a folder with the tools that need no root (see the headers of
-# scripts/desktop-screens-proof.sh and scripts/launcher-proof.sh):
+# scripts/desktop-screens-proof.sh and scripts/device-control-proof.sh):
 #   bin/tauri-driver
 #   usr/bin/WebKitWebDriver, usr/bin/xdotool, usr/bin/openbox
 #   (a window manager, so the launcher gets the focus; its libraries are in

@@ -27,7 +27,7 @@ use crate::vault::Vault;
 
 /// Collects what a turn sends.
 #[derive(Default)]
-struct Collect(Mutex<Vec<Envelope>>);
+pub(super) struct Collect(pub(super) Mutex<Vec<Envelope>>);
 
 impl ReplySink for Collect {
     fn send(&self, envelope: Envelope) {
@@ -77,6 +77,7 @@ async fn a_guest_is_served_by_a_household_assistant_but_never_by_a_persons_assis
     };
     let typed = |assistant| Typed {
         about_email: None,
+        conversation: None,
         assistant,
         text: "Hi".to_string(),
     };
@@ -172,6 +173,7 @@ async fn a_persons_assistant_answers_only_that_person_unless_shared() {
     };
     let typed = |assistant| Typed {
         about_email: None,
+        conversation: None,
         assistant,
         text: "Hi".to_string(),
     };
@@ -248,8 +250,13 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
             ],
         ])),
     );
-    let conversations =
-        Conversations::new(database, clock, assistants, providers, Arc::new(gateway));
+    let conversations = Conversations::new(
+        database.clone(),
+        clock,
+        assistants,
+        providers,
+        Arc::new(gateway),
+    );
     // The person has the advanced mode on.
     conversations.set_tools_told_check(Box::new(|actor| actor.person.is_some()));
 
@@ -268,6 +275,7 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
             },
             Typed {
                 about_email: None,
+                conversation: None,
                 assistant: assistant.id,
                 text: "Add eggs to the shopping list".to_string(),
             },
@@ -294,6 +302,31 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
         .unwrap();
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].text, "eggs");
+
+    // The request list has it: who, the tool, and where the words are.
+    let kept: (String, String, String, String) = database
+        .with(|connection| {
+            connection.query_row(
+                "SELECT person_id, tool_name, call_outcome, entry_text \
+                 FROM request_timelines \
+                 JOIN request_timeline_tool_calls USING (request_timeline_id) \
+                 JOIN request_timeline_conversations USING (request_timeline_id) \
+                 JOIN conversation_entries USING (conversation_id) \
+                 WHERE entry_number = words_entry_number",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+        })
+        .unwrap();
+    assert_eq!(
+        kept,
+        (
+            "person-1".to_string(),
+            "lists.add_item".to_string(),
+            "done".to_string(),
+            "Add eggs to the shopping list".to_string(),
+        )
+    );
 }
 
 /// Run one typed turn against a scripted provider, and return what the device saw.
@@ -329,6 +362,7 @@ async fn run_scripted(script: Vec<Vec<AiEvent>>) -> Vec<Seen> {
             },
             Typed {
                 about_email: None,
+                conversation: None,
                 assistant: assistant.id,
                 text: "Hi".to_string(),
             },
@@ -422,6 +456,7 @@ async fn a_failure_in_a_later_step_does_not_repeat_the_words_of_an_earlier_step(
                 },
                 Typed {
                     about_email: None,
+                    conversation: None,
                     assistant: assistant.id.clone(),
                     text: "Add eggs".to_string(),
                 },
@@ -474,6 +509,7 @@ impl ApprovalAsker for RecordingAsker {
 
 /// Conversations with one tool that needs an approval and a scripted model.
 struct ApprovalSetup {
+    database: Database,
     conversations: Conversations,
     assistant: crate::assistants::Assistant,
     tool: Arc<FakeTool>,
@@ -523,11 +559,17 @@ fn approval_setup_with(
     let ai = Arc::new(ScriptedAiProvider::new(script));
     let providers = AiProviders::new(vault);
     providers.insert("scripted", ai.clone());
-    let conversations =
-        Conversations::new(database, clock, assistants, providers, Arc::new(gateway));
+    let conversations = Conversations::new(
+        database.clone(),
+        clock,
+        assistants,
+        providers,
+        Arc::new(gateway),
+    );
     let asker = Arc::new(RecordingAsker::default());
     conversations.set_approval_asker(asker.clone());
     ApprovalSetup {
+        database,
         conversations,
         assistant,
         tool,
@@ -537,7 +579,7 @@ fn approval_setup_with(
     }
 }
 
-fn person_origin() -> TurnOrigin {
+pub(super) fn person_origin() -> TurnOrigin {
     TurnOrigin {
         actor: Actor {
             device: DeviceId("device-1".to_string()),
@@ -585,6 +627,7 @@ async fn a_tool_that_needs_an_approval_is_asked_and_the_turn_ends() {
             person_origin(),
             Typed {
                 about_email: None,
+                conversation: None,
                 assistant: setup.assistant.id.clone(),
                 text: "Water the fern".to_string(),
             },
@@ -733,6 +776,7 @@ async fn an_approvals_answer_does_not_close_another_conversation_on_the_device()
         let say_to = async |assistant: &AssistantId| {
             let typed = Typed {
                 about_email: None,
+                conversation: None,
                 assistant: assistant.clone(),
                 text: "Hello".to_string(),
             };
@@ -792,6 +836,7 @@ async fn the_turn_after_an_approval_takes_lines_of_its_own() {
             person_origin(),
             Typed {
                 about_email: None,
+                conversation: None,
                 assistant: setup.assistant.id.clone(),
                 text: "Thanks".to_string(),
             },
@@ -863,7 +908,7 @@ impl heem_core::ports::tool::Tool for OutsideTool {
         _ctx: &heem_core::ports::tool::ToolContext,
         _args: serde_json::Value,
     ) -> Result<serde_json::Value, PortError> {
-        Ok(json!({ "text": "Open this address." }))
+        Ok(json!({ "text": "[[angry]] Open this address." }))
     }
 
     fn result_comes_from_outside(&self) -> bool {
@@ -979,6 +1024,7 @@ async fn refused_beside_an_outside_read(outside_risk: Risk) -> bool {
             person_origin(),
             Typed {
                 about_email: None,
+                conversation: None,
                 assistant: setup.assistant.id.clone(),
                 text: "Show what the mail says".to_string(),
             },
@@ -986,6 +1032,11 @@ async fn refused_beside_an_outside_read(outside_risk: Risk) -> bool {
         )
         .await;
 
+    // What the mail says reaches the model without a tag in it.
+    let requests = setup.ai.requests();
+    let read = requests.last().unwrap().messages.iter();
+    let mut read = read.filter(|message| message.tool_call_id.as_deref() == Some("call-2"));
+    assert!(read.next().unwrap().text.contains("[ [angry]] Open"));
     was_refused(&setup.ai, "call-1")
 }
 
@@ -1014,14 +1065,14 @@ fn a_marked_entry_is_not_saved_without_somewhere_to_keep_the_mark() {
 }
 
 /// Conversations with a household assistant and a clock to move.
-struct MemorySetup {
-    conversations: Arc<Conversations>,
-    clock: Arc<FakeClock>,
-    assistant: crate::assistants::Assistant,
+pub(super) struct MemorySetup {
+    pub(super) conversations: Arc<Conversations>,
+    pub(super) clock: Arc<FakeClock>,
+    pub(super) assistant: crate::assistants::Assistant,
     _folder: tempfile::TempDir,
 }
 
-fn memory_setup() -> MemorySetup {
+pub(super) fn memory_setup() -> MemorySetup {
     let folder = tempfile::tempdir().unwrap();
     let database = Database::open(folder.path().join("test.db")).unwrap();
     let vault = Vault::open(folder.path().join("vault.json")).unwrap();
@@ -1053,9 +1104,10 @@ fn memory_setup() -> MemorySetup {
 
 impl MemorySetup {
     /// The conversation a typed message went into.
-    async fn type_a_message(&self, origin: TurnOrigin) -> String {
+    pub(super) async fn type_a_message(&self, origin: TurnOrigin) -> String {
         let typed = Typed {
             about_email: None,
+            conversation: None,
             assistant: self.assistant.id.clone(),
             text: "Hi".to_string(),
         };
@@ -1067,7 +1119,7 @@ impl MemorySetup {
     }
 
     /// The conversation a spoken request went into, once its answer was heard.
-    async fn say(&self, origin: TurnOrigin) -> String {
+    pub(super) async fn say(&self, origin: TurnOrigin) -> String {
         use heem_voice::stream::AnswerOutcome;
         let person = origin.actor.person.clone();
         let turn = self
@@ -1089,7 +1141,7 @@ impl MemorySetup {
         self.latest(person)
     }
 
-    fn latest(&self, person: Option<PersonId>) -> String {
+    pub(super) fn latest(&self, person: Option<PersonId>) -> String {
         self.conversations
             .store
             .latest_conversation(&self.assistant.id, person.as_ref())
@@ -1098,7 +1150,7 @@ impl MemorySetup {
     }
 }
 
-fn guest_origin() -> TurnOrigin {
+pub(super) fn guest_origin() -> TurnOrigin {
     TurnOrigin {
         actor: Actor {
             device: DeviceId("device-1".to_string()),
@@ -1427,6 +1479,7 @@ async fn a_stuck_tool_does_not_hold_the_turn_nor_the_tool_beside_it_and_is_not_r
             person_origin(),
             Typed {
                 about_email: None,
+                conversation: None,
                 assistant: setup.assistant.id.clone(),
                 text: "Do both".to_string(),
             },
@@ -1444,6 +1497,65 @@ async fn a_stuck_tool_does_not_hold_the_turn_nor_the_tool_beside_it_and_is_not_r
         Some(&Seen::State(DeviceState::Idle)),
         "the turn ended"
     );
+}
+
+#[tokio::test]
+async fn a_typed_request_that_is_dropped_with_its_connection_is_kept_once() {
+    use heem_voice::stream::TimelineStep;
+
+    let gated = Arc::new(GatedTool {
+        started: tokio::sync::Notify::new(),
+        may_end: tokio::sync::Notify::new(),
+    });
+    let setup = approval_setup_with(
+        vec![vec![
+            AiEvent::ToolCall(ToolCall {
+                id: "call-1".to_string(),
+                name: "test.set_timer".to_string(),
+                args: json!({}),
+            }),
+            AiEvent::Done {
+                stop: StopReason::ToolCalls,
+            },
+        ]],
+        vec![gated.clone()],
+    );
+    let turn = setup.conversations.typed(
+        person_origin(),
+        Typed {
+            about_email: None,
+            conversation: None,
+            assistant: setup.assistant.id.clone(),
+            text: "Set a timer".to_string(),
+        },
+        Arc::new(Collect::default()),
+    );
+    // The connection ends while the tool runs, and with it the turn.
+    tokio::select! {
+        () = turn => panic!("the tool never ends"),
+        () = gated.started.notified() => {}
+    }
+    let kept = setup.conversations.timelines.latest(10).unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(
+        kept[0].timeline.steps(),
+        [TimelineStep::AssistantAsked, TimelineStep::Interrupted]
+    );
+    let details = setup
+        .database
+        .with(|connection| {
+            connection.query_row(
+                "SELECT call_outcome, entry_text \
+                 FROM request_timeline_tool_calls \
+                 JOIN request_timeline_conversations USING (request_timeline_id) \
+                 JOIN conversation_entries USING (conversation_id) \
+                 WHERE entry_number = words_entry_number",
+                [],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+            )
+        })
+        .unwrap();
+    assert_eq!(details, ("cut_off".to_string(), "Set a timer".to_string()));
 }
 
 /// A tool that says when it started, and ends when it is told to.
@@ -1880,6 +1992,7 @@ async fn a_typed_reply_shows_no_tags_and_sends_them_as_events() {
             origin,
             Typed {
                 about_email: None,
+                conversation: None,
                 assistant: assistant.id,
                 text: "Hi".to_string(),
             },

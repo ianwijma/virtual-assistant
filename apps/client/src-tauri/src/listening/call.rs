@@ -48,9 +48,12 @@ fn tell_mutes(relay: &Arc<RelayCore>, control: &ListeningControl) {
     control.set_mute_teller(Arc::new(move |muted| {
         tell.send_replace(muted);
     }));
+    // The mute that is in effect now, not the last one told: that one may have
+    // ended with its conversation.
+    let muting = control.clone();
     relay.on_call_start_sent(move || {
-        if *tell_again.borrow() {
-            tell_again.send_modify(|_| {});
+        if muting.starts_calls_muted() {
+            tell_again.send_replace(true);
         }
     });
     let relay = Arc::downgrade(relay);

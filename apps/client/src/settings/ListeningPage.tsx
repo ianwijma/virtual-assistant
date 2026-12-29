@@ -58,11 +58,12 @@ export function ListeningPage({
 }: {
   listening: ListeningState;
   /**
-   * Whether this person's voice is recorded. Always listening answers only that
-   * voice, so without one the page warns. Undefined while not known.
+   * Whether this person's voice is recorded. Home listens on after an answer
+   * only when it can tell that voice from a television, so without one the page
+   * says so. Undefined while not known.
    */
   voiceRecorded?: boolean;
-  /** Opens the page "Your voice". The launcher's settings have none: no button. */
+  /** Opens the page "Your voice". Without it there is no button. */
   onRecordVoice?: () => void;
   /** What a save of the device's settings left behind. */
   notices?: ReactNode;
@@ -125,10 +126,10 @@ export function ListeningPage({
           Always listening stays off.
         </Banner>
       )}
-      {/* Also before Save, so a person sees it as they turn it on. */}
-      {shown.alwaysListeningOn && voiceRecorded === false ? (
+      {/* Also before Save, so a person sees it as they choose a way to talk. */}
+      {voiceRecorded === false &&
+      (shown.alwaysListeningOn || keys.length > 0) ? (
         <Banner
-          kind="warning"
           action={
             onRecordVoice ? (
               <Button size="small" onClick={onRecordVoice}>
@@ -137,7 +138,7 @@ export function ListeningPage({
             ) : null
           }
         >
-          Your voice is not recorded, so the wake word does not work here.
+          Your voice is not recorded, so Heem stops listening after each answer.
         </Banner>
       ) : null}
       {saved.alwaysListeningOn && saved.pausedBy !== null ? (
@@ -244,12 +245,12 @@ export function ListeningPage({
         </SettingsGroup>
         <SettingsGroup heading="Always listening">
           <Setting
-            title="Listen for my voice"
-            description="The wake word works for your voice only. It listens while this computer is unlocked, and pauses while another app uses the microphone."
+            title="Listen for the wake word"
+            description="Whoever says it at this computer counts as you. It listens while this computer is unlocked, and pauses while another app uses the microphone."
             changed={listening.draft.alwaysListeningOn !== undefined}
           >
             <Toggle
-              aria-label="Listen for my voice"
+              aria-label="Listen for the wake word"
               checked={shown.alwaysListeningOn}
               onCheckedChange={(on) =>
                 listening.change({ alwaysListeningOn: on })

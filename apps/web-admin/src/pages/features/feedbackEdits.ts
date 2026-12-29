@@ -1,12 +1,16 @@
 import type { FeedbackReports } from "./features";
 import type { KeptEdits } from "./useDraft";
 
-/** What was removed from one report, by key. Never the words of a report. */
+/**
+ * What was removed from one report, by key. Never the words of a report, so an
+ * edit of the title or the words that is not saved is gone after a reload.
+ */
 type RemovedParts = {
   reportKey: string;
   shownRevision?: number;
   factKeys: string[];
   lineKeys: string[];
+  pictureKeys: string[];
 };
 
 /** What the browser keeps of the Feedback page's draft. */
@@ -23,9 +27,14 @@ export const keptFeedbackEdits: KeptEdits<FeedbackReports, RemovedParts[]> = {
       const lineKeys = was.logLines
         .map((one) => one.lineKey)
         .filter((key) => !lines.has(key));
-      if (factKeys.length + lineKeys.length === 0) return [];
+      const pictures = new Set(now.pictures.map((one) => one.pictureKey));
+      const pictureKeys = was.pictures
+        .map((one) => one.pictureKey)
+        .filter((key) => !pictures.has(key));
+      const count = factKeys.length + lineKeys.length + pictureKeys.length;
+      if (count === 0) return [];
       const { reportKey, shownRevision } = was;
-      return [{ reportKey, shownRevision, factKeys, lineKeys }];
+      return [{ reportKey, shownRevision, factKeys, lineKeys, pictureKeys }];
     });
     return edits.length > 0 ? edits : undefined;
   },
@@ -45,6 +54,9 @@ export const keptFeedbackEdits: KeptEdits<FeedbackReports, RemovedParts[]> = {
         ),
         logLines: report.logLines.filter(
           (one) => !removed.lineKeys.includes(one.lineKey),
+        ),
+        pictures: report.pictures.filter(
+          (one) => !removed.pictureKeys.includes(one.pictureKey),
         ),
       };
     }),

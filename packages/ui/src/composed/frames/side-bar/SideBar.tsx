@@ -13,6 +13,7 @@ import { List, Row } from "../../../core/row/Row";
 import { Search } from "../../../core/search/Search";
 import { cx } from "../../../core/shared/hooks";
 import { Glass, Surface } from "../../../core/surface/Surface";
+import { type HeemVersions, VersionLine } from "../version-line/VersionLine";
 
 /** A pointer or key state, drawn as a still for the stories. */
 export type SideBarState = "hover" | "pressed" | "focus";
@@ -105,6 +106,8 @@ export type SideBarProps = {
   personLabel?: string;
   /** The person was touched: opens the account menu. */
   onPerson?: () => void;
+  /** The version, below everything else. */
+  version?: HeemVersions;
   className?: string;
 };
 
@@ -336,6 +339,7 @@ export function SideBar({
   person,
   personLabel = "Account menu",
   onPerson,
+  version,
   className,
 }: SideBarProps) {
   const Ground = plain ? Surface : Glass;
@@ -550,6 +554,9 @@ export function SideBar({
           label={personLabel}
           onPerson={onPerson}
         />
+      ) : null}
+      {version ? (
+        <VersionLine {...version} form={rail ? "rail" : undefined} />
       ) : null}
     </Ground>
   );

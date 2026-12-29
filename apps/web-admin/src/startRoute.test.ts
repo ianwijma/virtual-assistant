@@ -1,19 +1,5 @@
 import { expect, test } from "vitest";
-import {
-  type Route,
-  type StartInput,
-  startLocation,
-  startRoute,
-} from "./startRoute";
-
-test("a link opens the features page it asks for, and nothing else", () => {
-  const asked = "features/feedback";
-  expect(startLocation(asked, "people")).toBe("features/feedback");
-  expect(startLocation(asked, undefined)).toBe("features/feedback");
-  expect(startLocation(asked, "setup/speech")).toBe("setup/speech");
-  expect(startLocation("setup/email", "people")).toBe("people");
-  expect(startLocation(undefined, undefined)).toBeUndefined();
-});
+import { type Route, type StartInput, startRoute } from "./startRoute";
 
 const base: StartInput = {
   signedIn: false,
@@ -63,14 +49,19 @@ const cases: [string, StartInput, Route][] = [
   ],
   ["unsigned, set up", base, { screen: "signin" }],
   [
-    "signed in member, stored people",
-    { ...signed, role: "member", location: "people" },
-    { screen: "member" },
+    "unsigned, at the address of a device",
+    { ...base, address: "/devices/d1" },
+    { screen: "signin" },
+  ],
+  [
+    "signed in member",
+    { ...signed, role: "member", address: "/" },
+    { screen: "panel" },
   ],
   [
     "signed in member, set-up unfinished",
     { ...signed, role: "member", setupNeeded: true },
-    { screen: "member" },
+    { screen: "panel" },
   ],
   [
     "member signed in through a stale set-up wizard",
@@ -81,7 +72,7 @@ const cases: [string, StartInput, Route][] = [
       defaultAssistantExists: false,
       location: "setup/email",
     },
-    { screen: "member" },
+    { screen: "panel" },
   ],
   [
     "household device: no person, no role",
@@ -99,8 +90,8 @@ const cases: [string, StartInput, Route][] = [
     { screen: "setup", step: 3 },
   ],
   [
-    "returning admin, set-up unfinished, no assistant yet, stored people",
-    { ...signed, defaultAssistantExists: false, location: "people" },
+    "returning admin, set-up unfinished, at the address of a page",
+    { ...signed, defaultAssistantExists: false, address: "/people" },
     { screen: "setup", step: 3 },
   ],
   [
@@ -124,30 +115,25 @@ const cases: [string, StartInput, Route][] = [
     { screen: "setup", step: 4 },
   ],
   [
-    "signed in, assistant exists, stored speech step",
-    { ...signed, location: "setup/speech" },
+    "signed in, assistant exists, stored speech step goes before an address",
+    { ...signed, location: "setup/speech", address: "/feedback" },
     { screen: "setup", step: 5 },
   ],
   [
     "signed in, assistant exists, stale earlier step",
     { ...signed, location: "setup/household" },
-    { screen: "people" },
+    { screen: "panel" },
   ],
-  ["signed in admin, nothing stored", signed, { screen: "people" }],
+  ["signed in admin, nothing stored", signed, { screen: "panel" }],
   [
-    "signed in admin, stored people",
-    { ...signed, location: "people" },
-    { screen: "people" },
-  ],
-  [
-    "signed in admin, stored person",
-    { ...signed, location: "people/abc" },
-    { screen: "person", id: "abc" },
+    "signed in admin at the server's own address, stored person",
+    { ...signed, location: "people/abc", address: "/" },
+    { screen: "panel", place: { page: "people", item: "abc" } },
   ],
   [
-    "signed in admin, stored features page",
-    { ...signed, location: "features/routing" },
-    { screen: "feature", name: "routing" },
+    "signed in admin, the address goes before what is stored",
+    { ...signed, location: "people/abc", address: "/ai-tools" },
+    { screen: "panel", place: { page: "ai-tools" } },
   ],
 ];
 

@@ -207,9 +207,12 @@ pub async fn notify_of_ring(
         return;
     }
     let detail = || app.state::<Surroundings>().lock().detail;
+    // The window of the settings draws no cards.
     let in_front = || {
-        app.get_webview_window("main")
-            .is_some_and(|window| window.is_focused().unwrap_or(false))
+        !crate::launcher::has_the_areas(&app)
+            && app
+                .get_webview_window("main")
+                .is_some_and(|window| window.is_focused().unwrap_or(false))
     };
     // The occurrence is in the id, so a later ring has a notification of its own.
     let id = format!("ringing-{}-{}", ringing.timer_id, ringing.due_at);
@@ -267,7 +270,7 @@ fn ring_words(label: &str, opens: bool, detail: CardDetail) -> system_notificati
     }
 }
 
-/// Bring the main window forward on its Timers area.
+/// Open the Timers area, in the launcher or in the main window.
 #[cfg(target_os = "linux")]
 fn open_timers(app: &AppHandle) {
     let timers = crate::launcher::LauncherCommand::OpenArea {
@@ -347,7 +350,7 @@ fn can_be_placed(app: &tauri::App) -> bool {
 
 /// Whether the app draws on X11, which includes XWayland.
 #[cfg(target_os = "linux")]
-fn display_is_x11() -> bool {
+pub(crate) fn display_is_x11() -> bool {
     use gtk::gdk::prelude::*;
     gtk::gdk::Display::default().is_some_and(|display| display.backend().is_x11())
 }
@@ -388,8 +391,9 @@ pub fn card_surroundings(surroundings: tauri::State<'_, Surroundings>) -> CardSu
     *surroundings.lock()
 }
 
-/// The main window says whether the person has its Timers area in front of
-/// them: it is open there, and the window has the focus.
+/// The window with the areas (the launcher, or the main window where that has
+/// them) says whether the person has its Timers area in front of them: it is open
+/// there, and the window has the focus.
 #[tauri::command]
 pub fn timers_in_sight(app: AppHandle, in_sight: bool) {
     change(&app, |now| now.timers_in_sight = in_sight);

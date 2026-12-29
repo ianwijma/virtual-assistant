@@ -2,12 +2,44 @@
 //! reaches home once.
 
 use heem_protocol::feedback::{DeviceFeedbackOutcome, FeedbackOutcome};
-use heem_server::feedback::AttachmentContent;
+use heem_server::feedback::{AttachmentContent, FeedbackFiler, FiledReport, ReportKind};
 
 use super::*;
 use crate::app_log_lines;
 
 const MARKER: &str = "written before the restart";
+const ONE_PIXEL_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+/// A person tells the assistant about a bug: the server asks the app they talk
+/// to, and the report has the app's version, platform and log lines.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_report_made_by_talking_has_the_lines_of_the_app() {
+    let (server, _data, _sink, one) = one_device("desktop").await;
+    let _ring = app_log_lines::RING_OF_ONE_TEST.lock().await;
+    app_log_lines::keep("a line of the app itself");
+    let admin = server
+        .state
+        .identity
+        .actor(&one.id, Some(&one.person))
+        .unwrap();
+    let spoken = FiledReport {
+        kind: ReportKind::BugReport,
+        title: "Lamp".to_owned(),
+        words: "The lamp blinks.".to_owned(),
+    };
+    let feedback = &server.state.feedback;
+    let key = feedback.file(&admin, spoken).await.unwrap();
+    let body = feedback.preview(&key.0, &admin).unwrap().body;
+    for expected in [
+        format!("App version: {}", heem_bridge::APP_VERSION),
+        format!("Platform: {}", std::env::consts::OS),
+        "Device: Desktop".to_owned(),
+        "[app] a line of the app itself".to_owned(),
+    ] {
+        assert!(body.contains(&expected), "{expected} is not in:\n{body}");
+    }
+    server.shutdown().await;
+}
 
 /// Home refuses a report, files it by itself on the next connection, and gets
 /// the same words once more: it holds one report.
@@ -85,6 +117,7 @@ async fn a_report_written_while_cut_off_reaches_the_server_once() {
         person,
         _dir: dir,
     } = one;
+    let _ring = app_log_lines::RING_OF_ONE_TEST.lock().await;
     app_log_lines::keep(MARKER);
     let filed: DeviceFeedbackOutcome = ui
         .ask(
@@ -94,6 +127,7 @@ async fn a_report_written_while_cut_off_reaches_the_server_once() {
                 "kind": "bug_report",
                 "words": "It stops.",
                 "device_form": "desktop",
+                "pictures_base64": [ONE_PIXEL_PNG],
             }),
         )
         .await;
@@ -135,6 +169,12 @@ async fn a_report_written_while_cut_off_reaches_the_server_once() {
             &attachment.content,
             AttachmentContent::LogLine(line) if line.contains(MARKER)
         )));
+        // The picture waited with it.
+        assert_eq!(report.pictures.len(), 1);
+        assert_eq!(
+            (report.pictures[0].width, report.pictures[0].height),
+            (1, 1)
+        );
         server.shutdown().await;
     }
 }

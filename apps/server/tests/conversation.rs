@@ -13,9 +13,14 @@ use heem_core::ports::ai::{AiEvent, AiProvider, AiRequest, ChatRole, StopReason,
 use heem_core::ports::lists::Lists;
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Envelope;
+use heem_protocol::conversations::{
+    ChosenConversation, ConversationEntered, ConversationLines, ConversationRead,
+    ConversationsList, ConversationsPage,
+};
 use heem_protocol::email::{AboutEmail, EmailReference, EmailSummarise, EmailWordsPurpose};
 use heem_protocol::health::{Ping, Pong};
-use heem_protocol::ids::ListId;
+use heem_protocol::ids::{ConversationId, ListId};
+use heem_protocol::permission::PermissionDenied;
 use heem_protocol::signin::Granted;
 use heem_protocol::voice::{DeviceState, Speaker, Typed, VoiceState, VoiceText};
 use heem_server::RunningServer;
@@ -82,6 +87,7 @@ async fn type_and_wait(setup: &mut Setup, text: &str) -> Vec<Seen> {
         .client
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: setup.assistant.id.clone(),
             text: text.to_string(),
         })
@@ -125,6 +131,7 @@ async fn an_email_that_is_gone_is_answered_and_starts_no_turn() {
                 email,
                 purpose: EmailWordsPurpose::Question,
             }),
+            conversation: None,
         })
         .await;
     let mut answered = 0;
@@ -158,6 +165,54 @@ fn done(stop: StopReason) -> AiEvent {
 
 fn say(piece: &str) -> AiEvent {
     AiEvent::Text(piece.to_string())
+}
+
+#[tokio::test]
+async fn a_person_reads_a_kept_conversation_and_cannot_choose_one_that_is_not_theirs() {
+    let mut setup = setup(vec![vec![say("Hello."), done(StopReason::Finished)]]).await;
+    type_and_wait(&mut setup, "Hi").await;
+    let page: ConversationsPage = setup.client.ask(&ConversationsList { after: None }).await;
+    assert_eq!(page.conversations.len(), 1, "{page:?}");
+    let conversation_id = page.conversations[0].conversation_id.clone();
+    let read = |conversation_id| ConversationRead {
+        conversation_id,
+        before_line: None,
+    };
+    let kept: ConversationLines = setup.client.ask(&read(conversation_id)).await;
+    let words: Vec<_> = kept
+        .lines
+        .iter()
+        .map(|line| (line.line, line.from, line.line_text.as_str()))
+        .collect();
+    assert_eq!(
+        words,
+        [(1, Speaker::Typed, "Hi"), (2, Speaker::Assistant, "Hello.")]
+    );
+
+    let missing = ConversationId("no-such-conversation".to_string());
+    let denied: PermissionDenied = setup.client.ask(&read(missing.clone())).await;
+    let typed = Typed {
+        assistant: setup.assistant.id.clone(),
+        text: "Go on".to_string(),
+        about_email: None,
+        conversation: Some(ChosenConversation::Kept {
+            conversation_id: missing,
+        }),
+    };
+    let refused: PermissionDenied = setup.client.ask(&typed).await;
+    assert_eq!(denied.reason, refused.reason);
+    assert_eq!(setup.provider.requests().len(), 1);
+
+    // Where words went is the answer to those words: another window may type too.
+    let new = Typed {
+        conversation: Some(ChosenConversation::New),
+        ..typed
+    };
+    let entered: ConversationEntered = setup.client.ask(&new).await;
+    assert_ne!(
+        entered.conversation_id,
+        page.conversations[0].conversation_id
+    );
 }
 
 #[tokio::test]
@@ -284,6 +339,7 @@ async fn messages_typed_back_to_back_are_answered_in_order() {
             .client
             .send(&Typed {
                 about_email: None,
+                conversation: None,
                 assistant: setup.assistant.id.clone(),
                 text: text.to_string(),
             })
@@ -373,6 +429,7 @@ async fn queued_turns_stop_when_the_connection_ends() {
             .client
             .send(&Typed {
                 about_email: None,
+                conversation: None,
                 assistant: setup.assistant.id.clone(),
                 text: text.to_string(),
             })

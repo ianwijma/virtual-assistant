@@ -1,8 +1,8 @@
 # The plan for iPhone and iPad
 
 The order in which the iOS app is built, as parts that each fit one
-thread. It follows [the research](reference/ios.md) and decisions 2441 to
-2450. The same plan as a page is the
+thread. It follows [the research](reference/ios.md) and decisions 2569 to
+2578. The same plan as a page is the
 [Heem iOS Plan](https://artifact.wijma.cloud/page/obffhph6).
 
 Status: written on 28 December 2026 for the owner to review. Nothing is
@@ -17,7 +17,7 @@ built yet.
 - Stages 1 to 3 need no paid account.
 - Stage 1 is a trial. The first supported version is stages 1 to 4, for the
   iPhone and the iPad.
-- Whether threads may start before the first release is out is question 98 in
+- Whether threads may start before the first release is out is question 136 in
   [the open questions](open-questions.md).
 
 ## Stage 1: The trial
@@ -343,7 +343,7 @@ app's list once, and the server has the receipt.
   keeps that in a table, so it still knows after a restart.
 - For an alarm that the iPhone has not confirmed, the server sends the ring as
   a notification with sound by push, 10 seconds after the moment. For one it
-  has confirmed it sends none (decision 2450).
+  has confirmed it sends none (decision 2578).
 
 Owns: the push module in `apps/server`, and its lines in the timers module
 

@@ -29,7 +29,7 @@ use heem_core::sync::SyncClient;
 use heem_core::timers::device::DeviceTimerStore;
 use heem_figure::drive::FigureDriver;
 use heem_protocol::Message;
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SPEECH_SAMPLE_RATE};
 use heem_protocol::character::TagEvent;
 use heem_protocol::device_copy::{DeviceFigurePackage, DeviceFigurePackageRead, DeviceLists};
 use heem_protocol::enrolment::{Done, EnrolmentRecording, EnrolmentRefused, RecordingKind, Submit};
@@ -441,9 +441,10 @@ fn replay_into_figure(package: &[u8], events: &[ServerEvent]) -> FigureReplay {
                     } else {
                         let samples = event.body["samples_played"].as_u64().unwrap() as f64;
                         // As reportSpeechHeard in drive-player.ts does.
-                        driver.set_tag_sample_rate(16_000.0);
-                        driver.set_confirmed_heard_seconds(samples / 16_000.0);
-                        heard = Some((samples / 16_000.0, now));
+                        driver.set_tag_sample_rate(SPEECH_SAMPLE_RATE as f32);
+                        let seconds = samples / f64::from(SPEECH_SAMPLE_RATE);
+                        driver.set_confirmed_heard_seconds(seconds);
+                        heard = Some((seconds, now));
                     }
                 }
                 "character.tag" => {
@@ -499,7 +500,7 @@ fn write_events_for_test_page(events: &[ServerEvent]) {
         + 3.0;
     let recording = json!({
         "speech_url": "./speech.ogg",
-        "speech_sample_rate": 16000,
+        "speech_sample_rate": SPEECH_SAMPLE_RATE,
         "end_seconds": end_seconds,
         "events": lines,
     });

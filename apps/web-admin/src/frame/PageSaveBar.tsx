@@ -1,6 +1,7 @@
 import { Banner, SaveBar, type SaveBarProps } from "@heem/ui";
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { createPortal } from "react-dom";
+import { useUnsavedForm } from "./unsavedForm";
 
 /**
  * The place for the save bar of the open page. `null` until it is drawn,
@@ -38,20 +39,37 @@ export function PageScroll({ children }: { children: ReactNode }) {
  */
 export function PageSaveBar({
   problem,
+  isHidden = false,
   ...bar
 }: SaveBarProps & {
+  /** The page has a button of its own that saves. What went wrong still shows. */
+  isHidden?: boolean;
   /** Why the last save failed, shown right above the bar. */
   problem?: string;
 }) {
   const slot = useContext(SaveSlot);
+  useUnsavedForm(
+    bar.changeCount > 0
+      ? {
+          isSaving: bar.saving ?? false,
+          save: () => {
+            bar.onSave?.();
+            return undefined;
+          },
+        }
+      : undefined,
+  );
   const shown = (
     <>
       {problem ? (
-        <Banner kind="error" className={bar.changeCount > 0 ? "mb-2" : ""}>
+        <Banner
+          kind="error"
+          className={bar.changeCount > 0 && !isHidden ? "mb-2" : ""}
+        >
           {problem}
         </Banner>
       ) : null}
-      <SaveBar {...bar} />
+      {isHidden ? null : <SaveBar {...bar} />}
     </>
   );
   if (slot === undefined) {

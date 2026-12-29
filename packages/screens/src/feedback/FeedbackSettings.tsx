@@ -18,6 +18,8 @@ export type FeedbackSettingsProps = {
   open?: boolean;
   /** False while the settings take no keys. */
   active?: boolean;
+  /** Told which report has words or pictures that are not sent, none at first. */
+  onUnsentChange?: (unsent: FeedbackKind | undefined) => void;
 };
 
 /**
@@ -33,9 +35,29 @@ export function FeedbackSettings({
   shown,
   open = true,
   active = true,
+  onUnsentChange,
 }: FeedbackSettingsProps) {
-  const { drafts, sent, change, send, clearSent, reset, leavePage } =
-    useFileFeedback(bridge, deviceForm);
+  const {
+    drafts,
+    sent,
+    change,
+    addPictures,
+    removePicture,
+    send,
+    clearSent,
+    reset,
+    leavePage,
+  } = useFileFeedback(bridge, deviceForm);
+  // One that is on its way is in the hands of the core.
+  const unsent = feedbackRows
+    .map((row) => row.kind)
+    .find((kind) => {
+      const { words, pictures, preparing, sending } = drafts[kind];
+      const holdsInput =
+        words.trim() !== "" || pictures.length > 0 || preparing === true;
+      return holdsInput && !sending;
+    });
+  useEffect(() => onUnsentChange?.(unsent), [unsent, onUnsentChange]);
   // Also when the settings close the page themselves, or go away.
   useEffect(() => {
     if (!page) return;
@@ -53,10 +75,8 @@ export function FeedbackSettings({
   const title = feedbackRows.find((row) => row.kind === page)?.title;
 
   const openPage = (next: FeedbackKind | undefined) => {
-    // A failure is of the page that is left; the words stay.
-    if (page && !drafts[page].sending) {
-      change(page, { words: drafts[page].words });
-    }
+    // A failure is of the page that is left; the words and pictures stay.
+    if (page && !drafts[page].sending) change(page, { failure: undefined });
     clearSent();
     onPageChange(next);
   };
@@ -91,9 +111,11 @@ export function FeedbackSettings({
     <ReportForm
       kind={page}
       {...drafts[page]}
-      onWordsChange={(words) => change(page, { ...drafts[page], words })}
+      onWordsChange={(words) => change(page, { words })}
+      onAddPictures={(added) => void addPictures(page, added)}
+      onRemovePicture={(index) => removePicture(page, index)}
       onSend={() => {
-        void send(page, drafts[page].words).then((left) => {
+        void send(page, drafts[page]).then((left) => {
           // Only the page that was sent closes.
           if (left && pageNow.current === page) onPageChange(undefined);
         });

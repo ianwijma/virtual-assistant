@@ -2,10 +2,13 @@ use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::Ordering::SeqCst;
 
 use futures::StreamExt;
+use heem_core::ports::PortErrorKind;
 use heem_core::ports::conversation_backend::{
     BackendConversationId, BackendEvent, ConversationBackend, OpenConversation, ToolServerAccess,
     TurnEndReason, TurnInput, TurnMark,
 };
+use heem_protocol::ids::Timestamp;
+use heem_protocol::usage_limits::UsageAmount;
 
 use super::wire::events_of_line;
 use super::{ClaudeCodeBackend, ClaudeCodeConfig, cap_for_free_memory};
@@ -56,6 +59,38 @@ async fn turn(
         .unwrap()
         .collect()
         .await
+}
+
+#[tokio::test]
+async fn the_plan_tells_its_windows_and_a_sign_in_without_one_is_refused() {
+    let (folder, _backend) = fake_backend();
+    let (binary, home) = (folder.path().join("claude"), folder.path().join("home"));
+    let limits = super::plan_usage(&binary, &home).await.unwrap();
+    let told: Vec<_> = limits
+        .iter()
+        .map(|limit| (limit.limit_name.as_str(), limit.amount))
+        .collect();
+    let used = |used_percent| UsageAmount::Percent { used_percent };
+    assert_eq!(
+        told,
+        [
+            ("5 hours", used(86.0)),
+            ("Week", used(41.0)),
+            ("Week, Fable", used(7.0))
+        ]
+    );
+    // 28 December 2026, 16:00 UTC.
+    assert_eq!(
+        limits[0].starts_again_at,
+        Some(Timestamp(1_798_473_600_123))
+    );
+    assert_eq!(limits[1].starts_again_at, None);
+    // No message went to a model.
+    assert!(!home.join("messages").exists());
+
+    std::fs::write(home.join("no-plan"), "").unwrap();
+    let error = super::plan_usage(&binary, &home).await.unwrap_err();
+    assert_eq!(error.kind, PortErrorKind::Refused);
 }
 
 #[test]

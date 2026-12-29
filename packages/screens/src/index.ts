@@ -10,6 +10,7 @@ export * from "./danger";
 export * from "./email";
 export * from "./enrolment";
 export * from "./feedback";
+export * from "./google";
 export * from "./idle";
 export { AppLayout, type AppLayoutProps } from "./layout/AppLayout";
 export { AppSideBar, type AppSideBarProps } from "./layout/AppSideBar";
@@ -27,6 +28,7 @@ export {
   pinnedAreasToKeys,
   resolveBarKeys,
 } from "./layout/pinnedAreas";
+export { useHeemVersions } from "./layout/useHeemVersions";
 export {
   railFrom,
   useWidthClass,

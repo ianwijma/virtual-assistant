@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use heem_core::ports::sound::SoundOut;
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::audio::{AudioFrame, SPEECH_FRAME_SAMPLES};
 
 use super::far_end::FarEnd;
 
@@ -66,9 +66,9 @@ impl OwnSpeaker {
             // Idle until now: the speaker has a fresh start to show.
             self.watched = (position, now);
         }
-        samples.resize(samples.len().next_multiple_of(FRAME_SAMPLES), 0);
+        samples.resize(samples.len().next_multiple_of(SPEECH_FRAME_SAMPLES), 0);
         let frames = samples
-            .chunks(FRAME_SAMPLES)
+            .chunks(SPEECH_FRAME_SAMPLES)
             .map(|chunk| AudioFrame {
                 samples: chunk.to_vec(),
             })

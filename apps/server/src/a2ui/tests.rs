@@ -4,7 +4,7 @@ use heem_core::notifications::Directory;
 use heem_core::ports::ai::ChatRole;
 use heem_core::ports::permission::Actor;
 use heem_core::ports::tool::ToolContext;
-use heem_protocol::a2ui::{CardValues, CardValuesResult};
+use heem_protocol::a2ui::{CardEntered, CardValues, CardValuesResult};
 use heem_protocol::ids::{AssistantId, CardId, DeviceId, PersonId};
 use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
@@ -18,6 +18,7 @@ use super::new_values::check_new_values;
 use super::open_cards::{KeptValues, ShownCard};
 use super::request_cards::RequestCards;
 use super::type_check::KNOWN_KEYWORDS;
+use super::way_to_send::DONE_ACTION;
 use super::{CardRounds, CardService};
 use crate::bootstrap::notifications::TableDirectory;
 use crate::connection::{Command, Registry};
@@ -175,6 +176,53 @@ fn one_piece_and_any_cut_give_the_same_card() {
 }
 
 #[test]
+fn a_card_to_choose_on_always_has_a_button_that_sends_it() {
+    let catalogues = catalogues();
+    let added = |text: &str| {
+        let card = whole(&catalogues, text).expect("the card checks out");
+        // What was added is a whole tree too.
+        draft(&catalogues)
+            .check_tree(&card.a2ui_messages[0])
+            .expect("every part is reached");
+        card.action_names.contains(DONE_ACTION)
+    };
+    let picker = "DevicePicker(\"Which devices?\", $/devices, true)\n$/devices = []\n";
+    for text in [
+        // The card of the report: a picker, and no button.
+        format!("root = {picker}"),
+        format!("root = Column([words, pick])\nwords = Text(\"Hi\")\npick = {picker}"),
+        format!("root = Card(pick)\npick = {picker}"),
+        // Its own names stay its own.
+        format!(
+            "root = Column([content, done_button])\ncontent = Text(\"Hi\")\ndone_button = {picker}"
+        ),
+        // A button that opens a page sends nothing.
+        format!(
+            "root = Column([pick, go])\ngo = Button(word, openUrl(\"https://example.com\"))\n\
+             word = Text(\"Open\")\npick = {picker}"
+        ),
+        "root = List(_template($/rooms, row))\nrow = CheckBox($name, $on)\n\
+         $/rooms = [{name: \"Hall\", on: false}]\n"
+            .to_string(),
+        // The button that opens a modal sends nothing, however deep it is in the trigger.
+        format!(
+            "root = Column([more, pick])\nmore = Modal(opener, words)\nopener = Row([open])\n\
+             open = Button(word, Event(\"open\", {{}}))\nword = Text(\"More\")\n\
+             words = Text(\"Hi\")\npick = {picker}"
+        ),
+    ] {
+        assert!(added(&text), "{text}");
+    }
+    // One in what the modal shows does send.
+    assert!(!added(&format!(
+        "root = Modal(opener, inside)\nopener = Text(\"Choose\")\ninside = Column([pick, send])\n\
+         send = Button(word, Event(\"send\", {{}}))\nword = Text(\"Send\")\npick = {picker}"
+    )));
+    assert!(!added("root = Text(\"Nothing to choose\")\n"));
+    assert!(!added(CARD), "it has a button of its own");
+}
+
+#[test]
 fn a_mistake_gives_the_first_mistake_and_no_messages() {
     let catalogues = catalogues();
     let mistake = |text: &str| {
@@ -279,6 +327,7 @@ fn of_two_answers_at_the_same_time_one_is_saved() {
         let entry = NewEntry {
             role: ChatRole::User,
             text: "answer".to_string(),
+            shown_text: None,
             tool_calls: Vec::new(),
             tool_call_id: None,
             device: DeviceId("device".to_string()),
@@ -812,6 +861,83 @@ async fn a_shown_card_gets_new_values_until_it_is_gone_or_answered() {
         .unwrap();
     assert!(tool.call(&context, update).await.is_err());
     assert!(to_device.try_recv().is_err());
+}
+
+fn entered_on(card_id: &CardId, name: &str) -> CardEntered {
+    CardEntered {
+        card_id: card_id.clone(),
+        assistant: AssistantId("one".to_string()),
+        entered_values: json!({ "name": name }).as_object().unwrap().clone(),
+    }
+}
+
+#[tokio::test]
+async fn what_a_guest_ticked_is_heard_on_that_device_only_and_not_after_the_answer() {
+    let on = service();
+    let (context, card_id, _to_device) =
+        card_on_device(&on, "root = TextField(\"Name\", $/name)\n$/name = \"\"\n").await;
+    let here = context.actor;
+    let elsewhere = Actor {
+        device: DeviceId("other".to_string()),
+        ..here.clone()
+    };
+    let heard = |actor: &Actor| on.service.unsent_on_cards(&on.conversation, actor);
+    let entered = entered_on(&card_id, "Ada");
+    assert!(on.service.entered(&here, &entered).unwrap());
+    // Guests share this conversation across devices.
+    assert!(heard(&elsewhere).is_none());
+    assert!(heard(&here).unwrap().told_text.contains("Ada"));
+
+    // It was answered while the values came in.
+    on.database
+        .with(|connection| {
+            connection.execute_batch("PRAGMA foreign_keys = OFF")?;
+            connection.execute("UPDATE composed_cards SET answer_entry_number = 1", [])
+        })
+        .unwrap();
+    assert!(on.service.entered(&here, &entered).unwrap());
+    assert!(heard(&here).is_none());
+}
+
+#[tokio::test]
+async fn nothing_of_a_card_with_a_password_field_is_kept_before_its_button() {
+    let on = service();
+    let (context, card_id, _to_device) = card_on_device(
+        &on,
+        "root = Column([name, word])\nname = TextField(\"Name\", $/name)\n\
+         word = TextField(\"Password\", $/word, variant=\"obscured\")\n\
+         $/name = \"\"\n$/word = \"\"\n",
+    )
+    .await;
+    // A device that sends it all the same.
+    let entered = entered_on(&card_id, "Ada");
+    assert!(on.service.entered(&context.actor, &entered).unwrap());
+    let heard = on.service.unsent_on_cards(&on.conversation, &context.actor);
+    assert!(heard.is_none());
+}
+
+/// The reply to a card's button is read aloud, and may show the next card.
+#[tokio::test]
+async fn a_card_shown_in_a_reply_that_is_read_aloud_counts_as_spoken_too() {
+    let on = service();
+    let (context, first, _to_device) = card_on_device(&on, "root = Text(\"x\")\n").await;
+    on.service.turn_ended("one");
+    on.service.turn_started(WatchedTurn {
+        is_read_aloud: true,
+        ..running_turn("one", &on.conversation)
+    });
+    let shown = on
+        .service
+        .tool()
+        .call(&context, json!({ "screen_text": "root = Text(\"y\")\n" }))
+        .await
+        .unwrap();
+    let second = CardId(shown["card_id"].as_str().unwrap().to_string());
+    let is_spoken = |card_id: &CardId| {
+        let card = on.service.open_cards.shown_card(card_id).unwrap().unwrap();
+        card.shown.made_in_spoken_turn
+    };
+    assert!(!is_spoken(&first) && is_spoken(&second));
 }
 
 #[test]

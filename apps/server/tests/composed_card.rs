@@ -15,7 +15,9 @@ use heem_core::fakes::FakeTool;
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Risk;
 use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
-use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, CardAnswerResult, ComposedCard};
+use heem_protocol::a2ui::{
+    CardAnswer, CardAnswerOutcome, CardAnswerResult, CardEntered, ComposedCard,
+};
 use heem_protocol::ids::{CardId, DeviceId};
 use heem_protocol::notifications::{NotificationActed, NotificationAction, NotificationId};
 use heem_protocol::people::Role;
@@ -304,6 +306,7 @@ async fn ask_for_a_card(setup: &mut Setup, held_replies: usize) -> (CardId, Seen
         .client
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: setup.assistant.id.clone(),
             text: "Ask my name".to_string(),
         })
@@ -402,6 +405,71 @@ async fn an_answer_is_taken_once_and_reaches_the_model_without_a_line() {
 }
 
 #[tokio::test]
+async fn what_stands_on_a_card_that_is_not_sent_comes_with_the_next_words() {
+    let mut setup = setup(vec![
+        card_reply("call-1", RIGHT_CARD),
+        words_reply("What is your name?"),
+        words_reply("Hello."),
+        words_reply("Thank you."),
+        words_reply("Bye."),
+    ])
+    .await;
+    let (card_id, _) = ask_for_a_card(&mut setup, 1).await;
+    let entered = |name: &str| CardEntered {
+        card_id: card_id.clone(),
+        assistant: setup.assistant.id.clone(),
+        entered_values: json!({ "form": { "name": name } })
+            .as_object()
+            .unwrap()
+            .clone(),
+    };
+    let (mine, theirs) = (entered(TYPED), entered("Not theirs"));
+    let say = |text: &str| Typed {
+        about_email: None,
+        conversation: None,
+        assistant: setup.assistant.id.clone(),
+        text: text.to_string(),
+    };
+    let (first, last) = (say("Use this one"), say("Bye"));
+
+    setup.client.send(&mine).await;
+    setup
+        .client
+        .invite_person("other@example.org", Role::Member)
+        .await;
+    let mut other = TestClient::connect(&setup.server).await;
+    other.hello(None).await;
+    other
+        .sign_in_personal_with(&setup.sink, "other@example.org", screen())
+        .await;
+    other.send(&theirs).await;
+    // Answered, so the message before it was handled.
+    let refused: CardAnswerResult = other.ask(&answer(&setup, &card_id)).await;
+    assert_eq!(refused.outcome, CardAnswerOutcome::CardUnknown);
+
+    setup.client.send(&first).await;
+    turn(&mut setup, 0).await;
+    let told = all_messages(&setup.model, 2);
+    assert!(
+        told.contains("not sent yet") && told.contains("O'Neil"),
+        "{told}"
+    );
+    assert!(!told.contains("Not theirs"), "{told}");
+    // The person's own words stay the last.
+    let (_, last_words) = last_message(&setup.model, 2);
+    assert!(last_words.ends_with("Use this one"), "{last_words}");
+
+    // Once it is answered the answer says it all.
+    let result: CardAnswerResult = setup.client.ask(&answer(&setup, &card_id)).await;
+    assert_eq!(result.outcome, CardAnswerOutcome::Accepted);
+    turn(&mut setup, 0).await;
+    setup.client.send(&mine).await;
+    setup.client.send(&last).await;
+    turn(&mut setup, 0).await;
+    assert!(!all_messages(&setup.model, 4).contains("not sent yet"));
+}
+
+#[tokio::test]
 async fn an_accepted_answer_is_in_the_history_before_the_model_replies() {
     let mut never_ends = words_reply("Too late.");
     never_ends.held = true;
@@ -439,6 +507,7 @@ async fn an_accepted_answer_is_in_the_history_before_the_model_replies() {
     client
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: assistant.id,
             text: "What did I say?".to_string(),
         })
@@ -587,6 +656,7 @@ async fn an_answer_continues_the_cards_conversation_with_its_marks() {
         .client
         .send(&Typed {
             about_email: None,
+            conversation: None,
             assistant: setup.assistant.id.clone(),
             text: "What time is it?".to_string(),
         })

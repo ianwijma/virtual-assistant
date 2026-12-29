@@ -577,6 +577,7 @@ object VoiceNotifications {
       .setContentTitle(title)
       .setContentText(body)
       .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+      .setContentIntent(TappedNotification.open(context, notificationId))
       .setAutoCancel(true)
       .setSilent(silent)
       .setOnlyAlertOnce(silent)

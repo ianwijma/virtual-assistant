@@ -8,12 +8,12 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
-use heem_core::character::{OfferedTag, SystemTag};
+use heem_core::character::{OfferedTag, SystemTag, VoiceExpression};
 use heem_core::ports::text_to_speech::{
-    Clause, ClauseTimings, SpeechChunk, TextToSpeech, TimingSource, Voice,
+    Clause, ClauseTimings, PlacedExpression, SpeechChunk, TextToSpeech, TimingSource, Voice,
 };
 use heem_core::ports::{PortError, Stream, boxed};
-use heem_protocol::audio::SAMPLE_RATE;
+use heem_protocol::audio::SPEECH_SAMPLE_RATE;
 use heem_protocol::character::TagMoment;
 
 use super::ledger::AnswerTags;
@@ -60,8 +60,7 @@ impl Watching {
                 .unwrap()
                 .pauses_in(clause)
                 .into_iter()
-                .map(|(place, ms)| Pause::new(place, ms))
-                .partition(|pause| pause.place == 0);
+                .partition(|pause| pause.is_lead());
             CurrentClause {
                 start_sample: self.samples_so_far,
                 samples: Vec::new(),
@@ -161,12 +160,20 @@ impl Watching {
                 paused_ms += Pause::new(place, ms).length_ms();
                 continue;
             }
-            // A tag before the clause's words takes effect when the clause starts.
+            // So is a laugh or a whisper of the voice.
+            if tag.offered == OfferedTag::Voice {
+                continue;
+            }
+            // A tag before the clause's words takes effect when the clause starts. One the
+            // voice does too, when the voice does it.
             let at_ms = if place == 0 {
                 0
             } else {
-                timings
-                    .and_then(|timings| voice_time_ms(timings, &span.text, place))
+                let expression = VoiceExpression::of_tag(&tag.placed.tag.name)
+                    .map(|expression| PlacedExpression { place, expression });
+                expression
+                    .and_then(|expression| expression_time_ms(timings?, expression))
+                    .or_else(|| voice_time_ms(timings?, &span.text, place))
                     .unwrap_or_else(|| {
                         let (before, whole) = samples.split_at(current.restarted_at);
                         length_ms(before) + estimate_tag_ms(&span.text, place, whole)
@@ -184,14 +191,17 @@ impl Watching {
     }
 
     /// The voice is done: tags that stand after the last clause fire after the answer. A
-    /// pause there has nothing after it, so it does nothing.
+    /// pause or a tag of the voice there has nothing after it, so it does nothing.
     fn end(&mut self) {
         let (leftover, dropped) = {
             let mut ledger = self.ledger.lock().unwrap();
             (ledger.take_after_speech(), ledger.take_never_placed())
         };
         for tag in leftover {
-            if !matches!(tag.offered, OfferedTag::System(SystemTag::Pause { .. })) {
+            if !matches!(
+                tag.offered,
+                OfferedTag::System(SystemTag::Pause { .. }) | OfferedTag::Voice
+            ) {
                 self.sink.send_tag(&tag.placed.tag, TagMoment::AfterAnswer);
             }
         }
@@ -205,7 +215,7 @@ impl Watching {
 }
 
 fn length_ms(samples: &[i16]) -> u32 {
-    (samples.len() as u64 * 1000 / u64::from(SAMPLE_RATE)) as u32
+    (samples.len() as u64 * 1000 / u64::from(SPEECH_SAMPLE_RATE)) as u32
 }
 
 /// Audio quieter than this (of full scale) counts as silence, as in the voice's own estimate.
@@ -226,9 +236,19 @@ pub(super) fn estimate_tag_ms(text: &str, place: usize, samples: &[i16]) -> u32 
         place -= 1;
     }
     let share = text[..place].chars().count() as f64 / text.chars().count().max(1) as f64;
-    let from_ms = first as f64 * 1000.0 / f64::from(SAMPLE_RATE);
-    let to_ms = last as f64 * 1000.0 / f64::from(SAMPLE_RATE);
+    let from_ms = first as f64 * 1000.0 / f64::from(SPEECH_SAMPLE_RATE);
+    let to_ms = last as f64 * 1000.0 / f64::from(SPEECH_SAMPLE_RATE);
     (from_ms + (to_ms - from_ms) * share) as u32
+}
+
+/// When the voice starts to laugh, whisper and so on, where it says so.
+pub(super) fn expression_time_ms(
+    timings: &ClauseTimings,
+    expression: PlacedExpression,
+) -> Option<u32> {
+    let mut times = timings.expressions.iter();
+    let found = times.find(|time| time.placed == expression)?;
+    Some(found.start_ms)
 }
 
 /// The time of a tag at byte `place` of the clause text from the voice's own timings: the
@@ -307,8 +327,11 @@ impl TextToSpeech for TaggedSpeech {
         clauses: Stream<'static, Clause>,
     ) -> Result<Stream<'static, SpeechChunk>, PortError> {
         let noting = self.ledger.clone();
-        let clauses = boxed(clauses.inspect(move |clause| {
-            noting.lock().unwrap().note_clause(clause.id, &clause.text);
+        let clauses = boxed(clauses.map(move |mut clause| {
+            let mut ledger = noting.lock().unwrap();
+            ledger.note_clause(clause.id, &clause.text);
+            clause.expressions = ledger.expressions_in(clause.id);
+            clause
         }));
         let chunks = self.inner.speak(voice, clauses).await?;
         let watching = Watching {

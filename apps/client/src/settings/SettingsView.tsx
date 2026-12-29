@@ -9,9 +9,11 @@ import {
   feedbackRows,
 } from "@heem/screens";
 import {
+  Backdrop,
   BackLink,
   Banner,
   type DeviceKind,
+  type HeemVersions,
   Icon,
   LeaveSheetLayer,
   List,
@@ -26,11 +28,14 @@ import {
   Setting,
   SettingsField,
   SettingsGroup,
+  SideBar,
+  type SideBarPerson,
   saveRoom,
   Toggle,
   TopBar,
   TopDock,
   TopRoom,
+  VersionLine,
 } from "@heem/ui";
 import {
   lazy,
@@ -48,6 +53,7 @@ import {
 import type { FollowedAccent } from "../accent/useShownAccent";
 import type { AssistantWindowApi } from "../assistantWindow/assistantWindow";
 import { useAssistantWindowDraft } from "../assistantWindow/useAssistantWindowSettings";
+import { AboutYouRow, aboutYouWords } from "./AboutYouRow";
 import { AccentRow } from "./AccentRow";
 import { AssistantWindowPage } from "./AssistantWindowPage";
 import {
@@ -143,12 +149,10 @@ export type SettingsViewProps = {
   /** Called when the person leaves Settings. */
   onLeave?: () => void;
   /**
-   * A count that goes up when something else asks to leave (a click away from
-   * the launcher): with unsaved changes the view asks Save, Discard or Stay.
+   * A count that goes up when something else asks to leave (the X of the
+   * window): with unsaved changes the view asks Save, Discard or Stay.
    */
   leaveRequest?: number;
-  /** The person chose Stay on the leave sheet. */
-  onStay?: () => void;
   /**
    * The global keys of this desktop. Without it there is no group "Shortcuts"
    * (the phone).
@@ -174,7 +178,7 @@ export type SettingsViewProps = {
   phoneSettingsApi?: PhoneSettingsApi;
   /**
    * The page "Your voice" in the Voice group. Without it there is no such
-   * page (the launcher's settings leave it out).
+   * page (a household computer).
    */
   yourVoice?: YourVoiceSetup;
   /** Whether the person's voice is recorded, for always listening. */
@@ -198,10 +202,23 @@ export type SettingsViewProps = {
    */
   feedback?: { bridge: Bridge; deviceForm: DeviceForm; open?: boolean };
   /**
+   * Opens the page "About you" of the admin panel, and gives why that failed.
+   * Without it there is no such group (a household device).
+   */
+  onOpenAboutYou?: () => Promise<string | undefined>;
+  /**
    * What "Reset this app" and "Sign out" need. Without it there is no group
-   * "Dangerous actions" (the launcher's settings leave it out).
+   * "Dangerous actions".
    */
   dangerous?: Omit<DangerSettingsProps, "shown">;
+  /** The version, under the list of groups. */
+  version?: HeemVersions;
+  /**
+   * The settings fill a window on a computer: the app's side bar with the
+   * groups and the person, beside the page. `onBack`: the window has other
+   * pages to go back to.
+   */
+  ownWindow?: { person?: SideBarPerson; onBack?: () => void };
 };
 
 /**
@@ -211,6 +228,10 @@ export type SettingsViewProps = {
  */
 const saveDockClear =
   "mr-[var(--safe-right,0px)] mb-[var(--safe-bottom,0px)] ml-[var(--safe-left,0px)]";
+
+/** What scrolls on a phone's page that lies over the whole window. */
+const phonePageScroll =
+  "min-h-[0] flex-1 overflow-y-auto pr-[calc(var(--s-3)+var(--safe-right,0px))] pb-[calc(var(--s-3)+var(--safe-bottom,0px))] pl-[calc(var(--s-3)+var(--safe-left,0px))]";
 
 /**
  * The width of the groups column: the SideBar's (240 px roomy, 216 px
@@ -250,6 +271,7 @@ const matches = (text: string, search: string) =>
  */
 export function SettingsView({
   store,
+  version,
   assistants = noAssistants,
   playingRow,
   leaveGate,
@@ -258,7 +280,6 @@ export function SettingsView({
   active = true,
   onLeave,
   leaveRequest = 0,
-  onStay,
   commandKeysApi,
   assistantWindowApi,
   listeningApi,
@@ -276,8 +297,10 @@ export function SettingsView({
   voiceRecorded,
   openYourVoiceRequest = 0,
   feedback,
+  onOpenAboutYou,
   dangerous,
   householdDevices = noDevices,
+  ownWindow,
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft, active);
   const listening = useListening(
@@ -317,7 +340,9 @@ export function SettingsView({
     focusWas.current = undefined;
     const nav = groupsNav.current;
     if (!narrow && was === "back")
-      nav?.querySelector<HTMLElement>("[data-chosen-group]")?.focus();
+      nav
+        ?.querySelector<HTMLElement>("[data-chosen-group], [aria-current]")
+        ?.focus();
     else if (narrow && was === "groups" && nav?.classList.contains("hidden"))
       backToList.current?.querySelector<HTMLElement>("button")?.focus();
   }, [narrow]);
@@ -429,11 +454,14 @@ export function SettingsView({
     waiting?.then();
   }, []);
 
-  const hasUnsavedChanges =
+  const hasChangedSettings =
     settings.hasUnsavedChanges ||
     listening.changeCount > 0 ||
     commandKeys.changeCount > 0 ||
     assistantWindow.changeCount > 0;
+  // A report that is typed and not sent: Save cannot send it, so it leads there.
+  const [unsentReport, setUnsentReport] = useState<FeedbackKind>();
+  const hasUnsavedChanges = hasChangedSettings || unsentReport !== undefined;
   const saving =
     settings.saving ||
     listening.saving ||
@@ -504,6 +532,7 @@ export function SettingsView({
   if (listening.changeCount > 0) changedLabels.push("Listening");
   if (commandKeys.changeCount > 0) changedLabels.push("Shortcuts");
   if (assistantWindow.changeCount > 0) changedLabels.push("Assistant window");
+  if (unsentReport) changedLabels.push("Your report");
 
   // A key can go from push-to-talk to a command or back in one Save: the page
   // that gives it up is saved first.
@@ -630,6 +659,10 @@ export function SettingsView({
     (!search.trim() ||
       matches(doNotDisturbWords.title, search) ||
       matches(doNotDisturbWords.description, search));
+  const aboutYouFound =
+    !!onOpenAboutYou &&
+    (!search.trim() ||
+      Object.values(aboutYouWords).some((text) => matches(text, search)));
   // Voice holds the listening page and About the licences; a search does not
   // look through either.
   const visibleGroups = settingsGroups.filter((group) =>
@@ -647,11 +680,13 @@ export function SettingsView({
                 ? dangerFound
                 : group.group_id === "notifications"
                   ? cardTextFound
-                  : found.some(
-                      (definition) => definition.group_id === group.group_id,
-                    ) ||
-                    (group.group_id === "sound" &&
-                      (microphoneFound || doNotDisturbFound)),
+                  : group.group_id === "about_you"
+                    ? aboutYouFound
+                    : found.some(
+                        (definition) => definition.group_id === group.group_id,
+                      ) ||
+                      (group.group_id === "sound" &&
+                        (microphoneFound || doNotDisturbFound)),
   );
   // While searching, every group that has a hit is shown; otherwise the chosen one.
   const shownGroups = search.trim()
@@ -746,7 +781,7 @@ export function SettingsView({
   if (settings.loading) return null;
   if (settings.loadError)
     return (
-      <div className="flex h-dvh w-full flex-col justify-between">
+      <div className="flex h-dvh w-full flex-col justify-between pt-[var(--safe-top,0px)]">
         <Banner kind="error">The settings could not be loaded.</Banner>
         {playingDock}
       </div>
@@ -764,85 +799,158 @@ export function SettingsView({
     !reportPage &&
     !(yourVoiceOnPhone && voiceShown && voicePage === "your_voice");
 
+  const searchFor = (next: string) => {
+    // Narrow, the search is on the list: clearing it shows that.
+    if (narrow) showList();
+    if (!next.trim()) return setSearch(next);
+    setAccentPageOpen(false);
+    setReportPage(undefined);
+    leaveYourVoice(() => setSearch(next));
+  };
+  const openGroup = (groupId: string) =>
+    leaveYourVoice(() => {
+      setSearch("");
+      setAccentPageOpen(false);
+      setReportPage(undefined);
+      setChosenGroupId(groupId);
+      showPage();
+    });
+  const noGroup =
+    visibleGroups.length === 0 ? (
+      <p className="m-[0] type-label text-text-2">
+        <Icon icon={MagnifyingGlass} small /> No setting matches.
+      </p>
+    ) : null;
+  // A window of its own is laid out like the admin panel: the side bar and the
+  // page are two panels on the backdrop. Narrow it shows one thing at a time.
+  const inPanels = ownWindow !== undefined && !narrow;
+  // The same element at every width: another one would drop typed words.
+  const Ground = ownWindow ? Backdrop : "div";
+  const pageDock =
+    listOnly || voiceShown || shortcutsShown || windowPageShown ? null : (
+      <SaveDock className={saveDockClear}>
+        <SaveBar
+          changeCount={settings.changeCount}
+          saving={settings.saving}
+          onSave={settings.save}
+          onDiscard={discardSettings}
+        />
+      </SaveDock>
+    );
+
   return (
-    <div className="relative flex h-dvh min-h-[0] w-full flex-col">
+    <Ground
+      className="relative flex h-dvh min-h-[0] w-full flex-col"
+      style={ownWindow && narrow ? { background: "var(--bg)" } : undefined}
+    >
       <div
-        className={`relative box-border flex min-h-[0] w-full flex-1 flex-col md:flex-row pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[var(--safe-bottom,0px)] pl-[var(--safe-left,0px)] ${
+        className={`relative box-border flex min-h-[0] w-full flex-1 flex-col md:flex-row ${
+          inPanels
+            ? "gap-3 p-3"
+            : "pt-[var(--safe-top,0px)] pr-[var(--safe-right,0px)] pb-[var(--safe-bottom,0px)] pl-[var(--safe-left,0px)]"
+        } ${
           // The row below is then what keeps clear of the system bar.
           playingRow ? "[--safe-bottom:0px]" : ""
         }`}
       >
         {/* First column: the groups, with the search. */}
-        <nav
-          ref={groupsNav}
-          aria-label="Settings groups"
-          // Narrow, a page has the whole window: the list is a page of its own.
-          className={`${narrow && !onList && !search ? "hidden" : "flex"} w-full flex-col gap-3 border-line p-4 md:w-(--side-w) md:border-r md:border-solid ${sideWidth} ${
-            listOnly ? "min-h-[0] flex-1 overflow-y-auto" : "flex-none"
-          } ${listOnly && allChangeCount > 0 ? saveRoom : ""}`}
-        >
-          {listOnly ? (
-            <>
-              <h1 className="type-title m-[0] text-text">Settings</h1>
-              {notices}
-            </>
-          ) : null}
-          <Search
-            aria-label="Search settings"
-            placeholder="Search settings"
-            value={search}
-            onValueChange={(next) => {
-              // Narrow, the search is on the list: clearing it shows that.
-              if (narrow) showList();
-              if (!next.trim()) return setSearch(next);
-              setAccentPageOpen(false);
-              setReportPage(undefined);
-              leaveYourVoice(() => setSearch(next));
-            }}
-          />
-          <List className={narrow && !listOnly ? "hidden" : undefined}>
-            {visibleGroups.map((group) => (
-              <button
-                key={group.group_id}
-                type="button"
-                data-chosen-group={
-                  group.group_id === chosenGroupId ? "" : undefined
-                }
-                aria-current={
-                  !narrow && !search.trim() && group.group_id === chosenGroupId
-                    ? "true"
-                    : undefined
-                }
-                onClick={() =>
-                  leaveYourVoice(() => {
-                    setSearch("");
-                    setAccentPageOpen(false);
-                    setReportPage(undefined);
-                    setChosenGroupId(group.group_id);
-                    showPage();
-                  })
-                }
-                className={`type-body flex min-h-row w-full cursor-pointer items-center rounded-md border-0 px-pad text-left text-text ${
-                  !narrow && !search.trim() && group.group_id === chosenGroupId
-                    ? "bg-accent/15"
-                    : "bg-transparent"
-                }`}
+        {inPanels ? (
+          <nav
+            ref={groupsNav}
+            aria-label="Settings groups"
+            className="flex min-h-[0] flex-none flex-col gap-2"
+          >
+            {ownWindow.onBack ? (
+              <BackLink
+                className="flex-none self-start px-3"
+                onClick={ownWindow.onBack}
               >
-                <span className="min-w-[0] flex-1">{group.label}</span>
-                {narrow ? (
-                  <span className="flex flex-none text-text-3">
-                    <Icon icon={CaretRight} small />
-                  </span>
-                ) : null}
-              </button>
-            ))}
-          </List>
-          {visibleGroups.length === 0 ? (
-            <p className="m-[0] type-label text-text-2">
-              <Icon icon={MagnifyingGlass} small /> No setting matches.
-            </p>
-          ) : null}
-        </nav>
+                Back
+              </BackLink>
+            ) : null}
+            <SideBar
+              className="min-h-[0] flex-1!"
+              searchPlaceholder="Search settings"
+              searchValue={search}
+              onSearchChange={searchFor}
+              selectedId={search.trim() ? undefined : chosenGroupId}
+              onSelect={openGroup}
+              groups={[
+                {
+                  id: "settings",
+                  label: "Settings",
+                  entries: visibleGroups.map((group) => ({
+                    id: group.group_id,
+                    label: group.label,
+                    icon: group.icon,
+                  })),
+                },
+              ]}
+              abovePerson={noGroup}
+              person={ownWindow.person}
+              version={version}
+            />
+          </nav>
+        ) : (
+          <nav
+            ref={groupsNav}
+            aria-label="Settings groups"
+            // Narrow, a page has the whole window: the list is a page of its own.
+            className={`${narrow && !onList && !search ? "hidden" : "flex"} w-full flex-col gap-3 border-line p-4 md:w-(--side-w) md:border-r md:border-solid ${sideWidth} ${
+              listOnly ? "min-h-[0] flex-1 overflow-y-auto" : "flex-none"
+            } ${listOnly && allChangeCount > 0 ? saveRoom : ""}`}
+          >
+            {listOnly ? (
+              <>
+                <h1 className="type-title m-[0] text-text">Settings</h1>
+                {notices}
+              </>
+            ) : null}
+            <Search
+              aria-label="Search settings"
+              placeholder="Search settings"
+              value={search}
+              onValueChange={searchFor}
+            />
+            <List className={narrow && !listOnly ? "hidden" : undefined}>
+              {visibleGroups.map((group) => (
+                <button
+                  key={group.group_id}
+                  type="button"
+                  data-chosen-group={
+                    group.group_id === chosenGroupId ? "" : undefined
+                  }
+                  aria-current={
+                    !narrow &&
+                    !search.trim() &&
+                    group.group_id === chosenGroupId
+                      ? "true"
+                      : undefined
+                  }
+                  onClick={() => openGroup(group.group_id)}
+                  className={`type-body flex min-h-row w-full cursor-pointer items-center rounded-md border-0 px-pad text-left text-text ${
+                    !narrow &&
+                    !search.trim() &&
+                    group.group_id === chosenGroupId
+                      ? "bg-accent/15"
+                      : "bg-transparent"
+                  }`}
+                >
+                  <span className="min-w-[0] flex-1">{group.label}</span>
+                  {narrow ? (
+                    <span className="flex flex-none text-text-3">
+                      <Icon icon={CaretRight} small />
+                    </span>
+                  ) : null}
+                </button>
+              ))}
+            </List>
+            {noGroup}
+            {version && (listOnly || !narrow) ? (
+              <VersionLine {...version} className="mt-auto" />
+            ) : null}
+          </nav>
+        )}
         {backShown ? (
           <div ref={backToList} className="flex flex-none px-4 pt-3">
             <BackLink
@@ -854,7 +962,15 @@ export function SettingsView({
           </div>
         ) : null}
         {/* Hidden, not taken away, on the list: typed words stay. */}
-        <div className={listOnly ? "hidden" : "contents"}>
+        <div
+          className={
+            listOnly
+              ? "hidden"
+              : inPanels
+                ? "relative flex min-h-[0] min-w-[0] flex-1 overflow-hidden rounded-lg bg-bg"
+                : "contents"
+          }
+        >
           {shortcutsShown ? (
             <div className="relative flex min-h-[0] min-w-[0] flex-1 flex-col">
               <ShortcutsPage
@@ -984,7 +1100,7 @@ export function SettingsView({
                       />
                     </div>
                   </TopDock>
-                  <div className="min-h-[0] flex-1 overflow-y-auto px-3">
+                  <div className={phonePageScroll}>
                     <TopRoom extra="var(--safe-top, 0px)">
                       <PhoneListeningPage
                         listening={phoneListening}
@@ -1029,7 +1145,7 @@ export function SettingsView({
                   <div
                     className={
                       yourVoiceOnPhone
-                        ? "min-h-[0] flex-1 overflow-y-auto px-3"
+                        ? phonePageScroll
                         : "flex min-h-[0] flex-1 flex-col"
                     }
                   >
@@ -1174,6 +1290,9 @@ export function SettingsView({
                           missing={missingSound(listening.saved)}
                         />
                       ) : null}
+                      {group.group_id === "about_you" && onOpenAboutYou ? (
+                        <AboutYouRow onOpen={onOpenAboutYou} />
+                      ) : null}
                       {group.group_id === "notifications" && cardTextApi ? (
                         <CardTextSettings api={cardTextApi} />
                       ) : null}
@@ -1197,6 +1316,7 @@ export function SettingsView({
                 onPageChange={openReportPage}
                 shown={accentShown ? [] : feedbackShown}
                 active={active && !asking}
+                onUnsentChange={setUnsentReport}
               />
             ) : null}
             {dangerous ? (
@@ -1205,6 +1325,7 @@ export function SettingsView({
               </div>
             ) : null}
           </div>
+          {inPanels ? pageDock : null}
         </div>
         {listOnly ? (
           // The list belongs to no page: its bar holds every change.
@@ -1216,36 +1337,29 @@ export function SettingsView({
               onDiscard={discardAll}
             />
           </SaveDock>
-        ) : voiceShown || shortcutsShown || windowPageShown ? null : (
-          <SaveDock className={saveDockClear}>
-            <SaveBar
-              changeCount={settings.changeCount}
-              saving={settings.saving}
-              onSave={settings.save}
-              onDiscard={discardSettings}
-            />
-          </SaveDock>
+        ) : inPanels ? null : (
+          pageDock
         )}
       </div>
       {playingDock}
       <LeaveSheetLayer
         open={asking}
         changes={changedLabels}
+        saveLabel={hasChangedSettings ? undefined : "Go to the report"}
         onSave={async () => {
           setAsking(false);
           // After a failed save, stay in Settings.
-          if (await saveAll()) setLeaveAfterSave(true);
+          const isSaved = !hasChangedSettings || (await saveAll());
+          if (unsentReport) openReportPage(unsentReport);
+          else if (isSaved) setLeaveAfterSave(true);
         }}
         onDiscard={() => {
           setAsking(false);
           discardAll();
           onLeave?.();
         }}
-        onStay={() => {
-          setAsking(false);
-          onStay?.();
-        }}
+        onStay={() => setAsking(false)}
       />
-    </div>
+    </Ground>
   );
 }

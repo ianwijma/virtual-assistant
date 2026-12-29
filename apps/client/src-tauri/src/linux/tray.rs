@@ -1,13 +1,15 @@
 //! The tray icon (decisions 313, 366, 451): the solid small logo, and a menu
 //! with the launcher, the assistant, the mute, the switch that hides the text of
-//! the cards, the settings, whether it listens, the state of the connection and
-//! quit. The launcher and the mute name the key that does the same. While the
+//! the cards, the settings, whether it listens, the state of the connection,
+//! quit and the version. The launcher and the mute name the key that does the same. While the
 //! microphone is muted the icon is a red slashed microphone.
 //! On Linux it needs `libayatana-appindicator3` at run time.
 
 use std::sync::{Arc, Mutex, OnceLock};
 
 use heem_bridge::relay::SessionEvent;
+use heem_protocol::session::Welcome;
+use heem_protocol::{Envelope, Message};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -73,6 +75,7 @@ struct CommandLines {
     cards: CardLines,
     /// Whether it listens. None without a voice.
     listening: Option<MenuItem<Wry>>,
+    version: MenuItem<Wry>,
 }
 
 /// Two lines for the switch that hides the text of the cards, of which the menu
@@ -152,6 +155,33 @@ struct CommandLabels {
     muted: bool,
     card_line: Option<CardLine>,
     listening: String,
+    version: String,
+}
+
+/// The version the server last said it runs.
+static SERVER_VERSION: Mutex<Option<String>> = Mutex::new(None);
+
+/// The version, as at the foot of the other menus: the server's too when it is
+/// another one, as both are updated together.
+fn version_label(app_version: &str, server_version: Option<&str>) -> String {
+    match server_version {
+        Some(server) if server != app_version => format!("App {app_version}, server {server}"),
+        _ => format!("Heem {app_version}"),
+    }
+}
+
+/// A message from the server. Only a welcome is used.
+pub fn on_server_text(app: &AppHandle, message: &str) {
+    if !message.contains(Welcome::TYPE) {
+        return;
+    }
+    let welcome = Envelope::from_json(message)
+        .ok()
+        .and_then(|envelope| envelope.decode::<Welcome>());
+    if let Some(Ok(welcome)) = welcome {
+        *SERVER_VERSION.lock().unwrap_or_else(|e| e.into_inner()) = Some(welcome.server_version);
+        refresh_soon(app);
+    }
 }
 
 /// Whether this computer has a home that hears it.
@@ -189,7 +219,12 @@ fn listening_label(status: &ListeningStatus, home: Home) -> String {
     } else if status.talk_key_on || status.call_on {
         "Listening".to_owned()
     } else if !status.always_listening_on {
-        "Listening is off".to_owned()
+        // It may listen on after an answer.
+        if status.microphone_open {
+            "Listening".to_owned()
+        } else {
+            "Listening is off".to_owned()
+        }
     } else if let Some(name) = &status.paused_by {
         let name = if name.is_empty() { "another app" } else { name };
         format!("Listening is paused by {name}")
@@ -242,6 +277,13 @@ fn command_labels(app: &AppHandle) -> CommandLabels {
             .as_ref()
             .map(|status| listening_label(status, home_of(app)))
             .unwrap_or_default(),
+        version: version_label(
+            heem_bridge::APP_VERSION,
+            SERVER_VERSION
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_deref(),
+        ),
     }
 }
 
@@ -293,6 +335,7 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
     )?;
     let line = PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?;
     let quit = item(MENU_QUIT, "Quit", true)?;
+    let version = item("tray-version", &labels.version, false)?;
     let assistant = item(MENU_ASSISTANT, "Open the assistant", true)?;
     let menu = Menu::with_items(app, &[&launcher, &assistant]).map_err(|e| e.to_string())?;
     // The refresh below puts the other one there when it is muted already.
@@ -303,7 +346,7 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
     if let Some(listening) = &listening {
         menu.append(listening).map_err(|e| e.to_string())?;
     }
-    menu.append_items(&[&connection, &line, &quit])
+    menu.append_items(&[&connection, &line, &quit, &version])
         .map_err(|e| e.to_string())?;
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(picture(ICON_PNG)?)
@@ -319,6 +362,7 @@ fn try_build_tray(app: &AppHandle) -> Result<(), String> {
         mutes,
         cards,
         listening,
+        version,
     });
     let _ = APP.set(app.clone());
     // Apply what the relay already told, before the tray existed.
@@ -382,6 +426,7 @@ fn refresh(app: &AppHandle) -> Result<(), String> {
     }
     let text = |error: tauri::Error| error.to_string();
     lines.launcher.set_text(&labels.launcher).map_err(text)?;
+    lines.version.set_text(&labels.version).map_err(text)?;
     if let Some(listening) = &lines.listening {
         listening.set_text(&labels.listening).map_err(text)?;
     }
@@ -458,6 +503,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_servers_version_is_named_when_it_is_another() {
+        assert_eq!(version_label("1.0.0", None), "Heem 1.0.0");
+        assert_eq!(version_label("1.0.0", Some("1.0.0")), "Heem 1.0.0");
+        assert_eq!(
+            version_label("1.0.0", Some("1.1.0")),
+            "App 1.0.0, server 1.1.0"
+        );
+    }
+
+    #[test]
     fn both_icons_are_pictures_of_64_by_64() {
         for png in [ICON_PNG, MUTED_ICON_PNG] {
             let picture = picture(png).unwrap();
@@ -504,6 +559,7 @@ mod tests {
             key_choice: crate::listening::KeyChoice::InApp,
             talk_key_on: false,
             call_on: false,
+            microphone_open: false,
             microphone_missing: false,
             speaker_missing: false,
         };
@@ -557,6 +613,12 @@ mod tests {
             ..on
         };
         assert_eq!(label(&off), "Listening is off");
+        // It listens on after an answer.
+        let listens_on = ListeningStatus {
+            microphone_open: true,
+            ..off
+        };
+        assert_eq!(label(&listens_on), "Listening");
     }
 
     #[test]

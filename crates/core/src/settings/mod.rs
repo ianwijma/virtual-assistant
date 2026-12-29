@@ -60,6 +60,18 @@ pub const NOTIFICATION_ROUTING_RULES: &str = "notification_routing_rules";
 /// Whether a person's chat says which tools an answer used, and that a card was composed.
 pub const CHAT_HISTORY_ADVANCED_MODE: &str = "chat_history_advanced_mode";
 
+/// How often a person gets the digest email: `off`, `hourly` or `daily`. Not set is off.
+pub const DIGEST_FREQUENCY: &str = "digest_frequency";
+
+/// When a person's daily digest comes, as a minute of the day at home.
+pub const DIGEST_DAILY_MINUTE: &str = "digest_daily_minute";
+
+/// From which minute of the day at home nobody gets an hourly digest.
+pub const DIGEST_NIGHT_STARTS_MINUTE: &str = "digest_night_starts_minute";
+
+/// From which minute of the day at home the hourly digest comes again.
+pub const DIGEST_NIGHT_ENDS_MINUTE: &str = "digest_night_ends_minute";
+
 /// Comfort setting of a household device: the volume.
 pub const VOLUME: &str = "volume";
 
@@ -96,6 +108,10 @@ pub const TEXT_TO_SPEECH_PROVIDER: &str = "text_to_speech_provider";
 /// The speech provider that runs on the server itself: Moonshine for speech
 /// to text, Piper or Kokoro for text to speech.
 pub const LOCAL_SPEECH_PROVIDER: &str = "local";
+
+/// The speech to text provider that has requests written down by Parakeet, a
+/// larger model on the server itself.
+pub const PARAKEET_PROVIDER: &str = "parakeet";
 
 /// The language of the interface, a BCP 47 tag. The household's is the start for
 /// every device; a device's own wins on it.

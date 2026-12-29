@@ -40,6 +40,25 @@ pub trait SummonCheck: Send + Sync {
     /// audio of the turn, for the check to tell who spoke.
     async fn check(&self, heard_text: &str, utterance: &[AudioFrame]) -> SummonVerdict;
 
+    /// Speech that begins now is said to an assistant, without the wake word: a request is
+    /// awaited, or a conversation goes on. Only then may its sound go to a cloud company
+    /// before `check` has judged it.
+    fn is_spoken_to(&self) -> bool {
+        false
+    }
+
+    /// After `check` said that speech is for the assistant: whether it is answered, and not
+    /// refused. The sound of a refused voice goes to no cloud company.
+    fn is_answered(&self) -> bool {
+        true
+    }
+
+    /// The request in another text of the same speech: without the wake phrase, when the
+    /// speech was called with it.
+    fn request_in(&self, heard_text: &str) -> String {
+        heard_text.to_owned()
+    }
+
     /// The person said a stop word while the device spoke, and the loop cut
     /// the answer. Called before the assistant hears how the answer ended.
     async fn on_stop_word(&self) {}

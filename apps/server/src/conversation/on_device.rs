@@ -180,10 +180,13 @@ impl Conversations {
 
     /// Whether this is the conversation the device shows.
     pub(super) fn is_shown(&self, device: &DeviceId, conversation: &str) -> bool {
+        self.shown_conversation(device).as_deref() == Some(conversation)
+    }
+
+    /// The conversation the device shows, also when it is over.
+    pub(super) fn shown_conversation(&self, device: &DeviceId) -> Option<String> {
         let devices = self.on_devices.devices.lock().unwrap();
-        devices.get(device).is_some_and(|on_device| {
-            on_device.shown_conversation_id.as_deref() == Some(conversation)
-        })
+        devices.get(device)?.shown_conversation_id.clone()
     }
 
     /// The device's voice conversation closed: what was spoken in it is over, and the next

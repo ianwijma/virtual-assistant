@@ -2,17 +2,19 @@
 import "./openedLink";
 import { HeemIconProvider } from "@heem/assets/icons";
 import { ReducedMotionProvider } from "@heem/ui";
-import "@heem/ui/styles.css";
+import "./styles.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { openBridge } from "./frame/bridge";
 import { followKeyboard } from "./frame/followKeyboard";
+import { keepPageLogLines } from "./report/pageLogLines";
 import "./frame/screen.css";
 
 // No StrictMode: the bridge is opened once.
 const root = document.getElementById("root");
 if (root) {
   followKeyboard();
+  keepPageLogLines();
   const bridge = await openBridge();
   createRoot(root).render(
     // `compact`: the admin panel uses the compact density. No `light` or

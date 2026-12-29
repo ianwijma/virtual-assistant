@@ -20,3 +20,4 @@ export { changedNames } from "./sheet/unsaved";
 export * from "./side-bar/SideBar";
 export * from "./tab-bar/TabBar";
 export * from "./top-bar/TopBar";
+export * from "./version-line/VersionLine";

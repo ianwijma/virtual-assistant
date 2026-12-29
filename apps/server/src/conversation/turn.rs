@@ -10,18 +10,22 @@ use heem_core::approvals::{
     ApprovalForm, ApprovalKind, ApprovalOrigin, ApprovalRequest, SettledApproval, Settlement,
     WaitingToolCall, approval_rows, plain_lines,
 };
+use heem_core::character::without_tag_brackets;
 use heem_core::ports::ai::{AiEvent, AiRequest, ChatMessage, ChatRole, StopReason, ToolCall};
+use heem_core::ports::permission::Actor;
 use heem_core::ports::{PortError, PortErrorKind};
 use heem_modules::{Caller, Gateway, ToolOutcome};
-use heem_protocol::ids::AssistantId;
+use heem_protocol::ids::{AssistantId, DeviceId};
 use heem_protocol::voice::DeviceState;
+use heem_voice::stream::{RequestTimeline, TimelineStep};
 use serde_json::json;
 use tokio::task::JoinHandle;
 
 use super::on_device::TypedTurnGuard;
 use super::output::{Output, RunningEffects};
+use super::request_notes::TurnNotes;
 use super::store::NewEntry;
-use super::used_tools::TimedOutTools;
+use super::used_tools::{TimedOutTools, UsedTools};
 use super::{
     Conversations, FAILED_SENTENCE, GUESTS_REFUSED_SENTENCE, NOT_SHARED_SENTENCE, PersonsWords,
     ReplySink, STEP_LIMIT, SavedAnswer, TOOK_TOO_LONG_SENTENCE, ToolInputWatcher, TurnOrigin,
@@ -45,6 +49,7 @@ pub(super) fn entry(from: &TurnOrigin, role: ChatRole, text: String) -> NewEntry
     NewEntry {
         role,
         text,
+        shown_text: None,
         tool_calls: Vec::new(),
         tool_call_id: None,
         device: from.actor.device.clone(),
@@ -105,6 +110,7 @@ fn start_call(
     call: &ToolCall,
     effects: &Arc<RunningEffects>,
     timed_out: &Arc<TimedOutTools>,
+    used_tools: &Arc<UsedTools>,
 ) -> CallState {
     if let Some(refusal) = timed_out.refusal(&call.name) {
         return CallState::Finished(refusal);
@@ -121,19 +127,58 @@ fn start_call(
     let caller = caller.clone();
     let call = call.clone();
     let timed_out = timed_out.clone();
+    let used_tools = used_tools.clone();
     CallState::Started(AbortOnDrop(tokio::spawn(async move {
         let Some(effect) = effect else {
-            let outcome = gateway.call(&caller, &call).await;
+            let outcome = used_tools
+                .time(&call.name, gateway.call(&caller, &call))
+                .await;
             timed_out.note(&call.name, &outcome);
             return outcome;
         };
-        let outcome = gateway
-            .call_noting_start(&caller, &call, || effect.started())
+        let outcome = used_tools
+            .time(
+                &call.name,
+                gateway.call_noting_start(&caller, &call, || effect.started()),
+            )
             .await;
         timed_out.note(&call.name, &outcome);
         effect.ended(&outcome);
         outcome
     })))
+}
+
+/// A typed request that runs. Dropping it keeps it for the request list, once, however the
+/// turn ends: also when the connection is lost and the turn is dropped in the middle, as
+/// its words are saved then and a tool may have run.
+struct TypedRequest<'a> {
+    conversations: &'a Conversations,
+    device: &'a DeviceId,
+    notes: Arc<TurnNotes>,
+    asked_ms: u64,
+    /// `Interrupted` until the turn has ended by itself.
+    last_step: TimelineStep,
+}
+
+impl Drop for TypedRequest<'_> {
+    /// It has fewer steps than a spoken one: no speech, and no voice.
+    fn drop(&mut self) {
+        let mut timeline = RequestTimeline::new();
+        timeline.push(TimelineStep::AssistantAsked, self.asked_ms);
+        if let Some(first_text_ms) = self.notes.first_text_ms() {
+            timeline.push(TimelineStep::AssistantFirstText, first_text_ms);
+        }
+        let now = self.conversations.clock.monotonic_ms();
+        timeline.push(self.last_step, now);
+        let kept = self.conversations.timelines.record_typed(
+            self.device,
+            &timeline,
+            &self.notes.details(),
+        );
+        if let Err(error) = kept {
+            tracing::warn!(%error, "a typed request was not kept for the request list");
+        }
+    }
 }
 
 /// What the model is told of a call with an effect that had not started when the person
@@ -172,6 +217,19 @@ impl Conversations {
     ) {
         let _typed = self.typed_turn(&from.actor.device);
         let mut out = Output::new(sink).with_assistant(assistant_id);
+        // Words the server made, such as for the summary of an email, are no request
+        // of a person.
+        let mut typed = words.shown_text.is_some().then(|| {
+            let notes = TurnNotes::new(self.clock.clone(), from.actor.person.clone());
+            out.note_for_request_list(notes.clone());
+            TypedRequest {
+                conversations: self,
+                device: &from.actor.device,
+                notes,
+                asked_ms: self.clock.monotonic_ms(),
+                last_step: TimelineStep::Interrupted,
+            }
+        });
         let tag_section = self.offer_tags(from, assistant_id, &mut out);
         // Set once the typed entry is saved, so a failed turn can be saved whole.
         let mut conversation = None;
@@ -187,6 +245,9 @@ impl Conversations {
         .catch_unwind()
         .await;
         self.end_turn(from, out, conversation, outcome, "a typed turn");
+        if let Some(typed) = &mut typed {
+            typed.last_step = TimelineStep::Finished;
+        }
     }
 
     /// The assistant's figure decides the tags on offer. The tags are cut out of
@@ -241,6 +302,9 @@ impl Conversations {
         // than the latest, its lines must not join those it shows.
         if !saved.was_latest {
             out.closed();
+            if from.actor.person.is_some() {
+                out.entered(&saved.conversation, &saved.assistant);
+            }
         }
         let outcome =
             AssertUnwindSafe(self.converse_after_answer(from, &saved, &tag_section, &mut out))
@@ -413,16 +477,18 @@ impl Conversations {
         }];
         let mut outside: Vec<(usize, Option<String>)> = Vec::new();
         for (call, outcome) in unsaved {
+            let mut result = outcome.for_model().to_string();
             if let ToolOutcome::Done(value) = &outcome {
                 out.used_tools.note(&call.name);
                 if self.gateway.result_comes_from_outside(&call.name) {
                     let email_id = value["email_id"].as_str().map(str::to_string);
                     outside.push((entries.len(), email_id));
+                    result = without_tag_brackets(&result);
                 }
             }
             entries.push(NewEntry {
                 tool_call_id: Some(call.id),
-                ..entry(from, ChatRole::Tool, outcome.for_model().to_string())
+                ..entry(from, ChatRole::Tool, result)
             });
         }
         let marks = self.entry_marks.get().map(|marks| marks.as_ref());
@@ -474,11 +540,33 @@ impl Conversations {
         out: &mut Output,
         saved_in: &mut Option<String>,
     ) -> Result<(), PortError> {
+        let device = &from.actor.device;
+        let shown = self.shown_conversation(device);
+        // Words that chose their conversation are told where they went before anything
+        // else can fail, or that they are not taken: the device waits for one of the two.
+        let chosen = match &words.conversation {
+            None => None,
+            Some(chosen) => match self.enter_chosen(&from.actor, assistant_id, chosen) {
+                Ok(conversation) => {
+                    // The lines of two conversations must not join.
+                    if shown.as_ref() != Some(&conversation) {
+                        out.closed();
+                    }
+                    out.entered(&conversation, assistant_id);
+                    Some(conversation)
+                }
+                Err(error) => {
+                    tracing::warn!("words did not go into the conversation they chose: {error}");
+                    out.denied(&error.to_string());
+                    return Ok(());
+                }
+            },
+        };
         let Some(assistant) = self.assistants.get(assistant_id)? else {
             open_lines(out, 1, words);
             return Err(PortError::not_found("the assistant does not exist"));
         };
-        if let Some(refused) = refusal(from, &assistant) {
+        if let Some(refused) = refusal(&from.actor, &assistant) {
             open_lines(out, 1, words);
             match refused {
                 Refusal::NotOnDevice => {
@@ -491,15 +579,34 @@ impl Conversations {
         }
 
         // The conversation to continue, and the line numbers that follow from it.
-        let device = &from.actor.device;
         let speaker = (assistant.id.clone(), from.actor.person.clone());
-        let conversation = self.store.continue_or_start(
-            &assistant.id,
-            from.actor.person.as_ref(),
-            self.open_voice_conversation(device, &speaker).as_deref(),
-        )?;
         // Only a spoken turn leaves its last answer to the caller.
-        self.note_turn(device, speaker, &conversation, out.skip_final_answer);
+        let is_spoken = out.skip_final_answer;
+        let conversation = match chosen {
+            Some(conversation) => conversation,
+            None => {
+                let conversation = self.store.continue_at_device(
+                    &assistant.id,
+                    from.actor.person.as_ref(),
+                    self.open_voice_conversation(device, &speaker).as_deref(),
+                    shown.as_deref(),
+                )?;
+                // The device shows another one with this assistant: it is told where
+                // the words went. The lines of the two must not join.
+                let is_told = match &shown {
+                    Some(shown) if *shown != conversation && speaker.1.is_some() => {
+                        self.store.speaker(shown)?.as_ref() == Some(&speaker)
+                    }
+                    _ => false,
+                };
+                if is_told && !is_spoken {
+                    out.closed();
+                    out.entered(&conversation, &assistant.id);
+                }
+                conversation
+            }
+        };
+        self.note_turn(device, speaker, &conversation, is_spoken);
         if let Some(hook) = self.reminder_hook.get() {
             hook.person_spoke(&conversation);
         }
@@ -509,7 +616,12 @@ impl Conversations {
 
         let remembered = self.store.messages_for_model(&conversation)?;
         let earlier_saved_until = self.store.last_entry_at(&conversation)?;
-        let mut entries = vec![entry(from, ChatRole::User, words.told_text.clone())];
+        let shown = words.shown_text.as_deref().unwrap_or_default();
+        let mut entries = vec![NewEntry {
+            shown_text: (shown != words.told_text).then(|| shown.to_string()),
+            was_typed: !is_spoken,
+            ..entry(from, ChatRole::User, words.told_text.clone())
+        }];
         // The calls and results that follow the person's words.
         let mut reading = Vec::new();
         // An email they pointed at is saved and marked as `email_read` would.
@@ -520,7 +632,8 @@ impl Conversations {
                 name: "email_read".to_string(),
                 args: json!({ "email_id": email.email_id }),
             };
-            let result = email.read_result.to_string();
+            // What the model reads out of it is then no tag of its own.
+            let result = without_tag_brackets(&email.read_result.to_string());
             reading.push(ChatMessage {
                 tool_calls: vec![call.clone()],
                 ..chat(ChatRole::Assistant, "")
@@ -540,12 +653,18 @@ impl Conversations {
                 ..entry(from, ChatRole::Tool, result)
             });
         }
-        self.store.append_marked(
+        let numbers = self.store.append_marked(
             &conversation,
             entries,
             self.entry_marks.get().map(|marks| marks.as_ref()),
             &outside,
         )?;
+        // A summary of an email has no words of the person.
+        if words.shown_text.is_some()
+            && let Some(number) = numbers.first()
+        {
+            out.words_saved(&conversation, *number);
+        }
         *saved_in = Some(conversation.clone());
 
         let system = self.system_prompt(&assistant, from, tag_section);
@@ -628,7 +747,10 @@ impl Conversations {
                 // Place 1: the result, after the call.
                 outside.push((1, value["email_id"].as_str().map(str::to_string)));
             }
-            let result = outcome.for_model().to_string();
+            let mut result = outcome.for_model().to_string();
+            if read_outside {
+                result = without_tag_brackets(&result);
+            }
             messages.push(ChatMessage {
                 role: ChatRole::Assistant,
                 text: String::new(),
@@ -676,6 +798,10 @@ impl Conversations {
     fn system_prompt(&self, assistant: &Assistant, from: &TurnOrigin, tag_section: &str) -> String {
         let household_way = self.household_way_of_talking.get().and_then(|read| read());
         let mut system = instructions(assistant, household_way.as_deref(), &from.capabilities);
+        if let Some(find) = self.who_talks.get() {
+            system.push_str("\n\n");
+            system.push_str(&find(from).section());
+        }
         if !tag_section.is_empty() {
             system.push_str("\n\n");
             system.push_str(tag_section);
@@ -726,9 +852,20 @@ impl Conversations {
             );
             messages.insert(fresh_from, chat(ChatRole::System, &note));
         }
+        // What the person ticked on a card and did not send comes just before, as their
+        // own words do: a card can hold text from outside. It is not saved either.
+        let on_cards = self
+            .unsent_on_cards
+            .get()
+            .and_then(|find| find(conversation, &from.actor));
+        if let Some(on_cards) = &on_cards {
+            messages.insert(fresh_from, chat(ChatRole::User, &on_cards.told_text));
+        }
         let mut caller = caller_for(from, assistant);
         // A turn starts marked when an entry it loads is marked.
-        caller.turn_read_outside = read_outside || self.conversation_is_marked(conversation)?;
+        caller.turn_read_outside = read_outside
+            || on_cards.is_some_and(|on_cards| on_cards.from_outside)
+            || self.conversation_is_marked(conversation)?;
         let tools = self.gateway.tools_for(&caller).await;
         // Tells the watcher that the turn is over, also when it is cancelled.
         // Registered before a vendor's turn too: `screen.show` finds its
@@ -809,13 +946,19 @@ impl Conversations {
                     // unmarked, a call that could cause a harm waits for the reads
                     // of its batch: one of them may mark the turn.
                     AiEvent::ToolCall(call) if !last => {
-                        let state = if !caller.turn_read_outside
-                            && self.gateway.mark_matters(&call.name)
-                        {
-                            CallState::Held
-                        } else {
-                            start_call(&self.gateway, &caller, &call, &out.effects, &out.timed_out)
-                        };
+                        let state =
+                            if !caller.turn_read_outside && self.gateway.mark_matters(&call.name) {
+                                CallState::Held
+                            } else {
+                                start_call(
+                                    &self.gateway,
+                                    &caller,
+                                    &call,
+                                    &out.effects,
+                                    &out.timed_out,
+                                    &out.used_tools,
+                                )
+                            };
                         running.push(RunningCall { call, state });
                     }
                     AiEvent::ToolCall(_) => {}
@@ -904,6 +1047,7 @@ impl Conversations {
                             &running_call.call,
                             &out.effects,
                             &out.timed_out,
+                            &out.used_tools,
                         );
                     }
                 }
@@ -958,7 +1102,7 @@ impl Conversations {
                         .watcher
                         .call_failed(&watched.turn_id, &running_call.call.name);
                 }
-                let result = match &outcome {
+                let mut result = match &outcome {
                     ToolOutcome::NeedsApproval {
                         kind,
                         touches_admin_matters,
@@ -998,6 +1142,8 @@ impl Conversations {
                 {
                     let email_id = value["email_id"].as_str().map(str::to_string);
                     outside.push((entries.len(), email_id));
+                    // What the model reads out of it is then no tag of its own.
+                    result = without_tag_brackets(&result);
                 }
                 messages.push(ChatMessage {
                     role: ChatRole::Tool,
@@ -1133,18 +1279,18 @@ pub(super) enum Refusal {
 }
 
 /// Whether the assistant answers this person on this device.
-pub(super) fn refusal(from: &TurnOrigin, assistant: &Assistant) -> Option<Refusal> {
-    if !assistant.devices.contains(&from.actor.device) {
+pub(super) fn refusal(actor: &Actor, assistant: &Assistant) -> Option<Refusal> {
+    if !assistant.devices.contains(&actor.device) {
         return Some(Refusal::NotOnDevice);
     }
     // A guest is served only by a household assistant that serves guests. A
     // person's own assistant never serves guests, whoever the owner is
     // (decision 1023).
-    if from.actor.person.is_none() && (!assistant.serves_guests || assistant.owner.is_some()) {
+    if actor.person.is_none() && (!assistant.serves_guests || assistant.owner.is_some()) {
         return Some(Refusal::Guest);
     }
     // A person's own assistant answers only its person, unless it is shared.
-    if let (Some(owner), Some(person)) = (&assistant.owner, &from.actor.person)
+    if let (Some(owner), Some(person)) = (&assistant.owner, &actor.person)
         && owner != person
         && !assistant.shared_with_household
     {

@@ -8,7 +8,9 @@
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_protocol::Envelope;
-use heem_protocol::admin::{AdminLinkCreated, AdminRefusedReason, CreateAdminLink};
+use heem_protocol::admin::{
+    AdminLinkCreated, AdminLinkRead, AdminRefusedReason, CreateAdminLink, ReadAdminLink,
+};
 use heem_protocol::ids::{Credential, PersonId, Timestamp};
 use rusqlite::{OptionalExtension, params};
 
@@ -65,6 +67,52 @@ impl Admin {
             },
         );
         Ok(true)
+    }
+
+    /// Say who a link is for, to a browser that is signed in already. The link stays
+    /// good: the person decides whether to use it.
+    pub(super) fn handle_read_link(
+        &self,
+        actor: &Actor,
+        envelope: &Envelope,
+    ) -> Result<bool, PortError> {
+        let re = envelope.id;
+        let Some(message) = self.decode::<ReadAdminLink>(envelope) else {
+            return Ok(true);
+        };
+        let hash = hash_credential(&Credential(message.link_token));
+        let now = self.clock.now().0;
+        let link_person = self.database.with(|c| {
+            c.query_row(
+                "SELECT person_id FROM admin_links \
+                 WHERE link_token_hash = ?1 AND valid_until >= ?2",
+                params![hash, now],
+                |row| row.get(0).map(PersonId),
+            )
+            .optional()
+        })?;
+        let (Some(link_person), Some(signed_in)) = (link_person, &actor.person) else {
+            self.refuse(actor, re, AdminRefusedReason::NotFound, None);
+            return Ok(true);
+        };
+        self.reply(
+            actor,
+            re,
+            &AdminLinkRead {
+                is_for_signed_in_person: link_person == *signed_in,
+                link_person_name: self.name_or_email(&link_person)?,
+                signed_in_person_name: self.name_or_email(signed_in)?,
+            },
+        );
+        Ok(true)
+    }
+
+    fn name_or_email(&self, person: &PersonId) -> Result<String, PortError> {
+        if let Some(name) = self.identity.person_name(person)? {
+            return Ok(name);
+        }
+        let found = self.identity.person_by_id(person)?;
+        Ok(found.map(|person| person.email).unwrap_or_default())
     }
 
     /// Use a link's token. The link is deleted, so it works once. Gives the
@@ -145,6 +193,18 @@ mod tests {
             .strip_prefix("https://heem.local/#admin_link=")
             .unwrap()
             .to_string();
+
+        // A browser of somebody else is told who it is for, and it stays good.
+        let read = || ReadAdminLink {
+            link_token: token.clone(),
+        };
+        harness.send(&harness.as_admin, read()).await;
+        let told: AdminLinkRead = harness.next().decode().unwrap().unwrap();
+        assert!(!told.is_for_signed_in_person);
+        assert_eq!(told.link_person_name, "bob@example.org");
+        harness.send(&member, read()).await;
+        let told: AdminLinkRead = harness.next().decode().unwrap().unwrap();
+        assert!(told.is_for_signed_in_person);
 
         assert_eq!(
             harness.admin.redeem_admin_link(&token).unwrap().as_deref(),

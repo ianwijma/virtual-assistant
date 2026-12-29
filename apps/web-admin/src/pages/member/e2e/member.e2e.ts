@@ -46,7 +46,16 @@ test("a member signs in to the admin panel on a real server", async ({
     await expect(member.getByText("Member", { exact: true })).toBeVisible();
     await expect
       .poll(() => buttons(member))
-      .toEqual(["Profile", "Assistants", "Devices", "Settings", "Sign out"]);
+      .toEqual([
+        "Profile",
+        "About you",
+        "Assistants",
+        "Devices",
+        "Settings",
+        "Help",
+        "Report a bug or idea",
+        "Sign out",
+      ]);
     await shot(member, "profile");
 
     // The admin has the household assistant (from set-up) and a personal one.

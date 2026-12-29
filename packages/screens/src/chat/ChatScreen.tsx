@@ -24,6 +24,9 @@ import { QuietTop } from "../quiet/QuietTop";
 import { conversationWhen, groupConversationsByDay } from "./conversationDays";
 import { EmailAboutRow } from "./EmailAboutRow";
 
+/** In place of the list while home did not say yet which chats there are. */
+export const chatsNotReadWords = "Your chats come from home. Not read yet.";
+
 /** An earlier conversation, for the list. */
 export type ConversationSummary = {
   conversationId: string;
@@ -46,6 +49,8 @@ export type ChatScreenProps = {
   widthClass: WidthClass;
   /** Earlier conversations, listed by day. */
   conversations: ConversationSummary[];
+  /** False while they could not be read yet: then an empty list says so. */
+  conversationsKnown?: boolean;
   openConversationId?: string;
   onOpenConversation?: (conversationId: string) => void;
   onNewConversation?: () => void;
@@ -114,6 +119,7 @@ export function ChatScreen({
   listening,
   widthClass,
   conversations,
+  conversationsKnown = true,
   openConversationId,
   onOpenConversation,
   onNewConversation,
@@ -176,7 +182,9 @@ export function ChatScreen({
         onNewConversation?.();
         setListShown(false);
       }}
-      emptyLine="No conversations yet."
+      emptyLine={
+        conversationsKnown ? "No conversations yet." : chatsNotReadWords
+      }
       className={className}
     />
   );

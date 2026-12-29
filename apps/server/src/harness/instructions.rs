@@ -2,7 +2,7 @@
 //! describes (docs/design/technical/harness/core.md, decisions 1021 and 1205).
 //! They depend only on the assistant record, the household's way of talking and the
 //! device, so they stay the same at the start of every turn and the provider can keep
-//! them ready.
+//! them ready. Who talks is a part of its own, in `who_talks`.
 
 use std::sync::Arc;
 

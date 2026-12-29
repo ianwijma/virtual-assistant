@@ -46,11 +46,9 @@ other screens. It has its own sizes.
 - **Opening.** It opens on the screen that holds the pointer, centred. It
   is drawn and takes typing at once, and appears with a very short
   animation of about 80 ms that never delays input.
-- **Closing.** It closes on a click elsewhere, in every view, the
-  settings included. With unsaved changes in the settings it asks first:
-  Save, Discard or Stay.
+- **Closing.** It closes on a click elsewhere, in every view.
 - **Memory.** Opened again within about a minute, it shows the view and
-  the state it was closed in, such as the settings page that was open.
+  the state it was closed in, such as the list that was open.
   After a minute it returns to its neutral state. The client keeps this
   in memory only.
 - **Layouts.** The content decides the layout. A view with a preview is
@@ -59,25 +57,62 @@ other screens. It has its own sizes.
   with a short animation and stays centred. For now only the clipboard has
   a preview. The launcher keeps several kinds of view, so that a later
   feature can use the one that fits it.
+- **Size.** A person can drag the edges of the window. The page keeps the
+  size of each layout in memory, and asks for it again when that layout
+  comes back. On a smaller screen the window is made to fit, and the size
+  the person chose is kept for a larger one. A window that can be resized is
+  tiled by Sway, which the app cannot change: a person there adds a rule
+  such as `for_window [title="Heem launcher"] floating enable` (not tried).
 - **Density.** It uses the compact density.
-- **Lists** show from the device's synced copy. The message that reads
-  lists from that copy is added by the Timer and list messages thread, in
-  a small pull request of its own. Lists in the launcher follow in a pull
-  request after the Launcher's first one.
-- **Timer keys.** Pause, +1 minute and Cancel on a running timer need the
-  timer's version, which the device's synced copy does not give the page.
-  A small pull request of its own adds a core command that edits a timer
-  from the device copy. The three keys in the launcher follow after the
-  Launcher's first pull request. Until then Enter opens the timer sheet
-  and the three actions are shown dimmed. Pause is Ctrl and P, because
-  Ctrl and Space open the launcher.
+- **Areas.** The launcher draws the shared screens themselves, without their
+  bar and frame (`frameless` of `DesktopScreens`), so an area can do in it
+  what it does everywhere. An area that was opened stays drawn behind the
+  other views until the app stops, so words typed in it are not lost. How a
+  person moves through them is in
+  [the visual design](../../visual/desktop.md#the-areas-in-the-launcher).
+- **Lists** show from the device's synced copy.
+- **Chats** are read from the server: see
+  [the protocol](../server/protocol.md). A chat in the launcher is a mirror
+  of the conversation in the assistant's window, which owns it: only that
+  window answers cards. Words typed in the launcher name their chat.
+- **Music** does not start by itself in the launcher. One window sounds at a
+  time.
+- **Running timers.** Enter on one opens the Timers area, where it can be
+  paused, changed and cancelled.
+
+### The main window
+
+On a person's computer the launcher has every area. The window `main` is then
+only two things: the set-up, and after it the settings.
+
+| When | What opens |
+|---|---|
+| The app starts, or its icon is clicked | The launcher. Before the set-up is done, also with only its voice step left: `main` |
+| The set-up ends | The launcher, and `main` goes away (`launcher_after_set_up`) |
+| A card, or another part of the app, asks for an area | The launcher, on that area (`launcher_hand_over`) |
+| Settings, in the launcher, the tray or a command of the server | `main`, on the settings |
+
+- **`main` keeps the areas** on a household computer, which has no launcher,
+  and where the cards or the assistant have no window of their own, such as
+  GNOME on Wayland without the extension. `has_the_areas` in `launcher.rs`
+  decides it once, before `main` is made, and tells both pages.
+- **The settings window sounds no music and draws no cards.** The assistant's
+  window plays the music of a card that arrives.
+- **Closing the settings** with changes that are not saved, with a report that
+  is not sent, or while a voice is recorded, asks first. A sign-out or a reset
+  runs in this page: the window stays while it works, and goes only out of
+  sight while it waits for home or for a restart.
+- **The messages from the core** begin with the page of `main`. A start without
+  that window begins them itself, or the launcher, the cards and the assistant
+  would hear nothing.
 
 ### Chips
 
 Under the search field is a row of chips: the person's four areas and
-"All". A chip opens its area. Tab moves to the next chip and Shift with
-Tab to the one before. The four areas are set on this device. "All" opens
-every area, as in the all-areas sheet, shown inside the launcher.
+"All". A chip opens its area; Overview is the launcher's first page. A list
+that is one of the four has a chip with its name. Tab moves to the next chip and Shift with
+Tab to the one before. The four areas are set on this device, in the
+launcher: with Edit in the sheet that "All" opens. That sheet has every area.
 
 An area can have a shortcut of its own, which opens the launcher already
 in that area.
@@ -272,7 +307,13 @@ item. A new feature adds commands, and they can be bound at once.
   it ends: End, the server closing or refusing the call, a lost
   connection, or the page going away. Locking the computer ends the
   call, on the server too, and the page shows it as ended; after unlock
-  a person starts a new one (decision 2193). While the lock state is not
+  a person starts a new one (decision 2193).
+  When the server [listens on after an
+  answer](../voice/summoning.md#how-a-conversation-closes), the microphone
+  opens as its `voice.state` says `follow_up`, also when only a key
+  started the conversation, and stays open until the state is `idle`, so
+  the person can talk over the next answer too. A lock, End and a lost
+  connection close it. While the lock state is not
   known the microphone is closed, but the call stays. After the call the
   microphone does what the push-to-talk keys, the bound command and
   always listening ask for. A call is not a hold: it sends no push-to-talk message.
@@ -282,14 +323,13 @@ item. A new feature adds commands, and they can be bound at once.
   listening on.
   Each person chooses. See [voice](../voice/README.md). A conversation is
   in [the assistant's window](#the-assistants-window), not in the launcher.
-- **Settings:** the settings of this device are a view of the launcher,
-  opened from the launcher and from the tray icon. There is no separate
-  application. They are laid out like the
-  [admin panel](web-admin.md), in three columns, with a search field,
-  and a larger window than the launcher's list. Changes are saved with
-  the Save bar. A person's own settings open in the admin panel, through
-  a link that is already signed in: "Admin panel", the last entry of the
-  main window's side bar.
+- **Settings:** the settings of this device have
+  [a window of their own](#the-main-window), opened from the launcher and
+  from the tray icon. They are laid out like the
+  [admin panel](web-admin.md), with a side bar and a search field. Changes
+  are saved with the Save bar. A person's own settings open in the admin
+  panel, through a link that is already signed in: "Admin panel", an action
+  of the launcher.
 
 ### The assistant's window
 
@@ -301,10 +341,10 @@ window and the large one. How they look, and what each does, is in
   starts and lives as long as the app. A size is a new size of the same
   window, and closing hides it. So a conversation goes on while the size
   changes, and while the window is closed when the person chose that.
-- **This page owns the conversation, and the main window only shows it.** The
-  main window has no assistant area, and its ways to start a conversation,
-  such as the microphone in Chat, open this window. A card that is pressed
-  in the main window's Chat is answered by this page, once, and is off in
+- **This page owns the conversation, and Chat elsewhere only shows it:** in the
+  launcher, and in the main window where that has the areas. Their ways to
+  start a conversation, such as the microphone in Chat, open this window. A
+  card that is pressed in Chat is answered by this page, once, and is off in
   both. New values of a card wait for a finger in either window. When the
   page is gone, the call it had is ended on the server too.
 - **A press on a card in Chat is never lost in silence.** It has a number,
@@ -348,15 +388,16 @@ window and the large one. How they look, and what each does, is in
 - **The bar as the sign** comes at once for a talk key, which this computer
   knows of itself, and for the wake word as soon as the server says that it
   listens. It stays while the assistant thinks, speaks and waits for a
-  follow-up or a second try, and goes 0.7 seconds after the end, so it does
-  not blink in between. A typed question and a spoken notification do not
+  follow-up, and goes 0.7 seconds after the listening ends, so it does not
+  blink in between. It goes too when the conversation is still open for the
+  next wake word, and when another application that records stops the
+  listening (decision 2442). A typed question and a spoken notification do not
   show it. When the page loads again the window hides, and the bar does not
   come back for the rest of that answer.
 - **Both windows show the same conversation,** and the assistant picked in one
   shows in the other. One window sounds at a time: music that starts in one
   stops in the other. A card plays by itself once, in one window: its music
-  in the main window, and in the assistant's window while the main one is
-  closed.
+  in this one, or in the main window while that is open with the areas.
 - **The choices are kept on this computer:** `assistant_window_choices` has
   one row for the window as a whole, and `assistant_window_sizes` a row for
   each size, with whether it stays on top and when it was used last. Signing
@@ -381,7 +422,7 @@ a person is signed in, and the desktop starts it with `--in-tray`.
 - **When the app has another path,** as after an update of the AppImage, the
   file is changed at its next start. A command the person wrote stays.
 - **`--in-tray` opens no window** while a person is signed in. Starting the app
-  again opens the main window, as do the launcher and the tray.
+  again opens [the launcher](#the-main-window).
 - **At login the sound server may still be starting.** The app does not wait
   for it: it finds the speaker and the microphone when they come.
 - **A development build writes no file,** and a household computer has none:
@@ -522,10 +563,8 @@ Notifications is a view of the launcher, opened like any other, and its
 rows are used with the keyboard like any list. It shows the delivered
 notifications also after a restart. The device keeps them without an
 age limit: a notification goes when the server removes it, and all go
-when the synced state is emptied. No message reads them from the
-device's synced copy yet, so a small pull request of its own adds that
-message and is merged first. The Launcher's pull request waits for it.
-The main window's Overview is not part of this. It has three sections:
+when the synced state is emptied. The page with every button, such as
+Review and Move to, opens from it. It has three sections:
 what needs attention, what is being worked on, and what is settled. The
 actions of a row are such as reply, acknowledge, delete and snooze, with
 snooze until tomorrow morning on Ctrl L and until a time to choose on
@@ -565,17 +604,23 @@ only: the assistant can still speak.
   microphone, and of the call with its own Mute button. One sender keeps them
   in order, so an older unmute cannot undo a newer mute. The server holds the
   mute of the conversation, and the page shows what the server says.
+- **While only the conversation is muted, the microphone is closed too:** no
+  sound leaves the computer, also not for a held talk key. The page says
+  "Muted" once what was recorded has gone out. The microphone opens again
+  when the server says that the conversation is unmuted, or when the
+  conversation ends. A recording of the person's voice waits for that too.
 - **It is not kept.** The app starts unmuted (decision 2344).
 
 ### Other applications that record
 
-Always listening waits while another application records from the
-microphone, on a person's own computer. A household computer does not
+Always listening, and listening on after an answer, wait while another
+application records from the microphone, on a person's own computer. A
+household computer does not
 check this. Why, and what still works meanwhile, is in
 [summoning](../voice/summoning.md#ways-to-start-talking-on-a-desktop).
 
 - **On Linux the client asks the sound server,** twice a second and only
-  while always listening is on, over the PulseAudio protocol. PipeWire
+  while always listening is on or a conversation is, over the PulseAudio protocol. PipeWire
   speaks it too (`pipewire-pulse`), and it lists the applications that
   use PipeWire directly as well.
 - **These do not count:** Heem's own recording, a recording that is
@@ -976,8 +1021,8 @@ client. See [the figure framework](../figure/README.md).
   memory; before an answer it knows only its own person. A person
   without a photo shows the initial of their name in the ring. See
   [identity and sharing](../server/identity-and-sharing.md).
-- **The package is proven by a scripted proof run,**
-  `scripts/desktop-screens-proof.sh`, with the evidence in the pull
+- **The real app is proven by scripted runs on sealed test desktops,**
+  `scripts/linux-glue`, started by hand, with the outcome in the pull
   request. CI keeps only the release-fakes check and the unit tests.
 
 ### Connecting to a server

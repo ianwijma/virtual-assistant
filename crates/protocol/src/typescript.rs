@@ -7,11 +7,12 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    a2ui, admin, admin_confirmation, admin_logs, assistants, audio, call, character, clipboard,
-    device_control, device_copy, devices, email, enrolment, favourites, feedback, figure,
-    figure_files, glance, health, ids, layouts, lists, live_information, media, models,
-    notifications, people, permission, pinned_areas, push_to_talk, reference, rooms, session,
-    setup, signin, speaker, sync, timer_commands, timers, update, vendor_tools, voice, wallpapers,
+    a2ui, about_you, admin, admin_confirmation, admin_logs, assistants, audio, call, character,
+    clipboard, conversations, device_control, device_copy, devices, email, enrolment, favourites,
+    feedback, figure, figure_files, glance, google_sign_in, health, ids, layouts, lists,
+    live_information, media, models, notifications, people, permission, pinned_areas, push_to_talk,
+    reference, rooms, session, setup, signin, speaker, sync, timer_commands, timers, update,
+    usage_limits, vendor_tools, voice, wallpapers,
 };
 
 const HEADER: &str = "\
@@ -62,6 +63,7 @@ pub fn protocol_ts() -> String {
     o.plain::<ids::PersonId>();
     o.plain::<ids::DeviceId>();
     o.plain::<ids::AssistantId>();
+    o.plain::<ids::ConversationId>();
     o.plain::<ids::ListId>();
     o.plain::<ids::GalleryId>();
     o.plain::<ids::PictureId>();
@@ -174,6 +176,16 @@ pub fn protocol_ts() -> String {
     o.message::<voice::SpeechLoudness>();
     o.message::<voice::SpeechClause>();
     o.message::<voice::Closed>();
+    // Conversations.
+    o.plain::<conversations::ConversationPlace>();
+    o.message::<conversations::ConversationsList>();
+    o.plain::<conversations::ConversationSummary>();
+    o.message::<conversations::ConversationsPage>();
+    o.message::<conversations::ConversationRead>();
+    o.plain::<conversations::ConversationLine>();
+    o.message::<conversations::ConversationLines>();
+    o.plain::<conversations::ChosenConversation>();
+    o.message::<conversations::ConversationEntered>();
     // Call.
     o.message::<call::StartCall>();
     o.message::<call::MuteCall>();
@@ -262,6 +274,18 @@ pub fn protocol_ts() -> String {
     o.plain::<figure::Pose>();
     // Reference conversation.
     o.plain::<reference::Step>();
+    // Help.
+    o.message::<crate::help::PanelPageOffered>();
+    // About you.
+    o.plain::<about_you::PersonDetails>();
+    o.plain::<about_you::RememberedFact>();
+    o.message::<about_you::ReadAboutYou>();
+    o.message::<about_you::SavePersonDetails>();
+    o.message::<about_you::AddFact>();
+    o.message::<about_you::ChangeFact>();
+    o.message::<about_you::RemoveFact>();
+    o.message::<about_you::AboutYouChangedMeanwhile>();
+    o.message::<about_you::AboutYou>();
     // Admin.
     o.plain::<rooms::RoomId>();
     o.plain::<admin::AssistantOwner>();
@@ -269,6 +293,7 @@ pub fn protocol_ts() -> String {
     o.plain::<admin::ModuleChoice>();
     o.plain::<admin::WakePhrase>();
     o.plain::<admin::FigureChoice>();
+    o.plain::<admin::ElevenLabsVoice>();
     o.plain::<admin::AssistantDraft>();
     o.plain::<admin::AssistantRecord>();
     o.plain::<admin::SettingOwner>();
@@ -311,6 +336,8 @@ pub fn protocol_ts() -> String {
     o.plain::<admin::ListedVoice>();
     o.plain::<admin::CloudVoiceState>();
     o.plain::<admin::CloudVoiceProvider>();
+    o.plain::<admin::CloudTranscriptionProvider>();
+    o.plain::<admin::ParakeetState>();
     o.message::<admin::VoicesListed>();
     o.plain::<favourites::Favourite>();
     o.message::<favourites::ListFavourites>();
@@ -321,6 +348,9 @@ pub fn protocol_ts() -> String {
     o.message::<admin::VoiceTested>();
     o.message::<admin::TestTranscription>();
     o.message::<admin::TranscriptionTested>();
+    o.message::<admin::TestWakeWord>();
+    o.plain::<admin::ClosestWakePhrase>();
+    o.message::<admin::WakeWordTested>();
     o.message::<admin::TryWakePhrase>();
     o.message::<admin::WakePhraseTried>();
     o.message::<admin::SetupSpeech>();
@@ -338,15 +368,24 @@ pub fn protocol_ts() -> String {
     o.message::<admin::SettingsWritten>();
     o.message::<admin::ListReports>();
     o.message::<admin::ReportsListed>();
+    o.message::<admin::FindReportOfNotification>();
+    o.message::<admin::ReportOfNotification>();
     o.message::<admin::PreviewReport>();
     o.message::<admin::ReportPreviewed>();
     o.message::<admin::SendReport>();
     o.message::<admin::ReportSent>();
+    o.message::<admin::AddReportPictures>();
+    o.message::<admin::LeaveReportPicturesOut>();
     o.message::<admin::SetGithubToken>();
     o.message::<admin::ReadGithubToken>();
     o.message::<admin::RemoveGithubToken>();
     o.message::<admin::GithubTokenState>();
     o.message::<admin::MarkReportReported>();
+    o.plain::<admin::ReportPicture>();
+    o.message::<admin::ReadReportPicture>();
+    o.message::<admin::ReportPictureRead>();
+    o.message::<admin::SetReportPictureRemoved>();
+    o.message::<admin::EditReportText>();
     o.message::<admin::RemoveReportAttachment>();
     o.message::<admin::RestoreReportAttachment>();
     o.message::<admin::RemoveReportLogs>();
@@ -378,6 +417,8 @@ pub fn protocol_ts() -> String {
     o.message::<admin::SignInCodeIssued>();
     o.message::<admin::CreateAdminLink>();
     o.message::<admin::AdminLinkCreated>();
+    o.message::<admin::ReadAdminLink>();
+    o.message::<admin::AdminLinkRead>();
     // Lists.
     o.plain::<lists::ListCreated>();
     o.plain::<lists::ListItemAdded>();
@@ -476,6 +517,9 @@ pub fn protocol_ts() -> String {
     o.message::<email::EmailMailboxesList>();
     o.message::<email::EmailMailboxes>();
     o.message::<email::EmailMailboxSet>();
+    o.message::<email::EmailSignInTry>();
+    o.plain::<email::EmailSignInOutcome>();
+    o.message::<email::EmailSignInTried>();
     o.message::<email::EmailMailboxRemove>();
     o.plain::<email::EmailReference>();
     o.message::<email::EmailLoginCodeGet>();
@@ -507,6 +551,38 @@ pub fn protocol_ts() -> String {
     o.message::<live_information::LiveInformationTested>();
     o.message::<live_information::TownsFind>();
     o.message::<live_information::TownsFound>();
+    // Usage limits.
+    o.plain::<usage_limits::UsageService>();
+    o.plain::<usage_limits::UsageUnit>();
+    o.plain::<usage_limits::UsageAmount>();
+    o.plain::<usage_limits::UsageLimit>();
+    o.plain::<usage_limits::ServiceUsage>();
+    o.message::<usage_limits::UsageLimitsRead>();
+    o.plain::<usage_limits::UsageBalanceWarning>();
+    o.message::<usage_limits::UsageLimitsSettingsWrite>();
+    o.message::<usage_limits::UsageLimitsState>();
+    // Signing in with Google.
+    o.message::<google_sign_in::SignInMethodsRead>();
+    o.message::<google_sign_in::SignInMethods>();
+    o.message::<google_sign_in::GoogleSignInStart>();
+    o.message::<google_sign_in::GoogleCode>();
+    o.message::<google_sign_in::GoogleSignInCheck>();
+    o.message::<google_sign_in::GoogleSignInCancel>();
+    o.message::<google_sign_in::GoogleWaiting>();
+    o.plain::<google_sign_in::GoogleRefusedReason>();
+    o.message::<google_sign_in::GoogleRefused>();
+    o.plain::<google_sign_in::GoogleAccount>();
+    o.message::<google_sign_in::GoogleAccountsRead>();
+    o.message::<google_sign_in::GoogleAccounts>();
+    o.message::<google_sign_in::GoogleAccountLink>();
+    o.message::<google_sign_in::GoogleAccountLinkCheck>();
+    o.message::<google_sign_in::GoogleAccountLinkCancel>();
+    o.message::<google_sign_in::GoogleAccountUnlink>();
+    o.message::<google_sign_in::GoogleSettingsRead>();
+    o.message::<google_sign_in::GoogleSettingsWrite>();
+    o.message::<google_sign_in::GoogleSettings>();
+    o.message::<google_sign_in::GoogleSettingsTest>();
+    o.message::<google_sign_in::GoogleSettingsTested>();
     // Media sources.
     o.plain::<media::MediaSourceKind>();
     o.plain::<media::MediaFindKind>();
@@ -620,6 +696,9 @@ pub fn protocol_ts() -> String {
     o.plain::<admin_logs::LogPagePosition>();
     o.plain::<admin_logs::RequestTimelineStep>();
     o.plain::<admin_logs::RequestTimelineScreen>();
+    o.plain::<admin_logs::RequestToolOutcome>();
+    o.plain::<admin_logs::RequestTimelineToolCall>();
+    o.plain::<admin_logs::RequestWords>();
     o.plain::<admin_logs::RequestTimelineEntry>();
     o.plain::<admin_logs::SummoningDecisionScore>();
     o.plain::<admin_logs::SummoningDecisionEntry>();
@@ -693,12 +772,16 @@ pub fn protocol_ts() -> String {
     o.message::<feedback::FileFeedback>();
     o.message::<feedback::FeedbackFiled>();
     o.message::<feedback::FeedbackRefused>();
+    o.message::<feedback::DescribeReportDevice>();
+    o.message::<feedback::ReportDeviceDescribed>();
+    o.message::<feedback::ReportsChanged>();
     o.message::<feedback::DeviceFeedbackFile>();
     o.plain::<feedback::FeedbackOutcome>();
     o.message::<feedback::DeviceFeedbackOutcome>();
     // Composed cards.
     o.message::<a2ui::ComposedCard>();
     o.message::<a2ui::CardAnswer>();
+    o.message::<a2ui::CardEntered>();
     o.plain::<a2ui::CardAnswerOutcome>();
     o.message::<a2ui::CardAnswerResult>();
     o.message::<a2ui::CardValues>();

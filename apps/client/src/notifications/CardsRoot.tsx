@@ -3,7 +3,7 @@ import { NotificationStack } from "@heem/ui";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useShownAccent } from "../accent/useShownAccent";
 import { openBridge } from "../bridge";
-import { wireSettings } from "../launcher/settingsWiring";
+import { wireDevice } from "../launcher/deviceWiring";
 import { createNotificationHub } from "../notificationHub";
 import { CARD_STAY_MS } from "./cardShelf";
 import {
@@ -40,7 +40,7 @@ type Wiring = {
 // The page has a bridge of its own, as the launcher has.
 function wire(): Wiring {
   const hub = createNotificationHub(openBridge());
-  const { deviceOwner } = wireSettings(hub.bridge, inTauri);
+  const { deviceOwner } = wireDevice(hub.bridge, inTauri);
   return { bridge: hub.bridge, feed: hub.feed, deviceOwner };
 }
 

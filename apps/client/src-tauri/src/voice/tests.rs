@@ -20,7 +20,9 @@ use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Envelope;
-use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+use heem_protocol::audio::{
+    AudioFrame, FRAME_SAMPLES, SAMPLE_RATE, SPEECH_FRAME_SAMPLES, SPEECH_SAMPLE_RATE,
+};
 use heem_protocol::devices::{ApproveDevice, DeviceDone, WaitingDevices};
 use heem_protocol::ids::{AssistantId, DeviceId};
 use heem_protocol::push_to_talk::{PushToTalk, PushToTalkChange};
@@ -31,7 +33,7 @@ use heem_protocol::voice::{DeviceState, Played, VoiceState};
 use heem_server::assistants::{AssistantFigure, AssistantWakePhrase, NewAssistant};
 use heem_server::bootstrap::VoiceEngines;
 use heem_server::{RunningServer, ServerConfig, start};
-use heem_voice::audio::{f32_to_i16, i16_to_f32, read_wav, resample};
+use heem_voice::audio::{f32_to_i16, i16_to_f32, read_wav, resample, to_speech_frames};
 use heem_voice::speaker::LocalSpeakerMatcher;
 use heem_voice::stream::LoudnessGate;
 use heem_voice::stt::LocalSpeechToText;
@@ -201,12 +203,9 @@ impl TextToSpeech for NoisySpeech {
             }
             let words = chunk.frames.len();
             let samples = words * FRAMES_PER_WORD * FRAME_SAMPLES;
-            chunk.frames = speech_like_noise(chunk.clause + 1, samples, 3000.0)
-                .chunks(FRAME_SAMPLES)
-                .map(|samples| AudioFrame {
-                    samples: samples.to_vec(),
-                })
-                .collect();
+            let noise = speech_like_noise(chunk.clause + 1, samples, 3000.0);
+            let speech = resample(&i16_to_f32(&noise), SAMPLE_RATE, SPEECH_SAMPLE_RATE);
+            chunk.frames = to_speech_frames(&f32_to_i16(&speech));
             if let Some(timings) = &mut chunk.timings {
                 for word in &mut timings.words {
                     word.start_ms *= FRAMES_PER_WORD as u32;
@@ -300,23 +299,26 @@ impl Room {
 }
 
 /// One 20 ms of the speaker: it plays what is queued. Gives the echo of what
-/// it played 40 ms ago.
+/// it played 40 ms ago, as the microphone hears it.
 fn speaker_tick(state: &mut RoomState) -> Vec<i16> {
-    let take = state.to_play.len().min(FRAME_SAMPLES);
+    let take = state.to_play.len().min(SPEECH_FRAME_SAMPLES);
     let mut played: Vec<i16> = state.to_play.drain(..take).collect();
     state.played_since_stop += take as u64;
     state.played_total += take as u64;
     state.loud_played += played.iter().filter(|s| s.unsigned_abs() > 100).count() as u64;
-    played.resize(FRAME_SAMPLES, 0);
+    played.resize(SPEECH_FRAME_SAMPLES, 0);
     state.recent.push_back(played);
-    while state.recent.len() > 3 {
+    while state.recent.len() > 4 {
         state.recent.pop_front();
     }
-    if state.recent.len() == 3 {
-        state.recent[0].clone()
-    } else {
-        vec![0; FRAME_SAMPLES]
+    if state.recent.len() < 4 {
+        return vec![0; FRAME_SAMPLES];
     }
+    // The second frame is the echo. It is brought to the microphone's rate with the
+    // frames around it, so that it goes on smoothly from tick to tick.
+    let around: Vec<i16> = state.recent.iter().take(3).flatten().copied().collect();
+    let heard = resample(&i16_to_f32(&around), SPEECH_SAMPLE_RATE, SAMPLE_RATE);
+    f32_to_i16(&heard[FRAME_SAMPLES..2 * FRAME_SAMPLES])
 }
 
 /// One 20 ms of the room: the speaker plays, the microphone hears the person
@@ -676,8 +678,8 @@ async fn sign_in_desktop(ui: &mut Ui, sink: &SmtpSink) -> Granted {
     .await
 }
 
-/// The person who signed in has a recorded voice: without one the wake word of their own
-/// desktop is refused. The fake matcher takes every voice as theirs.
+/// The person who signed in has a recorded voice: with one their own desktop listens on after
+/// an answer. The fake matcher takes every voice as theirs.
 fn record_voice(server: &RunningServer, granted: &Granted) {
     let person = granted.person.clone().expect("a personal desktop");
     server
@@ -1063,7 +1065,7 @@ impl Desk {
     /// The speaker has played all the speech the server sent.
     pub(crate) fn speaker_caught_up(&self) -> bool {
         let sent = self.speech_frames.load(Ordering::SeqCst) as u64;
-        sent > 0 && self.room.played_total() >= sent * FRAME_SAMPLES as u64
+        sent > 0 && self.room.played_total() >= sent * SPEECH_FRAME_SAMPLES as u64
     }
 
     /// The text of the turns heard so far.
@@ -1096,11 +1098,11 @@ const ANSWER: &str = "Hey Jeff, what time is it";
 /// The same request said with a held push-to-talk key: no wake phrase.
 pub(crate) const HELD_WORDS: &str = "what time is it";
 
-/// Samples in one second of sound.
-pub(crate) const ONE_SECOND: u64 = 16_000;
+/// Samples in one second of the assistant's speech.
+pub(crate) const ONE_SECOND: u64 = SPEECH_SAMPLE_RATE as u64;
 
 /// Samples in the whole scripted answer: its 21 words, each of a few frames.
-pub(crate) const ANSWER_SAMPLES: u64 = (21 * FRAMES_PER_WORD * FRAME_SAMPLES) as u64;
+pub(crate) const ANSWER_SAMPLES: u64 = (21 * FRAMES_PER_WORD * SPEECH_FRAME_SAMPLES) as u64;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn wake_word_speech_gets_the_reply_on_the_speaker_and_its_echo_does_not_wake_it() {
@@ -1555,7 +1557,7 @@ async fn recorded_speech_wakes_it_the_echo_does_not_and_stop_interrupts() {
     eprintln!(
         "[{}] reply over after {:.1}s of speech, states {:?}",
         at(start),
-        reply_samples as f32 / 16_000.0,
+        reply_samples as f32 / ONE_SECOND as f32,
         desk.states()
     );
     assert!(reply_samples > 5 * ONE_SECOND, "a real, long reply");

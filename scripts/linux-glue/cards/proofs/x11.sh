@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# X11 with the window manager in $WM. The main window closes, a timer rings: the
+# X11 with the window manager in $WM. The launcher closes, a timer rings: the
 # card shows at the top right, takes no focus, and a click stops the ring. Then
 # a second timer rings behind a full-screen window.
 set -u
@@ -16,19 +16,22 @@ seed 24 36
 
 xterm -geometry 70x20+40+300 -T typing -e 'cat > ~/typed' &
 start
-until_true 30 "wmctrl -l | grep -q ' Heem$'"
+launcher() {
+  local id
+  id=$(xwininfo -root -tree | grep '"Heem launcher"' | awk '{print $1}' | head -1)
+  [ -n "$id" ] && xwininfo -id "$id" | grep -q IsViewable
+}
+until_true 30 launcher
 sleep "$SECONDS_OPEN"
-wmctrl -c Heem
-sleep 1
-check "the app lives on without its main window" "kill -0 $pid && ! wmctrl -l | grep -q ' Heem$'"
 xdotool search --name '^typing$' windowactivate
-sleep 0.5
+until_true 6 "! launcher"
+check "the app lives on with every window closed" "kill -0 $pid && ! launcher"
 typing=$(xdotool getactivewindow)
 focus_kept() { [ "$(xdotool getactivewindow)" = "$typing" ]; }
 
 check "no card before the ring" "! shown"
 until_true 60 shown
-check "the timer rings: the card shows, with the main window closed" shown
+check "the timer rings: the card shows, with every window closed" shown
 shown || finish x11
 xwininfo -id "$(card)" | grep -E 'Absolute|Width|Height'
 check "it ends at the right edge of the screen" \

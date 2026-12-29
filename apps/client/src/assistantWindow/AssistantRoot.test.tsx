@@ -50,10 +50,10 @@ vi.mock("../settings/desktopEvent", () => ({
 }));
 // The figure needs a graphics card and the built figure core.
 vi.mock("../screens/AssistantFigure", () => ({ AssistantFigure: () => null }));
-vi.mock("../launcher/settingsWiring", async () => {
+vi.mock("../launcher/deviceWiring", async () => {
   const { fakeListeningApi } = await import("../settings");
   return {
-    wireSettings: () => ({
+    wireDevice: () => ({
       deviceOwner: new Promise(() => {}),
       listeningApi: fakeListeningApi(),
     }),
@@ -185,8 +185,10 @@ test("with the window closed, the bar shows while the assistant hears and answer
   await new Promise((done) => setTimeout(done, 900));
   expect(desktop.done).toEqual(["show bar"]);
 
+  // It stops listening: the bar goes, also while the conversation is still
+  // open for the next wake word.
+  bring("voice.text", { line: 1, from: "heard", append: "Hi", done: true });
   await states("idle");
-  bring("voice.closed", {});
   await waitFor(() => expect(desktop.done).toEqual(["show bar", "hide"]));
 });
 

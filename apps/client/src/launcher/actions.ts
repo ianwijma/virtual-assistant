@@ -1,26 +1,46 @@
 import {
   Bell,
+  ChatCircle,
   ClipboardText,
+  ClockCounterClockwise,
   GearSix,
   type Icon,
+  ListChecks,
   Microphone,
   MicrophoneSlash,
+  Monitor,
+  Plus,
+  PushPin,
   Sparkle,
   Timer,
 } from "@heem/assets/icons";
-import { screenAreas } from "@heem/screens";
+import type { HouseholdList } from "@heem/bridge";
+import { type ListedConversation, listSlotKey } from "@heem/screens";
+import type { AreaRequest } from "../screens";
 
-/** The views the launcher itself draws, besides the home list. */
-export type LauncherListView = "notifications" | "timers" | "clipboard";
+/** The lists the launcher itself draws, besides its first page. */
+export type LauncherListView =
+  | "notifications"
+  | "clipboard"
+  | "chats"
+  | "lists";
+
+/** An area to open, and what to do there. */
+export type AreaToOpen = Omit<AreaRequest, "at">;
 
 /** What an action may do to the app. */
 export type LauncherContext = {
-  /** Show one of the launcher's own views in place of the home list. */
+  /** Show one of the launcher's own lists in place of its first page. */
   openView: (view: LauncherListView) => void;
-  /** Leave the launcher for an area of the shared screens. */
-  openArea: (key: string) => void;
+  /** Open an area inside the launcher. */
+  openArea: (area: AreaToOpen) => void;
+  /** Open the assistant's own window. */
+  openAssistant: () => void;
   openSettings: () => void;
-  assistantName: string;
+  /** Open the admin panel in the browser, signed in. */
+  openAdminPanel: () => void;
+  /** Choose which four areas and lists are the chips. */
+  changeChips: () => void;
 };
 
 /** One named command of the launcher. */
@@ -37,15 +57,6 @@ export type LauncherAction = {
   keys?: string;
   run: (context: LauncherContext) => void;
 };
-
-// The areas that already have an action of their own, or a view of the
-// launcher: they are not listed a second time.
-const areasWithOwnAction = new Set([
-  "assistant",
-  "clipboard",
-  "settings",
-  "timers",
-]);
 
 /** The microphone, as the launcher shows and mutes it. */
 export type LauncherMicrophone = {
@@ -89,15 +100,6 @@ export function launcherActions(
   assistantName: string,
   microphone?: LauncherMicrophone,
 ): LauncherAction[] {
-  const areas: LauncherAction[] = screenAreas
-    .filter((area) => !areasWithOwnAction.has(area.key))
-    .map((area) => ({
-      name: `open_area_${area.key}`,
-      title: area.label,
-      icon: area.icon,
-      keywords: ["open", "area", "go to"],
-      run: (context) => context.openArea(area.key),
-    }));
   return [
     {
       name: "open_notifications",
@@ -107,11 +109,68 @@ export function launcherActions(
       run: (context) => context.openView("notifications"),
     },
     {
+      name: "open_area_chat",
+      title: "Chats",
+      icon: ChatCircle,
+      keywords: ["conversations", "messages", "history"],
+      run: (context) => context.openView("chats"),
+    },
+    {
+      name: "new_chat",
+      title: "New chat",
+      icon: Plus,
+      keywords: ["conversation", "message", "ask", assistantName],
+      run: (context) => context.openArea({ key: "chat", conversation: "new" }),
+    },
+    {
+      name: "open_area_lists",
+      title: "Lists",
+      icon: ListChecks,
+      keywords: ["notes", "shopping", "groceries"],
+      run: (context) => context.openView("lists"),
+    },
+    {
+      name: "new_list",
+      title: "New list",
+      icon: Plus,
+      keywords: ["note", "add"],
+      run: (context) => context.openArea({ key: "lists", startNew: "list" }),
+    },
+    {
       name: "open_timers",
       title: "Timers",
       icon: Timer,
       keywords: ["alarms", "reminders", "countdown"],
-      run: (context) => context.openView("timers"),
+      run: (context) => context.openArea({ key: "timers" }),
+    },
+    {
+      name: "new_timer",
+      title: "New timer",
+      icon: Plus,
+      keywords: ["countdown", "minutes", "add"],
+      run: (context) => context.openArea({ key: "timers", startNew: "timer" }),
+    },
+    {
+      name: "new_alarm",
+      title: "New alarm",
+      icon: Plus,
+      keywords: ["wake", "clock", "add"],
+      run: (context) => context.openArea({ key: "timers", startNew: "alarm" }),
+    },
+    {
+      name: "new_reminder",
+      title: "New reminder",
+      icon: Plus,
+      keywords: ["remember", "add"],
+      run: (context) =>
+        context.openArea({ key: "timers", startNew: "reminder" }),
+    },
+    {
+      name: "open_area_timeline",
+      title: "Timeline",
+      icon: ClockCounterClockwise,
+      keywords: ["agenda", "today", "calendar"],
+      run: (context) => context.openArea({ key: "timeline" }),
     },
     {
       name: "open_clipboard",
@@ -129,13 +188,56 @@ export function launcherActions(
       run: (context) => context.openSettings(),
     },
     {
+      name: "open_admin_panel",
+      title: "Admin panel",
+      icon: Monitor,
+      keywords: ["household", "people", "devices", "profile", "browser"],
+      run: (context) => context.openAdminPanel(),
+    },
+    {
+      name: "change_chips",
+      title: "Change the four chips",
+      icon: PushPin,
+      keywords: ["pin", "pinned", "areas", "bar", "edit"],
+      run: (context) => context.changeChips(),
+    },
+    {
       name: "talk_to_assistant",
       title: `Talk to ${assistantName}`,
       icon: Sparkle,
       keywords: ["assistant", "voice", "call", "ask", assistantName],
-      run: (context) => context.openArea("assistant"),
+      run: (context) => context.openAssistant(),
     },
     ...(microphone ? [muteAction(microphone)] : []),
-    ...areas,
+  ];
+}
+
+/**
+ * An action for each list and each recent chat, found by its name. Before
+ * anything is typed only the ones used before are listed.
+ */
+export function openOneActions(
+  lists: readonly HouseholdList[],
+  chats: readonly ListedConversation[],
+): LauncherAction[] {
+  return [
+    ...lists.map(
+      (list): LauncherAction => ({
+        name: `open_list:${list.list_id}`,
+        title: list.list_name,
+        icon: ListChecks,
+        keywords: ["list"],
+        run: (context) => context.openArea({ key: listSlotKey(list.list_id) }),
+      }),
+    ),
+    ...chats.map(
+      (chat): LauncherAction => ({
+        name: `open_chat:${chat.conversationId}`,
+        title: chat.title,
+        icon: ChatCircle,
+        keywords: ["chat"],
+        run: (context) => context.openArea({ key: "chat", conversation: chat }),
+      }),
+    ),
   ];
 }

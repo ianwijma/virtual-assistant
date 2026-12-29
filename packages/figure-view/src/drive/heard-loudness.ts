@@ -1,9 +1,9 @@
 /**
- * Samples one loudness value stands for: 20 ms. The same as `FRAME_SAMPLES` in
- * crates/protocol/src/audio.rs, which is not exported to the generated
- * TypeScript.
+ * Samples one loudness value stands for: 20 ms. The same as
+ * `SPEECH_FRAME_SAMPLES` in crates/protocol/src/audio.rs, which is not exported
+ * to the generated TypeScript.
  */
-const SAMPLES_PER_VALUE = 320;
+const SAMPLES_PER_VALUE = 480;
 
 /**
  * How loud the speech is that the device plays, from its last

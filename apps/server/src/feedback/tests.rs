@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use futures::executor::block_on;
 use heem_core::fakes::FakeClock;
 use heem_core::notifications::{FixedOffsetCalendar, MemoryDirectory};
@@ -11,14 +13,16 @@ use heem_core::ports::permission::{Actor, Role};
 use heem_core::ports::tool::ToolContext;
 use heem_modules::feedback::{ReportKind, feedback_tools};
 use heem_protocol::Envelope;
+use heem_protocol::feedback::ReportsChanged;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{NotificationDelivered, NotificationOwner};
 use serde_json::json;
 
+use super::pictures::photo_with_hidden_facts;
 use super::{
-    AppReport, CreateIssueError, DEVICE_TYPE_FACT_LABEL, FeedbackError, FeedbackService,
-    GitHubIssues, IssueTracker, KeepReport, LogRemoval, ReportAttachments, ReportNotifier,
-    ReportStatus, SentIssue, StoredAttachment, TokenCheck,
+    AppReport, CreateIssueError, DeviceDetails, FeedbackError, FeedbackService, GitHubIssues,
+    IssueTracker, KeepReport, LogRemoval, ReportAttachments, ReportNotifier, ReportStatus,
+    SentIssue, StoredAttachment, TokenCheck,
 };
 use crate::db::Database;
 use crate::identity::Identity;
@@ -87,16 +91,18 @@ impl Inboxes {
 /// Facts and logs that do not come from anywhere.
 struct FakeAttachments;
 
+#[async_trait::async_trait]
 impl ReportAttachments for FakeAttachments {
-    fn facts(&self, _actor: &Actor) -> Vec<(String, String)> {
-        vec![
-            ("App version".to_owned(), "1.0.0".to_owned()),
-            ("Platform".to_owned(), "linux".to_owned()),
-            (DEVICE_TYPE_FACT_LABEL.to_owned(), "Tablet".to_owned()),
-        ]
+    async fn device_details(&self, _actor: &Actor) -> DeviceDetails {
+        DeviceDetails {
+            app_version: Some("1.0.0".to_owned()),
+            platform: Some("linux".to_owned()),
+            device_type: Some("Tablet".to_owned()),
+            app_log_lines: vec!["spoken line".to_owned()],
+        }
     }
 
-    fn recent_logs(&self, _actor: &Actor) -> Vec<String> {
+    fn server_log_lines(&self) -> Vec<String> {
         vec!["line one".to_owned(), "line two".to_owned()]
     }
 }
@@ -118,6 +124,8 @@ impl ReportNotifier for NoNotifier {
             transaction.commit()
         })
     }
+
+    fn reports_changed(&self) {}
 }
 
 #[derive(Default)]
@@ -126,11 +134,59 @@ struct RecordingTracker {
     fail: Mutex<bool>,
     /// The issue may be made, but the answer is lost.
     lose_answer: Mutex<bool>,
+    /// The token may not write files.
+    refuse_pictures: Mutex<bool>,
+    /// Everyone can open the repository.
+    is_public: Mutex<bool>,
+    pictures: Mutex<Vec<Vec<u8>>>,
+    /// The text of the issue after each edit.
+    edited: Mutex<Vec<String>>,
 }
 
 #[async_trait::async_trait]
 impl IssueTracker for RecordingTracker {
-    async fn check_token(&self, token: &str) -> TokenCheck {
+    async fn is_private(&self, _repository: &str, _token: &str) -> Result<bool, PortError> {
+        Ok(!*self.is_public.lock().unwrap())
+    }
+
+    async fn issue_text(
+        &self,
+        _repository: &str,
+        _token: &str,
+        _issue_number: u64,
+    ) -> Result<String, PortError> {
+        let edited = self.edited.lock().unwrap().last().cloned();
+        Ok(edited.unwrap_or_else(|| self.created.lock().unwrap().last().unwrap().3.clone()))
+    }
+
+    async fn store_pictures(
+        &self,
+        _repository: &str,
+        _token: &str,
+        issue_number: u64,
+        jpegs: &[Vec<u8>],
+    ) -> Result<Vec<String>, PortError> {
+        if *self.refuse_pictures.lock().unwrap() {
+            return Err(PortError::other("GitHub said 403"));
+        }
+        self.pictures.lock().unwrap().extend_from_slice(jpegs);
+        Ok((0..jpegs.len())
+            .map(|position| format!("https://github.com/{issue_number}/{position}"))
+            .collect())
+    }
+
+    async fn edit_issue(
+        &self,
+        _repository: &str,
+        _token: &str,
+        _issue_number: u64,
+        body: &str,
+    ) -> Result<(), PortError> {
+        self.edited.lock().unwrap().push(body.to_owned());
+        Ok(())
+    }
+
+    async fn check_token(&self, _repository: &str, token: &str) -> TokenCheck {
         let login = "ian".to_owned();
         match token {
             "expired" => TokenCheck::NotAccepted,
@@ -195,6 +251,7 @@ fn service(
         notifier,
         Vault::open(directory.path().join("vault.json")).unwrap(),
         tracker,
+        directory.path(),
     )
 }
 
@@ -321,6 +378,7 @@ fn report_from_app_keeps_facts_and_both_log_sets() {
         platform: "linux".to_owned(),
         device_type: "Desktop".to_owned(),
         app_log_lines: vec!["app line one".to_owned(), "app line two".to_owned()],
+        pictures: Vec::new(),
     };
     let guest = actor("tablet", None, None);
     assert!(matches!(
@@ -335,6 +393,10 @@ fn report_from_app_keeps_facts_and_both_log_sets() {
         let delivered = inboxes.delivered(admin_phone);
         assert_eq!(delivered.len(), 1, "{admin_phone}");
         assert_eq!(delivered[0].notification.body, "The lights stay on");
+        // An open list of reports is told to read again.
+        let sent = inboxes.inboxes.lock().unwrap();
+        let sent = &sent[&device(admin_phone)];
+        assert!(sent.iter().any(|envelope| envelope.is::<ReportsChanged>()));
     }
     let preview = feedback.preview(&key.0, &admin()).unwrap();
     assert_eq!(preview.title, "The lights stay on");
@@ -393,6 +455,7 @@ fn a_report_whose_notification_cannot_be_stored_is_not_kept() {
         platform: "linux".to_owned(),
         device_type: "Desktop".to_owned(),
         app_log_lines: Vec::new(),
+        pictures: Vec::new(),
     };
     let guest = actor("tablet", None, None);
 
@@ -425,15 +488,18 @@ fn file_through_tool(feedback: &Arc<FeedbackService>, filer: &Actor, title: &str
     result["report_key"].as_str().unwrap().to_owned()
 }
 
-/// The positions of the first fact and the first log line.
+/// The positions of the first fact and the server's first log line.
 fn first_positions(feedback: &FeedbackService, key: &str) -> (i64, i64) {
     let report = feedback.report(key, &admin()).unwrap().unwrap();
     let position_of = |wanted_fact: bool| {
         report
             .attachments
             .iter()
-            .find(|attachment: &&StoredAttachment| {
-                matches!(attachment.content, super::AttachmentContent::Fact { .. }) == wanted_fact
+            .find(|attachment: &&StoredAttachment| match &attachment.content {
+                super::AttachmentContent::Fact { .. } => wanted_fact,
+                super::AttachmentContent::LogLine(line) => {
+                    !wanted_fact && line.starts_with("[server]")
+                }
             })
             .unwrap()
             .position
@@ -524,7 +590,7 @@ fn send_creates_issue_equal_to_preview() {
     *tracker.fail.lock().unwrap() = false;
 
     let sent = block_on(feedback.send(&key, revision, &preview.repository, &admin())).unwrap();
-    assert_eq!(sent.number, 7);
+    assert_eq!((sent.issue.number, sent.pictures_problem), (7, None));
     assert_eq!(
         *tracker.created.lock().unwrap(),
         vec![(
@@ -600,6 +666,268 @@ fn a_change_from_an_older_preview_changes_nothing() {
     ));
     let body = feedback.preview(&key, &admin()).unwrap().body;
     assert!(!body.contains("line one") && !body.contains("line two"));
+}
+
+#[test]
+fn a_spoken_report_has_the_facts_and_lines_of_its_device() {
+    let vault_dir = tempfile::tempdir().unwrap();
+    let db = Database::open_in_memory().unwrap();
+    let sam = sam(&db);
+    let feedback = Arc::new(service(
+        db.clone(),
+        Arc::new(NoNotifier(db)),
+        Arc::new(RecordingTracker::default()),
+        &vault_dir,
+    ));
+    let key = file_through_tool(&feedback, &sam, "Crash");
+    let body = feedback.preview(&key, &admin()).unwrap().body;
+    let server_version = format!("Server version: {}", crate::update::running_version());
+    for expected in [
+        "App version: 1.0.0",
+        "Platform: linux",
+        "Device: Tablet",
+        &server_version,
+        "[app] spoken line",
+        "[server] line one",
+    ] {
+        assert!(body.contains(expected), "{expected}");
+    }
+}
+
+#[tokio::test]
+async fn only_the_pictures_an_admin_left_in_go_into_the_issue() {
+    let tracker = Arc::new(RecordingTracker::default());
+    let vault_dir = tempfile::tempdir().unwrap();
+    let db = Database::open_in_memory().unwrap();
+    let sam = sam(&db);
+    let start = || {
+        service(
+            db.clone(),
+            Arc::new(NoNotifier(db.clone())),
+            tracker.clone(),
+            &vault_dir,
+        )
+    };
+    let feedback = start();
+    let file = |device_report_key: &str| {
+        let photo = STANDARD.encode(photo_with_hidden_facts());
+        let report = AppReport {
+            device_report_key: device_report_key.to_owned(),
+            kind: ReportKind::BugReport,
+            words: "It looks odd.".to_owned(),
+            app_version: String::new(),
+            platform: String::new(),
+            device_type: String::new(),
+            app_log_lines: Vec::new(),
+            pictures: super::clean_pictures(&[photo.clone(), photo]).ok().unwrap(),
+        };
+        feedback.file_from_app(&sam, report).unwrap().0
+    };
+    let files = || std::fs::read_dir(vault_dir.path().join("feedback-pictures")).unwrap();
+    let key = file("one");
+    // The same report again leaves no files behind.
+    assert_eq!(file("one"), key);
+    assert_eq!(files().count(), 2);
+    assert!(matches!(
+        feedback.picture(&key, 0, &sam),
+        Err(FeedbackError::NotAnAdmin)
+    ));
+    let kept = feedback.picture(&key, 1, &admin()).unwrap();
+
+    feedback.set_github_token(&admin(), "token").await.unwrap();
+    let send = async |key: &str| {
+        let preview = feedback.preview(key, &admin()).unwrap();
+        let sent = feedback
+            .send(key, preview.review_revision, &preview.repository, &admin())
+            .await;
+        sent.unwrap()
+    };
+    let shown = revision_of(&feedback, &key);
+    feedback
+        .set_picture_removed(&key, shown, 0, true, &admin())
+        .unwrap();
+    assert!(matches!(
+        feedback.set_picture_removed(&key, shown, 0, false, &admin()),
+        Err(FeedbackError::ReportChanged)
+    ));
+    assert_eq!(send(&key).await.pictures_problem, None);
+    assert_eq!(*tracker.pictures.lock().unwrap(), [kept]);
+    let text = tracker.edited.lock().unwrap().pop().unwrap();
+    assert!(text.ends_with("## Pictures\n\n![Picture 1](https://github.com/7/0)\n"));
+
+    // The issue stays when its pictures cannot be stored, and says so.
+    let set = |flag: &Mutex<bool>, on: bool| *flag.lock().unwrap() = on;
+    let issue_text = || block_on(tracker.issue_text("", "", 7)).unwrap();
+    let is_missing = |feedback: &FeedbackService, key: &str| {
+        let reports = feedback.reports(&admin()).unwrap();
+        let report = reports.iter().find(|one| one.report_key == key).unwrap();
+        report.is_missing_pictures
+    };
+    set(&tracker.refuse_pictures, true);
+    let two = file("two");
+    let problem = send(&two).await.pictures_problem;
+    assert_eq!(problem.as_deref(), Some("GitHub said 403"));
+    assert!(issue_text().ends_with("The Heem server still has them.\n"));
+    assert!(is_missing(&feedback, &two) && !is_missing(&feedback, &key));
+    let review = feedback.review(&two, &admin()).unwrap();
+    assert_eq!(review.pictures_problem, problem);
+
+    // Another try, but not into a repository that everyone can open.
+    set(&tracker.refuse_pictures, false);
+    set(&tracker.is_public, true);
+    let stored = tracker.pictures.lock().unwrap().len();
+    let again = feedback.add_pictures_again(&two, &admin()).await.unwrap();
+    assert!(again.pictures_problem.unwrap().contains("is not private"));
+    assert_eq!(tracker.pictures.lock().unwrap().len(), stored);
+
+    // The next try puts them where the line was, and leaves the rest alone.
+    set(&tracker.is_public, false);
+    let changed = issue_text().replace("It looks odd.", "It looks odd. Seen by me too.");
+    tracker.edited.lock().unwrap().push(changed);
+    let again = feedback.add_pictures_again(&two, &admin()).await.unwrap();
+    assert_eq!((again.issue.number, again.pictures_problem), (7, None));
+    let text = issue_text();
+    assert!(text.contains("Seen by me too."));
+    assert!(text.contains("![Picture 2]") && !text.contains("still has them"));
+    assert!(!is_missing(&feedback, &two));
+    assert!(matches!(
+        feedback.add_pictures_again(&two, &admin()).await,
+        Err(FeedbackError::AlreadySent)
+    ));
+
+    // A stop while they are added counts as failed, and an admin can leave it so.
+    let running = super::store::PictureUpload::Running;
+    super::SqliteFeedbackStore::new(db.clone())
+        .set_picture_upload(&two, &running, 0)
+        .unwrap();
+    let lost = vault_dir.path().join("feedback-pictures/lost.jpg");
+    std::fs::write(&lost, "of no report").unwrap();
+    let count = files().count();
+    let restarted = start();
+    assert!(!lost.exists());
+    assert_eq!(files().count(), count - 1);
+    assert!(is_missing(&restarted, &two));
+    // The pictures are in the issue already: it is not changed again.
+    let edits = tracker.edited.lock().unwrap().len();
+    let again = restarted.add_pictures_again(&two, &admin()).await.unwrap();
+    assert_eq!(again.pictures_problem, None);
+    assert_eq!(tracker.edited.lock().unwrap().len(), edits);
+
+    set(&tracker.refuse_pictures, true);
+    let three = file("three");
+    assert!(send(&three).await.pictures_problem.is_some());
+    let already_sent = |done| matches!(done, Err(FeedbackError::AlreadySent));
+    // An old page on which the report still waits: marking it leaves the pictures.
+    assert!(already_sent(feedback.mark_reported(&three, &admin())));
+    assert!(is_missing(&feedback, &three));
+    // Another admin tries again: an old page does not end that.
+    let store = super::SqliteFeedbackStore::new(db.clone());
+    store.set_picture_upload(&three, &running, 0).unwrap();
+    assert!(already_sent(feedback.leave_pictures_out(&three, &admin())));
+    let failed = super::store::PictureUpload::Failed("no answer".to_owned());
+    store.set_picture_upload(&three, &failed, 0).unwrap();
+    assert!(matches!(
+        feedback.leave_pictures_out(&three, &sam),
+        Err(FeedbackError::NotAnAdmin)
+    ));
+    feedback.leave_pictures_out(&three, &admin()).unwrap();
+    assert!(!is_missing(&feedback, &three));
+    assert!(already_sent(feedback.leave_pictures_out(&three, &admin())));
+}
+
+/// A place is given once, when the report comes in: removing one part never
+/// moves another, whatever was removed before.
+#[test]
+fn a_removal_takes_out_the_part_at_its_place_and_no_other() {
+    let tracker = Arc::new(RecordingTracker::default());
+    let vault_dir = tempfile::tempdir().unwrap();
+    let db = Database::open_in_memory().unwrap();
+    let sam = sam(&db);
+    let feedback = Arc::new(service(
+        db.clone(),
+        Arc::new(NoNotifier(db)),
+        tracker.clone(),
+        &vault_dir,
+    ));
+    let key = file_through_tool(&feedback, &sam, "Crash");
+    let text_of = |attachment: &StoredAttachment| match &attachment.content {
+        super::AttachmentContent::Fact { label, value } => format!("- {label}: {value}\n"),
+        super::AttachmentContent::LogLine(line) => format!("{line}\n"),
+    };
+    let parts = feedback
+        .report(&key, &admin())
+        .unwrap()
+        .unwrap()
+        .attachments;
+    let (removed, kept): (Vec<_>, Vec<_>) = parts.iter().partition(|part| part.position % 2 == 0);
+    for part in &removed {
+        let revision = revision_of(&feedback, &key);
+        feedback
+            .remove_attachment(&key, revision, part.position, &admin())
+            .unwrap();
+    }
+    let preview = feedback.preview(&key, &admin()).unwrap();
+    block_on(feedback.set_github_token(&admin(), "test-token")).unwrap();
+    let (revision, repository) = (preview.review_revision, &preview.repository);
+    block_on(feedback.send(&key, revision, repository, &admin())).unwrap();
+    let created = tracker.created.lock().unwrap();
+    let sent = &created[0].3;
+    assert_eq!(*sent, preview.body);
+    assert!(removed.iter().all(|part| !sent.contains(&text_of(part))));
+    assert!(kept.iter().all(|part| sent.contains(&text_of(part))));
+}
+
+#[test]
+fn an_admins_edit_goes_into_the_issue_and_the_persons_words_are_kept() {
+    let tracker = Arc::new(RecordingTracker::default());
+    let vault_dir = tempfile::tempdir().unwrap();
+    let db = Database::open_in_memory().unwrap();
+    let sam = sam(&db);
+    let feedback = Arc::new(service(
+        db.clone(),
+        Arc::new(NoNotifier(db.clone())),
+        tracker.clone(),
+        &vault_dir,
+    ));
+    let key = file_through_tool(&feedback, &sam, "Crash");
+    let shown = revision_of(&feedback, &key);
+    let edit = |revision, title: &str, words: &str, by: &Actor| {
+        feedback.edit_text(&key, revision, title, words, by)
+    };
+    assert!(matches!(
+        edit(shown, "Lamp", "It blinks.", &sam),
+        Err(FeedbackError::NotAnAdmin)
+    ));
+    assert!(matches!(
+        edit(shown, "  ", "It blinks.", &admin()),
+        Err(FeedbackError::NoWords)
+    ));
+    // Every `@` gets an invisible break, so this title is too long for GitHub.
+    assert!(matches!(
+        edit(shown, &"@".repeat(200), "It blinks.", &admin()),
+        Err(FeedbackError::TitleTooLong)
+    ));
+    edit(shown, "Lamp", "It blinks.", &admin()).unwrap();
+    assert!(matches!(
+        edit(shown, "Late", "Too late.", &admin()),
+        Err(FeedbackError::ReportChanged)
+    ));
+    edit(shown + 1, "Lamp blinks", "All night.", &admin()).unwrap();
+
+    assert_eq!(feedback.reports(&admin()).unwrap()[0].title, "Lamp blinks");
+    let preview = feedback.preview(&key, &admin()).unwrap();
+    block_on(feedback.set_github_token(&admin(), "test-token")).unwrap();
+    block_on(feedback.send(&key, preview.review_revision, &preview.repository, &admin())).unwrap();
+    let created = tracker.created.lock().unwrap();
+    assert_eq!(created[0].2, "Lamp blinks");
+    assert!(created[0].3.contains("All night."));
+    assert!(!created[0].3.contains("It breaks."));
+    let written: String = db
+        .with(|connection| {
+            connection.query_row("SELECT words FROM feedback_reports", [], |row| row.get(0))
+        })
+        .unwrap();
+    assert_eq!(written, "It breaks.");
 }
 
 #[test]
@@ -787,7 +1115,8 @@ async fn live_send_creates_and_closes_a_github_issue() {
     let sent = feedback
         .send(&key, preview.review_revision, &preview.repository, &admin())
         .await
-        .unwrap();
+        .unwrap()
+        .issue;
     let issue = github
         .get_issue(&preview.repository, &token, sent.number)
         .await;

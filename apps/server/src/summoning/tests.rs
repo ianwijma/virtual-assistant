@@ -493,6 +493,36 @@ fn a_reported_wrong_match_holds_for_the_whole_continuous_conversation() {
 }
 
 #[test]
+fn stop_over_an_answer_ends_the_listening_on_somebodys_own_computer() {
+    for is_own_computer in [true, false] {
+        let (mut summoner, clock, _log) = setup();
+        let desk = device("desk");
+        summoner.set_conversation_rules(
+            &desk,
+            ConversationRules {
+                mode: ConversationMode::Continuous,
+                is_own_computer,
+                ..ConversationRules::default()
+            },
+        );
+        open_conversation_on(&mut summoner, &clock, &desk);
+        summoner.on_speech(&desk);
+        summoner.on_speaker(&desk, SpeakerMatch::Person(person()), &no_guests());
+        summoner.on_request_end(&desk, true);
+        summoner.on_answer_ready(&desk, &no_guests());
+        summoner.on_stop_word(&desk);
+        // Elsewhere only the answer is cut (decision 2223).
+        let after = if is_own_computer {
+            SummoningState::Idle
+        } else {
+            SummoningState::FollowUp
+        };
+        assert_eq!(summoner.state(&desk), after);
+        assert_eq!(summoner.conversation_open(&desk), !is_own_computer);
+    }
+}
+
+#[test]
 fn a_continuous_conversation_ends_by_silence_by_goodbye_or_by_stop() {
     let (mut summoner, clock, log) = setup();
     let hall = device("hall");
@@ -716,7 +746,7 @@ fn a_sentence_longer_than_the_silence_is_heard_to_its_end() {
         ConversationRules {
             mode: ConversationMode::Continuous,
             silence_ms: 5_000,
-            may_listen_on: true,
+            ..ConversationRules::default()
         },
     );
     open_conversation_on(&mut summoner, &clock, &hall);

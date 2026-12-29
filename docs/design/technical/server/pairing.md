@@ -150,6 +150,9 @@ emailed code, it is accepted only after `signin.email` on the same
 connection. Only an admin makes such a code: a signed-in app never shows
 a code for another device.
 
+They can also be replaced by signing in with Google, once an admin has set
+that up. See [signing in with Google](google-sign-in.md).
+
 ## A household device
 
 It follows the personal flow as closely as it can. The difference is that

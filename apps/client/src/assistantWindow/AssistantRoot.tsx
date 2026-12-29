@@ -36,11 +36,13 @@ import { createSeenCards } from "../chat/seenCards";
 import { useAdvancedHistory } from "../chat/useAdvancedHistory";
 import { useCardLargeSeconds } from "../chat/useCardLargeSeconds";
 import { windowPeer } from "../chat/windowPeer";
-import { wireSettings } from "../launcher/settingsWiring";
+import { wireDevice } from "../launcher/deviceWiring";
+import { openPanelPageHere } from "../launcher/openPanelPage";
 import { useWindowPlayback } from "../media/useWindowPlayback";
 import { createNotificationHub } from "../notificationHub";
 import { useCopyCode } from "../notifications/CopyCodeButton";
 import { AssistantFigure } from "../screens/AssistantFigure";
+import { watchVoiceState } from "../screens/lastVoiceState";
 import { stateOfTalking } from "../screens/stateOfTalking";
 import { signInOf, useSession, watchSession } from "../screens/useSession";
 import { useShownAssistant } from "../screens/useShownAssistant";
@@ -76,7 +78,8 @@ function wire() {
   // The page lives as long as the app, and only its cards need notifications.
   const { bridge } = createNotificationHub(own, { newestOnly: true });
   watchSession(bridge);
-  const { deviceOwner, listeningApi } = wireSettings(bridge, inTauri);
+  watchVoiceState(bridge);
+  const { deviceOwner, listeningApi } = wireDevice(bridge, inTauri);
   const windowApi =
     inTauri || !import.meta.env.DEV
       ? tauriAssistantWindowApi()
@@ -181,6 +184,10 @@ function PersonsAssistant({
 
   const { playback, onCard } = useWindowPlayback(bridge, "assistant");
   const [seenCards] = useState(createSeenCards);
+  const openPanelPage = useCallback(
+    (page: string) => openPanelPageHere(bridge, page),
+    [bridge],
+  );
   const conversation = useConversation(
     bridge,
     assistantId,
@@ -192,11 +199,20 @@ function PersonsAssistant({
       onCardSeen: seenCards.tell,
       peer,
       signIn: signInOf(session),
+      onOpenPanelPage: openPanelPage,
     },
   );
   const emailWords = useEmailWords(bridge, assistantId, conversation.sendTyped);
   const copyCode = useCopyCode(bridge, session.signedIn);
   const caption = useCallCaptions(bridge);
+
+  // Another application records: the computer hears nothing, though the server
+  // still waits for more.
+  const isDeaf =
+    conversation.deviceState === "follow_up" &&
+    (listeningNow.pausedBy !== null || !listeningNow.recordersKnown);
+  /** The assistant hears the person, or works on what it heard. */
+  const signIsOn = talk.live || (talk.heard && !isDeaf);
 
   // Undefined: the window is closed.
   const [size, setSize] = useState<WindowSize | undefined>(startSize);
@@ -275,9 +291,10 @@ function PersonsAssistant({
     // What was asked for and did not start is not wanted any more.
     startAskedAt.current = undefined;
     const after = afterClosing(size ?? "small", talking, kept.closing);
-    closedMeanwhile.current = talking && !after.shows;
+    closedMeanwhile.current = signIsOn && !after.shows;
     if (after.ends) void endAndHide();
-    else if (after.shows) show(after.shows, false);
+    // Nothing would take a bar away that comes when nobody listens any more.
+    else if (after.shows && signIsOn) show(after.shows, false);
     else hide();
   };
   // What a person does to the window waits while a sheet asks about words that
@@ -292,8 +309,8 @@ function PersonsAssistant({
     leaveSheets(() => ways.current.show(next, true));
   };
   // While the window is closed the bar is the sign that the assistant hears
-  // the person. It goes once the assistant is done, and not in the short pause
-  // before a follow-up.
+  // the person. It goes once the assistant stops listening, and not in the
+  // short pause before a follow-up.
   const sign = useRef({ show: () => {}, hide: () => {} });
   sign.current = {
     show: () => {
@@ -305,13 +322,13 @@ function PersonsAssistant({
     },
   };
   useEffect(() => {
-    if (talking) {
+    if (signIsOn) {
       sign.current.show();
       return;
     }
     const timer = window.setTimeout(() => sign.current.hide(), signStaysMs);
     return () => window.clearTimeout(timer);
-  }, [talking, conversationsOver]);
+  }, [signIsOn, conversationsOver]);
   // Closing the window counts until that conversation is over. The next one may
   // begin at once.
   const callNow = useRef({ live: talk.live, id: talk.buttonCall });
@@ -359,7 +376,7 @@ function PersonsAssistant({
   const { deviceState } = conversation;
   const state = stateOfTalking(
     deviceState,
-    { muted: talk.muted, listens: talk.live || talk.heard },
+    { muted: talk.muted, listens: signIsOn },
     listeningNow,
   );
 

@@ -3,6 +3,7 @@ import type {
   ComposedCard as ComposedCardMessage,
   CardValues as ComposedCardValues,
   DeviceState,
+  PanelPageOffered,
 } from "@heem/bridge";
 import {
   type CardInUse,
@@ -34,6 +35,7 @@ import {
 } from "./conversationCards";
 import {
   type AssistantConversation,
+  applyOfferedPage,
   applyToolsUsed,
   applyVoiceText,
   conversationEntries,
@@ -45,8 +47,16 @@ import {
   type PeerMessage,
   pressLastsMs,
 } from "./conversationPeer";
+import { type OpenedConversation, openedThread } from "./openedConversation";
+import { type OpenPanelPage, PanelPageButton } from "./PanelPageButton";
 import { useCardAnswers } from "./useCardAnswers";
+import {
+  intoTheOneThatGoesOn,
+  type SendInto,
+  type WordsReport,
+} from "./useKeptConversations";
 import { usePassedPresses } from "./usePassedPresses";
+import { useUnsentValues } from "./useUnsentValues";
 
 /** How long a card that was asked for stays large, when nobody chose. */
 export const DEFAULT_LARGE_SECONDS = 10;
@@ -75,6 +85,17 @@ export type ConversationOptions = {
    * conversation before is dropped.
    */
   signIn?: string;
+  /** The conversation a person opened from the list: only its lines show. */
+  opened?: OpenedConversation;
+  /**
+   * An assistant whose conversation is not let go of while another one is shown:
+   * the person goes back to it.
+   */
+  keepsOf?: string;
+  /** Names the conversation that typed words go into. */
+  sendInto?: SendInto;
+  /** The same function as long as the page lives. Without it no such button. */
+  onOpenPanelPage?: OpenPanelPage;
 };
 
 /** New values of a card that wait for the other window. */
@@ -102,8 +123,14 @@ export function useConversation(
     onCardSeen,
     peer,
     signIn,
+    opened,
+    keepsOf,
+    sendInto = intoTheOneThatGoesOn,
+    onOpenPanelPage,
   }: ConversationOptions = {},
 ) {
+  const keepsOfNow = useRef(keepsOf);
+  keepsOfNow.current = keepsOf;
   const releasedThereNow = useRef<(updateId: string) => void>(() => {});
   const onCardRef = useRef(onCard);
   onCardRef.current = onCard;
@@ -124,14 +151,19 @@ export function useConversation(
   const seenCards = useRef(new Set<string>());
   // Another assistant shows its own conversation, which starts empty.
   const { lines, cards } = useMemo(
-    () => conversationOf(kept, assistantId),
-    [kept, assistantId],
+    () =>
+      opened
+        ? openedThread(opened, conversationOf(kept, opened.assistantId))
+        : conversationOf(kept, assistantId),
+    [kept, assistantId, opened],
   );
   const [deviceState, setDeviceState] = useState<DeviceState>("idle");
   const [muted, setMuted] = useState(false);
 
   // Line numbers start at 1 again in each conversation: `voice.closed` ends one.
   const conversation = useRef(0);
+  // The one that goes on now, when the words that started it chose it.
+  const conversationId = useRef<string>(undefined);
   // What was entered on each card, so it is still there when Chat opens again.
   // In memory only: it is private.
   const enteredValues = useRef(new Map<string, CardValues>());
@@ -146,6 +178,7 @@ export function useConversation(
     [],
   );
   const own = useCardAnswers(bridge, changeCards, connected);
+  const unsent = useUnsentValues(bridge);
   const isMirror = peer?.role === "mirror";
   const signInNow = useRef(signIn);
   signInNow.current = signIn;
@@ -230,6 +263,8 @@ export function useConversation(
 
   // The assistants that were given something to answer and have not finished.
   const atWork = useRef(new Set<string>());
+  // The pages offered by the assistants whose answer is still to come.
+  const offered = useRef(new Map<string, PanelPageOffered>());
   // The assistants that said something while another one was shown, until they
   // are shown.
   const unseen = useRef(new Set<string>());
@@ -255,6 +290,7 @@ export function useConversation(
       toldStates,
       takenPresses,
       seenCards,
+      offered,
       atWork,
       unseen,
     ])
@@ -271,6 +307,7 @@ export function useConversation(
     ) => {
       if (whose !== assistantId) unseen.current.add(whose);
       const stay = new Set([...atWork.current, ...unseen.current]);
+      if (keepsOfNow.current !== undefined) stay.add(keepsOfNow.current);
       setKept((current) => [
         ...current.filter(
           (one) =>
@@ -447,15 +484,27 @@ export function useConversation(
       peer?.on(hearPeer) ?? (() => {}),
       bridge.on("voice.text", (message) => {
         const number = conversation.current;
+        const id = conversationId.current;
         // Each line goes to its own assistant, shown or not.
         const whose = message.assistant ?? assistantId;
         if (message.from === "assistant" && message.done)
           atWork.current.delete(whose);
         else atWork.current.add(whose);
-        changeConversation(whose, (own) => ({
-          ...own,
-          lines: applyVoiceText(own.lines, message, number),
-        }));
+        // A page is offered before the answer about it: the button waits until
+        // the answer is complete. Words of the person start something else.
+        const isAnswer = message.from === "assistant";
+        const page = isAnswer && message.done && offered.current.get(whose);
+        if (page || !isAnswer) offered.current.delete(whose);
+        changeConversation(whose, (own) => {
+          const lines = applyVoiceText(own.lines, message, number, id);
+          return {
+            ...own,
+            lines: page ? applyOfferedPage(lines, page) : lines,
+          };
+        });
+      }),
+      bridge.on("help.page_offered", (page) => {
+        offered.current.set(page.assistant, page);
       }),
       // It follows the last words of the answer it is about.
       bridge.on("voice.tools_used", (message) => {
@@ -546,14 +595,22 @@ export function useConversation(
         setMuted(message.muted ?? false);
         // An answer that was cut off is never marked complete. With several at
         // work an idle does not say whose turn ended.
-        if (message.state === "idle" && atWork.current.size === 1)
+        if (message.state === "idle" && atWork.current.size <= 1) {
           atWork.current.clear();
+          // Its answer did not come: the next one is about something else.
+          offered.current.clear();
+        }
       }),
       bridge.on("voice.closed", () => {
         atWork.current.clear();
+        offered.current.clear();
         conversation.current += 1;
+        conversationId.current = undefined;
         setDeviceState("idle");
         setMuted(false);
+      }),
+      bridge.on("conversations.entered", (body) => {
+        conversationId.current = body.conversation_id;
       }),
     ];
     return () => {
@@ -574,9 +631,13 @@ export function useConversation(
             state,
             refusal,
             readEnteredValues: () => enteredValues.current.get(cardId),
-            onValuesChange: (values) =>
-              enteredValues.current.set(cardId, values),
+            onValuesChange: (values) => {
+              enteredValues.current.set(cardId, values);
+              if (state === "open") unsent.changed(composed, values);
+            },
             onAnswer: (actionName, actionValues, values) => {
+              // The answer holds it all.
+              unsent.drop(cardId);
               atWork.current.add(composed.assistant);
               answer(composed, actionName, actionValues, values);
             },
@@ -600,17 +661,46 @@ export function useConversation(
             },
           });
         },
-        { advanced, largeCardIds: largeCards.map(({ cardId }) => cardId) },
+        {
+          advanced,
+          largeCardIds: largeCards.map(({ cardId }) => cardId),
+          drawOfferedPage:
+            onOpenPanelPage &&
+            ((page) =>
+              createElement(PanelPageButton, {
+                pageName: page.page_name,
+                pageAddress: page.page_address,
+                onOpen: onOpenPanelPage,
+              })),
+        },
       ),
-    [lines, cards, answer, answerAgain, advanced, largeCards],
+    [
+      lines,
+      cards,
+      answer,
+      answerAgain,
+      advanced,
+      largeCards,
+      unsent.changed,
+      unsent.drop,
+      onOpenPanelPage,
+    ],
   );
 
   const sendTyped = useCallback(
-    (text: string) => {
-      atWork.current.add(assistantId);
-      bridge.send("voice.typed", { assistant: assistantId, text });
-    },
-    [bridge, assistantId],
+    (text: string, report?: WordsReport) =>
+      sendInto(({ assistant = assistantId, conversation: chosen }) => {
+        atWork.current.add(assistant);
+        unsent.tellNow();
+        const id = bridge.send("voice.typed", {
+          assistant,
+          text,
+          ...(chosen && { conversation: chosen }),
+        });
+        report?.onSent(id);
+        return id;
+      }, report?.notSent),
+    [bridge, assistantId, sendInto, unsent.tellNow],
   );
 
   return { entries, deviceState, muted, sendTyped };

@@ -38,7 +38,7 @@ seed() {
   local now seconds
   now=$(date +%s%3N)
   sqlite3 "$db" "INSERT OR REPLACE INTO signed_in_device VALUES (1,'desk',$now);
-    INSERT OR REPLACE INTO signed_in_person VALUES (1,'p1');
+    INSERT OR REPLACE INTO signed_in_person (id, person_id) VALUES (1,'p1');
     INSERT OR REPLACE INTO kept_sign_in
       VALUES (1,'wss://127.0.0.1:8443/connection','${pin:-none}','stand-in-credential');" || exit 2
   echo "{\"address\":\"127.0.0.1:8443\",\"pin\":\"${pin:-none}\"}" >$data/server.json

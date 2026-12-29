@@ -15,7 +15,9 @@ use heem_core::settings::{
 };
 use heem_core::sync::{Positions, SyncSession};
 use heem_modules::feedback::ReportKind;
-use heem_protocol::a2ui::{CardAnswer, CardAnswerOutcome, CardAnswerResult, CardValuesResult};
+use heem_protocol::a2ui::{
+    CardAnswer, CardAnswerOutcome, CardAnswerResult, CardEntered, CardValuesResult,
+};
 use heem_protocol::admin::SignInLink;
 use heem_protocol::admin_confirmation::{
     AdminConfirmationAccepted, AdminConfirmationCheckCode, AdminConfirmationCodeRequested,
@@ -24,6 +26,7 @@ use heem_protocol::admin_confirmation::{
 };
 use heem_protocol::call::{EndCall, MuteCall, StartCall};
 use heem_protocol::clipboard::{ClipboardSearch, ClipboardSendTargetsRead};
+use heem_protocol::conversations::{ConversationRead, ConversationsList};
 use heem_protocol::device_control::DeviceCommandOutcome;
 use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, HouseholdDeviceName,
@@ -37,7 +40,13 @@ use heem_protocol::enrolment::{
     Delete as WireDelete, Done as WireDone, EnrolmentRefused as WireRefused,
     RecordingKind as WireRecordingKind, Submit as WireSubmit,
 };
-use heem_protocol::feedback::{FeedbackFiled, FeedbackKind, FeedbackRefused, FileFeedback};
+use heem_protocol::feedback::{
+    FeedbackFiled, FeedbackKind, FeedbackRefused, FileFeedback, ReportDeviceDescribed,
+};
+use heem_protocol::google_sign_in::{
+    GoogleRefused, GoogleRefusedReason, GoogleSignInCancel, GoogleSignInCheck, GoogleSignInStart,
+    GoogleWaiting, SignInMethods, SignInMethodsRead,
+};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{AssistantId, CardId, DeviceId, ListId, LogId, PersonId, Version};
 use heem_protocol::layouts::LayoutsHeld;
@@ -78,15 +87,17 @@ use super::registry::{Command, ConnectionId, ConnectionSink, ConnectionVoiceSink
 use crate::a2ui::PressedCard;
 use crate::bootstrap::{AppState, HOUSEHOLD_TIME_ZONE_SETTING, is_known_time_zone};
 use crate::conversation::{
-    OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, PersonsWords, ReplySink, TurnOrigin,
+    NO_SUCH_CONVERSATION, OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, PersonsWords, ReplySink,
+    TurnOrigin,
 };
 use crate::enrolment::{
     EnrolmentError, EnrolmentRecording, EnrolmentRequirements, RecordingKind, VoiceStore,
     phrases_to_record, send_voice_state_to_connection, send_voice_state_to_person,
     wake_words_of_person,
 };
-use crate::feedback::{AppReport, FeedbackError};
+use crate::feedback::{AppReport, FeedbackError, PictureProblem, clean_pictures};
 use crate::figures::assistants_and_figures_of_device;
+use crate::google_sign_in::Checked;
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
@@ -138,6 +149,9 @@ pub struct Session {
     /// An admin confirmed at this device; it may remove itself for a while.
     admin_confirmation: Option<Confirmation>,
     confirmed_email: Option<String>,
+    /// The token of the sign-in with Google that confirmed the email. It registers one
+    /// device, over all connections.
+    google_attempt: Option<String>,
     invite: Option<String>,
     wrong_invites: u32,
     sign_in_attempt: Option<SignInAttempt>,
@@ -170,8 +184,10 @@ pub struct Session {
 /// How long to wait before a voice loop that could not start is tried again.
 const VOICE_RETRY: Duration = Duration::from_secs(1);
 
-/// How many typed turns of one connection may wait; more are ignored.
+/// How many typed turns of one connection may wait; more are denied.
 const MAX_WAITING_TYPED_TURNS: usize = 8;
+/// Said for one more.
+const TOO_MUCH_WAITS: &str = "too much is waiting already";
 
 /// A typed turn waiting its turn: what arrived and from which device. The actor
 /// is built when the turn runs.
@@ -396,6 +412,7 @@ impl Session {
             principal: None,
             admin_confirmation: None,
             confirmed_email: None,
+            google_attempt: None,
             invite: None,
             wrong_invites: 0,
             sign_in_attempt: None,
@@ -780,11 +797,16 @@ impl Session {
                     return Ok(());
                 }
             }
-            // GitHub is asked beside the other requests of this connection: it
-            // may take seconds to answer.
+            // GitHub is asked, and what an admin said is written down, beside the
+            // other requests of this connection: it may take seconds.
             if matches!(
                 envelope.kind.as_str(),
-                "feedback.read_token" | "feedback.set_token"
+                "feedback.read_token"
+                    | "feedback.set_token"
+                    | "feedback.send"
+                    | "feedback.add_pictures"
+                    | "speech.test_transcription"
+                    | "speech.test_wake_word"
             ) {
                 let admin = self.state.admin.clone();
                 tokio::spawn(async move {
@@ -831,6 +853,12 @@ impl Session {
                 .handle(&actor, &envelope)
                 .await?
             {
+                return Ok(());
+            }
+            if self.state.usage_limits.handle(&actor, &envelope) {
+                return Ok(());
+            }
+            if self.state.google_sign_in.handle(&actor, &envelope).await {
                 return Ok(());
             }
             if self
@@ -928,6 +956,21 @@ impl Session {
                     self.on_sign_in_link(re, link).await?;
                 }
             }
+            SignInMethodsRead::TYPE => {
+                let has_google = self.state.google_sign_in.is_set_up();
+                self.reply(re, &SignInMethods { has_google });
+            }
+            GoogleSignInStart::TYPE => self.on_google_sign_in_start(re).await,
+            GoogleSignInCheck::TYPE => {
+                if let Some(Ok(check)) = envelope.decode::<GoogleSignInCheck>() {
+                    self.on_google_sign_in_check(re, check).await;
+                }
+            }
+            GoogleSignInCancel::TYPE => {
+                if let Some(Ok(cancel)) = envelope.decode::<GoogleSignInCancel>() {
+                    self.on_google_sign_in_cancel(&cancel);
+                }
+            }
             SignInInvite::TYPE => {
                 if let Some(Ok(invite)) = envelope.decode::<SignInInvite>() {
                     self.on_sign_in_invite(re, invite)?;
@@ -940,7 +983,7 @@ impl Session {
             }
             FileFeedback::TYPE => {
                 if let Some(Ok(feedback)) = envelope.decode::<FileFeedback>() {
-                    self.on_file_feedback(re, feedback);
+                    self.on_file_feedback(re, feedback).await;
                 }
             }
             HouseholdDevicesRead::TYPE => self.on_household_devices(re),
@@ -978,6 +1021,16 @@ impl Session {
             }
             ListPeople::TYPE => self.on_list_people(re).await?,
             HouseholdPeopleRead::TYPE => self.on_household_people(re)?,
+            ConversationsList::TYPE => {
+                if let Some(Ok(list)) = envelope.decode::<ConversationsList>() {
+                    self.on_conversations_list(re, &list)?;
+                }
+            }
+            ConversationRead::TYPE => {
+                if let Some(Ok(read)) = envelope.decode::<ConversationRead>() {
+                    self.on_conversation_read(re, &read)?;
+                }
+            }
             ListWaitingDevices::TYPE => self.on_list_waiting(re).await?,
             ApproveDevice::TYPE => {
                 if let Some(Ok(approve)) = envelope.decode::<ApproveDevice>() {
@@ -1024,6 +1077,11 @@ impl Session {
             CardAnswer::TYPE => {
                 if let Some(Ok(answer)) = envelope.decode::<CardAnswer>() {
                     self.on_card_answer(re, &answer)?;
+                }
+            }
+            CardEntered::TYPE => {
+                if let Some(Ok(entered)) = envelope.decode::<CardEntered>() {
+                    self.on_card_entered(&entered)?;
                 }
             }
             Typed::TYPE => {
@@ -1088,6 +1146,17 @@ impl Session {
                         &principal.device,
                         self.connection,
                         outcome,
+                    );
+                }
+            }
+            ReportDeviceDescribed::TYPE => {
+                if let (Some(Ok(described)), Some(principal)) =
+                    (envelope.decode::<ReportDeviceDescribed>(), &self.principal)
+                {
+                    self.state.connections.report_devices.resolve(
+                        &principal.device,
+                        self.connection,
+                        described,
                     );
                 }
             }
@@ -1315,7 +1384,7 @@ impl Session {
     }
 
     /// The device files a bug report or a suggestion. Guests may file one too.
-    fn on_file_feedback(&mut self, re: MessageId, feedback: FileFeedback) {
+    async fn on_file_feedback(&mut self, re: MessageId, feedback: FileFeedback) {
         let Some(principal) = &self.principal else {
             self.deny(re, NOT_SIGNED_IN);
             return;
@@ -1329,6 +1398,21 @@ impl Session {
             return;
         };
         let device_report_key = feedback.device_report_key;
+        let given = feedback.pictures_base64;
+        // Reading a picture takes a while: off the async threads.
+        let cleaned = tokio::task::spawn_blocking(move || clean_pictures(&given)).await;
+        let pictures = match cleaned {
+            Ok(Ok(pictures)) => pictures,
+            refused => {
+                let reason = match refused {
+                    Ok(Err(PictureProblem::TooMany)) => "the report has too many pictures",
+                    Ok(Err(PictureProblem::TooLarge)) => "a picture is too large",
+                    _ => "a picture cannot be read",
+                };
+                self.refuse_feedback(re, device_report_key, reason);
+                return;
+            }
+        };
         let report = AppReport {
             device_report_key: device_report_key.clone(),
             kind: match feedback.kind {
@@ -1336,10 +1420,16 @@ impl Session {
                 FeedbackKind::Suggestion => ReportKind::Suggestion,
             },
             words: feedback.words,
-            app_version: feedback.app_version,
+            // The panel's files come with this server.
+            app_version: if self.capabilities.admin_panel {
+                crate::update::running_version()
+            } else {
+                feedback.app_version
+            },
             platform: feedback.platform,
             device_type: feedback.device_type,
             app_log_lines: feedback.app_log_lines,
+            pictures,
         };
         match self.state.feedback.file_from_app(&actor, report) {
             Ok(report_key) => self.reply(
@@ -1569,6 +1659,27 @@ impl Session {
             self.deny(re, NOT_SIGNED_IN);
             return;
         };
+        if let TurnStart::Typed { re, typed } = &start
+            && let Some(chosen) = &typed.conversation
+        {
+            let refused = self
+                .state
+                .identity
+                .actor(&principal.device, principal.person.as_ref())
+                .and_then(|actor| {
+                    self.state
+                        .conversations
+                        .why_not_into(&actor, &typed.assistant, chosen)
+                })
+                .unwrap_or_else(|error| {
+                    tracing::warn!("cannot read whose a conversation is: {error}");
+                    Some(NO_SUCH_CONVERSATION)
+                });
+            if let Some(reason) = refused {
+                self.deny(*re, reason);
+                return;
+            }
+        }
         // A press on an email card is answered when it cannot wait.
         let named_email = match &start {
             TurnStart::EmailSummary { re, asked } => Some((*re, asked.email.clone())),
@@ -1578,13 +1689,38 @@ impl Session {
                 .map(|about| (*re, about.email.clone())),
             TurnStart::CardAnswer { .. } => None,
         };
+        let (TurnStart::Typed { re, .. }
+        | TurnStart::EmailSummary { re, .. }
+        | TurnStart::CardAnswer { re, .. }) = &start;
+        let re = *re;
         let pending = self.pending_turn(principal.device.clone(), principal.person.clone(), start);
-        // A full queue ignores a plain typed line.
-        if self.turn_queue().try_send(pending).is_err()
-            && let Some((re, email_reference)) = named_email
-        {
-            self.reply(re, &EmailTurnBusy { email_reference });
+        // The words are not taken: the device gives them back to the person.
+        if self.turn_queue().try_send(pending).is_err() {
+            match named_email {
+                Some((re, email_reference)) => self.reply(re, &EmailTurnBusy { email_reference }),
+                None => self.deny(re, TOO_MUCH_WAITS),
+            }
         }
+    }
+
+    /// Keep what stands on a card that is not sent, for the person's next words. Taken
+    /// from the same people as its answer: see [`Self::on_card_answer`].
+    fn on_card_entered(&mut self, entered: &CardEntered) -> Result<(), PortError> {
+        let Some(principal) = &self.principal else {
+            return Ok(());
+        };
+        let (device, person) = (principal.device.clone(), principal.person.clone());
+        let actor = self.state.identity.actor(&device, person.as_ref())?;
+        if !self.state.cards.entered(&actor, entered)?
+            && person.is_none()
+            && let Some(recognised) = self.state.voice.recognised_person(&device, self.connection)
+        {
+            let actor = self.state.identity.actor(&device, Some(&recognised))?;
+            if self.state.cards.entered(&actor, entered)? {
+                self.state.voice.card_in_use(&device);
+            }
+        }
+        Ok(())
     }
 
     /// Queue a card's answer. The turn takes it when its time comes; what is
@@ -1659,16 +1795,18 @@ impl Session {
         person: Option<PersonId>,
         start: TurnStart,
     ) -> PendingTurn {
+        let words = match &start {
+            TurnStart::Typed { re, .. } => Some(*re),
+            TurnStart::EmailSummary { .. } | TurnStart::CardAnswer { .. } => None,
+        };
+        let sink = ConnectionSink::new(self.commands.clone(), self.state.connections.clone());
         PendingTurn {
             device,
             person,
             recognised_on: None,
             capabilities: self.capabilities.clone(),
             start,
-            sink: Arc::new(ConnectionSink::new(
-                self.commands.clone(),
-                self.state.connections.clone(),
-            )),
+            sink: Arc::new(sink.about_words(words)),
         }
     }
 
@@ -1685,12 +1823,23 @@ impl Session {
                 while let Some(turn) = waiting.recv().await {
                     // Who acts is decided now, not when the turn was typed.
                     let allowed = matches!(state.identity.device_by_id(&turn.device), Ok(Some(_)));
-                    let Ok(actor) = state.identity.actor(&turn.device, turn.person.as_ref()) else {
+                    let actor = state.identity.actor(&turn.device, turn.person.as_ref());
+                    let (true, Ok(actor)) = (allowed, actor) else {
+                        tracing::warn!("a turn is not run: its device or person cannot be read");
+                        // The words go back to the person, who can send them again.
+                        if let TurnStart::Typed { re, .. } = turn.start
+                            && let Ok(envelope) = Envelope::reply(
+                                MessageId(0),
+                                re,
+                                &PermissionDenied {
+                                    reason: "This device or its person cannot be read now.".into(),
+                                },
+                            )
+                        {
+                            turn.sink.send(envelope);
+                        }
                         continue;
                     };
-                    if !allowed {
-                        continue;
-                    }
                     let origin = TurnOrigin {
                         actor,
                         capabilities: turn.capabilities,
@@ -1704,7 +1853,12 @@ impl Session {
                             Some(about) => {
                                 let asked = (re, &typed.assistant, &about.email);
                                 run_email_turn(&state, origin, turn.sink, asked, |actor| {
-                                    state.email.words_about(actor, about, &typed.text)
+                                    let words =
+                                        state.email.words_about(actor, about, &typed.text)?;
+                                    Some(PersonsWords {
+                                        conversation: typed.conversation.clone(),
+                                        ..words
+                                    })
                                 })
                                 .await;
                             }
@@ -2659,6 +2813,7 @@ impl Session {
             return Ok(());
         }
         self.confirmed_email = Some(email);
+        self.google_attempt = None;
         self.reply(re, &SignInAccepted {});
         Ok(())
     }
@@ -2674,6 +2829,7 @@ impl Session {
         match self.state.admin.redeem_admin_link(&link.link_token)? {
             Some(email) => {
                 self.confirmed_email = Some(email);
+                self.google_attempt = None;
                 self.reply(re, &SignInAccepted {});
             }
             None => self.reply(
@@ -2684,6 +2840,46 @@ impl Session {
             ),
         }
         Ok(())
+    }
+
+    async fn on_google_sign_in_start(&mut self, re: MessageId) {
+        let started = if self.state.sign_in_limits.ask_google(self.place) {
+            self.state.google_sign_in.start_sign_in().await
+        } else {
+            Err(GoogleRefusedReason::TooManyTries)
+        };
+        match started {
+            Ok(code) => self.reply(re, &code),
+            Err(reason) => self.reply(re, &GoogleRefused { reason }),
+        }
+    }
+
+    /// A person who is done on Google's page is treated like one with an accepted
+    /// code for their own address.
+    async fn on_google_sign_in_check(&mut self, re: MessageId, check: GoogleSignInCheck) {
+        let google = self.state.google_sign_in.clone();
+        match google.check_sign_in(&check.attempt_token).await {
+            Checked::Waiting => self.reply(re, &GoogleWaiting {}),
+            Checked::Done(person) => {
+                self.cancel_waiting();
+                self.invite = None;
+                self.confirmed_email = Some(person.email);
+                self.google_attempt = Some(check.attempt_token);
+                self.reply(re, &SignInAccepted {});
+            }
+            Checked::Refused(reason) => self.reply(re, &GoogleRefused { reason }),
+        }
+    }
+
+    /// The person went back. An attempt that was accepted meanwhile is taken back too.
+    fn on_google_sign_in_cancel(&mut self, cancel: &GoogleSignInCancel) {
+        self.state
+            .google_sign_in
+            .cancel_sign_in(&cancel.attempt_token);
+        if self.google_attempt.as_ref() == Some(&cancel.attempt_token) {
+            self.google_attempt = None;
+            self.confirmed_email = None;
+        }
     }
 
     /// A device that is not signed in yet may read the rooms once it has a
@@ -2760,7 +2956,7 @@ impl Session {
         let earlier = self.waiting_device.clone();
         self.cancel_waiting();
         let result = match register.kind {
-            DeviceKind::Personal => self.register_personal(re, register),
+            DeviceKind::Personal => self.register_personal(re, register).await,
             DeviceKind::Household => self.register_household(re, register),
         };
         // A request this connection now waits as, or is being granted, stays. So does
@@ -2844,7 +3040,11 @@ impl Session {
         Ok(())
     }
 
-    fn register_personal(&mut self, re: MessageId, register: Register) -> Result<(), PortError> {
+    async fn register_personal(
+        &mut self,
+        re: MessageId,
+        register: Register,
+    ) -> Result<(), PortError> {
         let refused = Refused {
             reason: RefusedReason::Wrong,
         };
@@ -2862,6 +3062,13 @@ impl Session {
             self.reply(re, &refused);
             return Ok(());
         };
+        if let Some(token) = self.google_attempt.take()
+            && !self.state.google_sign_in.use_sign_in(&token).await
+        {
+            let reason = RefusedReason::Expired;
+            self.reply(re, &Refused { reason });
+            return Ok(());
+        }
         let device = DeviceId(new_id());
         let credential = self.state.identity.register_device(NewDevice {
             id: device.clone(),
@@ -2928,6 +3135,59 @@ impl Session {
             })
             .collect::<Result<Vec<_>, PortError>>()?;
         self.reply(re, &PeopleListed { people });
+        Ok(())
+    }
+
+    /// The person whose kept conversations this device may show: the one it belongs to. A
+    /// household device has none, also while it recognises somebody. It is denied then.
+    fn person_with_conversations(&mut self, re: MessageId) -> Option<PersonId> {
+        let person = match &self.principal {
+            None => Err(NOT_SIGNED_IN),
+            Some(principal) => principal
+                .person
+                .clone()
+                .ok_or("conversations show on a person's own device only"),
+        };
+        person.map_err(|reason| self.deny(re, reason)).ok()
+    }
+
+    fn on_conversations_list(
+        &mut self,
+        re: MessageId,
+        list: &ConversationsList,
+    ) -> Result<(), PortError> {
+        let Some(person) = self.person_with_conversations(re) else {
+            return Ok(());
+        };
+        let Some(device) = self.principal.as_ref().map(|one| one.device.clone()) else {
+            return Ok(());
+        };
+        let actor = self.state.identity.actor(&device, Some(&person))?;
+        let page = self
+            .state
+            .conversations
+            .kept_page(&actor, list.after.as_ref())?;
+        self.reply(re, &page);
+        Ok(())
+    }
+
+    fn on_conversation_read(
+        &mut self,
+        re: MessageId,
+        read: &ConversationRead,
+    ) -> Result<(), PortError> {
+        let Some(person) = self.person_with_conversations(re) else {
+            return Ok(());
+        };
+        let lines = self.state.conversations.kept_lines(
+            &person,
+            &read.conversation_id,
+            read.before_line,
+        )?;
+        match lines {
+            Some(lines) => self.reply(re, &lines),
+            None => self.deny(re, NO_SUCH_CONVERSATION),
+        }
         Ok(())
     }
 

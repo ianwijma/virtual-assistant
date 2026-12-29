@@ -1,1 +1,5 @@
-export { DesktopScreens, type DesktopScreensProps } from "./DesktopScreens";
+export {
+  type AreaRequest,
+  DesktopScreens,
+  type DesktopScreensProps,
+} from "./DesktopScreens";

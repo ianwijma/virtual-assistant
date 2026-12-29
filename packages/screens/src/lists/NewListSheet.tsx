@@ -7,7 +7,7 @@ import {
   SheetLayer,
   Toggle,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFormSave } from "../saving/useFormSave";
 
 export type NewListSheetProps = {
@@ -26,9 +26,14 @@ export function NewListSheet({ open, onClose, onCreate }: NewListSheetProps) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState("checklist");
   const [isPrivate, setIsPrivate] = useState(false);
-  // What was dropped the last time is not there the next.
+  const fields = useRef<HTMLDivElement>(null);
+  // What was dropped the last time is not there the next. The keyboard starts on
+  // the name, not on the X that is the first button. Not by touch: there it
+  // would bring up the keyboard on the screen.
   useEffect(() => {
     if (!open) return;
+    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches)
+      fields.current?.querySelector("input")?.focus({ preventScroll: true });
     setName("");
     setKind("checklist");
     setIsPrivate(false);
@@ -63,7 +68,7 @@ export function NewListSheet({ open, onClose, onCreate }: NewListSheetProps) {
           </Button>
         }
       >
-        <div className="flex flex-col gap-4">
+        <div ref={fields} className="flex flex-col gap-4">
           <Field
             label="Name"
             placeholder="Weekend trip"

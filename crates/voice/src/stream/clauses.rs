@@ -67,6 +67,7 @@ impl ClauseSplitter {
         Some(Clause {
             id,
             text: text.to_owned(),
+            expressions: Vec::new(),
         })
     }
 }

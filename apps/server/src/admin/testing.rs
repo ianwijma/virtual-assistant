@@ -18,7 +18,7 @@ use crate::conversation::AiProviders;
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
 use crate::feedback::{
-    FeedbackService, GitHubIssues, KeepReport, ReportAttachments, ReportNotifier,
+    DeviceDetails, FeedbackService, GitHubIssues, KeepReport, ReportAttachments, ReportNotifier,
 };
 use crate::identity::Identity;
 use crate::pairing::{DeviceInvites, SignInCodes};
@@ -27,12 +27,13 @@ use crate::vault::Vault;
 
 struct NoReportAttachments;
 
+#[async_trait::async_trait]
 impl ReportAttachments for NoReportAttachments {
-    fn facts(&self, _actor: &Actor) -> Vec<(String, String)> {
-        Vec::new()
+    async fn device_details(&self, _actor: &Actor) -> DeviceDetails {
+        DeviceDetails::default()
     }
 
-    fn recent_logs(&self, _actor: &Actor) -> Vec<String> {
+    fn server_log_lines(&self) -> Vec<String> {
         Vec::new()
     }
 }
@@ -54,6 +55,8 @@ impl ReportNotifier for NoNotifier {
             transaction.commit()
         })
     }
+
+    fn reports_changed(&self) {}
 }
 
 /// An admin handler, and the device its replies go to.
@@ -107,6 +110,7 @@ impl Harness {
                 vault,
                 // Nothing listens there: no test reaches the real GitHub.
                 Arc::new(GitHubIssues::new("http://127.0.0.1:1")),
+                dir.path(),
             )),
             Arc::new(SignInCodes::new(database.clone(), clock.clone())),
             DeviceInvites::new(database.clone(), clock.clone()),

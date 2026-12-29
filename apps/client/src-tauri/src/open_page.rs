@@ -15,9 +15,9 @@ fn is_allowed(url: &str, on_desktop: bool) -> bool {
 }
 
 /// Whether the window `label` has a conversation, with the cards in it: the
-/// main window and the assistant's own.
+/// main window, the assistant's own and the launcher, which has the chats.
 pub fn shows_cards(label: &str) -> bool {
-    label == "main" || label == "assistant"
+    matches!(label, "main" | "assistant" | "launcher")
 }
 
 /// Open `url` in the person's browser. Only a window with a conversation shows

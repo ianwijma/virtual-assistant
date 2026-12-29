@@ -17,7 +17,7 @@ use heem_core::ports::{PortError, PortErrorKind, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
 
 pub use super::speaker::SpeakerWatcher;
-use super::speaker::{Handed, Pace, SpeakerShared, Timeline, keep_open};
+use super::speaker::{DeviceFeed, Handed, Pace, SpeakerShared, Timeline, keep_open};
 use super::workers::Workers;
 use super::{LinearResampler, f32_to_i16};
 
@@ -426,11 +426,9 @@ where
     T: SizedSample + FromSample<f32>,
 {
     let channels = usize::from(supported.channels());
-    // How many 16 kHz samples one device sample uses up.
     let device_rate = f64::from(supported.sample_rate());
-    let step = f64::from(SAMPLE_RATE) / device_rate;
+    let feed = DeviceFeed::new(device_rate);
     let shared = Arc::clone(shared);
-    let mut fraction = 0.0f64;
     let stream = device
         .build_output_stream::<T, _, _>(
             supported.config(),
@@ -441,35 +439,16 @@ where
                     .saturating_duration_since(info.timestamp().callback);
                 shared.device_asks();
                 let mut queue = shared.queue.lock().expect("sound queue lock");
-                let mut consumed = 0u64;
-                // Frames that really took samples, not the silence after a dry queue.
-                let mut played_frames = 0usize;
-                for group in out.chunks_mut(channels) {
-                    if !queue.is_empty() {
-                        played_frames += 1;
-                    }
-                    let current = queue
-                        .front()
-                        .copied()
-                        .map_or(0.0, |s| f32::from(s) / 32768.0);
-                    let next = queue
-                        .get(1)
-                        .copied()
-                        .map_or(current, |s| f32::from(s) / 32768.0);
-                    let value = T::from_sample(current + (next - current) * fraction as f32);
-                    group.fill(value);
-                    if queue.is_empty() {
-                        fraction = 0.0;
-                        continue;
-                    }
-                    fraction += step;
-                    while fraction >= 1.0 && queue.pop_front().is_some() {
-                        fraction -= 1.0;
-                        consumed += 1;
-                    }
-                }
+                let now = Instant::now();
+                let device_frames = out.len() / channels;
+                let mut groups = out.chunks_mut(channels);
+                let (played_frames, consumed) =
+                    feed.fill(&mut queue, now, device_frames, |sound| {
+                        if let Some(group) = groups.next() {
+                            group.fill(T::from_sample(sound));
+                        }
+                    });
                 if consumed > 0 {
-                    let now = Instant::now();
                     let mut timeline = shared.timeline.lock().expect("sound timeline lock");
                     timeline.settle(now);
                     // The buffer reaches the speaker after `delay`, and then

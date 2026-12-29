@@ -148,7 +148,7 @@ Status: draft. Only the outline is decided.
   ring waits for it, and goes to no other device. An alarm that rings
   twice is better than one that nobody hears.
 - **An iPhone is trusted with an alarm it has confirmed it holds**
-  (decision 2450). With the app closed it may not be able to say that it
+  (decision 2578). With the app closed it may not be able to say that it
   rang, so the server sends no notification for that alarm. It does for one
   that the iPhone has not confirmed, or that changed since. The server keeps
   what was confirmed over a restart, and the catch-up after a restart

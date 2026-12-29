@@ -9,11 +9,14 @@ use heem_core::character::{
 use heem_core::ports::ai::ToolCall;
 use heem_modules::ToolOutcome;
 use heem_protocol::character::{TagEvent, TagMoment};
-use heem_protocol::ids::AssistantId;
+use heem_protocol::conversations::ConversationEntered;
+use heem_protocol::ids::{AssistantId, ConversationId};
+use heem_protocol::permission::PermissionDenied;
 use heem_protocol::voice::{Closed, DeviceState, Speaker, ToolsUsed, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageId};
 
 use super::ReplySink;
+use super::request_notes::TurnNotes;
 use super::turn::not_started_after_cut;
 use super::used_tools::{TimedOutTools, UsedTools};
 
@@ -44,6 +47,8 @@ pub(super) struct Output {
     pub(super) saved_with_calls: String,
     /// The tools the turn used so far.
     pub(super) used_tools: Arc<UsedTools>,
+    /// What the turn leaves for the request list, for a turn that is in it.
+    notes: Option<Arc<TurnNotes>>,
     /// The calls with an effect that are not saved yet.
     pub(super) effects: Arc<RunningEffects>,
     /// The tools that ran out of time in this turn.
@@ -268,6 +273,7 @@ impl Output {
             is_read_aloud: false,
             saved_with_calls: String::new(),
             used_tools: Arc::default(),
+            notes: None,
             effects: Arc::default(),
             timed_out: Arc::default(),
             tagging: None,
@@ -278,6 +284,20 @@ impl Output {
     pub(super) fn with_assistant(mut self, assistant: &AssistantId) -> Self {
         self.assistant = Some(assistant.clone());
         self
+    }
+
+    /// Put the turn in the request list: its words, its tools and its first text.
+    pub(super) fn note_for_request_list(&mut self, notes: Arc<TurnNotes>) {
+        self.used_tools = UsedTools::timed(notes.clone());
+        self.notes = Some(notes);
+    }
+
+    /// The person's words are saved as this entry. Only words they said or typed
+    /// themselves: the request list shows them.
+    pub(super) fn words_saved(&self, conversation: &str, entry_number: i64) {
+        if let Some(notes) = &self.notes {
+            notes.words_saved(conversation, entry_number);
+        }
     }
 
     /// Cut the reply tags out of the words and send them as `character.tag` when the
@@ -382,6 +402,9 @@ impl Output {
     fn plain_piece(&mut self, piece: String) {
         if !self.speaking {
             self.speaking = true;
+            if let Some(notes) = &self.notes {
+                notes.text_came();
+            }
             self.state(DeviceState::Speaking);
         }
         self.said.push_str(&piece);
@@ -485,6 +508,21 @@ impl Output {
     /// Tell the device the conversation has closed, so its next line starts a new one.
     pub(super) fn closed(&self) {
         self.send(&Closed {});
+    }
+
+    /// Tell the device which conversation the words it chose one for went into.
+    pub(super) fn entered(&self, conversation: &str, assistant: &AssistantId) {
+        self.send(&ConversationEntered {
+            conversation_id: ConversationId(conversation.to_string()),
+            assistant: assistant.clone(),
+        });
+    }
+
+    /// Tell the device that the words are not taken: it gives them back to the person.
+    pub(super) fn denied(&self, reason: &str) {
+        self.send(&PermissionDenied {
+            reason: reason.to_string(),
+        });
     }
 
     /// Something went wrong. When words were already shown, the sentence is added

@@ -1,4 +1,4 @@
-import type { ToolsUsed, VoiceText } from "@heem/bridge";
+import type { PanelPageOffered, ToolsUsed, VoiceText } from "@heem/bridge";
 import type { ConversationEntry } from "@heem/ui";
 import type { ReactNode } from "react";
 import type { ConversationCard } from "./conversationCards";
@@ -7,12 +7,16 @@ import type { ConversationCard } from "./conversationCards";
 export type ConversationLine = {
   /** Counts the conversations: line numbers start at 1 again in each. */
   conversation: number;
+  /** The conversation it is of, when the words that started it chose one. */
+  conversationId?: string;
   line: number;
   side: "assistant" | "me";
   text: string;
   done: boolean;
   /** What the answer was made with, when the server told it. */
   toolsUsed?: ToolsUsed;
+  /** The page of the admin panel the answer is about: a button under it. */
+  offeredPage?: PanelPageOffered;
 };
 
 /** The lines and cards kept, with the assistant whose conversation they are. */
@@ -46,6 +50,7 @@ export function applyVoiceText(
   lines: ConversationLine[],
   message: VoiceText,
   conversation = 0,
+  conversationId?: string,
 ): ConversationLine[] {
   const side = message.from === "assistant" ? "assistant" : "me";
   const lastOfPerson = lines.map((entry) => entry.side).lastIndexOf("me");
@@ -72,6 +77,7 @@ export function applyVoiceText(
     ...lines,
     {
       conversation,
+      ...(conversationId === undefined ? {} : { conversationId }),
       line: message.line,
       side,
       text: message.append,
@@ -80,15 +86,31 @@ export function applyVoiceText(
   ];
 }
 
-/** Keeps what an answer was made with on its line: the assistant's newest. */
+/** Keeps something on the line of an answer: the assistant's newest. */
+function onNewestAnswer(
+  lines: ConversationLine[],
+  added: Pick<ConversationLine, "toolsUsed" | "offeredPage">,
+): ConversationLine[] {
+  const newest = lines.map((entry) => entry.side).lastIndexOf("assistant");
+  return lines.map((entry, index) =>
+    index === newest ? { ...entry, ...added } : entry,
+  );
+}
+
+/** Keeps what the newest answer was made with. */
 export function applyToolsUsed(
   lines: ConversationLine[],
   toolsUsed: ToolsUsed,
 ): ConversationLine[] {
-  const newest = lines.map((entry) => entry.side).lastIndexOf("assistant");
-  return lines.map((entry, index) =>
-    index === newest ? { ...entry, toolsUsed } : entry,
-  );
+  return onNewestAnswer(lines, { toolsUsed });
+}
+
+/** Keeps the page that the newest answer is about. */
+export function applyOfferedPage(
+  lines: ConversationLine[],
+  offeredPage: PanelPageOffered,
+): ConversationLine[] {
+  return onNewestAnswer(lines, { offeredPage });
 }
 
 /** The advanced line, such as "Screen composed. Tools: timers.set_timer". */
@@ -106,6 +128,7 @@ export function advancedLine(toolsUsed: ToolsUsed): string {
  * One message entry per line, in order, and each card after the lines that
  * were there when it came. `advanced`: with the advanced line under an answer.
  * `largeCardIds`: the cards that show large, as wide as the thread.
+ * `drawOfferedPage`: the button under an answer. Without it there is none.
  */
 export function conversationEntries(
   lines: ConversationLine[],
@@ -114,7 +137,12 @@ export function conversationEntries(
   {
     advanced = true,
     largeCardIds = [],
-  }: { advanced?: boolean; largeCardIds?: readonly string[] } = {},
+    drawOfferedPage,
+  }: {
+    advanced?: boolean;
+    largeCardIds?: readonly string[];
+    drawOfferedPage?: (page: PanelPageOffered) => ReactNode;
+  } = {},
 ): ConversationEntry[] {
   const cardsAfter = (count: number) =>
     cards
@@ -141,6 +169,15 @@ export function conversationEntries(
             ? advancedLine(entry.toolsUsed)
             : undefined,
       },
+      ...(entry.offeredPage && drawOfferedPage
+        ? [
+            {
+              kind: "card" as const,
+              id: `page-${index}`,
+              card: drawOfferedPage(entry.offeredPage),
+            },
+          ]
+        : []),
       ...cardsAfter(index + 1),
     ]),
   ];

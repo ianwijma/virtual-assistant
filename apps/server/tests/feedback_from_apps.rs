@@ -5,10 +5,14 @@ mod common;
 
 use common::client::TestClient;
 use common::{SmtpSink, start_server};
-use heem_protocol::admin::{ListReports, PreviewReport, ReportPreviewed, ReportsListed};
+use heem_protocol::admin::{
+    FindReportOfNotification, ListReports, PreviewReport, ReportOfNotification, ReportPreviewed,
+    ReportsListed,
+};
 use heem_protocol::feedback::{FeedbackFiled, FeedbackKind, FileFeedback};
 use heem_protocol::notifications::NotificationDelivered;
 use heem_protocol::people::Role;
+use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::DeviceForm;
 use tracing_subscriber::filter::{LevelFilter, Targets};
@@ -76,6 +80,7 @@ async fn a_bug_report_from_a_device_reaches_every_admin_with_both_sets_of_log_li
         platform: "linux".to_string(),
         device_type: "Desktop".to_string(),
         app_log_lines: vec!["app line one".to_string(), "app line two".to_string()],
+        pictures_base64: Vec::new(),
     };
     let filed: FeedbackFiled = filing_device.ask(&report).await;
     assert!(!filed.report_key.is_empty());
@@ -97,6 +102,15 @@ async fn a_bug_report_from_a_device_reaches_every_admin_with_both_sets_of_log_li
                     .contains("The lights page stays empty.")
         );
     }
+
+    // A phone that was touched on the notification knows its id only. The server
+    // says which report it is, and only to an admin.
+    let find = FindReportOfNotification {
+        notification_id: first_report_ids[0].clone(),
+    };
+    let found: ReportOfNotification = first_admin.ask(&find).await;
+    assert_eq!(found.report_key.as_ref(), Some(&filed.report_key));
+    let _: PermissionDenied = filing_device.ask(&find).await;
 
     let listed: ReportsListed = second_admin.ask(&ListReports {}).await;
     assert_eq!(listed.reports.len(), 1);

@@ -135,13 +135,125 @@ test("Discard on the leave sheet goes on", async () => {
 test("a link that opens in this tab goes to its page, and unsaved changes ask first", async () => {
   server.refuses = false;
   await changedNotifications();
-  window.location.hash = "admin_link=abc&page=features%2Ffeedback";
+  window.location.hash = "admin_link=abc&page=feedback";
   await waitFor(() => expect(leaveSheet()).not.toBeNull());
   expect(window.location.href).not.toContain("abc");
   await pressOnSheet("Discard");
   // The page has other headings of this level.
   await screen.findByRole("heading", { level: 2, name: "Feedback" });
   expect(leaveSheet()).toBeNull();
+  expect(window.location.pathname).toBe("/feedback");
+});
+
+const path = () => window.location.pathname;
+const goBack = () => act(async () => history.back());
+
+test("every page and what is open on it has an address, and Back follows", async () => {
+  showFrame();
+  await press(/^AI tools/);
+  expect(path()).toBe("/ai-tools");
+  await press(/^Assistants/);
+  await userEvent.click(await screen.findByRole("button", { name: /Heem/ }));
+  const assistant = path();
+  expect(assistant).toMatch(/^\/assistants\/.+/);
+  await press(/^Requests/);
+  await userEvent.click(await screen.findByRole("button", { name: /sam/ }));
+  expect(path()).toBe("/requests/1");
+  await screen.findByRole("heading", { level: 1, name: /^sam, / });
+
+  await goBack();
+  await waitFor(() => expect(path()).toBe("/requests"));
+  await screen.findByRole("heading", { level: 1, name: "Requests" });
+  await goBack();
+  await waitFor(() => expect(path()).toBe(assistant));
+  await screen.findByLabelText(/^Personality/);
+  await act(async () => history.go(-2));
+  await waitFor(() => expect(path()).toBe("/ai-tools"));
+  await act(async () => history.forward());
+  await waitFor(() => expect(path()).toBe("/assistants"));
+  expect(heading()).toBe("Assistants");
+});
+
+test("Back asks first when something is unsaved, and Stay keeps the address", async () => {
+  server.refuses = false;
+  showFrame();
+  await press(/^Timers/);
+  await press(/^Notifications/);
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Add a rule" }),
+  );
+  await press("Done");
+  await goBack();
+  await waitFor(() => expect(leaveSheet()).not.toBeNull());
+  await waitFor(() => expect(path()).toBe("/notifications"));
+  await pressOnSheet("Stay");
+  expect(heading()).toBe("Notifications");
+
+  await goBack();
+  await waitFor(() => expect(leaveSheet()).not.toBeNull());
+  await waitFor(() => expect(path()).toBe("/notifications"));
+  await pressOnSheet("Discard");
+  await waitFor(() => expect(heading()).toBe("Timers"));
+  expect(path()).toBe("/timers");
+  expect(leaveSheet()).toBeNull();
+});
+
+test("Back and a reload ask about a secret that is typed in the Vault", async () => {
+  showFrame();
+  await press(/^Timers/);
+  await press(/^Vault/);
+  const asksToStay = () =>
+    !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  await press("Add a secret");
+  expect(asksToStay()).toBe(false);
+  await userEvent.type(screen.getByLabelText("Value"), "s3cret");
+  expect(asksToStay()).toBe(true);
+
+  await goBack();
+  await waitFor(() => expect(leaveSheet()).not.toBeNull());
+  await pressOnSheet("Stay");
+  await waitFor(() => expect(path()).toBe("/vault"));
+  expect(screen.getByLabelText<HTMLInputElement>("Value").value).toBe("s3cret");
+
+  await goBack();
+  await waitFor(() => expect(leaveSheet()).not.toBeNull());
+  await pressOnSheet("Discard");
+  await waitFor(() => expect(path()).toBe("/timers"));
+  expect(asksToStay()).toBe(false);
+});
+
+test("the panel opens at the place in the address", async () => {
+  render(
+    <ReducedMotionProvider reduced>
+      <Frame
+        bridge={bridge}
+        opened={{
+          householdName: "Home",
+          place: { page: "feedback", item: "gone" },
+        }}
+      />
+    </ReducedMotionProvider>,
+  );
+  await screen.findByText("That report is not waiting any more.");
+  expect(path()).toBe("/feedback/gone");
+  // No other report stands in its place, with buttons that work.
+  expect(screen.queryByText("Mark as reported")).toBeNull();
+});
+
+test("a member at an admin's address lands on their own page", () => {
+  render(
+    <ReducedMotionProvider reduced>
+      <Frame
+        bridge={bridge}
+        opened={{
+          householdName: "Home",
+          role: "member",
+          place: { page: "people", item: "p2" },
+        }}
+      />
+    </ReducedMotionProvider>,
+  );
+  expect(path()).toBe("/profile");
 });
 
 test("on a phone, a discarded assistant and provider key are not kept", async () => {

@@ -138,6 +138,10 @@ from the screens that Tauri draws. It covers:
   [notifications and routing](../server/notifications-and-routing.md#a-phone-with-the-app-closed);
 - sound routing, and the light sensor.
 
+A touch on a notification in the phone's own list opens Heem. The
+notification of a feedback report goes on to the admin panel in the
+browser, at that report. See [feedback](../server/feedback.md).
+
 The core has an entry point that works without the screens. A phone has
 one relay, which belongs to the app's process and not to its screens:
 
@@ -262,8 +266,11 @@ drawn is not yet looked into.
   The client's screens pad their content with the larger of
   `env(safe-area-inset-*)` and `--android-inset-*`, defined once in
   `apps/client/src/safe-area.css`, and the page asks for the full screen
-  with `viewport-fit=cover`. The set-up and chat screens do so; the other
-  screens follow in their own packages.
+  with `viewport-fit=cover`. Every screen does so, and every layer over
+  them: sheets, the call and its stage, and the notification cards. A layer
+  that dims the screen runs behind the bars; what it holds does not. The
+  page also asks the shell for the sizes when it starts
+  (`window.HeemBars`), as sizes set while a page loads are lost.
 - **The app is sideloaded for now and is not in a store.** Every APK,
   built locally or by CI, is signed with one fixed test key that is kept
   in the repository, `sideload-test.jks` in the Android project, and is
@@ -347,6 +354,9 @@ dependency under the GPL that lacks such a permission. See
 - Two alarms or timers ring on a phone at once. What does Stop do?
   Reading: they are one ring with both names, and Stop ends both. So does
   Snooze.
+- A touch on the notification of a report opens the admin panel. What
+  does a touch on any other notification do?
+  Reading: it opens Heem. Before, it did nothing.
 - May a phone listen during a call with Heem when its switches are off?
   Reading: yes. The person started the call, so it has the microphone until
   the call ends, also when the phone is locked meanwhile.

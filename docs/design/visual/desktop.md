@@ -55,15 +55,22 @@ Status: agreed.
   it opens on the screen that has focus; on GNOME that needs the
   project's GNOME extension. See
   [the desktop client](../technical/clients/desktop.md#linux-desktops).
-- **The launcher closes on a click elsewhere, in every view,** the
-  settings included. With unsaved changes in the settings it asks first:
-  Save, Discard or Stay.
+- **The launcher closes on a click elsewhere, in every view.**
 - **The window grows smoothly.** It is narrow for a plain list and
   widens with a short animation for a view with a preview, and stays
   centred.
+- **A person can make the launcher wider, narrower, higher and lower,** by
+  dragging its edge, in every view. (reading) It does not get smaller than
+  360 by 320. The list, the view with a preview and an area each keep the
+  size they were given until the app stops.
+- **A view of the launcher has a Back button,** at the left of the search
+  line. It goes one view back at once. Esc does that too, after it has
+  cleared the words in the search line, and works wherever the keyboard is.
+- **Words of a reply that were not sent stay with their notification** until
+  they are sent, the person clears them or somebody else signs in.
 - **The launcher remembers where it was.** Opened again within about a
-  minute, it shows the view and the state it was closed in, such as the
-  settings page that was open. After that it opens in its neutral state.
+  minute, it shows the view and the state it was closed in, such as the list
+  that was open. After that it opens in its neutral state.
 - **For now only the clipboard has a preview.** The launcher keeps
   several kinds of view, so that a later feature can use the one that
   fits it.
@@ -80,18 +87,15 @@ Status: agreed.
   notification of the system. See
   [notifications](../technical/clients/desktop.md#notifications) and
   [Linux desktops](../technical/clients/desktop.md#linux-desktops).
-- **The settings of the device are a view of the launcher.** They are
-  opened from the launcher, as in Raycast, and the launcher shows them in
-  place of its list. They can also be opened from an icon in the system
-  tray. There is no separate application for them.
-- **The settings are laid out like the admin panel, in three columns:**
-  a side bar of groups with a search field, a list of the chosen group's
-  settings, and the chosen setting's page with its control and a
-  sentence that explains it. The window is larger than the launcher's
-  list. See [admin panel](admin-panel.md). This is "Three columns" on
-  [the second desktop settings board](examples/desktop-settings-board-2.html),
-  and the designs before it are on
-  [the first](examples/desktop-settings-board.html).
+- **The settings of the device have a window of their own,** opened from
+  the launcher, with Ctrl and the comma there, and from the icon in the
+  system tray. Closing it with changes that are not saved asks first: Save,
+  Discard or Stay. Esc closes it too.
+- **The settings are laid out like the admin panel:** the app's side bar with
+  a search field, the groups with their icons and the person at its foot, and
+  beside it the page of the chosen group. Both stand on the backdrop. The
+  Voice group has its pages in a list beside the open one. See
+  [admin panel](admin-panel.md).
 - **In a window under 768 px the settings show one thing at a time:**
   first the list of groups with the search, then the page of the chosen
   group with "Settings" at its top to go back. The phone app has the same.
@@ -99,9 +103,8 @@ Status: agreed.
   changed stays, and the list has the Save bar too. A window made narrow
   keeps the page that is open.
 - **The side bar of groups has the `SideBar` component's width:** 240 px
-  roomy and 216 px compact (`--side-w`, decision 1989). The list of the
-  group's settings and the chosen setting's page take the rest of the
-  window.
+  roomy and 216 px compact (`--side-w`, decision 1989). The page takes the
+  rest of the window.
 - **The settings groups are Look, General, Voice, Account, Sound and
   Notifications.** Look holds light and dark, density, glass level,
   see-through launcher, reduce motion and the chat text size; Sound holds
@@ -115,8 +118,8 @@ Status: agreed.
   shows the same setting. See
   [the microphone on the desktop](voice-enrolment.md#the-microphone-on-the-desktop).
 - **The listening switch and the push-to-talk keys sit on a page in the
-  Voice group.** It is one of the pages of the three-column settings
-  view, with the same controls and Save bar as the others. It is drawn
+  Voice group.** It is one of the pages of the settings,
+  with the same controls and Save bar as the others. It is drawn
   in [the listening page](components/screens/listening.html), approved as
   drawn (design A). When the lock state cannot be read, the switch keeps
   the person's choice and the banner says it is not listening. On
@@ -150,7 +153,7 @@ Status: agreed.
 - **The launcher returns to its neutral state after one minute.**
 - **The tray icon's menu holds:** open the launcher, open the assistant, mute
   the microphone, the settings, whether it listens, the state of the
-  connection, and quit. The launcher and the mute name their key, such as
+  connection, quit, and the version. The launcher and the mute name their key, such as
   "Open the launcher (Ctrl Space)".
 - **(reading) The tray's menu says whether the computer listens, and why
   not:** "Listening", "Listening is paused by Zoom" or "Listening is off".
@@ -163,8 +166,7 @@ Status: agreed.
   are the commands to bind in the desktop's own settings (decision 2341).
 - **The last step of the set-up names the launcher's key** in a line on
   the accent: "Open Heem from any app with Ctrl Space" (decision 2340).
-- **In the settings Esc first clears a search,** and then returns to the
-  list.
+- **In the settings Esc first clears a search,** and then closes the window.
 - **A notification is answered in the launcher's notification centre,**
   not on the card. The card on the desktop does not take the keyboard.
   The centre is opened like any view, and its rows are used with the
@@ -190,9 +192,9 @@ Status: agreed.
   time passes. See [approvals](../technical/server/approvals.md).
 - **The order of the actions follows this device's own use,** with recent
   use weighing more. Nothing is sent to the server.
-- **(reading) The launcher has no conversation of its own:** no chat bar in
-  place of the search line, and no wide layout for talking. The assistant's
-  window has it.
+- **(reading) Talking is in the assistant's window,** not in the launcher:
+  there is no chat bar in place of the search line. Typed chats are in the
+  launcher, see [the areas](#the-areas-in-the-launcher).
 - **The search line has a row of chips under it,** the person's four areas
   and All. The list shows "Running now" first, then every action with its
   keys at the end, and the highlighted row shows Enter. The foot has the
@@ -208,6 +210,42 @@ Status: agreed.
 - **The account switch shows the people as photos in their rings, and then
   asks for a passcode.** Where the accounts on a shared computer come from
   is for the technical design.
+
+## The areas in the launcher
+
+The launcher holds every area, as Raycast holds its commands. There is no
+main window with areas on a person's computer.
+
+- **An area is a set of actions, not one page.** Each is found in the
+  search. "Chats" lists the conversations and "New chat" starts one;
+  "Lists" lists the lists and "New list" makes one. (reading) A list or a
+  recent chat is an action of its own too, such as "Wish list".
+- **Enter or a click on a row of such a list opens that one.** Esc and Back
+  go from it to its list, and from the list to the launcher's first page.
+- **What is open stands under the search line and the chips,** with Back at
+  the top left. The window gets wider for it: 760 by 560. Beside an open
+  list or chat is the column of all of them.
+- **Ctrl N makes a new one** in the lists and the chats.
+- **The keyboard goes into what was opened:** to the bar of a chat, and in any
+  other area Tab goes through it. Words typed in the search line over an open
+  area search the first page.
+- **An opened chat keeps its assistant,** also when another one is spoken to
+  meanwhile. Words that home did not take come back in the bar, with a notice.
+- **A chat whose assistant is gone can be read,** and says so; its bar is off.
+- **Overview is the launcher's first page:** what is running, and the actions
+  by use. **Notifications** is the list of all notifications. (reading) It
+  also holds the reports to review and the changes that were refused.
+- **Heem's icon opens the launcher** once the set-up is done. The window of
+  the set-up makes way for it at the end.
+- **The four chips are changed in the launcher:** "Change the four chips", or
+  Edit in the sheet of all areas. (reading) A touch on one of the four chooses
+  that place, and a touch on another area or a list puts it there.
+- **"Admin panel" is an action** that opens it in the browser, signed in.
+- **When home does not know the computer any more,** the first row is "Set up
+  this computer again".
+- **(reading) Where the desktop shows no cards of Heem,** such as GNOME on
+  Wayland without the extension, the main window stays, with the areas and the
+  cards. The icon opens it there.
 
 ## The assistant's window
 
@@ -233,14 +271,14 @@ household computer keeps its full screen.
   dot, while the assistant cannot hear the person or cannot be heard
   (decisions 2427 and 2428).
 - **"Talk to" and "Ask" in the launcher, and the assistant's line in the tray
-  menu, open the size that was used last.** The side bar of the main window
-  has no Assistant, and the main window has no page for it.
+  menu, open the size that was used last.**
 - **One tap on the button, or on the figure, starts a conversation.** It is
   open until the person presses the button again or ends it.
 - **While the window is closed, the bar appears at the top right as the
   sign that the assistant hears you,** at once for the push-to-talk key and
-  the button, and after the wake word. It goes away when the assistant is
-  done. Speech that is not for the assistant shows nothing (decision 1425).
+  the button, and after the wake word. It goes away when the assistant
+  stops listening, so a person sees whether it still does (decision 2442).
+  Speech that is not for the assistant shows nothing (decision 1425).
   A person who closed the window to keep talking gets no bar until the next
   conversation.
 - **The bar stays on top of other windows; the small and the large window do
@@ -305,9 +343,8 @@ clipboard item are decided as drawn. They are written out in
 - **A word that matches nothing leaves one row, Ask Juno, with Enter on
   it.** A search inside an area, such as the clipboard, does not fall back
   to the assistant.
-- **The foot's hints:** in the settings Enter Open and Esc Back, and Esc
-  Clear while a search is typed; in talking Enter Send and Esc Back, to the
-  search. While home cannot be reached a warning chip after the person's
+- **The foot's hints** are the keys of the open view, and Esc says Clear while
+  a search is typed. While home cannot be reached a warning chip after the person's
   name counts the changes that wait. When the window is narrow the hints drop
   from the end: Esc, then Ctrl K, and Enter stays last.
 - **The banner in the launcher says "Home cannot be reached. Copy from
@@ -333,3 +370,20 @@ clipboard item are decided as drawn. They are written out in
   with the reason when the person did not choose it.
 - What shows at login when nobody is signed in to Heem?
   Reading: the window with the set-up.
+- How small can the launcher get, and how long does it keep the size a
+  person gave it?
+  Reading: 360 by 320, and until the app stops.
+- Which actions does each area get in the launcher?
+  Reading: a list and "New" for Chat, Lists and Timers, and one action per
+  list and per recent chat.
+- What becomes of the reports to review and the refused changes of the
+  Overview page?
+  Reading: they move to "Notifications".
+- What does a chat that is opened again show of its cards?
+  Reading: its words, and only the cards of this run of the app. Cards are
+  not kept with a chat.
+- Does the main window go away too where the desktop shows no cards of Heem?
+  Reading: no, it stays there with the areas and the cards, until the
+  extension runs.
+- How does a person change the four chips without the main window?
+  Reading: in the launcher's sheet of all areas, with Edit.

@@ -486,6 +486,20 @@ first release. Each has a spoken form.
 - **What a person fills in on a composed card is sent to the assistant
   as it was typed.** The assistant checks it, and asks again when
   something is wrong.
+- **A card on which a person can choose or enter something always has a
+  button that sends it.** When the assistant leaves it out, the server adds
+  "Done" under the card's content, with the event `done`. A button that only
+  opens a page or a modal does not count.
+- **What stands on a card that is not sent goes along with the person's next
+  words,** so that someone can tick something and just go on talking. The
+  device tells the server with `a2ui.entered`, 0.3 seconds after the last
+  change and always before typed words. The server takes it from who may
+  answer the card, keeps it in memory, forgotten on restart, and gives it to
+  every turn of the card's conversation until the card is answered. It is
+  not saved in the conversation. What a guest entered is heard only on the
+  device of that card, as guests share a conversation. A card made from
+  content from outside marks that turn. A card with a password field sends
+  nothing before its button is pressed, and the server keeps nothing of one.
 - **A composed card is answered once.** It then stays visible, switched
   off. The person can go on chatting with the assistant to correct what
   they entered.
@@ -528,6 +542,10 @@ first release. Each has a spoken form.
   rounds.
 - What does the renderer cost in time against plain React? It is built,
   and this is not measured yet.
+- What goes along with the next words from a card that was not sent?
+  Reading: all the card holds at that moment, for as long as it is open and
+  the conversation is the same. A card with a password field sends nothing
+  before its button is pressed.
 - An assistant may use all of A2UI's basic catalogue (decision 2046).
   What then protects against untrusted content?
   Reading: the rule under "Untrusted content" still holds. Text always

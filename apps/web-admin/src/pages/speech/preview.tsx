@@ -4,21 +4,30 @@ import { Backdrop, ReducedMotionProvider } from "@heem/ui";
 import "@heem/ui/styles.css";
 import { createRoot } from "react-dom/client";
 import { interruptionTexts } from "../../turnTaking/turnTaking";
-import { createFakeSpeechApi } from "./api";
+import { createFakeSpeechApi, type SpeechApi } from "./api";
 import { SpeechPage } from "./SpeechPage";
 
-// Dev only: ?state=saved (default), changed, tested or elevenlabs (the
+// Dev only: ?state=saved (default), changed, listening, tested or elevenlabs (the
 // ElevenLabs voice chosen, which shows the referral link). ?elevenlabs= and
 // ?cartesia= give the state of a company, such as key_refused.
 const query = new URLSearchParams(location.search);
 const state = query.get("state") ?? "saved";
-const speechApi = createFakeSpeechApi(
+const fakeApi = createFakeSpeechApi(
   ["elevenlabs", "cartesia"].map((providerName) => ({
     providerName,
     keySecretName: `${providerName}_api_key`,
     state: (query.get(providerName) ?? "ready") as CloudVoiceState,
   })),
 );
+// ?parakeet= gives the reason why Parakeet cannot be loaded.
+const reason = query.get("parakeet");
+const speechApi: SpeechApi = {
+  ...fakeApi,
+  voiceList: async () => ({
+    ...(await fakeApi.voiceList()),
+    parakeet: reason ? { type: "failed", reason } : undefined,
+  }),
+};
 
 const changedDraft = {
   settings: {
@@ -75,10 +84,14 @@ if (root) {
                   ? {
                       heardText: "What is the weather today?",
                       voicePlayed: true,
-                      wakeWoke: true,
+                      wake: {
+                        transcript: "Hey, Jeff.",
+                        closest: { phrase: "Hey Jeff", score: 1, wakes: true },
+                      },
                     }
                   : undefined
               }
+              listening={state === "listening"}
             />
           </Backdrop>
         </HeemIconProvider>

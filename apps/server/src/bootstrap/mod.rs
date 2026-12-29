@@ -6,6 +6,7 @@ mod device_control;
 mod log_expiry;
 mod lone_wake;
 pub(crate) mod notifications;
+mod panel_pages;
 mod routes;
 mod speech;
 mod spoken_notifications;
@@ -31,7 +32,7 @@ use tokio::task::JoinHandle;
 pub use approvals::send_due_approval_reminders;
 pub use notifications::{
     HOUSEHOLD_TIME_ZONE_SETTING, HouseholdCalendar, NOTIFICATION_ROUTING_RULES_SETTING,
-    TIME_ZONE_FROM_DEVICE_SETTING, is_known_time_zone,
+    QUIET_HOURS_SETTING, TIME_ZONE_FROM_DEVICE_SETTING, is_known_time_zone,
 };
 pub(crate) use routes::served_admin_dir;
 pub use routes::{http_router, https_router};
@@ -298,12 +299,14 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         spawn_timer_ticks(state.clone()),
         crate::glance::spawn_glance_ticks(state.clone()),
         tokio::spawn(state.email.clone().run_watch(Duration::from_secs(60))),
+        tokio::spawn(state.digests.clone().run()),
         spawn_approval_turns(state.clone()),
         voice::spawn_summoning_ticks(state.clone()),
         spawn_approval_reminder_ticks(state.clone()),
         spawn_clipboard_expiry(state.clone()),
         log_expiry::spawn_log_expiry(state.clone()),
         spawn_update_check(state.clone()),
+        tokio::spawn(state.usage_limits.clone().run()),
         spawn_database_copy_removal(state.clone()),
         addresses.spawn(state.clone()),
         speech_reloads,

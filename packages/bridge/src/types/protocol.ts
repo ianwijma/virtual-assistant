@@ -30,6 +30,8 @@ export type DeviceId = string;
 
 export type AssistantId = string;
 
+export type ConversationId = string;
+
 export type ListId = string;
 
 export type GalleryId = string;
@@ -805,7 +807,13 @@ text: string,
  * card. When it is gone, or not the person's, the reply is `email.email`
  * without one, and no turn starts.
  */
-about_email?: AboutEmail, };
+about_email?: AboutEmail, 
+/**
+ * The conversation the words go into. Absent: the one that goes on, or a new one when
+ * none does. A chosen one is named in a `conversations.entered`; one that is not the
+ * person's own is answered with `permission.denied`, and no turn starts.
+ */
+conversation?: ChosenConversation, };
 
 export type Speaker = "heard" | "typed" | "assistant";
 
@@ -900,6 +908,120 @@ clause_text: string,
 clause_start_sample: number, };
 
 export type Closed = Record<string, never>;
+
+export type ConversationPlace = { 
+/**
+ * When something was last said in it.
+ */
+last_active_at: Timestamp, 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, };
+
+export type ConversationsList = { 
+/**
+ * Only what comes after this one: the last of the page before. Absent for the first
+ * page.
+ */
+after?: ConversationPlace, };
+
+export type ConversationSummary = { 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, 
+/**
+ * The assistant it is with.
+ */
+assistant: AssistantId, 
+/**
+ * The first words of the person, cut when they are long. Absent when they said none,
+ * as in a summary of an email.
+ */
+first_words?: string, 
+/**
+ * When something was last said in it.
+ */
+last_active_at: Timestamp, 
+/**
+ * Words may go into it. False: it can only be read, as its assistant was removed, or
+ * does not answer this person on this device any more.
+ */
+can_go_on: boolean, };
+
+export type ConversationsPage = { 
+/**
+ * Newest first.
+ */
+conversations: Array<ConversationSummary>, 
+/**
+ * There are older ones.
+ */
+has_more: boolean, };
+
+export type ConversationRead = { 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, 
+/**
+ * Only the lines before this one. Absent for the newest lines.
+ */
+before_line?: number, };
+
+export type ConversationLine = { 
+/**
+ * Its number, as in `voice.text`. A number is left out where no line was shown. An
+ * answer that was cut off has the number of the line after it.
+ */
+line: number, 
+/**
+ * Who it is from.
+ */
+from: Speaker, 
+/**
+ * The words.
+ */
+line_text: string, 
+/**
+ * When it was said.
+ */
+said_at: Timestamp, };
+
+export type ConversationLines = { 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, 
+/**
+ * The assistant it is with.
+ */
+assistant: AssistantId, 
+/**
+ * Oldest first.
+ */
+lines: Array<ConversationLine>, 
+/**
+ * There are earlier lines.
+ */
+has_more: boolean, };
+
+export type ChosenConversation = { "choice": "new" } | { "choice": "kept", 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, };
+
+export type ConversationEntered = { 
+/**
+ * The conversation.
+ */
+conversation_id: ConversationId, 
+/**
+ * The assistant it is with.
+ */
+assistant: AssistantId, };
 
 export type StartCall = { 
 /**
@@ -1611,7 +1733,8 @@ export type Pong = Record<string, never>;
 
 export type AudioFrame = { 
 /**
- * The samples. A full frame has `FRAME_SAMPLES` of them.
+ * The samples. A full frame has `FRAME_SAMPLES` of them, or `SPEECH_FRAME_SAMPLES`
+ * when it is speech.
  */
 samples: Array<number>, };
 
@@ -1697,6 +1820,106 @@ envelope: Envelope, } | { "step": "server",
  */
 envelope: Envelope, } | { "step": "disconnected" } | { "step": "reconnected" };
 
+export type PanelPageOffered = { 
+/**
+ * The assistant that answers.
+ */
+assistant: AssistantId, 
+/**
+ * The name of the page, for the button.
+ */
+page_name: string, 
+/**
+ * The page's address in the panel, without the first `/`, such as `ai-providers`.
+ */
+page_address: string, };
+
+export type PersonDetails = { 
+/**
+ * What the assistants call the person, when that is not their name.
+ */
+called_name?: string, 
+/**
+ * The birthday.
+ */
+birthday?: CalendarDate, 
+/**
+ * What the person does not eat, in their own words.
+ */
+food_to_avoid?: string, };
+
+export type RememberedFact = { 
+/**
+ * The id of the fact.
+ */
+fact_id: string, 
+/**
+ * The sentence.
+ */
+fact_text: string, 
+/**
+ * It was kept by an assistant, in a conversation. When false, the person wrote it.
+ */
+kept_by_assistant: boolean, 
+/**
+ * The name of that assistant, while it exists.
+ */
+assistant_name?: string, 
+/**
+ * When it was kept.
+ */
+kept_at: Timestamp, };
+
+export type ReadAboutYou = Record<string, never>;
+
+export type SavePersonDetails = { 
+/**
+ * The fields as the person saw them saved when they changed them.
+ */
+seen_details: PersonDetails, 
+/**
+ * The fields as they are to be.
+ */
+details: PersonDetails, };
+
+export type AddFact = { 
+/**
+ * The sentence.
+ */
+fact_text: string, };
+
+export type ChangeFact = { 
+/**
+ * The id of the fact.
+ */
+fact_id: string, 
+/**
+ * The new sentence.
+ */
+fact_text: string, };
+
+export type RemoveFact = { 
+/**
+ * The id of the fact.
+ */
+fact_id: string, };
+
+export type AboutYouChangedMeanwhile = { 
+/**
+ * What is known now.
+ */
+known: AboutYou, };
+
+export type AboutYou = { 
+/**
+ * What has a field of its own.
+ */
+details: PersonDetails, 
+/**
+ * The sentences, oldest first.
+ */
+facts: Array<RememberedFact>, };
+
 export type RoomId = string;
 
 export type AssistantOwner = { "type": "household" } | { "type": "person", 
@@ -1733,6 +1956,22 @@ figure_id: string,
  * The choice made for each option: option name to choice name.
  */
 choices: { [key in string]: string }, };
+
+export type ElevenLabsVoice = { 
+/**
+ * The model, for example `eleven_v4_turbo`.
+ */
+model_name: string, 
+/**
+ * How steady the voice is, from 0 (lively) to 100 (always the same).
+ * Absent while nobody has set it.
+ */
+stability_percent?: number, 
+/**
+ * How close it stays to the original voice, from 0 to 100. Absent while
+ * nobody has set it.
+ */
+similarity_percent?: number, };
 
 export type AssistantDraft = { 
 /**
@@ -1801,7 +2040,12 @@ listen_after_wake_ms?: number,
  * counts as a match, from 40 to 100. Absent keeps what is stored; a new
  * assistant then uses the default of 60. Only an admin sets it.
  */
-strictness_percent?: number, };
+strictness_percent?: number, 
+/**
+ * How it speaks with a voice of ElevenLabs. Absent keeps what is stored.
+ * Only an admin sets it.
+ */
+elevenlabs_voice?: ElevenLabsVoice, };
 
 export type AssistantRecord = { 
 /**
@@ -1874,7 +2118,12 @@ listen_after_wake_ms?: number,
  * counts as a match, from 40 to 100. Absent means no stored row: the
  * default of 60 applies.
  */
-strictness_percent?: number, };
+strictness_percent?: number, 
+/**
+ * How it speaks with a voice of ElevenLabs. Absent means no stored row:
+ * the default model, and the voice's own settings.
+ */
+elevenlabs_voice?: ElevenLabsVoice, };
 
 export type SettingOwner = { "type": "household" } | { "type": "person", 
 /**
@@ -1962,7 +2211,12 @@ has_photo: boolean,
 /**
  * The devices of the person.
  */
-devices: Array<DeviceId>, };
+devices: Array<DeviceId>, 
+/**
+ * How many things the assistants know about the person. What they are is on the
+ * person's own page "About you" only.
+ */
+known_things_count: number, };
 
 export type ListedInvite = { 
 /**
@@ -2046,7 +2300,11 @@ filed_at: Timestamp,
 /**
  * Where it is in its life.
  */
-status: FeedbackStatus, };
+status: FeedbackStatus, 
+/**
+ * It is sent, but its pictures could not be put into the issue.
+ */
+is_missing_pictures: boolean, };
 
 export type ReportAttachmentKind = "fact" | "log_line";
 
@@ -2276,6 +2534,26 @@ key_secret_name: string,
  */
 state: CloudVoiceState, };
 
+export type CloudTranscriptionProvider = { 
+/**
+ * The provider's name, as in the setting `speech_to_text_provider`.
+ */
+provider_name: string, 
+/**
+ * The name its key has in the vault.
+ */
+key_secret_name: string, 
+/**
+ * The vault holds a key for it.
+ */
+has_key: boolean, };
+
+export type ParakeetState = { "type": "ready" } | { "type": "not_ready" } | { "type": "failed", 
+/**
+ * Why, written for the admin.
+ */
+reason: string, };
+
 export type VoicesListed = { 
 /**
  * The voices. Empty while the server has none.
@@ -2284,7 +2562,15 @@ voices: Array<ListedVoice>,
 /**
  * The cloud voice companies the server knows.
  */
-cloud_providers: Array<CloudVoiceProvider>, };
+cloud_providers: Array<CloudVoiceProvider>, 
+/**
+ * The companies that can write down speech.
+ */
+transcription_providers: Array<CloudTranscriptionProvider>, 
+/**
+ * How Parakeet on this server is doing, while it is the saved choice for speech to text.
+ */
+parakeet?: ParakeetState, };
 
 export type Favourite = { "type": "voice", 
 /**
@@ -2332,7 +2618,11 @@ language: string,
 /**
  * The sentence. A fixed sentence when absent.
  */
-sentence?: string, };
+sentence?: string, 
+/**
+ * How a voice of ElevenLabs is to speak it. Absent: as it does by itself.
+ */
+elevenlabs_voice?: ElevenLabsVoice, };
 
 export type VoiceTested = { 
 /**
@@ -2342,23 +2632,58 @@ frames: Array<AudioFrame>, };
 
 export type TestTranscription = { 
 /**
- * The speech-to-text provider. The household's choice when absent.
+ * The language of the sound, for example `en`.
  */
-provider_name?: string, 
+language: string, 
 /**
- * The language of the clip, for example `en`.
+ * What was said, in microphone frames, in order.
  */
-language: string, };
+frames: Array<AudioFrame>, };
 
 export type TranscriptionTested = { 
 /**
- * The provider transcribed the clip.
- */
-works: boolean, 
-/**
- * What the provider heard. Empty when it did not work.
+ * The words. Empty when no speech was heard.
  */
 transcript: string, };
+
+export type TestWakeWord = { 
+/**
+ * The language of the sound, for example `en`.
+ */
+language: string, 
+/**
+ * What was said, in microphone frames, in order.
+ */
+frames: Array<AudioFrame>, 
+/**
+ * The lowest score that wakes, from 0 to 1, as on the page: it may not be saved yet.
+ */
+needed_score: number, };
+
+export type ClosestWakePhrase = { 
+/**
+ * The phrase, as the household typed it.
+ */
+phrase: string, 
+/**
+ * How alike it was, from 0 to 1.
+ */
+score: number, 
+/**
+ * It would have woken the assistant.
+ */
+wakes: boolean, };
+
+export type WakeWordTested = { 
+/**
+ * The words that were heard. Empty when no speech was heard.
+ */
+transcript: string, 
+/**
+ * The wake phrase of an assistant that came closest. Absent when nothing was heard, or
+ * no assistant has a wake phrase.
+ */
+closest?: ClosestWakePhrase, };
 
 export type TryWakePhrase = { 
 /**
@@ -2479,6 +2804,19 @@ export type ReportsListed = {
  */
 reports: Array<ListedReport>, };
 
+export type FindReportOfNotification = { 
+/**
+ * The notification.
+ */
+notification_id: NotificationId, };
+
+export type ReportOfNotification = { 
+/**
+ * The report's key. None for a notification that is about no report, or is
+ * gone.
+ */
+report_key?: string, };
+
 export type PreviewReport = { 
 /**
  * The key of the report.
@@ -2494,6 +2832,11 @@ repository: string,
  * The issue title.
  */
 title: string, 
+/**
+ * The title as it was written, to edit it. `title` has invisible breaks
+ * where GitHub would make a mention or a reference of it.
+ */
+written_title: string, 
 /**
  * The issue text, in Markdown.
  */
@@ -2519,13 +2862,19 @@ filed_at: Timestamp,
  */
 device_type?: string, 
 /**
- * The person's own words, as they stand in the issue.
+ * The words as they stand in the issue: the person's own, or an admin's
+ * edit of them.
  */
 words: string, 
 /**
  * Every fact and log line, the removed ones too.
  */
 report_attachments: Array<ReportAttachment>, 
+/**
+ * Every picture, the removed ones too. `feedback.read_picture` gives the
+ * picture itself.
+ */
+report_pictures: Array<ReportPicture>, 
 /**
  * Where the report is in its life.
  */
@@ -2534,6 +2883,11 @@ report_status: FeedbackStatus,
  * The address of the issue, once it is sent.
  */
 issue_url?: string, 
+/**
+ * Why the pictures of a sent report are not in its issue. Absent when they
+ * are, and when there are none.
+ */
+pictures_problem?: string, 
 /**
  * Whether the sender has stored a GitHub token. Without one they cannot send.
  */
@@ -2571,7 +2925,24 @@ export type ReportSent = {
 /**
  * The address of the issue.
  */
-issue_url: string, };
+issue_url: string, 
+/**
+ * Why the pictures are not in the issue. Absent when they are, and when the
+ * report has none.
+ */
+pictures_problem?: string, };
+
+export type AddReportPictures = { 
+/**
+ * The key of the report.
+ */
+report_key: string, };
+
+export type LeaveReportPicturesOut = { 
+/**
+ * The key of the report.
+ */
+report_key: string, };
 
 export type SetGithubToken = { 
 /**
@@ -2602,6 +2973,76 @@ export type MarkReportReported = {
  * The key of the report.
  */
 report_key: string, };
+
+export type ReportPicture = { 
+/**
+ * The place of the picture in the report, from 0.
+ */
+picture_position: number, 
+/**
+ * Its width, in pixels.
+ */
+width: number, 
+/**
+ * Its height, in pixels.
+ */
+height: number, 
+/**
+ * Whether it is left out of the issue.
+ */
+is_removed: boolean, };
+
+export type ReadReportPicture = { 
+/**
+ * The key of the report.
+ */
+report_key: string, 
+/**
+ * The place of the picture in the report, from 0.
+ */
+picture_position: number, };
+
+export type ReportPictureRead = { 
+/**
+ * The JPEG file, as base64.
+ */
+picture_base64: string, };
+
+export type SetReportPictureRemoved = { 
+/**
+ * The key of the report.
+ */
+report_key: string, 
+/**
+ * The revision that was looked at. Refused when the report changed since.
+ */
+review_revision: number, 
+/**
+ * The place of the picture in the report, from 0.
+ */
+picture_position: number, 
+/**
+ * Whether it is left out of the issue from now on.
+ */
+is_removed: boolean, };
+
+export type EditReportText = { 
+/**
+ * The key of the report.
+ */
+report_key: string, 
+/**
+ * The revision that was looked at. Refused when the report changed since.
+ */
+review_revision: number, 
+/**
+ * The title from now on. Not empty.
+ */
+title: string, 
+/**
+ * The words from now on. Not empty.
+ */
+words: string, };
 
 export type RemoveReportAttachment = { 
 /**
@@ -2820,6 +3261,26 @@ url: string,
  * Until when the link works. It works once.
  */
 valid_until: Timestamp, };
+
+export type ReadAdminLink = { 
+/**
+ * The token from the link.
+ */
+link_token: string, };
+
+export type AdminLinkRead = { 
+/**
+ * The link is for the person who is signed in here.
+ */
+is_for_signed_in_person: boolean, 
+/**
+ * The name of the person the link is for.
+ */
+link_person_name: string, 
+/**
+ * The name of the person who is signed in here.
+ */
+signed_in_person_name: string, };
 
 export type ListCreated = { 
 /**
@@ -4054,6 +4515,48 @@ kept_for_days: number | null,
  */
 app_password: string | null, };
 
+export type EmailSignInTry = { 
+/**
+ * The server that is read.
+ */
+imap_host: string, 
+/**
+ * The port of the server that is read.
+ */
+imap_port: number, 
+/**
+ * How the server that is read is reached.
+ */
+imap_security: ImapSecurity, 
+/**
+ * The server that sends replies.
+ */
+smtp_host: string, 
+/**
+ * The port of the server that sends replies.
+ */
+smtp_port: number, 
+/**
+ * How the server that sends replies is reached.
+ */
+smtp_security: SmtpSecurity, 
+/**
+ * The name to sign in with.
+ */
+login_name: string, 
+/**
+ * The app password.
+ */
+app_password: string, };
+
+export type EmailSignInOutcome = "works" | "refused" | "unreachable";
+
+export type EmailSignInTried = { 
+/**
+ * How it went.
+ */
+outcome: EmailSignInOutcome, };
+
 export type EmailMailboxRemove = { 
 /**
  * The mailbox to remove.
@@ -4364,6 +4867,253 @@ export type TownsFound = {
  * The towns, 8 at most.
  */
 towns: Array<TownSummary>, };
+
+export type UsageService = "claude_code" | "codex" | "openrouter" | "elevenlabs" | "cartesia" | "deepgram";
+
+export type UsageUnit = "characters" | "credits" | "dollars";
+
+export type UsageAmount = { "type": "percent", 
+/**
+ * How much is used, from 0 to 100.
+ */
+used_percent: number, } | { "type": "out_of", 
+/**
+ * How much is used. It can be more than the limit.
+ */
+used_amount: number, 
+/**
+ * The limit itself.
+ */
+limit_amount: number, 
+/**
+ * What both count.
+ */
+unit: UsageUnit, } | { "type": "left", 
+/**
+ * How much is left. It can be below zero.
+ */
+left_amount: number, 
+/**
+ * What it counts.
+ */
+unit: UsageUnit, };
+
+export type UsageLimit = { 
+/**
+ * Tells it from the service's other limits, and stays the same.
+ */
+limit_key: string, 
+/**
+ * Its name for people, such as "5 hours".
+ */
+limit_name: string, 
+/**
+ * How far it is.
+ */
+amount: UsageAmount, 
+/**
+ * When it starts again. None: the service does not tell, or it never does.
+ */
+starts_again_at: Timestamp | null, };
+
+export type ServiceUsage = { 
+/**
+ * The service.
+ */
+service_name: UsageService, 
+/**
+ * Its limits, as it told them last.
+ */
+limits: Array<UsageLimit>, 
+/**
+ * When it told them. None: it has not told any.
+ */
+told_at: Timestamp | null, 
+/**
+ * Why it does not tell, or why the last try failed, in one sentence.
+ */
+problem: string | null, };
+
+export type UsageLimitsRead = Record<string, never>;
+
+export type UsageBalanceWarning = { 
+/**
+ * The service.
+ */
+service_name: UsageService, 
+/**
+ * The amount, in what the service counts.
+ */
+warn_below_amount: number, };
+
+export type UsageLimitsSettingsWrite = { 
+/**
+ * From which percentage the admins are warned, 1 to 99. None: only when a limit
+ * is reached.
+ */
+warn_at_percent: number | null, 
+/**
+ * The warnings for what is left. A service that is not in it has none.
+ */
+balance_warnings: Array<UsageBalanceWarning>, 
+/**
+ * A new admin key for Cartesia. Absent: the stored one stays. Empty: it is removed.
+ */
+cartesia_admin_key?: string, };
+
+export type UsageLimitsState = { 
+/**
+ * The services that are set up.
+ */
+services: Array<ServiceUsage>, 
+/**
+ * The services are being asked now: read again in a moment.
+ */
+is_asking: boolean, 
+/**
+ * From which percentage the admins are warned. None: only when a limit is reached.
+ */
+warn_at_percent: number | null, 
+/**
+ * The warnings for what is left, also of a service that is not in `services` now.
+ */
+balance_warnings: Array<UsageBalanceWarning>, 
+/**
+ * Whether an admin key for Cartesia is stored. The key itself is never sent.
+ */
+has_cartesia_admin_key: boolean, };
+
+export type SignInMethodsRead = Record<string, never>;
+
+export type SignInMethods = { 
+/**
+ * Google is set up.
+ */
+has_google: boolean, };
+
+export type GoogleSignInStart = Record<string, never>;
+
+export type GoogleCode = { 
+/**
+ * A secret of this device: it asks with it how the attempt stands, also on a later
+ * connection. Never shown.
+ */
+attempt_token: string, 
+/**
+ * The code to type.
+ */
+user_code: string, 
+/**
+ * The address of Google's page.
+ */
+verification_url: string, 
+/**
+ * How long the code works from now on, in milliseconds. Not a time, as the clock of
+ * the device can be wrong.
+ */
+valid_for_ms: number, };
+
+export type GoogleSignInCheck = { 
+/**
+ * The token of the [`GoogleCode`].
+ */
+attempt_token: string, };
+
+export type GoogleSignInCancel = { 
+/**
+ * The token of the [`GoogleCode`].
+ */
+attempt_token: string, };
+
+export type GoogleWaiting = Record<string, never>;
+
+export type GoogleRefusedReason = "not_set_up" | "denied" | "expired" | "unknown_account" | "account_taken" | "too_many_tries" | "unavailable";
+
+export type GoogleRefused = { 
+/**
+ * Why.
+ */
+reason: GoogleRefusedReason, };
+
+export type GoogleAccount = { 
+/**
+ * Google's own id of the account, which never changes.
+ */
+google_account_id: string, 
+/**
+ * Its email address when it was linked.
+ */
+account_email: string, 
+/**
+ * When it was linked.
+ */
+linked_at: Timestamp, };
+
+export type GoogleAccountsRead = Record<string, never>;
+
+export type GoogleAccounts = { 
+/**
+ * Google is set up. When it is not, nothing can be linked.
+ */
+is_set_up: boolean, 
+/**
+ * The accounts, the first linked first.
+ */
+accounts: Array<GoogleAccount>, };
+
+export type GoogleAccountLink = Record<string, never>;
+
+export type GoogleAccountLinkCheck = { 
+/**
+ * The token of the [`GoogleCode`].
+ */
+attempt_token: string, };
+
+export type GoogleAccountLinkCancel = { 
+/**
+ * The token of the [`GoogleCode`].
+ */
+attempt_token: string, };
+
+export type GoogleAccountUnlink = { 
+/**
+ * The account.
+ */
+google_account_id: string, };
+
+export type GoogleSettingsRead = Record<string, never>;
+
+export type GoogleSettingsWrite = { 
+/**
+ * The id of the app. None: nobody signs in with Google, and the secret goes too.
+ */
+client_id: string | null, 
+/**
+ * A new secret of the app. Absent: the stored one stays.
+ */
+client_secret?: string, };
+
+export type GoogleSettings = { 
+/**
+ * The id of the app.
+ */
+client_id: string | null, 
+/**
+ * Whether a secret is stored. The secret itself is never sent.
+ */
+has_client_secret: boolean, };
+
+export type GoogleSettingsTest = Record<string, never>;
+
+export type GoogleSettingsTested = { 
+/**
+ * Google accepts the app.
+ */
+works: boolean, 
+/**
+ * What Google said, in one sentence.
+ */
+detail: string, };
 
 export type MediaSourceKind = "open_subsonic" | "jellyfin" | "youtube";
 
@@ -5513,6 +6263,37 @@ rounds_needed: number,
  */
 shown_at_ms: number, };
 
+export type RequestToolOutcome = "done" | "failed" | "refused" | "timed_out" | "approval_needed" | "cut_off";
+
+export type RequestTimelineToolCall = { 
+/**
+ * The tool's name, such as `timer_set`.
+ */
+tool_name: string, 
+/**
+ * When it started, in milliseconds from the start of the request.
+ */
+started_at_ms: number, 
+/**
+ * When it ended, on the same clock.
+ */
+ended_at_ms: number, 
+/**
+ * How it ended.
+ */
+outcome: RequestToolOutcome, };
+
+export type RequestWords = { 
+/**
+ * What the person said or typed.
+ */
+asked_text: string, 
+/**
+ * What the assistant answered: of a spoken answer the part that was heard.
+ * Empty when it did not.
+ */
+answer_text: string, };
+
 export type RequestTimelineEntry = { 
 /**
  * The id of the timeline.
@@ -5537,7 +6318,21 @@ steps: Array<RequestTimelineStep>,
 /**
  * The cards an assistant showed, in order. Empty when it showed none.
  */
-screens: Array<RequestTimelineScreen>, };
+screens: Array<RequestTimelineScreen>, 
+/**
+ * The tools an assistant used, in the order they started.
+ */
+tool_calls: Array<RequestTimelineToolCall>, 
+/**
+ * The person typed it.
+ */
+was_typed: boolean, 
+/**
+ * The words, as long as the conversation has them. Without them for a voice
+ * that was refused, words about an email, and a request from before words
+ * were kept.
+ */
+words?: RequestWords, };
 
 export type SummoningDecisionScore = { 
 /**
@@ -5687,6 +6482,10 @@ export type ListRequestTimelines = {
  * Which timelines to return.
  */
 filter: LogFilter, 
+/**
+ * Only this one, for the page of a request that is not in the list yet.
+ */
+request_timeline_id?: number, 
 /**
  * Only timelines older than this position: the last entry of the
  * previous page. Without it the newest page is returned.
@@ -6189,11 +6988,12 @@ device_report_key: string,
  */
 kind: FeedbackKind, 
 /**
- * What the person wrote. Never changed later.
+ * What the person wrote. Kept as it is: an admin's edit is kept beside it.
  */
 words: string, 
 /**
- * The version of the app.
+ * The version of the app. The admin panel leaves it empty: it comes with
+ * the server, which fills in its own version.
  */
 app_version: string, 
 /**
@@ -6207,7 +7007,12 @@ device_type: string,
 /**
  * The app's own recent log lines, oldest first.
  */
-app_log_lines: Array<string>, };
+app_log_lines: Array<string>, 
+/**
+ * The pictures the person added, as base64 of a JPEG or PNG file, at most
+ * [`REPORT_PICTURES_MAX`]. The server keeps only what is seen in them.
+ */
+pictures_base64?: Array<string>, };
 
 export type FeedbackFiled = { 
 /**
@@ -6228,6 +7033,32 @@ device_report_key: string,
  * Why it is not kept.
  */
 reason: string, };
+
+export type DescribeReportDevice = { 
+/**
+ * Names this question, so the answer can say which one it answers.
+ */
+description_key: string, };
+
+export type ReportDeviceDescribed = { 
+/**
+ * The key of the question.
+ */
+description_key: string, 
+/**
+ * The version of the app.
+ */
+app_version: string, 
+/**
+ * For example `linux`, `android`.
+ */
+platform: string, 
+/**
+ * The app's own recent log lines, oldest first.
+ */
+app_log_lines: Array<string>, };
+
+export type ReportsChanged = Record<string, never>;
 
 export type DeviceFeedbackFile = { 
 /**
@@ -6250,7 +7081,11 @@ device_form: DeviceForm,
  * The report home refused that this one takes the place of, when the app
  * still keeps it.
  */
-replaces_device_report_key?: string, };
+replaces_device_report_key?: string, 
+/**
+ * The pictures the person added, as in `feedback.file`.
+ */
+pictures_base64?: Array<string>, };
 
 export type FeedbackOutcome = { "type": "sent" } | { "type": "waiting" } | { "type": "not_sent" } | { "type": "refused", 
 /**
@@ -6297,6 +7132,20 @@ action_name: string,
 action_values: Record<string, unknown>, 
 /**
  * The card's data as the person left it, unchanged.
+ */
+entered_values: Record<string, unknown>, };
+
+export type CardEntered = { 
+/**
+ * The card.
+ */
+card_id: CardId, 
+/**
+ * The assistant that composed it.
+ */
+assistant: AssistantId, 
+/**
+ * The card's data as it is now, unchanged.
  */
 entered_values: Record<string, unknown>, };
 
@@ -6406,6 +7255,11 @@ export type Messages = {
   "voice.speech_loudness": SpeechLoudness,
   "voice.speech_clause": SpeechClause,
   "voice.closed": Closed,
+  "conversations.list": ConversationsList,
+  "conversations.page": ConversationsPage,
+  "conversations.read": ConversationRead,
+  "conversations.lines": ConversationLines,
+  "conversations.entered": ConversationEntered,
   "call.start": StartCall,
   "call.mute": MuteCall,
   "call.end": EndCall,
@@ -6439,6 +7293,14 @@ export type Messages = {
   "health.ping": Ping,
   "health.pong": Pong,
   "figure_files.assistant_figures": AssistantFigures,
+  "help.page_offered": PanelPageOffered,
+  "about_you.read": ReadAboutYou,
+  "about_you.save_details": SavePersonDetails,
+  "about_you.add_fact": AddFact,
+  "about_you.change_fact": ChangeFact,
+  "about_you.remove_fact": RemoveFact,
+  "about_you.changed_meanwhile": AboutYouChangedMeanwhile,
+  "about_you.known": AboutYou,
   "admin.refused": AdminRefused,
   "assistants.list": ListAssistants,
   "assistants.listed": AssistantsListed,
@@ -6467,6 +7329,8 @@ export type Messages = {
   "speech.voice_tested": VoiceTested,
   "speech.test_transcription": TestTranscription,
   "speech.transcription_tested": TranscriptionTested,
+  "speech.test_wake_word": TestWakeWord,
+  "speech.wake_word_tested": WakeWordTested,
   "speech.try_wake_phrase": TryWakePhrase,
   "speech.wake_phrase_tried": WakePhraseTried,
   "setup.speech": SetupSpeech,
@@ -6484,15 +7348,23 @@ export type Messages = {
   "settings.written": SettingsWritten,
   "feedback.list": ListReports,
   "feedback.reports": ReportsListed,
+  "feedback.find_report": FindReportOfNotification,
+  "feedback.report_found": ReportOfNotification,
   "feedback.preview": PreviewReport,
   "feedback.previewed": ReportPreviewed,
   "feedback.send": SendReport,
   "feedback.sent": ReportSent,
+  "feedback.add_pictures": AddReportPictures,
+  "feedback.leave_pictures_out": LeaveReportPicturesOut,
   "feedback.set_token": SetGithubToken,
   "feedback.read_token": ReadGithubToken,
   "feedback.remove_token": RemoveGithubToken,
   "feedback.token_state": GithubTokenState,
   "feedback.mark_reported": MarkReportReported,
+  "feedback.read_picture": ReadReportPicture,
+  "feedback.picture": ReportPictureRead,
+  "feedback.set_picture_removed": SetReportPictureRemoved,
+  "feedback.edit_text": EditReportText,
   "feedback.remove_attachment": RemoveReportAttachment,
   "feedback.restore_attachment": RestoreReportAttachment,
   "feedback.remove_logs": RemoveReportLogs,
@@ -6524,6 +7396,8 @@ export type Messages = {
   "signin.code_issued": SignInCodeIssued,
   "admin_link.create": CreateAdminLink,
   "admin_link.created": AdminLinkCreated,
+  "admin_link.read": ReadAdminLink,
+  "admin_link.was_read": AdminLinkRead,
   "lists.household_read": HouseholdListsRead,
   "lists.household": HouseholdLists,
   "lists.household_names_read": HouseholdListNamesRead,
@@ -6567,6 +7441,8 @@ export type Messages = {
   "email.mailboxes.list": EmailMailboxesList,
   "email.mailboxes": EmailMailboxes,
   "email.mailbox.set": EmailMailboxSet,
+  "email.sign_in.try": EmailSignInTry,
+  "email.sign_in.tried": EmailSignInTried,
   "email.mailbox.remove": EmailMailboxRemove,
   "email.login_code.get": EmailLoginCodeGet,
   "email.login_code": EmailLoginCode,
@@ -6588,6 +7464,28 @@ export type Messages = {
   "live_information.tested": LiveInformationTested,
   "live_information.towns_find": TownsFind,
   "live_information.towns_found": TownsFound,
+  "usage_limits.read": UsageLimitsRead,
+  "usage_limits.settings_write": UsageLimitsSettingsWrite,
+  "usage_limits.state": UsageLimitsState,
+  "signin.methods_read": SignInMethodsRead,
+  "signin.methods": SignInMethods,
+  "signin.google_start": GoogleSignInStart,
+  "signin.google_code": GoogleCode,
+  "signin.google_check": GoogleSignInCheck,
+  "signin.google_cancel": GoogleSignInCancel,
+  "signin.google_waiting": GoogleWaiting,
+  "signin.google_refused": GoogleRefused,
+  "google_accounts.read": GoogleAccountsRead,
+  "google_accounts.list": GoogleAccounts,
+  "google_accounts.link": GoogleAccountLink,
+  "google_accounts.link_check": GoogleAccountLinkCheck,
+  "google_accounts.link_cancel": GoogleAccountLinkCancel,
+  "google_accounts.unlink": GoogleAccountUnlink,
+  "google_sign_in.settings_read": GoogleSettingsRead,
+  "google_sign_in.settings_write": GoogleSettingsWrite,
+  "google_sign_in.settings": GoogleSettings,
+  "google_sign_in.test": GoogleSettingsTest,
+  "google_sign_in.tested": GoogleSettingsTested,
   "media.sources.list": MediaSourcesList,
   "media.sources.listed": MediaSourcesListed,
   "media.source.connect": MediaSourceConnect,
@@ -6717,10 +7615,14 @@ export type Messages = {
   "feedback.file": FileFeedback,
   "feedback.filed": FeedbackFiled,
   "feedback.refused": FeedbackRefused,
+  "feedback.describe_device": DescribeReportDevice,
+  "feedback.device_described": ReportDeviceDescribed,
+  "feedback.reports_changed": ReportsChanged,
   "device_copy.feedback_file": DeviceFeedbackFile,
   "device_copy.feedback_outcome": DeviceFeedbackOutcome,
   "a2ui.card": ComposedCard,
   "a2ui.answer": CardAnswer,
+  "a2ui.entered": CardEntered,
   "a2ui.answer_result": CardAnswerResult,
   "a2ui.values": CardValues,
   "a2ui.values_result": CardValuesResult,

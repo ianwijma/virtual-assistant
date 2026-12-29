@@ -4,6 +4,7 @@ import {
   Avatar,
   Banner,
   Button,
+  Chip,
   DangerSection,
   EmptyLine,
   Field,
@@ -20,9 +21,16 @@ import {
   Surface,
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { NEW_ITEM } from "../../address";
 import { PHONE_QUERY, useMedia } from "../../frame/useMedia";
-import { GMAIL, GmailSteps, passwordToSend } from "../../mail/gmail";
+import {
+  GMAIL,
+  GmailSteps,
+  gmailRefusal,
+  passwordToSend,
+} from "../../mail/gmail";
 import { keptFormAfter } from "../../typed/keptTyped";
+import { useOpenItem } from "../../useOpenItem";
 import { emailTextLine, NO_BACKGROUND_MODEL } from "../ai/api";
 import { nameAndEmail } from "../member/memberCalls";
 import {
@@ -127,20 +135,97 @@ function serversOf({
   return { imapHost, imapPort, smtpHost, smtpPort, smtpSecurity };
 }
 
-/** The help under the fields of a new mailbox, for any provider and for Gmail. */
+/**
+ * A new mailbox of Gmail, made with "Use Gmail": only the address and the app
+ * password are asked. It is told by what is filled in, so it holds after a
+ * reload of the page too. Whoever types these servers with a login name of
+ * their own keeps every field.
+ */
+function isShortGmail(draft: EmailDraft): boolean {
+  return (
+    !("householdKeptForDays" in draft) &&
+    draft.mailboxKey === undefined &&
+    draft.imapHost === GMAIL.incoming.host &&
+    draft.smtpHost === GMAIL.outgoing.host &&
+    draft.loginName === ""
+  );
+}
+
+/** The help under the fields of a new mailbox. */
 const HINTS = {
-  other: {
-    // Its placeholder says it already.
-    loginName: undefined,
-    password: "Some providers want an app password here.",
-    server: "See the help pages of your mail provider.",
-  },
-  gmail: {
-    loginName: "Your full Gmail address.",
-    password: "The app password from step 3.",
-    server: "Filled in for Gmail.",
-  },
+  password: "Some providers want an app password here.",
+  server: "See the help pages of your mail provider.",
 };
+
+/** The few fields of a new Gmail mailbox, and the button that tries them. */
+function ShortGmail({
+  draft,
+  onChange,
+  people,
+  passwordLost,
+  isConnecting,
+  onConnect,
+  onUseOther,
+}: ViewProps<MailboxDraft> & {
+  people: WatchedMailboxes["people"];
+  passwordLost: boolean;
+  isConnecting: boolean;
+  onConnect: () => void;
+  onUseOther: () => void;
+}) {
+  return (
+    <SettingsGroup heading="Gmail">
+      <SettingsLine>
+        <GmailSteps passwordField="App password" onUseOther={onUseOther} />
+      </SettingsLine>
+      <SettingsLine>
+        <OwnerSelect
+          draft={draft}
+          onChange={onChange}
+          people={people}
+          disabled={isConnecting}
+        />
+        <Field
+          label="Gmail address"
+          disabled={isConnecting}
+          placeholder="name@gmail.com"
+          autoComplete="off"
+          spellCheck={false}
+          value={draft.emailAddress}
+          onValueChange={(emailAddress) => onChange({ ...draft, emailAddress })}
+        />
+        <Field
+          label="App password"
+          type="password"
+          disabled={isConnecting}
+          autoComplete="new-password"
+          placeholder="The 16 letters from Google"
+          message={
+            passwordLost && draft.newAppPassword.trim() === ""
+              ? "Type the app password again."
+              : undefined
+          }
+          value={draft.newAppPassword}
+          onValueChange={(newAppPassword) =>
+            onChange({ ...draft, newAppPassword })
+          }
+        />
+        <Button
+          kind="primary"
+          block
+          waiting={isConnecting}
+          disabled={
+            draft.emailAddress.trim() === "" ||
+            draft.newAppPassword.trim() === ""
+          }
+          onClick={onConnect}
+        >
+          Connect
+        </Button>
+      </SettingsLine>
+    </SettingsGroup>
+  );
+}
 
 /** A person here: two may have the same name. */
 const personWords = (one: WatchedMailboxes["people"][number]) =>
@@ -169,6 +254,41 @@ function ownerOptions(
   return [{ value: HOUSEHOLD, label: "Household" }, ...options];
 }
 
+/** Whose the mailbox is. */
+function OwnerSelect({
+  draft,
+  onChange,
+  people,
+  saved,
+  disabled,
+}: ViewProps<MailboxDraft> & {
+  people: WatchedMailboxes["people"];
+  saved?: Mailbox;
+  /**
+   * A save is on its way. Said here too: the list of a choice that is open
+   * lies outside the form, and stays open when only the form is disabled.
+   */
+  disabled: boolean;
+}) {
+  return (
+    <Select
+      label="Belongs to"
+      disabled={disabled}
+      changed={
+        saved !== undefined && saved.ownerPersonId !== draft.ownerPersonId
+      }
+      options={ownerOptions(people, saved?.ownerPersonId, draft.ownerPersonId)}
+      value={draft.ownerPersonId ?? HOUSEHOLD}
+      onValueChange={(value) =>
+        onChange({
+          ...draft,
+          ownerPersonId: value === HOUSEHOLD ? null : value,
+        })
+      }
+    />
+  );
+}
+
 /** One mailbox: its account, its servers, and what happens with a new email. */
 export function MailboxView({
   draft,
@@ -179,7 +299,16 @@ export function MailboxView({
   onRemove,
   removing = false,
   passwordLost = false,
+  isConnecting = false,
+  onConnect,
+  isConnected = false,
 }: ViewProps<MailboxDraft> & {
+  /** What was typed is being saved, and a new Gmail account is tried first. */
+  isConnecting?: boolean;
+  /** Tries the Gmail account that was typed, and saves it when it works. */
+  onConnect?: () => void;
+  /** It was tried and saved just now. */
+  isConnected?: boolean;
   /** An app password was typed before the browser loaded the page again. */
   passwordLost?: boolean;
   /** What the server holds. None: the mailbox is being added. */
@@ -211,47 +340,66 @@ export function MailboxView({
     onValueChange: (value: string) =>
       onChange({ ...draft, [field]: Number(value.replace(/\D/g, "")) }),
   });
-  // Gmail is chosen while its server is filled in: this holds after a reload
-  // of the page too, and ends when a person types another server.
-  const gmail = draft.imapHost.trim().toLowerCase() === GMAIL.incoming.host;
-  // The servers that were typed before "Use Gmail", for the way back.
+  // What was typed before "Use Gmail", for the way back.
   const beforeGmail = useRef<MailboxDraft>(undefined);
   // A mailbox that is there already needs no help to be made.
-  const hints = saved ? undefined : gmail ? HINTS.gmail : HINTS.other;
+  const hints = saved ? undefined : HINTS;
+  if (isShortGmail(draft)) {
+    return (
+      <ShortGmail
+        draft={draft}
+        onChange={onChange}
+        people={people}
+        passwordLost={passwordLost}
+        isConnecting={isConnecting}
+        onConnect={() => onConnect?.()}
+        onUseOther={() => {
+          const before = beforeGmail.current ?? NEW_MAILBOX;
+          onChange({
+            ...draft,
+            ...serversOf(before),
+            loginName: before.loginName,
+          });
+          beforeGmail.current = undefined;
+        }}
+      />
+    );
+  }
   return (
     <>
+      {isConnected ? (
+        <Surface>
+          <Row
+            title={draft.emailAddress}
+            description="Heem can read and send."
+            end={
+              <Chip kind="success" dot>
+                Connected
+              </Chip>
+            }
+          />
+        </Surface>
+      ) : null}
       <SettingsGroup heading="Mailbox">
         {saved ? null : (
           <SettingsLine>
-            {gmail ? (
-              <GmailSteps
-                passwordField="App password"
-                onUseOther={() => {
-                  onChange({
-                    ...draft,
-                    ...serversOf(beforeGmail.current ?? NEW_MAILBOX),
-                  });
-                  beforeGmail.current = undefined;
-                }}
-              />
-            ) : (
-              <Button
-                block
-                onClick={() => {
-                  beforeGmail.current = draft;
-                  onChange({
-                    ...draft,
-                    imapHost: GMAIL.incoming.host,
-                    imapPort: GMAIL.incoming.port,
-                    smtpHost: GMAIL.outgoing.host,
-                    smtpPort: GMAIL.outgoing.port,
-                    smtpSecurity: "tls",
-                  });
-                }}
-              >
-                Use Gmail
-              </Button>
-            )}
+            <Button
+              block
+              onClick={() => {
+                beforeGmail.current = draft;
+                onChange({
+                  ...draft,
+                  imapHost: GMAIL.incoming.host,
+                  imapPort: GMAIL.incoming.port,
+                  smtpHost: GMAIL.outgoing.host,
+                  smtpPort: GMAIL.outgoing.port,
+                  smtpSecurity: "tls",
+                  loginName: "",
+                });
+              }}
+            >
+              Use Gmail
+            </Button>
           </SettingsLine>
         )}
         {another ? (
@@ -263,21 +411,12 @@ export function MailboxView({
           </SettingsLine>
         ) : null}
         <SettingsGrid>
-          <Select
-            label="Belongs to"
-            changed={changed("ownerPersonId")}
-            options={ownerOptions(
-              people,
-              saved?.ownerPersonId,
-              draft.ownerPersonId,
-            )}
-            value={draft.ownerPersonId ?? HOUSEHOLD}
-            onValueChange={(value) =>
-              onChange({
-                ...draft,
-                ownerPersonId: value === HOUSEHOLD ? null : value,
-              })
-            }
+          <OwnerSelect
+            draft={draft}
+            onChange={onChange}
+            people={people}
+            saved={saved}
+            disabled={isConnecting}
           />
           <Field
             label="Email address"
@@ -286,7 +425,6 @@ export function MailboxView({
           />
           <Field
             label="Login name"
-            hint={hints?.loginName}
             placeholder="Often the email address"
             {...text("loginName")}
           />
@@ -576,7 +714,7 @@ function MailboxColumn({
 }
 
 /** Stands for the mailbox that is being added where a key would be. */
-const ADDING = "adding";
+const ADDING = NEW_ITEM;
 
 const FORM_NAME = "features/email/";
 
@@ -591,10 +729,13 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
   const [watched, setWatched] = useState<WatchedMailboxes>();
   // A mailbox's key, or `ADDING`. None: the page before a mailbox is chosen.
   // After a reload the one with unsaved changes is open again.
-  const [chosen, setChosen] = useState<string | undefined>(
+  const [chosen, setChosen] = useOpenItem(
+    props,
     () => keptFormAfter(FORM_NAME) || undefined,
   );
   const [removingKey, setRemovingKey] = useState<string>();
+  // The Gmail mailbox that was tried and added just now.
+  const [connectedKey, setConnectedKey] = useState<string>();
 
   /** What the page edits, out of what the server holds. */
   const editedIn = (next: WatchedMailboxes, key = chosen): EmailDraft => {
@@ -660,15 +801,29 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
         });
       }
     }
+    const typed = {
+      ...draft,
+      newAppPassword: passwordToSend(draft.imapHost, draft.newAppPassword),
+    };
+    const isGmail = isShortGmail(draft);
+    if (isGmail) {
+      typed.loginName = draft.emailAddress;
+      const outcome = await features.tryMailSignIn(typed);
+      if (outcome !== "works") {
+        throw new Error(
+          outcome === "refused"
+            ? gmailRefusal(typed.newAppPassword)
+            : "Gmail cannot be reached now. Nothing is saved. Try again.",
+        );
+      }
+    }
     const { watched: next, mailboxKey } = await features.saveMailbox(
-      {
-        ...draft,
-        newAppPassword: passwordToSend(draft.imapHost, draft.newAppPassword),
-      },
+      typed,
       saved,
     );
     setWatched(next);
     if (draft.mailboxKey === undefined) {
+      if (isGmail) setConnectedKey(mailboxKey);
       // The page of what was added opens, unless the person went elsewhere.
       setChosen((now) => (now === ADDING ? mailboxKey : now));
       // Nothing of what was typed is kept.
@@ -697,6 +852,10 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
     FORM_NAME,
   );
   const { saved, saving, clearProblem, showProblem } = state;
+  // A list that is closing still takes a press, with what it knew when it was
+  // open. So a change is refused here too, by what is true now.
+  const isSaving = useRef(saving);
+  isSaving.current = saving;
   const mailbox = watched?.mailboxes.find((one) => one.mailboxKey === chosen);
   const guard = useLeaveGuard(
     state,
@@ -774,7 +933,12 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
   return (
     <div className="relative flex min-w-0 flex-1 gap-4">
       {phone ? null : column}
-      <FeaturePage {...head} state={state} onUnsavedChanges={onUnsavedChanges}>
+      <FeaturePage
+        {...head}
+        state={state}
+        onUnsavedChanges={onUnsavedChanges}
+        hasOwnSave={state.draft !== undefined && isShortGmail(state.draft)}
+      >
         {(draft, onChange) =>
           "householdKeptForDays" in draft ? (
             <>
@@ -810,12 +974,20 @@ export function EmailPage(props: PageProps<FeaturesInterface>) {
               <MailboxView
                 draft={draft}
                 passwordLost={state.secretLost}
+                isConnecting={saving}
+                onConnect={() => void state.save()}
+                isConnected={
+                  connectedKey !== undefined &&
+                  draft.mailboxKey === connectedKey
+                }
                 saved={
                   draft.mailboxKey === undefined
                     ? undefined
                     : (saved as MailboxDraft)
                 }
-                onChange={onChange}
+                onChange={(next) => {
+                  if (!isSaving.current) onChange(next);
+                }}
                 people={watched?.people ?? []}
                 backgroundModel={watched?.backgroundModel ?? null}
                 removing={removingKey === draft.mailboxKey}

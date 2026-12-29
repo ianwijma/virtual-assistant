@@ -62,6 +62,7 @@ async fn counts(admin: &mut TestClient, filter: &LogFilter) -> [usize; 4] {
     let timelines: RequestTimelinesListed = admin
         .ask(&ListRequestTimelines {
             before: None,
+            request_timeline_id: None,
             filter: filter.clone(),
         })
         .await;
@@ -162,6 +163,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
     let timelines: RequestTimelinesListed = admin
         .ask(&ListRequestTimelines {
             before: None,
+            request_timeline_id: None,
             filter: matching.clone(),
         })
         .await;
@@ -373,6 +375,7 @@ async fn an_admin_reads_every_log_and_a_member_is_refused() {
         &mut member,
         &ListRequestTimelines {
             before: None,
+            request_timeline_id: None,
             filter: LogFilter::default(),
         },
     )

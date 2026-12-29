@@ -618,26 +618,201 @@ All of these are in [desktop](design/technical/clients/desktop.md).
     Reading: no. The reply is taken back at once and does not go out later.
     (from the review of #895) [notifications and routing]
 
+### The size of the launcher
+
+98. A person can now give the launcher another size. How small can it get,
+    and how long does it keep that size?
+    Reading: not smaller than 360 by 320. The list, the view with a preview
+    and the settings each keep their size until the app stops.
+    (from feedback 48) [visual desktop](design/visual/desktop.md)
+
+### Listening on after an answer, on a computer
+
+99. When the assistant on a computer stops listening, its window goes away.
+    How long does it listen on after an answer, without the talk key or the
+    wake word?
+    Reading: until it was quiet for 30 seconds, the household's long
+    silence, also after the talk key. The window goes with it. Its owner
+    can turn it off on the device's page, and it needs their recorded
+    voice, so that a television can be told from them. This changes
+    decision 2235 for a computer.
+    (from feedback 42 and 43) [summoning]
+
+### Cloud voices and live transcription
+
+100. "All of it for each assistant": which ElevenLabs settings has an
+    assistant without a voice of its own, which speaks with the
+    household's voice?
+    Reading: its own too. The settings belong to the assistant, not to the
+    voice. They show on its page while the voice it speaks with is one of
+    ElevenLabs, and start at v4 Turbo with the company's own values.
+    (from feedback 57) [text to speech]
+101. "A fixed list, but explore what the models support, so we can send the
+    full list." What is on it?
+    Reading: every sound and mood that ElevenLabs names for a voice.
+    Sounds: laugh, giggle, chuckle, snort, wheeze, sigh, breathe in,
+    breathe out and clear the throat. Ways of saying: whisper, sarcastic,
+    curious, excited, crying, mischievous, happy, sad, angry, annoyed,
+    appalled, thoughtful and surprised. Not on it: sound effects such as a
+    gunshot, accents and singing.
+    (from feedback 56) [reply tags]
+102. Only what is said to an assistant goes to a cloud company. Does what an
+    admin says in a test on the Speech page go there too?
+    Reading: in the test of speech to text it does when a cloud model is
+    chosen, as a test must test the chosen model. The page says so before
+    the recording starts. In the test of the wake word it never does.
+    (from the review of #902) [speech to text]
+107. Only what is said to an assistant goes to a cloud company, and with the
+     wake word in front that is known only once the sentence is finished.
+     Its answer then comes later: up to 1 second with ElevenLabs and 2 with
+     Deepgram. In an open conversation it is about 0.6 seconds, and 1 to 2.
+     Is that wait accepted?
+     Reading: yes. Privacy comes before speed here, and an admin chooses
+     the cloud.
+     (from feedback 59) [speech to text]
+108. Parakeet is downloaded when an admin chooses it. What happens to its
+     files, 656 MB, when another model is chosen later?
+     Reading: they stay on the disk, so that going back needs no second
+     download. It only leaves the memory.
+     (from feedback 39) [speech to text]
+
+### Feedback reports
+
+103. Does a report also name the version of the server?
+     Reading: yes, as a fact beside the version of the app. An admin can
+     remove it like every other fact.
+     (from feedback 45) [feedback]
+104. The pictures of a report go to a branch of the feedback repository, as
+     in the project Soap Tank. How exactly?
+     Reading: as there. The issue is made first. Then its pictures go to
+     the branch `attachments`, in a folder with the number of the issue,
+     and the issue shows them. They go only while GitHub says that the
+     repository is private: its owner and everyone they invited can see
+     them then. When it fails the issue stays and says so, and an admin
+     can try again. The token needs the right to write issues and the
+     right to write contents.
+     (from feedback 38) [feedback]
+
+### A touch on a notification, on a phone
+
+105. A touch on the notification of a report opens the admin panel. What
+     does a touch on any other notification do?
+     Reading: it opens Heem. Before, it did nothing.
+     (from feedback 52) [mobile]
+
+### The request list
+
+106. Does the request list show the words of a person who was removed?
+     Reading: no, not while they are removed. A restore brings them back.
+     (from the review of #914) [web admin]
+
+### The areas in the launcher, and a window for the settings
+
+All of these are in [visual desktop](design/visual/desktop.md).
+
+107. "Actions there should be multiple": which actions does each area get in
+    the launcher?
+    Reading: a list and "New" for Chat, Lists and Timers ("Chats", "New
+    chat", "Lists", "New list"), and one action per list and per recent
+    chat, such as "Wish list", found by its name in the search.
+    (from feedback 46)
+108. "Overview should show you the initial launcher page". What becomes of
+    what only the Overview page of the main window has: reports to review
+    and changes that were refused?
+    Reading: they move to "Notifications", which holds everything that
+    waits for the person. (from feedback 46)
+109. What does a chat that is opened again show of its cards?
+    Reading: its words, and only the cards of this run of the app. Cards are
+    not kept with a chat. (from feedback 46)
+110. Does the main window go away too where the desktop shows no cards of
+    Heem, such as GNOME on Wayland without the extension?
+    Reading: no. It stays there with the areas and the cards, until the
+    extension runs: the cards would show nowhere. (from feedback 46)
+111. How does a person change the four chips without the main window?
+    Reading: in the launcher: "Change the four chips", or Edit in the sheet
+    of all areas. A list can be one of them. (from feedback 46)
+
+### Cards and the figure
+
+112. How does the figure move while it listens?
+     Reading: as while it is idle, on top of leaning in: a small shift of
+     weight, and its wings or gills go on. Muted, it still stands still.
+     (from feedback 64) [figure animation]
+113. What goes along with the next words from a card that was not sent?
+     Reading: all the card holds at that moment, for as long as it is open
+     and the conversation is the same. A card with a password field sends
+     nothing before its button is pressed. (from feedback 66) [a2ui]
+
+### Usage limits
+
+130. "Configurable I think": what of the warnings about usage limits is set
+     by an admin?
+     Reading: from which percentage a limit is near, 80 at first. A limit
+     that is reached always tells.
+     (from feedback 70)
+     [usage limits](design/technical/server/usage-limits.md)
+
+### The digest email
+
+All of these are in [the digest email](design/technical/server/digest-email.md).
+
+131. "I think hourly should stop during the night. (Configurable) for
+     everyone": who sets the night?
+     Reading: an admin, once for the whole household. A person's own quiet
+     hours hold the hourly digest back too. (from feedback 53)
+132. What does the digest say of a mailbox whose notifications show the
+     least?
+     Reading: only how many new emails there are, as its owner chose.
+     (from feedback 53)
+133. What does the digest say of notifications forwarded from an
+     application on a computer, such as a chat program?
+     Reading: only how many there are and from which application, as those
+     words stay in the house. (from feedback 53)
+
+### Signing in with Google
+
+134. "Also another account": whom does a Google account sign in that nobody
+     linked?
+     Reading: the person with the same address, but only for an address that
+     Google itself hands out (Gmail, or a company with its mail at Google).
+     Any other account is linked first.
+     (from feedback 54)
+     [Google sign-in](design/technical/server/google-sign-in.md)
+135. What does a person see in the apps to link a Google account?
+     Reading: nothing at first. It is on their own page in the admin panel,
+     which every member can open.
+     (from feedback 54)
+     [Google sign-in](design/technical/server/google-sign-in.md)
+
 ### The app on iPhone and iPad
 
 All of these are in [mobile], and come from
 [the research into iOS](reference/ios.md).
 
-98. The owner wants to "start with a schedule" for iOS. May the building
-    start before the first release is out (decision 158)?
-    Reading: the plan is all that is made now. After that the owner starts
-    each thread when they like, also before the first release.
-    (from decision 2449) [the iOS plan](ios-plan.md)
-99. The owner wants a widget to start talking quickly, in place of a button
-    or a phrase to Siri. When does an iPhone hear the wake word then?
-    Reading: only while the app is open. With the app closed the widget is
-    the way in.
-    (from decision 2445)
-100. Does the widget also start listening on a locked phone?
-    Reading: no. The phone asks to be unlocked first, and then Heem listens.
-    (from decision 2445)
+136. The owner wants to "start with a schedule" for iOS. May the building
+     start before the first release is out (decision 158)?
+     Reading: the plan is all that is made now. After that the owner starts
+     each thread when they like, also before the first release.
+     (from decision 2577) [the iOS plan](ios-plan.md)
+137. The owner wants a widget to start talking quickly, in place of a button
+     or a phrase to Siri. When does an iPhone hear the wake word then?
+     Reading: only while the app is open. With the app closed the widget is
+     the way in.
+     (from decision 2573)
+138. Does the widget also start listening on a locked phone?
+     Reading: no. The phone asks to be unlocked first, and then Heem listens.
+     (from decision 2573)
 
 ## 1. Now
+
+### Feedback reports
+
+1. The feedback repository is private now, so only its owner and people
+   they let in can create issues there. A token with `public_repo` cannot.
+   The owner thinks of a relay server that creates the issues, so that a
+   household needs no GitHub token. Does it come, where does it run, and
+   how does it keep out spam?
+   (from the review of #903) [feedback]
 
 ## 2. Next
 
@@ -698,9 +873,8 @@ All of these are in [mobile], and come from
 12. After the first release: may an assistant search a person's past
     conversations, and is a short summary of each kept for that? The text
     itself is kept already. [harness memory]
-13. After the first release: does "remember this for me" go to memory
-    instead of a list entry, and are the entries kept that way before then
-    moved into memory? [harness memory]
+13. "Remember that I ..." goes to the page About you now. Are the list
+    entries that were kept that way before moved there? [harness memory]
 14. Is there a memory of the household, who may add to it, and may guests
     hear it? [harness memory]
 15. Does an assistant say when it uses something it remembered, such as

@@ -90,6 +90,12 @@ device. A household can have several, each a distinct character.
   the "New conversation" button, or by itself when the person speaks or
   types after the earlier one has ended. See
   [the talking screens](../../visual/talking-screens.md).
+- **A kept conversation shows what the person saw.** Some words are saved
+  the way the model gets them, such as a question about an email or a press
+  on a card. What was shown is then saved beside it (`shown_text` of
+  `conversation_entries`, empty when no line was shown), without the reply
+  tags. Only the person sees their conversations, on their own devices. See
+  [the protocol](../server/protocol.md).
 - **The memory belongs to a person.** Another person who speaks next does
   not get it: the assistant does not know what they mean. For example,
   one person adds something to a secret Christmas shopping list. Another

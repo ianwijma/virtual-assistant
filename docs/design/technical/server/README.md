@@ -21,6 +21,7 @@ and tablet app, the admin panel and the voice page.
 |---|---|
 | The connection to every device and the messages on it | [protocol.md](protocol.md) |
 | How a device finds the server and joins it | [pairing.md](pairing.md) |
+| Signing in with a Google account | [google-sign-in.md](google-sign-in.md) |
 | Storing data and syncing it to devices | [data-and-sync.md](data-and-sync.md) |
 | People, devices, roles and sharing | [identity-and-sharing.md](identity-and-sharing.md) |
 | Settings: scopes, which wins, saving a change | [settings.md](settings.md) |
@@ -29,11 +30,13 @@ and tablet app, the admin panel and the voice page.
 | Approvals and questions from an assistant | [approvals.md](approvals.md) |
 | The glance bars of an idle household tablet | [glance-bars.md](glance-bars.md) |
 | The AI providers behind assistants | [ai-providers.md](ai-providers.md) |
+| How much of the outside services is used, and warnings | [usage-limits.md](usage-limits.md) |
 | The harness: how a model calls tools and remembers | [../harness/README.md](../harness/README.md) |
 | Home network, remote access and certificates | [networking.md](networking.md) |
 | Assistants, summoning and speech | [../voice/README.md](../voice/README.md) |
 | Feedback: bug reports and feature suggestions | [feedback.md](feedback.md) |
 | Email | [email.md](email.md) |
+| The digest email: what a person missed | [digest-email.md](digest-email.md) |
 | Clipboard history and sharing | [clipboard.md](clipboard.md) |
 | Lists, and remembering on request | [lists.md](lists.md) |
 | Timers, alarms and reminders | [timers.md](timers.md) |
@@ -180,8 +183,8 @@ as a service, and the same thing as a container image.
   value it had before that change, as the log holds it. An Undo is itself
   a change in the log, and can be undone.
 - **Only admins open the request timeline,** which shows each request
-  step by step, with the first words a person said. It also records a
-  screen that an assistant composed.
+  step by step, with what was asked, what was answered and the tools that
+  were used. It also records a screen that an assistant composed.
 
 ## Verified and assumed
 

@@ -19,9 +19,9 @@ it("opens the link the server made", async () => {
 
   expect(await openAdminPanel(bridge, openUrl)).toEqual({ ok: true });
   expect(openUrl).toHaveBeenCalledWith("https://admin.example/#admin_link=abc");
-  await openAdminPanel(bridge, openUrl, "features/feedback");
+  await openAdminPanel(bridge, openUrl, "feedback/r-1");
   expect(openUrl).toHaveBeenLastCalledWith(
-    "https://admin.example/#admin_link=abc&page=features%2Ffeedback",
+    "https://admin.example/#admin_link=abc&page=feedback%2Fr-1",
   );
 });
 

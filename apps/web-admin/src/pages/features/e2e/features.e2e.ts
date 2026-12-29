@@ -455,15 +455,17 @@ test("the features pages show and save on a real server", async ({
     });
 
     // Feedback: a report is filed in the server's database (no model here),
-    // then one fact and one log line are trimmed and saved.
+    // then its words are changed, and one fact and one log line are removed.
     seedReport(server.dataDir);
     await openPage(page, "Feedback");
     await expect(page.getByText("The lamp stays on").first()).toBeVisible();
-    await expect(page.getByText("I said off twice.")).toBeVisible();
+    const words = page.getByLabel("Words", { exact: true });
+    await expect(words).toHaveValue("I said off twice.");
     await expect(page.getByText("Wake word")).toBeVisible();
     await expect(page.getByText("lamp: off failed")).toBeVisible();
     await shot(page, "feedback");
-    await phoneShot(page, "feedback", "I said off twice.");
+    await phoneShot(page, "feedback", "The lamp stays on");
+    await words.fill("I said off three times.");
     await page
       .getByRole("button", { name: "Remove the fact Wake word" })
       .click();
@@ -473,7 +475,7 @@ test("the features pages show and save on a real server", async ({
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
     await page.reload();
-    await expect(page.getByText("I said off twice.")).toBeVisible();
+    await expect(words).toHaveValue("I said off three times.");
     await expect(page.getByText("lamp: retry")).toBeVisible();
     await expect(page.getByText("Wake word")).toHaveCount(0);
     await expect(page.getByText("lamp: off failed")).toHaveCount(0);
