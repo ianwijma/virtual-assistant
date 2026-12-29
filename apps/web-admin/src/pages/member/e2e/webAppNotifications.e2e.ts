@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { expect, type Page, test } from "@playwright/test";
-import { setUp } from "./panelSteps";
+import { ask, setUp } from "./panelSteps";
 import { startTestServer } from "./testServer";
 import { area, heading, setUpAsPersonal, webAppAddress } from "./webAppSteps";
 
@@ -64,6 +64,19 @@ test("a personal browser shows notifications while it is out of view", async ({
         const all = await this.getNotifications();
         console.warn(`shown, the browser says that it has ${all.length}`);
       };
+      // What the core hands to the page of reports and notifications.
+      const OwnWorker = window.Worker;
+      window.Worker = class extends OwnWorker {
+        constructor(path: string | URL, options?: WorkerOptions) {
+          super(path, options);
+          this.addEventListener("message", ({ data }) => {
+            const text = typeof data === "string" ? data : JSON.stringify(data);
+            if (/notifications\.|feedback/.test(text)) {
+              console.warn(`core: ${text.slice(0, 300)}`);
+            }
+          });
+        }
+      };
     });
     await webApp.goto(webAppAddress(server));
     await setUpAsPersonal(webApp, server, "Laptop");
@@ -85,7 +98,16 @@ test("a personal browser shows notifications while it is out of view", async ({
 
     await reportBug(webApp, "The list does not scroll");
     // Home has told this page of it: the card that the page shows itself.
-    await expect(webApp.getByText(/^Bug report from /).first()).toBeAttached();
+    try {
+      await expect(
+        webApp.getByText(/^Bug report from /).first(),
+      ).toBeAttached();
+    } catch (error) {
+      console.log(await webApp.locator("body").ariaSnapshot());
+      const { type, body } = await ask(panel, "feedback.list", {});
+      console.log(`home has: ${type} ${JSON.stringify(body)}`);
+      throw error;
+    }
     await expect
       .poll(() => shown(webApp))
       .toEqual(reported("The list does not scroll"));
