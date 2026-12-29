@@ -66,7 +66,8 @@ Another tab says "Heem is open in another tab", with the button "Use here",
 which moves the web app to it. A tab that lost its place also stops after a
 reset or a sign-out in the other one.
 
-One browser holds one set-up per address. To change between personal and
+One browser holds one set-up per address, and this rule holds per address
+too: the web app at the Tailscale address is a device of its own. To change between personal and
 household it is reset first. Another profile of the browser is another
 device.
 
@@ -172,7 +173,9 @@ Who wants them at any time installs the app.
 - **The browser's own notifications are used too** (decision 2582), when the
   person allows them. Reading: they show while the page is open but not in
   view, and never from a closed page (decision 2548). The page makes them
-  itself, so nothing goes through another company. A browser that paused
+  itself, through its service worker since most phone browsers want that, so
+  nothing goes through another company. Where a browser cannot show them,
+  the list in the page still has them. A browser that paused
   the page may show one late.
 - **A notification counts as received once it is stored** in the saved copy.
   When the page opens again, it catches up without telling the same thing
@@ -206,8 +209,8 @@ Assumed, needing a build to confirm:
 
 - A timer is due on a web app that cannot make a sound. What happens?
   Reading: after 10 seconds it rings where it would for any device that is
-  off: on the phone of the person who set it, or else on the other household
-  devices. Without any of these nothing rings, and it waits on the page as
+  off: on the phone of the person who set it, or on the other household
+  devices when that person has no phone or was not recognised. Without any of these nothing rings, and it waits on the page as
   missed until somebody stops it. (To confirm.)
 - When and how is the household's address chosen?
   Reading: in the first set-up of the server, and at home the web app

@@ -149,8 +149,9 @@ Status: draft. Only the outline is decided.
   ring only once the sound plays. Without its report within 10 seconds of
   the moment, the server treats it as a device that is not connected, as it
   does a closed page, and the ring falls back as for any device that is off:
-  to the phone of the person who set it, or else to the other household
-  devices, never back to the silent page. When there is none of these,
+  to the phone of the person who set it, or to the other household devices
+  when that person has no phone or was not recognised, never back to the
+  silent page. When there is none of these,
   nothing rings, and the timer waits on the page as missed until somebody
   stops it. A timer that was set without home has no other device to fall
   back to until home knows about it.

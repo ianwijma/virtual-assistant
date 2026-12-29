@@ -640,8 +640,8 @@ All of these are in [desktop](design/technical/clients/desktop.md).
 117. A timer is due on a web app that cannot make a sound, because the
      browser paused the page or blocked its sound. What happens?
      Reading: after 10 seconds it rings where it would for any device that is
-     off: on the phone of the person who set it, or else on the other
-     household devices. Without any of these nothing rings, and it waits on
+     off: on the phone of the person who set it, or on the other household
+     devices when that person has no phone or was not recognised. Without any of these nothing rings, and it waits on
      the page as missed until somebody stops it.
      (from the review of #906) [web app] [timers]
 118. "Browsers should be able to send notifications, and we should be using
