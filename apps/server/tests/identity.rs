@@ -5,10 +5,11 @@ mod common;
 use common::client::{TestClient, code_sent_to};
 use common::{SmtpSink, start_server};
 use heem_core::settings::{INTERFACE_LANGUAGE, SettingOwner};
-use heem_protocol::admin::{DevicesListed, ListDevices};
+use heem_protocol::admin::{DeviceInvitesListed, DevicesListed, ListDeviceInvites, ListDevices};
 use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::devices::{
-    ApproveDevice, DeviceDone, ListWaitingDevices, RevokeDevice, WaitingDevices,
+    ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
+    RevokeDevice, WaitingDevices,
 };
 use heem_protocol::enrolment::EnrolmentState;
 use heem_protocol::figure_files::AssistantFigures;
@@ -21,7 +22,7 @@ use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::setup::{SetupAiProvider, SetupHousehold, SetupNeeded, SetupSaved};
 use heem_protocol::signin::{
     CodeSent, DeviceForm, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted,
-    SignInCode, SignInEmail, WaitingForApproval,
+    SignInCode, SignInEmail, SignInInvite, WaitingForApproval,
 };
 use heem_protocol::sync::{Change, Events, Follow, NOT_ALLOWED, Push, PushResult};
 use heem_server::RunningServer;
@@ -857,8 +858,17 @@ async fn no_web_app_is_signed_in_until_the_first_set_up_is_finished() {
     // Told that the set-up is needed, also with an admin there.
     let mut screen = TestClient::connect(&server).await;
     web_app_hello(&mut screen, None).await;
-    let _ = screen.expect::<SetupNeeded>().await;
+    let (needed, _) = screen.expect::<SetupNeeded>().await;
+    assert!(!needed.mail_account_set);
+    assert_eq!(needed.suggested_household_address, None);
     let refused: Refused = screen.ask(&register(DeviceKind::Household)).await;
+    assert_eq!(refused.reason, RefusedReason::SetupNotFinished);
+    // What it can do says it too, whatever form it names.
+    let as_desktop = Register {
+        form: DeviceForm::Desktop,
+        ..register(DeviceKind::Household)
+    };
+    let refused: Refused = screen.ask(&as_desktop).await;
     assert_eq!(refused.reason, RefusedReason::SetupNotFinished);
     let waiting: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
     assert!(waiting.devices.is_empty());
@@ -935,9 +945,10 @@ async fn a_web_app_that_signs_in_again_ends_its_older_connection() {
         .await;
     let (granted, _) = second.expect::<Granted>().await;
 
-    // So does the signed-in device, which stays connected.
+    // So does the signed-in device, which stays connected. What is stored says that it
+    // is a web app, not the hello.
     let mut third = TestClient::connect(&server).await;
-    let welcome = web_app_hello(&mut third, Some(&granted.credential)).await;
+    let welcome = third.hello(Some(&granted.credential)).await;
     assert_eq!(welcome.device, Some(device.clone()));
     second.expect_closed().await;
     settle(&mut third).await;
@@ -948,6 +959,173 @@ async fn a_web_app_that_signs_in_again_ends_its_older_connection() {
             .connected_devices()
             .contains(&device)
     );
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_newer_tab_gives_up_when_the_older_one_does_not_end_in_time() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    finish_set_up(&mut admin).await;
+    let mut older = TestClient::connect(&server).await;
+    older.hello(None).await;
+    let granted = older
+        .sign_in_personal_as(
+            &sink,
+            "admin@example.org",
+            DeviceForm::WebApp,
+            Capabilities::default(),
+        )
+        .await;
+    let hello = Hello {
+        version: PROTOCOL_VERSION,
+        app_version: "test".to_string(),
+        credential: Some(granted.credential.clone()),
+        capabilities: Capabilities::default(),
+        time_zone: None,
+    };
+    let pause = std::time::Duration::from_millis(200);
+
+    // The older tab's handler waits for the write lock, so that tab cannot end.
+    let held = server.state.write_lock.clone().lock_owned().await;
+    older.send(&ListWaitingDevices {}).await;
+    tokio::time::sleep(pause).await;
+    let mut second = TestClient::connect(&server).await;
+    second.send(&hello).await;
+    tokio::time::sleep(pause).await;
+    let started = std::time::Instant::now();
+    let mut third = TestClient::connect(&server).await;
+    third.send(&hello).await;
+    // The second is replaced while it waits and stops at once, the third at its deadline.
+    second.expect_closed().await;
+    assert!(started.elapsed() < std::time::Duration::from_secs(4));
+    third.expect_closed().await;
+    assert!(!second.has_seen::<Welcome>() && !third.has_seen::<Welcome>());
+
+    // The older one ends once its handler is done, and the next try gets in.
+    drop(held);
+    older.expect_closed().await;
+    let mut next = TestClient::connect(&server).await;
+    let welcome = next.hello(Some(&granted.credential)).await;
+    assert_eq!(welcome.device, Some(granted.device));
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_tab_that_stopped_waiting_is_not_ended_by_one_that_takes_its_request() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    finish_set_up(&mut admin).await;
+    let register = |waiting_token: Option<String>| Register {
+        kind: DeviceKind::Household,
+        form: DeviceForm::WebApp,
+        name: "Hall screen".to_string(),
+        room: None,
+        capabilities: Capabilities::default(),
+        waiting_token,
+    };
+
+    let mut first = TestClient::connect(&server).await;
+    web_app_hello(&mut first, None).await;
+    let waiting: WaitingForApproval = first.ask(&register(None)).await;
+    // The person goes back and signs in by email: this tab waits for nothing.
+    let _: CodeSent = first
+        .ask(&SignInEmail {
+            email: "somebody@example.org".to_string(),
+        })
+        .await;
+    let mut second = TestClient::connect(&server).await;
+    web_app_hello(&mut second, None).await;
+    let _: WaitingForApproval = second.ask(&register(Some(waiting.waiting_token))).await;
+    settle(&mut first).await;
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_grant_that_is_lost_is_given_again_until_the_device_says_hello_with_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    let created: DeviceInviteCreated = admin
+        .ask(&CreateDeviceInvite {
+            max_devices: None,
+            valid_until: None,
+        })
+        .await;
+    let register = |waiting_token: Option<String>| Register {
+        kind: DeviceKind::Household,
+        form: DeviceForm::Tablet,
+        name: "Tablet".to_string(),
+        room: None,
+        capabilities: Capabilities::default(),
+        waiting_token,
+    };
+    // A tablet with the invite is approved, and its connection goes before it says
+    // hello with what it got.
+    let granted_and_cut = async |admin: &mut TestClient| {
+        let mut tablet = TestClient::connect(&server).await;
+        tablet.hello(None).await;
+        let _: SignInAccepted = tablet
+            .ask(&SignInInvite {
+                code: created.code.clone(),
+            })
+            .await;
+        let waiting: WaitingForApproval = tablet.ask(&register(None)).await;
+        let listed: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+        let _: DeviceDone = admin
+            .ask(&ApproveDevice {
+                device: listed.devices[0].device.clone(),
+            })
+            .await;
+        let (granted, _) = tablet.expect::<Granted>().await;
+        (waiting.waiting_token, granted)
+    };
+
+    let (token, lost) = granted_and_cut(&mut admin).await;
+    let listed: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+    assert!(listed.devices.is_empty());
+    let mut tablet = TestClient::connect(&server).await;
+    tablet.hello(None).await;
+    let again: Granted = tablet.ask(&register(Some(token.clone()))).await;
+    assert_eq!(again.device, lost.device);
+    assert_ne!(again.credential, lost.credential);
+    let invites: DeviceInvitesListed = admin.ask(&ListDeviceInvites {}).await;
+    assert_eq!(invites.invites[0].devices_added, 1);
+
+    // Once it said hello with its credential, the token is no request any more.
+    let mut tablet = TestClient::connect(&server).await;
+    let welcome = tablet.hello(Some(&again.credential)).await;
+    assert_eq!(welcome.device, Some(again.device));
+    let mut stranger = TestClient::connect(&server).await;
+    stranger.hello(None).await;
+    let _: WaitingForApproval = stranger.ask(&register(Some(token))).await;
+    drop(stranger);
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let listed: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+    let _: DeviceDone = admin
+        .ask(&RevokeDevice {
+            device: listed.devices[0].device.clone(),
+        })
+        .await;
+
+    // A removed device's request goes with it.
+    let (token, granted) = granted_and_cut(&mut admin).await;
+    let _: DeviceDone = admin
+        .ask(&RevokeDevice {
+            device: granted.device.clone(),
+        })
+        .await;
+    let mut tablet = TestClient::connect(&server).await;
+    tablet.hello(None).await;
+    let _: WaitingForApproval = tablet.ask(&register(Some(token))).await;
 
     server.shutdown().await;
 }

@@ -50,7 +50,9 @@ use heem_protocol::google_sign_in::{
     GoogleWaiting, SignInMethods, SignInMethodsRead,
 };
 use heem_protocol::health::{Ping, Pong};
-use heem_protocol::ids::{AssistantId, CardId, DeviceId, ListId, LogId, PersonId, Version};
+use heem_protocol::ids::{
+    AssistantId, CardId, Credential, DeviceId, ListId, LogId, PersonId, Version,
+};
 use heem_protocol::layouts::LayoutsHeld;
 use heem_protocol::lists::{ListsEndShare, ListsSend, ListsSendTargetsRead, ListsShare};
 use heem_protocol::models::{ModelsDownload, ModelsList};
@@ -101,7 +103,7 @@ use crate::feedback::{AppReport, FeedbackError, PictureProblem, clean_pictures};
 use crate::figures::assistants_and_figures_of_device;
 use crate::google_sign_in::Checked;
 use crate::identity::secrets::new_id;
-use crate::identity::{NewDevice, area_of_kind, normalize_email};
+use crate::identity::{Device, NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
 use crate::notifications::{CardReplyFor, SpokenNotice};
 use crate::pairing::codes::VALID_MS;
@@ -161,8 +163,6 @@ pub struct Session {
     /// The form the device said it has in `signin.register`. Kept when the connection
     /// becomes that device. A connection that resumes with a credential has none.
     device_form: Option<DeviceForm>,
-    /// A grant answered but not yet confirmed written: the device and its invite.
-    pending_grant: Option<(DeviceId, Option<String>)>,
     sync: Option<SyncSession>,
     /// The typed turns still to run, taken in order by one task. Made on the first one.
     turns: Option<TurnTask>,
@@ -420,7 +420,6 @@ impl Session {
             sign_in_attempt: None,
             waiting_device: None,
             device_form: None,
-            pending_grant: None,
             sync: None,
             turns: None,
             wrong_match_reported: Arc::new(Notify::new()),
@@ -545,9 +544,9 @@ impl Session {
         self.closing
     }
 
-    /// Stop what runs for this connection beside its messages: the typed turns and the
-    /// voice loop. Returns once the running turn has stopped.
-    pub async fn stop_work(&mut self) {
+    /// The connection ended: stop what runs beside its messages, and let go of its
+    /// request to join, which stays stored. Returns once the running turn has stopped.
+    pub async fn ended(&mut self) {
         // Stops the running turn and the queued ones.
         if let Some(mut turns) = self.turns.take() {
             turns.task.abort();
@@ -555,13 +554,6 @@ impl Session {
         }
         // Dropping the voice loop closes it.
         self.voice_session = None;
-    }
-
-    /// The connection ended: let go of its request to join, which stays stored,
-    /// and of a grant whose `signin.granted` never reached the socket. That
-    /// request is approved, so the device gets a fresh credential when it comes back.
-    pub async fn ended(&mut self) {
-        self.stop_work().await;
         // The summoner has the device Idle, whatever the closed loop was doing.
         if let Some(principal) = &self.principal {
             self.state
@@ -569,20 +561,64 @@ impl Session {
                 .connection_closed(&principal.device, self.connection);
         }
         self.cancel_waiting();
-        if self.pending_grant.take().is_some() {
-            self.admin_confirmation = None;
-            self.principal = None;
-            self.sync = None;
-        }
     }
 
-    /// `signin.granted` was written to the socket: the device has its
-    /// credential, so its request is removed.
-    pub fn grant_written(&mut self) {
-        if let Some((device, _)) = self.pending_grant.take()
-            && let Err(error) = self.state.waiting_devices.remove(&device)
-        {
-            tracing::warn!("a granted request could not be removed: {error}");
+    /// The device this connection is, or waits to be.
+    pub fn device(&self) -> Option<&DeviceId> {
+        self.principal
+            .as_ref()
+            .map(|principal| &principal.device)
+            .or(self.waiting_device.as_ref())
+    }
+
+    /// The device whose older connections have to end before this message is handled: a
+    /// web app signs in with its credential, or takes its waiting request over. What is
+    /// stored says whether it is a web app. `None` for everything else.
+    pub fn takes_over(&self, envelope: &Envelope) -> Result<Option<DeviceId>, PortError> {
+        if !self.greeted {
+            let Some(Ok(hello)) = envelope.decode::<Hello>() else {
+                return Ok(None);
+            };
+            let Some(credential) = hello
+                .credential
+                .filter(|_| ProtocolVersion::works_with_major(hello.version.major))
+            else {
+                return Ok(None);
+            };
+            let Some(device) = self.state.identity.device_by_credential(&credential)? else {
+                return Ok(None);
+            };
+            return Ok(self.is_web_app(&device.id)?.then_some(device.id));
+        }
+        if self.principal.is_some() {
+            return Ok(None);
+        }
+        let Some(Ok(register)) = envelope.decode::<Register>() else {
+            return Ok(None);
+        };
+        // While the set-up is not finished it is refused, and ends nobody.
+        Ok(match self.resumed_request(&register)? {
+            Some(request)
+                if request.form == DeviceForm::WebApp && self.default_assistant_exists()? =>
+            {
+                Some(request.device)
+            }
+            _ => None,
+        })
+    }
+
+    /// Whether a registered device is the web app.
+    fn is_web_app(&self, device: &DeviceId) -> Result<bool, PortError> {
+        Ok(self.state.identity.device_form(device)? == Some(DeviceForm::WebApp))
+    }
+
+    /// The stored request that an announcement takes over with its waiting token.
+    fn resumed_request(&self, register: &Register) -> Result<Option<WaitingRequest>, PortError> {
+        match (register.kind, &register.waiting_token) {
+            (DeviceKind::Household, Some(token)) => {
+                self.state.waiting_devices.request_of_token(token)
+            }
+            _ => Ok(None),
         }
     }
 
@@ -661,19 +697,18 @@ impl Session {
                     }
                 } else {
                     self.waiting_device = None;
-                    // Recorded first, so the request stays stored (approved) unless
-                    // the socket write is confirmed, whatever happens below.
-                    self.pending_grant = Some((message.device.clone(), invite));
+                    // The request stays stored, approved, until the device says hello
+                    // with its credential.
                     self.become_device(message.device.clone(), message.person.clone());
                     match self.still_active() {
                         Ok(true) => {
                             self.reply(re, &message);
                             self.send_assistants()
                         }
-                        // Revoked meanwhile: closing, and the grant is undone.
+                        // Revoked meanwhile: closing.
                         Ok(false) => Ok(()),
                         Err(error) => {
-                            // Unknown state: close, so the teardown undoes the grant.
+                            // Unknown state: close, so the device comes back.
                             self.closing = true;
                             Err(error)
                         }
@@ -2064,13 +2099,15 @@ impl Session {
             .connections
             .set_time_zone(self.connection, hello.time_zone.clone());
         let device = match &hello.credential {
-            Some(credential) => self.state.identity.device_by_credential(credential)?,
+            Some(credential) => self.device_that_proves(credential).await?,
             None => None,
         };
+        // A registered device is what is stored; before that, what it says it is.
+        let web_app = match &device {
+            Some(device) => self.is_web_app(&device.id)?,
+            None => self.capabilities.web_app,
+        };
         if let Some(device) = &device {
-            if self.capabilities.web_app && !self.take_place_of(&device.id).await {
-                return Ok(());
-            }
             self.state
                 .identity
                 .set_capabilities(&device.id, &self.capabilities)?;
@@ -2113,18 +2150,44 @@ impl Session {
         // Set-up is offered to a household without an admin, and again to a
         // registered admin device while the first set-up is unfinished (no
         // household assistant yet), so it resumes after a reload. A web app is told only
-        // while it is not signed in, until that set-up is finished: it sends the person
-        // to the admin panel.
-        let offer_setup = match (self.capabilities.web_app, &self.principal) {
-            (true, None) => !self.default_assistant_exists()?,
-            (true, Some(_)) => false,
-            (false, None) => !self.state.identity.has_admin()?,
-            (false, Some(_)) => self.setup_unfinished_for_admin()?,
+        // while it is not signed in, until that set-up is finished, and nothing but that:
+        // it sends the person to the admin panel.
+        let setup = match (web_app, &self.principal) {
+            (true, None) if !self.default_assistant_exists()? => Some(SetupNeeded {
+                mail_account_set: false,
+                suggested_household_address: None,
+            }),
+            (false, None) if !self.state.identity.has_admin()? => Some(self.setup_needed()?),
+            (false, Some(_)) if self.setup_unfinished_for_admin()? => Some(self.setup_needed()?),
+            _ => None,
         };
-        if offer_setup {
-            self.send(&self.setup_needed()?);
+        if let Some(setup) = setup {
+            self.send(&setup);
         }
         self.send_assistants()
+    }
+
+    /// The device that says hello with this credential. It has its credential, so an
+    /// approved request that was kept for it has done its work and goes.
+    async fn device_that_proves(
+        &self,
+        credential: &Credential,
+    ) -> Result<Option<Device>, PortError> {
+        let identity = &self.state.identity;
+        let Some(device) = identity.device_by_credential(credential)? else {
+            return Ok(None);
+        };
+        if self.state.waiting_devices.get(&device.id)?.is_none() {
+            return Ok(Some(device));
+        }
+        // Under the write lock, and read again: an announcement with the waiting token
+        // may replace the credential meanwhile, and then the request stays.
+        let _held = self.state.write_lock.clone().lock_owned().await;
+        let device = identity.device_by_credential(credential)?;
+        if let Some(device) = &device {
+            self.state.waiting_devices.remove(&device.id)?;
+        }
+        Ok(device)
     }
 
     /// A household that was set up before the set-up asked for a time zone gets that of
@@ -2239,24 +2302,6 @@ impl Session {
         let connections = &self.state.connections;
         connections.set_idle_screen(self.connection, self.capabilities.idle_screen);
         connections.set_admin_panel(self.connection, self.capabilities.admin_panel);
-    }
-
-    /// A web app works on one connection (decision 2580): end the older ones of this
-    /// device, and wait until they are gone, so nothing of theirs runs after this. Never
-    /// called with the write lock held: an older one may be waiting for it. `false`: a
-    /// newer connection took this one's place, which closes it.
-    async fn take_place_of(&mut self, device: &DeviceId) -> bool {
-        let connections = &self.state.connections;
-        if let Some(older) = connections.take_place_of(self.connection, device) {
-            for older in older {
-                older.closed().await;
-            }
-            if !connections.is_replaced(self.connection) {
-                return true;
-            }
-        }
-        self.closing = true;
-        false
     }
 
     /// From now on this connection is that registered device.
@@ -3125,25 +3170,15 @@ impl Session {
         if self.principal.is_some() {
             return Ok(());
         }
-        let web_app = register.form == DeviceForm::WebApp;
-        // A web app that takes its request over ends the connection that waited with it,
-        // before the lock is taken.
-        if web_app
-            && register.kind == DeviceKind::Household
-            && let Some(token) = &register.waiting_token
-            && let Some(request) = self.state.waiting_devices.request_of_token(token)?
-            && !self.take_place_of(&request.device).await
-        {
-            return Ok(());
-        }
         // Held so an approval cannot run between reading a request and linking
         // this connection to it, or removing it.
         let _held = self.state.write_lock.clone().lock_owned().await;
-        // A newer connection may have come while this one waited for the lock.
-        if web_app && self.state.connections.is_replaced(self.connection) {
-            self.closing = true;
-            return Ok(());
-        }
+        // A request that is taken over is what is stored. A new one is a web app when it
+        // says so either way.
+        let web_app = match self.resumed_request(&register)? {
+            Some(request) => request.form == DeviceForm::WebApp,
+            None => register.form == DeviceForm::WebApp || register.capabilities.web_app,
+        };
         // Before anything is stored or used up, so the same code or invite still works
         // once the set-up is finished.
         if web_app && !self.default_assistant_exists()? {
@@ -3160,12 +3195,11 @@ impl Session {
             DeviceKind::Personal => self.register_personal(re, register).await,
             DeviceKind::Household => self.register_household(re, register),
         };
-        // A request this connection now waits as, or is being granted, stays. So does
-        // one an admin already approved: its device is registered and is granted when
-        // it comes back with its token.
+        // A request this connection now waits as stays. So does one an admin already
+        // approved: its device is registered and is granted when it comes back with its
+        // token.
         if let Some(earlier) = earlier
             && self.waiting_device.as_ref() != Some(&earlier)
-            && self.pending_grant.as_ref().map(|(device, _)| device) != Some(&earlier)
             && self
                 .state
                 .waiting_devices
@@ -3187,6 +3221,8 @@ impl Session {
         if let Some(token) = &register.waiting_token
             && let Some(request) = self.state.waiting_devices.take_over(token, live.clone())?
         {
+            // The stored form stays, whatever this announcement says.
+            self.device_form = Some(request.form);
             if !request.approved {
                 self.waiting_device = Some(request.device);
                 // The same token: a reply lost on the way strands nothing.
@@ -3211,7 +3247,8 @@ impl Session {
                 self.closing = true;
                 return Ok(());
             };
-            self.pending_grant = Some((request.device.clone(), None));
+            // The request stays until the device says hello with this credential: when
+            // the answer is lost, the same token gets a fresh one.
             self.become_device(request.device.clone(), None);
             self.reply(
                 re,
@@ -3237,14 +3274,6 @@ impl Session {
             },
             live,
         )?;
-        // So a later connection that takes this request over can end this one.
-        if register.form == DeviceForm::WebApp {
-            // A new device: there is no older connection to wait for.
-            let _ = self
-                .state
-                .connections
-                .take_place_of(self.connection, &device);
-        }
         self.waiting_device = Some(device);
         self.reply(re, &WaitingForApproval { waiting_token });
         Ok(())

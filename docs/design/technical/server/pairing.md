@@ -185,6 +185,10 @@ Waiting lasts until an admin decides:
   `signin.granted` to the waiting device. An admin can approve a request
   while its device is away; the device is then granted as soon as it
   announces itself again.
+- **An approved request is kept until the device has its credential:** it
+  goes at the device's first `session.hello` with it, or when the device is
+  removed, and until then the token is granted again, with a fresh
+  credential.
 - **An invite is counted as used when the device is approved,** not when
   it is entered.
 - **"Reject" on a waiting device in the admin panel sends
