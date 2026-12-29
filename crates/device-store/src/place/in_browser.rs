@@ -9,9 +9,10 @@ use std::rc::Rc;
 use heem_browser_database::{BrowserDatabase, DatabaseError};
 use heem_core::ports::PortError;
 use heem_protocol::device_copy::DeviceCopySaveFailure;
+use rusqlite::Connection;
 use wasm_bindgen_futures::spawn_local;
 
-use super::{SaveFailureObserver, StorePlace, WrittenFile};
+use super::{SaveFailureObserver, StorePlace, WrittenFile, named_files};
 
 /// Why the store could not be opened in the browser.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -78,16 +79,47 @@ impl SaveFailures {
     }
 
     fn tell(&self, error: &DatabaseError) {
-        if self.told.get().is_some() {
+        let reason = reason_of(error);
+        let is_news = match self.told.get() {
+            None => true,
+            // It ends everything, so it is told after any other failure too.
+            Some(told) => reason == DeviceCopySaveFailure::PlaceTaken && told != reason,
+        };
+        if !is_news {
             return;
         }
-        let reason = reason_of(error);
         self.told.set(Some(reason));
         // Not borrowed while the observer runs.
         let observer = self.observer.borrow().clone();
         if let Some(observer) = observer {
             observer(reason);
         }
+    }
+}
+
+/// Remove the kept files no row names. A tab that was closed, or lost its place,
+/// between a file and its row leaves them. Only while nothing else is written.
+pub(crate) async fn remove_unnamed_files(
+    database: &BrowserDatabase,
+    connection: &Connection,
+) -> Result<(), BrowserOpenError> {
+    let named = named_files(connection)?;
+    let removed = async {
+        for file in database.kept_files().await? {
+            if !named.contains(&file) {
+                database.remove_file(&file.0, &file.1).await?;
+            }
+        }
+        Ok(())
+    };
+    match removed.await {
+        Err(error @ DatabaseError::PlaceTaken) => Err(error.into()),
+        // The next opening tries again.
+        Err(error) => {
+            eprintln!("heem: device store: files no row names: {error}");
+            Ok(())
+        }
+        Ok(()) => Ok(()),
     }
 }
 
@@ -99,9 +131,21 @@ pub(crate) struct BrowserPlace {
 
 impl BrowserPlace {
     pub(crate) fn new(database: BrowserDatabase) -> Self {
+        let failures: Rc<SaveFailures> = Rc::default();
+        // Whatever finds out that the place is taken, also a read or a write
+        // nobody waits for. A later write already fails at SQLite's lock.
+        let taken = database.place_taken();
+        spawn_local({
+            let failures = failures.clone();
+            async move {
+                if taken.await {
+                    failures.tell(&DatabaseError::PlaceTaken);
+                }
+            }
+        });
         Self {
             database: Rc::new(database),
-            failures: Rc::default(),
+            failures,
         }
     }
 
@@ -152,14 +196,17 @@ impl StorePlace for BrowserPlace {
         content: &[u8],
     ) -> Result<Box<dyn WrittenFile>, PortError> {
         self.failures.write_begins();
-        let written = self.database.write_file(folder, file_name, content).await;
-        self.told(written)?;
-        Ok(Box::new(FileInBrowser {
+        // A name of its own, so that this file never replaces the one a row
+        // names, and its late removal never takes another one away.
+        let file = FileInBrowser {
             database: self.database.clone(),
             folder: folder.to_owned(),
-            file_name: file_name.to_owned(),
+            file_name: format!("{file_name}-{}", uuid::Uuid::new_v4()),
             is_published: false,
-        }))
+        };
+        let written = self.database.write_file(folder, &file.file_name, content);
+        self.told(written.await)?;
+        Ok(Box::new(file))
     }
 
     async fn read_file(&self, folder: &str, file_name: &str) -> Result<Option<Vec<u8>>, PortError> {
@@ -180,7 +227,9 @@ impl StorePlace for BrowserPlace {
     }
 }
 
-/// A file the browser has stored under its final name already.
+/// A file the browser stores under its final name at once. Dropped before it is
+/// published it goes again, also when the write still runs: the browser keeps
+/// the order.
 struct FileInBrowser {
     database: Rc<BrowserDatabase>,
     folder: String,
@@ -189,6 +238,10 @@ struct FileInBrowser {
 }
 
 impl WrittenFile for FileInBrowser {
+    fn file_name(&self) -> &str {
+        &self.file_name
+    }
+
     fn publish(mut self: Box<Self>) -> Result<(), PortError> {
         self.is_published = true;
         Ok(())

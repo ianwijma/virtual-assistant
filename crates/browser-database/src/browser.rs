@@ -105,6 +105,26 @@ impl BrowserDatabase {
         }
     }
 
+    /// Wait until a newer opener turns out to have the database, whichever read
+    /// or write finds out. `false` when this database is dropped before that.
+    pub fn place_taken(&self) -> impl Future<Output = bool> + use<> {
+        let taken = lock_file(&self.storage.file).wait_for_taken_place();
+        async move { taken.await.is_ok() }
+    }
+
+    /// The folder and the name of every kept file.
+    pub async fn kept_files(&self) -> Result<Vec<(String, String)>, DatabaseError> {
+        let request = self
+            .use_kept_files(TransactionMode::Read, |files| files.get_all_keys())
+            .await?;
+        let keys: Array = request.result().map_err(from_js)?.unchecked_into();
+        let files = keys.iter().filter_map(|key| {
+            let key: Array = key.dyn_into().ok()?;
+            Some((key.get(0).as_string()?, key.get(1).as_string()?))
+        });
+        Ok(files.collect())
+    }
+
     /// Keep a file next to the database, in place of one with the same name.
     pub async fn write_file(
         &self,

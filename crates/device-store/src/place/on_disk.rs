@@ -85,6 +85,7 @@ impl StorePlace for FolderOnDisk {
             write_temp_file(&self.0.join(folder), file_name, &mut content)
                 .map_err(|error| file_error(folder, &error))?;
         Ok(Box::new(TempFile {
+            file_name: file_name.to_owned(),
             temp_path,
             final_path,
         }))
@@ -104,16 +105,25 @@ impl StorePlace for FolderOnDisk {
     }
 
     async fn remove_folder(&self, folder: &str) -> Result<(), PortError> {
-        unless_missing(folder, std::fs::remove_dir_all(self.0.join(folder)))
+        let removed = unless_missing(folder, std::fs::remove_dir_all(self.0.join(folder)));
+        if let Err(error) = removed {
+            eprintln!("heem: {error}");
+        }
+        Ok(())
     }
 }
 
 struct TempFile {
+    file_name: String,
     temp_path: PathBuf,
     final_path: PathBuf,
 }
 
 impl WrittenFile for TempFile {
+    fn file_name(&self) -> &str {
+        &self.file_name
+    }
+
     fn publish(self: Box<Self>) -> Result<(), PortError> {
         std::fs::rename(&self.temp_path, &self.final_path)
             .map_err(|error| PortError::other(format!("device store: {error}")))

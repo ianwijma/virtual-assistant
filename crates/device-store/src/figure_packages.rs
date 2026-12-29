@@ -88,6 +88,7 @@ impl DeviceStore {
             .place
             .write_file(FIGURES_FOLDER, &file_name, package_bytes)
             .await?;
+        let file_name = written.file_name().to_owned();
         written.publish()?;
         self.lock()?
             .execute(

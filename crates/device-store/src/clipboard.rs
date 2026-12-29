@@ -720,7 +720,7 @@ impl DeviceStore {
                 .execute(
                     "UPDATE device_clipboard_item_contents SET local_file_name = ?2
                      WHERE clipboard_item_id = ?1",
-                    params![clipboard_item_id, clipboard_item_id],
+                    params![clipboard_item_id, written.file_name()],
                 )
                 .map_err(port_error)?;
             if changed == 0 {

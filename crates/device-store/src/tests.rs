@@ -1171,10 +1171,40 @@ fn a_kept_figure_package_comes_back_and_an_unknown_one_does_not() {
     assert_eq!(block_on(store.stored(&"cd".repeat(32))), None);
 }
 
-/// A place that refuses every save, as a full browser does.
+#[test]
+fn a_file_that_stays_behind_on_a_disk_does_not_fail_a_sign_out() {
+    let (dir, path) = store_file();
+    let store = open(&path);
+    // Not a folder, so removing it as one fails.
+    std::fs::write(dir.path().join("person_photos"), b"in the way").unwrap();
+    block_on(SignInStore::forget(&*store)).unwrap();
+    assert!(dir.path().join("person_photos").exists());
+}
+
+#[test]
+fn the_files_that_rows_name_are_known() {
+    let (_dir, path) = store_file();
+    let store = open(&path);
+    let sign_in = KeptSignIn {
+        address: "wss://a".to_string(),
+        server_key_fingerprint: None,
+        credential: Credential("c".to_string()),
+    };
+    block_on(SignInStore::keep(&*store, sign_in)).unwrap();
+    assert!(block_on(store.keep_person_photo(None, "p1", "image/png", &[1])).unwrap());
+    let named = super::place::named_files(&store.lock().unwrap()).unwrap();
+    assert_eq!(
+        named.into_iter().collect::<Vec<_>>(),
+        [("person_photos".to_owned(), "p1.photo".to_owned())]
+    );
+}
+
+/// A place that refuses its saves, as a full browser does, once those it still
+/// takes are used up.
 #[derive(Default)]
 struct RefusingPlace {
     changes_told: AtomicUsize,
+    saves_taken: AtomicUsize,
 }
 
 #[async_trait::async_trait]
@@ -1184,7 +1214,11 @@ impl StorePlace for RefusingPlace {
     }
 
     async fn saved(&self) -> Result<(), PortError> {
-        Err(PortError::other("full"))
+        let takes_it = |left: usize| left.checked_sub(1);
+        self.saves_taken
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, takes_it)
+            .map(drop)
+            .map_err(|_| PortError::other("full"))
     }
 
     fn when_saved(&self, _then: Box<dyn FnOnce()>) {}
@@ -1237,5 +1271,12 @@ fn a_write_that_is_not_stored_is_an_error_and_is_not_told_or_sent() {
         assert!(store.waiting().await.is_err());
         assert!(SignInStore::forget(&store).await.is_err());
         assert_eq!(told.load(Ordering::SeqCst), 0);
+
+        // One that is stored is told at once, whatever fails after it.
+        place.saves_taken.store(1, Ordering::SeqCst);
+        store.add(change("c2")).await.unwrap();
+        assert_eq!(told.load(Ordering::SeqCst), 1);
+        assert!(store.add(change("c3")).await.is_err());
+        assert_eq!(told.load(Ordering::SeqCst), 1);
     });
 }

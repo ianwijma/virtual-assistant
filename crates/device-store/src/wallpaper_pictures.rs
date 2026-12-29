@@ -47,6 +47,7 @@ impl DeviceStore {
             .place
             .write_file(WALLPAPERS_FOLDER, &file_name, picture_bytes)
             .await?;
+        let file_name = written.file_name().to_owned();
         {
             let connection = self.lock()?;
             if !holds_sign_in(&connection, generation)? || !still_wanted() {
@@ -98,30 +99,31 @@ impl DeviceStore {
     pub async fn drop_wallpaper_pictures_except(&self, wanted: &[String]) -> Result<(), PortError> {
         let dropped = self.drop_picture_rows_except(wanted)?;
         self.saved().await?;
-        for picture_id in dropped.iter().filter(|picture_id| is_token(picture_id)) {
-            let _ = self
-                .place
-                .remove_file(WALLPAPERS_FOLDER, &format!("{picture_id}.picture"))
-                .await;
+        for file_name in &dropped {
+            let _ = self.place.remove_file(WALLPAPERS_FOLDER, file_name).await;
         }
         Ok(())
     }
 
-    /// The ids of the pictures whose rows went.
+    /// The files of the pictures whose rows went.
     fn drop_picture_rows_except(&self, wanted: &[String]) -> Result<Vec<String>, PortError> {
         // One lock for the listing and the deletes, so a picture is not
         // published between them.
         let connection = self.lock()?;
         let mut dropped = kept_picture_ids(&connection)?;
         dropped.retain(|picture_id| !wanted.contains(picture_id));
-        for picture_id in &dropped {
-            connection
-                .execute(
-                    "DELETE FROM device_wallpaper_pictures WHERE picture_id = ?1",
-                    params![picture_id],
-                )
-                .map_err(port_error)?;
-        }
-        Ok(dropped)
+        dropped
+            .iter()
+            .map(|picture_id| {
+                connection
+                    .query_row(
+                        "DELETE FROM device_wallpaper_pictures WHERE picture_id = ?1 \
+                         RETURNING picture_file_name",
+                        params![picture_id],
+                        |row| row.get(0),
+                    )
+                    .map_err(port_error)
+            })
+            .collect()
     }
 }

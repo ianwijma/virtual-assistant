@@ -66,6 +66,8 @@ pub struct DatabaseFile {
     lock_level: LockLevel,
     changed_under_transaction: bool,
     place_taken: bool,
+    /// Told once when the place is taken.
+    place_taken_waiters: Vec<oneshot::Sender<()>>,
     /// Writes that no save had asked for were undone, for this reason. Told to
     /// every save until SQLite writes again.
     unasked_undo: Option<DatabaseError>,
@@ -83,6 +85,7 @@ impl DatabaseFile {
             lock_level: LockLevel::None,
             changed_under_transaction: false,
             place_taken: false,
+            place_taken_waiters: Vec::new(),
             unasked_undo: None,
             storing_waiters: Vec::new(),
             sealed_waiters: Vec::new(),
@@ -253,10 +256,25 @@ impl DatabaseFile {
     pub fn lose_place(&mut self) -> Answers {
         self.place_taken = true;
         self.blocks = BlockFile::default();
+        for waiter in self.place_taken_waiters.drain(..) {
+            let _ = waiter.send(());
+        }
         Answers(
             std::mem::take(&mut self.sealed_waiters),
             Err(DatabaseError::PlaceTaken),
         )
+    }
+
+    /// Wait until this side learns that the place is taken, in whatever way.
+    /// Cancelled when the file goes before that.
+    pub fn wait_for_taken_place(&mut self) -> oneshot::Receiver<()> {
+        let (sender, receiver) = oneshot::channel();
+        if self.place_taken {
+            let _ = sender.send(());
+        } else {
+            self.place_taken_waiters.push(sender);
+        }
+        receiver
     }
 
     pub fn place_is_taken(&self) -> bool {
@@ -362,12 +380,16 @@ mod tests {
     #[test]
     fn a_taken_place_ends_everything() {
         let mut file = DatabaseFile::new(BlockFile::default());
+        let mut taken = file.wait_for_taken_place();
         file.write(&[1], 0).unwrap();
         let mut first = waits(file.request_save());
         file.begin_write().unwrap();
         file.write(&[2], 0).unwrap();
         let mut second = waits(file.request_save());
+        assert_eq!(taken.try_recv(), Ok(None));
         file.finish_write(Err(DatabaseError::PlaceTaken)).tell();
+        assert_eq!(taken.try_recv(), Ok(Some(())));
+        assert_eq!(file.wait_for_taken_place().try_recv(), Ok(Some(())));
         for receiver in [&mut first, &mut second] {
             assert_eq!(
                 receiver.try_recv(),
