@@ -81,7 +81,7 @@ async function describe(tab: Page) {
       .slice(-40)
       .map(({ type, body }) => `${type} ${JSON.stringify(body)}`),
   );
-  const words = await tab.locator("main").innerText();
+  const words = await tab.locator("main").textContent();
   return { words, messages };
 }
 
