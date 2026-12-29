@@ -43,6 +43,13 @@ export const signOutSummaryOnHousehold = (form: DeviceForm) =>
 export const resetWaitingWords = (device: string) =>
   `Home has not answered yet. This ${device} resets when it does.`;
 
+/**
+ * What a web app says in place of `could_not_restart`: it clears the browser
+ * itself, before it loads anew.
+ */
+export const couldNotClearBrowserWords =
+  "This browser did not clear it. Close other tabs with Heem, then try again.";
+
 /** The second line of an action that waits for home to be reached. */
 export const needsHomeSummary = "Needs home";
 
