@@ -47,6 +47,7 @@ export function createResetRules({
   // An answer stays after its connection, which home ends right behind it.
   let answer: OwnRemovalAnswer = "unanswered";
   let isSignedIn = false;
+  let isOutdated = false;
   let isStopped = false;
   let isNoted = false;
   // Set while a reset waits for home.
@@ -91,6 +92,9 @@ export function createResetRules({
     }
     if (hasSignedIn || (waitsForHome && isSignedIn)) throw needsAdmin();
     if (answer === "confirmation_needed") throw needsAdmin();
+    if (waitsForHome && isOutdated) {
+      throw refusal("other", "Home is in reach, for a newer page.");
+    }
     const needsHome =
       kind === "sign_out" || needsAnswer || (isHousehold() && isSignedIn);
     if (answer === "unanswered" && needsHome) {
@@ -110,7 +114,15 @@ export function createResetRules({
     },
     onSignedIn() {
       isSignedIn = true;
+      isOutdated = false;
       endWait?.(true);
+    },
+    /**
+     * Home answers, and signs nobody in on this page: it does not count as out of
+     * reach, so a household browser is not reset without an admin.
+     */
+    onUpdateNeeded() {
+      isOutdated = true;
     },
     /** An attempt failed, or the connection was lost. */
     onNoConnection() {

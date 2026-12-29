@@ -638,6 +638,34 @@ test("a reset of a household browser replaces an attempt that hangs", async () =
   }
 });
 
+test("a household browser on an outdated page is not reset, but loaded anew", async () => {
+  vi.useFakeTimers();
+  try {
+    const { say, clearCopy, loadAnew } = await openPage({
+      "device_copy.identity_read": [
+        "device_copy.identity",
+        { device_id: "d1", household: true },
+      ],
+      "session.connect": ["session.connect_failed", {}],
+    });
+    await say("session.connect_failed", {});
+    await press("Settings");
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(screen.queryByText("Reset this app")).not.toBeNull();
+
+    // The server was updated meanwhile.
+    await say("session.update_needed", { behind: "app" });
+    await say("session.connect_failed", {});
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(screen.queryByText("Reset this app")).toBeNull();
+    await press("Try again");
+    expect(loadAnew).toHaveBeenCalledOnce();
+    expect(clearCopy).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("a household browser within reach of home asks for an admin first", async () => {
   const { say } = await openPage({
     "device_copy.identity_read": [

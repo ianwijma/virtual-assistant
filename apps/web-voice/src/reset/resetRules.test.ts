@@ -118,6 +118,14 @@ test("a household browser without a session has home tried first", async () => {
   outOfReach.failAttempt();
   expect(await failing).toBe("noted");
 
+  // Home answered that this page is outdated: that is not out of reach.
+  const outdated = rulesOf(true);
+  const refused = outdated.begin("reset");
+  outdated.onUpdateNeeded();
+  outdated.failAttempt();
+  expect(await refused).toBe("other");
+  expect(outdated.note).not.toHaveBeenCalled();
+
   const silent = rulesOf(true);
   const waiting = silent.begin("reset");
   await vi.advanceTimersByTimeAsync(SIGN_IN_WAIT_MS - 1);

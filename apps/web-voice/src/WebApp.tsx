@@ -201,12 +201,12 @@ export function WebApp({
           setIsUpdateNeeded(false);
           core.prepareClearing();
         },
-        // Home signs nobody in then, so for a reset it is out of reach.
         onUpdateNeeded: () => {
           setConnection("away");
           setIsUpdateNeeded(true);
           setSignedInDevice(undefined);
           resetRules.onNoConnection();
+          resetRules.onUpdateNeeded();
         },
         onSignedIn: (deviceId) => {
           setSignedInDevice(deviceId);
@@ -272,6 +272,7 @@ export function WebApp({
         isHousehold={setUpAs.kind === "household"}
         signedInDevice={signedInDevice}
         isClearing={isClearing}
+        onUpdate={isUpdateNeeded ? loadAnew : undefined}
         onBack={() => setIsInSettings(false)}
       />
     );

@@ -8,7 +8,7 @@ import {
   type ResetRunner,
   signOutSummaryOnHousehold,
 } from "@heem/screens";
-import { BackLink, PageHead } from "@heem/ui";
+import { BackLink, OutOfReachBanner, PageHead } from "@heem/ui";
 import { useState, useSyncExternalStore } from "react";
 
 /**
@@ -23,10 +23,12 @@ export function SettingsPage(props: {
   signedInDevice?: string;
   /** The core is closed to clear the browser: there is no way back. */
   isClearing: boolean;
+  /** Set while this page does not fit the server: loads the one that does. */
+  onUpdate?: () => void;
   onBack: () => void;
 }) {
   const { bridge, runner, isHousehold, signedInDevice, isClearing } = props;
-  const { restartDue } = useSyncExternalStore(
+  const { working, restartDue } = useSyncExternalStore(
     runner.subscribe,
     runner.getSnapshot,
   );
@@ -44,7 +46,10 @@ export function SettingsPage(props: {
         </div>
       )}
       <PageHead title="Settings" />
-      {isHousehold && !restartDue ? (
+      {isHousehold && props.onUpdate && !working && !restartDue ? (
+        // Home is in reach, so only an admin may reset: on the page that fits.
+        <OutOfReachBanner onTryAgain={props.onUpdate} />
+      ) : isHousehold && !restartDue ? (
         <AdminDangerSection
           bridge={bridge}
           reset={reset}

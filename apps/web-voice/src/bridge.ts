@@ -51,13 +51,30 @@ const newWorker = (path = WORKER_PATH) =>
  */
 let keptWorkerScript: Blob | undefined;
 let isFetchingScript = false;
+let isAskedMeanwhile = false;
 /** A fetch that hangs must not stand in the way of the next one. */
 const SCRIPT_WAIT_MS = 60_000;
 
-/** Called when the core starts, and at each welcome of home. */
+/**
+ * Called when the core starts, and at each welcome of home. A welcome during a
+ * fetch that then fails is worth another one.
+ */
 export async function keepWorkerScript() {
-  if (import.meta.env.DEV || keptWorkerScript || isFetchingScript) return;
+  if (import.meta.env.DEV || keptWorkerScript) return;
+  if (isFetchingScript) {
+    isAskedMeanwhile = true;
+    return;
+  }
   isFetchingScript = true;
+  do {
+    isAskedMeanwhile = false;
+    await fetchWorkerScript();
+  } while (!keptWorkerScript && isAskedMeanwhile);
+  isFetchingScript = false;
+}
+
+/** Tries it once, and never rejects. */
+async function fetchWorkerScript() {
   try {
     const signal = AbortSignal.timeout(SCRIPT_WAIT_MS);
     const response = await fetch(WORKER_PATH, { signal });
@@ -68,8 +85,6 @@ export async function keepWorkerScript() {
     });
   } catch (error) {
     console.warn("web app: the worker's script is not kept", error);
-  } finally {
-    isFetchingScript = false;
   }
 }
 
