@@ -1,6 +1,5 @@
 // The settings a phone or tablet keeps itself: when it hears the wake word, and
-// whether an alarm rings through Do Not Disturb. The commands are those of
-// apps/client/src-tauri/src/phone_voice.rs.
+// whether an alarm rings through Do Not Disturb.
 
 /** When the phone hears the wake word. Mirrors `PhoneListeningSetting`. */
 export type PhoneListening = {
@@ -22,30 +21,6 @@ export interface PhoneSettingsApi {
   canShowAlarms(): Promise<boolean>;
   /** Android's page of this app, where notifications can be allowed. */
   openAppSettings(): void;
-}
-
-/** The commands of the phone app. */
-export function tauriPhoneSettingsApi(): PhoneSettingsApi {
-  const command = async <T>(name: string, given?: Record<string, unknown>) => {
-    const { invoke } = await import("@tauri-apps/api/core");
-    return invoke<T>(name, given);
-  };
-  return {
-    listening: () => command("phone_listening_read"),
-    chooseListening: (setting) =>
-      command("phone_listening_choose", { setting }),
-    ringsThroughDoNotDisturb: () =>
-      command("phone_alarm_rings_through_do_not_disturb"),
-    ringThroughDoNotDisturb: (rings) =>
-      command("phone_alarm_ring_through_do_not_disturb", { rings }),
-    allowThroughDoNotDisturb: () => {
-      void command("open_do_not_disturb_settings").catch(() => {});
-    },
-    canShowAlarms: () => command("phone_alarm_can_show"),
-    openAppSettings: () => {
-      void command("open_app_settings").catch(() => {});
-    },
-  };
 }
 
 /** In memory, for a browser: a new phone. */

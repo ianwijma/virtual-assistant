@@ -12,11 +12,7 @@ import {
   pinnedAreasToKeys,
 } from "@heem/screens";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  announcePinnedAreas,
-  onPinnedAreasChanged,
-  requestPinnedAreas,
-} from "../launcher/launcherHost";
+import { usePlatform } from "../platform/PlatformProvider";
 import { readOwnDeviceSettings } from "./ownDeviceSettings";
 
 const SETTING_KEY = "pinned_areas";
@@ -105,6 +101,7 @@ export function usePinnedAreas(
    */
   startingKeys?: string[],
 ): [string[], (keys: string[]) => void] {
+  const { otherWindows } = usePlatform();
   const [barKeys, setBarKeys] = useState(startingKeys ?? defaultBarKeys);
   // Saves go one after the other, each on the version the one before made.
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -115,15 +112,15 @@ export function usePinnedAreas(
   const withLauncher = startingKeys === undefined;
   useEffect(() => {
     if (!withLauncher) return;
-    return requestPinnedAreas((keys) => {
+    otherWindows?.requestPinnedAreas((keys) => {
       if (!readDone.current) setBarKeys(keys);
     });
-  }, [withLauncher]);
+  }, [withLauncher, otherWindows]);
   // They were changed in the launcher.
   useEffect(() => {
     if (!withLauncher) return;
-    return onPinnedAreasChanged(setBarKeys);
-  }, [withLauncher]);
+    return otherWindows?.onPinnedAreasChanged(setBarKeys);
+  }, [withLauncher, otherWindows]);
 
   useEffect(() => {
     let live = true;
@@ -136,7 +133,7 @@ export function usePinnedAreas(
           if (live) readDone.current = true;
           if (live && keys) {
             setBarKeys(keys);
-            announcePinnedAreas(keys);
+            otherWindows?.announcePinnedAreas(keys);
           }
         })
         .catch(() => {});
@@ -151,18 +148,18 @@ export function usePinnedAreas(
       live = false;
       stop?.();
     };
-  }, [bridge, withLauncher]);
+  }, [bridge, withLauncher, otherWindows]);
 
   const change = useCallback(
     (keys: string[]) => {
       setBarKeys(keys);
       // The launcher's chips follow the four.
-      announcePinnedAreas(keys);
+      otherWindows?.announcePinnedAreas(keys);
       queue.current = queue.current
         .then(() => savePinnedAreas(bridge, keys))
         .catch(() => {});
     },
-    [bridge],
+    [bridge, otherWindows],
   );
 
   return [barKeys, change];

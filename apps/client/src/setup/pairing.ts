@@ -1,6 +1,7 @@
-import type { Bridge, Capabilities, DeviceKind, Granted } from "@heem/bridge";
-import { invoke } from "@tauri-apps/api/core";
-import { deviceForm } from "./device-form";
+import type { Bridge, DeviceKind, Granted } from "@heem/bridge";
+import type { AppPlatform } from "../platform/platform";
+
+type RegisteringDevice = Pick<AppPlatform, "capabilities" | "registrationForm">;
 
 /** Ask the server to mail a code. Resolves when it says the code was sent. */
 export async function requestCode(bridge: Bridge, email: string) {
@@ -44,36 +45,27 @@ export async function sendCode(
   throw new Error(REFUSED_LINES[reason] ?? "That code was refused.");
 }
 
-/**
- * What this device can do, asked of the app itself: the registration states
- * exactly what the app states when it connects. Nothing is added here, so the
- * two cannot drift apart (`register` sets what differs on a household
- * device). Outside the app a page has a screen and typing.
- */
-async function deviceCapabilities(): Promise<Capabilities> {
-  try {
-    return await invoke<Capabilities>("device_capabilities");
-  } catch {
-    return { screen: true, text_input: true };
-  }
-}
-
 /** What the server says to a registration: a credential, or a wait for an admin. */
 export type Registered =
   | { state: "granted"; granted: Granted }
   | { state: "waiting" };
 
-/** Register this device. A household device may be told to wait for approval. */
+/**
+ * Register this device. A household device may be told to wait for approval.
+ * The form and the capabilities are what the device states itself: only what
+ * differs on a household device is set here.
+ */
 export async function register(
   bridge: Bridge,
+  device: RegisteringDevice,
   entry: {
     kind: DeviceKind;
     deviceName: string;
     room?: string;
   },
 ): Promise<Registered> {
-  const capabilities = await deviceCapabilities();
-  const form = deviceForm();
+  const capabilities = await device.capabilities();
+  const form = device.registrationForm();
   // Every household device declares what a household tablet does (decision
   // 2182).
   const onTheWall = entry.kind === "household";
@@ -106,6 +98,7 @@ export async function register(
 /** Send the code, register this device and resolve with what the server grants. */
 export async function pair(
   bridge: Bridge,
+  device: RegisteringDevice,
   entry: {
     email: string;
     code: string;
@@ -115,7 +108,7 @@ export async function pair(
   },
 ): Promise<Granted> {
   postCode(bridge, entry);
-  const registered = await register(bridge, {
+  const registered = await register(bridge, device, {
     kind: entry.kind ?? "personal",
     deviceName: entry.deviceName,
     room: entry.room,

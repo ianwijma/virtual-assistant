@@ -9,22 +9,22 @@ const stated = {
   window_control: false,
 };
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: async (command: string) => {
-    if (command !== "device_capabilities") throw new Error(command);
-    return stated;
-  },
-}));
-
 test("a registration states exactly what the app states when it connects", async () => {
   const request = vi.fn(async (_type: string, _body: unknown) => ({
     type: "signin.waiting",
     id: 1,
     body: {},
   }));
-  await register({ request } as unknown as Bridge, {
+  const device = {
+    capabilities: async () => stated,
+    registrationForm: () => "web_app" as const,
+  };
+  await register({ request } as unknown as Bridge, device, {
     kind: "personal",
     deviceName: "Desk",
   });
-  expect(request.mock.calls[0]?.[1]).toMatchObject({ capabilities: stated });
+  expect(request.mock.calls[0]?.[1]).toMatchObject({
+    form: "web_app",
+    capabilities: stated,
+  });
 });

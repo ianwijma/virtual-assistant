@@ -5,13 +5,7 @@ import {
   roomLightStep,
 } from "@heem/screens";
 import { useEffect, useState } from "react";
-
-declare global {
-  interface Window {
-    /** Added by the Android shell (MainActivity). Absent in a browser. */
-    HeemLight?: { currentLux(): number };
-  }
-}
+import { usePlatform } from "../platform/PlatformProvider";
 
 /** How often the light sensor is read. */
 export const roomLightPollMs = 30_000;
@@ -46,7 +40,7 @@ export function readingsOf(
 
 /**
  * The step of the room light (day, dusk, night, dark) from the light sensor of
- * the Android shell, read every 30 s. Undefined where there is no sensor (a
+ * the tablet, read every 30 s. Undefined where there is no sensor (a
  * browser), until a day of readings is kept, or when the light barely changes:
  * the caller then follows the hours.
  *
@@ -56,6 +50,7 @@ export function readingsOf(
  * keeps the days of readings.
  */
 export function useRoomLight(bridge: Bridge): IdleDarkness | undefined {
+  const { currentLux } = usePlatform();
   const [step, setStep] = useState<IdleDarkness | undefined>();
   useEffect(() => {
     let stopped = false;
@@ -65,7 +60,7 @@ export function useRoomLight(bridge: Bridge): IdleDarkness | undefined {
       setStep(roomLightStep(readingsOf(stored, latest), latest.measured_at_ms));
     };
     const read = () => {
-      const lux = window.HeemLight?.currentLux();
+      const lux = currentLux?.();
       if (lux === undefined || !Number.isFinite(lux)) return;
       latest = { measured_at_ms: Date.now(), lux };
       bridge
@@ -77,7 +72,7 @@ export function useRoomLight(bridge: Bridge): IdleDarkness | undefined {
     bridge
       .request("device_copy.room_light_readings_read", {})
       .then((answer) => {
-        const lux = window.HeemLight?.currentLux();
+        const lux = currentLux?.();
         if (lux === undefined || !Number.isFinite(lux)) return;
         latest = { measured_at_ms: Date.now(), lux };
         work(answer.body as DeviceRoomLightReadings);
@@ -89,6 +84,6 @@ export function useRoomLight(bridge: Bridge): IdleDarkness | undefined {
       stopped = true;
       window.clearInterval(timer);
     };
-  }, [bridge]);
+  }, [bridge, currentLux]);
   return step;
 }

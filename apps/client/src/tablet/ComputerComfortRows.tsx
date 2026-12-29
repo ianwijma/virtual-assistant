@@ -1,10 +1,6 @@
 import { SettingsField, Slider } from "@heem/ui";
 import { useId } from "react";
-import {
-  type ComputerComfortApi,
-  tauriComputerComfort,
-  useComputerComfort,
-} from "./computerComfort";
+import { type ComputerComfortApi, useComputerComfort } from "./computerComfort";
 
 /** One slider. Without a value it is off, and a line says why once that is known. */
 function ComfortSlider({
@@ -51,11 +47,7 @@ function ComfortSlider({
  * there are no rows. Until that is known both are there and off, so that the
  * page does not move.
  */
-export function ComputerComfortRows({
-  api = tauriComputerComfort,
-}: {
-  api?: ComputerComfortApi;
-}) {
+export function ComputerComfortRows({ api }: { api: ComputerComfortApi }) {
   const { comfort, holdVolume, chooseVolume, chooseBrightness } =
     useComputerComfort(api);
   if (comfort === null) return null;

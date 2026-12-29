@@ -11,14 +11,16 @@ import {
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { LeaveKioskSheet } from "./LeaveKioskSheet";
 
-const invoke = vi.hoisted(() => vi.fn(async (_command: string) => {}));
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+const leave = vi.fn(async () => {});
+const kiosk = { hold: vi.fn(), leave, leaveIfSwitchedOff: vi.fn() };
 const deviceForm = vi.hoisted(() => vi.fn(() => "tablet"));
 vi.mock("../setup/device-form", () => ({ deviceForm }));
 
 afterEach(() => {
   cleanup();
-  invoke.mockReset();
+  expect(kiosk.hold).not.toHaveBeenCalled();
+  expect(kiosk.leaveIfSwitchedOff).not.toHaveBeenCalled();
+  leave.mockReset();
 });
 
 // jsdom has no matchMedia or ResizeObserver; the components ask for them.
@@ -56,7 +58,15 @@ async function enterCode(answer: () => Promise<unknown>) {
     },
   } as unknown as Bridge;
   const onClose = vi.fn();
-  render(<LeaveKioskSheet open bridge={bridge} signedIn onClose={onClose} />);
+  render(
+    <LeaveKioskSheet
+      kiosk={kiosk}
+      open
+      bridge={bridge}
+      signedIn
+      onClose={onClose}
+    />,
+  );
   fireEvent.click(screen.getByRole("button", { name: "Send code" }));
   fireEvent.change(await screen.findByLabelText("An admin's code"), {
     target: { value: "123456" },
@@ -74,20 +84,28 @@ async function enterCode(answer: () => Promise<unknown>) {
 test("opening the sheet sends nothing", () => {
   const request = vi.fn();
   const bridge = { request, on: () => () => {} } as unknown as Bridge;
-  render(<LeaveKioskSheet open bridge={bridge} signedIn onClose={() => {}} />);
+  render(
+    <LeaveKioskSheet
+      kiosk={kiosk}
+      open
+      bridge={bridge}
+      signedIn
+      onClose={() => {}}
+    />,
+  );
   expect(screen.getByRole("button", { name: "Send code" })).toBeTruthy();
   expect(request).not.toHaveBeenCalled();
 });
 
 test("an accepted code leaves kiosk mode at once", async () => {
   const { onClose } = await enterCode(async () => accepted);
-  expect(invoke).toHaveBeenCalledExactlyOnceWith("leave_kiosk");
+  expect(leave).toHaveBeenCalledOnce();
   expect(onClose).toHaveBeenCalled();
 });
 
 test("the sheet stays with its line when the phone cannot leave", async () => {
   deviceForm.mockReturnValueOnce("phone");
-  invoke.mockRejectedValueOnce("no permission");
+  leave.mockRejectedValueOnce("no permission");
   const { onClose } = await enterCode(async () => accepted);
   expect(
     screen.getByText("The phone could not leave kiosk mode. Try again."),
@@ -107,6 +125,6 @@ test("a yes from before a reconnect leaves nothing", async () => {
   );
   await emit("session.welcome");
   await act(async () => answer(accepted));
-  expect(invoke).not.toHaveBeenCalled();
+  expect(leave).not.toHaveBeenCalled();
   expect(screen.getByText("Home cannot be reached. Try again.")).toBeTruthy();
 });

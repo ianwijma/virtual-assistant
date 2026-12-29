@@ -11,10 +11,12 @@ import {
 } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { onDevice } from "../platform/platform.fake";
 import { DesktopScreens } from "./DesktopScreens";
 
 // The figure needs a graphics card and the built figure core.
 vi.mock("./AssistantFigure", () => ({ AssistantFigure: () => null }));
+const wrapper = onDevice();
 
 afterEach(cleanup);
 
@@ -110,7 +112,9 @@ const press = (name: string) =>
 /** The screens of a signed-in person, with a call to Juno on. */
 function startCall(setConversationMuted?: (muted: boolean) => void) {
   const { bridge, sent, bring } = fakeBridge();
-  render(<App bridge={bridge} setConversationMuted={setConversationMuted} />);
+  render(<App bridge={bridge} setConversationMuted={setConversationMuted} />, {
+    wrapper,
+  });
   bring("session.welcome", { device: "d1", person: "p1" });
   bring("assistants.assigned", {
     assistants: [
@@ -182,6 +186,7 @@ test("an assistant with its own window has no area here, and Chat starts there",
         onOpenPlayer={() => {}}
       />
     </ReducedMotionProvider>,
+    { wrapper },
   );
   bring("session.welcome", { device: "d1", person: "p1" });
   bring("assistants.assigned", {

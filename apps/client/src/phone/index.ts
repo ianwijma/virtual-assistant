@@ -5,8 +5,7 @@ export {
   openingScreens,
   resolveOpeningScreen,
 } from "./openingScreen";
-export { isPhone } from "./platform";
 export { pressEscape } from "./pressEscape";
-export { reportOfNotification, watchTappedNotification } from "./tappedReport";
+export { reportOfNotification } from "./tappedReport";
 export { useBackButton } from "./useBackButton";
 export { useOpeningScreen } from "./useOpeningScreen";

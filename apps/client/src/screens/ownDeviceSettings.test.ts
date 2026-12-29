@@ -2,6 +2,7 @@
 import type { Bridge } from "@heem/bridge";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
+import { onDevice } from "../platform/platform.fake";
 import { readOwnDeviceSettings } from "./ownDeviceSettings";
 import { readDeviceSetting, usePinnedAreas } from "./usePinnedAreas";
 
@@ -70,7 +71,9 @@ test("a device reads its own settings, not those of another household device", a
 test("the bar shows the four of this device", async () => {
   const bridge = hallTablet();
   const starting = ["assistant", "lists", "timeline", "chat"];
-  const { result } = renderHook(() => usePinnedAreas(bridge, starting));
+  const { result } = renderHook(() => usePinnedAreas(bridge, starting), {
+    wrapper: onDevice(),
+  });
   await waitFor(() =>
     expect(result.current[0]).toEqual([
       "assistant",

@@ -1738,6 +1738,23 @@ Done when: A new server has one chosen address, and its certificate is valid for
 
 Design: [networking](design/technical/server/networking.md#the-households-address).
 
+### Web app 3: the app's screens run without Tauri
+
+A building thread. Slice 3 of [the web app plan](https://artifact.wijma.cloud/page/uqvy0o27), which keeps the state of these slices in place of the Heem Build Plan.
+
+- What a device offers (its settings, full screen, opening a link, the search for a server) goes behind one interface. The installed app fills it in with Tauri.
+- The frame of the app (the menu, the pages and the set-up) moves to where the installed app and the web app can both use it.
+- Two pull requests: the interface first, then the move.
+- Not in it: what one feature still needs from Tauri, such as recording a voice, which moves in the slice of that feature. Nothing looks or behaves differently.
+
+Owns: `apps/client/src`, and the shared frame in `packages`.
+
+Needs: Nothing. The design of the web app is merged.
+
+Done when: The installed app works as before, and its frame and set-up no longer import Tauri.
+
+Design: [clients](design/technical/clients/README.md), [the bridge](design/technical/clients/bridge.md), [web app](design/technical/clients/web-voice.md).
+
 ### Clipboard
 
 A building thread.
@@ -2282,7 +2299,7 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Fake core and reference conversation behind `HEEM_CLIENT_FAKE` and `HEEM_CLIENT_WALK` | `apps/client/src-tauri/src/fake_core.rs`, `main.rs`; `crates/core/src/fakes/reference.rs` | Shared screens in the desktop app (done: compiled only in debug builds, `cargo check --release` in CI) |
 | Browser run: fake core, fake feed, samples, recorded reference conversation | `apps/client/src/bridge.ts`, `fakeCore.ts`, `notifications/feed.ts`, `App.tsx`; `packages/bridge/src/types/reference-conversation.ts` | Shared screens in the desktop app (done: development builds only, `scripts/check-release-fakes.sh` in CI) |
 | Fake settings store | `apps/client/src/settings/store.ts` | Shared screens in the desktop app (done: the app uses `bridgeSettingsStore`; the fake stays for tests) |
-| Fixed server list in place of mDNS | `apps/client/src/setup/serverSearch.ts` | Desktop set-up on the real server (done: mDNS in the app; the fixed list stays in development builds only) |
+| Fixed server list in place of mDNS | `apps/client/src/tauriPlatform/serverSearch.ts` | Desktop set-up on the real server (done: mDNS in the app; the fixed list stays in development builds only) |
 | Local room list | `apps/client/src/setup/rooms.ts` | Desktop set-up on the real server, with Rooms list message (done: the server's `rooms.list`; the fixed list stays in the development fake cores only) |
 | Drawn photo stand-in for every person | `packages/ui/src/core/avatar/Avatar.tsx` | Admin backend (photos) and Shared screens in the desktop app (done) |
 | Glass trial app with generated rows | `apps/glass-trial` | Removed (done: GitHub issue 30) |

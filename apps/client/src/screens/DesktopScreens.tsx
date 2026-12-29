@@ -69,7 +69,6 @@ import {
   type TabArea,
   useMusicPlayer,
 } from "@heem/ui";
-import { invoke } from "@tauri-apps/api/core";
 import {
   type ReactNode,
   useCallback,
@@ -83,6 +82,7 @@ import { createSeenCards } from "../chat/seenCards";
 import { useAdvancedHistory } from "../chat/useAdvancedHistory";
 import { useCardLargeSeconds } from "../chat/useCardLargeSeconds";
 import { unreachableWords, useCopyCode } from "../notifications/CopyCodeButton";
+import { usePlatform } from "../platform/PlatformProvider";
 import { refusedSettingWords } from "../settings/refusedSettingWords";
 import { sayMoreSetting } from "../settings/store";
 import { useHouseholdDevices } from "../settings/useHouseholdDevices";
@@ -220,14 +220,6 @@ const householdBarKeys = ["assistant", "lists", "timeline", "chat"];
 /** The four where the assistant has a window of its own. */
 const windowBarKeys = ["overview", "lists", "timeline", "chat"];
 
-// A page a card points at. The address may be private, so a failure is told
-// without it.
-function openPage(address: string) {
-  invoke("open_page", { url: address }).catch(() =>
-    console.warn("the page a card points at could not be opened"),
-  );
-}
-
 function notificationEmail(notificationId: string): EmailReference {
   return { kind: "notification", notification_id: notificationId };
 }
@@ -269,6 +261,17 @@ export function DesktopScreens({
   onLiveChange,
   onUncover,
 }: DesktopScreensProps) {
+  const { openCardPage, openEmailInMail } = usePlatform();
+  // A page a card points at. The address may be private, so a failure is told
+  // without it.
+  const openPage = useCallback(
+    (address: string) => {
+      openCardPage(address).catch(() =>
+        console.warn("the page a card points at could not be opened"),
+      );
+    },
+    [openCardPage],
+  );
   // Made once for a bridge: a new one draws every card afresh.
   const drawnFromHome = useMemo<CardHostParts>(
     () => ({
@@ -545,10 +548,10 @@ export function DesktopScreens({
     },
     // The phone keeps what it does today.
     onOpenInMail:
-      enrolmentApp === "desktop"
+      enrolmentApp === "desktop" && openEmailInMail
         ? (messageIdHeader) => {
             setMailNotice(undefined);
-            invoke("open_email_in_mail", { messageIdHeader }).catch(() =>
+            openEmailInMail(messageIdHeader).catch(() =>
               setMailNotice("No mail application could be opened."),
             );
           }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   AssistantWindowApi,
   AssistantWindowSettings,
-} from "./assistantWindow";
+} from "./assistantWindowSettings";
 
 /** The choices as they are kept, undefined while not known, and a way to read them again. */
 function useKept(api: AssistantWindowApi | undefined) {

@@ -25,6 +25,7 @@ crates/        # Rust (Cargo workspace); folder `core` holds `heem-core`
 packages/      # TypeScript (Bun workspace, React)
   ui/          # the component library, with its Storybook
   screens/     # the shared screens
+  app-frame/   # the frame of the installed app and the web app: menu, pages, set-up
   bridge/      # the TypeScript side of the bridge, types generated from Rust
   figure-view/ # draws the figure with three.js
   tokens/      # the token source and what is generated from it
@@ -54,7 +55,9 @@ browser build of `bridge-wasm` is written into `packages/bridge` and is
 not kept in git. The generated TypeScript types are kept in git, and CI
 checks that they are current.
 
-The component library and the shared screens are written in React.
+The component library and the shared screens are written in React. The
+frame around the screens is a package of its own (decision 2611), since
+the admin panel uses the shared screens and not the frame.
 
 Crates and binaries are prefixed with the product's name: `heem-`, as
 in `heem-core` and `heem-server`. The crates are parts of this

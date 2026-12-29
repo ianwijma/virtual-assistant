@@ -1,12 +1,5 @@
-import type { Window } from "@tauri-apps/api/window";
 import { useEffect } from "react";
-
-/** Act on the app's window; a failure is only logged. */
-function withWindow(act: (current: Window) => Promise<unknown>): void {
-  import("@tauri-apps/api/window")
-    .then(({ getCurrentWindow }) => act(getCurrentWindow()))
-    .catch((error) => console.warn("full screen: could not change", error));
-}
+import { usePlatform } from "../platform/PlatformProvider";
 
 /**
  * While `on`, the app's window is full screen. F11 switches it and Escape takes
@@ -14,23 +7,22 @@ function withWindow(act: (current: Window) => Promise<unknown>): void {
  * or menu takes Escape first.
  */
 export function useFullScreen(on: boolean): void {
+  const { fullScreen } = usePlatform();
   useEffect(() => {
-    if (!on || !("__TAURI_INTERNALS__" in window)) return;
-    withWindow((current) => current.setFullscreen(true));
+    if (!on || !fullScreen) return;
+    fullScreen.set(true);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "F11" && !event.repeat) {
         event.preventDefault();
-        withWindow(async (current) =>
-          current.setFullscreen(!(await current.isFullscreen())),
-        );
+        fullScreen.toggle();
       } else if (event.key === "Escape" && !event.defaultPrevented) {
-        withWindow((current) => current.setFullscreen(false));
+        fullScreen.set(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      withWindow((current) => current.setFullscreen(false));
+      fullScreen.set(false);
     };
-  }, [on]);
+  }, [on, fullScreen]);
 }

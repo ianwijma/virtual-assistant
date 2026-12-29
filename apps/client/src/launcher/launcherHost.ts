@@ -2,6 +2,7 @@
 // desktop's commands and events (`apps/client/src-tauri/src/launcher.rs`), or
 // nothing in a plain browser, where there is no window to hide.
 import { openAssistantWindow } from "../assistantWindow/assistantWindow";
+import type { LauncherCommand } from "../platform/platform";
 import { onWindowMessage, tellWindows } from "../windowMessages";
 
 /**
@@ -9,11 +10,6 @@ import { onWindowMessage, tellWindows } from "../windowMessages";
  * then the set-up, and after it the window of the settings.
  */
 export const areasInLauncher = "__HEEM_AREAS_IN_LAUNCHER__" in globalThis;
-
-/** What a part of the app asks to open. */
-export type LauncherCommand =
-  | { command: "open_area"; area_key: string }
-  | { command: "open_settings" };
 
 export type LauncherHost = {
   /** Hide the launcher window. */

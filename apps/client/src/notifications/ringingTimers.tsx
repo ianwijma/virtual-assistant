@@ -10,6 +10,8 @@ import type {
 } from "@heem/bridge";
 import { Icon } from "@heem/ui";
 import { useEffect, useState } from "react";
+import { usePlatform } from "../platform/PlatformProvider";
+import type { DeviceCards } from "../platform/platform";
 import { rejectsDevice } from "../rejectsDevice";
 import { type CardDetail, withDetail } from "./cardDetail";
 import type { CardEntry } from "./NotificationCards";
@@ -48,15 +50,12 @@ export function ringingHere(
 }
 
 /** What a click on the card does, by this device's setting. */
-async function clickCard(bridge: Bridge, ring: RingingTimer) {
-  const { invoke } = await import("@tauri-apps/api/core");
-  const choice = await invoke<string>("timer_card_click").catch(() => "stop");
-  if (choice === "open_timers") {
-    await invoke("launcher_hand_over", {
-      command: { command: "open_area", area_key: "timers" },
-    });
-    return;
-  }
+async function clickCard(
+  bridge: Bridge,
+  ring: RingingTimer,
+  cards: DeviceCards | undefined,
+) {
+  if (await cards?.openTimersByClick()) return;
   bridge.send("device_copy.timer_stop", {
     timer_id: ring.timerId,
     due_at: ring.dueAt,
@@ -97,6 +96,7 @@ export function useRingingTimers(
   enabled = true,
   detail?: CardDetail,
 ): CardEntry[] {
+  const { cards } = usePlatform();
   const [timers, setTimers] = useState<readonly HouseholdTimer[]>([]);
   const [deviceId, setDeviceId] = useState<string>();
   useEffect(() => {
@@ -149,7 +149,7 @@ export function useRingingTimers(
     ringingEntry(
       ring,
       () => {
-        clickCard(bridge, ring).catch((error) =>
+        clickCard(bridge, ring, cards).catch((error) =>
           console.warn("cards: could not act on the timer", error),
         );
       },

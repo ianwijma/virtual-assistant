@@ -1,11 +1,5 @@
 export { CARD_STAY_MS, type CardShelf, createCardShelf } from "./cardShelf";
-export {
-  cardsApart,
-  playNotificationSound,
-  playSentItemSound,
-  useCardSurroundings,
-  useTimersInSight,
-} from "./cardWindow";
+export { useCardSurroundings, useTimersInSight } from "./cardSurroundings";
 export { bridgeNotificationFeed, type NotificationFeed } from "./feed";
 // Kept so the app root's import stays as it is until the wiring pull request.
 export {

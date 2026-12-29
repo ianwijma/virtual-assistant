@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type { Bridge } from "@heem/bridge";
+import type { ClosedCards, EnrolmentRecorder } from "@heem/screens";
 import {
   act,
   cleanup,
@@ -9,19 +10,23 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { onDevice } from "../platform/platform.fake";
 import { deviceForm } from "./device-form";
 import { SetupScreen } from "./SetupScreen";
 
 vi.mock("./device-form", () => ({ deviceForm: vi.fn() }));
-vi.mock("./serverSearch", () => ({
-  canChoose: () => true,
-  firstChoosable: () => undefined,
+
+const wrapper = onDevice({
   // No search can run, so the address is typed.
-  watchServers: (_walk: boolean, _found: unknown, failed: () => void) => {
+  watchServers: (_walk, _found, failed) => {
     failed();
     return () => {};
   },
-}));
+  enrolment: {
+    recorder: {} as EnrolmentRecorder,
+    closedCards: {} as ClosedCards,
+  },
+});
 
 afterEach(cleanup);
 
@@ -56,7 +61,9 @@ function onServerPane(form: "desktop" | "tablet" | "phone", typed: string) {
       return () => all.delete(listener);
     },
   } as unknown as Bridge;
-  render(<SetupScreen bridge={bridge} walk={false} onFinished={() => {}} />);
+  render(<SetupScreen bridge={bridge} walk={false} onFinished={() => {}} />, {
+    wrapper,
+  });
   fireEvent.click(screen.getByRole("button", { name: "Get started" }));
   fireEvent.change(screen.getByLabelText("Server address"), {
     target: { value: typed },
@@ -91,7 +98,7 @@ test("after the restart only the voice step is left, and Not now skips it", asyn
       onFinished={finished}
     />
   );
-  const { rerender } = render(setUp(false));
+  const { rerender } = render(setUp(false), { wrapper });
   expect(screen.queryByText("Hello")).toBeNull();
   expect(done).not.toHaveBeenCalled();
 
@@ -121,6 +128,7 @@ test("while home stays away the app opens, and the voice step is not done", asyn
         onVoiceStepDone={done}
         onFinished={finished}
       />,
+      { wrapper },
     );
     await vi.advanceTimersByTimeAsync(14_000);
     expect(finished).not.toHaveBeenCalled();
