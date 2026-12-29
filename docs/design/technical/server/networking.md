@@ -143,11 +143,12 @@ tab's temporary storage, and says that the server cannot be reached. See [data a
   certificate authority. It looks like the other pages of Heem, light and
   dark, with the logo and with pictures of the steps (decision 2615). Its
   three cards are download, trust and open (decision 2618). The second one
-  shows the steps of the device the page is opened on, and those of another
-  device with a touch. The pictures are drawn for now, and real screenshots
-  replace them later (decision 2619). The page is one file that works in a
-  browser without scripts. `/app` shows the same page, for who types the address without `https` (decision
-  2617).
+  shows the steps of the device the page is opened on, as far as the browser
+  tells which that is, and those of another device with a touch. The
+  pictures are drawn for now, and real screenshots replace them later
+  (decision 2619). The page is one file that works in a browser without
+  scripts. `/app` shows the same page, for who types the address without
+  `https` (decision 2617).
 - **Both ports can be changed** when the server is started.
 - **The server listens on every address of the machine,** IPv4 and
   IPv6, a Tailscale address included.
