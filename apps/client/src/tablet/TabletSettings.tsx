@@ -154,7 +154,7 @@ export function TabletSettings({
   onAdminSheetOpenChange?: (open: boolean) => void;
   onClose: () => void;
 }) {
-  const { computerComfort } = usePlatform();
+  const { computerComfort, tabletComfort } = usePlatform();
   const version = useHeemVersions(bridge);
   const [comfort, setComfort] = useState<Comfort | undefined>();
   const [accentOpen, setAccentOpen] = useState(false);
@@ -265,7 +265,7 @@ export function TabletSettings({
         computerComfort ? (
           <ComputerComfortRows api={computerComfort} />
         ) : null
-      ) : (
+      ) : tabletComfort ? (
         <>
           <SettingsField label="Volume">
             <Slider
@@ -288,7 +288,7 @@ export function TabletSettings({
             />
           </SettingsField>
         </>
-      )}
+      ) : null}
       <SettingsField label="Chat text size">
         <Segmented
           aria-label="Chat text size"
