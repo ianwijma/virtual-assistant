@@ -5,7 +5,7 @@ import { expect, test, vi } from "vitest";
 import {
   type AssistantWindowApi,
   firstAssistantWindowSettings,
-} from "./assistantWindow";
+} from "./assistantWindowSettings";
 import { useAssistantWindowDraft } from "./useAssistantWindowSettings";
 
 test("the desktop's own switch for the start at login is read again, and never undone", async () => {

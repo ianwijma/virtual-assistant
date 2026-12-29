@@ -4,9 +4,9 @@ import {
   fakeCommandKeysApi,
   fakeListeningApi,
   type ListeningApi,
-  tauriCommandKeysApi,
-  tauriListeningApi,
 } from "../settings";
+import { tauriCommandKeysApi } from "../tauriPlatform/commandKeys";
+import { tauriListeningApi } from "../tauriPlatform/listening";
 
 export type DeviceWiring = {
   /** This device, once its id is known. */

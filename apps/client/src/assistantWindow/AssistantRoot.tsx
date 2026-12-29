@@ -53,8 +53,6 @@ import {
   afterClosing,
   arrangeWindow,
   endConversation,
-  fakeAssistantWindowApi,
-  firstAssistantWindowSettings,
   hideWindow,
   type OpenRequest,
   onCloseRequest,
@@ -63,6 +61,10 @@ import {
   tauriAssistantWindowApi,
   type WindowSize,
 } from "./assistantWindow";
+import {
+  fakeAssistantWindowApi,
+  firstAssistantWindowSettings,
+} from "./assistantWindowSettings";
 import { useKeptWindowSettings } from "./useAssistantWindowSettings";
 import { usePersonGone } from "./usePersonGone";
 
@@ -76,7 +78,10 @@ function wire() {
   const own = openBridge();
   watchAssignedAssistant(own);
   // The page lives as long as the app, and only its cards need notifications.
-  const { bridge } = createNotificationHub(own, { newestOnly: true });
+  const { bridge } = createNotificationHub(own, {
+    newestOnly: true,
+    appSendsReceipts: inTauri,
+  });
   watchSession(bridge);
   watchVoiceState(bridge);
   const { deviceOwner, listeningApi } = wireDevice(bridge, inTauri);

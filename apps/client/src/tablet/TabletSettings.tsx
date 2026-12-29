@@ -10,6 +10,7 @@ import {
   VersionLine,
 } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePlatform } from "../platform/PlatformProvider";
 import { readOwnDeviceSettings } from "../screens/ownDeviceSettings";
 import {
   readDeviceSetting,
@@ -153,6 +154,7 @@ export function TabletSettings({
   onAdminSheetOpenChange?: (open: boolean) => void;
   onClose: () => void;
 }) {
+  const { computerComfort } = usePlatform();
   const version = useHeemVersions(bridge);
   const [comfort, setComfort] = useState<Comfort | undefined>();
   const [accentOpen, setAccentOpen] = useState(false);
@@ -260,7 +262,9 @@ export function TabletSettings({
       />
       {/* On a computer they are the computer's own (decision 2190). */}
       {deviceForm() === "desktop" ? (
-        <ComputerComfortRows />
+        computerComfort ? (
+          <ComputerComfortRows api={computerComfort} />
+        ) : null
       ) : (
         <>
           <SettingsField label="Volume">

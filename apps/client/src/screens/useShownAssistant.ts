@@ -1,12 +1,8 @@
 import type { Bridge } from "@heem/bridge";
 import type { AssistantChoice } from "@heem/screens";
 import { useCallback, useSyncExternalStore } from "react";
-import {
-  announcePickedAssistant,
-  announceShownAssistant,
-  onAssistantPicked,
-  onShownAssistantChanged,
-} from "../launcher/launcherHost";
+import { usePlatform } from "../platform/PlatformProvider";
+import type { OtherWindows } from "../platform/platform";
 import { readOwnDeviceSettings } from "./ownDeviceSettings";
 import {
   readDeviceSetting,
@@ -55,7 +51,10 @@ type Store = {
 
 const stores = new WeakMap<Bridge, Store>();
 
-function storeOf(bridge: Bridge): Store {
+function storeOf(
+  bridge: Bridge,
+  otherWindows: OtherWindows | undefined,
+): Store {
   const known = stores.get(bridge);
   if (known) return known;
   let saved: SavedSetting = {};
@@ -72,7 +71,7 @@ function storeOf(bridge: Bridge): Store {
       const start = readDeviceSetting(own, STARTING).value ?? lastPicked.value;
       if (store.wantedId !== undefined || typeof start !== "string") return;
       want(start);
-      announceShownAssistant(start);
+      otherWindows?.announceShownAssistant(start);
     })
     .catch(() => {});
   const store: Store = {
@@ -80,8 +79,8 @@ function storeOf(bridge: Bridge): Store {
     want,
     pick(assistantId) {
       want(assistantId);
-      announceShownAssistant(assistantId);
-      announcePickedAssistant(assistantId);
+      otherWindows?.announceShownAssistant(assistantId);
+      otherWindows?.announcePickedAssistant(assistantId);
       // Saves go one after the other, each on the version the one before made.
       queue = queue
         .then(() => saveDeviceSetting(bridge, saved, LAST_PICKED, assistantId))
@@ -90,8 +89,8 @@ function storeOf(bridge: Bridge): Store {
   };
   stores.set(bridge, store);
   // The launcher's page follows what the main window shows.
-  onShownAssistantChanged(want);
-  onAssistantPicked(want);
+  otherWindows?.onShownAssistantChanged(want);
+  otherWindows?.onAssistantPicked(want);
   // A person spoke to another assistant, by its wake phrase or the key: that
   // one is shown, so its answer stands under its own name. It is not a pick,
   // so it is not saved.
@@ -99,7 +98,7 @@ function storeOf(bridge: Bridge): Store {
     if (message.from !== "heard" || message.assistant === undefined) return;
     if (message.assistant === store.wantedId) return;
     want(message.assistant);
-    announceShownAssistant(message.assistant);
+    otherWindows?.announceShownAssistant(message.assistant);
   });
   return store;
 }
@@ -114,7 +113,7 @@ export function useShownAssistant(bridge: Bridge): ShownAssistant & {
   pick: (assistantId: string) => void;
 } {
   const session = useSession(bridge);
-  const store = storeOf(bridge);
+  const store = storeOf(bridge, usePlatform().otherWindows);
   const wantedId = useSyncExternalStore(
     useCallback(
       (listener) => {

@@ -218,7 +218,7 @@ fn browser_fakes_are_development_only() {
 
 // Row: fixed server list in place of mDNS; rooms from the server.
 fn set_up_uses_mdns_and_the_servers_rooms() {
-    let search = read("apps/client/src/setup/serverSearch.ts");
+    let search = read("apps/client/src/tauriPlatform/serverSearch.ts");
     assert!(search.contains("if (import.meta.env.DEV && (walk || !inTauri))"));
     let rooms = read("apps/client/src/setup/rooms.ts");
     assert!(rooms.contains("bridge.request(\"rooms.list\""));

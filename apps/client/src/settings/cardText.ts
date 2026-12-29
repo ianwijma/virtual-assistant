@@ -1,9 +1,8 @@
-// What notification cards show while the screen is shared: the commands of
-// apps/client/src-tauri/src/card_text behind a small interface, and an
-// in-memory fake for a plain browser. The choices are kept on this computer and
-// hold at once, not through the draft: a person changes them just before a call.
+// What notification cards show while the screen is shared, behind a small
+// interface, and an in-memory fake for a plain browser. The choices are kept on
+// this computer and hold at once, not through the draft: a person changes them
+// just before a call.
 import type { CardDetail } from "../notifications/cardDetail";
-import { onDesktopEvent } from "./desktopEvent";
 
 /** Mirrors `CardTextStatus` of the desktop. */
 export type CardTextStatus = {
@@ -28,25 +27,6 @@ export interface CardTextApi {
    * the computer and in again (GNOME on Wayland).
    */
   needsNewSignIn(): Promise<boolean>;
-}
-
-/** The commands of the desktop app. */
-export function tauriCardTextApi(): CardTextApi {
-  const invoke = async <Answer>(
-    name: string,
-    args?: Record<string, unknown>,
-  ) => {
-    const core = await import("@tauri-apps/api/core");
-    return core.invoke<Answer>(name, args);
-  };
-  return {
-    read: () => invoke("card_text_status"),
-    chooseDetail: (detail) => invoke("card_text_choose_detail", { detail }),
-    treatAsShared: (on) => invoke("card_text_treat_as_shared", { on }),
-    onStatus: (callback, onSubscribed) =>
-      onDesktopEvent("heem-card-text:status", callback, onSubscribed),
-    needsNewSignIn: () => invoke("cards_need_new_sign_in"),
-  };
 }
 
 /** In memory, for a browser. */

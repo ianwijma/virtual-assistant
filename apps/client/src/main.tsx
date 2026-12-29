@@ -3,6 +3,7 @@ import { ReducedMotionProvider } from "@heem/ui";
 import { createRoot } from "react-dom/client";
 import { keepPageLogLines } from "./appLogLines";
 import { readBarSizes } from "./phone/barSizes";
+import { PlatformProvider } from "./platform/PlatformProvider";
 import "./safe-area.css";
 import "./styles.css";
 
@@ -42,10 +43,14 @@ function loadPage() {
 }
 const root = document.getElementById("root");
 if (root) {
-  loadPage().then((content) => {
+  // After the page, so that a page without its core says so before anything else.
+  loadPage().then(async (content) => {
+    const { platform } = await import("./tauriPlatform");
     createRoot(root).render(
       <ReducedMotionProvider reduced={false}>
-        <HeemIconProvider>{content}</HeemIconProvider>
+        <HeemIconProvider>
+          <PlatformProvider platform={platform}>{content}</PlatformProvider>
+        </HeemIconProvider>
       </ReducedMotionProvider>,
     );
   });

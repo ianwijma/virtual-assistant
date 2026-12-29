@@ -16,6 +16,7 @@ function openFakeBridge() {
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const capabilities = async () => ({ screen: true, text_input: true });
 
 test("the fake core goes from the code to the reply", async () => {
   const bridge = openFakeBridge();
@@ -25,7 +26,7 @@ test("the fake core goes from the code to the reply", async () => {
   });
 
   await requestCode(bridge, "alex@example.com");
-  const granted = await pair(bridge, {
+  const granted = await pair(bridge, capabilities, {
     email: "alex@example.com",
     code: "123456",
     deviceName: "Desk",
@@ -62,7 +63,7 @@ test("a household device waits and is not granted", async () => {
   const bridge = openFakeBridge();
   await requestCode(bridge, "alex@example.com");
   await sendCode(bridge, { email: "alex@example.com", code: "123456" });
-  const registered = await register(bridge, {
+  const registered = await register(bridge, capabilities, {
     kind: "household",
     deviceName: "Hall",
   });

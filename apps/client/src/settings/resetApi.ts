@@ -1,5 +1,4 @@
-// Reset and sign out: the commands of apps/client/src-tauri/src/reset/mod.rs
-// behind a small interface, and a fake for a plain browser.
+// Reset and sign out behind a small interface, and a fake for a plain browser.
 import type { ResetKind } from "@heem/screens";
 
 export interface ResetApi {
@@ -9,20 +8,6 @@ export interface ResetApi {
    */
   begin(kind: ResetKind, options?: { needsAnswer?: boolean }): Promise<void>;
   restart(): Promise<void>;
-}
-
-/** The commands of the app. */
-export function tauriResetApi(): ResetApi {
-  return {
-    async begin(kind, options) {
-      const { invoke } = await import("@tauri-apps/api/core");
-      await invoke("reset_begin", { kind, needsAnswer: options?.needsAnswer });
-    },
-    async restart() {
-      const { invoke } = await import("@tauri-apps/api/core");
-      await invoke("reset_restart");
-    },
-  };
 }
 
 /**

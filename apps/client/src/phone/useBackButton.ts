@@ -1,5 +1,5 @@
-import { onBackButtonPress } from "@tauri-apps/api/app";
 import { useEffect, useRef } from "react";
+import { usePlatform } from "../platform/PlatformProvider";
 import type { BackStep } from "./backStep";
 
 /**
@@ -12,22 +12,12 @@ export function useBackButton(
   step: BackStep,
   run: (step: Exclude<BackStep, "leave-app">) => void,
 ): void {
+  const { onBackButton } = usePlatform();
   const runRef = useRef(run);
   runRef.current = run;
 
   useEffect(() => {
     if (step === "leave-app") return;
-    let live = true;
-    let unregister: (() => Promise<void>) | undefined;
-    onBackButtonPress(() => runRef.current(step))
-      .then((listener) => {
-        if (live) unregister = () => listener.unregister();
-        else void listener.unregister();
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-      void unregister?.();
-    };
-  }, [step]);
+    return onBackButton?.(() => runRef.current(step));
+  }, [step, onBackButton]);
 }

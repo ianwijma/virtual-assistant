@@ -1,6 +1,5 @@
 // The enrolment recorder and the closed cards of this device, through the
-// commands of apps/client/src-tauri/src/enrolment.rs and closed_cards.rs. Not
-// wired anywhere yet: the app passes them to the enrolment screens.
+// commands of apps/client/src-tauri/src/enrolment.rs and closed_cards.rs.
 
 import type {
   ClosedCards,

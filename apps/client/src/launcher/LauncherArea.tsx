@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { openAssistantWindow } from "../assistantWindow/assistantWindow";
 import { windowPeer } from "../chat/windowPeer";
 import { useWindowPlayback } from "../media/useWindowPlayback";
-import { useTimersInSight } from "../notifications/cardWindow";
+import { useTimersInSight } from "../notifications/cardSurroundings";
 import { type AreaRequest, DesktopScreens } from "../screens";
 import { openPanelPageHere } from "./openPanelPage";
 

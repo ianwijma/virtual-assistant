@@ -2,6 +2,7 @@ import type { Bridge, ComposedCard } from "@heem/bridge";
 import { AwayFrame, IdleScreen } from "@heem/screens";
 import { type MediaPlayback, sheetsHoldInput } from "@heem/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePlatform } from "../platform/PlatformProvider";
 import { AssistantFigure } from "../screens/AssistantFigure";
 import { DesktopScreens } from "../screens/DesktopScreens";
 import { useShownAssistant } from "../screens/useShownAssistant";
@@ -91,11 +92,12 @@ export function TabletRoot({
   // A household computer is full screen, and has no kiosk mode to leave.
   const computer = deviceForm() === "desktop";
   useFullScreen(computer);
+  const { kiosk } = usePlatform();
   const kioskMode = useKioskMode(bridge, !computer);
   // A swipe down from the top edge asks an admin to confirm leaving kiosk mode.
   const [leaving, setLeaving] = useState(false);
   const openLeaving = useCallback(() => setLeaving(true), []);
-  useTopEdgeSwipe(computer || !kioskMode ? undefined : openLeaving);
+  useTopEdgeSwipe(computer || !kiosk || !kioskMode ? undefined : openLeaving);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -294,8 +296,9 @@ export function TabletRoot({
             ) : null}
           </div>
         ) : null}
-        {computer ? null : (
+        {computer || !kiosk ? null : (
           <LeaveKioskSheet
+            kiosk={kiosk}
             open={leaving}
             bridge={bridge}
             signedIn={reset.signedIn}

@@ -10,11 +10,14 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { PlatformProvider } from "../platform/PlatformProvider";
+import { fakePlatform } from "../platform/platform.fake";
 import { bridgeSettingsStore } from "../settings/bridgeStore";
 import type { SettingsStore } from "../settings/store";
 import { TabletSettings } from "./TabletSettings";
 
 vi.mock("../setup/device-form", () => ({ deviceForm: () => "tablet" }));
+const platform = fakePlatform();
 
 afterEach(() => {
   cleanup();
@@ -111,12 +114,14 @@ function settings(
     accentWhenFollowing: { name: "tide" },
   };
   return (
-    <TabletSettings
-      bridge={bridge}
-      reset={reset}
-      accent={accent}
-      onClose={() => {}}
-    />
+    <PlatformProvider platform={platform}>
+      <TabletSettings
+        bridge={bridge}
+        reset={reset}
+        accent={accent}
+        onClose={() => {}}
+      />
+    </PlatformProvider>
   );
 }
 

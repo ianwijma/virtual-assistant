@@ -1,8 +1,8 @@
 import type { Bridge } from "@heem/bridge";
 import { useEffect, useState } from "react";
+import { usePlatform } from "../platform/PlatformProvider";
 import { readOwnDeviceSettings } from "../screens/ownDeviceSettings";
 import { readDeviceSetting } from "../screens/usePinnedAreas";
-import { enterKiosk, leaveKioskIfSwitchedOff } from "./kiosk";
 
 /** How long after a failed read the switch is read again. */
 export const READ_AGAIN_MS = 5_000;
@@ -17,19 +17,20 @@ export const READ_AGAIN_MS = 5_000;
  * Gives whether the switch is on. Without `held` (a computer) nothing is done.
  */
 export function useKioskMode(bridge: Bridge, held: boolean): boolean {
+  const { kiosk } = usePlatform();
   const [switchedOn, setSwitchedOn] = useState(true);
   useEffect(() => {
-    if (!held) return;
+    if (!held || !kiosk) return;
     let stopped = false;
     let was: boolean | undefined;
     // Only the newest read counts.
     let newest = 0;
     const follow = (on: boolean) => {
-      if (on && was !== true) enterKiosk();
+      if (on && was !== true) kiosk.hold();
       if (!on) {
-        leaveKioskIfSwitchedOff().catch((error) =>
-          console.warn("kiosk mode: could not leave", error),
-        );
+        kiosk
+          .leaveIfSwitchedOff()
+          .catch((error) => console.warn("kiosk mode: could not leave", error));
       }
       was = on;
       setSwitchedOn(on);
@@ -62,6 +63,6 @@ export function useKioskMode(bridge: Bridge, held: boolean): boolean {
       clearTimeout(again);
       stop();
     };
-  }, [bridge, held]);
+  }, [bridge, held, kiosk]);
   return switchedOn;
 }
