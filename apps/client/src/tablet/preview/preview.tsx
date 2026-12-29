@@ -10,10 +10,10 @@ import { useEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import "../../safe-area.css";
 import "../../styles.css";
-import { microphoneMissingWords } from "../../settings/microphone";
-import { TabletSpeakerChip } from "../TabletSpeakerChip";
-import { useGlanceBars } from "../useGlanceBars";
-import { useSpeakerChip } from "../useSpeakerChip";
+import { microphoneMissingWords } from "../../../../../packages/app-frame/src/settings/microphone";
+import { TabletSpeakerChip } from "../../../../../packages/app-frame/src/tablet/TabletSpeakerChip";
+import { useGlanceBars } from "../../../../../packages/app-frame/src/tablet/useGlanceBars";
+import { useSpeakerChip } from "../../../../../packages/app-frame/src/tablet/useSpeakerChip";
 
 const noon = new Date(2026, 11, 18, 12, 41, 0);
 const night = new Date(2026, 11, 18, 23, 12, 0);

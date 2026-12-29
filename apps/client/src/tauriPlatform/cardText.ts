@@ -1,4 +1,4 @@
-import type { CardTextApi } from "../settings/cardText";
+import type { CardTextApi } from "@heem/app-frame/platform";
 import { onDesktopEvent } from "./desktopEvent";
 
 /** The commands of apps/client/src-tauri/src/card_text. */

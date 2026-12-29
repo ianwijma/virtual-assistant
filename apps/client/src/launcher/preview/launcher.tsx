@@ -1,11 +1,11 @@
 // Development only: the launcher as it is built, with made-up data, for
 // pictures. The page has the size of the window:
 // /src/launcher/preview/launcher.html?scheme=dark
+import { PlatformProvider } from "@heem/app-frame/platform";
 import { HeemIconProvider } from "@heem/assets/icons";
 import { ReducedMotionProvider } from "@heem/ui";
 import { createRoot } from "react-dom/client";
 import "../../styles.css";
-import { PlatformProvider } from "../../platform/PlatformProvider";
 import { platform } from "../../tauriPlatform";
 import { LauncherArea } from "../LauncherArea";
 import { LauncherView } from "../LauncherView";

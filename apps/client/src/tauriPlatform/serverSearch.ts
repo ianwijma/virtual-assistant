@@ -1,6 +1,6 @@
+import type { FoundServer } from "@heem/app-frame/platform";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { FoundServer } from "../setup/serverSearch";
 
 /**
  * The stops of all earlier watches. The app runs its commands side by side, so

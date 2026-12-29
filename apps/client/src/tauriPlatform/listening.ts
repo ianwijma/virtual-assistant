@@ -1,4 +1,4 @@
-import type { ListeningApi, ListeningStatus } from "../settings/listening";
+import type { ListeningApi, ListeningStatus } from "@heem/app-frame/platform";
 import { onDesktopEvent } from "./desktopEvent";
 
 /** The event of `STATUS_EVENT` of the desktop. */

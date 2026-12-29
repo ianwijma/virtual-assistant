@@ -164,7 +164,7 @@
     "answer": "In the settings of the app on your own phone or computer: Voice, then Your voice. You record it there. Once it is recorded, Delete my voice is there too: press it, and then Delete.",
     "is_for_admins": false,
     "named_labels": {
-      "client/src/settings": ["Voice", "Your voice"],
+      "app-frame/src/settings": ["Voice", "Your voice"],
       "screens/src/enrolment": ["Delete my voice", "Delete"]
     }
   },
@@ -174,7 +174,7 @@
     "answer": "On a computer you can hold a key and talk. In the settings of the app on that computer: Voice, then Listening. Choose the key under Push-to-talk, and press Save.",
     "is_for_admins": false,
     "named_labels": {
-      "client/src/settings": ["Voice", "Listening", "Push-to-talk"]
+      "app-frame/src/settings": ["Voice", "Listening", "Push-to-talk"]
     }
   },
   {
@@ -183,7 +183,7 @@
     "answer": "In the settings of the app on that phone or computer: Voice, then Listening. On a computer it is Listen for the wake word, and then Save. On a phone the switches are under Hears the wake word, and count at once.",
     "is_for_admins": false,
     "named_labels": {
-      "client/src/settings": [
+      "app-frame/src/settings": [
         "Voice",
         "Listening",
         "Listen for the wake word",
@@ -217,7 +217,7 @@
     "is_for_admins": false,
     "member_answer": "In the settings of the app on your phone or computer, under Look, at Accent. Then press Save. An admin chooses the colours of the household.",
     "named_labels": {
-      "client/src/settings": ["Look", "Accent"],
+      "app-frame/src/settings": ["Look", "Accent"],
       "web-admin/src/pages/household": ["Household accent"]
     }
   },
@@ -227,7 +227,7 @@
     "answer": "In the settings of the app, under Look, at Light and dark. Then press Save. It counts for that device only.",
     "is_for_admins": false,
     "named_labels": {
-      "client/src/settings": ["Look", "Light and dark"]
+      "app-frame/src/settings": ["Look", "Light and dark"]
     }
   },
   {
@@ -236,7 +236,7 @@
     "answer": "In the settings of the app, under Look, at Chat text size. Then press Save. It counts for that device only.",
     "is_for_admins": false,
     "named_labels": {
-      "client/src/settings": ["Look", "Chat text size"]
+      "app-frame/src/settings": ["Look", "Chat text size"]
     }
   },
   {
@@ -245,7 +245,7 @@
     "answer": "In the settings of the app, under Sound: Sounds of a conversation and Other sounds. Then press Save. It counts for that device only. A timer or an alarm always rings.",
     "is_for_admins": false,
     "named_labels": {
-      "client/src/settings": [
+      "app-frame/src/settings": [
         "Sound",
         "Sounds of a conversation",
         "Other sounds"
@@ -378,7 +378,7 @@
     "answer": "You can tell an assistant. Or in the settings of the app, under Feedback: Report a bug for something that does not work, and Suggest a feature for something you would like. Write it down and press Send. An admin looks at it before it is sent on.",
     "is_for_admins": false,
     "named_labels": {
-      "client/src/settings": ["Feedback"],
+      "app-frame/src/settings": ["Feedback"],
       "screens/src/feedback": ["Report a bug", "Suggest a feature", "Send"]
     }
   },

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { AssistantWindowSettings } from "@heem/app-frame/platform";
 import type { Bridge } from "@heem/bridge";
 import { ReducedMotionProvider } from "@heem/ui";
 import {
@@ -13,7 +14,6 @@ import {
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { OpenRequest } from "./assistantWindow";
-import type { AssistantWindowSettings } from "./assistantWindowSettings";
 
 type Listener = (body: unknown, envelope: { re?: number }) => void;
 
@@ -50,9 +50,9 @@ vi.mock("../tauriPlatform/desktopEvent", () => ({
   onDesktopEvent: () => () => {},
 }));
 // The figure needs a graphics card and the built figure core.
-vi.mock("../screens/AssistantFigure", () => ({ AssistantFigure: () => null }));
+vi.mock("@heem/app-frame/figure", () => ({ AssistantFigure: () => null }));
 vi.mock("../launcher/deviceWiring", async () => {
-  const { fakeListeningApi } = await import("../settings");
+  const { fakeListeningApi } = await import("@heem/app-frame/settings");
   return {
     wireDevice: () => ({
       deviceOwner: new Promise(() => {}),
@@ -150,7 +150,7 @@ const asked = (
 /** The page of a signed-in person, with the window closed. */
 async function startPage() {
   const { AssistantRoot } = await import("./AssistantRoot");
-  const { PlatformProvider } = await import("../platform/PlatformProvider");
+  const { PlatformProvider } = await import("@heem/app-frame/platform");
   const { platform } = await import("../tauriPlatform");
   render(
     <ReducedMotionProvider reduced>

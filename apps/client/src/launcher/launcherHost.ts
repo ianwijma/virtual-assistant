@@ -1,8 +1,8 @@
 // How the launcher page talks to its window and to the main window. The
 // desktop's commands and events (`apps/client/src-tauri/src/launcher.rs`), or
 // nothing in a plain browser, where there is no window to hide.
+import type { LauncherCommand } from "@heem/app-frame/platform";
 import { openAssistantWindow } from "../assistantWindow/assistantWindow";
-import type { LauncherCommand } from "../platform/platform";
 import { onWindowMessage, tellWindows } from "../windowMessages";
 
 /**

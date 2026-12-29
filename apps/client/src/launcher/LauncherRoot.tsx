@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useShownAccent } from "../accent/useShownAccent";
-import { openBridge } from "../bridge";
-import { createNotificationHub } from "../notificationHub";
-import { usePeople } from "../screens/usePeople";
-import { useSession } from "../screens/useSession";
-import { useShownAssistant } from "../screens/useShownAssistant";
+import {
+  createNotificationHub,
+  usePeople,
+  useSession,
+  useShownAccent,
+  useShownAssistant,
+} from "@heem/app-frame/launcher";
 import {
   useCommandKeysStatus,
   useMicrophoneMute,
   workingKeys,
-} from "../settings";
+} from "@heem/app-frame/settings";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { openBridge } from "../bridge";
 import { type DeviceWiring, wireDevice } from "./deviceWiring";
 import { LauncherArea } from "./LauncherArea";
 import { LauncherView } from "./LauncherView";

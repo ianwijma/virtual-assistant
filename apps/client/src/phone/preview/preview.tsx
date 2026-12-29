@@ -16,7 +16,7 @@ import { createRoot } from "react-dom/client";
 import butterfly from "../../../../../figures/butterfly/package/butterfly.zip?url";
 import "../../safe-area.css";
 import "../../styles.css";
-import { AssistantFigure } from "../../screens/AssistantFigure";
+import { AssistantFigure } from "@heem/app-frame/figure";
 
 /**
  * The real figure through one conversation: idle, listening from second 3 to 8,

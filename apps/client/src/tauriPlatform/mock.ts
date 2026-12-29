@@ -1,15 +1,14 @@
-import { fakeAssistantWindowApi } from "../assistantWindow/assistantWindowSettings";
-import type { AppPlatform } from "../platform/platform";
+import { type AppPlatform, deviceForm } from "@heem/app-frame/platform";
 import {
   commandKeysFromUrl,
+  fakeAssistantWindowApi,
   fakeCardTextApi,
   fakeCommandKeysApi,
   fakeListeningApi,
   fakeMicrophoneApi,
   fakeResetApi,
   previewFromUrl,
-} from "../settings";
-import { deviceForm } from "../setup/device-form";
+} from "@heem/app-frame/settings";
 import { androidComfort, currentLux } from "./androidShell";
 import { deviceCapabilities } from "./capabilities";
 import { tauriComputerComfort } from "./computerComfort";

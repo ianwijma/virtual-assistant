@@ -320,7 +320,7 @@ export function ClipboardLauncherView({
   }, [active]);
 
   // An item another device sent here: the list is read again so the item is in
-  // it. The notice is a card at the top right (notifications/useSentItems).
+  // it. The notice is a card at the top right (app-frame notifications/useSentItems).
   useEffect(
     () =>
       bridge.on("clipboard.device_arrived", () => {

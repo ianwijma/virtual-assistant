@@ -1,9 +1,8 @@
 // How the page of the cards talks to its window, and how the main window tells
 // it what the person sees. The desktop's side is `src-tauri/src/card_window`.
 
+import type { CardSurroundings, DeviceCards } from "@heem/app-frame/platform";
 import type { NotificationDelivered } from "@heem/bridge";
-import type { CardSurroundings } from "../notifications/cardSurroundings";
-import type { DeviceCards } from "../platform/platform";
 import { onDesktopEvent } from "./desktopEvent";
 
 const SURROUNDINGS_EVENT = "card-surroundings";

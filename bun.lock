@@ -14,9 +14,9 @@
       "name": "@heem/client",
       "version": "0.0.0",
       "dependencies": {
+        "@heem/app-frame": "workspace:*",
         "@heem/assets": "workspace:*",
         "@heem/bridge": "workspace:*",
-        "@heem/figure-view": "workspace:*",
         "@heem/screens": "workspace:*",
         "@heem/tokens": "workspace:*",
         "@heem/ui": "workspace:*",
@@ -73,6 +73,32 @@
     "apps/web-voice": {
       "name": "@heem/web-voice",
       "version": "0.0.0",
+    },
+    "packages/app-frame": {
+      "name": "@heem/app-frame",
+      "version": "0.0.0",
+      "dependencies": {
+        "@heem/assets": "workspace:*",
+        "@heem/bridge": "workspace:*",
+        "@heem/figure-view": "workspace:*",
+        "@heem/screens": "workspace:*",
+        "@heem/ui": "workspace:*",
+      },
+      "devDependencies": {
+        "@testing-library/dom": "catalog:",
+        "@testing-library/react": "catalog:",
+        "@types/node": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "jsdom": "catalog:",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+        "vite": "catalog:",
+      },
+      "peerDependencies": {
+        "react": "catalog:",
+        "react-dom": "catalog:",
+      },
     },
     "packages/assets": {
       "name": "@heem/assets",
@@ -346,6 +372,8 @@
     "@fontsource-variable/inter": ["@fontsource-variable/inter@5.3.0", "", {}, "sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA=="],
 
     "@fontsource-variable/jetbrains-mono": ["@fontsource-variable/jetbrains-mono@5.3.0", "", {}, "sha512-F32xpS2NsGYoQi2ADSkKTgpJj7ozajsGgDJ8woTnqjmIB+dxDIqImjl4pXZVEExu8UFZ2ndhmX18EBS/hdz3Lw=="],
+
+    "@heem/app-frame": ["@heem/app-frame@workspace:packages/app-frame"],
 
     "@heem/assets": ["@heem/assets@workspace:packages/assets"],
 

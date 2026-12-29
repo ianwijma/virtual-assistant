@@ -1,5 +1,5 @@
+import type { Kiosk } from "@heem/app-frame/platform";
 import { invoke } from "@tauri-apps/api/core";
-import type { Kiosk } from "../platform/platform";
 
 declare global {
   interface Window {
