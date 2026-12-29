@@ -205,13 +205,19 @@ impl DeviceStore {
         let _ = self.outbox_observer.set(Box::new(observer));
     }
 
+    /// Call after a write that is not waited for. It is told once it is stored.
     fn outbox_changed(&self) {
-        let observer = self.outbox_observer.clone();
-        self.place.when_saved(Box::new(move || {
-            if let Some(observer) = observer.get() {
-                observer();
-            }
-        }));
+        let store = self.clone();
+        self.place
+            .when_saved(Box::new(move || store.tell_outbox_changed()));
+    }
+
+    /// Call once the change is stored: right after the [`Self::saved`] that
+    /// covers it, since a newer write can still fail.
+    fn tell_outbox_changed(&self) {
+        if let Some(observer) = self.outbox_observer.get() {
+            observer();
+        }
     }
 
     /// Call `observer` with the reason of every save that fails, also of one
@@ -269,6 +275,7 @@ impl DeviceStore {
         let mut connection = database.connect()?;
         migrate(&mut connection)?;
         database.save().await?;
+        place::in_browser::remove_unnamed_files(&database, &connection).await?;
         // The browser has no threads, so `Send` and `Sync` do not matter.
         #[allow(clippy::arc_with_non_send_sync)]
         let place = Arc::new(place::in_browser::BrowserPlace::new(database));
@@ -571,7 +578,7 @@ impl OutboxStore for DeviceStore {
             transaction.commit().map_err(port_error)?;
         }
         self.saved().await?;
-        self.outbox_changed();
+        self.tell_outbox_changed();
         Ok(())
     }
 
@@ -596,7 +603,7 @@ impl OutboxStore for DeviceStore {
     async fn remove(&self, change_ids: Vec<ChangeId>) -> Result<(), PortError> {
         self.remove_changes(&change_ids)?;
         self.saved().await?;
-        self.outbox_changed();
+        self.tell_outbox_changed();
         Ok(())
     }
 
@@ -607,7 +614,7 @@ impl OutboxStore for DeviceStore {
     ) -> Result<(), PortError> {
         self.remove_answered_changes(accepted, refused)?;
         self.saved().await?;
-        self.outbox_changed();
+        self.tell_outbox_changed();
         Ok(())
     }
 }
@@ -849,7 +856,7 @@ impl SignInStore for DeviceStore {
         let switched = self.replace_sign_in(&sign_in)?;
         self.saved().await?;
         if switched {
-            self.outbox_changed();
+            self.tell_outbox_changed();
             // The new sign-in is kept, also when an old file stays behind.
             let _ = self.remove_personal_files().await;
         }
@@ -857,7 +864,9 @@ impl SignInStore for DeviceStore {
     }
 
     /// Forgets the sign-in and empties the sync state, in one transaction. It
-    /// returns once that is stored and the files are gone.
+    /// returns once that is stored and the files are gone. In a browser, files
+    /// that stay behind are an error, though the sign-in is gone by then. On a
+    /// disk they are only logged.
     async fn forget(&self) -> Result<(), PortError> {
         {
             let mut connection = self.lock()?;
@@ -872,7 +881,7 @@ impl SignInStore for DeviceStore {
             *self.waiting_device() = None;
         }
         self.saved().await?;
-        self.outbox_changed();
+        self.tell_outbox_changed();
         self.remove_personal_files().await
     }
 }

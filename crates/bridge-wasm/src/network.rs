@@ -53,6 +53,11 @@ impl Network for BrowserNetwork {
         socket.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
         socket.set_onclose(Some(on_end.as_ref().unchecked_ref()));
         socket.set_onerror(Some(on_end.as_ref().unchecked_ref()));
+        // From here on, also when this future is dropped while it dials.
+        let socket = HandledSocket {
+            socket,
+            _handlers: (on_open, on_message, on_end),
+        };
 
         if opened_out.next().await != Some(true) {
             return Err(PortError::unavailable(format!(
@@ -62,24 +67,47 @@ impl Network for BrowserNetwork {
         Ok(Box::new(BrowserConnection {
             socket,
             frames: RefCell::new(Some(frames_out)),
-            _closures: vec![Box::new(on_open), Box::new(on_message), Box::new(on_end)],
         }))
     }
 }
 
-/// An open `WebSocket`. It keeps its event handlers alive.
-struct BrowserConnection {
+/// A `WebSocket` with its event handlers. They are taken off before they go: an
+/// event that comes later, such as the `close` after an `error`, would call a
+/// handler that is gone. That throws, and an uncaught error in the worker ends
+/// the page's bridge.
+struct HandledSocket {
     socket: WebSocket,
+    _handlers: (
+        Closure<dyn FnMut(Event)>,
+        Closure<dyn FnMut(MessageEvent)>,
+        Closure<dyn FnMut(Event)>,
+    ),
+}
+
+impl Drop for HandledSocket {
+    fn drop(&mut self) {
+        self.socket.set_onopen(None);
+        self.socket.set_onmessage(None);
+        self.socket.set_onclose(None);
+        self.socket.set_onerror(None);
+        // Nobody can use it any more, also when it was still connecting.
+        let _ = self.socket.close();
+    }
+}
+
+/// An open `WebSocket`.
+struct BrowserConnection {
+    socket: HandledSocket,
     frames: RefCell<Option<mpsc::UnboundedReceiver<Frame>>>,
-    _closures: Vec<Box<dyn std::any::Any>>,
 }
 
 #[async_trait::async_trait(?Send)]
 impl Connection for BrowserConnection {
     async fn send(&self, frame: Frame) -> Result<(), PortError> {
+        let socket = &self.socket.socket;
         match frame {
-            Frame::Text(text) => self.socket.send_with_str(&text),
-            Frame::Binary(bytes) => self.socket.send_with_u8_array(&bytes),
+            Frame::Text(text) => socket.send_with_str(&text),
+            Frame::Binary(bytes) => socket.send_with_u8_array(&bytes),
         }
         .map_err(|e| PortError::unavailable(format!("send failed: {e:?}")))
     }
@@ -92,6 +120,6 @@ impl Connection for BrowserConnection {
     }
 
     async fn close(&self) {
-        let _ = self.socket.close();
+        let _ = self.socket.socket.close();
     }
 }

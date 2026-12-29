@@ -2015,6 +2015,37 @@ impl RelayCore {
         Some(id)
     }
 
+    /// Forget the sign-in: first in the stores, and in memory only once it is
+    /// gone there, so that the two agree and a failed forget can be tried again.
+    async fn forget_sign_in(&self, ui: &Ui) -> Result<(), PortError> {
+        // Held until the stores are wiped: no sync write lands between.
+        let _gate = self.sync_writes.lock().await;
+        let mut result = Ok(());
+        if let Some(store) = &self.sign_in_store {
+            result = store.forget().await;
+            // It can fail on what lies next to the sign-in, which is gone then.
+            if result.is_err() && !matches!(store.kept().await, Ok(None)) {
+                return result;
+            }
+        }
+        {
+            let mut state = lock(&self.state);
+            state.credentials.clear();
+            state.retry_url = None;
+            state.call_over();
+            state.sign_in_generation += 1;
+            // Queued now, handed over by the caller.
+            state.clear_enrolment(ui);
+        }
+        if let Some(store) = &self.last_page_store {
+            result = result.and(store.forget().await);
+        }
+        if let Some(host) = &self.device_copy {
+            host.sign_in_forgotten().await;
+        }
+        result
+    }
+
     /// Give a UI envelope its wire id and note the UI's id. Gives the JSON
     /// text, and whether it removes this very device.
     fn number(&self, state: &mut State, mut envelope: Envelope) -> (Option<String>, bool) {
@@ -2116,29 +2147,29 @@ async fn race<T>(
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 impl Core for RelayCore {
-    async fn handle(&self, envelope: Envelope, ui: &Ui) {
+    async fn handle(&self, envelope: Envelope, ui: &Ui) -> Result<(), PortError> {
         // The app restarts for another person: nobody is answered any more.
         if lock(&self.state).halted {
-            return;
+            return Ok(());
         }
         // `session.page_location`, `session.retry` and `session.forget_sign_in`
         // are between the UI and its own core and never go to the server.
         if envelope.is::<SessionRetry>() {
             self.retry_now();
-            return;
+            return Ok(());
         }
         if let Some(Ok(page)) = envelope.decode::<PageLocation>() {
             if let Some(store) = &self.last_page_store {
                 let _ = store.keep(page.location).await;
             }
-            return;
+            return Ok(());
         }
         // The voice's state is kept by the relay itself.
         if envelope.is::<DeviceEnrolmentRead>() {
             // Read and queued under one lock: a clear cannot slip in between.
             lock(&self.state).answer_enrolment(envelope.id, ui);
             ui.flush();
-            return;
+            return Ok(());
         }
         // `device_copy.*` and `clipboard.device_*` are answered by the host from the
         // device's own copy.
@@ -2156,37 +2187,21 @@ impl Core for RelayCore {
                     body: reply.body,
                 });
             }
-            return;
+            return Ok(());
         }
         if envelope.is::<ForgetSignIn>() {
-            // Held until the stores are wiped: no sync write lands between.
-            let gate = self.sync_writes.lock().await;
-            {
-                let mut state = lock(&self.state);
-                state.credentials.clear();
-                state.retry_url = None;
-                state.call_over();
-                state.sign_in_generation += 1;
-                // Queued now, handed over with the reply below.
-                state.clear_enrolment(ui);
-            }
-            if let Some(store) = &self.sign_in_store {
-                let _ = store.forget().await;
-            }
-            if let Some(store) = &self.last_page_store {
-                let _ = store.forget().await;
-            }
-            if let Some(host) = &self.device_copy {
-                host.sign_in_forgotten().await;
-            }
-            // The listener never runs under the gate.
-            drop(gate);
+            let forgotten = self.forget_sign_in(ui).await;
+            // What it queued goes out before the answer. The listener never
+            // runs under its gate.
+            ui.flush();
+            // An error rejects the UI's request.
+            forgotten?;
             // The UI waits for this answer: the storage is cleared by now.
             let id = lock(&self.state).wire_ids.next();
             if let Ok(answer) = Envelope::reply(id, envelope.id, &ForgetSignIn {}) {
                 let _ = ui.forward(&answer);
             }
-            return;
+            return Ok(());
         }
         // `session.connect` is for the relay itself and never goes to the server.
         if envelope.is::<Connect>() {
@@ -2218,7 +2233,7 @@ impl Core for RelayCore {
                 }
                 ui.flush();
             }
-            return;
+            return Ok(());
         }
         // An answer to an approval goes out now or not at all: one that waited
         // for a connection could win over a later, different answer.
@@ -2301,6 +2316,7 @@ impl Core for RelayCore {
                 let _ = ui.forward(&result);
             }
         }
+        Ok(())
     }
 }
 
@@ -4735,6 +4751,74 @@ mod tests {
             assert_eq!(got.len(), 1);
             assert_eq!(got[0].kind, ForgetSignIn::TYPE);
             assert_eq!(got[0].re, Some(MessageId(2)));
+        });
+    }
+
+    /// A sign-in store that refuses a number of forgets, as a full browser does.
+    /// The last of them fails only after the sign-in is gone.
+    struct RefusingSignIn(heem_core::fakes::MemorySignIn, Mutex<u32>);
+
+    #[async_trait::async_trait]
+    impl SignInStore for RefusingSignIn {
+        async fn kept(&self) -> Result<Option<KeptSignIn>, PortError> {
+            self.0.kept().await
+        }
+
+        async fn keep(&self, sign_in: KeptSignIn) -> Result<(), PortError> {
+            self.0.keep(sign_in).await
+        }
+
+        async fn forget(&self) -> Result<(), PortError> {
+            let refusals = std::mem::take(&mut *self.1.lock().unwrap());
+            if refusals > 1 {
+                *self.1.lock().unwrap() = refusals - 1;
+                return Err(PortError::other("full"));
+            }
+            self.0.forget().await?;
+            match refusals {
+                0 => Ok(()),
+                _ => Err(PortError::other("a file stays")),
+            }
+        }
+    }
+
+    #[test]
+    fn a_sign_in_that_could_not_be_forgotten_is_an_error_and_can_be_tried_again() {
+        use heem_core::fakes::{MemoryLastPage, MemorySignIn};
+        let address = "wss://example/connection";
+        let sign_in = Arc::new(RefusingSignIn(MemorySignIn::new(), Mutex::new(2)));
+        let last_page = Arc::new(MemoryLastPage::new());
+        let relay = Arc::new(
+            RelayCore::new(Arc::new(FakeNetwork::new()), address)
+                .with_credential(address, None, Credential("c".to_owned()))
+                .with_stores(sign_in.clone(), last_page.clone()),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+        let forget = || bridge.send(r#"{"type":"session.forget_sign_in","id":2,"body":{}}"#);
+
+        block_on(async {
+            let kept = KeptSignIn {
+                address: address.to_owned(),
+                server_key_fingerprint: None,
+                credential: Credential("c".to_owned()),
+            };
+            sign_in.keep(kept).await.unwrap();
+            bridge.send(&page_location_json(1, "home")).await.unwrap();
+
+            // Nothing is forgotten, in the stores or in memory.
+            assert!(forget().await.is_err());
+            assert!(last_page.kept().await.unwrap().is_some());
+            assert_eq!(lock(&relay.state).credentials.len(), 1);
+            assert_eq!(lock(&relay.state).sign_in_generation, 0);
+
+            // The sign-in is gone, and something next to it is not.
+            assert!(forget().await.is_err());
+            assert!(lock(&relay.state).credentials.is_empty());
+            assert!(got.lock().unwrap().is_empty());
+
+            forget().await.unwrap();
+            assert_eq!(count_of(&got, ForgetSignIn::TYPE), 1);
         });
     }
 

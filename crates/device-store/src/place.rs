@@ -63,14 +63,49 @@ pub(crate) trait StorePlace: SendOutsideWasm + SyncOutsideWasm {
     async fn remove_file(&self, folder: &str, file_name: &str) -> Result<(), PortError>;
 
     /// Remove a folder with all its files. It is no error when there is none.
+    /// On a disk, a folder that stays behind is only logged.
     async fn remove_folder(&self, folder: &str) -> Result<(), PortError>;
 }
 
 /// A file that is written and not yet used. Dropped, it is removed again.
 pub(crate) trait WrittenFile: SendOutsideWasm {
+    /// The name it has in its folder, for the row that names it. On a disk it is
+    /// the name that was asked for. In a browser it is a new one each time.
+    fn file_name(&self) -> &str;
+
     /// Take it into use, in place of one with the same name. It is one short
     /// step, so it can go together with the row that names the file.
     fn publish(self: Box<Self>) -> Result<(), PortError>;
+}
+
+/// The folder and the name of every file a row names.
+#[cfg(any(test, target_arch = "wasm32"))]
+pub(crate) fn named_files(
+    connection: &rusqlite::Connection,
+) -> Result<std::collections::HashSet<(String, String)>, PortError> {
+    let mut named = std::collections::HashSet::new();
+    for (folder, sql) in [
+        (FIGURES_FOLDER, "SELECT file_name FROM figure_packages"),
+        (PERSON_PHOTOS_FOLDER, "SELECT file_name FROM person_photos"),
+        (
+            WALLPAPERS_FOLDER,
+            "SELECT picture_file_name FROM device_wallpaper_pictures",
+        ),
+        (
+            CLIPBOARD_CONTENTS_FOLDER,
+            "SELECT local_file_name FROM device_clipboard_item_contents \
+             WHERE local_file_name IS NOT NULL",
+        ),
+    ] {
+        let mut statement = connection.prepare(sql).map_err(crate::port_error)?;
+        let names = statement
+            .query_map([], |row| row.get(0))
+            .map_err(crate::port_error)?;
+        for name in names {
+            named.insert((folder.to_owned(), name.map_err(crate::port_error)?));
+        }
+    }
+    Ok(named)
 }
 
 /// Whether an id is a plain token, so that it can never name a path outside its

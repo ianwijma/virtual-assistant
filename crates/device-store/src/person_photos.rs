@@ -31,11 +31,20 @@ impl DeviceStore {
             .place
             .write_file(PERSON_PHOTOS_FOLDER, &file_name, photo_bytes)
             .await?;
-        {
+        let file_name = written.file_name().to_owned();
+        let replaced = {
             let connection = self.lock()?;
             if !holds_sign_in(&connection, generation)? {
                 return Ok(false);
             }
+            let replaced: Option<String> = connection
+                .query_row(
+                    "SELECT file_name FROM person_photos WHERE person_id = ?1",
+                    params![person_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(port_error)?;
             written.publish()?;
             connection
                 .execute(
@@ -51,8 +60,17 @@ impl DeviceStore {
                     ],
                 )
                 .map_err(port_error)?;
-        }
+            replaced
+        };
         self.saved().await?;
+        // In a browser the new photo has another file. A photo is fetched each
+        // time it is asked for, so the old ones would pile up.
+        if let Some(replaced) = replaced.filter(|replaced| *replaced != file_name) {
+            let _ = self
+                .place
+                .remove_file(PERSON_PHOTOS_FOLDER, &replaced)
+                .await;
+        }
         Ok(true)
     }
 
@@ -104,25 +122,27 @@ impl DeviceStore {
     pub async fn remove_person_photo(&self, person_id: &str) {
         let result = self.lock().and_then(|connection| {
             connection
-                .execute(
-                    "DELETE FROM person_photos WHERE person_id = ?1",
+                .query_row(
+                    "DELETE FROM person_photos WHERE person_id = ?1 RETURNING file_name",
                     params![person_id],
+                    |row| row.get::<_, String>(0),
                 )
+                .optional()
                 .map_err(port_error)
         });
         let result = match result {
-            Ok(_) => self.saved().await,
+            Ok(file_name) => self.saved().await.map(|()| file_name),
             Err(error) => Err(error),
         };
-        if let Err(error) = result {
-            eprintln!("heem: person photo {person_id}: {error}");
-            return;
-        }
-        if is_token(person_id) {
-            let _ = self
-                .place
-                .remove_file(PERSON_PHOTOS_FOLDER, &format!("{person_id}.photo"))
-                .await;
+        match result {
+            Ok(Some(file_name)) => {
+                let _ = self
+                    .place
+                    .remove_file(PERSON_PHOTOS_FOLDER, &file_name)
+                    .await;
+            }
+            Ok(None) => {}
+            Err(error) => eprintln!("heem: person photo {person_id}: {error}"),
         }
     }
 }

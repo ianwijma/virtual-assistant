@@ -29,6 +29,8 @@ uuid.workspace = true
 chrono = { workspace = true, features = ["wasmbind"] }
 heem-browser-database.workspace = true
 js-sys.workspace = true
+# `js` gives uuid the random numbers of the browser.
+uuid = { workspace = true, features = ["js"] }
 wasm-bindgen-futures.workspace = true
 
 [dev-dependencies]

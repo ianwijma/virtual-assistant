@@ -15,6 +15,8 @@ declare global {
       /** Every message of the core, oldest first. */
       received: Envelope[];
       openFailures: SavedCopyOpenFailure[];
+      /** The times at which the worker ran, see worker.ts. */
+      pulses: number[];
       /** Whether the browser has stored a database block with this text in it. */
       hasStored(text: string): Promise<boolean>;
     };
@@ -23,16 +25,29 @@ declare global {
 
 const received: Envelope[] = [];
 const openFailures: SavedCopyOpenFailure[] = [];
+const pulses: number[] = [];
+
+const worker = new Worker(new URL("./worker.ts", import.meta.url), {
+  type: "module",
+});
+worker.addEventListener("message", ({ data }) => {
+  if (typeof data?.pulseAt === "number") pulses.push(data.pulseAt);
+});
+// The bridge is dead after one. The test reads the console.
+worker.addEventListener("error", ({ message, filename, lineno }) => {
+  console.error(`error in the worker: ${message} (${filename}:${lineno})`);
+});
 
 const bridge = createSavedCopyBridge(
-  new Worker(new URL("../src/saved-copy-worker-entry.ts", import.meta.url), {
-    type: "module",
-  }),
+  worker,
   {
     databaseName: DATABASE_NAME,
     capabilities: { screen: true, text_input: true },
   },
-  (failure) => openFailures.push(failure),
+  (failure) => {
+    console.error("the saved copy did not open:", failure.message);
+    openFailures.push(failure);
+  },
 );
 bridge.subscribe((envelope) => received.push(envelope));
 
@@ -68,5 +83,6 @@ window.savedCopy = {
   },
   received,
   openFailures,
+  pulses,
   hasStored,
 };

@@ -28,7 +28,7 @@ use std::collections::VecDeque;
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
+use heem_core::ports::{PortError, SendOutsideWasm, SyncOutsideWasm};
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
@@ -39,8 +39,9 @@ pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 pub trait Core: SendOutsideWasm + SyncOutsideWasm {
-    /// Handle one message from the UI. Messages for the UI go through `ui`.
-    async fn handle(&self, envelope: Envelope, ui: &Ui);
+    /// Handle one message from the UI. Messages for the UI go through `ui`. An
+    /// error means that it was not done: a request of the UI is then rejected.
+    async fn handle(&self, envelope: Envelope, ui: &Ui) -> Result<(), PortError>;
 }
 
 /// What went wrong in the bridge.
@@ -50,6 +51,8 @@ pub enum BridgeError {
     BadJson(serde_json::Error),
     /// A message could not be turned into JSON.
     Serialise(serde_json::Error),
+    /// The core could not do what the message asks.
+    NotDone(PortError),
 }
 
 impl fmt::Display for BridgeError {
@@ -57,6 +60,7 @@ impl fmt::Display for BridgeError {
         match self {
             Self::BadJson(e) => write!(f, "not a valid envelope: {e}"),
             Self::Serialise(e) => write!(f, "could not serialise the message: {e}"),
+            Self::NotDone(e) => write!(f, "not done: {e}"),
         }
     }
 }
@@ -65,6 +69,7 @@ impl std::error::Error for BridgeError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::BadJson(e) | Self::Serialise(e) => Some(e),
+            Self::NotDone(e) => Some(e),
         }
     }
 }
@@ -255,12 +260,14 @@ impl Bridge {
 
     /// One message from the UI, as JSON text.
     ///
-    /// Text that is not an envelope is an error. An envelope the core does
-    /// not know is ignored.
+    /// Text that is not an envelope is an error, and so is a message the core
+    /// could not do. An envelope the core does not know is ignored.
     pub async fn send(&self, text: &str) -> Result<(), BridgeError> {
         let envelope = Envelope::from_json(text).map_err(BridgeError::BadJson)?;
-        self.core.handle(envelope, &self.ui()).await;
-        Ok(())
+        self.core
+            .handle(envelope, &self.ui())
+            .await
+            .map_err(BridgeError::NotDone)
     }
 
     /// Give every message for the UI, as JSON text, to `listener`.
@@ -306,11 +313,12 @@ pub struct PingCore;
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 impl Core for PingCore {
-    async fn handle(&self, envelope: Envelope, ui: &Ui) {
+    async fn handle(&self, envelope: Envelope, ui: &Ui) -> Result<(), PortError> {
         if envelope.is::<Ping>() {
             // Serialising an empty body cannot fail.
             let _ = ui.reply(envelope.id, &Pong {});
         }
+        Ok(())
     }
 }
 
