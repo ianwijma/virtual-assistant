@@ -93,11 +93,8 @@ export function SystemNotificationsSetting({
   const isBlocked = state === "blocked" || state === "blocked_untold";
   const { title, description, blocked } = systemNotificationsWords;
   return (
-    <Setting
-      title={title}
-      description={isBlocked ? blocked : description}
-      disabled={isBlocked}
-    >
+    // Not `disabled` itself: its words say what to do, so they stay clear to read.
+    <Setting title={title} description={isBlocked ? blocked : description}>
       <Toggle
         aria-label={title}
         checked={state === "on"}
