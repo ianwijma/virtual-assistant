@@ -215,6 +215,8 @@ export function createBrowserSound({
       update();
       return;
     }
+    // Nothing has to play outside a call.
+    if (call === undefined) return;
     // Once for each interruption: more changes do not put the check off.
     if (playingCheck !== undefined || hasNoSound) return;
     // iOS stops it in a phone call, and does not always start it again.
@@ -334,6 +336,8 @@ export function createBrowserSound({
   const callOver = () => {
     if (call === undefined) return;
     call = undefined;
+    clearTimeout(playingCheck);
+    playingCheck = undefined;
     // What the assistant was saying stops now, not once home has heard of it.
     leaveCore();
     if (!keepsMicrophone || !hasMicrophone()) closeMicrophone();
