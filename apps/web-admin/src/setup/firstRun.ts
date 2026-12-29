@@ -1,4 +1,10 @@
-import type { Bridge, MailSecurity, Role, SetupNeeded } from "@heem/bridge";
+import type {
+  Bridge,
+  MailSecurity,
+  Role,
+  SetupNeeded,
+  SetupRefusedReason,
+} from "@heem/bridge";
 import { askWithLimit } from "@heem/screens/waits";
 import type { Place } from "../address";
 import { nameOf } from "../pages/member/memberCalls";
@@ -279,28 +285,48 @@ export function trackGrant(bridge: Bridge) {
 export const TIME_ZONE_NOT_KNOWN =
   "The server does not know this time zone. Choose another one.";
 
+/** Why the server refused the household step, for the pane to show. */
+export type HouseholdRefusal = Extract<
+  SetupRefusedReason,
+  | "time_zone_not_known"
+  | "household_address_not_valid"
+  | "household_address_fixed"
+  | "household_address_elsewhere"
+>;
+
 /**
- * Saves the household's name and time zone, with the language chosen on the
- * welcome as the household's interface language.
+ * Saves the household's name, time zone and address, with the language chosen
+ * on the welcome as the household's interface language. `confirmed`: the
+ * admin goes on with an address that does not lead to this server. Gives the
+ * reason when the step is refused; nothing is saved then.
  */
 export async function saveHousehold(
   bridge: Bridge,
-  householdName: string,
-  language: string,
-  timeZone: string,
-) {
+  household: {
+    name: string;
+    language: string;
+    timeZone: string;
+    address: string;
+    confirmed?: boolean;
+  },
+): Promise<HouseholdRefusal | undefined> {
   const answer = await bridge.request("setup.household", {
-    household_name: householdName,
-    interface_language: language,
-    time_zone: timeZone,
+    household_name: household.name,
+    interface_language: household.language,
+    time_zone: household.timeZone,
+    household_address: household.address,
+    ...(household.confirmed ? { household_address_confirmed: true } : {}),
   });
-  if (answer.type === "setup.refused") {
-    const { reason } = answer.body as { reason: string };
-    throw new Error(
-      reason === "time_zone_not_known"
-        ? TIME_ZONE_NOT_KNOWN
-        : "The household is already set up.",
-    );
+  if (answer.type !== "setup.refused") return undefined;
+  const { reason } = answer.body as { reason: SetupRefusedReason };
+  switch (reason) {
+    case "time_zone_not_known":
+    case "household_address_not_valid":
+    case "household_address_fixed":
+    case "household_address_elsewhere":
+      return reason;
+    default:
+      throw new Error("The household is already set up.");
   }
 }
 

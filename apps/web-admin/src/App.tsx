@@ -24,6 +24,7 @@ export type Start = {
   person?: string;
   role?: Role;
   mailAccountSet: boolean;
+  suggestedHouseholdAddress?: string;
 };
 
 /**
@@ -62,6 +63,7 @@ export function chooseStart(
     person,
     role,
     mailAccountSet: needed?.mail_account_set ?? false,
+    suggestedHouseholdAddress: needed?.suggested_household_address,
   };
 }
 
@@ -143,6 +145,14 @@ function Screens(props: {
     // Not stopped by `decided`: it comes after the welcome, before the pong.
     const stopNeeded = bridge.on("setup.needed", (body) => {
       needed = body;
+      // One after the start, such as after the sign-in, brings a newer address.
+      setStart(
+        (now) =>
+          now && {
+            ...now,
+            suggestedHouseholdAddress: body.suggested_household_address,
+          },
+      );
     });
     // Shared with `AdminReach`, which listens after this.
     const stopWelcome = onWelcome(bridge, (body) => {
@@ -240,6 +250,7 @@ function Screens(props: {
           bridge={bridge}
           assistants={assistants}
           mailAccountSet={mailAccountSet}
+          suggestedHouseholdAddress={start.suggestedHouseholdAddress}
           resume={
             route.screen === "setup"
               ? { step: route.step, householdName, device }

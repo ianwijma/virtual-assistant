@@ -442,7 +442,7 @@ time_zone?: string,
  * name, without a scheme, port or path. It is fixed once the default
  * household assistant exists.
  */
-household_address?: string, 
+household_address: string, 
 /**
  * The admin was told that the household's address does not lead to this
  * server, and goes on with it.

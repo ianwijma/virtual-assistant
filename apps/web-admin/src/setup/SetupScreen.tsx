@@ -30,6 +30,7 @@ import { type AssistantInterface, DEFAULT_ASSISTANT_NAME } from "./assistants";
 import {
   confirmCode,
   type Household,
+  type HouseholdRefusal,
   keepPageLocation,
   type Opened,
   registerBrowser,
@@ -70,6 +71,8 @@ export function SetupScreen(props: {
   onDone: (opened: Opened) => void;
   /** Whether the server already has the mail account. */
   mailAccountSet: boolean;
+  /** The household address `setup.needed` suggests; it may arrive or change later. */
+  suggestedHouseholdAddress?: string;
   /**
    * After a reload: the step to go on at, with what the server knows. The
    * device is there once the browser is signed in.
@@ -89,6 +92,11 @@ export function SetupScreen(props: {
   const [timeZone, setTimeZone] = useTyped(
     "setup/time-zone",
     browserTimeZone(),
+  );
+  // Undefined until the person types: the field then follows the suggestion.
+  const [typedAddress, setTypedAddress] = useTyped<string | undefined>(
+    "setup/household-address",
+    undefined,
   );
   const [household, setHousehold] = useState<Household | undefined>();
   const [device, setDevice] = useState<string | undefined>(resume?.device);
@@ -171,6 +179,8 @@ export function SetupScreen(props: {
         onNameChange={setHouseholdName}
         timeZone={timeZone}
         onTimeZoneChange={setTimeZone}
+        address={typedAddress ?? props.suggestedHouseholdAddress ?? ""}
+        onAddressChange={setTypedAddress}
         onBack={back}
         onContinue={next}
       />
@@ -384,6 +394,17 @@ export function SignInPane(props: {
   );
 }
 
+// The refusals that are shown on the address field.
+const ADDRESS_REFUSED_LINES: Partial<
+  Record<HouseholdRefusal | "household_address_empty", string>
+> = {
+  household_address_empty: "Enter the address of your home.",
+  household_address_not_valid:
+    "This is not an address Heem can use. Enter a number address or a domain name, without https:// or a port.",
+  household_address_fixed:
+    "The address is already chosen and cannot be changed yet.",
+};
+
 function HouseholdPane(props: {
   bridge: Bridge;
   name: string;
@@ -393,20 +414,37 @@ function HouseholdPane(props: {
   timeZone: string;
   onTimeZoneChange: (timeZone: string) => void;
   onNameChange: (name: string) => void;
+  address: string;
+  onAddressChange: (address: string) => void;
   onBack?: () => void;
   onContinue: () => void;
 }) {
   const action = useAction();
-  const zoneRefused = action.problem === TIME_ZONE_NOT_KNOWN;
+  const { address } = props;
+  // A refusal holds for the address it was given for.
+  const [refused, setRefused] = useState<{
+    reason: HouseholdRefusal | "household_address_empty";
+    address: string;
+  }>();
+  const zoneRefused = refused?.reason === "time_zone_not_known";
+  const addressRefused =
+    refused?.address === address ? refused.reason : undefined;
+  const elsewhere = addressRefused === "household_address_elsewhere";
   const submit = () =>
     action.run(async () => {
-      await saveHousehold(
-        props.bridge,
-        props.name || "Heem",
-        props.language,
-        props.timeZone,
-      );
-      props.onContinue();
+      if (address.trim() === "") {
+        setRefused({ reason: "household_address_empty", address });
+        return;
+      }
+      const reason = await saveHousehold(props.bridge, {
+        name: props.name || "Heem",
+        language: props.language,
+        timeZone: props.timeZone,
+        address,
+        confirmed: elsewhere,
+      });
+      if (reason) setRefused({ reason, address });
+      else props.onContinue();
     });
   return (
     <SetupPane
@@ -414,9 +452,10 @@ function HouseholdPane(props: {
       steps={STEPS}
       symbol={House}
       title="Your household"
-      lead="Give your home a name, and check its time zone."
+      lead="Give your home a name, and check its time zone and address."
       onBack={props.onBack}
       waiting={action.busy}
+      continueLabel={elsewhere ? "Continue anyway" : undefined}
       onContinue={submit}
     >
       <Field
@@ -424,7 +463,7 @@ function HouseholdPane(props: {
         placeholder="Heem"
         value={props.name}
         onValueChange={props.onNameChange}
-        message={zoneRefused ? undefined : action.problem || undefined}
+        message={action.problem || undefined}
       />
       <Select
         label="Time zone"
@@ -432,10 +471,27 @@ function HouseholdPane(props: {
         value={props.timeZone}
         onValueChange={(timeZone) => {
           action.clear();
+          if (zoneRefused) setRefused(undefined);
           props.onTimeZoneChange(timeZone);
         }}
       />
-      {zoneRefused ? <Banner kind="error">{action.problem}</Banner> : null}
+      {zoneRefused ? <Banner kind="error">{TIME_ZONE_NOT_KNOWN}</Banner> : null}
+      <Field
+        label="Address"
+        value={address}
+        onValueChange={props.onAddressChange}
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        hint="Keep this address fixed in your router, or enter a domain name you own."
+        message={addressRefused && ADDRESS_REFUSED_LINES[addressRefused]}
+      />
+      {elsewhere ? (
+        <Banner kind="warning">
+          This address does not lead to this server yet. You can go on, but
+          devices will not find it there until it does.
+        </Banner>
+      ) : null}
     </SetupPane>
   );
 }

@@ -22,12 +22,12 @@ use tokio::net::TcpStream;
 
 /// The household step with this address, not yet confirmed. The names end in
 /// `.invalid`, which never resolves.
-fn household(address: Option<&str>) -> SetupHousehold {
+fn household(address: &str) -> SetupHousehold {
     SetupHousehold {
         household_name: "Casa Test".to_string(),
         interface_language: "en".to_string(),
         time_zone: None,
-        household_address: address.map(str::to_owned),
+        household_address: address.to_string(),
         household_address_confirmed: false,
     }
 }
@@ -36,7 +36,7 @@ fn household(address: Option<&str>) -> SetupHousehold {
 fn confirmed(address: &str) -> SetupHousehold {
     SetupHousehold {
         household_address_confirmed: true,
-        ..household(Some(address))
+        ..household(address)
     }
 }
 
@@ -73,11 +73,11 @@ async fn the_address_of_the_set_up_is_served_told_and_then_fixed() {
     client.set_mail_account(&sink).await;
     assert!(!certificate_names(&server, "home.invalid").await);
 
-    let refused: SetupRefused = client.ask(&household(Some("https://home.invalid"))).await;
+    let refused: SetupRefused = client.ask(&household("https://home.invalid")).await;
     assert_eq!(refused.reason, SetupRefusedReason::HouseholdAddressNotValid);
 
     // The name does not lead here: nothing is saved without the confirmation.
-    let refused: SetupRefused = client.ask(&household(Some("home.invalid"))).await;
+    let refused: SetupRefused = client.ask(&household("home.invalid")).await;
     assert_eq!(
         refused.reason,
         SetupRefusedReason::HouseholdAddressElsewhere
@@ -117,8 +117,7 @@ async fn the_address_of_the_set_up_is_served_told_and_then_fixed() {
     let refused: SetupRefused = client.ask(&confirmed("other.invalid")).await;
     assert_eq!(refused.reason, SetupRefusedReason::HouseholdAddressFixed);
     // The stored address needs no confirmation again.
-    let _: SetupSaved = client.ask(&household(Some("house.invalid"))).await;
-    let _: SetupSaved = client.ask(&household(None)).await;
+    let _: SetupSaved = client.ask(&household("house.invalid")).await;
 
     // It stays fixed when the assistant is deleted later.
     server

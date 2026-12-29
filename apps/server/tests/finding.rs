@@ -30,8 +30,8 @@ async fn a_device_finds_the_server_and_checks_its_key() {
             household_name: household.clone(),
             interface_language: "en".to_string(),
             time_zone: None,
-            household_address: None,
-            household_address_confirmed: false,
+            household_address: "finding.invalid".to_string(),
+            household_address_confirmed: true,
         })
         .await;
 

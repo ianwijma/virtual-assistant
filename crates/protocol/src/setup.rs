@@ -78,9 +78,7 @@ pub struct SetupHousehold {
     /// The household's one address, a host only: a number address or a domain
     /// name, without a scheme, port or path. It is fixed once the default
     /// household assistant exists.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub household_address: Option<String>,
+    pub household_address: String,
     /// The admin was told that the household's address does not lead to this
     /// server, and goes on with it.
     #[serde(default)]

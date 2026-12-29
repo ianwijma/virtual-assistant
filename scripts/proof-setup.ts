@@ -122,7 +122,12 @@ if (process.env.PROOF_ADMIN_FILE) {
 }
 await ask(
   "setup.household",
-  { household_name: "Proof", interface_language: "en" },
+  {
+    household_name: "Proof",
+    interface_language: "en",
+    household_address: "proof.invalid",
+    household_address_confirmed: true,
+  },
   "setup.saved",
 );
 await ask(

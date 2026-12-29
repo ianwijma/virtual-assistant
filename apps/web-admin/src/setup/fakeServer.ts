@@ -67,6 +67,11 @@ export function createFakeServerTransport(
     if (options.keepTab) sessionStorage.setItem(TAB_KEY, JSON.stringify(tab));
   };
 
+  const setupNeeded = () => ({
+    mail_account_set: tab.mailSet ?? false,
+    suggested_household_address: "192.168.1.20",
+  });
+
   const connect = () => {
     if (!connected) {
       send("session.connect_failed", { reason: "the fake server is away" });
@@ -80,7 +85,7 @@ export function createFakeServerTransport(
       ...(tab.signedIn ? SIGNED_IN_AS : {}),
     });
     if (tab.setUp) return;
-    send("setup.needed", { mail_account_set: tab.mailSet ?? false });
+    send("setup.needed", setupNeeded());
   };
 
   const send = (type: string, body: unknown, re?: number) => {
@@ -130,13 +135,25 @@ export function createFakeServerTransport(
           sent.id,
         );
         if (!tab.setUp) {
-          send("setup.needed", { mail_account_set: tab.mailSet ?? false });
+          send("setup.needed", setupNeeded());
         }
         break;
-      case "setup.household":
+      case "setup.household": {
+        // A scheme or a path is no address; a name under `.example` stands for
+        // one that leads elsewhere.
+        const address = String(body.household_address ?? "");
+        const reason = address.includes("/")
+          ? "household_address_not_valid"
+          : address.endsWith(".example") && !body.household_address_confirmed
+            ? "household_address_elsewhere"
+            : undefined;
+        if (reason) send("setup.refused", { reason }, sent.id);
+        else send("setup.saved", {}, sent.id);
+        break;
+      }
       case "setup.speech":
         // The last step.
-        if (sent.type === "setup.speech") remember({ setUp: true });
+        remember({ setUp: true });
         send("setup.saved", {}, sent.id);
         break;
       case "models.list":
