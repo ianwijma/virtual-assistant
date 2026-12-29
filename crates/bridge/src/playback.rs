@@ -80,6 +80,12 @@ pub struct PlaybackMachine {
     reported: u64,
 }
 
+impl Default for PlaybackMachine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PlaybackMachine {
     pub fn new() -> Self {
         Self {
