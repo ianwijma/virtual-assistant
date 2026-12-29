@@ -18,6 +18,7 @@ use super::{
     DeviceStore, from_sql_integer, insert_outbox_change, log_id_text, parse_log_id, port_error,
     to_sql_integer,
 };
+use crate::batch_timers::replayed;
 use crate::refused_values::Record;
 
 const WEEKDAYS: [Weekday; 7] = [
@@ -341,11 +342,11 @@ pub(super) fn rebuild_timer(
             });
         }
     }
-    let now = crate::timers::now();
+    let now = crate::now();
     let held = load_timers_from(connection, true)?
         .into_iter()
         .find(|timer| timer.timer_id.0 == timer_id);
-    match crate::timers::replayed(&device, &events, timer_id, now)? {
+    match replayed(&device, &events, timer_id, now)? {
         Some(mut timer) => {
             if let Some(held) = held {
                 timer.keep_local_ring(&held, now);

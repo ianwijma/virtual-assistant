@@ -85,7 +85,8 @@ mod phone_voice;
 // Whether a phone goes on listening without its screens.
 #[cfg(any(target_os = "android", test))]
 mod phone_sign_in;
-mod refused_values;
+// The device store and what it is built on, in a crate of their own.
+use heem_device_store::{self as storage, refused_values, system_calendar};
 // Reset and sign out: the marker, and the wipe at the next start.
 mod reset;
 // The page's way to the server's media and to YouTube's player.
@@ -95,9 +96,7 @@ mod media_relay;
 mod microphone;
 mod sounds;
 mod stated_capabilities;
-mod storage;
 mod stored_server;
-mod system_calendar;
 // A desktop runs the timers runner with rings; a phone only keeps the copy.
 #[cfg_attr(not(any(desktop, target_os = "android")), allow(dead_code))]
 mod timers;

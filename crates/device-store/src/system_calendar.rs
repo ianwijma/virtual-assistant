@@ -5,24 +5,24 @@ use heem_core::notifications::schedule::{FixedOffsetCalendar, LocalCalendar, Loc
 use heem_protocol::calendar_date::CalendarDate;
 use heem_protocol::ids::Timestamp;
 
-use crate::storage::DeviceStore;
+use crate::DeviceStore;
 
 const UTC: FixedOffsetCalendar = FixedOffsetCalendar { offset_minutes: 0 };
 
 /// The calendar of the time zone this device is set to.
-pub(crate) struct SystemCalendar;
+pub struct SystemCalendar;
 
 /// The calendar of the time zone this device is set to now. The server's own
 /// next occurrence, in `timer.rang` and `timer.stopped`, still wins over the one
 /// a device works out, so a device in another zone than the household follows it.
-pub(crate) fn system_calendar() -> SystemCalendar {
+pub fn system_calendar() -> SystemCalendar {
     SystemCalendar
 }
 
 /// The calendar an alarm of this device follows: the household's time zone, as
 /// the synced setting has it, also while the device is in another zone or
 /// offline. Without one, the zone the device is set to.
-pub(crate) fn household_calendar(store: &DeviceStore) -> DeviceCalendar {
+pub fn household_calendar(store: &DeviceStore) -> DeviceCalendar {
     let name = store
         .household_time_zone()
         .inspect_err(|error| eprintln!("heem: could not read the household's time zone: {error}"))
@@ -49,7 +49,7 @@ fn zone_named(name: &str) -> Option<jiff::tz::TimeZone> {
 }
 
 /// See [`household_calendar`].
-pub(crate) enum DeviceCalendar {
+pub enum DeviceCalendar {
     Household(jiff::tz::TimeZone),
     System,
 }

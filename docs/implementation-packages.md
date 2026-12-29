@@ -2259,6 +2259,24 @@ Done when: On a test server, a device signs in as a web app and another as an ad
 
 Design: [pairing](design/technical/server/pairing.md#the-web-app), [web admin](design/technical/clients/web-admin.md), [web app](design/technical/clients/web-voice.md).
 
+### A saved copy in the browser
+
+A building thread. Slice 4 of the web app (decision 2544). The database is merged before the shared logic.
+
+- The core gets a database in the browser that lasts (decision 2628). Until now it keeps only the sign-in and the last page, for one tab.
+- It holds what the app's screens read: lists, timers, notifications, settings, people, pictures and the clipboard. It also holds the changes and reports that wait.
+- The logic around it, which sits inside the installed app, becomes shared.
+- A save that fails is told, not hidden.
+- Not in it: a screen that uses it (Set up in the browser), and opening without home.
+
+Owns: `crates/device-store`, the storage of `crates/bridge-wasm`, `apps/client/src-tauri/src/device_copy.rs` and the `device_*` files next to it.
+
+Needs: Device store wired in the client, the web app in the design (#906).
+
+Done when: The browser and the installed app follow the same rules for the saved copy. In a real browser, a change to a list, made through the core, is still there and still waiting after a restart. A second tab can open the copy while the first is paused.
+
+Design: [data and sync](design/technical/server/data-and-sync.md#local-first-then-sync), [web app](design/technical/clients/web-voice.md#while-home-cannot-be-reached), [the Rust core in a browser](reference/core-in-the-browser.md).
+
 ### M3 The joined release path
 
 A building thread. Joins the parts of milestone 3 on the real server, in the manner of M1 The joined path.

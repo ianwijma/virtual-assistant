@@ -369,11 +369,11 @@ fn figure_files_survive_a_restart_and_a_damaged_zip_is_fetched_again() {
     impl FigurePackageFetch for CountingFetch {
         async fn fetch(&self, _package_hash: &str) -> Result<Vec<u8>, FetchError> {
             self.0.fetch_add(1, Ordering::SeqCst);
-            Ok(include_bytes!("../../../../../figures/axolotl/package/axolotl.zip").to_vec())
+            Ok(include_bytes!("../../../figures/axolotl/package/axolotl.zip").to_vec())
         }
     }
 
-    let zip = include_bytes!("../../../../../figures/axolotl/package/axolotl.zip");
+    let zip = include_bytes!("../../../figures/axolotl/package/axolotl.zip");
     let wanted = package_hash(zip);
     let assistant_id = AssistantId("assistant-1".to_string());
     let fetches = Arc::new(AtomicUsize::new(0));
@@ -651,7 +651,7 @@ fn a_fold_that_read_before_a_sign_out_writes_no_list_after_it() {
 fn an_outbox_change_keeps_when_it_was_made() {
     let (_dir, path) = store_file();
     let store = open(&path);
-    let before = crate::timers::now().0;
+    let before = crate::now().0;
     block_on(store.add(change("c1"))).unwrap();
     let made_at: i64 = store
         .lock()
@@ -660,7 +660,7 @@ fn an_outbox_change_keeps_when_it_was_made() {
             row.get(0)
         })
         .unwrap();
-    assert!((before..=crate::timers::now().0).contains(&made_at));
+    assert!((before..=crate::now().0).contains(&made_at));
 }
 
 #[test]

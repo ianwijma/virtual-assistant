@@ -4,7 +4,7 @@ import { rejectsDevice } from "../rejectsDevice";
 /**
  * The page location of a device that another person has just paired: after the
  * clearing the set-up goes on with the voice step. The core keeps it for the
- * next starts (`VOICE_STEP_PAGE` in `storage/mod.rs`), whatever else the page
+ * next starts (`VOICE_STEP_PAGE` in `crates/device-store`), whatever else the page
  * says, until the page says that the step is done: it was shown once, or home
  * has the voice already.
  */

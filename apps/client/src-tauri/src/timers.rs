@@ -6,10 +6,9 @@
 //! the server cannot be reached: the copy and the device's id are kept in the
 //! device store.
 
-use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use heem_bridge::tauri::EVENT as BRIDGE_EVENT;
 use heem_core::notifications::schedule::LocalCalendar;
@@ -26,8 +25,10 @@ use heem_protocol::sync::LogEvent;
 use tauri::{AppHandle, Listener};
 
 use crate::storage::DeviceStore;
+use crate::storage::batch_timers::BatchTimers;
+pub(crate) use crate::storage::now;
 use crate::storage::signed_in_device::SignedInGeneration;
-use crate::system_calendar::{household_calendar, system_calendar};
+use crate::system_calendar::household_calendar;
 
 /// How often the runner looks for a timer that is due.
 const STEP_EVERY: Duration = Duration::from_secs(1);
@@ -200,79 +201,6 @@ fn rings_now(
             eprintln!("heem: could not read whether a timer still rings: {error}");
             true
         }
-    }
-}
-
-/// The timer these events tell of, worked out from nothing, as a device that has
-/// just signed in does. None: they hold no such timer.
-pub fn replayed(
-    device: &DeviceId,
-    events: &[LogEvent],
-    timer_id: &str,
-    now: Timestamp,
-) -> Result<Option<DeviceTimer>, PortError> {
-    let batch = Arc::new(BatchTimers::new(&[]));
-    let timers = DeviceTimers::new(batch.clone(), device.clone());
-    for event in events {
-        timers.apply(event, now, &system_calendar())?;
-    }
-    Ok(batch.rows().remove(timer_id))
-}
-
-/// The timer rows of one batch of events, worked out in memory before they are
-/// written in one transaction.
-struct BatchTimers {
-    timers: Mutex<BTreeMap<String, DeviceTimer>>,
-}
-
-impl BatchTimers {
-    fn new(rows: &[DeviceTimer]) -> Self {
-        let timers = rows
-            .iter()
-            .map(|timer| (timer.timer_id.0.clone(), timer.clone()))
-            .collect();
-        Self {
-            timers: Mutex::new(timers),
-        }
-    }
-
-    fn rows(&self) -> BTreeMap<String, DeviceTimer> {
-        self.timers
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-    }
-}
-
-impl DeviceTimerStore for BatchTimers {
-    fn load_timers(&self) -> Result<Vec<DeviceTimer>, PortError> {
-        Ok(self.rows().into_values().collect())
-    }
-
-    fn save_timer(&self, timer: &DeviceTimer) -> Result<(), PortError> {
-        // The store holds a number up to i64::MAX. An event with a larger one is
-        // skipped, so one bad event cannot hold back the events after it.
-        let storable = |value: Option<u64>| value.is_none_or(|value| i64::try_from(value).is_ok());
-        if !storable(timer.duration_ms) || !storable(timer.remaining_ms) {
-            eprintln!(
-                "heem: timer {} skipped: a length the store cannot hold",
-                timer.timer_id.0
-            );
-            return Ok(());
-        }
-        self.timers
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(timer.timer_id.0.clone(), timer.clone());
-        Ok(())
-    }
-
-    fn remove_timer(&self, timer_id: &TimerId) -> Result<(), PortError> {
-        self.timers
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&timer_id.0);
-        Ok(())
     }
 }
 
@@ -553,13 +481,6 @@ pub fn snooze_timer(
     store.snooze_locally(&before, &snooze.timer_after, &snooze.change, &generation)
 }
 
-pub(crate) fn now() -> Timestamp {
-    let elapsed = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    Timestamp(i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX))
-}
-
 /// The device id an envelope tells, when it is a welcome or a grant that has one.
 fn device_in(text: &str) -> Option<heem_protocol::ids::DeviceId> {
     let envelope = Envelope::from_json(text).ok()?;
@@ -662,6 +583,8 @@ fn run_every_second(runner: DesktopTimers) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
     use heem_core::notifications::schedule::FixedOffsetCalendar;
     use heem_core::ports::storage::{OutboxStore, SignInStore};
     use heem_protocol::ids::{DeviceId, TimerId as WireTimerId};
