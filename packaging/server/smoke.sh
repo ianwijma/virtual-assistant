@@ -138,8 +138,12 @@ echo "after an update the web app is the new one"
 stop
 
 make_version 999.0.0
-printf '#!/bin/sh\nexit 1\n' > "$versions/999.0.0/heem-server"
+printf '#!/bin/sh\necho >> "%s"\nexit 1\n' "$tmp/tries" > "$versions/999.0.0/heem-server"
 accept_update "$version" 999.0.0
 start
 expect_running "$version"
+# It was really tried, not refused before that.
+[ -s "$tmp/tries" ] || { echo "999.0.0 was never started" >&2; exit 1; }
+[ ! -e "$tmp/data/update/pending" ] ||
+  { echo "the update to 999.0.0 is still pending" >&2; exit 1; }
 echo "after a step back the web app is the old one again"

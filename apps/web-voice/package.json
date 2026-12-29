@@ -13,7 +13,6 @@
   "dependencies": {
     "@heem/assets": "workspace:*",
     "@heem/bridge": "workspace:*",
-    "@heem/screens": "workspace:*",
     "@heem/ui": "workspace:*",
     "react": "catalog:",
     "react-dom": "catalog:"
