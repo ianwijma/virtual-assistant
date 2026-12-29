@@ -9,8 +9,11 @@ pub(crate) mod on_disk;
 #[cfg(all(not(target_arch = "wasm32"), any(test, feature = "test-support")))]
 pub(crate) mod refusing;
 
+use std::fmt;
+
 use heem_core::ports::{PortError, SendOutsideWasm, SyncOutsideWasm};
 use heem_protocol::device_copy::DeviceCopySaveFailure;
+use rusqlite::ErrorCode;
 
 /// The folder of the zips of figure packages.
 pub(crate) const FIGURES_FOLDER: &str = "figures";
@@ -31,6 +34,70 @@ impl<T: Fn(DeviceCopySaveFailure) + SendOutsideWasm + SyncOutsideWasm + 'static>
 {
 }
 
+/// Why the store could not be opened, or what was written is not stored.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreError {
+    /// The kind of failure.
+    pub reason: DeviceCopySaveFailure,
+    /// The same in words, for a log.
+    pub message: String,
+}
+
+impl fmt::Display for StoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "device store: {}", self.message)
+    }
+}
+
+impl std::error::Error for StoreError {}
+
+impl From<StoreError> for PortError {
+    fn from(error: StoreError) -> Self {
+        Self::other(error.to_string())
+    }
+}
+
+impl From<PortError> for StoreError {
+    fn from(error: PortError) -> Self {
+        Self {
+            reason: DeviceCopySaveFailure::Other,
+            message: error.message,
+        }
+    }
+}
+
+impl From<rusqlite::Error> for StoreError {
+    /// Damaged is only what SQLite itself calls so.
+    fn from(error: rusqlite::Error) -> Self {
+        let reason = match error.sqlite_error_code() {
+            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => {
+                DeviceCopySaveFailure::Damaged
+            }
+            _ => DeviceCopySaveFailure::Other,
+        };
+        Self {
+            reason,
+            message: error.to_string(),
+        }
+    }
+}
+
+impl From<rusqlite_migration::Error> for StoreError {
+    fn from(error: rusqlite_migration::Error) -> Self {
+        let message = format!("migration: {error}");
+        match error {
+            rusqlite_migration::Error::RusqliteError { err, .. } => Self {
+                message,
+                ..err.into()
+            },
+            _ => Self {
+                reason: DeviceCopySaveFailure::Other,
+                message,
+            },
+        }
+    }
+}
+
 /// The place the database and the files next to it are kept in.
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
@@ -41,7 +108,20 @@ pub(crate) trait StorePlace: SendOutsideWasm + SyncOutsideWasm {
 
     /// Wait until everything written so far is really stored. When it is not,
     /// it is undone.
-    async fn saved(&self) -> Result<(), PortError>;
+    async fn saved(&self) -> Result<(), StoreError>;
+
+    /// Empty the database and remove every file next to it, all or nothing. The
+    /// connection then sees an empty database. Only a browser has this: the
+    /// installed app makes a new file at its next start.
+    #[cfg(any(test, target_arch = "wasm32"))]
+    async fn clear(&self) -> Result<(), StoreError> {
+        Err(PortError::other("this store is not cleared while it is open").into())
+    }
+
+    /// Whether somebody else, such as a newer tab, has the store by now. The
+    /// observer of failed saves hears of it too.
+    #[cfg(target_arch = "wasm32")]
+    async fn is_taken(&self) -> bool;
 
     /// Run `then` once everything written so far is really stored, and never
     /// when it is undone.
@@ -88,7 +168,7 @@ pub(crate) trait WrittenFile: SendOutsideWasm {
 #[cfg(any(test, target_arch = "wasm32"))]
 pub(crate) fn named_files(
     connection: &rusqlite::Connection,
-) -> Result<std::collections::HashSet<(String, String)>, PortError> {
+) -> rusqlite::Result<std::collections::HashSet<(String, String)>> {
     let mut named = std::collections::HashSet::new();
     for (folder, sql) in [
         (FIGURES_FOLDER, "SELECT file_name FROM figure_packages"),
@@ -103,12 +183,9 @@ pub(crate) fn named_files(
              WHERE local_file_name IS NOT NULL",
         ),
     ] {
-        let mut statement = connection.prepare(sql).map_err(crate::port_error)?;
-        let names = statement
-            .query_map([], |row| row.get(0))
-            .map_err(crate::port_error)?;
-        for name in names {
-            named.insert((folder.to_owned(), name.map_err(crate::port_error)?));
+        let mut statement = connection.prepare(sql)?;
+        for name in statement.query_map([], |row| row.get(0))? {
+            named.insert((folder.to_owned(), name?));
         }
     }
     Ok(named)

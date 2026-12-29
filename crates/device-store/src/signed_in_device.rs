@@ -175,6 +175,17 @@ impl DeviceStore {
             .map_err(port_error)
     }
 
+    /// Whether what the store holds may stay for whom a sign-in grant names, none
+    /// for a household device: nobody was signed in, or it is the same person,
+    /// or a household device again. Otherwise all of it is cleared first.
+    pub fn may_stay_for(&self, person: Option<&PersonId>) -> Result<bool, PortError> {
+        if self.last_kept_sign_in()?.is_none() {
+            return Ok(true);
+        }
+        let person = person.map_or("", |person| person.0.as_str());
+        Ok(self.last_person_id()?.is_some_and(|last| last == person))
+    }
+
     /// The kept person of this device.
     pub fn signed_in_person(&self) -> Result<Option<PersonId>, PortError> {
         Ok(self

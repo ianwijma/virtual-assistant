@@ -8,7 +8,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use heem_core::ports::PortError;
 use heem_core::ports::storage::KeptSignIn;
 use heem_protocol::signin::Granted;
 
@@ -68,25 +67,14 @@ fn decide(data_dir: &Path, store: &DeviceStore, granted: &Granted) -> Result<Dec
         }
         Marker::Pending(_) | Marker::Damaged(_) => return Ok(Decision::LeaveToReset),
     }
-    let may_stay = may_stay(store, granted).map_err(|error| error.to_string())?;
+    let may_stay = store
+        .may_stay_for(granted.person.as_ref())
+        .map_err(|error| error.to_string())?;
     Ok(if may_stay {
         Decision::GoOn
     } else {
         Decision::Clear
     })
-}
-
-/// Whether what the store holds may stay for whom the grant names: nobody was
-/// signed in, or it is the same person, or a household device again.
-fn may_stay(store: &DeviceStore, granted: &Granted) -> Result<bool, PortError> {
-    if store.last_kept_sign_in()?.is_none() {
-        return Ok(true);
-    }
-    let person = granted
-        .person
-        .as_ref()
-        .map_or("", |person| person.0.as_str());
-    Ok(store.last_person_id()?.is_some_and(|last| last == person))
 }
 
 /// The marker first, and safely on the disk: a crash right after it clears the
