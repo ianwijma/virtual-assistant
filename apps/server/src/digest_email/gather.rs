@@ -19,7 +19,7 @@ use serde_json::Value;
 use super::DIGEST_ID_START;
 use super::words::{ItemAction, Moment, What};
 use crate::db::{Database, log_key};
-use crate::email::{CodeCheck, may_show};
+use crate::email::{CodeCheck, may_leave_the_house, may_show};
 use crate::notifications::{EMAIL_SOURCE, NotificationService};
 
 /// Changes of a list by one person go in one line while they are no further apart.
@@ -142,15 +142,21 @@ fn from_notifications(notifications: &NotificationService, stretch: &Stretch<'_>
                 *last = (*last).max(notice.arrived_at);
                 continue;
             }
+            // Its words stay out when they may hold a login code.
+            let is_safe = may_leave_the_house(&notice.title, true);
             let what = match notice.kind {
                 NotificationKind::Approval => What::Approval,
                 // Its title is what the person wants to be reminded of.
                 NotificationKind::Reminder => What::Notification {
                     title: "Reminder".to_owned(),
-                    text: Some(notice.title).filter(|title| title != "Reminder"),
+                    text: Some(notice.title).filter(|title| is_safe && title != "Reminder"),
                 },
                 _ => What::Notification {
-                    title: notice.title,
+                    title: if is_safe {
+                        notice.title
+                    } else {
+                        "A notification".to_owned()
+                    },
                     text: None,
                 },
             };
@@ -194,18 +200,18 @@ impl NewEmail {
     /// never leaves the house.
     fn told(self, notice: &Notification) -> Option<What> {
         // The watch looks for a code only where the notification can offer it: in a
-        // person's own mailbox, when the notification names the sender. Every login code
-        // has a digit in it, so of an email nobody looked at, a text without one is safe.
+        // person's own mailbox, when the notification names the sender.
         let was_checked = !self.is_of_household && notice.title == self.from;
         let check = self.login_code.map_or(CodeCheck::NoCode, CodeCheck::Found);
-        let is_safe = |text: &str| {
-            may_show(text, &check) && (was_checked || !text.chars().any(char::is_numeric))
-        };
+        let is_safe = |text: &str| may_show(text, &check) && may_leave_the_house(text, was_checked);
         if self.is_bare || !is_safe(&self.from) {
             return None;
         }
+        // Read together: the sender can be the one that names a code.
+        let is_subject_safe =
+            !self.is_in_doubt && is_safe(&format!("{} {}", self.from, self.subject));
         Some(What::Email {
-            subject: Some(self.subject).filter(|subject| !self.is_in_doubt && is_safe(subject)),
+            subject: is_subject_safe.then_some(self.subject),
             from: self.from,
         })
     }

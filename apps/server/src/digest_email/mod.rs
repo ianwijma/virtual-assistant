@@ -71,6 +71,17 @@ fn made_at(covered_until: Timestamp) -> Timestamp {
     Timestamp(covered_until.0 + LATE_WRITES_MS)
 }
 
+/// How long a digest is tried whose answer keeps getting lost.
+const GIVEN_UP_AFTER_MS: i64 = 24 * 60 * MINUTE_MS;
+
+/// Whether a digest counts as sent, as it may have gone out and holds up the next ones. One
+/// that was refused does not: the next one tells its time too.
+fn is_given_up(send: &PendingDigest, now: Timestamp) -> bool {
+    !send.is_refused
+        && send.failed_tries > 0
+        && now.0 - made_at(send.covered_until).0 > GIVEN_UP_AFTER_MS
+}
+
 /// Makes and sends the digests.
 pub struct DigestService {
     store: DigestStore,
@@ -151,7 +162,11 @@ impl DigestService {
         if self.is_held(person, frequency, now) {
             return Ok(());
         }
-        let on_its_way = self.store.send_of(&person.id)?;
+        let mut on_its_way = self.store.send_of(&person.id)?;
+        if let Some(send) = on_its_way.take_if(|send| is_given_up(send, now)) {
+            tracing::warn!("a digest counts as sent: no answer came for a day");
+            self.store.finish(&send.digest_id)?;
+        }
         let last_made = made_at(covered_until);
         let next_is_due = is_due(frequency, last_made, now, self.calendar.as_ref());
         // One that was refused certainly did not go out, so the next one tells its time too.

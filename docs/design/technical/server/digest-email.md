@@ -28,10 +28,13 @@ Status: agreed.
 | New emails, in the person's own mailboxes and the household's | Who it is from and the subject | The text. A subject that may hold a login code |
 | Missed notifications | The title. For a reminder, what it is about | The text. What an approval is about: only that something waits |
 
-- **A login code never leaves the house.** The server looks for a code only
-  in a person's own mailbox, see [email](email.md). Of an email nobody
-  looked at, as those of the household, the subject is told only when it has
-  no digit in it: every login code has one.
+- **A login code never leaves the house.** One check covers a subject, a
+  sender, the title of a notification and the text of a reminder: words with
+  both a digit, in any script, and a word for a code stay out. The server
+  looks for a code only in a person's own mailbox, see [email](email.md). Of
+  an email nobody looked at, as those of the household, a digit or a word for
+  a code alone is enough. The line itself stays, as "a new email" or "a
+  notification". "Dentist at 14:30" is told.
 - **What the person did or has seen is left out.** A notification or an email
   that was seen, settled or deleted does not come. Who changes a list has
   seen what was changed in it before.
@@ -67,7 +70,14 @@ Status: agreed.
   one starts there, so a server that was off tells it later.
 - **One case cannot be known:** the mail server took the email, and the
   answer got lost or the server stopped at that moment. Then it goes again,
-  with the same Message-ID, by which a mail provider can tell.
+  with the same Message-ID, by which a mail provider can tell. After a day
+  of tries without an answer it counts as sent, so it holds up no later one.
+- **Accepted as they are:** a person who is removed in the seconds before the
+  mail server takes the email still gets it; a try whose answer got lost and
+  that is refused later can tell some lines twice; a digest that takes over
+  the time of a refused one is tried at once, so once an hour at most
+  earlier than the wait; and a daily one, whose person chose the time, is
+  tried again in the night too.
 
 ## Open questions
 

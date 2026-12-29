@@ -583,13 +583,39 @@ async fn a_login_code_never_leaves_the_house_in_a_digest() {
         "Your code is 482913",
         "<1@shop>",
     );
-    // Nobody looks for a code in an email of the household, so any digit is a doubt.
+    // Found by nobody, as the digits are not the usual ones.
+    let robin = Some(&world.robin);
+    world.new_email(robin, "mail-4", "Post", "Login code ４８２９", "<4@post>");
+    world.new_email(robin, "mail-5", "Dentist", "Friday at 14:30", "<5@dentist>");
+    // Nobody looks for a code in an email of the household, so any digit is a doubt, and
+    // so is a word for a code.
     world.new_email(None, "mail-2", "Bank", "k3x9p2 to go on", "<2@bank>");
     world.new_email(None, "mail-3", "School", "Parent evening", "<3@school>");
+    world.new_email(
+        None,
+        "mail-6",
+        "Club",
+        "Verification code: QXMRTP",
+        "<6@club>",
+    );
+    for title in ["Your sign-in code is 771204", "Dentist at 09:15"] {
+        world
+            .notifications
+            .post_to_person(world.robin.clone(), title, "");
+    }
     let text = plain_text(&world.digests_at(60).await[0]);
-    for sender in ["Shop", "Bank", "School"] {
+    for sender in ["Shop", "Post", "Dentist", "Bank", "School", "Club"] {
         assert!(text.contains(&format!("Email from {sender}")), "{text}");
     }
-    assert!(!text.contains("482913") && !text.contains("k3x9p2"));
-    assert!(text.contains("Parent evening"));
+    for code in ["482913", "４８２９", "k3x9p2", "QXMRTP", "771204"] {
+        assert!(!text.contains(code), "{code} is in {text}");
+    }
+    for shown in [
+        "Friday at 14:30",
+        "Parent evening",
+        "A notification",
+        "Dentist at 09:15",
+    ] {
+        assert!(text.contains(shown), "{shown} is not in {text}");
+    }
 }
