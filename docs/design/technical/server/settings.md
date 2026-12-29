@@ -438,7 +438,7 @@ household.
 - **Reset** clears those choices too, and also works without home.
 
 The phone has none of those three choices, so there the only difference
-is that Reset works without home.
+is that Reset works without home. A personal web app follows the phone.
 
 **When home has not answered a Sign out within 10 seconds** and the person
 presses Keep, the row closes and the sign-out goes on. The closed row says

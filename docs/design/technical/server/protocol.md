@@ -391,6 +391,9 @@ own.
 
 ## Versions
 
+These rules hold from the first release on. Before it, nothing is kept
+compatible, and a page or an app of another major version is asked to update.
+
 - **The aim is to stay compatible, backwards and forwards.** Adding a
   message or a field never breaks anything; a device or a server ignores
   what it does not know.

@@ -14,8 +14,10 @@ where a source is named, and assumed where it says so.
 Since this research the admin panel runs the core in the browser, without
 stored data, so the browser build is part of the first release (decisions
 706, 709 and 748). The server's own certificate authority was chosen
-(decision 736). The voice page, with the same core, comes after the first
-release (decisions 745 and 749).
+(decision 736). A full [web app](../design/technical/clients/web-voice.md)
+with the same core and a saved copy is part of the first release (decisions
+2544 to 2546). Where this research says otherwise, that design holds: about
+the release, the admin panel, timers, and how sound is sent.
 
 ## In short
 

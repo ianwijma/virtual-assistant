@@ -95,8 +95,10 @@ which screen it opens on, in the settings of the app on that device.
   The phone and tablet app says phone when the shorter side of the screen
   is under 600, and tablet from 600 (the layout's first step). The
   client's browser fallback uses the user agent for the same split. The
-  web admin always says desktop, so it is never picked as a person's
-  phone. See [web admin](web-admin.md#signing-in-and-out).
+  web admin and the [web app](web-voice.md) each say a form of their own, so
+  neither is picked as a person's phone. Until those forms are built, the
+  web admin says desktop. See
+  [web admin](web-admin.md#signing-in-and-out).
 
 ## How it is built
 

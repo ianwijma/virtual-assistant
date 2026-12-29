@@ -23,6 +23,11 @@ Status: the design is that of the app.
   household device. See [admin panel](admin-panel.md).
 - **Where a guest gets in without pairing, a quiet link on the page leads
   to the set-up.** See [pairing](../technical/server/pairing.md#the-web-app).
+- **A second tab shows one short message** in the middle of the page: "Heem
+  is open in another tab", with the button "Use here" (decision 2580).
+- **The set-up of a personal page has a note about a shared computer:** "Do
+  others use this browser too? Then they can open your Heem. Sign out when
+  you are done." (decision 2581)
 
 ## Open questions
 

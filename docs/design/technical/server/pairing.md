@@ -241,7 +241,8 @@ browser, and it is set up like any other device.
 
 1. The page is opened by its address. A browser that is not set up shows
    the same choice screen as other devices: personal or household.
-2. Personal follows steps 2 to 5 of a personal device. The credential is
+2. Personal follows steps 2 to 5 of a personal device, with a code or with
+   Google. The credential is
    kept in the browser's storage, and so is how the page was set up. It
    can be reset from the page. If the browser's data is cleared, the
    page is set up again with a code, like any device that lost its
@@ -254,6 +255,12 @@ browser, and it is set up like any other device.
    browser that is not set up can reach the guest assistant, and a
    quiet link on the page leads to the set-up. Where it is off, the page
    must be set up first. See [settings](settings.md).
+   The server opens a guest session for such a browser, when guests are
+   allowed in the household too. The session reaches only the guest
+   assistants, by typing and by voice, with the rights of a guest. It gets
+   no credential, no sync and nothing of the household's records, and the
+   page keeps nothing of it. It ends when the page is closed or when either
+   switch goes off.
    With the server's own certificate authority, a guest on a browser that
    has not installed the certificate gets no microphone. A public name
    per household would lift that, see

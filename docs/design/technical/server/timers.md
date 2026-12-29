@@ -149,9 +149,11 @@ Status: draft. Only the outline is decided.
   ring only once the sound plays. Without its report within 10 seconds of
   the moment, the server treats it as a device that is not connected, as it
   does a closed page, and the ring falls back as for any device that is off:
-  to the phone of the person who set it, or to the other household devices
-  when nobody was recognised. When there is none of these, nothing rings,
-  and the page shows the timer as ended.
+  to the phone of the person who set it, or else to the other household
+  devices, never back to the silent page. When there is none of these,
+  nothing rings, and the timer waits on the page as missed until somebody
+  stops it. A timer that was set without home has no other device to fall
+  back to until home knows about it.
 - **A device reports a ring only once it is heard,** and the phone does not
   ring again for one that rings, waits or was stopped there.
 - **A late report never takes a snooze away.** A ring that was snoozed on
@@ -310,3 +312,6 @@ Status: draft. Only the outline is decided.
   Reading: no, only a person whose reminders are counted. Timers and
   alarms are household things, which decision 1376 does not log. (To
   confirm.)
+- A timer is due on a web app that cannot make a sound. What happens?
+  Reading: after 10 seconds it rings where it would for any device that is
+  off, and otherwise waits on the page as missed. (To confirm.)

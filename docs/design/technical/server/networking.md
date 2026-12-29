@@ -42,12 +42,15 @@ a proper domain name. It is chosen at the beginning (decision 2551).
   leads to the server. It is part of the household pane, travels as
   `household_address` in `setup.household`, and is kept as a household
   setting.
-- Reading: the [web app](../clients/web-voice.md) always opens at it. The
-  link in the admin panel leads to `/app` at the household's address,
-  whatever address the panel itself is open at, and `/app` at any other
-  address of the server sends the browser on to it.
+- Reading: at home the [web app](../clients/web-voice.md) always opens at
+  it. The link in the admin panel leads to `/app` at the household's
+  address, and `/app` at another address of the server sends the browser on
+  to it, with the HTTPS port the server uses.
+- **The Tailscale address is the exception** (decision 2579). `/app` opened
+  there stays there, and so does the link of an admin panel that is open
+  there. The household's address may not be reachable from away.
 - **The server's certificate names it,** next to the addresses of the
-  machine.
+  machine. When it is chosen, the server serves a new certificate at once.
 - **The installed apps use it too,** and still try the other addresses they
   know.
 - **Moving to a new address comes later,** for every client (decision

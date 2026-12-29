@@ -633,34 +633,22 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      Reading: in the first set-up of the server. It suggests the number
      address it has now, with the advice to keep that fixed in the router,
      or an admin enters a domain name they own that leads to the server.
-     The web app always opens at the chosen address, also when somebody
-     opens `/app` at another one.
+     At home the web app always opens at the chosen address, also when
+     somebody opens `/app` at another one. Only the Tailscale address stays
+     as it is (decision 2579).
      (from the review of #906) [web app] [networking]
 117. A timer is due on a web app that cannot make a sound, because the
      browser paused the page or blocked its sound. What happens?
-     Reading: after 10 seconds it rings on the phone of the person who set
-     it, or on the other household devices when nobody was recognised.
-     Without any of these nothing rings, and the page shows the timer as
-     ended.
+     Reading: after 10 seconds it rings where it would for any device that is
+     off: on the phone of the person who set it, or else on the other
+     household devices. Without any of these nothing rings, and it waits on
+     the page as missed until somebody stops it.
      (from the review of #906) [web app] [timers]
-118. How does the web app work away from home, when the household's address
-     only works at home?
-     Suggested answer: it does not. The set-up of the server and the link
-     say so, and an address that is also reachable over Tailscale lifts it.
-     (from the review of #906) [web app] [networking]
-119. The web app is open in two tabs of one browser. What happens?
-     Suggested answer: one tab works at a time. The other says that Heem is
-     open in another tab, with the button "Use here".
-     (from the review of #906) [web app]
-120. Someone uses a personal web app on a computer that others use too. What
-     protects their lists and chats?
-     Suggested answer: the set-up explains it, and says to sign out.
-     (from the review of #906) [web app]
-121. A notification comes while the page is open, but the person is in
-     another tab. Where does it show (decision 2548)?
-     Suggested answer: also as a message of the browser, when the person
-     allows that.
-     (from the review of #906) [web app]
+118. "Browsers should be able to send notifications, and we should be using
+     that": when does the web app use them (decisions 2548 and 2582)?
+     Reading: while the page is open but not in view. Never from a closed
+     page, since that would go through Google, Apple or Mozilla.
+     (from decision 2582) [web app]
 
 ### The size of the launcher
 
