@@ -218,15 +218,17 @@ approvals and questions from an assistant. How it looks is in
   email address, for example, can be routed to every household device and to people's own
   devices.
 - **There is always a fallback.** A notification that matches no rule is
-  never lost. A personal one goes to its owner's phone, or only into
-  the history when they have no phone. A personal approval that goes to the
+  never lost. A personal one goes to its owner's phone, and to each personal
+  [web app](../clients/web-voice.md#notifications) of theirs that is open at
+  that moment (decision 2586), with or without a phone. With neither it goes
+  only into the history. A personal approval that goes to the
   person's own devices reaches their desktops too. A household one goes to the phone
-  of every admin and into the history. The notification of a
+  and the open personal web apps of every admin and into the history. The notification of a
   [feedback report](feedback.md) goes to every admin's own desktops as
   well as their phone, as a report is reviewed on a desktop; a rule that
   matches decides alone, and household devices never get it (decision
-  2059). A device's form (phone, tablet or
-  desktop) is said by the app when it signs in, and the server keeps it
+  2059). A device's form (phone, tablet,
+  desktop or web app) is said by the app when it signs in, and the server keeps it
   with the device. That is how the server knows a person's phone. See
   [pairing](pairing.md#the-messages).
 - **A rule with only removed devices no longer counts** (decision 2268).

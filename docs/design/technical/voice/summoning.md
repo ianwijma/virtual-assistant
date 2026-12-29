@@ -205,7 +205,8 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   visitor: a visitor's "yes" to "Shall I read your next email?" reads it.
   When somebody else started it, the voice is matched again. The same
   holds for talking over an answer. In a conversation that holds text
-  from outside the house the tag is no question: the voice is matched.
+  from outside the house the tag is no question: the voice is matched, but
+  not on an unlocked personal device, where every voice is the owner's.
 - **Three turns in a row from voices nobody recognises end a "Continuous"
   conversation** (decision 2237), so a television cannot keep it open. A
   recognised voice starts the count again. An answer to a question counts
@@ -213,11 +214,15 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 - **A personal phone or tablet is "Continuous" only when its owner turns
   it on there** (decision 2235). A personal device never follows the
   household, and an admin cannot turn it on for somebody else. It works
-  only once the owner has recorded their voice. Every voice that speaks
-  without the wake word is matched then: the owner has their permissions,
-  and any other voice, also of another member, is a guest under the usual
-  rules. How the turn began decides this, not the setting as it is by
-  then. With the held key and in a call the voice is taken as the owner's.
+  only once the owner has recorded their voice. While the device is
+  unlocked every voice has the owner's permissions (decision 2587), and
+  three turns in a row that do not sound like them end the conversation, as
+  on a computer. While it is locked every voice that speaks without the wake
+  word is matched: the owner has their permissions, and any other voice,
+  also of another member, is a guest under the usual rules. How the turn
+  began decides this, not the setting as it is by then. With the held key
+  and in a call the voice is taken as the owner's. Reading: a personal web
+  app is "Continuous" in the same way as an unlocked phone.
   Turning it off, or removing the voice, ends the listening within a
   second.
 - **(reading) A person's own computer is "Continuous" until its owner
@@ -264,8 +269,7 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   recognises is a guest or is refused, as the settings say. After three
   such turns in a row the conversation closes, so a television does not
   keep it going. A call does not close by it. In a call of one known
-  person, and on a phone or tablet whose owner recorded no voice, it is
-  the owner's.
+  person, and on a personal device that is unlocked, it is the owner's.
 - **(reading)** An answer that is ready waits until the person is done
   speaking, 30 seconds at most. When the microphone goes quiet it waits 2
   seconds.
@@ -324,14 +328,17 @@ A shortcut also mutes the microphone for the assistant.
   (decision 1621). The microphone closes at release, and opens again when
   the server [listens on after the answer](#how-a-conversation-closes).
 - **A desktop that listens always still needs the wake word.**
-- **On a person's own computer every voice is taken as theirs** (decision
-  2441): after the wake word, in a follow-up and over an answer. Nobody is
+- **On a personal device that is unlocked every voice is taken as its
+  owner's** (decisions 2441 and 2587): after the wake word, in a follow-up
+  and over an answer. This is one rule for a person's own computer, phone,
+  tablet and [web app](../clients/web-voice.md#voice-and-chat). Nobody is
   refused or asked to say it again, and no recorded voice is needed. So
-  whoever is at the unlocked computer asks with its owner's permissions, as
-  with the talk key.
-- **A phone or a tablet checks its owner's voice on the wake word and the
-  request after it, together** (decision 2358). The rules below for a
-  voice that is not recognised are for them. The wake word alone is about one second
+  whoever is at the unlocked device asks with its owner's permissions, as
+  with the talk key. The device says whether it is locked, and what it was
+  when the speech began counts.
+- **A personal phone or tablet that is locked checks its owner's voice on
+  the wake word and the request after it, together** (decision 2358). The
+  rules below for a voice that is not recognised are for it. The wake word alone is about one second
   of speech, too little to know a voice by. A request that is clearly
   somebody else's gets no rights from the owner's wake word, see [the match
   on a person's own computer](speaker-identification.md#the-match-on-a-persons-own-computer). A follow-up after a "keep
@@ -357,19 +364,17 @@ A shortcut also mutes the microphone for the assistant.
   any device. It can be answered for the time it had left when that voice
   began to speak. From then on every voice that answers it is matched and
   speaks for itself only (decision 2299): the stranger is still in the
-  room. On a personal device only the owner is accepted.
+  room. On a locked personal device only the owner is accepted.
 - **A computer needs no recorded voice for the wake word** (decision
   2441). It does need one to [listen on after an
   answer](#how-a-conversation-closes), and the Listening page says so, with
   "Record your voice".
-- **A personal phone or tablet checks the wake word only once its owner's
-  voice is recorded** (decision 2297). Three switches say when it hears
-  the wake word: with the app open, with the app closed, and locked. The
-  last two need the recorded voice (decisions 2351 and 2352). With the app
-  open and no recorded voice it answers everybody with the owner's
-  permissions, so nobody is locked out. From
-  the recording on, the wake word works for the owner alone. The pages
-  where a voice is recorded say so.
+- **Three switches say when a personal phone or tablet hears the wake
+  word:** with the app open, with the app closed, and locked (decision
+  2351). Only the last one needs the owner's recorded voice (decisions 2352
+  and 2587), and there the wake word works for the owner alone. The pages
+  where a voice is recorded say so. Reading: only the lock decides, so with
+  the app closed on an unlocked device every voice counts too.
 - **It listens only while the computer is unlocked.** Keeping an account
   unlocked only skips the passcode at unlock. It does not make the
   desktop listen while the computer is locked.
@@ -433,6 +438,13 @@ How a held key is handled, as the bullet above says.
   the talk key or the wake word? (from feedback 42 and 43) Reading: until
   the long silence, 30 seconds by default, and then its window goes away.
   Its owner can turn it off, and it needs their recorded voice.
+- What of a personal phone that is unlocked while the app is closed, and of
+  one that listens on after an answer (decision 2587)?
+  Reading: only the lock decides, so with the app closed every voice counts
+  too, and no recorded voice is needed. Listening on after an answer stays
+  off until the owner turns it on, and still needs their recorded voice, so
+  that a television ends it, as on a computer. A personal web app does the
+  same. (To confirm.)
 - Push-to-talk, the reply while the key is held (decision 1982).
   Reading: while the key is held, the reply stops for good at the first
   recognised words, without the 2 seconds of speech of decision 1100,

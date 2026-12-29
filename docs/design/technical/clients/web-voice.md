@@ -156,9 +156,16 @@ voice need home, as on every client.
   word. See [wake word](../voice/wake-word.md).
 - **It listens only while the page is visible.** Browsers differ in what a
   hidden page may do, so the web app does not listen there. A page that
-  becomes hidden lets go of the microphone. A call stays open, as if muted.
-  The page listens again when it is visible, or offers a button where the
-  browser wants a touch.
+  becomes hidden lets go of the microphone. A call stays open, as if muted,
+  for as long as the browser keeps the connection. Phone browsers often end
+  it: then the call ends too, and the page says so. The page listens again
+  when it is visible, or offers a button where the browser wants a touch.
+- **A personal page takes every voice as its owner's** (decision 2587), as
+  every personal device that is unlocked. A page cannot listen on a locked
+  device. A household page matches voices, as the household tablet does.
+- **A household page asks the browser to keep the screen on** while it is
+  visible. Where the browser refuses, the page says to change the time after
+  which the device turns its screen off.
 - **Voice starts with a touch.** With that touch the page asks for the
   microphone and gets leave to play sound. A household page asks for it
   again after a restart when the browser wants that.
@@ -179,6 +186,9 @@ A personal page shows notifications only while it is open (decision 2548).
 Notifications to a closed page would go through Google, Apple or Mozilla.
 Who wants them at any time installs the app.
 
+- **They come to every personal web app that is open** (decision 2586), next
+  to the person's phone, unless a rule of the person says otherwise. See
+  [notifications and routing](../server/notifications-and-routing.md).
 - **Inside the page they are the same as in the app:** the same list, cards
   and actions.
 - **The browser's own notifications are used too** (decision 2582), when the
@@ -234,8 +244,8 @@ Assumed, needing a build to confirm:
   Reading: after 10 seconds it rings where it would for any device that is
   off: on the phone of the person who set it, or on the other household
   devices when that person has no phone or was not recognised. Without any of
-  these nothing rings, and it waits on the page as missed until somebody
-  stops it. (To confirm.)
+  these it shows on the page as missed, and rings there once as soon as the
+  page can make a sound again. (To confirm.)
 - When and how is the household's address chosen?
   Reading: in the first set-up of the server, and at home the web app
   always opens at it. See [networking](../server/networking.md#the-households-address).

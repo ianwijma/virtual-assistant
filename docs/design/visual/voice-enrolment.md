@@ -97,10 +97,10 @@ The recording step in motion is on
   It is the same setting as in Sound. The phone uses the system's
   microphone.
 - **The last screen makes a plain promise:** "Juno knows your voice now"
-  and "On shared devices, your assistants can now recognise you. On your
-  own phone and tablet, the wake word now works for you alone, and your own
-  computer listens on after an answer." The drawn screens still have the
-  older words, from before decision 2441.
+  and "On shared devices, your assistants can now recognise you. Your own
+  phone and tablet can now listen while they are locked, for your voice
+  alone, and your own computer listens on after an answer." The drawn
+  screens still have the older words, from before decisions 2441 and 2587.
 
 ### A voice that is recorded
 

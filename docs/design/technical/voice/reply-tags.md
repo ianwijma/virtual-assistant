@@ -98,8 +98,8 @@ follow-up state of [summoning](summoning.md): it is entered for a stated reason 
 visible end. In the continuous mode, too, anyone may speak without the
 wake word, but there each voice is matched again and has its own
 permissions. A question of the assistant is the exception, when it is
-asked to the person who started the conversation. On a person's own
-computer every voice is taken as theirs (decision 2441).
+asked to the person who started the conversation. On a personal device that
+is unlocked every voice is taken as its owner's (decisions 2441 and 2587).
 
 A person can also ask for it: "let's have a conversation". The assistant
 answers with `[[converse]]`, and that one conversation listens on after

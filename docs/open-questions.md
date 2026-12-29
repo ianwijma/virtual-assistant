@@ -642,14 +642,23 @@ All of these are in [desktop](design/technical/clients/desktop.md).
      Reading: after 10 seconds it rings where it would for any device that is
      off: on the phone of the person who set it, or on the other household
      devices when that person has no phone or was not recognised.
-     Without any of these nothing rings, and it waits on the page as missed
-     until somebody stops it.
+     Without any of these it shows on the page as missed, and rings there
+     once as soon as the page can make a sound again.
      (from the review of #906) [web app] [timers]
 118. "Browsers should be able to send notifications, and we should be using
      that": when does the web app use them (decisions 2548 and 2582)?
      Reading: while the page is open but not in view. Never from a closed
      page, since that would go through Google, Apple or Mozilla.
      (from decision 2582) [web app]
+119. "We can always assume the person who has the phone unlocked is the person
+     whose account it belongs to": what of a phone that is unlocked while the
+     app is closed, and of a phone that listens on after an answer?
+     Reading: only the lock decides, so with the app closed every voice
+     counts too, and no recorded voice is needed. Listening on after an
+     answer stays off until the owner turns it on, and still needs their
+     recorded voice, so that a television ends it, as on a computer. A
+     personal web app does the same.
+     (from decision 2587) [summoning] [phone and tablet app]
 
 ### The size of the launcher
 

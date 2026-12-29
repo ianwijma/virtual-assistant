@@ -70,8 +70,8 @@ Status: draft. Only the outline is decided.
 - **"The household devices" are the household devices that are connected
   when it rings.** The server cannot list devices that are not connected.
   If none is connected, it goes to the device it was set on, which gets
-  it when it comes back. A web app gets no ring back: it shows the timer as
-  missed from its own copy, as below.
+  it when it comes back. For a timer or an alarm a web app gets no ring back:
+  it rings from its own copy, as below. A reminder does wait for it.
 - **A reminder set when nobody was recognised** goes to the household
   devices of the device it was set on.
 - **Module tools:** `set_timer`, `set_alarm` and `set_reminder`, one set
@@ -153,10 +153,12 @@ Status: draft. Only the outline is decided.
   does a closed page, and the ring falls back as for any device that is off:
   to the phone of the person who set it, or to the other household devices
   when that person has no phone or was not recognised. Those can be other
-  web apps that are open. It never goes back to the silent page. When there
-  is none of these, nothing rings, and the timer waits on the page as missed
-  until somebody stops it. A timer that was set without home has no other
-  device to fall back to until home knows about it.
+  web apps that are open. The server never sends it back to the silent page.
+  When there is none of these, it shows on the page as missed. As soon as
+  the page can make a sound again it rings there once, unless it rang on
+  another device or somebody stopped it. One that repeats then rings at its
+  next time, as on any device that is back. A timer that was set without
+  home has no other device to fall back to until home knows about it.
 - **A device reports a ring only once it is heard,** and the phone does not
   ring again for one that rings, waits or was stopped there.
 - **A late report never takes a snooze away.** A ring that was snoozed on
@@ -317,4 +319,5 @@ Status: draft. Only the outline is decided.
   confirm.)
 - A timer is due on a web app that cannot make a sound. What happens?
   Reading: after 10 seconds it rings where it would for any device that is
-  off, and otherwise waits on the page as missed. (To confirm.)
+  off. Otherwise it shows as missed, and rings once when the page can make a
+  sound again. (To confirm.)

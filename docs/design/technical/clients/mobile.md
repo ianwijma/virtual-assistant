@@ -150,10 +150,14 @@ one relay, which belongs to the app's process and not to its screens:
   lock goes first: on a locked device only the third counts, whether the
   app is open or not. They are on the page Listening, under Voice in the
   settings. A household device has no switches and always listens.
-- **Closed and locked need the owner's recorded voice** (decision 2352).
-  Until then those two cannot be switched on, and count as off when the
-  voice is removed later. With the app open the wake word works for
-  everybody until a voice is recorded (decision 2297).
+- **Only locked needs the owner's recorded voice** (decisions 2352 and
+  2587). Until then that switch cannot be turned on, and it counts as off
+  when the voice is removed later. While the device is unlocked every voice
+  is taken as the owner's, whether the app is open or closed. The phone
+  tells the server when it is locked and unlocked. See
+  [summoning](../voice/summoning.md#ways-to-start-talking-on-a-desktop).
+  The app still has the older rule, see
+  [issue 946](https://github.com/ianwijma/virtual-assistant/issues/946).
 - **Swiping the app away keeps the connection, not always the
   microphone.** The relay goes on for as long as the voice service runs,
   so notifications and alarms arrive. The microphone is let go of when the
