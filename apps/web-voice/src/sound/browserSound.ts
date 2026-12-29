@@ -17,16 +17,24 @@ export type SoundProblem = MicrophoneFailure | "no_sound";
 /** How long the browser may take to start playing. */
 export const PLAYING_WAIT_MS = 1000;
 
+/**
+ * How long the person may take to allow the microphone, before the page says that
+ * it has to be allowed. A browser does not always tell that they closed its
+ * question.
+ */
+export const ALLOWING_WAIT_MS = 5000;
+
 export interface BrowserSound {
   /**
    * The bridge for the screens. It is the one that was given, and it notices the
    * messages of a call on their way, so the shared call screens work as they are.
    */
   bridge: Bridge;
+  /** Only in a call. */
   problem(): SoundProblem | undefined;
   /** Called when the problem changed. Gives a function that stops it. */
   subscribe(listener: () => void): () => void;
-  /** Call it at a touch. In a call, talking goes on once it works. */
+  /** Call it at a touch. Talking goes on in the same call once it works. */
   tryAgain(): void;
   close(): void;
 }
@@ -52,210 +60,252 @@ export function createBrowserSound({
   keepsMicrophone: boolean;
 }): BrowserSound {
   const listeners = new Set<() => void>();
-  let microphoneProblem: MicrophoneFailure | undefined;
-  let hasNoSound = false;
+  let isClosed = false;
+
   /** The `call.start` of the call that is on. */
   let call: MessageId | undefined;
   /** The person muted this call. */
   let isMuted = false;
-  /** What the server was told last of this call. */
-  let isMutedAtHome = false;
+
   let microphone: OpenMicrophone | undefined;
-  let output: SoundOutput | undefined;
-  let isOutputReady = false;
-  let isClosed = false;
+  /** It is open, and gone or silent by itself. */
+  let isLost = false;
+  let microphoneProblem: MicrophoneFailure | undefined;
   /** Counts the openings. One that was overtaken gives its microphone back. */
   let openings = 0;
   let isOpening = false;
-  let isLost = false;
+  let allowingCheck: ReturnType<typeof setTimeout> | undefined;
+
+  let output: SoundOutput | undefined;
+  let isOutputReady = false;
+  /** The core has the sound: only while the browser plays, see `checkPlaying`. */
+  let isJoined = false;
+  let hasNoSound = false;
+  let playingCheck: ReturnType<typeof setTimeout> | undefined;
+
+  // What was told last, so that only a change is told.
+  let isMutedAtHome = false;
+  let toldCapabilities = "";
+  let toldProblem: SoundProblem | undefined;
 
   const isVisible = () => page.visibilityState === "visible";
-  const tellListeners = () => {
-    for (const listener of listeners) listener();
-  };
-  const setProblem = (next: MicrophoneFailure | undefined) => {
-    if (microphoneProblem === next) return;
-    microphoneProblem = next;
-    tellListeners();
-  };
-  const setNoSound = (next: boolean) => {
-    if (hasNoSound === next) return;
-    hasNoSound = next;
-    tellListeners();
-  };
+  const hasMicrophone = () =>
+    microphone !== undefined && !isLost && isVisible();
 
-  /** The person is heard: in a call that is not muted, with a microphone. */
+  /** The person is heard: the whole way from the microphone to home works. */
   const isHeard = () =>
-    call !== undefined &&
-    !isMuted &&
+    call !== undefined && !isMuted && hasMicrophone() && isJoined;
+
+  /** It is not known yet whether the microphone and the sound will work. */
+  const isStarting = () =>
     isVisible() &&
-    microphone !== undefined &&
-    !isLost;
+    ((isOpening && !microphoneProblem) ||
+      (output !== undefined && !isJoined && !hasNoSound));
 
-  /** Join the microphone with the core, or take it away, as it now stands. */
-  const applyHearing = () => {
-    output?.hear(isHeard() ? microphone : undefined);
+  const problem = () => {
+    if (call === undefined) return undefined;
+    return microphoneProblem ?? (hasNoSound ? "no_sound" : undefined);
   };
 
-  /**
-   * Tell the server whether it hears the person. The silence goes first, so that
-   * it ends the turn of what was said until now.
-   */
-  const tellMute = () => {
-    if (call === undefined || isMutedAtHome === !isHeard()) return;
-    isMutedAtHome = !isMutedAtHome;
-    if (isMutedAtHome) core.microphoneQuiet();
-    bridge.send("call.mute", { muted: isMutedAtHome });
-  };
-
-  const hearingChanged = () => {
-    applyHearing();
-    tellMute();
+  const tellMute = (muted: boolean) => {
+    // The silence goes first: it ends the turn of what was said until now.
+    if (muted && !isMutedAtHome) core.microphoneQuiet();
+    isMutedAtHome = muted;
+    return bridge.send("call.mute", { muted });
   };
 
   const tellCapabilities = () => {
-    const hasSound = isOutputReady && isVisible();
-    bridge.send("session.capabilities", {
-      capabilities: hasSound
-        ? { ...capabilities, microphone: true, speaker: true }
-        : capabilities,
-    });
+    const now: Capabilities = { ...capabilities };
+    if (hasMicrophone()) now.microphone = true;
+    if (isJoined && isVisible()) now.speaker = true;
+    const text = JSON.stringify(now);
+    if (text === toldCapabilities) return;
+    toldCapabilities = text;
+    bridge.send("session.capabilities", { capabilities: now });
+  };
+  // The core says these with its hello.
+  toldCapabilities = JSON.stringify(capabilities);
+
+  /** Call it after every change: it brings the browser and home up to date. */
+  const update = () => {
+    if (isClosed) return;
+    const hears = isHeard();
+    output?.hear(hears ? microphone : undefined);
+    if (call !== undefined && !isStarting() && isMutedAtHome === hears) {
+      tellMute(!hears);
+    }
+    tellCapabilities();
+    if (problem() === toldProblem) return;
+    toldProblem = problem();
+    for (const listener of listeners) listener();
   };
 
+  const leaveCore = () => {
+    if (isJoined) core.leave();
+    isJoined = false;
+  };
+
+  /**
+   * The core has the speaker only while the browser plays. Without one the speech
+   * counts as heard, so that an answer never waits for a browser that is silent.
+   */
   const checkPlaying = () => {
-    if (output?.isPlaying()) setNoSound(false);
+    clearTimeout(playingCheck);
+    if (!output) return;
+    if (output.isPlaying()) {
+      hasNoSound = false;
+      if (isOutputReady && !isJoined) {
+        isJoined = true;
+        core.join(output.openCorePort());
+      }
+      update();
+      return;
+    }
+    // iOS stops it in a phone call, and does not always start it again.
+    if (isVisible()) output.resume();
+    playingCheck = setTimeout(() => {
+      if (!output || output.isPlaying()) return;
+      leaveCore();
+      hasNoSound = true;
+      update();
+    }, PLAYING_WAIT_MS);
+  };
+
+  /** This browser cannot play at all, or not now. */
+  const failOutput = (error: unknown) => {
+    console.warn("web app: this browser plays no sound", error);
+    clearTimeout(playingCheck);
+    leaveCore();
+    output?.close();
+    output = undefined;
+    isOutputReady = false;
+    hasNoSound = true;
+    // Without the way to the core it would be open for nothing.
+    closeMicrophone();
+    update();
   };
 
   /** At a touch, or when the page is seen again. */
   const openOutput = () => {
     if (!output) {
-      let opened: SoundOutput;
       try {
-        opened = devices.openOutput(checkPlaying);
+        const opened = devices.openOutput(checkPlaying);
+        output = opened;
+        hasNoSound = false;
+        opened.ready.then(
+          () => {
+            if (output !== opened) return;
+            isOutputReady = true;
+            checkPlaying();
+          },
+          (error: unknown) => {
+            if (output === opened) failOutput(error);
+          },
+        );
       } catch (error) {
-        console.warn("web app: this browser plays no sound", error);
-        setNoSound(true);
+        failOutput(error);
         return;
       }
-      output = opened;
-      opened.ready.then(
-        () => {
-          if (isClosed || output !== opened) return;
-          isOutputReady = true;
-          core.join(opened.corePort);
-          tellCapabilities();
-        },
-        (error: unknown) => {
-          console.warn("web app: this browser plays no sound", error);
-          if (output !== opened) return;
-          opened.close();
-          output = undefined;
-          setNoSound(true);
-        },
-      );
     }
     output.resume();
-    setTimeout(() => {
-      if (!isClosed && isVisible() && output && !output.isPlaying()) {
-        setNoSound(true);
-      }
-    }, PLAYING_WAIT_MS);
+    checkPlaying();
   };
 
   const closeMicrophone = () => {
     openings++;
+    clearTimeout(allowingCheck);
     isOpening = false;
     isLost = false;
+    microphoneProblem = undefined;
     const open = microphone;
     microphone = undefined;
-    applyHearing();
+    output?.hear(undefined);
     open?.close();
   };
 
   const openMicrophone = async () => {
-    if (microphone && !isLost) {
-      hearingChanged();
-      return;
-    }
-    if (isOpening) return;
+    // One that waits too long is given up for a new one.
+    if (isOpening && !microphoneProblem) return;
+    if (microphone && !isLost) return;
     closeMicrophone();
     isOpening = true;
     const opening = openings;
     const isOvertaken = () => opening !== openings;
+    allowingCheck = setTimeout(() => {
+      microphoneProblem = "refused";
+      update();
+    }, ALLOWING_WAIT_MS);
     try {
       const opened = await devices.openMicrophone({
         onLost: () => {
           if (isOvertaken()) return;
           isLost = true;
-          hearingChanged();
-          if (call !== undefined) setProblem("taken");
+          microphoneProblem = "taken";
+          update();
         },
         onBack: () => {
           if (isOvertaken()) return;
           isLost = false;
-          setProblem(undefined);
-          hearingChanged();
+          microphoneProblem = undefined;
+          openOutput();
         },
       });
       if (isOvertaken()) {
         opened.close();
         return;
       }
-      isOpening = false;
       microphone = opened;
-      setProblem(undefined);
-      hearingChanged();
+      microphoneProblem = undefined;
     } catch (error) {
       if (isOvertaken()) return;
-      isOpening = false;
-      setProblem(error instanceof MicrophoneError ? error.failure : "taken");
       // The call stays: the person can type in it, and try again.
-      hearingChanged();
+      microphoneProblem =
+        error instanceof MicrophoneError ? error.failure : "taken";
     }
+    clearTimeout(allowingCheck);
+    isOpening = false;
+    update();
+  };
+
+  /** Everything a call needs. It opens what is not open. */
+  const openForCall = () => {
+    openOutput();
+    if (output) void openMicrophone();
+    update();
   };
 
   const callOver = () => {
     if (call === undefined) return;
     call = undefined;
-    if (keepsMicrophone && microphone && !isLost) applyHearing();
-    else closeMicrophone();
-    setProblem(undefined);
-  };
-
-  const startCall = (id: MessageId) => {
-    call = id;
-    isMuted = false;
-    // A call begins unmuted, and no sound goes out until there is a microphone.
-    isMutedAtHome = false;
-    openOutput();
-    void openMicrophone();
+    if (!keepsMicrophone || !hasMicrophone()) closeMicrophone();
+    update();
   };
 
   const send: Bridge["send"] = (type, body, options) => {
     if (type === "call.mute" && call !== undefined) {
       isMuted = (body as Messages["call.mute"]).muted;
-      applyHearing();
-      const muted = !isHeard();
-      if (muted && !isMutedAtHome) core.microphoneQuiet();
-      isMutedAtHome = muted;
-      return bridge.send("call.mute", { muted }, options);
+      const id = tellMute(!isHeard());
+      update();
+      return id;
     }
     const id = bridge.send(type, body, options);
-    if (type === "call.start") startCall(id);
+    if (type === "call.start") {
+      call = id;
+      isMuted = false;
+      isMutedAtHome = false;
+      openForCall();
+    }
     if (type === "call.end") callOver();
     return id;
   };
 
   const onVisibility = () => {
-    if (output) tellCapabilities();
-    if (isVisible()) {
-      if (output) openOutput();
-      if (call !== undefined) void openMicrophone();
-      return;
-    }
-    // What the assistant says goes on: only the microphone is let go of.
-    closeMicrophone();
-    tellMute();
+    if (!isVisible()) {
+      // What the assistant says goes on: only the microphone is let go of.
+      closeMicrophone();
+      update();
+    } else if (call !== undefined) openForCall();
+    else if (output) openOutput();
   };
   page.addEventListener("visibilitychange", onVisibility);
 
@@ -270,29 +320,29 @@ export function createBrowserSound({
     bridge.on("session.connect_failed", callOver),
     bridge.on("session.welcome", () => {
       callOver();
-      if (isOutputReady) tellCapabilities();
+      // Home has those of the hello now.
+      toldCapabilities = JSON.stringify(capabilities);
+      update();
     }),
   ];
 
   return {
     bridge: { ...bridge, send },
-    problem: () => microphoneProblem ?? (hasNoSound ? "no_sound" : undefined),
+    problem,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     tryAgain() {
-      openOutput();
-      if (call !== undefined) void openMicrophone();
-      else setProblem(undefined);
+      if (call !== undefined) openForCall();
     },
     close() {
       isClosed = true;
       for (const stop of stops) stop();
       page.removeEventListener("visibilitychange", onVisibility);
-      call = undefined;
+      clearTimeout(playingCheck);
       closeMicrophone();
-      core.leave();
+      leaveCore();
       output?.close();
       output = undefined;
       listeners.clear();

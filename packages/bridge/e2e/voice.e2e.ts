@@ -8,7 +8,7 @@ import { expect, type Page } from "@playwright/test";
 import { startTestServer } from "../../../apps/web-admin/src/pages/member/e2e/testServer";
 import type { Messages } from "../src/types/protocol";
 import { inBrowser, openTab, received, test } from "./browser";
-import { expectConnected, setUpHome, signIn } from "./home";
+import { expectConnected, SET_UP_WAIT_MS, setUpHome, signIn } from "./home";
 import { PAGE_ORIGIN, SERVER_PORT } from "./page-address";
 
 const QUESTION = "What time is it in the kitchen?";
@@ -20,7 +20,6 @@ const SPEECH_RATE = 24_000;
 const SILENCE_BEFORE_S = 2;
 const SILENCE_AFTER_S = 60;
 
-const MODELS_WAIT_MS = 240_000;
 const TURN_WAIT_MS = 60_000;
 
 /** Stands in for OpenRouter, and gives the same answer to everything. */
@@ -81,7 +80,7 @@ test("a person talks with the assistant, also after the microphone was refused",
     browserType.name() !== "chromium",
     "only Chromium plays a file as its microphone",
   );
-  test.setTimeout(MODELS_WAIT_MS + 5 * TURN_WAIT_MS);
+  test.setTimeout(SET_UP_WAIT_MS + 5 * TURN_WAIT_MS);
   const model = await startLanguageModel();
   process.env.HEEM_TEST_OPENROUTER_URL = model.url;
   const server = await startTestServer({
@@ -89,10 +88,22 @@ test("a person talks with the assistant, also after the microphone was refused",
     allowNetwork: true,
   });
   const questionFile = test.info().outputPath("question.wav");
+  /** How long the answer is when it is spoken. */
+  let answerSamples = 0;
   try {
     await inBrowser(browserType, async (context) => {
       const tab = await openTab(context);
       const answers = await setUpHome(tab, server, [
+        // The server takes the rest only from a device it knows.
+        {
+          type: "signin.register",
+          body: {
+            kind: "personal",
+            form: "admin_panel",
+            name: "Set-up",
+            capabilities: { screen: true },
+          },
+        },
         {
           type: "setup.speech",
           body: {
@@ -110,12 +121,21 @@ test("a person talks with the assistant, also after the microphone was refused",
           body: { voice_id: VOICE, language: "en", sentence: QUESTION },
           until: "speech.voice_tested",
         },
+        {
+          type: "speech.test_voice",
+          body: { voice_id: VOICE, language: "en", sentence: ANSWER },
+          until: "speech.voice_tested",
+        },
       ]);
-      const said = answers.at(-1)?.body as Messages["speech.voice_tested"];
-      await writeFile(
-        questionFile,
-        wavOf(said.frames.flatMap(({ samples }) => samples)),
-      );
+      const [question = [], answer = []] = answers
+        .slice(-2)
+        .map(({ body }) =>
+          (body as Messages["speech.voice_tested"]).frames.flatMap(
+            ({ samples }) => samples,
+          ),
+        );
+      answerSamples = answer.length;
+      await writeFile(questionFile, wavOf(question));
     });
 
     await inBrowser(
@@ -128,11 +148,15 @@ test("a person talks with the assistant, also after the microphone was refused",
         const notice = tab.getByText("Heem may not use the microphone.");
 
         await test.step("a refused microphone is told, and the call stays", async () => {
-          // Refused by the server until its last speech model is loaded.
+          // The server denies a call until its last speech model is loaded. One
+          // that it takes gets a state.
           await expect(async () => {
             if (await start.isVisible()) await start.click();
-            await expect(notice).toBeVisible({ timeout: 2000 });
+            await expect
+              .poll(() => received(tab, "voice.state"), { timeout: 3000 })
+              .not.toHaveLength(0);
           }).toPass({ timeout: TURN_WAIT_MS });
+          await expect(notice).toBeVisible();
           await expect(tab.getByRole("button", { name: "End" })).toBeVisible();
         });
 
@@ -161,7 +185,8 @@ test("a person talks with the assistant, also after the microphone was refused",
             )
             .toBe(true);
           const heard = (await reports()).map((r) => r.samples_played);
-          expect(Math.max(...heard)).toBeGreaterThan(SPEECH_RATE);
+          // Speaking it twice gives not quite the same length.
+          expect(Math.max(...heard)).toBeGreaterThan(answerSamples * 0.8);
           await expect(
             tab.getByText("The browser plays no sound yet."),
           ).toBeHidden();

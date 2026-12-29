@@ -6,6 +6,9 @@ import { ask, received } from "./browser";
 
 const EMAIL = "ada@example.org";
 
+/** The longest a set-up takes, with the download of the speech models. */
+export const SET_UP_WAIT_MS = 240_000;
+
 interface ServerMessage {
   type: string;
   body: object;
@@ -32,48 +35,53 @@ async function askServer(
   mailedCode: () => Promise<string>,
 ) {
   await tab.exposeFunction("mailedCode", mailedCode);
-  return tab.evaluate(async (messages) => {
-    const { mailedCode } = window as unknown as {
-      mailedCode: () => Promise<string>;
-    };
-    const socket = new WebSocket(`wss://${location.host}/connection`);
-    const answers: Envelope[] = [];
-    let lastId = 0;
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const sendNext = async () => {
-          const message = messages[answers.length];
-          if (!message) return resolve();
-          const { type } = message;
-          const body =
-            type === "signin.code"
-              ? { ...message.body, code: await mailedCode() }
-              : message.body;
-          socket.send(JSON.stringify({ type, id: ++lastId, body }));
-        };
-        socket.onopen = sendNext;
-        socket.onmessage = ({ data }) => {
-          if (typeof data !== "string") return;
-          const answer: Envelope = JSON.parse(data);
-          if (answer.re !== lastId) return;
-          const { until } = messages[answers.length] ?? {};
-          if (until && answer.type !== until) {
-            setTimeout(sendNext, 2000);
-            return;
-          }
-          answers.push(answer);
-          sendNext();
-        };
-        socket.onclose = () => {
-          const types = answers.map(({ type }) => type).join(", ");
-          reject(new Error(`the server hung up after: ${types}`));
-        };
-      });
-    } finally {
-      socket.close();
-    }
-    return answers;
-  }, messages);
+  return tab.evaluate(
+    async ({ messages, longestWaitMs }) => {
+      const { mailedCode } = window as unknown as {
+        mailedCode: () => Promise<string>;
+      };
+      const socket = new WebSocket(`wss://${location.host}/connection`);
+      const answers: Envelope[] = [];
+      let lastId = 0;
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const sendNext = async () => {
+            const message = messages[answers.length];
+            if (!message) return resolve();
+            const { type } = message;
+            const body =
+              type === "signin.code"
+                ? { ...message.body, code: await mailedCode() }
+                : message.body;
+            socket.send(JSON.stringify({ type, id: ++lastId, body }));
+          };
+          socket.onopen = sendNext;
+          socket.onmessage = ({ data }) => {
+            if (typeof data !== "string") return;
+            const answer: Envelope = JSON.parse(data);
+            if (answer.re !== lastId) return;
+            const { until } = messages[answers.length] ?? {};
+            if (until && answer.type !== until) {
+              setTimeout(sendNext, 2000);
+              return;
+            }
+            answers.push(answer);
+            sendNext();
+          };
+          const failWith = (what: string) => {
+            const types = answers.map(({ type }) => type).join(", ");
+            reject(new Error(`the server ${what} after: ${types}`));
+          };
+          socket.onclose = () => failWith("hung up");
+          setTimeout(() => failWith("did not go on"), longestWaitMs);
+        });
+      } finally {
+        socket.close();
+      }
+      return answers;
+    },
+    { messages, longestWaitMs: SET_UP_WAIT_MS },
+  );
 }
 
 /**

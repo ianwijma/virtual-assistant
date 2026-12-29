@@ -2,7 +2,11 @@
 
 import type { Bridge } from "@heem/bridge";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { createBrowserSound, PLAYING_WAIT_MS } from "./browserSound";
+import {
+  ALLOWING_WAIT_MS,
+  createBrowserSound,
+  PLAYING_WAIT_MS,
+} from "./browserSound";
 import {
   MicrophoneError,
   type MicrophoneFailure,
@@ -38,7 +42,12 @@ function setUp({ keepsMicrophone = false } = {}) {
 
   const browser = {
     failure: undefined as MicrophoneFailure | undefined,
+    /** The browser asks the person, who does not answer. */
+    isAsking: false,
+    outputFails: false,
     isPlaying: true,
+    /** The browser starts or stops playing by itself. */
+    play: (_isPlaying: boolean) => {},
     openCount: 0,
     openMicrophones: 0,
     isHeard: false,
@@ -48,6 +57,7 @@ function setUp({ keepsMicrophone = false } = {}) {
   const devices: SoundDevices = {
     async openMicrophone({ onLost, onBack }) {
       browser.openCount++;
+      if (browser.isAsking) return new Promise<never>(() => {});
       if (browser.failure) throw new MicrophoneError(browser.failure);
       browser.openMicrophones++;
       browser.lose = onLost;
@@ -57,16 +67,24 @@ function setUp({ keepsMicrophone = false } = {}) {
         close: () => browser.openMicrophones--,
       } satisfies OpenMicrophone;
     },
-    openOutput: () => ({
-      corePort: {} as MessagePort,
-      ready: Promise.resolve(),
-      resume: () => {},
-      isPlaying: () => browser.isPlaying,
-      hear: (microphone) => {
-        browser.isHeard = microphone !== undefined;
-      },
-      close: () => {},
-    }),
+    openOutput(onChange) {
+      browser.play = (isPlaying) => {
+        browser.isPlaying = isPlaying;
+        onChange();
+      };
+      return {
+        ready: browser.outputFails
+          ? Promise.reject(new Error("the worklet is not there"))
+          : Promise.resolve(),
+        openCorePort: () => ({}) as MessagePort,
+        resume: () => {},
+        isPlaying: () => browser.isPlaying,
+        hear: (microphone) => {
+          browser.isHeard = microphone !== undefined;
+        },
+        close: () => {},
+      };
+    },
   };
   const page = new EventTarget() as unknown as Document;
   const show = (state: DocumentVisibilityState) => {
@@ -209,11 +227,56 @@ test("on an iPhone the microphone is kept until the page is hidden", async () =>
   expect(browser.openMicrophones).toBe(0);
 });
 
-test("a browser that does not play is told", async () => {
-  const { sound, browser, startCall } = setUp();
+test("the core has the speaker only while the browser plays", async () => {
+  const { sound, browser, news, startCall } = setUp();
   browser.isPlaying = false;
   await startCall();
   expect(sound.problem()).toBeUndefined();
+  expect(browser.isHeard).toBe(false);
   await vi.advanceTimersByTimeAsync(PLAYING_WAIT_MS);
+  // The microphone goes the same way, so nobody is heard either.
   expect(sound.problem()).toBe("no_sound");
+  expect(news()).toEqual(["call.start", "quiet", "call.mute true"]);
+
+  browser.play(true);
+  expect(sound.problem()).toBeUndefined();
+  expect(browser.isHeard).toBe(true);
+  expect(news()).toEqual(["join", "call.mute false"]);
+
+  // A short break is none.
+  browser.play(false);
+  browser.play(true);
+  await vi.advanceTimersByTimeAsync(PLAYING_WAIT_MS);
+  expect(news()).toEqual([]);
+  browser.play(false);
+  await vi.advanceTimersByTimeAsync(PLAYING_WAIT_MS);
+  expect(news()).toEqual(["leave", "quiet", "call.mute true"]);
+});
+
+test("a browser that cannot play at all leaves no microphone open", async () => {
+  const { sound, browser, news, startCall } = setUp();
+  browser.outputFails = true;
+  await startCall();
+  expect(sound.problem()).toBe("no_sound");
+  expect(browser.openMicrophones).toBe(0);
+  expect(news()).toEqual(["call.start", "quiet", "call.mute true"]);
+  browser.outputFails = false;
+  sound.tryAgain();
+  await settle();
+  expect(browser.isHeard).toBe(true);
+});
+
+test("a question of the browser that nobody answers is told, and can be asked again", async () => {
+  const { sound, browser, news, startCall } = setUp();
+  browser.isAsking = true;
+  await startCall();
+  expect(sound.problem()).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(ALLOWING_WAIT_MS);
+  expect(sound.problem()).toBe("refused");
+  expect(news()).toEqual(["call.start", "join", "quiet", "call.mute true"]);
+  browser.isAsking = false;
+  sound.tryAgain();
+  await settle();
+  expect(sound.problem()).toBeUndefined();
+  expect(browser.isHeard).toBe(true);
 });

@@ -26,10 +26,10 @@ export interface OpenMicrophone {
 
 /** The speaker, and the way of the microphone to the core. */
 export interface SoundOutput {
-  /** The end for the core. It works once `ready` is. */
-  corePort: MessagePort;
   /** Rejects when this browser cannot play. */
   ready: Promise<void>;
+  /** Once ready: a new port for the core, in place of the one before. */
+  openCorePort(): MessagePort;
   /** Call it at a touch: the browser may want one before it plays. */
   resume(): void;
   /** Whether the browser plays now. It may stop by itself, as in a phone call. */
@@ -90,6 +90,8 @@ export const browserSoundDevices: SoundDevices = {
         clearTimeout(silence);
         silence = setTimeout(lose, SILENT_MS);
       };
+      // Silent from the start: no event tells that.
+      if (track.muted) silence = setTimeout(lose, SILENT_MS);
       track.onunmute = () => {
         clearTimeout(silence);
         if (isLost) onBack();
@@ -113,7 +115,6 @@ export const browserSoundDevices: SoundDevices = {
   openOutput(onChange) {
     const context = new AudioContext({ latencyHint: "interactive" });
     context.onstatechange = onChange;
-    const { port1: workletEnd, port2: corePort } = new MessageChannel();
     let node: AudioWorkletNode | undefined;
     let source: MediaStreamAudioSourceNode | undefined;
     let microphone: OpenMicrophone | undefined;
@@ -135,16 +136,20 @@ export const browserSoundDevices: SoundDevices = {
         outputChannelCount: [1],
       });
       node.connect(context.destination);
-      tell({ core: workletEnd }, [workletEnd]);
       connect();
     };
     return {
-      corePort,
       ready: start(),
+      openCorePort() {
+        const { port1: workletEnd, port2: coreEnd } = new MessageChannel();
+        tell({ core: workletEnd }, [workletEnd]);
+        return coreEnd;
+      },
       // Rejects when the browser does not allow it: `isPlaying` tells that.
       resume: () => void context.resume().catch(() => {}),
       isPlaying: () => context.state === "running",
       hear(next) {
+        if (next === microphone) return;
         microphone = next;
         connect();
       },
