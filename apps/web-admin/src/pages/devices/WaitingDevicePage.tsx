@@ -1,4 +1,3 @@
-import { DeviceTablet } from "@heem/assets/icons";
 import type { WaitingDevice } from "@heem/bridge";
 import {
   Banner,
@@ -13,7 +12,7 @@ import {
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import type { DevicesApi } from "./api";
-import { kindLabel } from "./DevicesList";
+import { kindIcon, kindLabel } from "./DevicesList";
 import { problemLine } from "./SheetOverlay";
 
 /** A device that asked to join: its facts, then Approve or Reject. */
@@ -60,7 +59,7 @@ export function WaitingDevicePage(props: {
         title={waiting.name}
         leading={
           <IconBox large>
-            <Icon icon={DeviceTablet} />
+            <Icon icon={kindIcon("household", waiting.form)} />
           </IconBox>
         }
         status={
@@ -72,7 +71,11 @@ export function WaitingDevicePage(props: {
       {problem ? <Banner kind="error">{problem}</Banner> : null}
       <SettingsGroup heading="This device">
         <SettingsGrid>
-          <Field label="Kind" readOnly value={kindLabel("household")} />
+          <Field
+            label="Kind"
+            readOnly
+            value={kindLabel("household", waiting.form)}
+          />
           {waiting.room ? (
             <Field label="Room" readOnly value={waiting.room} />
           ) : null}

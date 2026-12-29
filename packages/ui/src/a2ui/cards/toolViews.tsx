@@ -1,6 +1,12 @@
 // The pickers, whose choices the server fills in, and the settings group.
 
-import { Desktop, DeviceMobile, DeviceTablet } from "@heem/assets/icons";
+import {
+  Browser,
+  Desktop,
+  DeviceMobile,
+  DeviceTablet,
+  SlidersHorizontal,
+} from "@heem/assets/icons";
 import { useId } from "react";
 import {
   SettingsGroup,
@@ -33,7 +39,7 @@ type ServerChoice = {
   /** The room a device is in. */
   room_name?: string;
   kind?: "personal" | "household";
-  form?: "phone" | "tablet" | "desktop";
+  form?: "phone" | "tablet" | "desktop" | "web_app" | "admin_panel";
 };
 
 /**
@@ -44,6 +50,8 @@ function deviceIconOf({ kind, form }: ServerChoice) {
   if (form === "phone") return DeviceMobile;
   if (form === "tablet") return DeviceTablet;
   if (form === "desktop") return Desktop;
+  if (form === "web_app") return Browser;
+  if (form === "admin_panel") return SlidersHorizontal;
   return kind === "household" ? DeviceTablet : Desktop;
 }
 
