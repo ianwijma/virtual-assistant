@@ -99,8 +99,21 @@ impl DeviceStore {
     pub async fn drop_wallpaper_pictures_except(&self, wanted: &[String]) -> Result<(), PortError> {
         let dropped = self.drop_picture_rows_except(wanted)?;
         self.saved().await?;
+        // A picture that is kept again meanwhile has the same file name on a
+        // disk. Publishing it takes this lock too, so its file stays.
+        let connection = self.lock()?;
         for file_name in &dropped {
-            let _ = self.place.remove_file(WALLPAPERS_FOLDER, file_name).await;
+            let named_again: bool = connection
+                .query_row(
+                    "SELECT EXISTS (SELECT 1 FROM device_wallpaper_pictures \
+                     WHERE picture_file_name = ?1)",
+                    params![file_name],
+                    |row| row.get(0),
+                )
+                .map_err(port_error)?;
+            if !named_again {
+                self.place.drop_file(WALLPAPERS_FOLDER, file_name);
+            }
         }
         Ok(())
     }

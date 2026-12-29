@@ -104,6 +104,10 @@ impl StorePlace for FolderOnDisk {
         unless_missing(folder, std::fs::remove_file(path))
     }
 
+    fn drop_file(&self, folder: &str, file_name: &str) {
+        let _ = std::fs::remove_file(self.0.join(folder).join(file_name));
+    }
+
     async fn remove_folder(&self, folder: &str) -> Result<(), PortError> {
         let removed = unless_missing(folder, std::fs::remove_dir_all(self.0.join(folder)));
         if let Err(error) = removed {
