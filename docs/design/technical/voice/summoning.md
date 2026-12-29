@@ -222,8 +222,8 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   word is matched: the owner has their permissions, and any other voice,
   also of another member, is a guest under the usual rules. How the turn
   began decides this, not the setting as it is by then. With the held key
-  and in a call the voice is taken as the owner's. Reading: a personal web
-  app is "Continuous" in the same way as an unlocked phone.
+  and in a call the voice is taken as the owner's. A personal web
+  app is "Continuous" in the same way as an unlocked phone (decision 2593).
   Turning it off, or removing the voice, ends the listening within a
   second.
 - **(reading) A person's own computer is "Continuous" until its owner

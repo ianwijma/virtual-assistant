@@ -822,6 +822,22 @@ All of these are in [the digest email](design/technical/server/digest-email.md).
      It cannot tell a closed page from one that is open without home. That
      page may ring by itself and get the notification too.
      (from decision 2630) [notifications and routing]
+163. When does the web app let go of the microphone after a call?
+     Suggested answer: when the call ends, so that the browser's sign for the
+     microphone goes away. Only on an iPhone and an iPad does it keep it
+     while the page is visible, since iOS would ask again for the next call.
+     Outside a call nothing is sent, unless the page listens for the wake word.
+     (from web app slice 9) [web app]
+164. The assistant is speaking and the page is hidden. Does it go on?
+     Suggested answer: yes, it finishes its answer where the browser allows
+     that. Only the microphone is let go of.
+     (from web app slice 9) [web app]
+165. What does the web app say when talking does not work?
+     Suggested answer: a bar with one sentence on what is wrong, one on what
+     to do, "You can still type." and one button. There is one for a refused
+     microphone, no microphone, a microphone another app took, no trusted
+     certificate, and no sound. The words are shown in a picture.
+     (from web app slice 9) [web app]
 
 ## 1. Now
 

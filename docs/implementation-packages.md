@@ -1820,6 +1820,27 @@ Done when: A person does in the browser what they do in the phone app, by touch 
 
 Design: [web app](design/technical/clients/web-voice.md), [phone and tablet app](design/technical/clients/mobile.md), [the look of the phone app](design/visual/phone.md), [feedback](design/technical/server/feedback.md).
 
+### Web app 9: sound in the browser
+
+A building thread. Slice 9 of [the web app plan](https://artifact.wijma.cloud/page/uqvy0o27), which keeps the state of these slices in place of the Heem Build Plan.
+
+- First, on its own: the core in the browser pings home, so the page notices within 45 seconds that home went away (issue 977).
+- The microphone goes to the server in the same small frames as from the desktop. The assistant's voice plays in the page, which tells the server how much of it was heard.
+- Voice starts with a touch. A page that is not visible lets go of the microphone. A call then stays open, as if muted, for as long as the browser keeps the connection.
+- On an iPhone and an iPad the microphone is opened once and kept while the page is visible, so that iOS asks as rarely as it can. When a phone call takes the microphone, the page takes it back afterwards. Nothing of this was tried on an iPhone yet.
+- On a personal page every voice counts as the owner's (decision 2587). A household page checks who speaks.
+- Clear words when there is no trusted certificate, no microphone or no sound. Typing keeps working.
+- Several pull requests: the ping, whose voice counts, then the sound.
+- Not in it: the call screen, the figure, recording a voice and the switch for the wake word (slice 10). The server finds the wake word, as for the desktop.
+
+Owns: the voice in `apps/web-voice`, and the web app's side of `packages/bridge` and `crates/bridge-wasm`. It also changes `apps/server/src/bootstrap/voice_session.rs`, `crates/bridge` and `apps/client/src-tauri/src/voice`.
+
+Needs: Web app 6.
+
+Done when: A test page has a spoken conversation with the real server, and recovers after the microphone was refused. The test page is not in the released web app.
+
+Design: [web app](design/technical/clients/web-voice.md#voice-and-chat), [summoning](design/technical/voice/summoning.md), [wake word](design/technical/voice/wake-word.md), [protocol](design/technical/server/protocol.md#playback-position-and-stopping-speech).
+
 ### Clipboard
 
 A building thread.

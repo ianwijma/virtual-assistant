@@ -324,3 +324,16 @@ Assumed, needing a build to confirm:
   Does it go away?
   Reading: only when the page opens, since a browser does not let a closed
   page do something unseen.
+- When does the web app let go of the microphone after a call?
+  Suggested answer: when the call ends, so that the browser's sign for the
+  microphone goes away. Only on an iPhone and an iPad does it keep it while
+  the page is visible, since iOS would ask again for the next call. Outside a
+  call nothing is sent, unless the page listens for the wake word.
+- The assistant is speaking and the page is hidden. Does it go on?
+  Suggested answer: yes, it finishes its answer where the browser allows
+  that. Only the microphone is let go of.
+- What does the web app say when talking does not work?
+  Suggested answer: a bar with one sentence on what is wrong, one on what to
+  do, "You can still type." and one button. There is one for a refused
+  microphone, no microphone, a microphone another app took, no trusted
+  certificate, and no sound. The words are shown in a picture.
