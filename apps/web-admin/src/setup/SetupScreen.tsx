@@ -7,7 +7,14 @@ import {
   useHasGoogle,
 } from "@heem/screens";
 import { Banner, Code, Field, Select } from "@heem/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   DownloadFailure,
   formatSize,
@@ -98,6 +105,8 @@ export function SetupScreen(props: {
     "setup/household-address",
     undefined,
   );
+  // The address as the household step saved it.
+  const [savedAddress, setSavedAddress] = useState<string>();
   const [household, setHousehold] = useState<Household | undefined>();
   const [device, setDevice] = useState<string | undefined>(resume?.device);
 
@@ -181,8 +190,13 @@ export function SetupScreen(props: {
         onTimeZoneChange={setTimeZone}
         address={typedAddress ?? props.suggestedHouseholdAddress ?? ""}
         onAddressChange={setTypedAddress}
+        // The saved AI provider has fixed it.
+        fixedAddress={household && savedAddress}
         onBack={back}
-        onContinue={next}
+        onContinue={(address) => {
+          setSavedAddress(address.trim());
+          next();
+        }}
       />
     );
   }
@@ -405,6 +419,9 @@ const ADDRESS_REFUSED_LINES: Partial<
     "The address is already chosen and cannot be changed yet.",
 };
 
+const ADDRESS_ELSEWHERE_LINE =
+  "This address does not lead to this server yet. You can go on, but devices will not find it there until it does.";
+
 function HouseholdPane(props: {
   bridge: Bridge;
   name: string;
@@ -416,11 +433,17 @@ function HouseholdPane(props: {
   onNameChange: (name: string) => void;
   address: string;
   onAddressChange: (address: string) => void;
+  /** The saved address, once it cannot be changed any more. */
+  fixedAddress?: string;
   onBack?: () => void;
-  onContinue: () => void;
+  onContinue: (address: string) => void;
 }) {
   const action = useAction();
-  const { address } = props;
+  // What is being saved stays on screen, also when a suggestion arrives.
+  const [sent, setSent] = useState("");
+  const address =
+    props.fixedAddress ?? (action.busy ? sent : undefined) ?? props.address;
+  const warningId = useId();
   // A refusal holds for the address it was given for.
   const [refused, setRefused] = useState<{
     reason: HouseholdRefusal | "household_address_empty";
@@ -430,8 +453,9 @@ function HouseholdPane(props: {
   const addressRefused =
     refused?.address === address ? refused.reason : undefined;
   const elsewhere = addressRefused === "household_address_elsewhere";
-  const submit = () =>
-    action.run(async () => {
+  const submit = () => {
+    setSent(address);
+    return action.run(async () => {
       if (address.trim() === "") {
         setRefused({ reason: "household_address_empty", address });
         return;
@@ -444,8 +468,9 @@ function HouseholdPane(props: {
         confirmed: elsewhere,
       });
       if (reason) setRefused({ reason, address });
-      else props.onContinue();
+      else props.onContinue(address);
     });
+  };
   return (
     <SetupPane
       step={3}
@@ -456,6 +481,7 @@ function HouseholdPane(props: {
       onBack={props.onBack}
       waiting={action.busy}
       continueLabel={elsewhere ? "Continue anyway" : undefined}
+      continueDescribedBy={elsewhere ? warningId : undefined}
       onContinue={submit}
     >
       <Field
@@ -463,10 +489,12 @@ function HouseholdPane(props: {
         placeholder="Heem"
         value={props.name}
         onValueChange={props.onNameChange}
+        disabled={action.busy}
         message={action.problem || undefined}
       />
       <Select
         label="Time zone"
+        disabled={action.busy}
         options={timeZoneOptions(props.timeZone)}
         value={props.timeZone}
         onValueChange={(timeZone) => {
@@ -480,16 +508,26 @@ function HouseholdPane(props: {
         label="Address"
         value={address}
         onValueChange={props.onAddressChange}
+        disabled={action.busy}
+        readOnly={props.fixedAddress !== undefined}
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}
-        hint="Keep this address fixed in your router, or enter a domain name you own."
+        hint={
+          props.fixedAddress === undefined
+            ? "Keep this address fixed in your router, or enter a domain name you own."
+            : ADDRESS_REFUSED_LINES.household_address_fixed
+        }
         message={addressRefused && ADDRESS_REFUSED_LINES[addressRefused]}
       />
+      {/* Always there, so a screen reader hears the warning when it comes. */}
+      <div id={warningId} role="status" className="sr-only">
+        {elsewhere ? ADDRESS_ELSEWHERE_LINE : null}
+      </div>
       {elsewhere ? (
-        <Banner kind="warning">
-          This address does not lead to this server yet. You can go on, but
-          devices will not find it there until it does.
+        // Seen only: the line above is the one that is read.
+        <Banner kind="warning" role="presentation" aria-hidden="true">
+          {ADDRESS_ELSEWHERE_LINE}
         </Banner>
       ) : null}
     </SetupPane>

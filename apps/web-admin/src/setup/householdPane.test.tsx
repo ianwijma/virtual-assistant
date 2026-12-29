@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 
 import { HeemIconProvider } from "@heem/assets/icons";
-import type { Bridge } from "@heem/bridge";
+import { type Bridge, createBridge } from "@heem/bridge";
 import { ReducedMotionProvider } from "@heem/ui";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { keepTyped } from "../typed/keptTyped";
 import { createFakeAssistantInterface } from "./assistants";
+import { createFakeServerTransport } from "./fakeServer";
 import { SetupScreen } from "./SetupScreen";
 
 afterEach(() => {
@@ -29,6 +31,8 @@ beforeAll(() => {
       removeEventListener: () => {},
     }) as unknown as MediaQueryList;
 });
+
+const REFUSED = { reason: "household_address_not_valid" };
 
 /** The household step, against a server for which `.example` leads elsewhere. */
 function householdStep(suggested?: string) {
@@ -73,7 +77,10 @@ function householdStep(suggested?: string) {
 const address = () => screen.getByLabelText("Address") as HTMLInputElement;
 const press = (name: string) =>
   userEvent.click(screen.getByRole("button", { name }));
-const warning = () => screen.queryByText(/does not lead to this server yet/);
+// The live region a screen reader hears.
+const warning = () => screen.getByRole("status").textContent;
+const warned = () =>
+  waitFor(() => expect(warning()).toMatch(/does not lead to this server yet/));
 
 test("an empty field is refused here; a suggestion fills it and is sent", async () => {
   const { sent, suggest } = householdStep();
@@ -92,8 +99,13 @@ test("an empty field is refused here; a suggestion fills it and is sent", async 
 
 test("an address that leads elsewhere is sent again with the confirmation", async () => {
   const { sent } = householdStep("home.example");
+  expect(warning()).toBe("");
   await press("Continue");
-  await screen.findByText(/does not lead to this server yet/);
+  await warned();
+  const anyway = screen.getByRole("button", { name: "Continue anyway" });
+  expect(anyway.getAttribute("aria-describedby")).toBe(
+    screen.getByRole("status").id,
+  );
   await press("Continue anyway");
   await waitFor(() => expect(sent).toHaveLength(2));
   expect(sent[1]?.household_address_confirmed).toBe(true);
@@ -102,9 +114,9 @@ test("an address that leads elsewhere is sent again with the confirmation", asyn
 test("changing the address takes the warning away", async () => {
   householdStep("home.example");
   await press("Continue");
-  await screen.findByText(/does not lead to this server yet/);
+  await warned();
   await userEvent.type(address(), "s");
-  expect(warning()).toBeNull();
+  expect(warning()).toBe("");
   expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
 });
 
@@ -114,4 +126,70 @@ test("a typed address is not overwritten by a later suggestion", async () => {
   await userEvent.type(address(), "home.lan");
   suggest("192.168.1.30");
   expect(address().value).toBe("home.lan");
+});
+
+test("while saving, the fields are frozen and a new suggestion does not show", async () => {
+  let answer = () => {};
+  const bridge = {
+    send: () => {},
+    on: () => () => {},
+    request: () =>
+      new Promise((resolve) => {
+        answer = () => resolve({ type: "setup.refused", body: REFUSED });
+      }),
+  } as unknown as Bridge;
+  const assistants = createFakeAssistantInterface();
+  const step = (suggested: string) => (
+    <ReducedMotionProvider reduced>
+      <HeemIconProvider>
+        <SetupScreen
+          bridge={bridge}
+          assistants={assistants}
+          mailAccountSet
+          suggestedHouseholdAddress={suggested}
+          resume={{ step: 3, householdName: "" }}
+          onDone={() => {}}
+        />
+      </HeemIconProvider>
+    </ReducedMotionProvider>
+  );
+  const view = render(step("192.168.1.20"));
+  await press("Continue");
+  for (const label of ["Name", "Time zone", "Address"]) {
+    expect(screen.getByLabelText(label).hasAttribute("disabled")).toBe(true);
+  }
+  view.rerender(step("192.168.1.30"));
+  expect(address().value).toBe("192.168.1.20");
+  answer();
+  await waitFor(() => expect(address().disabled).toBe(false));
+});
+
+test("once the AI provider is saved, Back shows the saved address, read-only", async () => {
+  keepTyped("setup/provider", "ollama");
+  keepTyped("setup/model", "llama3");
+  render(
+    <ReducedMotionProvider reduced>
+      <HeemIconProvider>
+        <SetupScreen
+          bridge={createBridge(createFakeServerTransport())}
+          assistants={createFakeAssistantInterface()}
+          mailAccountSet
+          suggestedHouseholdAddress="192.168.1.20"
+          resume={{ step: 3, householdName: "", device: "mock-device" }}
+          onDone={() => {}}
+        />
+      </HeemIconProvider>
+    </ReducedMotionProvider>,
+  );
+  await press("Continue");
+  await screen.findByRole("heading", { name: "AI provider" });
+  await press("Continue");
+  await screen.findByRole("heading", { name: "Speech" });
+  await press("Back");
+  await screen.findByRole("heading", { name: "AI provider" });
+  await press("Back");
+  await screen.findByRole("heading", { name: "Your household" });
+  expect(address().value).toBe("192.168.1.20");
+  expect(address().readOnly).toBe(true);
+  expect(screen.getByText(/already chosen and cannot be changed/)).toBeTruthy();
 });

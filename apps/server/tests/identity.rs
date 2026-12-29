@@ -438,6 +438,15 @@ async fn the_admin_panel_is_not_told_the_assistants() {
     let server = start_server(folder.path()).await;
     let sink = SmtpSink::start().await;
     let (mut admin, _) = first_admin(&server, &sink).await;
+    let _: SetupSaved = admin
+        .ask(&SetupHousehold {
+            household_name: "Casa Test".to_string(),
+            interface_language: "en".to_string(),
+            time_zone: None,
+            household_address: "casa.invalid".to_string(),
+            household_address_confirmed: true,
+        })
+        .await;
     admin
         .invite_person("member@example.org", Role::Member)
         .await;

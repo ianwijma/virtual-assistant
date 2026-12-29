@@ -64,6 +64,30 @@ async fn certificate_names(server: &RunningServer, name: &str) -> bool {
 }
 
 #[tokio::test]
+async fn the_ai_provider_is_refused_while_no_address_is_chosen() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut client = TestClient::connect(&server).await;
+    client.hello(None).await;
+    client.set_mail_account(&sink).await;
+    client.sign_in_personal(&sink, "admin@example.org").await;
+
+    let refused: SetupRefused = client
+        .ask(&SetupAiProvider {
+            assistant_name: "Heem".to_string(),
+            language: "en".to_string(),
+            provider_name: "openrouter".to_string(),
+            model_name: String::new(),
+            api_key: "sk-test-key".to_string(),
+        })
+        .await;
+    assert_eq!(refused.reason, SetupRefusedReason::HouseholdAddressMissing);
+    assert!(!server.state.identity.household_address_fixed().unwrap());
+    server.shutdown().await;
+}
+
+#[tokio::test]
 async fn the_address_of_the_set_up_is_served_told_and_then_fixed() {
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;

@@ -325,7 +325,7 @@ messages:
   English in place of a language the interface does not have. Sent again,
   the last one counts. It also holds
   [the household's address](networking.md#the-households-address)
-  (`household_address`, decision 2590), which is fixed once the default
+  (`household_address`, always required, decision 2590), which is fixed once the default
   household assistant exists. After that another address is refused.
 - `setup.saved`: the server's answer when it kept what was sent.
 - `setup.refused`: the server's answer when it did not. The reasons are:
@@ -347,6 +347,8 @@ messages:
     this server (decision 2595). Nothing is saved. The set-up tells the
     admin, and sends it again with `household_address_confirmed` when they
     go on;
+  - `household_address_missing`: the AI provider was sent before the
+    household's address was chosen;
   - `household_address_fixed`: the household's address was fixed already,
     and this is another one.
 - **The first admin** is the first person who confirms an emailed code

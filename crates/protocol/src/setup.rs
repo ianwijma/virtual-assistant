@@ -149,6 +149,9 @@ pub enum SetupRefusedReason {
     /// The household's address does not lead to this server. Nothing is saved;
     /// sent again with `household_address_confirmed` it is.
     HouseholdAddressElsewhere,
+    /// No household address is chosen yet: the AI provider step, which fixes
+    /// it, is refused.
+    HouseholdAddressMissing,
 }
 
 /// Server to device: a set-up message was refused.

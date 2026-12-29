@@ -273,6 +273,11 @@ export function trackGrant(bridge: Bridge) {
   });
   return {
     granted: () => granted,
+    /**
+     * The last `setup.needed`. One that came before the first screen was drawn
+     * is only here: this listener took it from the bridge.
+     */
+    lastNeeded: () => needed,
     /** Asks once around: what the server sent after the grant has come then. */
     async setupNeeded() {
       await bridge.request("health.ping", {});
@@ -372,6 +377,8 @@ const PROVIDER_REFUSED_LINES: Record<string, string> = {
   api_key_missing: "Enter the API key.",
   vault_failed: "The server could not save the key. Try again.",
   assistant_name_not_valid: "Give the assistant a name you can say.",
+  household_address_missing:
+    "Choose the address of your home first, in the step before this one.",
 };
 
 /**

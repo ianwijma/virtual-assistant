@@ -67,6 +67,15 @@ test("an address that may hold a password is not kept, the rest of its form is",
   }
 });
 
+test("the household's address is kept, unless it may hold a password", () => {
+  keepTyped("setup/household-address", "https://ada:hunter2@home.example");
+  expect(JSON.stringify({ ...sessionStorage })).not.toContain("hunter2");
+  for (const address of ["fd00::1", "fd7a:115c:a1e0::5", "home.example"]) {
+    keepTyped("setup/household-address", address);
+    expect(keptTyped("setup/household-address")).toBe(address);
+  }
+});
+
 test("a draft that keeps its base is saved against that, and Discard shows what is newest", async () => {
   type Stored = { rules: string[]; phone: string };
   const saves: { draft: Stored; base: Stored }[] = [];

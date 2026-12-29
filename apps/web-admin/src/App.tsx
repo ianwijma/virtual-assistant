@@ -131,7 +131,6 @@ function Screens(props: {
   // known whether the server offered the set-up.
   useEffect(() => {
     let kept: string | undefined;
-    let needed: SetupNeeded | undefined;
     let decided = false;
     let started = false;
     // No welcome or no pong in time: say so, instead of a blank page.
@@ -142,9 +141,8 @@ function Screens(props: {
       if (!decided) kept = body.location;
       // A location kept after this point is the page's own: not for the start.
     });
-    // Not stopped by `decided`: it comes after the welcome, before the pong.
+    // What the start reads is kept by `grant`.
     const stopNeeded = bridge.on("setup.needed", (body) => {
-      needed = body;
       // One after the start, such as after the sign-in, brings a newer address.
       setStart(
         (now) =>
@@ -160,7 +158,7 @@ function Screens(props: {
       decided = true;
       bridge
         .request("health.ping", {})
-        .then(() => chooseStart(body, kept, needed))
+        .then(() => chooseStart(body, kept, grant.lastNeeded()))
         .then((chosen) => {
           started = true;
           setLocation(kept);
@@ -179,7 +177,7 @@ function Screens(props: {
       stopNeeded();
       stopWelcome();
     };
-  }, [bridge, onStarted]);
+  }, [bridge, grant, onStarted]);
 
   const routeScreen = start?.route.screen;
   // What was typed for a screen this browser is not on any more is forgotten:

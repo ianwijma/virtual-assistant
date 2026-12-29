@@ -17,6 +17,8 @@ const ADDRESS_FIELDS = new Set([
   "address",
   "imapHost",
   "smtpHost",
+  // A form that is an address and nothing else.
+  "setup/household-address",
 ]);
 
 /**
@@ -26,6 +28,11 @@ const ADDRESS_FIELDS = new Set([
  */
 export function mayHoldSecret(address: string): boolean {
   if (/[@?#]/.test(address)) return true;
+  // An IPv6 address without brackets, as the household's address may be.
+  const bare = address.trim();
+  if (/^[\da-f:.]+$/i.test(bare) && URL.canParse(`http://[${bare}]`)) {
+    return false;
+  }
   const host = address
     .trim()
     .replace(/^[a-z][a-z\d+.-]*:\/\//i, "")

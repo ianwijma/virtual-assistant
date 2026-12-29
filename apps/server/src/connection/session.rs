@@ -2603,6 +2603,17 @@ impl Session {
             self.refuse_setup(re);
             return Ok(());
         }
+        // This step fixes the address, so one must be chosen before it.
+        if household_address::stored(self.state.settings.values())?.is_none() {
+            self.reply(
+                re,
+                &SetupRefused {
+                    reason: SetupRefusedReason::HouseholdAddressMissing,
+                    detail: None,
+                },
+            );
+            return Ok(());
+        }
         if !can_be_called(&provider.assistant_name) {
             self.reply(
                 re,

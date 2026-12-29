@@ -8,6 +8,7 @@ import {
   redeemAdminLink,
   requestCode,
   saveAiProvider,
+  saveAiProviderOnServer,
   saveHousehold,
   saveMailAccount,
   saveSpeech,
@@ -23,6 +24,29 @@ test("the admin link token is redeemed", async () => {
   await expect(
     redeemAdminLink(answering("signin.refused"), "abc"),
   ).rejects.toThrow("run out or was used already");
+});
+
+test("the AI provider without a household address says to choose it first", async () => {
+  const bridge = {
+    request: async () => ({
+      type: "setup.refused",
+      body: { reason: "household_address_missing" },
+    }),
+  } as unknown as Parameters<typeof saveAiProviderOnServer>[0];
+  await expect(
+    saveAiProviderOnServer(
+      bridge,
+      {
+        householdName: "Lovelace",
+        adminEmail: "ada@example.org",
+        language: "en",
+        assistantName: "Heem",
+        providerName: "ollama",
+        modelName: "m",
+      },
+      "",
+    ),
+  ).rejects.toThrow("Choose the address of your home first");
 });
 
 test("continue on the speech step sends setup.speech in the chosen language", async () => {

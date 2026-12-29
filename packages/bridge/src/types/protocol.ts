@@ -473,7 +473,7 @@ api_key: string, };
 
 export type SetupSaved = Record<string, never>;
 
-export type SetupRefusedReason = "already_set_up" | "mail_failed" | "admin_not_signed_in" | "provider_not_supported" | "api_key_missing" | "vault_failed" | "assistant_name_not_valid" | "time_zone_not_known" | "household_address_not_valid" | "household_address_fixed" | "household_address_elsewhere";
+export type SetupRefusedReason = "already_set_up" | "mail_failed" | "admin_not_signed_in" | "provider_not_supported" | "api_key_missing" | "vault_failed" | "assistant_name_not_valid" | "time_zone_not_known" | "household_address_not_valid" | "household_address_fixed" | "household_address_elsewhere" | "household_address_missing";
 
 export type SetupRefused = { 
 /**
