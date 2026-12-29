@@ -82,6 +82,33 @@ test("a browser is set up as a personal and as a household device", async ({
       await isSetUpAsPersonal(webApp);
     });
 
+    await test.step("each page has an address, for a reload and for Back", async () => {
+      const newList = webApp.getByRole("button", { name: "New list" });
+      await webApp.goto(`${address}timeline`);
+      await isSetUpAsPersonal(webApp);
+      await expect(webApp).toHaveURL(`${address}timeline`);
+      await expect(heading(webApp, "Timeline")).toBeVisible();
+      await area(webApp, "Lists").click();
+      await expect(newList).toBeVisible();
+      await expect(webApp).toHaveURL(`${address}lists`);
+      await webApp.reload();
+      await expect(newList).toBeVisible();
+      await webApp.goBack();
+      await expect(heading(webApp, "Timeline")).toBeVisible();
+      await expect(newList).toHaveCount(0);
+      await expect(webApp).toHaveURL(`${address}timeline`);
+    });
+
+    await test.step("Back closes a sheet, on the first page too", async () => {
+      await webApp.goto(`${address}lists`);
+      await webApp.getByRole("button", { name: "New list" }).click();
+      const sheet = webApp.getByRole("dialog", { name: "New list" });
+      await expect(sheet).toBeVisible();
+      await webApp.goBack();
+      await expect(sheet).toHaveCount(0);
+      await expect(webApp).toHaveURL(`${address}lists`);
+    });
+
     await test.step("a list that is made there reaches home", async () => {
       await area(webApp, "Lists").click();
       await webApp.getByRole("button", { name: "New list" }).click();

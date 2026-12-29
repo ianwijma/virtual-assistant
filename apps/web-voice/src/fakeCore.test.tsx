@@ -14,7 +14,10 @@ import { browserPlatform } from "./browserPlatform";
 import { openFakeCore } from "./fakeCore";
 import { createTabPlace } from "./tabPlace";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  history.replaceState(null, "", "/app/");
+});
 
 beforeAll(() => {
   globalThis.ResizeObserver = class {

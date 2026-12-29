@@ -21,6 +21,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   sessionStorage.clear();
+  history.replaceState(null, "", "/app/");
 });
 
 // jsdom has no matchMedia or ResizeObserver; the components ask for them.

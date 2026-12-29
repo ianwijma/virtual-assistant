@@ -65,7 +65,7 @@ export function WebApp({
   core: WebAppCore;
   platform: BrowserPlatform;
 }) {
-  const { loadAnew } = platform;
+  const { loadAnew, forgetAddress } = platform;
   const [householdName, setHouseholdName] = useState<string>();
   const [connection, setConnection] = useState<Connection>("connecting");
   const [view, setView] = useState<View>({ at: "starting" });
@@ -97,8 +97,10 @@ export function WebApp({
       throw new Error("another tab has the web app");
     }
     await clearBrowser(core.clearCopy);
-    if (!isRemoved.current) loadAnew();
-  }, [core, loadAnew, place, turn]);
+    if (isRemoved.current) return;
+    forgetAddress();
+    loadAnew();
+  }, [core, loadAnew, forgetAddress, place, turn]);
 
   useEffect(() => {
     let isDone = false;
@@ -155,6 +157,7 @@ export function WebApp({
       if (isResetNoted()) {
         try {
           await clearBrowser(core.clearCopy);
+          if (!isDone) forgetAddress();
         } catch (error) {
           console.warn("web app: the reset is still not finished", error);
           endWith("not_cleared");
@@ -169,9 +172,14 @@ export function WebApp({
         },
         // Another person took over this browser.
         onStartAgain: () => {
-          if (end()) loadAnew();
+          if (!end()) return;
+          forgetAddress();
+          loadAnew();
         },
-        onStartAgainFailed: () => endWith("not_saved"),
+        onStartAgainFailed: () => {
+          if (!isDone) forgetAddress();
+          endWith("not_saved");
+        },
         onOwnRemoval: resetRules.onOwnRemoval,
       });
     };
@@ -237,7 +245,7 @@ export function WebApp({
       clearTimeout(deadline);
       end();
     };
-  }, [core, platform, loadAnew, clearAndLoadAnew, place, turn]);
+  }, [core, platform, loadAnew, forgetAddress, clearAndLoadAnew, place, turn]);
 
   if (ended === "damaged") {
     return (
