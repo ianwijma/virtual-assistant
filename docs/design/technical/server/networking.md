@@ -48,7 +48,8 @@ a proper domain name. It is chosen at the beginning (decision 2551).
   to it, with the HTTPS port the server uses.
 - **The Tailscale address is the exception** (decision 2579). `/app` opened
   there stays there, and so do the links of an admin panel or a certificate
-  page that is open there. The household's address may not be reachable from away.
+  page that is open there. The household's address may not be reachable from
+  away.
 - **The server's certificate names it,** next to the addresses of the
   machine. When it is chosen, the server serves a new certificate at once.
 - **The installed apps use it too,** and still try the other addresses they

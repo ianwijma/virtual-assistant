@@ -67,9 +67,9 @@ which moves the web app to it. A tab that lost its place also stops after a
 reset or a sign-out in the other one.
 
 One browser holds one set-up per address, and this rule holds per address
-too: the web app at the Tailscale address is a device of its own. To change between personal and
-household it is reset first. Another profile of the browser is another
-device.
+too: the web app at the Tailscale address is a device of its own. To change
+between personal and household it is reset first. Another profile of the
+browser is another device.
 
 ## The certificate
 
@@ -210,8 +210,8 @@ Assumed, needing a build to confirm:
 - A timer is due on a web app that cannot make a sound. What happens?
   Reading: after 10 seconds it rings where it would for any device that is
   off: on the phone of the person who set it, or on the other household
-  devices when that person has no phone or was not recognised. Without any of these nothing rings, and it waits on the page as
-  missed until somebody stops it. (To confirm.)
+  devices when that person has no phone or was not recognised. Without any of
+  these nothing rings, and it waits on the page as missed until somebody stops it. (To confirm.)
 - When and how is the household's address chosen?
   Reading: in the first set-up of the server, and at home the web app
   always opens at it. See [networking](../server/networking.md#the-households-address).
