@@ -51,11 +51,13 @@ impl SpeechPlayer {
     /// heard, so that the conversation goes on in words.
     pub fn set_speaker(&mut self, has_speaker: bool) -> Vec<Output> {
         self.has_speaker = has_speaker;
+        // What the speaker before it still held is not played any more.
+        let mut outputs = self.hear_all();
         if has_speaker {
             self.heard_before_round = self.heard;
-            return vec![self.start_round()];
+            outputs.push(self.start_round());
         }
-        self.hear_all()
+        outputs
     }
 
     /// A binary message of the server: one frame of speech.
@@ -248,6 +250,13 @@ mod tests {
         assert_eq!(
             without_loudness(player.on_heard(2, FRAME)),
             [played(3 * FRAME, false)]
+        );
+
+        // Replaced while it still held a frame.
+        player.on_frame(frame());
+        assert_eq!(
+            without_loudness(player.set_speaker(true)),
+            [played(4 * FRAME, false), Output::StartRound(3)]
         );
     }
 
