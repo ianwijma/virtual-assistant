@@ -125,7 +125,8 @@ The server part, merged before the page.
   an alarm, a day for the rest. Before each try the server checks that it is
   still wanted.
 - The answer to a confirmed delivery says whether a push was sent for it, so
-  that the page knows whether to alert.
+  that the page knows whether to alert. When that push fails for good, the
+  page is told and alerts after all.
 
 Owns: a push folder in `apps/server/src/notifications`, its migration, and a
 file of its own in `crates/protocol/src`.
@@ -145,8 +146,10 @@ refused.
 - Every push shows something: browsers take the permission away from a page
   that stays silent.
 - Either the page alerts or the push does, never both. The page alerts only
-  when the server says that no push was sent. The page stores the
-  notification, and only that counts as received.
+  when the server says that no push was sent, or that it failed. The page
+  stores the notification, and only that counts as received.
+- The worker does not alert again for a push that arrives twice, nor for a
+  notification that the saved copy knows as settled or removed.
 - The worker keeps the text it showed, so a touch can show it without home.
 - When iOS opens Heem without saying what was touched, the newest is on top.
 - The page takes down what was settled elsewhere when it opens.

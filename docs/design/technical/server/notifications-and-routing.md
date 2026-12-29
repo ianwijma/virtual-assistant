@@ -446,7 +446,19 @@ service of the browser's maker, without a relay of the project.
   only when the server's answer says that no push was sent. The server marks
   a delivery as pushed before it sends the push. From then on the push alone
   alerts, also when it arrives late, and the page only puts the notification
-  in its list. When no push service took the push, the mark goes away.
+  in its list.
+- **A push that fails gives the alert back to the page.** While it is not
+  known whether the browser's service took it, the server keeps the decision
+  open under the delivery id, also after the page confirmed. When the push
+  failed for good, it tells the page, at once or when it connects again, and
+  the page alerts then, unless the notification is settled or seen.
+- **The service worker keeps the ids of the pushes it showed,** as a push may
+  arrive twice when the answer of the browser's service was lost. A push for
+  an alarm has an id of its own for that. The worker also looks in the saved
+  copy whether the notification is settled or removed. In both cases it does
+  not alert again or bring the text back. Where the browser wants to see
+  something all the same, it shows "Heem is up to date" without a sound, and
+  takes it down.
 - **A push does not confirm anything:** the delivery stays unconfirmed until
   the page has stored it. The limit of 128 below does not hold a push back.
 - **Quiet hours and snoozes hold it back** as they hold any delivery, except
