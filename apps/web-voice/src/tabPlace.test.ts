@@ -55,21 +55,67 @@ test("one tab has the place, and Use here moves it", async () => {
   expect(where(older, newer)).toEqual(["elsewhere", "here"]);
 });
 
-test("the core may hear that the copy was taken before or after the lock", async () => {
+test("a tab that loses the lock while nobody holds it asks again by itself", async () => {
+  const browser = fakeLocks();
+  const tab = createTabPlace(browser.tab("tab"), "place");
+  // A slow reload: the grant comes after the wait ran out.
+  browser.delayNextGrant(PLACE_WAIT_MS * 2);
+  tab.open();
+  await vi.advanceTimersByTimeAsync(PLACE_WAIT_MS * 2);
+  const turn = turnOf(tab);
+
+  browser.letGo("place");
+  await settle();
+  expect(turnOf(tab)).toBeGreaterThan(turn);
+  expect(browser.holder("place")).toBe("tab");
+});
+
+test("a grant that was stolen before it was heard of starts no core", async () => {
   const { older, newer } = await twoTabs();
-  const turn = turnOf(older);
-  older.lost(turn);
-  expect(where(older)).toEqual(["elsewhere"]);
-  // It let go of the lock too, so a new page gets it without asking.
   newer.takeHere();
   await settle();
-  expect(where(older, newer)).toEqual(["elsewhere", "here"]);
+  const seen: string[] = [];
+  older.subscribe(() => seen.push(older.get().at));
 
+  older.takeHere();
+  newer.takeHere();
+  await settle();
+  expect(seen).not.toContain("here");
+  expect(where(older, newer)).toEqual(["elsewhere", "here"]);
+});
+
+test("a copy taken from the tab with the lock is taken back, but not for ever", async () => {
+  const { browser, older, newer } = await twoTabs();
+  const turn = turnOf(older);
+  await older.lost(turn);
+  expect(turnOf(older)).toBeGreaterThan(turn);
   // Late news of an earlier turn says nothing about this one.
+  const second = turnOf(older);
+  await older.lost(turn);
+  expect(turnOf(older)).toBe(second);
+
+  await older.lost(second);
+  await older.lost(turnOf(older));
+  expect(where(older)).toEqual(["elsewhere"]);
+  await settle();
+  expect(browser.holder("place")).toBeUndefined();
+
+  // Without the lock the other tab has it.
   older.takeHere();
   await settle();
-  older.lost(turn);
-  expect(where(older, newer)).toEqual(["here", "elsewhere"]);
+  browser.pause("older");
+  newer.takeHere();
+  await settle();
+  await older.lost(turnOf(older));
+  expect(where(older, newer)).toEqual(["elsewhere", "here"]);
+});
+
+test("a core that broke while the page looked keeps its message", async () => {
+  const { older } = await twoTabs();
+  const look = older.wake(true);
+  older.free(turnOf(older));
+  await look;
+  expect(older.get()).toMatchObject({ at: "here", isSure: true });
 });
 
 test("a page that is going away is waited for, as on a reload", async () => {
@@ -104,7 +150,12 @@ test("a page that wakes up shows nothing until it has looked", async () => {
   await settle();
   seen.length = 0;
   await older.wake(true);
-  expect(seen).toMatchObject([{ isSure: false }, { at: "elsewhere" }]);
+  await settle();
+  expect(seen).toMatchObject([
+    { isSure: false },
+    { at: "asking" },
+    { at: "elsewhere" },
+  ]);
 });
 
 test("a page in the back/forward cache holds nothing and asks again", async () => {

@@ -93,24 +93,32 @@ function Home({
   // `open` is called once, for as long as this core lives.
   const [start] = useState(() => open);
   useEffect(() => {
-    let isGone = false;
-    let isDead = false;
-    // For good: a dead bridge must not be heard any more either.
-    const breakDown = () => {
-      if (isGone) return;
-      isDead = true;
+    let isDone = false;
+    // For good: a closed bridge is not heard any more and sends nothing more.
+    // False when it was closed before.
+    const end = () => {
+      if (isDone) return false;
+      isDone = true;
       opened.current?.close();
+      return true;
+    };
+    const breakDown = () => {
+      if (!end()) return;
       place.free(turn);
       setConnection("broken");
     };
-    // A newer tab took the saved copy. Any other copy that cannot be opened is
-    // shown as a broken core, whatever the reason.
+    // The place says what comes next: a new core here, or the other tab.
+    const copyTaken = () => {
+      if (end()) place.lost(turn);
+    };
+    // Any other copy that cannot be opened is shown as a broken core, whatever
+    // the reason.
     const openFailed = ({ reason }: SavedCopyOpenFailure) => {
-      if (reason === "place_taken") place.lost(turn);
+      if (reason === "place_taken") copyTaken();
       else breakDown();
     };
     start(breakDown, openFailed).then((bridge) => {
-      if (isGone || isDead) {
+      if (isDone) {
         bridge.close();
         return;
       }
@@ -127,7 +135,7 @@ function Home({
           type === "device_copy.save_failed" &&
           (body as Messages["device_copy.save_failed"]).reason === "place_taken"
         ) {
-          place.lost(turn);
+          copyTaken();
         }
       });
     }, breakDown);
@@ -137,9 +145,8 @@ function Home({
       START_WAIT_MS,
     );
     return () => {
-      isGone = true;
       clearTimeout(deadline);
-      opened.current?.close();
+      end();
     };
   }, [start, place, turn]);
 

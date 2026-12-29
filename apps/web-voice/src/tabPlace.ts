@@ -1,12 +1,17 @@
 /**
  * The web app works in one tab of a browser at a time (decision 2580). A Web
  * Lock says which tab has the place, also while that tab is paused, and without
- * home. A browser without Web Locks gives every tab the place, and the saved
- * copy alone tells an older tab that it lost it.
+ * home. The lock decides, and a tab that loses it first looks who has it. A
+ * browser without Web Locks gives every tab the place, and the saved copy alone
+ * tells an older tab that it lost it.
  */
 
 /** How long a new page waits for one that is still going away, as on a reload. */
 export const PLACE_WAIT_MS = 1000;
+
+// A copy that is taken this often in this time is not taken back any more.
+const TAKEN_LIMIT = 3;
+const TAKEN_WINDOW_MS = 10_000;
 
 /**
  * - `asking`: not known yet whether this tab gets the place. Nothing shows.
@@ -34,6 +39,9 @@ export function createTabPlace(
   let looks = 0;
   let unlock: (() => void) | undefined;
   let withdraw: (() => void) | undefined;
+  // The lock was let go because the core is closed for good.
+  let isFreed = false;
+  let takenAt: number[] = [];
   let ownClientId: Promise<string | undefined> | undefined;
   const listeners = new Set<() => void>();
 
@@ -51,11 +59,46 @@ export function createTabPlace(
     unlock?.();
     withdraw = undefined;
     unlock = undefined;
+    isFreed = false;
   };
 
   const loseIt = () => {
     drop();
     become({ at: "elsewhere" });
+  };
+
+  /** Who holds the lock, asked of the browser. Nothing when it cannot say. */
+  const whoHolds = async (manager: LockManager) => {
+    try {
+      // The id the browser knows this tab by, found with a lock of its own.
+      ownClientId ??= manager.request(
+        `${lockName}.tab.${crypto.randomUUID()}`,
+        async (own) =>
+          (await manager.query()).held?.find(({ name }) => name === own?.name)
+            ?.clientId,
+      ) as Promise<string | undefined>;
+      const own = await ownClientId;
+      const { held } = await manager.query();
+      const lock = held?.find(({ name }) => name === lockName);
+      if (!lock) return "nobody";
+      return lock.clientId === own ? "ours" : "another";
+    } catch (error) {
+      ownClientId = undefined;
+      console.warn("web app: the browser did not say who has the lock", error);
+      return undefined;
+    }
+  };
+
+  /** The lock is gone, or did not come in time. This never steals. */
+  const lookAgain = async (manager: LockManager) => {
+    drop();
+    const thisAsk = asks;
+    become({ at: "asking" });
+    const who = await whoHolds(manager);
+    if (thisAsk !== asks) return;
+    // "ours" is a grant of our own that the browser is still letting go.
+    if (who === "nobody" || who === "ours") take("when_free");
+    else become({ at: "elsewhere" });
   };
 
   const take = (how: "when_free" | "now") => {
@@ -75,20 +118,26 @@ export function createTabPlace(
         waiting.abort();
       };
     }
-    let isGranted = false;
     locks
       .request(
         lockName,
         // The browser allows no `signal` with `steal`.
         how === "now" ? { steal: true } : { signal: waiting.signal },
-        () => {
+        async () => {
           clearTimeout(timer);
           // Asked again or left meanwhile: the lock is free again at once.
           if (thisAsk !== asks) return;
-          isGranted = true;
+          // Another tab may have stolen it before this ran. A core started now
+          // would take the saved copy from that tab.
+          const who = await whoHolds(locks);
+          if (thisAsk !== asks) return;
+          if (who === "another" || who === "nobody") {
+            lookAgain(locks);
+            return;
+          }
           withdraw = undefined;
           // Held until this settles.
-          return new Promise<void>((resolve) => {
+          await new Promise<void>((resolve) => {
             unlock = resolve;
             give();
           });
@@ -96,33 +145,14 @@ export function createTabPlace(
       )
       .catch((error: unknown) => {
         clearTimeout(timer);
-        if (thisAsk !== asks) return;
-        // Stolen, or still held after the wait.
-        if (isGranted || (error as Error).name === "AbortError") loseIt();
+        if (thisAsk !== asks || isFreed) return;
+        // Stolen, let go by the browser, or still held after the wait.
+        if ((error as Error).name === "AbortError") lookAgain(locks);
         else {
           console.warn("web app: the browser gives no lock", error);
           give();
         }
       });
-  };
-
-  /** Whether the lock is still this tab's, asked of the browser itself. */
-  const isStillOurs = async (manager: LockManager) => {
-    // The id the browser knows this tab by, found with a lock of its own.
-    ownClientId ??= manager.request(
-      `${lockName}.tab.${crypto.randomUUID()}`,
-      async (own) =>
-        (await manager.query()).held?.find(({ name }) => name === own?.name)
-          ?.clientId,
-    ) as Promise<string | undefined>;
-    const own = await ownClientId;
-    const { held } = await manager.query();
-    return (
-      !own ||
-      !!held?.some(
-        ({ name, clientId }) => name === lockName && clientId === own,
-      )
-    );
   };
 
   const doze = () => {
@@ -146,15 +176,28 @@ export function createTabPlace(
     },
     /** "Use here": take it from whoever has it, also from a paused tab. */
     takeHere() {
+      takenAt = [];
+      // An older core's write lands before ours opens (IndexedDB): none is lost.
       take("now");
     },
-    /** The core of `turn` heard that a newer tab has the saved copy. */
-    lost(turn: number) {
-      if (isTurn(turn)) loseIt();
+    /** The core of `turn` heard that the saved copy was taken from it. */
+    async lost(turn: number) {
+      if (!isTurn(turn)) return;
+      const who = locks && unlock ? await whoHolds(locks) : "nobody";
+      if (place.at !== "here" || place.turn !== turn) return;
+      const now = Date.now();
+      takenAt = [...takenAt.filter((at) => now - at < TAKEN_WINDOW_MS), now];
+      // With the lock, a new core takes the copy back: the tab that took it
+      // has lost the lock and closes its core.
+      const hasLock = who === "ours" || who === undefined;
+      if (hasLock && takenAt.length < TAKEN_LIMIT) {
+        become({ ...place, turn: ++turns });
+      } else loseIt();
     },
     /** The core of `turn` is closed for good: another tab may have the place. */
     free(turn: number) {
       if (!isTurn(turn)) return;
+      isFreed = true;
       unlock?.();
       unlock = undefined;
     },
@@ -172,20 +215,13 @@ export function createTabPlace(
       doze();
       const thisAsk = asks;
       const thisLook = looks;
-      let isOurs = true;
-      try {
-        // Without a lock there is nothing to look at: no Web Locks, or freed.
-        if (locks && unlock) isOurs = await isStillOurs(locks);
-      } catch (error) {
-        // The lock and the saved copy still tell a tab that lost its place.
-        console.warn(
-          "web app: the browser did not say who has the lock",
-          error,
-        );
-      }
+      // Without a lock there is nothing to look at: no Web Locks, or freed.
+      const who = locks && unlock ? await whoHolds(locks) : "ours";
       if (thisAsk !== asks || place.at !== "here") return;
-      if (!isOurs) loseIt();
-      else if (isVisible && thisLook === looks) {
+      // Freed while we looked: "Try again" stays, whoever has the lock now.
+      if (locks && !isFreed && (who === "another" || who === "nobody")) {
+        lookAgain(locks);
+      } else if (isVisible && thisLook === looks) {
         become({ ...place, isSure: true });
       }
     },
