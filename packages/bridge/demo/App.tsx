@@ -30,7 +30,6 @@ function createBridge(adapter: Adapter): Bridge {
     new Worker(new URL("../src/worker-entry.ts", import.meta.url), {
       type: "module",
     }),
-    "web_app",
   );
 }
 

@@ -31,7 +31,7 @@ change while it is built.
 | Linux desktop, in Tauri 2 | WebKitGTK | First release |
 | Android phone and tablet, in Tauri 2 | The Android system web view | First release |
 | Admin panel and web app | The person's browser | The admin panel shows still pictures in the first release; the web app shows the moving figure |
-| macOS, Windows, iOS | Each system's web view | After the first release |
+| macOS, Windows | Each system's web view | After the first release |
 
 - **WebGL 2 everywhere.** three.js draws through WebGL 2 in every engine
   above. WebGPU is not used, since WebKitGTK has none. See

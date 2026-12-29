@@ -5,8 +5,10 @@ computer: a device in a room, usually a tablet, in kiosk mode except on a
 computer. Part of [the clients design](README.md). The look is in
 [the visual design of the tablet](../../visual/tablet.md).
 
-Status: draft. Android and Linux are in the first release. iOS follows
-after it.
+Status: draft. Android and Linux are in the first release. An iPad uses the
+[web app](web-voice.md#iphone-and-ipad) as a household device (decision
+2629). What this file says of an iPad's app holds only if an iOS app is
+taken up again.
 
 ## What it is
 

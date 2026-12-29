@@ -2,49 +2,40 @@ import { type Bridge, createBridge } from "./bridge";
 import type { DeliveryId, Envelope } from "./types/protocol";
 import { workerTransport } from "./worker-transport";
 
-/** The pages of the server that run the core in the browser. */
-export type BrowserPage = "admin_panel" | "web_app";
-
-/**
- * Where each page keeps its own text. They share one address, so one tab that
- * goes from the one to the other must not take its sign-in along.
- */
-const TAB_KEYS: Record<BrowserPage, string> = {
-  admin_panel: "heem.tab",
-  web_app: "heem.web-app.tab",
-};
+/** Where the tab keeps the text of the admin panel's core. */
+const TAB_KEY = "heem.tab";
 
 /** The text the tab kept for the core, or null (also when storage is blocked). */
-function readTab(key: string): string | null {
+function readTab(): string | null {
   try {
-    return sessionStorage.getItem(key);
+    return sessionStorage.getItem(TAB_KEY);
   } catch {
     return null;
   }
 }
 
-function writeTab(key: string, text: string) {
+function writeTab(text: string) {
   try {
-    sessionStorage.setItem(key, text);
+    sessionStorage.setItem(TAB_KEY, text);
   } catch {
     // Storage is blocked: the core still works, it just forgets on reload.
   }
 }
 
 /**
- * Page side of the browser bridge. Text goes both ways with `postMessage`.
+ * Page side of the admin panel's bridge. The core runs in `worker`, made from
+ * `worker-entry`, and text goes both ways with `postMessage`.
  * The page holds the tab's sessionStorage for the core, which cannot reach it:
- * the first message to the worker is `{ init: { tabStorage, page } }`, and the
- * worker posts `{ tabStorage: text }` after every change.
+ * the first message to the worker is `{ init: { tabStorage } }`, and the worker
+ * posts `{ tabStorage: text }` after every change.
  */
-export function createWorkerBridge(worker: Worker, page: BrowserPage): Bridge {
-  const tabKey = TAB_KEYS[page];
+export function createWorkerBridge(worker: Worker): Bridge {
   const transport = workerTransport(
     worker,
-    { tabStorage: readTab(tabKey), page },
+    { tabStorage: readTab() },
     (notice) => {
       if (typeof notice.tabStorage === "string") {
-        writeTab(tabKey, notice.tabStorage);
+        writeTab(notice.tabStorage);
       }
     },
     (text) => {
@@ -67,7 +58,7 @@ const NOTIFICATION_TYPES: readonly string[] = [
 
 /**
  * The delivery id of a delivery, change or removal of a notification, for
- * its receipt. A browser keeps no copy of the notifications: once the page
+ * its receipt. The admin panel keeps no copy of the notifications: once the page
  * has the message it has taken it in, so it confirms at once, and the server
  * does not keep it for this device (decision 1718).
  */
