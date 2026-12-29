@@ -49,7 +49,8 @@ async fn open(State(state): State<AppState>, mut request: Request, next: Next) -
         .path_and_query()
         .map_or("/app", PathAndQuery::as_str)
         .to_owned();
-    let elsewhere = reads
+    // Only a page asks for the hashed files, and it was sent on before.
+    let elsewhere = (reads && !path.starts_with(HASHED_FILES))
         .then(|| to_household_address(&state, &request, &target))
         .flatten()
         .or_else(|| (reads && path == "/app").then(|| with_slash(&target)));
@@ -87,14 +88,16 @@ async fn open(State(state): State<AppState>, mut request: Request, next: Next) -
 /// Where this request belongs when it came to another address than the
 /// household's. A setting that cannot be read leaves the page where it is.
 fn to_household_address(state: &AppState, request: &Request, target: &str) -> Option<String> {
-    let settings = SqliteSettingStore::new(state.database.clone());
-    let household = household_address::stored(&settings)
-        .inspect_err(|error| tracing::warn!("cannot read the household's address: {error}"))
-        .ok()?;
+    // First whether it is fixed: from then on the address never changes, so the
+    // one read after it is the fixed one.
     let is_fixed = state
         .identity
         .household_address_fixed()
         .inspect_err(|error| tracing::warn!("cannot tell if the address is fixed: {error}"))
+        .ok()?;
+    let settings = SqliteSettingStore::new(state.database.clone());
+    let household = household_address::stored(&settings)
+        .inspect_err(|error| tracing::warn!("cannot read the household's address: {error}"))
         .ok()?;
     household_redirect(
         asked_host(request).as_deref(),

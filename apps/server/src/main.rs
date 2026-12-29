@@ -106,7 +106,7 @@ async fn run() {
         )
         .init();
     // `heem-server supervise [options]` runs the server as a child, to restart
-    // it after an update; the options are the server's own.
+    // it after an update; the options are the server's own, less `--web-app-dir`.
     let mut arguments: Vec<String> = std::env::args().skip(1).collect();
     let supervising = arguments.first().is_some_and(|first| first == "supervise");
     if supervising {
@@ -126,6 +126,12 @@ async fn run() {
         }
     };
     if supervising {
+        // Every version gets the same options, so an update would keep the page
+        // of this folder.
+        if config.web_app_dir.is_some() {
+            eprintln!("heem-server: --web-app-dir does not go with supervise");
+            std::process::exit(2);
+        }
         if let Err(error) = supervise(config.data_dir, arguments).await {
             tracing::error!("the supervisor stopped: {error}");
             std::process::exit(1);
