@@ -78,7 +78,7 @@ export function createBrowserSound({
 
   let output: SoundOutput | undefined;
   let isOutputReady = false;
-  /** The core has the sound: only while the browser plays, see `checkPlaying`. */
+  /** The core has the sound: only in a call and while the browser plays. */
   let isJoined = false;
   let hasNoSound = false;
   let playingCheck: ReturnType<typeof setTimeout> | undefined;
@@ -203,9 +203,14 @@ export function createBrowserSound({
       clearTimeout(playingCheck);
       playingCheck = undefined;
       hasNoSound = false;
-      if (isOutputReady && !isJoined) {
-        isJoined = true;
-        core.join(output.openCorePort());
+      if (isOutputReady && !isJoined && call !== undefined) {
+        try {
+          core.join(output.openCorePort());
+          isJoined = true;
+        } catch (error) {
+          failOutput(error);
+          return;
+        }
       }
       update();
       return;
@@ -329,6 +334,8 @@ export function createBrowserSound({
   const callOver = () => {
     if (call === undefined) return;
     call = undefined;
+    // What the assistant was saying stops now, not once home has heard of it.
+    leaveCore();
     if (!keepsMicrophone || !hasMicrophone()) closeMicrophone();
     update();
   };

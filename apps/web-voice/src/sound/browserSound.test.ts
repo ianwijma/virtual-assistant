@@ -46,6 +46,7 @@ function setUp({ keepsMicrophone = false } = {}) {
     isAsking: false,
     outputFails: false,
     hasNoAudio: false,
+    portFails: false,
     joiningFails: false,
     closedOutputs: 0,
     /** How often what was not played yet was thrown away. */
@@ -83,7 +84,10 @@ function setUp({ keepsMicrophone = false } = {}) {
         ready: browser.outputFails
           ? Promise.reject(new Error("the worklet is not there"))
           : Promise.resolve(),
-        openCorePort: () => ({}) as MessagePort,
+        openCorePort: () => {
+          if (browser.portFails) throw new Error("no audio node");
+          return {} as MessagePort;
+        },
         closeCorePort: () => {
           browser.droppedSpeech++;
         },
@@ -153,7 +157,9 @@ test("a call opens the microphone at the touch, and lets go of it at its end", a
   expect(allNews()).toEqual(["listen 2", "call.mute false"]);
 
   sound.bridge.send("call.end", {});
-  expect(allNews()).toEqual(["listen no more", "call.end"]);
+  // The assistant stops at once too, whatever the connection does.
+  expect(allNews()).toEqual(["listen no more", "call.end", "leave"]);
+  expect(browser.droppedSpeech).toBe(1);
   expect(browser.isHeard).toBe(false);
   expect(browser.openMicrophones).toBe(0);
 });
@@ -275,16 +281,18 @@ test("the core has the speaker only while the browser plays", async () => {
 });
 
 test("a browser that cannot play at all leaves no microphone open", async () => {
-  const { sound, browser, news, startCall } = setUp();
-  browser.outputFails = true;
-  await startCall();
-  expect(sound.problem()).toBe("no_sound");
-  expect(browser.openMicrophones).toBe(0);
-  expect(news()).toEqual(["call.start", "quiet", "call.mute true"]);
-  browser.outputFails = false;
-  sound.tryAgain();
-  await settle();
-  expect(browser.isHeard).toBe(true);
+  for (const failing of ["outputFails", "portFails"] as const) {
+    const { sound, browser, news, startCall } = setUp();
+    browser[failing] = true;
+    await startCall();
+    expect(sound.problem()).toBe("no_sound");
+    expect(browser.openMicrophones).toBe(0);
+    expect(news()).toEqual(["call.start", "quiet", "call.mute true"]);
+    browser[failing] = false;
+    sound.tryAgain();
+    await settle();
+    expect(browser.isHeard).toBe(true);
+  }
 });
 
 test("sound that Safari left silent for good is made anew at a touch", async () => {
