@@ -1,20 +1,72 @@
 //! The admin's messages about mailboxes. Admins only. No reply carries a password.
 
+use std::time::Duration;
+
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_protocol::Envelope;
 use heem_protocol::admin::AdminRefusedReason;
 use heem_protocol::email::{
-    EmailMailboxRemove, EmailMailboxSet, EmailMailboxes, EmailMailboxesList, MailboxOwner,
+    EmailMailboxRemove, EmailMailboxSet, EmailMailboxes, EmailMailboxesList,
+    EmailNotificationLevel, EmailSignInOutcome, EmailSignInTried, EmailSignInTry, MailboxOwner,
     MailboxSettings,
 };
+use tokio::time::timeout;
 
-use super::{EmailService, app_password_name};
+use super::send::{self, SendFailure};
+use super::{EmailService, app_password_name, watch};
 use crate::admin::permit::admin_only;
 use crate::identity::secrets::new_id;
 
 /// How many days a new mailbox keeps its emails.
 const DEFAULT_KEPT_FOR_DAYS: u32 = 7;
+
+/// How long trying a sign-in may take. An admin looks at a waiting button.
+const TRY_LIMIT: Duration = Duration::from_secs(20);
+
+/// Sign in to both servers of a mailbox at the same time, and out again.
+async fn try_sign_in(message: EmailSignInTry) -> EmailSignInOutcome {
+    let mailbox = MailboxSettings {
+        mailbox_id: String::new(),
+        owner: MailboxOwner::Household,
+        email_address: message.login_name.clone(),
+        imap_host: message.imap_host,
+        imap_port: message.imap_port,
+        imap_security: message.imap_security,
+        smtp_host: message.smtp_host,
+        smtp_port: message.smtp_port,
+        smtp_security: message.smtp_security,
+        login_name: message.login_name,
+        notification_level: EmailNotificationLevel::Least,
+        kept_for_days: DEFAULT_KEPT_FOR_DAYS,
+        has_app_password: true,
+    };
+    let password = message.app_password.as_str();
+    // Each says whether its server works. A refusal is the error, as it ends the other
+    // one too: it is known then, whatever a slow server still says.
+    let read = async {
+        match watch::sign_in(&mailbox, password).await {
+            Ok(session) => {
+                watch::sign_out(session);
+                Ok(true)
+            }
+            Err(error) if error.message == watch::LOGIN_REFUSED => Err(()),
+            Err(_) => Ok(false),
+        }
+    };
+    let send = async {
+        match send::try_sign_in(&mailbox, password).await {
+            Ok(()) => Ok(true),
+            Err(SendFailure::SignInRefused) => Err(()),
+            Err(_) => Ok(false),
+        }
+    };
+    match timeout(TRY_LIMIT, async { tokio::try_join!(read, send) }).await {
+        Ok(Ok((true, true))) => EmailSignInOutcome::Works,
+        Ok(Err(())) => EmailSignInOutcome::Refused,
+        _ => EmailSignInOutcome::Unreachable,
+    }
+}
 
 impl EmailService {
     pub(super) async fn handle_mailboxes(
@@ -38,6 +90,13 @@ impl EmailService {
                 Some(message) => self.set_mailbox(message).await,
                 None => return Ok(true),
             },
+            "email.sign_in.try" => {
+                if let Some(message) = self.decode::<EmailSignInTry>(envelope) {
+                    let outcome = try_sign_in(message).await;
+                    self.reply(actor, re, &EmailSignInTried { outcome });
+                }
+                return Ok(true);
+            }
             "email.mailbox.remove" => match self.decode::<EmailMailboxRemove>(envelope) {
                 Some(message) => self.remove_mailbox(&message.mailbox_id).await,
                 None => return Ok(true),

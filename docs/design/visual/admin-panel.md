@@ -258,11 +258,15 @@ Status: agreed.
   with the save bar. "Remove this mailbox" is a dangerous action at the
   end.
   - A new mailbox has a "Use Gmail" button, as the first-run set-up has.
-    It fills in both of Gmail's servers and shows the same three steps to
-    make an app password. "Use another mail account" puts back what was
-    typed for the two servers before. A line of help stands under the app
-    password and the servers, and for Gmail under the login name. Other
-    mail providers get no steps of their own.
+    It leaves only "Belongs to", "Gmail address" and "App password", under
+    the same three steps to make an app password (decision 2567). "Connect"
+    takes the place of the save bar: it tries the account at once. When it
+    is refused, one line says what is wrong, such as that an app password
+    has 16 letters. When it works, the mailbox opens with "Connected" at the
+    top, and everything else can be changed there. "Use another mail
+    account" puts back what was typed before.
+  - For another provider a line of help stands under the app password and
+    the servers. It gets no steps of its own.
   - A household mailbox has no choice for what a notification shows, only
     the line that it says "New email".
   - "With summary" warns when no model for background work is set, since

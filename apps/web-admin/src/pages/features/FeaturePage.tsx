@@ -94,8 +94,11 @@ export function FeaturePage<T extends object>({
   sentence,
   state,
   onUnsavedChanges,
+  hasOwnSave,
   children,
 }: {
+  /** The content has a button that saves: there is no save bar. */
+  hasOwnSave?: boolean;
   path: string[];
   title: string;
   sentence?: string;
@@ -132,6 +135,7 @@ export function FeaturePage<T extends object>({
         problem={draft === undefined ? "" : problem}
         changeCount={changeCount}
         saving={saving}
+        isHidden={hasOwnSave}
         onDiscard={discard}
         onSave={() => void save()}
       />

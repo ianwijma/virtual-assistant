@@ -200,9 +200,10 @@ impl EmailService {
     /// Handle an email message of a device. `false` means it is not one.
     pub async fn handle(&self, actor: &Actor, envelope: &Envelope) -> Result<bool, PortError> {
         match envelope.kind.as_str() {
-            "email.mailboxes.list" | "email.mailbox.set" | "email.mailbox.remove" => {
-                self.handle_mailboxes(actor, envelope).await
-            }
+            "email.mailboxes.list"
+            | "email.mailbox.set"
+            | "email.mailbox.remove"
+            | "email.sign_in.try" => self.handle_mailboxes(actor, envelope).await,
             "background_model.get" | "background_model.set" | "background_model.clear" => {
                 self.handle_background_model(actor, envelope).await
             }

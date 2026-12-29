@@ -4515,6 +4515,48 @@ kept_for_days: number | null,
  */
 app_password: string | null, };
 
+export type EmailSignInTry = { 
+/**
+ * The server that is read.
+ */
+imap_host: string, 
+/**
+ * The port of the server that is read.
+ */
+imap_port: number, 
+/**
+ * How the server that is read is reached.
+ */
+imap_security: ImapSecurity, 
+/**
+ * The server that sends replies.
+ */
+smtp_host: string, 
+/**
+ * The port of the server that sends replies.
+ */
+smtp_port: number, 
+/**
+ * How the server that sends replies is reached.
+ */
+smtp_security: SmtpSecurity, 
+/**
+ * The name to sign in with.
+ */
+login_name: string, 
+/**
+ * The app password.
+ */
+app_password: string, };
+
+export type EmailSignInOutcome = "works" | "refused" | "unreachable";
+
+export type EmailSignInTried = { 
+/**
+ * How it went.
+ */
+outcome: EmailSignInOutcome, };
+
 export type EmailMailboxRemove = { 
 /**
  * The mailbox to remove.
@@ -7399,6 +7441,8 @@ export type Messages = {
   "email.mailboxes.list": EmailMailboxesList,
   "email.mailboxes": EmailMailboxes,
   "email.mailbox.set": EmailMailboxSet,
+  "email.sign_in.try": EmailSignInTry,
+  "email.sign_in.tried": EmailSignInTried,
   "email.mailbox.remove": EmailMailboxRemove,
   "email.login_code.get": EmailLoginCodeGet,
   "email.login_code": EmailLoginCode,

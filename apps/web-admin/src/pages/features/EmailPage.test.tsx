@@ -3,6 +3,7 @@
 import { HeemIconProvider } from "@heem/assets/icons";
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -62,21 +63,35 @@ it("asks for an app password again that the browser threw away with the page", a
   );
 });
 
-it("helps with a new Gmail mailbox, and fills in both servers", async () => {
+it("tries a new Gmail mailbox, says what is wrong, and saves it when it works", async () => {
   const fake = createFakeFeaturesInterface();
   const saveMailbox = vi.fn(fake.saveMailbox);
-  const user = show({ ...fake, saveMailbox });
+  const tryMailSignIn = vi.fn(fake.tryMailSignIn);
+  tryMailSignIn.mockResolvedValueOnce("refused");
+  const user = show({ ...fake, saveMailbox, tryMailSignIn });
   await user.click(
     await screen.findByRole("button", { name: "Add a mailbox" }),
   );
   await user.click(await screen.findByRole("button", { name: "Use Gmail" }));
   screen.getByRole("region", { name: "Gmail app password" });
-  await user.type(screen.getByLabelText("Email address"), "ada@gmail.com");
-  await user.type(screen.getByLabelText("Login name"), "ada@gmail.com");
-  await user.type(screen.getByLabelText("App password"), "abcd efgh ijkl mnop");
-  await user.click(screen.getByRole("button", { name: /^Save/ }));
-  await waitFor(() => expect(saveMailbox).toHaveBeenCalled());
+  expect(screen.queryByLabelText("Server")).toBeNull();
+  expect(screen.queryByLabelText("Login name")).toBeNull();
+  await user.type(screen.getByLabelText("Gmail address"), "ada@gmail.com");
+  const password = screen.getByLabelText("App password");
+  await user.type(password, "my own password");
+  expect(screen.queryByRole("button", { name: /^Save/ })).toBeNull();
+  const connect = screen.getByRole("button", { name: "Connect" });
+  await user.click(connect);
+  await screen.findByText(/This looks like your own password/);
+  expect(saveMailbox).not.toHaveBeenCalled();
+
+  await user.clear(password);
+  await user.type(password, "abcd efgh ijkl mnop");
+  await user.click(connect);
+  await screen.findByText("Connected");
   expect(saveMailbox.mock.calls[0]?.[0]).toMatchObject({
+    emailAddress: "ada@gmail.com",
+    loginName: "ada@gmail.com",
     imapHost: "imap.gmail.com",
     imapPort: 993,
     smtpHost: "smtp.gmail.com",
@@ -84,6 +99,42 @@ it("helps with a new Gmail mailbox, and fills in both servers", async () => {
     smtpSecurity: "tls",
     newAppPassword: "abcdefghijklmnop",
   });
+});
+
+it("locks a new Gmail mailbox while it is tried, also a choice that is open", async () => {
+  const fake = createFakeFeaturesInterface();
+  const saveMailbox = vi.fn(fake.saveMailbox);
+  let answer: (outcome: "works") => void = () => {};
+  const tryMailSignIn = () =>
+    new Promise<"works">((resolve) => {
+      answer = resolve;
+    });
+  const user = show({ ...fake, saveMailbox, tryMailSignIn });
+  await user.click(
+    await screen.findByRole("button", { name: "Add a mailbox" }),
+  );
+  await user.click(await screen.findByRole("button", { name: "Use Gmail" }));
+  await user.type(screen.getByLabelText("Gmail address"), "ada@gmail.com");
+  await user.type(screen.getByLabelText("App password"), "abcdefghijklmnop");
+  const owner = screen.getByRole("combobox", { name: "Belongs to" });
+  await user.click(owner);
+  const [, someone] = await screen.findAllByRole("option");
+  // Pressed without closing the list first, as a script or a fast finger does.
+  fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  await waitFor(() => expect(owner.matches(":disabled")).toBe(true));
+  fireEvent.click(someone as HTMLElement);
+  for (const locked of [
+    screen.getByLabelText("Gmail address"),
+    screen.getByLabelText("App password"),
+    screen.getByRole("button", { name: "Use another mail account" }),
+  ]) {
+    expect(locked.matches(":disabled")).toBe(true);
+  }
+  expect(owner.textContent).toContain("Household");
+  answer("works");
+  await screen.findByText("Connected");
+  expect(saveMailbox.mock.calls[0]?.[0].ownerPersonId).toBeNull();
+  expect(owner.textContent).toContain("Household");
 });
 
 it("goes back from Gmail to another provider, and keeps what was typed", async () => {
@@ -103,7 +154,7 @@ it("goes back from Gmail to another provider, and keeps what was typed", async (
   await user.type(smtpPort as HTMLElement, "587");
   await user.click(screen.getByRole("radio", { name: "STARTTLS" }));
   await user.click(screen.getByRole("button", { name: "Use Gmail" }));
-  screen.getByDisplayValue("imap.gmail.com");
+  screen.getByLabelText("Gmail address");
   await user.click(
     screen.getByRole("button", { name: "Use another mail account" }),
   );

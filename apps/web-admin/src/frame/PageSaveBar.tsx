@@ -39,8 +39,11 @@ export function PageScroll({ children }: { children: ReactNode }) {
  */
 export function PageSaveBar({
   problem,
+  isHidden = false,
   ...bar
 }: SaveBarProps & {
+  /** The page has a button of its own that saves. What went wrong still shows. */
+  isHidden?: boolean;
   /** Why the last save failed, shown right above the bar. */
   problem?: string;
 }) {
@@ -59,11 +62,14 @@ export function PageSaveBar({
   const shown = (
     <>
       {problem ? (
-        <Banner kind="error" className={bar.changeCount > 0 ? "mb-2" : ""}>
+        <Banner
+          kind="error"
+          className={bar.changeCount > 0 && !isHidden ? "mb-2" : ""}
+        >
           {problem}
         </Banner>
       ) : null}
-      <SaveBar {...bar} />
+      {isHidden ? null : <SaveBar {...bar} />}
     </>
   );
   if (slot === undefined) {
