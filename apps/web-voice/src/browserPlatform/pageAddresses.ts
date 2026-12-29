@@ -59,6 +59,8 @@ export function createPageAddresses(): PageAddresses {
   let isAllowed = false;
   // The page that shows is on the second entry of the first page.
   let isFirstAgain = false;
+  // The first page, as it is called now: its address may have been replaced.
+  let shown = "";
 
   // Made once, before anything comes after the first page: a new entry drops
   // what Forward would go to.
@@ -68,7 +70,8 @@ export function createPageAddresses(): PageAddresses {
     entry += 1;
     isFirstAgain = true;
     const state: EntryState = { heemEntry: entry, isFirstAgain };
-    history.pushState(state, "", window.location.href);
+    shown = window.location.href;
+    history.pushState(state, "", shown);
   };
 
   const show = (address: string, inPlace: boolean) => {
@@ -79,6 +82,7 @@ export function createPageAddresses(): PageAddresses {
     if (inPlace || isThere) {
       const state: EntryState = { heemEntry: entry, heemBefore, isFirstAgain };
       history.replaceState(state, "", urlOf(path));
+      if (isFirstAgain) shown = window.location.href;
       return;
     }
     const left = read();
@@ -101,6 +105,7 @@ export function createPageAddresses(): PageAddresses {
   const onChange: PageAddresses["onChange"] = ({ holdsInput, leave, goTo }) => {
     entry = stateNow().heemEntry ?? 0;
     isFirstAgain = stateNow().isFirstAgain ?? false;
+    shown = window.location.href;
     isAllowed = false;
     isBeginningAgain = false;
     // The browser goes back to the page that still shows: nothing to follow.
@@ -118,9 +123,31 @@ export function createPageAddresses(): PageAddresses {
       returnWait = setTimeout(comeBack, RETURN_WAIT_MS);
     };
 
+    const stopWaitingForTouch = () => {
+      window.removeEventListener("pointerdown", onTouch, true);
+      window.removeEventListener("keydown", onTouch, true);
+    };
+    const onTouch = () => {
+      stopWaitingForTouch();
+      comeBack();
+    };
+    /**
+     * On the lower entry of the first page, so the person means what was before
+     * Heem. With nothing there the browser stays, and does not say so. Whoever
+     * goes on here is put back on the upper entry, which keeps Forward.
+     */
+    const leaveHeem = () => {
+      history.replaceState(stateNow(), "", shown);
+      window.addEventListener("pointerdown", onTouch, true);
+      window.addEventListener("keydown", onTouch, true);
+      history.back();
+    };
+
     const onPop = () => {
+      if (stateNow().isFirstAgain) shown = window.location.href;
       const arrived = entryNow();
       const steps = arrived - entry;
+      stopWaitingForTouch();
       if (steps === 0) {
         clearTimeout(returnWait);
         isReturning = false;
@@ -128,14 +155,14 @@ export function createPageAddresses(): PageAddresses {
       }
       if (isReturning) return;
       const follow = () => {
-        const isOutOfHeem = isFirstAgain && steps < 0;
+        isAllowed = false;
+        if (isFirstAgain && steps < 0) {
+          leaveHeem();
+          return;
+        }
         entry = arrived;
         isFirstAgain = stateNow().isFirstAgain ?? false;
-        isAllowed = false;
-        // The same page is below it, so the person means what was before Heem.
-        // Without anything there the browser stays.
-        if (isOutOfHeem) history.back();
-        else goTo(read());
+        goTo(read());
       };
       if (isAllowed) {
         follow();
@@ -164,6 +191,7 @@ export function createPageAddresses(): PageAddresses {
     window.addEventListener("beforeunload", onUnload);
     return () => {
       clearTimeout(returnWait);
+      stopWaitingForTouch();
       window.removeEventListener("popstate", onPop);
       window.removeEventListener("beforeunload", onUnload);
     };

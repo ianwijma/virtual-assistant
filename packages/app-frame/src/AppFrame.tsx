@@ -272,13 +272,13 @@ export function AppFrame({
       closeWindow();
       return;
     }
-    // The way back is that of the browser, so the two never go in a circle.
+    // The way back is that of the browser. Settings that were opened by their own
+    // address have none: the screen behind them is then a page after them.
     const steps = addresses && stepsOutOfSettings(addresses.before());
     if (steps !== undefined) {
       addresses?.goBack(steps);
       return;
     }
-    takePlace();
     setScreen(before.current.pop() ?? (isSetUp ? "main" : "setup"));
   };
 

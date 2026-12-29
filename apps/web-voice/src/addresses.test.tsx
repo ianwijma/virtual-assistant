@@ -180,17 +180,38 @@ test("who stays after Escape is asked again by Back", async () => {
   expect(toggle.getAttribute("aria-checked")).toBe("true");
 });
 
-test("a first page without anything open is left by one Back", async () => {
+test("one Back leaves a first page, and with nothing before it Forward is kept", async () => {
   await openAt("/app/timeline");
   await isAt("/app/timeline");
   await press("Lists");
   await isAt("/app/lists");
   await go(-1);
   await isAt("/app/timeline");
+  // As in a tab with nothing before Heem.
   const back = vi.spyOn(history, "back").mockImplementation(() => {});
   await go(-1);
   expect(back).toHaveBeenCalledOnce();
   back.mockRestore();
+  await act(async () => {
+    fireEvent.pointerDown(document.body);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  await go(1);
+  await isAt("/app/lists");
+});
+
+test("the settings as the first page have the screen behind them after them", async () => {
+  isWide = false;
+  await openAt("/app/settings");
+  await press("Look");
+  await isAt("/app/settings/look");
+  await press("Settings");
+  await isAt("/app/settings");
+  await press("Back");
+  await isAt("/app/overview");
+  await go(-1);
+  await isAt("/app/settings");
+  await screen.findByRole("button", { name: "Look" });
 });
 
 test("Back closes a sheet on the first page too, and Forward is kept", async () => {
