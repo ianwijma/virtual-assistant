@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import type { Bridge, Notification } from "@heem/bridge";
+import type { Notification } from "@heem/bridge";
+import type { SavedCopyBridge } from "@heem/bridge/saved-copy-worker";
 import {
   act,
   cleanup,
@@ -51,7 +52,7 @@ test("a touch on the browser's notification opens what its row opens", async () 
   let tap: (notificationId: string) => void = () => {};
   let deliver: (body: object) => void = () => {};
   // The dev server's home, which the test can also send a notification from.
-  const open = async (events: CoreEvents): Promise<Bridge> => {
+  const open = async (events: CoreEvents): Promise<SavedCopyBridge> => {
     const bridge = openFakeCore("personal", events);
     return {
       ...bridge,
