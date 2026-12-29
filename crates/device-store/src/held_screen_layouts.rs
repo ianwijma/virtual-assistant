@@ -1,8 +1,6 @@
 //! The screen layouts the device holds from the server (`held_screen_layouts`):
 //! one row per screen, the newest kept.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use heem_core::layouts::{HeldLayoutStore, ScreenLayout};
 use rusqlite::{OptionalExtension, params};
 
@@ -42,9 +40,7 @@ impl HeldLayoutStore for DeviceStore {
     }
 
     fn put(&self, layout: ScreenLayout) {
-        let received_at = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_millis() as i64);
+        let received_at = crate::now().0;
         let result = self.lock().and_then(|connection| {
             connection
                 .execute(

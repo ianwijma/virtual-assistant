@@ -1,75 +1,13 @@
-// Runs inside the Web Worker. Loads the core as WebAssembly and passes text through.
+// Runs inside the Web Worker of the admin panel, whose core keeps its state
+// only for the tab. The page's first message is `{ init: { tabStorage } }`.
 import init, { WasmBridge } from "#heem-bridge-wasm";
+import { postToPage, runCore } from "./worker-core";
 
-// Only the worker globals used here.
-const scope = self as unknown as {
-  postMessage(
-    message:
-      | string
-      | { failed: string; error: string }
-      | { tabStorage: string },
-  ): void;
-  addEventListener(
-    type: "message",
-    listener: (event: MessageEvent) => void,
-  ): void;
-};
-
-let core: WasmBridge | undefined;
-// Text that arrives before the core exists waits here, in order.
-let queue: string[] | undefined = [];
-// The page's first message: `{ init: { tabStorage } }`. Undefined until it comes.
-let tabStorage: string | null | undefined;
-let wasmReady = false;
-
-function forward(text: string) {
-  core?.send(text).catch((error) => {
-    console.error("bridge worker: send failed", error);
-    // Tell the page which message failed, so it can reject the request.
-    scope.postMessage({ failed: text, error: String(error) });
-  });
-}
-
-// Set when init failed: nothing is queued or forwarded any more.
-let failed = false;
-
-// The core starts once the wasm is loaded and the page's init message is in.
-function start() {
-  if (!wasmReady || tabStorage === undefined || core || failed) return;
-  core = new WasmBridge(
-    (text) => scope.postMessage(text),
-    tabStorage,
-    (text) => scope.postMessage({ tabStorage: text }),
+runCore(init, (first) => {
+  const kept = (first as { tabStorage?: unknown } | undefined)?.tabStorage;
+  return new WasmBridge(
+    postToPage,
+    typeof kept === "string" ? kept : null,
+    (text) => postToPage({ tabStorage: text }),
   );
-  const waiting = queue ?? [];
-  queue = undefined;
-  for (const text of waiting) forward(text);
-}
-
-scope.addEventListener("message", (event) => {
-  if (failed) return;
-  const data: unknown = event.data;
-  if (typeof data === "string") {
-    if (queue) queue.push(data);
-    else forward(data);
-  } else if (typeof data === "object" && data !== null && "init" in data) {
-    const kept = (data as { init?: { tabStorage?: unknown } }).init?.tabStorage;
-    tabStorage = typeof kept === "string" ? kept : null;
-    start();
-  }
 });
-
-init()
-  .then(() => {
-    wasmReady = true;
-    start();
-  })
-  .catch((error) => {
-    failed = true;
-    queue = undefined;
-    // Throw outside the promise: it becomes the worker's `error` event,
-    // which the page side turns into a failed bridge.
-    setTimeout(() => {
-      throw error;
-    });
-  });

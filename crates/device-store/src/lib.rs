@@ -1,6 +1,10 @@
 //! The device store: SQLite on the device, behind the core's typed stores.
 //! Each store keeps its state in a table of its own, so the outbox, the read
 //! positions, the saved events, the sign-in and the last page survive a restart.
+//!
+//! It runs in the installed app and in a browser. Only where it is kept
+//! differs, see `place.rs`. In a browser a change counts once
+//! [`DeviceStore::saved`] says so.
 pub mod batch_timers;
 pub mod chosen_microphones;
 pub mod clipboard;
@@ -17,6 +21,7 @@ pub mod launcher_action_uses;
 pub mod lists;
 mod person_photos;
 pub mod phone_settings;
+mod place;
 pub mod refused_changes;
 pub mod refused_values;
 pub mod room_light_readings;
@@ -25,6 +30,7 @@ mod server_addresses;
 pub use server_addresses::kind_of_address;
 pub mod setting_values;
 pub mod signed_in_device;
+mod store_connection;
 pub mod system_calendar;
 pub mod timers;
 mod unconfirmed_receipts;
@@ -34,16 +40,16 @@ mod wallpaper_pictures;
 #[cfg(test)]
 mod tests;
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use heem_core::ports::PortError;
 use heem_core::ports::storage::{
     KeptSignIn, LastPageStore, OutboxStore, ReadPositionStore, SavedEventStore, SignInStore,
     SyncStores,
 };
+use heem_core::ports::{PortError, SendOutsideWasm, SyncOutsideWasm};
 use heem_protocol::ids::{
     ChangeId, Credential, DeviceId, LogId, PersonId, Seq, Timestamp, Version,
 };
@@ -51,6 +57,12 @@ use heem_protocol::sync::{Change, LogEvent, LogPosition, RefusedChange};
 use include_dir::{Dir, include_dir};
 use rusqlite::{Connection, OptionalExtension, params};
 use rusqlite_migration::Migrations;
+
+pub use place::SaveFailureObserver;
+use place::StorePlace;
+#[cfg(target_arch = "wasm32")]
+pub use place::in_browser::BrowserOpenError;
+pub use store_connection::StoreConnection;
 
 static MIGRATION_FILES: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/src/migrations");
 
@@ -60,11 +72,18 @@ static MIGRATIONS: LazyLock<Migrations<'static>> = LazyLock::new(|| {
 });
 
 /// The time now.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn now() -> Timestamp {
-    let elapsed = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
+    let elapsed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
     Timestamp(i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// The time now. Rust has no clock of its own in a browser.
+#[cfg(target_arch = "wasm32")]
+pub fn now() -> Timestamp {
+    Timestamp(js_sys::Date::now() as i64)
 }
 
 /// A failed SQLite call, as the core's ports report it.
@@ -125,24 +144,31 @@ fn make_private(path: &Path) -> std::io::Result<()> {
     file.set_permissions(Permissions::from_mode(0o600))
 }
 
-#[cfg(not(unix))]
+#[cfg(all(not(unix), not(target_arch = "wasm32")))]
 fn make_private(_path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The SQLite file on the device. Clones share one connection.
+/// Bring a new connection to the latest migration.
+fn migrate(connection: &mut Connection) -> Result<(), PortError> {
+    // The lines of a list go with their list.
+    connection
+        .pragma_update(None, "foreign_keys", "ON")
+        .map_err(port_error)?;
+    MIGRATIONS
+        .to_latest(connection)
+        .map_err(|e| PortError::other(format!("device store migration: {e}")))
+}
+
+/// The SQLite database on the device. Clones share one connection.
 #[derive(Clone)]
 pub struct DeviceStore {
     connection: Arc<Mutex<Connection>>,
-    /// Where the zips of figure packages are kept: `figures`, next to the file.
-    figures_folder: PathBuf,
-    /// Where the photos of people are kept: `person_photos`, next to the file.
-    person_photos_folder: PathBuf,
-    /// Where the wallpaper pictures of the assigned gallery are kept:
-    /// `wallpapers`, next to the file.
-    wallpapers_folder: PathBuf,
+    /// Where the database and the files next to it are kept.
+    place: Arc<dyn StorePlace>,
     /// Where the bytes of image and file copies are kept: `clipboard_contents`,
-    /// next to the file.
+    /// next to the file. For what needs a real path, such as pasting a file.
+    #[cfg(not(target_arch = "wasm32"))]
     clipboard_contents_folder: PathBuf,
     /// Counts the resets of the sync state, so a fold that read events before
     /// a reset writes nothing after it.
@@ -159,22 +185,45 @@ pub struct DeviceStore {
     /// See [`DeviceStore::timer_fold`]. Taken before the connection.
     timer_folds: Arc<Mutex<()>>,
     /// Told after the outbox got or lost a change.
-    outbox_observer: Arc<OnceLock<OutboxObserver>>,
+    outbox_observer: Arc<OnceLock<Box<dyn OutboxObserver>>>,
 }
 
-type OutboxObserver = Box<dyn Fn() + Send + Sync>;
+/// Told after the outbox got or lost a change.
+pub trait OutboxObserver: Fn() + SendOutsideWasm + SyncOutsideWasm + 'static {}
+impl<T: Fn() + SendOutsideWasm + SyncOutsideWasm + 'static> OutboxObserver for T {}
 
 impl DeviceStore {
-    /// Call `observer` after each committed write that adds changes to the
-    /// outbox or takes them out. Only the first observer is kept.
-    pub fn observe_outbox(&self, observer: impl Fn() + Send + Sync + 'static) {
+    /// Call `observer` after each write that adds changes to the outbox or
+    /// takes them out, once it is really stored. Only the first observer is
+    /// kept.
+    pub fn observe_outbox(&self, observer: impl OutboxObserver) {
         let _ = self.outbox_observer.set(Box::new(observer));
     }
 
     fn outbox_changed(&self) {
-        if let Some(observer) = self.outbox_observer.get() {
-            observer();
-        }
+        let observer = self.outbox_observer.clone();
+        self.place.when_saved(Box::new(move || {
+            if let Some(observer) = observer.get() {
+                observer();
+            }
+        }));
+    }
+
+    /// Call `observer` with the reason of every save that fails, also of one
+    /// nobody waits for. What was not stored is undone by then. Writes that
+    /// fail together are told once. On a disk a write reports its own failure,
+    /// so nothing is told there.
+    pub fn observe_save_failures(&self, observer: impl SaveFailureObserver) {
+        self.place.observe_save_failures(Box::new(observer));
+    }
+
+    /// Wait until everything written so far is really stored. An error means
+    /// that it is undone. On a disk it is stored already.
+    ///
+    /// The functions that are not async only start to store what they write:
+    /// call this before you say that it is saved.
+    pub async fn saved(&self) -> Result<(), PortError> {
+        self.place.saved().await
     }
 
     /// The kept sign-in, read at once. None once home has removed the device,
@@ -206,32 +255,50 @@ impl DeviceStore {
             .map_err(port_error)
     }
 
+    /// Open (or create) the store called `name` in this browser and bring it to
+    /// the latest migration. It is taken from whoever had it open, such as an
+    /// older tab.
+    #[cfg(target_arch = "wasm32")]
+    pub async fn open_in_browser(name: &str) -> Result<Self, BrowserOpenError> {
+        let database = heem_browser_database::BrowserDatabase::open(name).await?;
+        let mut connection = database.connect()?;
+        migrate(&mut connection)?;
+        database.save().await?;
+        // The browser has no threads, so `Send` and `Sync` do not matter.
+        #[allow(clippy::arc_with_non_send_sync)]
+        let place = Arc::new(place::in_browser::BrowserPlace::new(database));
+        Ok(Self {
+            connection: Arc::new(Mutex::new(connection)),
+            place,
+            reset_generation: Arc::new(AtomicU64::new(0)),
+            closed: Arc::default(),
+            waiting_person: Arc::default(),
+            waiting_device: Arc::default(),
+            timer_folds: Arc::default(),
+            outbox_observer: Arc::default(),
+        })
+    }
+
     /// Open (or create) the file and bring it to the latest migration.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn open(path: impl AsRef<Path>) -> Result<Self, PortError> {
         let path = path.as_ref();
         make_private(path)
             .map_err(|e| PortError::other(format!("device store: private file: {e}")))?;
         let mut connection = Connection::open(path).map_err(port_error)?;
         connection
-            .busy_timeout(Duration::from_secs(5))
+            .busy_timeout(std::time::Duration::from_secs(5))
             .map_err(port_error)?;
         // `journal_mode` returns a row, so it is read as a query.
         connection
             .query_row("PRAGMA journal_mode=WAL", [], |_| Ok(()))
             .map_err(port_error)?;
-        // The lines of a list go with their list.
-        connection
-            .pragma_update(None, "foreign_keys", "ON")
-            .map_err(port_error)?;
-        MIGRATIONS
-            .to_latest(&mut connection)
-            .map_err(|e| PortError::other(format!("device store migration: {e}")))?;
+        migrate(&mut connection)?;
+        let folder = path.parent().unwrap_or(Path::new("")).to_owned();
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
-            figures_folder: path.with_file_name("figures"),
-            person_photos_folder: path.with_file_name("person_photos"),
-            wallpapers_folder: path.with_file_name("wallpapers"),
-            clipboard_contents_folder: path.with_file_name("clipboard_contents"),
+            clipboard_contents_folder: folder.join(place::CLIPBOARD_CONTENTS_FOLDER),
+            place: Arc::new(place::on_disk::FolderOnDisk(folder)),
             reset_generation: Arc::new(AtomicU64::new(0)),
             closed: Arc::default(),
             waiting_person: Arc::default(),
@@ -250,9 +317,16 @@ impl DeviceStore {
         }
     }
 
-    /// The connection. An error once the store is closed.
-    pub fn lock(&self) -> Result<MutexGuard<'_, Connection>, PortError> {
+    /// The connection, also of a closed store.
+    fn lock_also_closed(&self) -> Result<StoreConnection<'_>, PortError> {
         let connection = self.connection.lock().map_err(poisoned)?;
+        Ok(StoreConnection::new(connection, &*self.place))
+    }
+
+    /// The connection. An error once the store is closed. What is changed
+    /// through it starts to be stored when it is let go.
+    pub fn lock(&self) -> Result<StoreConnection<'_>, PortError> {
+        let connection = self.lock_also_closed()?;
         if self.closed.load(Ordering::SeqCst) {
             return Err(PortError::other("device store: closed"));
         }
@@ -287,7 +361,7 @@ impl DeviceStore {
         person: Option<&PersonId>,
         signed_in_at_ms: i64,
     ) -> Result<(), PortError> {
-        let mut connection = self.connection.lock().map_err(poisoned)?;
+        let mut connection = self.lock_also_closed()?;
         let transaction = connection.transaction().map_err(port_error)?;
         write_kept_sign_in(&transaction, sign_in)?;
         signed_in_device::write_signed_in_device(&transaction, device, signed_in_at_ms)?;
@@ -405,45 +479,24 @@ fn insert_outbox_change(connection: &Connection, change: &Change) -> Result<(), 
     refused_changes::forget_replaced(connection, change)
 }
 
-#[async_trait::async_trait]
-impl OutboxStore for DeviceStore {
-    async fn add(&self, change: Change) -> Result<(), PortError> {
-        let mut connection = self.lock()?;
-        let transaction = connection.transaction().map_err(port_error)?;
-        insert_outbox_change(&transaction, &change)?;
-        transaction.commit().map_err(port_error)?;
-        drop(connection);
-        self.outbox_changed();
-        Ok(())
-    }
+/// The changes in the outbox, oldest first.
+fn outbox_changes(connection: &Connection) -> Result<Vec<Change>, PortError> {
+    let mut statement = connection
+        .prepare(
+            "SELECT change_id, log_id, record_key, based_on_version, event_kind, \
+             event_fields_json, creates_record FROM outbox_changes ORDER BY outbox_position",
+        )
+        .map_err(port_error)?;
+    let rows = statement
+        .query_map([], OutboxRow::read)
+        .map_err(port_error)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(port_error)?;
+    rows.into_iter().map(OutboxRow::into_change).collect()
+}
 
-    async fn rebase(&self, change_id: &ChangeId, based_on: Version) -> Result<(), PortError> {
-        self.lock()?
-            .execute(
-                "UPDATE outbox_changes SET based_on_version = ?2 WHERE change_id = ?1",
-                params![change_id.0, to_sql_integer(based_on.0)?],
-            )
-            .map(|_| ())
-            .map_err(port_error)
-    }
-
-    async fn waiting(&self) -> Result<Vec<Change>, PortError> {
-        let connection = self.lock()?;
-        let mut statement = connection
-            .prepare(
-                "SELECT change_id, log_id, record_key, based_on_version, event_kind, \
-                 event_fields_json, creates_record FROM outbox_changes ORDER BY outbox_position",
-            )
-            .map_err(port_error)?;
-        let rows = statement
-            .query_map([], OutboxRow::read)
-            .map_err(port_error)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(port_error)?;
-        rows.into_iter().map(OutboxRow::into_change).collect()
-    }
-
-    async fn remove(&self, change_ids: Vec<ChangeId>) -> Result<(), PortError> {
+impl DeviceStore {
+    fn remove_changes(&self, change_ids: &[ChangeId]) -> Result<(), PortError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
         for change_id in change_ids {
@@ -454,17 +507,14 @@ impl OutboxStore for DeviceStore {
                 )
                 .map_err(port_error)?;
         }
-        transaction.commit().map_err(port_error)?;
-        drop(connection);
-        self.outbox_changed();
-        Ok(())
+        transaction.commit().map_err(port_error)
     }
 
     /// The answered changes leave the outbox, the refused ones are kept for the person to
     /// choose, and a timer a refused change was about shows as it stands again, in one
     /// transaction: a stop in between cannot leave a timer hidden, or paused, or lose what
     /// the person wrote.
-    async fn remove_answered(
+    fn remove_answered_changes(
         &self,
         accepted: Vec<ChangeId>,
         refused: Vec<RefusedChange>,
@@ -498,14 +548,66 @@ impl OutboxStore for DeviceStore {
                 )
                 .map_err(port_error)?;
         }
-        transaction.commit().map_err(port_error)?;
-        drop(connection);
+        transaction.commit().map_err(port_error)
+    }
+}
+
+// Every write of the stores below counts, and is told, only once it is stored.
+
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+impl OutboxStore for DeviceStore {
+    async fn add(&self, change: Change) -> Result<(), PortError> {
+        {
+            let mut connection = self.lock()?;
+            let transaction = connection.transaction().map_err(port_error)?;
+            insert_outbox_change(&transaction, &change)?;
+            transaction.commit().map_err(port_error)?;
+        }
+        self.saved().await?;
+        self.outbox_changed();
+        Ok(())
+    }
+
+    async fn rebase(&self, change_id: &ChangeId, based_on: Version) -> Result<(), PortError> {
+        self.lock()?
+            .execute(
+                "UPDATE outbox_changes SET based_on_version = ?2 WHERE change_id = ?1",
+                params![change_id.0, to_sql_integer(based_on.0)?],
+            )
+            .map_err(port_error)?;
+        self.saved().await
+    }
+
+    /// Nothing is given that is not stored yet: it would be sent, and could
+    /// still be undone.
+    async fn waiting(&self) -> Result<Vec<Change>, PortError> {
+        let waiting = outbox_changes(&*self.lock()?)?;
+        self.saved().await?;
+        Ok(waiting)
+    }
+
+    async fn remove(&self, change_ids: Vec<ChangeId>) -> Result<(), PortError> {
+        self.remove_changes(&change_ids)?;
+        self.saved().await?;
+        self.outbox_changed();
+        Ok(())
+    }
+
+    async fn remove_answered(
+        &self,
+        accepted: Vec<ChangeId>,
+        refused: Vec<RefusedChange>,
+    ) -> Result<(), PortError> {
+        self.remove_answered_changes(accepted, refused)?;
+        self.saved().await?;
         self.outbox_changed();
         Ok(())
     }
 }
 
-#[async_trait::async_trait]
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 impl ReadPositionStore for DeviceStore {
     async fn position(&self, log: &LogId) -> Result<Option<Seq>, PortError> {
         let seq: Option<i64> = self
@@ -551,7 +653,7 @@ impl ReadPositionStore for DeviceStore {
                 params![log_id_text(log), to_sql_integer(seq.0)?],
             )
             .map_err(port_error)?;
-        Ok(())
+        self.saved().await
     }
 }
 
@@ -590,9 +692,8 @@ impl SavedEventRow {
     }
 }
 
-#[async_trait::async_trait]
-impl SavedEventStore for DeviceStore {
-    async fn save(&self, log: &LogId, events: Vec<LogEvent>) -> Result<(), PortError> {
+impl DeviceStore {
+    fn save_events(&self, log: &LogId, events: Vec<LogEvent>) -> Result<(), PortError> {
         let log_id = log_id_text(log);
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
@@ -617,6 +718,15 @@ impl SavedEventStore for DeviceStore {
                 .map_err(port_error)?;
         }
         transaction.commit().map_err(port_error)
+    }
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+impl SavedEventStore for DeviceStore {
+    async fn save(&self, log: &LogId, events: Vec<LogEvent>) -> Result<(), PortError> {
+        self.save_events(log, events)?;
+        self.saved().await
     }
 
     async fn after(&self, log: &LogId, after: Seq) -> Result<Vec<LogEvent>, PortError> {
@@ -648,21 +758,13 @@ impl SavedEventStore for DeviceStore {
                 params![log_id_text(log), record_key],
             )
             .map_err(port_error)?;
-        Ok(())
+        self.saved().await
     }
 }
 
-#[async_trait::async_trait]
-impl SignInStore for DeviceStore {
-    async fn kept(&self) -> Result<Option<KeptSignIn>, PortError> {
-        self.last_kept_sign_in()
-    }
-
-    /// Replaces the sign-in. Pairing with a server whose address or pinned key
-    /// differs from the kept one empties the sync state, in the same transaction.
-    /// With no kept sign-in, or the same server and key, the state stays. The
-    /// person of the sign-in, told just before, is written with it and stays.
-    async fn keep(&self, sign_in: KeptSignIn) -> Result<(), PortError> {
+impl DeviceStore {
+    /// See [`SignInStore::keep`]. True when the sync state was emptied.
+    fn replace_sign_in(&self, sign_in: &KeptSignIn) -> Result<bool, PortError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
         let previous: Option<(String, Option<String>)> = transaction
@@ -692,7 +794,7 @@ impl SignInStore for DeviceStore {
             empty_sync_state(&transaction)?;
             self.reset_generation.fetch_add(1, Ordering::SeqCst);
         }
-        write_kept_sign_in(&transaction, &sign_in)?;
+        write_kept_sign_in(&transaction, sign_in)?;
         if let Some(person) = person {
             signed_in_device::write_signed_in_person(&transaction, person.as_ref())?;
         }
@@ -704,17 +806,52 @@ impl SignInStore for DeviceStore {
         transaction.commit().map_err(port_error)?;
         *self.waiting_person() = None;
         *self.waiting_device() = None;
-        drop(connection);
+        Ok(switched)
+    }
+
+    /// Removes the files that belong to the person who signed in. The rows go
+    /// with the sync state. Every folder is tried, and the first error is given.
+    async fn remove_personal_files(&self) -> Result<(), PortError> {
+        let mut removed = Ok(());
+        for folder in [
+            place::PERSON_PHOTOS_FOLDER,
+            place::WALLPAPERS_FOLDER,
+            place::CLIPBOARD_CONTENTS_FOLDER,
+        ] {
+            let result = self.place.remove_folder(folder).await;
+            if let Err(error) = &result {
+                eprintln!("heem: {error}");
+            }
+            removed = removed.and(result);
+        }
+        removed
+    }
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+impl SignInStore for DeviceStore {
+    async fn kept(&self) -> Result<Option<KeptSignIn>, PortError> {
+        self.last_kept_sign_in()
+    }
+
+    /// Replaces the sign-in. Pairing with a server whose address or pinned key
+    /// differs from the kept one empties the sync state, in the same transaction.
+    /// With no kept sign-in, or the same server and key, the state stays. The
+    /// person of the sign-in, told just before, is written with it and stays.
+    async fn keep(&self, sign_in: KeptSignIn) -> Result<(), PortError> {
+        let switched = self.replace_sign_in(&sign_in)?;
+        self.saved().await?;
         if switched {
             self.outbox_changed();
-            self.remove_person_photo_files();
-            self.remove_wallpaper_picture_files();
-            self.remove_clipboard_content_files();
+            // The new sign-in is kept, also when an old file stays behind.
+            let _ = self.remove_personal_files().await;
         }
         Ok(())
     }
 
-    /// Forgets the sign-in and empties the sync state, in one transaction.
+    /// Forgets the sign-in and empties the sync state, in one transaction. It
+    /// returns once that is stored and the files are gone.
     async fn forget(&self) -> Result<(), PortError> {
         {
             let mut connection = self.lock()?;
@@ -728,11 +865,9 @@ impl SignInStore for DeviceStore {
             *self.waiting_person() = None;
             *self.waiting_device() = None;
         }
+        self.saved().await?;
         self.outbox_changed();
-        self.remove_person_photo_files();
-        self.remove_wallpaper_picture_files();
-        self.remove_clipboard_content_files();
-        Ok(())
+        self.remove_personal_files().await
     }
 }
 
@@ -792,7 +927,30 @@ fn empty_sync_state(transaction: &rusqlite::Transaction<'_>) -> Result<(), PortE
     Ok(())
 }
 
-#[async_trait::async_trait]
+impl DeviceStore {
+    /// A voice step that is left stays so while the page is elsewhere, such as
+    /// when home could not be reached, until the page says that it is done.
+    fn replace_last_page(&self, location: &str) -> Result<(), PortError> {
+        let connection = self.lock()?;
+        if location == VOICE_STEP_DONE_PAGE {
+            return write_last_page(&connection, "main");
+        }
+        let step_is_left: bool = connection
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM last_page WHERE page_location = ?1)",
+                [VOICE_STEP_PAGE],
+                |row| row.get(0),
+            )
+            .map_err(port_error)?;
+        if step_is_left {
+            return Ok(());
+        }
+        write_last_page(&connection, location)
+    }
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 impl LastPageStore for DeviceStore {
     /// None once home has removed the device: the page then starts with the
     /// set-up. It is still there for the same person.
@@ -811,30 +969,15 @@ impl LastPageStore for DeviceStore {
             .map_err(port_error)
     }
 
-    /// A voice step that is left stays so while the page is elsewhere, such as
-    /// when home could not be reached, until the page says that it is done.
     async fn keep(&self, location: String) -> Result<(), PortError> {
-        let connection = self.lock()?;
-        if location == VOICE_STEP_DONE_PAGE {
-            return write_last_page(&connection, "main");
-        }
-        let step_is_left: bool = connection
-            .query_row(
-                "SELECT EXISTS (SELECT 1 FROM last_page WHERE page_location = ?1)",
-                [VOICE_STEP_PAGE],
-                |row| row.get(0),
-            )
-            .map_err(port_error)?;
-        if step_is_left {
-            return Ok(());
-        }
-        write_last_page(&connection, &location)
+        self.replace_last_page(&location)?;
+        self.saved().await
     }
 
     async fn forget(&self) -> Result<(), PortError> {
         self.lock()?
             .execute("DELETE FROM last_page", [])
             .map_err(port_error)?;
-        Ok(())
+        self.saved().await
     }
 }

@@ -36,7 +36,9 @@ futures-timer = { version = "3.0.4", features = ["wasm-bindgen"] }
 getrandom = "0.4.3"
 heem-ai = { path = "crates/ai" }
 heem-bridge = { path = "crates/bridge" }
+heem-browser-database = { path = "crates/browser-database" }
 heem-core = { path = "crates/core" }
+heem-device-store = { path = "crates/device-store" }
 heem-echo = { path = "crates/echo" }
 heem-figure = { path = "crates/figure" }
 heem-modules = { path = "crates/modules" }

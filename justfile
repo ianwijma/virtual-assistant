@@ -1,7 +1,8 @@
 # The one place for commands, Rust and TypeScript alike.
 
-# The eight crates that also build for the browser.
-wasm_crates := "-p heem-protocol -p heem-core -p heem-modules -p heem-ai -p heem-figure -p heem-bridge -p heem-bridge-wasm -p heem-browser-database"
+# The nine crates that also build for the browser, with the web app's part of
+# heem-bridge-wasm.
+wasm_crates := "-p heem-protocol -p heem-core -p heem-modules -p heem-ai -p heem-figure -p heem-bridge -p heem-bridge-wasm -p heem-browser-database -p heem-device-store --features heem-bridge-wasm/saved-copy"
 
 # List the recipes.
 default:
@@ -27,6 +28,8 @@ check:
     @just unused
     @echo "==> e2e"
     @just e2e
+    @echo "==> e2e-saved-copy"
+    @just e2e-saved-copy
     @echo "==> all checks passed"
 
 # Check that the Cargo.lock of every Tauri `src-tauri` folder is current. They
@@ -85,6 +88,13 @@ wasm-bundle:
     cargo build --release --target wasm32-unknown-unknown -p heem-bridge-wasm
     wasm-bindgen --target web --out-dir packages/bridge/wasm target/wasm32-unknown-unknown/release/heem_bridge_wasm.wasm
     wasm-opt -Oz -o packages/bridge/wasm/heem_bridge_wasm_bg.wasm packages/bridge/wasm/heem_bridge_wasm_bg.wasm
+
+# Build the web app's browser bundle into packages/bridge/wasm-app: the core
+# that keeps the saved copy in the browser, with SQLite.
+wasm-bundle-app:
+    cargo build --release --target wasm32-unknown-unknown -p heem-bridge-wasm --features saved-copy
+    wasm-bindgen --target web --out-dir packages/bridge/wasm-app target/wasm32-unknown-unknown/release/heem_bridge_wasm.wasm
+    wasm-opt -Oz -o packages/bridge/wasm-app/heem_bridge_wasm_bg.wasm packages/bridge/wasm-app/heem_bridge_wasm_bg.wasm
 
 # Find unused dependencies.
 unused:
@@ -147,3 +157,10 @@ e2e: admin-panel
     PLAYWRIGHT_SKIP_BROWSER_GC=1 bun run --filter @heem/web-admin e2e:browser
     bun run --filter @heem/web-admin e2e
     bun run --filter @heem/web-admin e2e:people
+
+# Test the saved copy of the web app in a browser, on a page of its own and
+# without a server.
+e2e-saved-copy: wasm-bundle-app
+    PLAYWRIGHT_SKIP_BROWSER_GC=1 bun run --filter @heem/bridge e2e:browser
+    bun run --filter @heem/bridge e2e:page
+    bun run --filter @heem/bridge e2e

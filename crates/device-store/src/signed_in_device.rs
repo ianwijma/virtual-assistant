@@ -77,6 +77,30 @@ pub struct SignedInGeneration {
     pub signed_in_at_ms: i64,
 }
 
+/// Whether a sign-in is kept and is still `generation`, on the caller's
+/// connection or transaction.
+pub(super) fn holds_sign_in(
+    connection: &Connection,
+    generation: Option<&SignedInGeneration>,
+) -> Result<bool, PortError> {
+    let signed_in: bool = connection
+        .query_row("SELECT EXISTS (SELECT 1 FROM kept_sign_in)", [], |row| {
+            row.get(0)
+        })
+        .map_err(port_error)?;
+    let now_kept: Option<(String, i64)> = connection
+        .query_row(
+            "SELECT device_id, signed_in_at FROM signed_in_device WHERE id = 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(port_error)?;
+    let same = now_kept.as_ref().map(|(device, at)| (device.as_str(), *at))
+        == generation.map(|kept| (kept.device.0.as_str(), kept.signed_in_at_ms));
+    Ok(signed_in && same)
+}
+
 impl DeviceStore {
     /// Keep the id the server gave this device, replacing an earlier one. The
     /// kept time is `signed_in_at_ms`, or one past an earlier row's time when

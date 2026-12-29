@@ -127,11 +127,11 @@ impl<F: FigurePackageFetch, S: FigurePackageStore + AssistantFigureStore> Figure
                 source: PackageSource::Shipped,
             });
         }
-        if let Some(loaded) = self.stored_copy(wanted) {
+        if let Some(loaded) = self.stored_copy(wanted).await {
             return Ok(loaded);
         }
         let _fetching = self.fetch_lock.lock().await;
-        if let Some(loaded) = self.stored_copy(wanted) {
+        if let Some(loaded) = self.stored_copy(wanted).await {
             return Ok(loaded);
         }
         let package_bytes = self.fetch.fetch(wanted).await?;
@@ -145,14 +145,16 @@ impl<F: FigurePackageFetch, S: FigurePackageStore + AssistantFigureStore> Figure
                 "the fetched figure package does not match its hash",
             ));
         }
-        self.store.keep(
-            StoredFigurePackage {
-                package_hash: wanted.clone(),
-                figure_id: figure.figure_id.clone(),
-                figure_version: figure.figure_version.clone(),
-            },
-            package_bytes.clone(),
-        );
+        self.store
+            .keep(
+                StoredFigurePackage {
+                    package_hash: wanted.clone(),
+                    figure_id: figure.figure_id.clone(),
+                    figure_version: figure.figure_version.clone(),
+                },
+                package_bytes.clone(),
+            )
+            .await;
         Ok(LoadedFigurePackage {
             package_bytes,
             source: PackageSource::Fetched,
@@ -160,8 +162,8 @@ impl<F: FigurePackageFetch, S: FigurePackageStore + AssistantFigureStore> Figure
     }
 
     /// The kept copy of a package, when it is there and still matches its hash.
-    fn stored_copy(&self, wanted: &str) -> Option<LoadedFigurePackage> {
-        let package_bytes = self.store.stored(wanted)?;
+    async fn stored_copy(&self, wanted: &str) -> Option<LoadedFigurePackage> {
+        let package_bytes = self.store.stored(wanted).await?;
         if package_bytes.len() > FIGURE_PACKAGE_MAX_BYTES || package_hash(&package_bytes) != wanted
         {
             return None;
@@ -204,11 +206,12 @@ mod tests {
     #[derive(Default)]
     struct KeptNothing(Mutex<Vec<String>>);
 
+    #[async_trait::async_trait]
     impl FigurePackageStore for KeptNothing {
-        fn stored(&self, _package_hash: &str) -> Option<Vec<u8>> {
+        async fn stored(&self, _package_hash: &str) -> Option<Vec<u8>> {
             None
         }
-        fn keep(&self, record: StoredFigurePackage, _package_bytes: Vec<u8>) {
+        async fn keep(&self, record: StoredFigurePackage, _package_bytes: Vec<u8>) {
             self.0.lock().unwrap().push(record.package_hash);
         }
     }
@@ -227,11 +230,12 @@ mod tests {
         assistants: Arc<Mutex<Vec<AssistantFigure>>>,
     }
 
+    #[async_trait::async_trait]
     impl FigurePackageStore for MemoryStore {
-        fn stored(&self, package_hash: &str) -> Option<Vec<u8>> {
+        async fn stored(&self, package_hash: &str) -> Option<Vec<u8>> {
             self.packages.lock().unwrap().get(package_hash).cloned()
         }
-        fn keep(&self, record: StoredFigurePackage, package_bytes: Vec<u8>) {
+        async fn keep(&self, record: StoredFigurePackage, package_bytes: Vec<u8>) {
             self.packages
                 .lock()
                 .unwrap()
@@ -313,7 +317,7 @@ mod tests {
         assert_eq!(loaded.package_bytes, package_bytes);
         assert_eq!(fetches.load(Ordering::SeqCst), 1);
         assert_eq!(
-            store.stored(&package_hash(&package_bytes)),
+            block_on(store.stored(&package_hash(&package_bytes))),
             Some(package_bytes)
         );
     }

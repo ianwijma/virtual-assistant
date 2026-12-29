@@ -1,0 +1,83 @@
+//! Where the store is kept: on the disk in an installed app, and in the
+//! browser's own storage in the web app. The tables and their rules are the
+//! same in both.
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) mod in_browser;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod on_disk;
+
+use heem_core::ports::{PortError, SendOutsideWasm, SyncOutsideWasm};
+use heem_protocol::device_copy::DeviceCopySaveFailure;
+
+/// The folder of the zips of figure packages.
+pub(crate) const FIGURES_FOLDER: &str = "figures";
+/// The folder of the photos of people.
+pub(crate) const PERSON_PHOTOS_FOLDER: &str = "person_photos";
+/// The folder of the wallpaper pictures of the assigned gallery.
+pub(crate) const WALLPAPERS_FOLDER: &str = "wallpapers";
+/// The folder of the bytes of image and file copies.
+pub(crate) const CLIPBOARD_CONTENTS_FOLDER: &str = "clipboard_contents";
+
+/// Told why a save failed.
+pub trait SaveFailureObserver:
+    Fn(DeviceCopySaveFailure) + SendOutsideWasm + SyncOutsideWasm + 'static
+{
+}
+impl<T: Fn(DeviceCopySaveFailure) + SendOutsideWasm + SyncOutsideWasm + 'static> SaveFailureObserver
+    for T
+{
+}
+
+/// The place the database and the files next to it are kept in.
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+pub(crate) trait StorePlace: SendOutsideWasm + SyncOutsideWasm {
+    /// The database changed: start storing it. Called in the same step as the
+    /// write, with no transaction open.
+    fn database_changed(&self);
+
+    /// Wait until everything written so far is really stored. When it is not,
+    /// it is undone.
+    async fn saved(&self) -> Result<(), PortError>;
+
+    /// Run `then` once everything written so far is really stored, and never
+    /// when it is undone.
+    fn when_saved(&self, then: Box<dyn FnOnce()>);
+
+    /// Tell `observer` of every save that fails, also of one nobody waits for.
+    fn observe_save_failures(&self, observer: Box<dyn SaveFailureObserver>);
+
+    /// Write a file next to the database. It counts once it is published.
+    async fn write_file(
+        &self,
+        folder: &str,
+        file_name: &str,
+        content: &[u8],
+    ) -> Result<Box<dyn WrittenFile>, PortError>;
+
+    /// The content of a file, or none when there is no such file.
+    async fn read_file(&self, folder: &str, file_name: &str) -> Result<Option<Vec<u8>>, PortError>;
+
+    /// Remove a file. It is no error when there is none.
+    async fn remove_file(&self, folder: &str, file_name: &str) -> Result<(), PortError>;
+
+    /// Remove a folder with all its files. It is no error when there is none.
+    async fn remove_folder(&self, folder: &str) -> Result<(), PortError>;
+}
+
+/// A file that is written and not yet used. Dropped, it is removed again.
+pub(crate) trait WrittenFile: SendOutsideWasm {
+    /// Take it into use, in place of one with the same name. It is one short
+    /// step, so it can go together with the row that names the file.
+    fn publish(self: Box<Self>) -> Result<(), PortError>;
+}
+
+/// Whether an id is a plain token, so that it can never name a path outside its
+/// folder.
+pub(crate) fn is_token(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}

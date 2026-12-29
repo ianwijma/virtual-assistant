@@ -62,11 +62,12 @@ struct MemoryStore {
     assistants: Mutex<Vec<ToldAssistantFigure>>,
 }
 
+#[async_trait::async_trait]
 impl FigurePackageStore for MemoryStore {
-    fn stored(&self, package_hash: &str) -> Option<Vec<u8>> {
+    async fn stored(&self, package_hash: &str) -> Option<Vec<u8>> {
         self.packages.lock().unwrap().get(package_hash).cloned()
     }
-    fn keep(&self, record: StoredFigurePackage, package_bytes: Vec<u8>) {
+    async fn keep(&self, record: StoredFigurePackage, package_bytes: Vec<u8>) {
         self.packages
             .lock()
             .unwrap()

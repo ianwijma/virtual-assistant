@@ -1,6 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "jsx": "react-jsx" },
-  "include": ["src", "demo"],
-  "exclude": ["demo/dist", "demo/src-tauri"]
+  "include": ["src", "demo", "e2e"],
+  "exclude": ["demo/dist", "demo/src-tauri", "e2e/dist"]
 }
