@@ -82,6 +82,21 @@ test("a browser is set up as a personal and as a household device", async ({
       await isSetUpAsPersonal(webApp);
     });
 
+    await test.step("each page has an address, for a reload and for Back", async () => {
+      const newList = webApp.getByRole("button", { name: "New list" });
+      await webApp.goto(`${address}timeline`);
+      await isSetUpAsPersonal(webApp);
+      await expect(webApp).toHaveURL(`${address}timeline`);
+      await area(webApp, "Lists").click();
+      await expect(newList).toBeVisible();
+      await expect(webApp).toHaveURL(`${address}lists`);
+      await webApp.reload();
+      await expect(newList).toBeVisible();
+      await webApp.goBack();
+      await expect(newList).toHaveCount(0);
+      await expect(webApp).toHaveURL(`${address}timeline`);
+    });
+
     await test.step("a list that is made there reaches home", async () => {
       await area(webApp, "Lists").click();
       await webApp.getByRole("button", { name: "New list" }).click();

@@ -292,6 +292,9 @@ in [the research](../../../reference/ios.md#the-web-app-on-an-iphone).
 - **Each page has an address of its own under `/app`,** such as
   `/app/timeline`. The server answers each of them with the one page of the
   web app, which finds its own way. A file that is not there is not found.
+  Loading a page anew opens that page again. After a sign-out, a reset, a
+  removal by home, or when another person takes over the browser, the web app
+  begins again at `/app/`: the address keeps nothing of the last person.
 - **The first screen of a household page is simple,** until its own screen is
   built: the Heem icon, the household's name, whether it is connected, and
   that it is a household device. It opens without home too, and says then that

@@ -190,6 +190,7 @@ export function followSignIn(
    */
   const leaveAfterRemoval = () => {
     isRemoved = true;
+    platform.forgetAddress();
     show({ at: "starting" });
     const isStored = () => forgetsWaiting().catch(() => false);
     store(async () => {

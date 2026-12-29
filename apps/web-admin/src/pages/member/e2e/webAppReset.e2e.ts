@@ -63,6 +63,7 @@ test("a personal browser is signed out, and reset without home", async ({
       expect(await devicesNamed("Laptop")).toHaveLength(1);
       await confirm(webApp, "Sign out", "Sign out");
       await expect(heading(webApp, "Hello")).toBeVisible();
+      await expect(webApp).toHaveURL(webAppAddress(server));
       expect(await devicesNamed("Laptop")).toEqual([]);
       await webApp.reload();
       await expect(heading(webApp, "Hello")).toBeVisible();
