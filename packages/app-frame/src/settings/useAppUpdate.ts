@@ -13,19 +13,18 @@ export function useAppUpdate(
   useEffect(() => {
     if (!api) return;
     let current = true;
-    let eventSeen = false;
-    const stop = api.onStatus(
-      (next) => {
-        eventSeen = true;
-        setStatus(next);
-      },
-      () => {
-        api
-          .read()
-          .then((next) => current && !eventSeen && setStatus(next))
-          .catch((error) => console.warn("app update: no status", error));
-      },
-    );
+    // Two parts of the desktop may send at once: an older status that comes
+    // later is dropped.
+    const show = (next: AppUpdateStatus) =>
+      setStatus((shown) =>
+        shown && shown.revision > next.revision ? shown : next,
+      );
+    const stop = api.onStatus(show, () => {
+      api
+        .read()
+        .then((next) => current && show(next))
+        .catch((error) => console.warn("app update: no status", error));
+    });
     return () => {
       current = false;
       stop();

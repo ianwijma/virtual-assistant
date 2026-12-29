@@ -11,7 +11,7 @@ import {
   fakeAppUpdateApi,
   fakeCardTextApi,
   fakeCommandKeysApi,
-  fakeSettingsStore,
+  type SettingsStore,
   SettingsView,
 } from "@heem/app-frame/settings";
 import { HeemIconProvider } from "@heem/assets/icons";
@@ -27,6 +27,11 @@ const params = new URLSearchParams(location.search);
 const nothing = () => {};
 const usage = { scores: async () => new Map(), used: async () => {} };
 const appUpdateApi = fakeAppUpdateApi(appUpdateFromUrl(location.search));
+// Every setting as it starts. Nothing is kept.
+const startingSettings: SettingsStore = {
+  load: async () => [],
+  save: async () => ({ applied: [], refused: [], denied: [] }),
+};
 
 const launcher = (
   <div className="accent-tide h-screen w-screen text-text">
@@ -59,7 +64,7 @@ const launcher = (
 const settings = (
   <div className="compact accent-tide text-text">
     <SettingsView
-      store={fakeSettingsStore()}
+      store={startingSettings}
       appUpdateApi={appUpdateApi}
       cardTextApi={fakeCardTextApi()}
       commandKeysApi={fakeCommandKeysApi()}

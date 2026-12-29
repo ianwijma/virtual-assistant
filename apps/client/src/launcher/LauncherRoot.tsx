@@ -87,10 +87,9 @@ export function LauncherRoot() {
       device.appUpdateApi.onOpenUpdateScreen(() => setUpdateAsked(Date.now())),
     [device],
   );
-  // The computer's password question takes the focus: the launcher stays.
-  const upgrade = useAppUpdate(device.appUpdateApi)?.upgrade.kind;
-  const stays = useRef(false);
-  stays.current = upgrade === "waitingForPassword" || upgrade === "installing";
+  const upgrade = useAppUpdate(device.appUpdateApi)?.upgrade.kind ?? "none";
+  const isUpgrading = useRef(false);
+  isUpgrading.current = upgrade !== "none" && upgrade !== "failed";
   // What another part of the app opens here, such as the card of a timer.
   const [areaAsked, setAreaAsked] = useState<{ key: string; at: number }>();
   useEffect(() => {
@@ -140,8 +139,15 @@ export function LauncherRoot() {
   useEffect(() => {
     if (!inTauri) return;
     // A click elsewhere closes the launcher. What was typed in it stays.
-    const stopFocusLost = host.onFocusLost(() => {
-      if (!stays.current) host.hide();
+    const stopFocusLost = host.onFocusLost(async () => {
+      // The computer's password question takes the focus too: then it stays.
+      // The desktop is asked, since the question can come before its status.
+      if (isUpgrading.current) {
+        const now = await device.appUpdateApi.read().catch(() => undefined);
+        const kind = now?.upgrade.kind;
+        if (kind === "waitingForPassword" || kind === "installing") return;
+      }
+      host.hide();
     });
     const stopOpen = host.onOpen(() => setActive(true));
     const on = () => setActive(true);
@@ -157,7 +163,7 @@ export function LauncherRoot() {
       window.removeEventListener("focus", on);
       window.removeEventListener("blur", off);
     };
-  }, [host]);
+  }, [host, device]);
 
   return (
     <div

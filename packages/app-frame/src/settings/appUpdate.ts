@@ -17,6 +17,8 @@ export type AppUpgrade =
 
 /** Mirrors `AppUpdateStatus` of the desktop. */
 export type AppUpdateStatus = {
+  /** Goes up with every status: one with a lower number is older. */
+  revision: number;
   /** A development build and an app from elsewhere do not update themselves. */
   supported: boolean;
   installedVersion: string;
@@ -120,6 +122,7 @@ export function fakeAppUpdateApi(
   start: Partial<AppUpdateStatus> = {},
 ): AppUpdateApi & { change(part: Partial<AppUpdateStatus>): void } {
   let status: AppUpdateStatus = {
+    revision: 0,
     supported: true,
     installedVersion: "0.0.1-rc.5",
     releaseCandidatesAllowed: true,
@@ -133,7 +136,7 @@ export function fakeAppUpdateApi(
   const listeners = new Set<(status: AppUpdateStatus) => void>();
   const openListeners = new Set<() => void>();
   const change = (part: Partial<AppUpdateStatus>) => {
-    status = { ...status, ...part };
+    status = { ...status, revision: status.revision + 1, ...part };
     for (const listener of listeners) listener(status);
   };
   return {

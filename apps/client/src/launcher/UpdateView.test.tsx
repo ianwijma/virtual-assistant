@@ -84,6 +84,19 @@ test("while the home server is older, only the button itself upgrades", async ()
     expect(updateEnterWords(status, server)).toBe("Upgrade");
 });
 
+test("a status that comes late does not bring an older state back", async () => {
+  const api = fakeAppUpdateApi({ offered: fakeOffer });
+  const { root, button } = await open(api);
+  await act(async () => button("See what is new")?.click());
+  await act(async () => button("Upgrade")?.click());
+  const late = await api.read();
+  await act(async () => button("Cancel")?.click());
+  await act(async () => api.change(late));
+  expect(button("Cancel")).toBeUndefined();
+  expect(button("Upgrade")).toBeTruthy();
+  await act(async () => root.unmount());
+});
+
 test("an app that does not update itself shows nothing of it", async () => {
   const api = fakeAppUpdateApi({ supported: false, offered: fakeOffer });
   const { page, root } = await open(api);
