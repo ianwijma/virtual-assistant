@@ -269,8 +269,9 @@ options = { colour = "gold" }
   across a figure's versions.
 - **An unknown or missing choice falls back** to the option's first
   choice, and nothing fails.
-- **A still picture of the figure with its choices** is made once on the
-  device and kept by the package's hash and the choices together.
+- **A still picture for each choice** comes with the figure, in its package
+  (decision 2728): the whole figure on a see-through background. A device that
+  cannot draw the figure cannot make one itself.
 
 ## Loading, keeping and versions
 

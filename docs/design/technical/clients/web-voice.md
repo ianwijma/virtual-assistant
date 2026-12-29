@@ -209,8 +209,25 @@ voice need home, as on every client.
   hidden page may do, so the web app does not listen there. A page that
   becomes hidden lets go of the microphone. A call stays open, as if muted,
   for as long as the browser keeps the connection. Phone browsers often end
-  it: then the call ends too, and the page says so. The page listens again
-  when it is visible, or offers a button where the browser wants a touch.
+  it: then the call ends too. The page listens again when it is visible.
+- **A call that ended with its connection is told** (decision 2732): a bar
+  "The call ended because the connection was lost.", with the button "Call
+  again" once home is back. It goes away with the next call.
+- **A personal page has a page Listening** in the Voice group of its settings,
+  with two switches, both off at first (decision 2726). "While Heem is open and
+  in view" hears the wake word. "Listen on without the wake word" lets the
+  assistant listen on after an answer, and needs the person's recorded voice.
+- **Some browsers want a touch before the page may listen,** after it was
+  loaded. Until then a bar says "Heem does not hear the wake word yet.", with
+  the button "Start listening" (decision 2727). Any other touch on the page
+  starts it too.
+- **A voice is recorded in the page as in the app,** in the set-up and under
+  "Your voice". What the page says without a microphone is in
+  [voice enrolment screens](../../visual/voice-enrolment.md#recording).
+- **A page that goes out of view pauses the recording** (decision 2730). What
+  was recorded stays until the page is closed, and Continue goes on.
+- **Without the certificate the set-up still shows the step for the voice**
+  (decision 2731). It says what is missing, with "Show how" and "Not now".
 - **It lets go of the microphone at the end of a call** (decision 2686), so
   that the browser's sign for it goes away. An iPhone and an iPad keep it
   while the page is visible, since iOS asks again each time it is opened.
@@ -360,28 +377,3 @@ Assumed, needing a build to confirm:
   Does it go away?
   Reading: only when the page opens, since a browser does not let a closed
   page do something unseen.
-- What shows in a call when the browser cannot draw the moving figure?
-  Suggested answer: a still picture of the figure in its chosen colour, with
-  a ring behind it that moves with the voice. The pictures come with the
-  figure, one for each choice.
-- What is on the page Listening of a personal web app?
-  Suggested answer: two switches, both off at first: hearing the wake word
-  while Heem is in view, and listening on after an answer.
-- The wake word is switched on, but after loading the page the browser wants a
-  touch before it listens. What shows?
-  Suggested answer: a bar "Heem does not hear the wake word yet." with the
-  button "Start listening". Any other touch on the page starts it too.
-- What does the recording of a voice say in a browser that gives no microphone?
-  Suggested answer: words of its own for not allowed, used by another app and
-  no certificate, each with one button.
-- The page goes out of view while a person records their voice. What happens?
-  Suggested answer: it pauses, and what was recorded stays until the page is
-  closed. "Continue" goes on.
-- Does the set-up offer to record a voice in a browser that gives no microphone
-  without the certificate?
-  Suggested answer: no, the step is left out there. The page "Your voice" in
-  the settings still offers it, and says what is missing.
-- The connection is lost during a call, so the call ends. How does the page say
-  so?
-  Suggested answer: a bar "The call ended because the connection was lost."
-  with the button "Call again".

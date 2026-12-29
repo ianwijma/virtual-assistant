@@ -187,7 +187,12 @@ function startScreen(onlySettings: boolean): Screen {
 
 export type AppFrameProps = Pick<
   DesktopScreensProps,
-  "assistantWindow" | "onReachHome" | "playback" | "onCard" | "callNotice"
+  | "assistantWindow"
+  | "onReachHome"
+  | "playback"
+  | "onCard"
+  | "callNotice"
+  | "listeningNow"
 > & {
   /**
    * The app around the frame has the set-up itself: the frame shows the main
@@ -215,6 +220,8 @@ export function AppFrame({
   onCard,
   assistantWindow,
   callNotice,
+  // What the app around the frame knows of the sound of a call.
+  listeningNow: soundOfCall,
   initialListeningDraft,
 }: AppFrameProps) {
   const {
@@ -806,6 +813,7 @@ export function AppFrame({
               assistantWindow={assistantWindow}
               onReachHome={onReachHome}
               callNotice={callNotice}
+              listeningNow={soundOfCall}
               playback={playback}
               onCard={onCard}
               onOpenPlayer={openPlayer}

@@ -33,6 +33,11 @@ Status: the design is that of the app.
 - **When something fails, the page shows one message** in the middle: the
   Heem icon, a title, a line or two and the buttons (decisions 2662 and
   2663). "Reset this app" looks like the other dangerous actions.
+- **What talking needs or lost is told in a bar** at the top of the page, under
+  its title, in the warning colour and with one small button (decisions 2688,
+  2727 and 2732).
+- **Where the browser cannot draw the figure, its still picture stands there,**
+  whole and as large as the figure, with no ring (decision 2728).
 
 ## Open questions
 

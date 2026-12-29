@@ -20,7 +20,10 @@ export function QuietTop({
   ) : null;
   if (!quiet.bannerShown && !quiet.notice) return waitLine;
   return (
-    <div ref={bannerRef} className={`flex-none ${className ?? ""}`}>
+    <div
+      ref={bannerRef}
+      className={`flex flex-none flex-col gap-2 ${className ?? ""}`}
+    >
       {quiet.bannerShown ? (
         <OutOfReachBanner savedAt={quiet.savedAt} onTryAgain={quiet.tryAgain} />
       ) : (

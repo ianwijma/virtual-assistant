@@ -89,6 +89,7 @@ import { useHouseholdDevices } from "../settings/useHouseholdDevices";
 import type { MicrophoneMute } from "../settings/useMicrophoneMute";
 import { AssistantFigure } from "./AssistantFigure";
 import { EnrolmentCards } from "./EnrolmentCards";
+import { LostCallNotice } from "./LostCallNotice";
 import {
   acknowledgeAction,
   moveAction,
@@ -160,7 +161,10 @@ export type DesktopScreensProps = {
    * and no person at its foot. Default false.
    */
   householdDevice?: boolean;
-  /** Whether the microphone and the speaker of a household computer work. */
+  /**
+   * Whether the microphone and the speaker work, where the app around these
+   * screens knows: a household computer and the web app.
+   */
   listeningNow?: MissingSound;
   /**
    * A conversation is open that this screen did not start (a wake-word turn):
@@ -277,6 +281,7 @@ export function DesktopScreens({
   const {
     canTalk,
     hearsWakeWord = true,
+    tellsLostCall,
     leftOutAreas,
     openCardPage,
     openEmailInMail,
@@ -431,6 +436,7 @@ export function DesktopScreens({
     muted,
     toggleMute,
     end: endConversation,
+    lostCall,
     start,
   } = useTalking(bridge, {
     shown,
@@ -747,6 +753,16 @@ export function DesktopScreens({
     if (assistantWindow) assistantWindow.open(true);
     else if (start()) setOpenKey("assistant");
   };
+  // Only home back again can take the call.
+  const notice =
+    callNotice ??
+    (tellsLostCall && lostCall && session.signedIn ? (
+      <LostCallNotice
+        onCallAgain={() => {
+          if (start(lostCall)) setOpenKey("assistant");
+        }}
+      />
+    ) : undefined);
   const callProps = {
     assistantName,
     figure,
@@ -818,7 +834,7 @@ export function DesktopScreens({
         bridge={bridge}
         bannerElsewhere={householdDevice}
         onReachHome={onReachHome}
-        notice={callNotice}
+        notice={notice}
       >
         <CardHost parts={cardHostParts}>
           <StageScreen
@@ -1105,7 +1121,7 @@ export function DesktopScreens({
       bridge={bridge}
       bannerElsewhere={householdDevice}
       onReachHome={onReachHome}
-      notice={callNotice}
+      notice={notice}
     >
       <CardHost parts={cardHostParts}>
         {layout}

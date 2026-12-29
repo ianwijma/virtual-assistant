@@ -22,6 +22,7 @@ export const browserPlatform: BrowserPlatform = {
   canTalk: true,
   // Not yet: a call starts with a touch.
   hearsWakeWord: false,
+  tellsLostCall: true,
   // It is only a name so far.
   leftOutAreas: ["clipboard"],
   registrationForm: () => "web_app",
