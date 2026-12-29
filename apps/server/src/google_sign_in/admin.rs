@@ -1,13 +1,15 @@
 //! The messages of a signed-in person about their linked accounts, and of an admin about
 //! the household's app. No reply carries the secret.
 
+use std::sync::Arc;
+
 use heem_core::ports::permission::Actor;
 use heem_core::ports::{PortError, PortErrorKind};
 use heem_protocol::admin::{AdminRefused, AdminRefusedReason};
 use heem_protocol::google_sign_in::{
-    GoogleAccountLink, GoogleAccountLinkCheck, GoogleAccountUnlink, GoogleAccountsRead,
-    GoogleRefused, GoogleSettings, GoogleSettingsRead, GoogleSettingsTest, GoogleSettingsTested,
-    GoogleSettingsWrite, GoogleWaiting,
+    GoogleAccountLink, GoogleAccountLinkCancel, GoogleAccountLinkCheck, GoogleAccountUnlink,
+    GoogleAccountsRead, GoogleRefused, GoogleSettings, GoogleSettingsRead, GoogleSettingsTest,
+    GoogleSettingsTested, GoogleSettingsWrite, GoogleWaiting,
 };
 use heem_protocol::ids::PersonId;
 use heem_protocol::permission::PermissionDenied;
@@ -18,7 +20,7 @@ use crate::admin::permit::admin_only;
 
 impl GoogleSignIn {
     /// Handle a message of a signed-in device. `false` means it is not one of these.
-    pub async fn handle(&self, actor: &Actor, envelope: &Envelope) -> bool {
+    pub async fn handle(self: &Arc<Self>, actor: &Actor, envelope: &Envelope) -> bool {
         if envelope.kind.starts_with("google_accounts.") {
             // A household device has no person, and so nobody's accounts.
             match &actor.person {
@@ -40,7 +42,12 @@ impl GoogleSignIn {
         }
     }
 
-    async fn handle_accounts(&self, actor: &Actor, person: &PersonId, envelope: &Envelope) -> bool {
+    async fn handle_accounts(
+        self: &Arc<Self>,
+        actor: &Actor,
+        person: &PersonId,
+        envelope: &Envelope,
+    ) -> bool {
         let re = envelope.id;
         match envelope.kind.as_str() {
             GoogleAccountsRead::TYPE => self.answer(actor, re, self.accounts(person)),
@@ -50,13 +57,23 @@ impl GoogleSignIn {
             },
             GoogleAccountLinkCheck::TYPE => {
                 if let Some(message) = decode::<GoogleAccountLinkCheck>(envelope) {
-                    match self.check_link(person, &message.attempt_token).await {
-                        Checked::Waiting => self.reply(actor, re, &GoogleWaiting {}),
-                        Checked::Done(accounts) => self.reply(actor, re, &accounts),
-                        Checked::Refused(reason) => {
-                            self.reply(actor, re, &GoogleRefused { reason });
+                    // Apart from the connection, which must read a cancel while Google is
+                    // asked.
+                    let (service, actor, person) = (self.clone(), actor.clone(), person.clone());
+                    tokio::spawn(async move {
+                        match service.check_link(&person, &message.attempt_token).await {
+                            Checked::Waiting => service.reply(&actor, re, &GoogleWaiting {}),
+                            Checked::Done(accounts) => service.reply(&actor, re, &accounts),
+                            Checked::Refused(reason) => {
+                                service.reply(&actor, re, &GoogleRefused { reason });
+                            }
                         }
-                    }
+                    });
+                }
+            }
+            GoogleAccountLinkCancel::TYPE => {
+                if let Some(message) = decode::<GoogleAccountLinkCancel>(envelope) {
+                    self.end(&message.attempt_token, Some(person));
                 }
             }
             GoogleAccountUnlink::TYPE => {
@@ -117,6 +134,8 @@ impl GoogleSignIn {
             }
         }
         self.store.set_client_id(client_id.as_deref())?;
+        // Nobody goes on with what an app was asked that is not in use any more.
+        self.attempts.lock().unwrap().clear();
         self.settings()
     }
 

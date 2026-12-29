@@ -55,11 +55,13 @@ const MESSAGES = {
   signIn: {
     start: "signin.google_start",
     check: "signin.google_check",
+    cancel: "signin.google_cancel",
     done: "signin.accepted",
   },
   link: {
     start: "google_accounts.link",
     check: "google_accounts.link_check",
+    cancel: "google_accounts.link_cancel",
     done: "google_accounts.list",
   },
 } as const;
@@ -118,9 +120,13 @@ export function useGoogleCode(
     setProblem("");
     try {
       const answer = await inTime(() => bridge.request(messages.start, {}));
-      if (mine !== latest.current) return;
       if (answer.type !== "signin.google_code") throw refusalOf(answer);
-      setCode(answer.body as GoogleCode);
+      const started = answer.body as GoogleCode;
+      if (mine === latest.current) setCode(started);
+      else {
+        const { attempt_token } = started;
+        bridge.send(messages.cancel, { attempt_token });
+      }
     } catch (error) {
       if (mine === latest.current) {
         setProblem(error instanceof Error ? error.message : String(error));
@@ -139,19 +145,32 @@ export function useGoogleCode(
 
   useEffect(() => {
     if (!code) return;
+    const { attempt_token } = code;
+    const expiresAt = Date.now() + code.valid_for_ms;
     let current = true;
+    // The attempt came to an end by itself: there is nothing to cancel.
+    let isOver = false;
     let isAsking = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const expire = () => {
+      setProblem(REFUSED_LINES.expired);
+      setCode(undefined);
+    };
+    // Also without a connection, when the server cannot say it.
+    const expiry = setTimeout(expire, code.valid_for_ms);
     const check = async () => {
       if (isAsking || !current) return;
+      // The timers of a device that slept are late.
+      if (Date.now() >= expiresAt) {
+        expire();
+        return;
+      }
       isAsking = true;
       clearTimeout(timer);
       const answer = await inTime(
         () =>
           askInBackground(() =>
-            bridge.request(messages.check, {
-              attempt_token: code.attempt_token,
-            }),
+            bridge.request(messages.check, { attempt_token }),
           ),
         // Away for a moment: the next check asks again.
       ).catch(() => undefined);
@@ -161,6 +180,8 @@ export function useGoogleCode(
         timer = setTimeout(() => void check(), GOOGLE_CHECK_MS);
         return;
       }
+      isOver = true;
+      clearTimeout(expiry);
       try {
         if (answer.type !== messages.done) throw refusalOf(answer);
         await done.current(answer.body);
@@ -179,7 +200,10 @@ export function useGoogleCode(
     return () => {
       current = false;
       clearTimeout(timer);
+      clearTimeout(expiry);
       document.removeEventListener("visibilitychange", onReturn);
+      // The person went back or left the page.
+      if (!isOver) bridge.send(messages.cancel, { attempt_token });
     };
   }, [code, bridge, messages]);
 

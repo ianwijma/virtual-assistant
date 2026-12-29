@@ -35,7 +35,7 @@ const CODE = {
   attempt_token: "secret-token",
   user_code: "GQVQ-JKEC",
   verification_url: "https://www.google.com/device",
-  valid_until: 0,
+  valid_for_ms: 1_800_000,
 };
 const ACCOUNT = {
   google_account_id: "g-1",
@@ -53,8 +53,9 @@ function bridgeWith(answers: Record<string, [string, unknown][]>) {
     ];
     return { type: answer, id: 1, body };
   });
-  const bridge = { send: () => {}, on: () => () => {}, request };
-  return { bridge: bridge as unknown as Bridge, request };
+  const send = vi.fn();
+  const bridge = { send, on: () => () => {}, request };
+  return { bridge: bridge as unknown as Bridge, request, send };
 }
 
 const show = (page: ReactNode) =>
@@ -67,8 +68,41 @@ const show = (page: ReactNode) =>
 /** The person comes back from Google's page. */
 const comeBack = () => document.dispatchEvent(new Event("visibilitychange"));
 
+test("going back and leaving the page tell the server, and a code runs out without it", async () => {
+  const { bridge, send } = bridgeWith({
+    "google_accounts.read": [
+      ["google_accounts.list", { is_set_up: true, accounts: [] }],
+    ],
+    "google_accounts.link": [
+      ["signin.google_code", CODE],
+      ["signin.google_code", CODE],
+      ["signin.google_code", { ...CODE, valid_for_ms: 50 }],
+    ],
+  });
+  const user = userEvent.setup();
+  const press = async (name: string) =>
+    user.click(await screen.findByRole("button", { name }));
+  const cancelled = [
+    "google_accounts.link_cancel",
+    { attempt_token: "secret-token" },
+  ];
+  const { unmount } = show(<GoogleAccountsGroup bridge={bridge} />);
+  await press("Link a Google account");
+  await press("Cancel");
+  expect(send.mock.calls).toEqual([cancelled]);
+  await press("Link a Google account");
+  await screen.findByText("GQVQ-JKEC");
+  unmount();
+  expect(send.mock.calls).toEqual([cancelled, cancelled]);
+
+  show(<GoogleAccountsGroup bridge={bridge} />);
+  await press("Link a Google account");
+  await screen.findByText(/That code has run out/);
+  expect(screen.queryByText("GQVQ-JKEC")).toBeNull();
+});
+
 test("a code typed on Google's page signs this browser in", async () => {
-  const { bridge, request } = bridgeWith({
+  const { bridge, request, send } = bridgeWith({
     "signin.methods_read": [["signin.methods", { has_google: true }]],
     "signin.google_start": [["signin.google_code", CODE]],
     "signin.google_check": [
@@ -96,6 +130,7 @@ test("a code typed on Google's page signs this browser in", async () => {
     comeBack();
     expect(onContinue).toHaveBeenCalledWith("", "browser-1");
   });
+  expect(send).not.toHaveBeenCalled();
 });
 
 test("an account that nobody here has goes back to the email, and says so", async () => {

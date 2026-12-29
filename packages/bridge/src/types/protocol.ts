@@ -4966,11 +4966,18 @@ user_code: string,
  */
 verification_url: string, 
 /**
- * Until when the code works.
+ * How long the code works from now on, in milliseconds. Not a time, as the clock of
+ * the device can be wrong.
  */
-valid_until: Timestamp, };
+valid_for_ms: number, };
 
 export type GoogleSignInCheck = { 
+/**
+ * The token of the [`GoogleCode`].
+ */
+attempt_token: string, };
+
+export type GoogleSignInCancel = { 
 /**
  * The token of the [`GoogleCode`].
  */
@@ -5015,6 +5022,12 @@ accounts: Array<GoogleAccount>, };
 export type GoogleAccountLink = Record<string, never>;
 
 export type GoogleAccountLinkCheck = { 
+/**
+ * The token of the [`GoogleCode`].
+ */
+attempt_token: string, };
+
+export type GoogleAccountLinkCancel = { 
 /**
  * The token of the [`GoogleCode`].
  */
@@ -7415,12 +7428,14 @@ export type Messages = {
   "signin.google_start": GoogleSignInStart,
   "signin.google_code": GoogleCode,
   "signin.google_check": GoogleSignInCheck,
+  "signin.google_cancel": GoogleSignInCancel,
   "signin.google_waiting": GoogleWaiting,
   "signin.google_refused": GoogleRefused,
   "google_accounts.read": GoogleAccountsRead,
   "google_accounts.list": GoogleAccounts,
   "google_accounts.link": GoogleAccountLink,
   "google_accounts.link_check": GoogleAccountLinkCheck,
+  "google_accounts.link_cancel": GoogleAccountLinkCancel,
   "google_accounts.unlink": GoogleAccountUnlink,
   "google_sign_in.settings_read": GoogleSettingsRead,
   "google_sign_in.settings_write": GoogleSettingsWrite,

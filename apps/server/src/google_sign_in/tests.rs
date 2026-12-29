@@ -13,11 +13,13 @@ use heem_core::fakes::FakeClock;
 use heem_core::ports::permission::{Actor, Role};
 use heem_protocol::Envelope;
 use heem_protocol::google_sign_in::{
-    GoogleAccounts, GoogleRefusedReason, GoogleSettings, GoogleSettingsWrite,
+    GoogleAccountLinkCancel, GoogleAccountLinkCheck, GoogleAccounts, GoogleRefusedReason,
+    GoogleSettings, GoogleSettingsWrite,
 };
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::{Message, MessageId};
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use super::google::account_of;
@@ -68,9 +70,19 @@ async fn device_code(body: String) -> Response {
     }
 }
 
-async fn token(State(next): State<Next>, body: String) -> Response {
+/// Holds the answers of the fake Google back.
+#[derive(Clone, Default)]
+struct Gate {
+    is_asked: Arc<Notify>,
+    /// Locked: nothing is answered.
+    closed: Arc<tokio::sync::Mutex<()>>,
+}
+
+async fn token(State((next, gate)): State<(Next, Gate)>, body: String) -> Response {
     assert!(body.contains("client_secret=app-secret"));
     assert!(body.contains("device_code=secret-device-code"));
+    gate.is_asked.notify_one();
+    let _open = gate.closed.lock().await;
     match &*next.lock().unwrap() {
         Ok(claims) => json!({"access_token": "x", "id_token": id_token(claims)})
             .to_string()
@@ -83,8 +95,9 @@ async fn token(State(next): State<Next>, body: String) -> Response {
 }
 
 struct World {
-    google: GoogleSignIn,
+    google: Arc<GoogleSignIn>,
     next: Next,
+    gate: Gate,
     clock: Arc<FakeClock>,
     identity: Identity,
     replies: UnboundedReceiver<Command>,
@@ -96,10 +109,11 @@ struct World {
 /// Sam is an admin at `sam@gmail.com`, and Robin has an address that is not Google's.
 async fn world() -> World {
     let next: Next = Arc::new(Mutex::new(Err("authorization_pending")));
+    let gate = Gate::default();
     let app = Router::new()
         .route("/device/code", post(device_code))
         .route("/token", post(token))
-        .with_state(next.clone());
+        .with_state((next.clone(), gate.clone()));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base_url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -142,8 +156,9 @@ async fn world() -> World {
     );
     google.base_url = base_url;
     World {
-        google,
+        google: Arc::new(google),
         next,
+        gate,
         clock,
         identity,
         replies,
@@ -283,6 +298,85 @@ async fn a_linked_account_signs_in_its_person_until_it_is_unlinked() {
     world.identity.remove_person(&second).unwrap();
     world.chosen("g-kim", "kim@gmail.com");
     assert_eq!(world.sign_in().await, unknown);
+}
+
+#[tokio::test]
+async fn an_attempt_links_once_also_when_it_is_checked_again() {
+    let mut world = world().await;
+    world.set_up().await;
+    let code = world.google.start(Some(world.robin.clone())).await.unwrap();
+    world.chosen("g-robin", "robin.private@gmail.com");
+    world.clock.advance(5000);
+    let check = || world.google.check_link(&world.robin, &code.attempt_token);
+    assert!(matches!(check().await, Checked::Done(linked) if linked.accounts.len() == 1));
+    world.google.store.unlink(&world.robin, "g-robin").unwrap();
+    assert!(matches!(check().await, Checked::Done(linked) if linked.accounts.is_empty()));
+    let unknown = Err(GoogleRefusedReason::UnknownAccount);
+    assert_eq!(world.sign_in().await, unknown);
+}
+
+#[tokio::test]
+async fn a_sign_in_registers_one_device_and_none_once_google_is_turned_off() {
+    let mut world = world().await;
+    world.set_up().await;
+    world.chosen("g-sam", "sam@gmail.com");
+    let first = world.google.start_sign_in().await.unwrap().attempt_token;
+    let second = world.google.start_sign_in().await.unwrap().attempt_token;
+    world.clock.advance(5000);
+    // Two connections hear of the same sign-in: the second after a lost one.
+    for token in [&first, &first, &second] {
+        let checked = world.google.check_sign_in(token).await;
+        assert!(matches!(checked, Checked::Done(_)));
+    }
+    // Naming the device may take a while.
+    world.clock.advance(10 * 60 * 1000);
+    world.google.start_sign_in().await.unwrap();
+    assert!(world.google.use_sign_in(&first));
+    assert!(!world.google.use_sign_in(&first));
+    let expired = GoogleRefusedReason::Expired;
+    let again = world.google.check_sign_in(&first).await;
+    assert_eq!(again, Checked::Refused(expired));
+
+    let off = GoogleSettingsWrite {
+        client_id: None,
+        client_secret: None,
+    };
+    world.send(Role::Admin, &off).await;
+    assert!(!world.google.use_sign_in(&second));
+    let again = world.google.check_sign_in(&second).await;
+    assert!(matches!(again, Checked::Refused(_)));
+}
+
+#[tokio::test]
+async fn a_link_that_is_cancelled_while_google_is_asked_links_nothing() {
+    let mut world = world().await;
+    world.set_up().await;
+    let code = world.google.start(Some(world.robin.clone())).await.unwrap();
+    world.chosen("g-robin", "robin.private@gmail.com");
+    world.clock.advance(5000);
+    let actor = Actor {
+        device: DeviceId("panel".into()),
+        person: Some(world.robin.clone()),
+        role: Some(Role::Member),
+    };
+    let attempt_token = code.attempt_token;
+    let check = GoogleAccountLinkCheck {
+        attempt_token: attempt_token.clone(),
+    };
+    let check = Envelope::new(MessageId(1), &check).unwrap();
+    let cancel = GoogleAccountLinkCancel { attempt_token };
+    let cancel = Envelope::new(MessageId(2), &cancel).unwrap();
+
+    let closed = world.gate.closed.clone().lock_owned().await;
+    assert!(world.google.handle(&actor, &check).await);
+    world.gate.is_asked.notified().await;
+    assert!(world.google.handle(&actor, &cancel).await);
+    drop(closed);
+    let Some(Command::Send(reply)) = world.replies.recv().await else {
+        panic!("not a reply");
+    };
+    assert_eq!(reply.kind, "signin.google_refused");
+    assert_eq!(world.google.store.accounts_of(&world.robin).unwrap(), []);
 }
 
 #[tokio::test]

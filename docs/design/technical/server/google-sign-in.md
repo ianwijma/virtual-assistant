@@ -70,7 +70,7 @@ these two scopes.
 - `signin.methods_read` is answered to anyone with `signin.methods`: whether
   Google is set up.
 - `signin.google_start` is answered with `signin.google_code`: the code, the
-  address of Google's page, until when it works, and a secret token of this
+  address of Google's page, how long it works, and a secret token of this
   attempt.
 - The device asks with `signin.google_check` every 3 seconds, and at once
   when the person comes back to it. The answer is `signin.google_waiting`,
@@ -82,6 +82,19 @@ these two scopes.
   its person is on Google's page. What Google answered is kept for two
   minutes. The attempts are in memory: after a restart the person starts
   again.
+- **An attempt is used once.** A sign-in ends when a device is registered
+  with it, on whichever connection; naming the device may take an hour. A
+  linking links once, and asking again only tells which accounts are linked
+  now.
+- **Going back or leaving the page ends the attempt,** with
+  `signin.google_cancel` or `google_accounts.link_cancel`, also while Google
+  is being asked. Linking only happens in answer to a check, so an attempt
+  nobody asks about links nothing.
+- **When an admin changes or empties the app at Google, every attempt
+  ends.**
+- **The device shows by itself that a code has run out,** also without a
+  connection. It is told how long the code works, not until what time, as
+  its clock may be wrong.
 - **The token of a linking signs nobody in,** and that of a sign-in links
   nothing.
 - **Codes of Google count with the mailed codes** a place may ask for: 40 an

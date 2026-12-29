@@ -44,8 +44,8 @@ use heem_protocol::feedback::{
     FeedbackFiled, FeedbackKind, FeedbackRefused, FileFeedback, ReportDeviceDescribed,
 };
 use heem_protocol::google_sign_in::{
-    GoogleRefused, GoogleRefusedReason, GoogleSignInCheck, GoogleSignInStart, GoogleWaiting,
-    SignInMethods, SignInMethodsRead,
+    GoogleRefused, GoogleRefusedReason, GoogleSignInCancel, GoogleSignInCheck, GoogleSignInStart,
+    GoogleWaiting, SignInMethods, SignInMethodsRead,
 };
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{AssistantId, CardId, DeviceId, ListId, LogId, PersonId, Version};
@@ -149,6 +149,9 @@ pub struct Session {
     /// An admin confirmed at this device; it may remove itself for a while.
     admin_confirmation: Option<Confirmation>,
     confirmed_email: Option<String>,
+    /// The token of the sign-in with Google that confirmed the email. It registers one
+    /// device, over all connections.
+    google_attempt: Option<String>,
     invite: Option<String>,
     wrong_invites: u32,
     sign_in_attempt: Option<SignInAttempt>,
@@ -409,6 +412,7 @@ impl Session {
             principal: None,
             admin_confirmation: None,
             confirmed_email: None,
+            google_attempt: None,
             invite: None,
             wrong_invites: 0,
             sign_in_attempt: None,
@@ -960,6 +964,11 @@ impl Session {
             GoogleSignInCheck::TYPE => {
                 if let Some(Ok(check)) = envelope.decode::<GoogleSignInCheck>() {
                     self.on_google_sign_in_check(re, check).await;
+                }
+            }
+            GoogleSignInCancel::TYPE => {
+                if let Some(Ok(cancel)) = envelope.decode::<GoogleSignInCancel>() {
+                    self.on_google_sign_in_cancel(&cancel);
                 }
             }
             SignInInvite::TYPE => {
@@ -2804,6 +2813,7 @@ impl Session {
             return Ok(());
         }
         self.confirmed_email = Some(email);
+        self.google_attempt = None;
         self.reply(re, &SignInAccepted {});
         Ok(())
     }
@@ -2819,6 +2829,7 @@ impl Session {
         match self.state.admin.redeem_admin_link(&link.link_token)? {
             Some(email) => {
                 self.confirmed_email = Some(email);
+                self.google_attempt = None;
                 self.reply(re, &SignInAccepted {});
             }
             None => self.reply(
@@ -2853,9 +2864,21 @@ impl Session {
                 self.cancel_waiting();
                 self.invite = None;
                 self.confirmed_email = Some(person.email);
+                self.google_attempt = Some(check.attempt_token);
                 self.reply(re, &SignInAccepted {});
             }
             Checked::Refused(reason) => self.reply(re, &GoogleRefused { reason }),
+        }
+    }
+
+    /// The person went back. An attempt that was accepted meanwhile is taken back too.
+    fn on_google_sign_in_cancel(&mut self, cancel: &GoogleSignInCancel) {
+        self.state
+            .google_sign_in
+            .cancel_sign_in(&cancel.attempt_token);
+        if self.google_attempt.as_ref() == Some(&cancel.attempt_token) {
+            self.google_attempt = None;
+            self.confirmed_email = None;
         }
     }
 
@@ -3035,6 +3058,13 @@ impl Session {
             self.reply(re, &refused);
             return Ok(());
         };
+        if let Some(token) = self.google_attempt.take()
+            && !self.state.google_sign_in.use_sign_in(&token)
+        {
+            let reason = RefusedReason::Expired;
+            self.reply(re, &Refused { reason });
+            return Ok(());
+        }
         let device = DeviceId(new_id());
         let credential = self.state.identity.register_device(NewDevice {
             id: device.clone(),

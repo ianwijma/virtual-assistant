@@ -55,8 +55,9 @@ pub struct GoogleCode {
     pub user_code: String,
     /// The address of Google's page.
     pub verification_url: String,
-    /// Until when the code works.
-    pub valid_until: Timestamp,
+    /// How long the code works from now on, in milliseconds. Not a time, as the clock of
+    /// the device can be wrong.
+    pub valid_for_ms: u32,
 }
 
 impl Message for GoogleCode {
@@ -73,6 +74,18 @@ pub struct GoogleSignInCheck {
 
 impl Message for GoogleSignInCheck {
     const TYPE: &'static str = "signin.google_check";
+}
+
+/// Device to server: the person went back or left. The attempt signs nobody in any more.
+/// There is no answer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct GoogleSignInCancel {
+    /// The token of the [`GoogleCode`].
+    pub attempt_token: String,
+}
+
+impl Message for GoogleSignInCancel {
+    const TYPE: &'static str = "signin.google_cancel";
 }
 
 /// Server to device: not yet. Ask again in some seconds.
@@ -168,6 +181,18 @@ pub struct GoogleAccountLinkCheck {
 
 impl Message for GoogleAccountLinkCheck {
     const TYPE: &'static str = "google_accounts.link_check";
+}
+
+/// Person to server: they went back or left the page. The attempt links nothing any more.
+/// There is no answer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct GoogleAccountLinkCancel {
+    /// The token of the [`GoogleCode`].
+    pub attempt_token: String,
+}
+
+impl Message for GoogleAccountLinkCancel {
+    const TYPE: &'static str = "google_accounts.link_cancel";
 }
 
 /// Person to server: this account does not sign them in any more. Answered with
