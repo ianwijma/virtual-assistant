@@ -1,6 +1,7 @@
 import type { Bridge, PersonRecord } from "@heem/bridge";
 import { Avatar, Banner, Path, Row, SettingsGroup } from "@heem/ui";
 import { useEffect, useState } from "react";
+import { GoogleAccountsGroup } from "../people/GoogleAccountsGroup";
 import { PersonNameLine } from "../people/PersonNameLine";
 import { PROFILE } from "./destinations";
 import { getOwnPerson, nameOf, setPersonName } from "./memberCalls";
@@ -54,6 +55,7 @@ export function ProfilePage(props: { bridge: Bridge; person: string }) {
           description={record.role === "admin" ? "Admin" : "Member"}
         />
       </SettingsGroup>
+      <GoogleAccountsGroup bridge={bridge} />
     </>
   );
 }

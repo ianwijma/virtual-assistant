@@ -59,6 +59,8 @@ export type PersonPageProps = {
   onChanged: () => void;
   /** Called after a photo was uploaded, so the photo can be fetched again. */
   onPhotoUploaded: (person: string) => void;
+  /** What only the person themselves may change: given on their own page. */
+  ownGroup?: ReactNode;
 };
 
 /** One person: their details, and what an admin may do with them. */
@@ -340,6 +342,7 @@ export function PersonPage(props: PersonPageProps) {
           />
         )}
       </SettingsGroup>
+      {props.ownGroup}
       {/* Provisional: removing is a sheet with Cancel and Remove, not a typed word (Q1). */}
       {removed ? null : (
         <SettingsGroup heading="Remove">

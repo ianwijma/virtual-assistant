@@ -41,6 +41,7 @@ import {
   type WallpaperGalleries,
   type WallpaperGallery,
 } from "./features";
+import { createGoogleApp } from "./serverGoogleApp";
 import { createHomeSettings } from "./serverHome";
 import { createLiveInformation } from "./serverLiveInformation";
 import { createMailboxes } from "./serverMailboxes";
@@ -1298,6 +1299,7 @@ export function createServerFeaturesInterface(
   const home = createHomeSettings(bridge);
   const liveInformation = createLiveInformation(bridge);
   const usage = createUsage(bridge);
+  const googleApp = createGoogleApp(bridge);
   return {
     ...routing,
     saveRouting: changing(routing.saveRouting),
@@ -1331,5 +1333,7 @@ export function createServerFeaturesInterface(
     saveLiveInformation: changing(liveInformation.saveLiveInformation),
     ...usage,
     saveUsage: changing(usage.saveUsage),
+    ...googleApp,
+    saveGoogleApp: changing(googleApp.saveGoogleApp),
   };
 }

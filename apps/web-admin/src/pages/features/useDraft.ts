@@ -88,6 +88,7 @@ const SECRET_FIELDS = [
   "newAppPassword",
   "newOpenweatherKey",
   "newCartesiaAdminKey",
+  "newClientSecret",
 ];
 
 /**

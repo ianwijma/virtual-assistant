@@ -49,6 +49,8 @@ export function SetupPane(props: {
   /** Left out: the pane has no Continue button. */
   onContinue?: () => void;
   quietLink?: { label: string; onClick: () => void };
+  /** A button under Continue, for another way to do the same. */
+  otherWay?: { label: string; onClick: () => void; waiting?: boolean };
 }) {
   return (
     <Backdrop className="flex min-h-screen flex-col">
@@ -89,6 +91,18 @@ export function SetupPane(props: {
               onClick={props.onContinue}
             >
               {props.continueLabel ?? "Continue"}
+            </Button>
+          ) : null}
+          {props.otherWay ? (
+            <Button
+              size="large"
+              block
+              className="-mt-1"
+              waiting={props.otherWay.waiting}
+              disabled={props.waiting}
+              onClick={props.otherWay.onClick}
+            >
+              {props.otherWay.label}
             </Button>
           ) : null}
         </Glass>

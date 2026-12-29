@@ -1,5 +1,11 @@
 import { HandWaving, House, Lock, Microphone } from "@heem/assets/icons";
 import type { Bridge } from "@heem/bridge";
+import {
+  GoogleCodeBox,
+  OPEN_GOOGLE,
+  useGoogleCode,
+  useHasGoogle,
+} from "@heem/screens";
 import { Banner, Code, Field, Select } from "@heem/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -277,6 +283,13 @@ export function SignInPane(props: {
       forgetTyped("sign-in/");
       await props.onContinue(sentTo, device);
     });
+  // The first admin is made with a mailed code: nobody has linked anything yet.
+  const hasGoogle = useHasGoogle(props.bridge, props.plain ?? false);
+  const google = useGoogleCode(props.bridge, "signIn", async () => {
+    const device = await registerBrowser(props.bridge, navigator.userAgent);
+    forgetTyped("sign-in/");
+    await props.onContinue("", device);
+  });
   // Whoever comes back to this step later asks for a new code.
   const goBack = props.onBack && {
     onBack: () => {
@@ -284,7 +297,25 @@ export function SignInPane(props: {
       props.onBack?.();
     },
   };
-  const problem = action.problem || props.notice || "";
+  const problem = action.problem || google.problem || props.notice || "";
+
+  if (google.code) {
+    const { verification_url } = google.code;
+    return (
+      <SetupPane
+        step={2}
+        steps={0}
+        symbol={Lock}
+        title="Sign in with Google"
+        lead="Type this code on Google's page, here or on another device. Then come back."
+        continueLabel={OPEN_GOOGLE}
+        onContinue={() => window.open(verification_url, "_blank", "noopener")}
+        quietLink={{ label: "Use my email", onClick: google.stop }}
+      >
+        <GoogleCodeBox code={google.code} />
+      </SetupPane>
+    );
+  }
 
   return (
     <SetupPane
@@ -311,6 +342,18 @@ export function SignInPane(props: {
                 setSentTo(undefined);
                 setCode("");
                 action.clear();
+              },
+            }
+          : undefined
+      }
+      otherWay={
+        hasGoogle && !codeSent
+          ? {
+              label: "Sign in with Google",
+              waiting: google.isStarting,
+              onClick: () => {
+                action.clear();
+                void google.start();
               },
             }
           : undefined

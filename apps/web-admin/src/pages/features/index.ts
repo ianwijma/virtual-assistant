@@ -11,6 +11,7 @@ import {
   Images,
   ListChecks,
   type Icon as PhosphorIcon,
+  SignIn,
   Timer,
 } from "@heem/assets/icons";
 import type { ComponentType } from "react";
@@ -21,6 +22,7 @@ import { EmailPage } from "./EmailPage";
 import type { PageProps } from "./FeaturePage";
 import { FeedbackPage } from "./FeedbackPage";
 import type { FeaturesInterface } from "./features";
+import { GoogleSignInPage } from "./GoogleSignInPage";
 import { HomePage } from "./HomePage";
 import { ListsPage } from "./ListsPage";
 import { LiveInformationPage } from "./LiveInformationPage";
@@ -49,6 +51,7 @@ const SHOWN_FEATURE_PAGES = [
   "clipboard",
   "live-information",
   "usage",
+  "google-sign-in",
 ];
 
 export type FeaturePageEntry = {
@@ -146,6 +149,13 @@ export const FEATURE_PAGES: FeaturePageEntry[] = [
     summary: "How much of each outside service is used.",
     icon: Gauge,
     Page: UsagePage,
+  },
+  {
+    name: "google-sign-in",
+    title: "Google sign-in",
+    summary: "Signing in to Heem with a Google account.",
+    icon: SignIn,
+    Page: GoogleSignInPage,
   },
 ];
 
