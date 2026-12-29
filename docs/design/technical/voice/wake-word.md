@@ -87,7 +87,7 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
 |---|---|
 | Web app in a browser | On the server. The page streams audio, so it stays small. This costs server processing per device. The web app does not listen while the page is not visible, so the page hears the wake word only while it is shown |
 | Android tablet or phone | On the device. The app can keep listening with the screen off |
-| iPad or iPhone | On the device, while the app is open in the foreground |
+| iPad or iPhone | On the server, as for every web app (decision 2629) |
 | Desktop client | On the server. While listening is switched on, the desktop streams its microphone to the server |
 
 ## Matching on sound

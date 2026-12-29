@@ -188,7 +188,8 @@ Status: draft. Only the outline is decided.
   computer or a web app, the server never sends that device the ring itself,
   and a phone or tablet only the late one above. It falls back to other
   devices only when that device is not connected, or is a web app that did
-  not report in time. The owner's words: "the device's timer, because you are at the device".
+  not report in time. The one notification to a closed web app, below, is not
+  a ring. The owner's words: "the device's timer, because you are at the device".
 - **The desktop app rings timers from its own copy.** The package "Timer
   and list messages" wires the device tables, the event apply, the due
   runner and the `timer.rang_on_device` report into the desktop app, in a
@@ -312,9 +313,36 @@ Status: draft. Only the outline is decided.
   that person has no phone or was not recognised. Without any of these it
   shows on the page as missed, and rings there once as soon as the page can
   make a sound again.
+- **A closed web app gets one notification** when a timer or an alarm that
+  was set for a personal web app is due and that web app is closed (decision
+  2631). It goes to every closed personal web app of that person where
+  notifications are switched on (decision 2635). It is an ordinary
+  notification, which a phone may show without a sound, so it does not count
+  as a ring: the ring still goes to the other devices as above.
+- **How the server knows which web apps are closed.** The one the alarm was
+  set for is closed when it is not connected, or did not report its ring
+  within 10 seconds. At the due moment the server also asks every other
+  connected personal web app of the person whether its page is awake. One that
+  does not answer within the same 10 seconds counts as closed. One that
+  answers shows nothing: it is open, and the alarm is not its own.
+- **That notification is only a push.** It is no delivery that waits to be
+  confirmed, so it is not sent again when a web app connects. What a page
+  shows or rings after it opens is as above.
+- **Quiet hours do not hold that notification back** (decision 2636). It is
+  not sent for an occurrence that was stopped, snoozed or changed before
+  that, nor later than 5 minutes after the due moment. After a snooze it comes
+  again when the snooze ends. See
+  [a web app that is closed](notifications-and-routing.md#a-web-app-that-is-closed).
+- **Heem says so when it is set.** A timer or an alarm set on a personal web
+  app, by hand or through an assistant, comes with a line that this device
+  does not ring while Heem is closed.
 
 ## Open questions
 
+- An alarm was set for another device, such as an Android phone. Do the
+  person's closed web apps get the notification for it too?
+  Reading: no, only for one that was set for a web app. The other device
+  rings by itself.
 - How does the Timers admin page say that an alarm is off, now that every
   alarm is in it by name (decisions 2316 and 2318)?
   Reading: on the alarm's own row, which is dimmed and says "Alarm, off".
