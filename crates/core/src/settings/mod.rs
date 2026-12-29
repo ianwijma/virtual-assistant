@@ -113,6 +113,10 @@ pub const LOCAL_SPEECH_PROVIDER: &str = "local";
 /// larger model on the server itself.
 pub const PARAKEET_PROVIDER: &str = "parakeet";
 
+/// The household's one address, a number address or a domain name. Only the
+/// set-up writes it.
+pub const HOUSEHOLD_ADDRESS: &str = "household_address";
+
 /// The language of the interface, a BCP 47 tag. The household's is the start for
 /// every device; a device's own wins on it.
 pub const INTERFACE_LANGUAGE: &str = "interface_language";

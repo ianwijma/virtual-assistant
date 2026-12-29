@@ -1,6 +1,6 @@
 //! Starting the server: its data folder, certificates, vault and listeners.
 
-mod addresses;
+pub(crate) mod addresses;
 mod approvals;
 mod device_control;
 mod log_expiry;
@@ -285,9 +285,16 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
 
     let https_handle = Handle::new();
     let http_handle = Handle::new();
-    let addresses = addresses::AddressWatch::start(identity.signer).map_err(StartError::Tls)?;
-    addresses.keep(&state);
-    let https_server = axum_server::from_tcp_rustls(https_listener, addresses.served())
+    let household =
+        crate::pairing::household_address::stored(&SqliteSettingStore::new(state.database.clone()))
+            .map_err(|e| StartError::Database(e.to_string()))?;
+    let watch =
+        addresses::AddressWatch::start(identity.signer, household).map_err(StartError::Tls)?;
+    watch.keep(&state);
+    let served = watch.served();
+    // Set here once, before anything can ask for it.
+    let _ = state.address_watch.set(tokio::sync::Mutex::new(watch));
+    let https_server = axum_server::from_tcp_rustls(https_listener, served)
         .map_err(|e| StartError::Io("HTTPS listener".to_string(), e))?
         .handle(https_handle.clone());
     let http_server = axum_server::from_tcp(http_listener)
@@ -308,7 +315,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         spawn_update_check(state.clone()),
         tokio::spawn(state.usage_limits.clone().run()),
         spawn_database_copy_removal(state.clone()),
-        addresses.spawn(state.clone()),
+        addresses::AddressWatch::spawn(state.clone()),
         speech_reloads,
         // Models that are in place without a row, from an earlier build or by hand.
         tokio::spawn({

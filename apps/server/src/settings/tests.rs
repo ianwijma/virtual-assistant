@@ -6,8 +6,8 @@ use futures::executor::block_on;
 use heem_core::fakes::{FakeClock, memory_sync_stores};
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::{
-    ColumnType, HOUSEHOLD_DEVICES_THAT_SAY_MORE, SETTING_CHANGED, SETTINGS, SettingDefinition,
-    SettingOwner, SettingScope, SettingShape, definition,
+    ColumnType, HOUSEHOLD_ADDRESS, HOUSEHOLD_DEVICES_THAT_SAY_MORE, SETTING_CHANGED, SETTINGS,
+    SettingDefinition, SettingOwner, SettingScope, SettingShape, definition,
 };
 use heem_core::sync::{SyncClient, SyncSession};
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Timestamp, Version};
@@ -627,6 +627,21 @@ fn every_catalogue_setting_saves_and_reads_back_at_each_of_its_scopes() {
                     }]
                 };
                 let mut saver = actor.clone();
+                if setting.key == HOUSEHOLD_ADDRESS {
+                    // Only the set-up writes it: an admin's write is refused.
+                    let refused = service.save(&actor, writes()).await.unwrap();
+                    assert_eq!(refused.denied.len(), 1, "{change}: {refused:?}");
+                    service
+                        .save_in_setup(None, None, setting.key, value.clone())
+                        .await
+                        .unwrap();
+                    assert_eq!(
+                        service.values().value(&owner, setting.key).unwrap(),
+                        Some(value),
+                        "{change}"
+                    );
+                    continue;
+                }
                 if setting.key == HOUSEHOLD_DEVICES_THAT_SAY_MORE {
                     // Only the person themselves allows it, not an admin.
                     let refused = service.save(&actor, writes()).await.unwrap();

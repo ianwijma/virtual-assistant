@@ -26,7 +26,7 @@ use heem_protocol::voice::{DeviceState, VoiceState};
 use heem_protocol::{Envelope, Message};
 
 use crate::lock;
-use crate::storage::DeviceStore;
+use crate::storage::{DeviceStore, kind_of_address};
 use crate::stored_server::normal_address;
 
 /// How long an address is tried alone before the next one is tried next to it.
@@ -93,25 +93,12 @@ fn joined_address(url: &str) -> String {
     normal_address(address.split('/').next().unwrap_or(address))
 }
 
-/// The kind of an address the server did not tell.
-fn kind_of(address: &str) -> ServerAddressKind {
-    if let Ok(socket) = address.parse::<SocketAddr>() {
-        return ServerAddressKind::of_ip(socket.ip());
-    }
-    let host = address.rsplit_once(':').map_or(address, |(host, _)| host);
-    if host.to_ascii_lowercase().ends_with(".local") {
-        ServerAddressKind::HomeName
-    } else {
-        ServerAddressKind::Home
-    }
-}
-
 /// The addresses to try: the kept ones, and the one of the set-up when it is not
 /// among them, as the last of its kind.
 fn to_try(mut kept: Vec<ServerAddress>, joined: &str) -> Vec<ServerAddress> {
     if !kept.iter().any(|address| address.address == joined) {
         kept.push(ServerAddress {
-            kind: kind_of(joined),
+            kind: kind_of_address(joined),
             address: joined.to_owned(),
         });
         kept.sort_by_key(|address| address.kind);
@@ -226,7 +213,7 @@ impl HomeFinder {
         }
         let found = crate::discovery::desktop::find_by_key(&pin, SEARCH_FOR).await?;
         let address = ServerAddress {
-            kind: kind_of(&found),
+            kind: kind_of_address(&found),
             address: found,
         };
         let url = connection_url(&address.address);

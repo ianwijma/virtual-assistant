@@ -1,6 +1,8 @@
 //! The addresses the server can be reached at (`server_addresses`): those it
 //! told, and the one this device was set up with.
 
+use std::net::SocketAddr;
+
 use heem_core::ports::PortError;
 use heem_protocol::session::{ServerAddress, ServerAddressKind};
 use rusqlite::params;
@@ -9,6 +11,7 @@ use super::{DeviceStore, port_error};
 
 fn kind_text(kind: ServerAddressKind) -> &'static str {
     match kind {
+        ServerAddressKind::Household => "household",
         ServerAddressKind::Home => "home",
         ServerAddressKind::HomeName => "home_name",
         ServerAddressKind::Tailscale => "tailscale",
@@ -17,16 +20,35 @@ fn kind_text(kind: ServerAddressKind) -> &'static str {
 
 fn kind_of(text: &str) -> ServerAddressKind {
     match text {
+        "household" => ServerAddressKind::Household,
         "home_name" => ServerAddressKind::HomeName,
         "tailscale" => ServerAddressKind::Tailscale,
         _ => ServerAddressKind::Home,
     }
 }
 
+/// The kind of an address the server did not tell, from what it says itself.
+pub(crate) fn kind_of_address(address: &str) -> ServerAddressKind {
+    if let Ok(socket) = address.parse::<SocketAddr>() {
+        return ServerAddressKind::of_ip(socket.ip());
+    }
+    let host = address.rsplit_once(':').map_or(address, |(host, _)| host);
+    let host = host.to_ascii_lowercase();
+    if host.ends_with(".local") {
+        ServerAddressKind::HomeName
+    } else if host.ends_with(".ts.net") {
+        // A name that Tailscale gives.
+        ServerAddressKind::Tailscale
+    } else {
+        ServerAddressKind::Home
+    }
+}
+
 impl DeviceStore {
     /// Keep the addresses the server told, in place of those it told before.
     /// The address the device was set up with (`joined`) stays, whatever the
-    /// server says: a server in a container does not know its own.
+    /// server says: a server in a container does not know its own. One that is
+    /// no longer told gets the kind of the address itself back.
     pub fn keep_told_addresses(
         &self,
         server_key: &str,
@@ -67,6 +89,15 @@ impl DeviceStore {
                 params![server_key, joined],
             )
             .map_err(port_error)?;
+        // What the server told of it once, such as `household`, holds no more.
+        transaction
+            .execute(
+                "UPDATE server_addresses SET address_kind = ?3 \
+                 WHERE server_key_fingerprint = ?1 AND server_address = ?2 \
+                 AND told_position IS NULL",
+                params![server_key, joined, kind_text(kind_of_address(joined))],
+            )
+            .map_err(port_error)?;
         transaction.commit().map_err(port_error)
     }
 
@@ -91,8 +122,8 @@ impl DeviceStore {
         Ok(())
     }
 
-    /// The addresses of the server with this key, in the order to try them: home,
-    /// the home name, Tailscale. Of one kind the one that worked last comes first.
+    /// The addresses of the server with this key, in the order to try them: the
+    /// household's, home, the home name, Tailscale. Of one kind the one that worked last comes first.
     pub fn server_addresses(&self, server_key: &str) -> Result<Vec<ServerAddress>, PortError> {
         let connection = self.lock()?;
         let mut statement = connection
@@ -159,6 +190,53 @@ mod tests {
         );
         // Another server's addresses are its own.
         assert!(store.server_addresses("ff").unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_households_address_is_tried_first_also_when_home_worked_last() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = DeviceStore::open(dir.path().join("device.sqlite")).unwrap();
+        let home = address(ServerAddressKind::Home, "192.168.1.20:443");
+        let household = address(ServerAddressKind::Household, "house.example.com:443");
+        store
+            .keep_told_addresses("ab12", &home.address, &[household, home.clone()])
+            .unwrap();
+        store.keep_address_connected("ab12", &home, 1).unwrap();
+        assert_eq!(
+            listed(&store),
+            ["house.example.com:443", "192.168.1.20:443"]
+        );
+    }
+
+    #[test]
+    fn a_former_household_address_the_device_joined_with_is_home_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = DeviceStore::open(dir.path().join("device.sqlite")).unwrap();
+        let joined = "192.168.1.20:443";
+        let old = address(ServerAddressKind::Household, joined);
+        let new = address(ServerAddressKind::Household, "house.example.com:443");
+        store.keep_told_addresses("ab12", joined, &[old]).unwrap();
+        store.keep_address_connected("ab12", &new, 0).unwrap();
+        store
+            .keep_told_addresses("ab12", joined, std::slice::from_ref(&new))
+            .unwrap();
+        assert_eq!(
+            store.server_addresses("ab12").unwrap(),
+            [new, address(ServerAddressKind::Home, joined)]
+        );
+    }
+
+    #[test]
+    fn an_address_says_its_own_kind() {
+        for (address, kind) in [
+            ("192.168.1.20:443", ServerAddressKind::Home),
+            ("100.64.0.9:443", ServerAddressKind::Tailscale),
+            ("Kitchen.local:443", ServerAddressKind::HomeName),
+            ("heem.tail1.ts.net:443", ServerAddressKind::Tailscale),
+            ("house.example.com:443", ServerAddressKind::Home),
+        ] {
+            assert_eq!(kind_of_address(address), kind, "{address}");
+        }
     }
 
     #[test]

@@ -4,6 +4,7 @@ pub mod addresses;
 pub mod announce;
 pub mod announcer;
 pub mod codes;
+pub mod household_address;
 pub mod invites;
 pub mod limits;
 pub mod waiting;

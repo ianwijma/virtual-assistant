@@ -22,6 +22,7 @@ pub mod refused_changes;
 pub mod room_light_readings;
 mod saved_copy_freshness;
 mod server_addresses;
+pub(crate) use server_addresses::kind_of_address;
 pub mod setting_values;
 pub mod signed_in_device;
 pub mod timers;

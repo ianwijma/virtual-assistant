@@ -291,6 +291,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | The household devices that may say more of a person's notifications (key `household_devices_that_say_more`). Only the person themselves changes it | `person_devices_that_say_more`, a row per device | `person_id`, `device_id` | `TEXT` each |
 | The household time zone | household | `household_time_zone` | `TEXT`, an IANA name; empty is UTC |
 | Whether the time zone was taken from a device and not chosen | household | `household_time_zone_from_device` | switch |
+| [The household's address](networking.md#the-households-address). Only the first set-up writes it | household | `household_address` | `TEXT`, a number address or a domain name, without a port; empty until it is chosen |
 | How the assistants talk | household | `assistant_way_of_talking` | `TEXT`; empty is the words that come with Heem |
 | A person's morning time | person | `morning_minute` | `INTEGER`, a minute of the day |
 | How often a person gets the digest email | person | `digest_frequency` | `TEXT`: `off`, `hourly`, `daily`; empty is off |

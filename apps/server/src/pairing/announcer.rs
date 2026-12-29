@@ -59,6 +59,14 @@ impl Announcer {
         .await;
     }
 
+    /// Whether the server is announced now. An announcement that is being
+    /// replaced at this moment counts: this never waits for it.
+    pub fn is_announcing(&self) -> bool {
+        self.current
+            .try_lock()
+            .map_or(true, |current| current.is_some())
+    }
+
     /// Withdraw the announcement.
     pub fn stop(&self) {
         if let Some(announcement) = self.current.lock().unwrap().take() {

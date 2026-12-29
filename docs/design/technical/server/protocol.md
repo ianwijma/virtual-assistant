@@ -307,7 +307,8 @@ The first-run set-up of the server uses the one connection, with these
 messages:
 
 - `setup.needed`: while the server has no admin, the server sends it
-  after the welcome. It also sends it to a returning admin while the
+  after the welcome, with the address it suggests for the household
+  (`suggested_household_address`). It also sends it to a returning admin while the
   default household assistant does not exist yet, so a reload during the
   first set-up returns to the set-up. A [web app](pairing.md#the-web-app)
   that is not signed in gets it too until then, and sends the person to the
@@ -322,10 +323,10 @@ messages:
   the household's interface language, a
   [setting](settings.md#the-settings) like the others, and keeps
   English in place of a language the interface does not have. Sent again,
-  the last one counts. Reading: it also holds
+  the last one counts. It also holds
   [the household's address](networking.md#the-households-address)
-  (`household_address`), which is fixed once the default household
-  assistant exists. After that another address is refused.
+  (`household_address`, decision 2590), which is fixed once the default
+  household assistant exists. After that another address is refused.
 - `setup.saved`: the server's answer when it kept what was sent.
 - `setup.refused`: the server's answer when it did not. The reasons are:
   - `already_set_up`: the server has an admin already, and the sender is
@@ -339,7 +340,15 @@ messages:
     message nor the vault has one;
   - `vault_failed`: the vault could not be written;
   - `assistant_name_not_valid`: the assistant's name has no letter or
-    digit, so it cannot be called by it.
+    digit, so it cannot be called by it;
+  - `household_address_not_valid`: the household's address is no number
+    address or domain name that can be used;
+  - `household_address_elsewhere`: the household's address does not lead to
+    this server (decision 2595). Nothing is saved. The set-up tells the
+    admin, and sends it again with `household_address_confirmed` when they
+    go on;
+  - `household_address_fixed`: the household's address was fixed already,
+    and this is another one.
 - **The first admin** is the first person who confirms an emailed code
   with the ordinary sign-in messages while the server has no admin.
   After that only an admin may send the `setup.*` messages.

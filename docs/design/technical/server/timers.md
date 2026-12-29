@@ -305,6 +305,13 @@ Status: draft. Only the outline is decided.
   sound, and nothing more. A click on the card stops the ring, or opens
   Timers when the device is set so. See
   [the desktop client](../clients/desktop.md#notifications).
+- **A web app that cannot make a sound when a timer is due** (decision
+  2591), because the browser paused the page or blocked its sound, counts
+  as a device that is off after 10 seconds. The timer then rings on the
+  phone of the person who set it, or on the other household devices when
+  that person has no phone or was not recognised. Without any of these it
+  shows on the page as missed, and rings there once as soon as the page can
+  make a sound again.
 
 ## Open questions
 
@@ -317,7 +324,3 @@ Status: draft. Only the outline is decided.
   Reading: no, only a person whose reminders are counted. Timers and
   alarms are household things, which decision 1376 does not log. (To
   confirm.)
-- A timer is due on a web app that cannot make a sound. What happens?
-  Reading: after 10 seconds it rings where it would for any device that is
-  off. Otherwise it shows as missed, and rings once when the page can make a
-  sound again. (To confirm.)

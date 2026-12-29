@@ -50,11 +50,19 @@ fn is_reachable(ip: IpAddr) -> bool {
     }
 }
 
-/// The addresses to give the devices: the home addresses (IPv4 first), the
-/// `.local` name when the server answers to one, and the Tailscale addresses.
+/// The addresses to give the devices: the household's address when one is
+/// chosen, the home addresses (IPv4 first), the `.local` name when the server
+/// answers to one, and the Tailscale addresses. One of these that is the
+/// household's is listed once, as the household's.
+///
+/// A household's address that is a Tailscale number address, or a name that
+/// Tailscale gives (`.ts.net`), is a Tailscale address like the others, so a
+/// device still prefers home. It is told also when the machine does not have it
+/// now.
 pub fn addresses_for_devices(
     interfaces: &[InterfaceAddress],
     mdns_name: Option<&str>,
+    household: Option<&str>,
     https_port: u16,
 ) -> ServerAddresses {
     let mut ips: Vec<IpAddr> = interfaces
@@ -67,6 +75,17 @@ pub fn addresses_for_devices(
         .map(|address| address.ip)
         .filter(|ip| is_reachable(*ip))
         .collect();
+    let chosen_tailscale = household
+        .and_then(|host| host.parse::<IpAddr>().ok())
+        .filter(|ip| ServerAddressKind::of_ip(*ip) == ServerAddressKind::Tailscale);
+    ips.extend(chosen_tailscale);
+    let tailscale_name = household
+        .filter(|host| host.ends_with(".ts.net"))
+        .map(|host| ServerAddress {
+            kind: ServerAddressKind::Tailscale,
+            address: format!("{host}:{https_port}"),
+        });
+    let household = household.filter(|_| chosen_tailscale.is_none() && tailscale_name.is_none());
     ips.sort();
     ips.dedup();
     let of_kind = |kind: ServerAddressKind| {
@@ -82,11 +101,24 @@ pub fn addresses_for_devices(
         kind: ServerAddressKind::HomeName,
         address: format!("{name}:{https_port}"),
     });
+    let household = household.map(|host| ServerAddress {
+        kind: ServerAddressKind::Household,
+        address: match host.parse::<IpAddr>() {
+            Ok(ip) => std::net::SocketAddr::new(ip, https_port).to_string(),
+            Err(_) => format!("{host}:{https_port}"),
+        },
+    });
+    let others = of_kind(ServerAddressKind::Home)
+        .chain(name)
+        .chain(tailscale_name)
+        .chain(of_kind(ServerAddressKind::Tailscale))
+        .filter(|other| {
+            household
+                .as_ref()
+                .is_none_or(|chosen| !chosen.address.eq_ignore_ascii_case(&other.address))
+        });
     ServerAddresses {
-        addresses: of_kind(ServerAddressKind::Home)
-            .chain(name)
-            .chain(of_kind(ServerAddressKind::Tailscale))
-            .collect(),
+        addresses: household.clone().into_iter().chain(others).collect(),
     }
 }
 
@@ -133,6 +165,7 @@ mod tests {
                 on("eth0", "192.168.1.20"),
             ],
             Some("kitchen.local"),
+            None,
             8443,
         );
         let told: Vec<_> = told
@@ -153,6 +186,40 @@ mod tests {
     }
 
     #[test]
+    fn the_households_address_is_listed_once_and_first() {
+        let machine = [on("eth0", "10.0.0.2"), on("tailscale0", "100.64.0.9")];
+        for household in ["10.0.0.2", "kitchen.local"] {
+            let told = addresses_for_devices(&machine, Some("Kitchen.local"), Some(household), 443);
+            assert_eq!(told.addresses.len(), 3, "{household}");
+            assert_eq!(told.addresses[0].kind, ServerAddressKind::Household);
+            assert_eq!(told.addresses[0].address, format!("{household}:443"));
+        }
+    }
+
+    #[test]
+    fn a_households_tailscale_address_stays_behind_home() {
+        let machine = [on("eth0", "10.0.0.2"), on("tailscale0", "100.64.0.9")];
+        // The machine's own, and one it does not have now.
+        for (household, told_in_all) in [
+            ("100.64.0.9", 2),
+            ("100.64.0.8", 3),
+            ("heem.tail1.ts.net", 3),
+        ] {
+            let told = addresses_for_devices(&machine, None, Some(household), 443);
+            assert_eq!(told.addresses.len(), told_in_all, "{household}");
+            assert_eq!(told.addresses[0].address, "10.0.0.2:443");
+            let chosen = format!("{household}:443");
+            let listed: Vec<_> = told
+                .addresses
+                .iter()
+                .filter(|address| address.address == chosen)
+                .map(|address| address.kind)
+                .collect();
+            assert_eq!(listed, [ServerAddressKind::Tailscale], "{household}");
+        }
+    }
+
+    #[test]
     fn what_no_device_can_reach_is_left_out() {
         let told = addresses_for_devices(
             &[
@@ -166,6 +233,7 @@ mod tests {
                 on("br0", "10.0.0.2"),
             ],
             None,
+            None,
             443,
         );
         assert_eq!(told.addresses.len(), 1);
@@ -175,11 +243,12 @@ mod tests {
     #[test]
     fn only_a_change_is_told() {
         let current = CurrentAddresses::default();
-        let at_start = addresses_for_devices(&[on("eth0", "10.0.0.2")], None, 443);
+        let at_start = addresses_for_devices(&[on("eth0", "10.0.0.2")], None, None, 443);
         assert!(current.set(at_start.clone()));
         assert!(!current.set(at_start));
         let later = addresses_for_devices(
             &[on("eth0", "10.0.0.2"), on("tailscale0", "100.64.0.9")],
+            None,
             None,
             443,
         );
