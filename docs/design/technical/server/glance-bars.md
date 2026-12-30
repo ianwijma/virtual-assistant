@@ -58,8 +58,11 @@ Status: draft.
 ## How the server picks them
 
 - **The server sends the bars to every connected household device that
-  announces an idle screen,** whenever the bars change. It does not
-  know when nobody uses the tablet; the tablet shows them while idle.
+  announces an idle screen,** whenever the bars change. A household web
+  app does not announce it, since its page does not know at its hello
+  whose it is: the server adds it from what it stored of the device. It
+  does not know when nobody uses the tablet; the tablet shows them while
+  idle.
   The bars last sent on each connection are kept in memory, forgotten
   on restart, so a connection that opens gets them at once.
 - **Each kind gives one bar per fact:** one per alarm or running timer,

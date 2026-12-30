@@ -799,6 +799,11 @@ async fn an_approved_web_app_is_listed_as_one_also_while_it_is_away() {
         .await;
     let back: DevicesListed = admin.ask(&ListDevices {}).await;
     assert_eq!(form_in(back), Some(DeviceForm::WebApp));
+    // It gets the glance bars on this connection, not only after a reload.
+    let stored = server.state.identity.device_record(&device);
+    assert!(stored.unwrap().unwrap().capabilities.idle_screen);
+    let (_, bars_go_to) = server.state.connections.idle_screen_connections().remove(0);
+    assert_eq!(bars_go_to, device);
 
     server.shutdown().await;
 }
@@ -923,6 +928,11 @@ async fn only_a_household_web_app_is_given_an_idle_screen_it_did_not_state() {
             page.capabilities.clone(),
         )
         .await;
+    drop(personal);
+    let mut personal = TestClient::connect(&server).await;
+    web_app_hello(&mut personal, Some(&own.credential)).await;
+    let stored = server.state.identity.device_record(&own.device);
+    assert!(!stored.unwrap().unwrap().capabilities.idle_screen);
     personal.send(&page).await;
     let _ = tokio::time::timeout(Duration::from_millis(1500), personal.next_envelope()).await;
     settle(&mut personal).await;

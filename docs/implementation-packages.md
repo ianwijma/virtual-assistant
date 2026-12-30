@@ -1874,7 +1874,7 @@ A building thread. Slice 10 of [the web app plan](https://artifact.wijma.cloud/p
 - Recording a voice, in the set-up and in the settings.
 - A personal page hears the wake word while it is visible, when the person switched that on. Listening on after an answer is off at first.
 - Several pull requests: the call, the figure, recording a voice, then the wake word.
-- Not in it: the household screen, and the speed on an old tablet (slice 11). Nothing of this was tried on an iPhone yet.
+- Not in it: the household screen (slice 11), and the speed on an old tablet (slice 14). Nothing of this was tried on an iPhone yet.
 
 Owns: `apps/web-voice`, without its notifications and service worker (slice 8), and `packages/figure-view`. It also changes `packages/app-frame`, `packages/screens`, `packages/bridge`, `crates/bridge-wasm`, `crates/bridge`, `crates/device-store` and `figures`.
 
