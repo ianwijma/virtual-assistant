@@ -55,7 +55,8 @@ export async function inBrowser<T>(
       // Playwright debugs each page. Firefox then keeps the stack of every promise,
       // as it does for a person only while the developer tools are open. The core
       // of the web app has its wasm inside its script, so the name of each wasm
-      // frame in such a stack is an address of 5 MB: seconds for each save.
+      // frame in such a stack is an address of 5 MB: the first opening took 16
+      // seconds in place of one (measured in pull request 1026).
       "javascript.options.asyncstack": false,
       ...firefoxUserPrefs,
     },

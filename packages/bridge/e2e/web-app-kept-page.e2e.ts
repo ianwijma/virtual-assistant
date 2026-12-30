@@ -39,7 +39,6 @@ import {
   serverOf,
 } from "./other-page";
 import { SERVER_PORT } from "./page-address";
-import { tellPageMoments } from "./page-speed";
 import { HOUSEHOLD_HOST } from "./talking";
 import { receivedOf, trace } from "./waking";
 
@@ -216,7 +215,7 @@ test("the web app opens without its server, and is replaced as a whole", async (
 
     const kept = await inThisBrowser(browserType, async (context) => {
       const tab = await openAt(context, address);
-      await tellPageMoments(tab, "the set-up", () => setUpLaptop(tab, server));
+      await setUpLaptop(tab, server);
       await isKept(tab, FIRST);
       const pages = await keptPages(tab);
 

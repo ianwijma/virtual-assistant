@@ -16,13 +16,9 @@ export const KEEP_WAIT_MS = 60_000;
 /** Before the build id, in the name of each cache with a page. */
 export const CACHE_PREFIX = "heem.web-app.page.";
 
-/**
- * What a browser says while the server is off, of a worker that is refused, and
- * where it draws no moving figure.
- */
+/** What a browser says while the server is off, and of a worker that is refused. */
 const EXPECTED_ERROR = new RegExp(
   [
-    "THREE\\.WebGLRenderer: .*(WebGL is currently disabled|Error creating WebGL)",
     `wss://${HOUSEHOLD_HOST}:${SERVER_PORT}/connection`,
     "Failed to load resource: net::ERR_(CONNECTION_(REFUSED|RESET|CLOSED)|EMPTY_RESPONSE)",
     `ServiceWorker for scope .https://${HOUSEHOLD_HOST}:${SERVER_PORT}/app/`,
@@ -51,9 +47,6 @@ export const inWebAppBrowser = <T>(
     {
       "network.dns.localDomains": HOUSEHOLD_HOST,
       "media.autoplay.default": 0,
-      // CI has no graphics card, which makes the moving figure slow. A still
-      // picture takes its place.
-      "webgl.disabled": true,
     },
   );
 
