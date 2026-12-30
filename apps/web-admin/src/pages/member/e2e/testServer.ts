@@ -101,6 +101,8 @@ interface ServerOptions {
   httpsPort?: number;
   /** A build of the web app in another folder than its own `dist`. */
   webAppDir?: string;
+  /** More environment variables for the server. */
+  env?: Record<string, string>;
 }
 
 /** The built server on this data folder. It says in its log on which port. */
@@ -120,6 +122,7 @@ async function runServer(dataDir: string, options: ServerOptions) {
         ...process.env,
         NO_COLOR: "1",
         RUST_LOG: "info",
+        ...options.env,
         ...(options.allowNetwork
           ? {}
           : {
@@ -205,13 +208,14 @@ export async function startTestServer(options: ServerOptions = {}) {
     /** It answers no more, and its connections stay open, as after a power cut. */
     freeze: () => running?.freeze(),
     /**
-     * Start it after `stopForNow`, on the same port, as after an update or a step
-     * back when it gets another web app.
+     * Start it after `stopForNow`, on the same port and data folder, with these in
+     * place of those of the first start.
      */
-    async startAgain(webAppDir = options.webAppDir) {
+    async startAgain(env = options.env, webAppDir = options.webAppDir) {
       running = await runServer(dataDir, {
         ...options,
         httpsPort: port,
+        env,
         webAppDir,
       });
     },
