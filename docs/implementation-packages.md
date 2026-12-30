@@ -1926,6 +1926,29 @@ Done when: With sound blocked on an open page, another device rings after 10 sec
 
 Design: [timers](design/technical/server/timers.md), [web app](design/technical/clients/web-voice.md).
 
+### Web app 13: it opens and works without home
+
+A building thread. Slice 13 of [the web app plan](https://artifact.wijma.cloud/page/uqvy0o27), which keeps the state of these slices in place of the Heem Build Plan.
+
+- The service worker of slice 8 also keeps the page itself, for `/app` only, so it opens without the server.
+- It says when it is ready to work without home, and how old the copy is.
+- It shows what waits and what was refused, as in the app.
+- The page asks which version the server has before it sends anything.
+- When the server has a newer page, it offers to load that as a whole. What waits is kept.
+- When the server is the older one, the page goes on with its copy and holds its changes until home is ready again.
+- When the browser deleted the copy, the set-up starts again.
+- A wrong or broken kept page never locks a browser: a new version replaces the old one as a whole, and a broken cache falls back to home.
+- Several pull requests: the server's version and the core, keeping the page, then what the person sees.
+- Not in it: the assistant and voice, which need home, and push and "Heem on the Home Screen", in [the iPhone plan](web-app-iphone-plan.md). Safari may delete the copy after 7 days of use without a visit to the page.
+
+Owns: the service worker and the kept page in `apps/web-voice`. It also changes `apps/server/src/bootstrap`, `crates/bridge`, `crates/bridge-wasm`, `crates/protocol`, `packages/app-frame` and `packages/screens`.
+
+Needs: Web app 12.
+
+Done when: With the server off, both forms open. A person adds to a list and a timer rings. The change arrives when the server is back.
+
+Design: [web app](design/technical/clients/web-voice.md), [data and sync](design/technical/server/data-and-sync.md), [protocol](design/technical/server/protocol.md#versions).
+
 ### Clipboard
 
 A building thread.

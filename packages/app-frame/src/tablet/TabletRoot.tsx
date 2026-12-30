@@ -68,8 +68,20 @@ export function TabletRoot({
   callNotice,
   wakeWordNotice,
   idleNotice,
+  newerPageNotice,
+  readyNotice,
+  opensWithoutHome,
   onReachHome,
-}: Pick<DesktopScreensProps, "callNotice" | "onReachHome"> & {
+  onHoldsWordsChange,
+  isAskingToLeave = false,
+}: Pick<
+  DesktopScreensProps,
+  | "callNotice"
+  | "newerPageNotice"
+  | "readyNotice"
+  | "onReachHome"
+  | "onHoldsWordsChange"
+> & {
   bridge: Bridge;
   /**
    * Why the wake word is not heard, across the top of the idle screen, the areas
@@ -78,6 +90,13 @@ export function TabletRoot({
   wakeWordNotice?: ReactNode;
   /** What else there is to say, there on the idle screen only. */
   idleNotice?: ReactNode;
+  /** This page opens without home, which the settings then say. */
+  opensWithoutHome?: boolean;
+  /**
+   * A question about words in Chat is open. The areas stay until it is answered:
+   * the idle screen would drop the words.
+   */
+  isAskingToLeave?: boolean;
   /** Whether a household computer hears. A tablet does not tell the page. */
   listeningNow?: ListeningStatus;
   /** What of the sound does not work in a call, where the app around it knows. */
@@ -95,6 +114,8 @@ export function TabletRoot({
   const [conversationOpen, setConversationOpen] = useState(false);
   const conversationOpenRef = useRef(false);
   conversationOpenRef.current = conversationOpen;
+  const isAskingNow = useRef(isAskingToLeave);
+  isAskingNow.current = isAskingToLeave;
   // The id of the `call.start` of the call that a button started, while it is
   // on. It lives here, not in the areas, which are unmounted while the idle
   // screen shows.
@@ -150,10 +171,14 @@ export function TabletRoot({
         if (!conversationOpenRef.current) return;
         setConversationOpen(false);
         // Words that are not saved stay on the screen: see `armReturn`.
-        setMode(sheetsHoldInput() ? "areas" : "idle");
+        const staysOpen = sheetsHoldInput() || isAskingNow.current;
+        setMode(staysOpen ? "areas" : "idle");
       }),
       // The session is lost: the conversation is lost with it.
-      bridge.on("session.connect_failed", () => setConversationOpen(false)),
+      bridge.on("session.connect_failed", () => {
+        setConversationOpen(false);
+        if (isAskingNow.current) setMode("areas");
+      }),
     ];
     return () => {
       for (const stop of stops) stop();
@@ -168,7 +193,7 @@ export function TabletRoot({
   const armReturn = useCallback(() => {
     window.clearTimeout(returnTimer.current);
     returnTimer.current = window.setTimeout(() => {
-      if (sheetsHoldInput()) armReturn();
+      if (sheetsHoldInput() || isAskingNow.current) armReturn();
       else setMode((current) => (current === "areas" ? "idle" : current));
     }, returnAfterMs.current);
   }, []);
@@ -215,7 +240,14 @@ export function TabletRoot({
       window.removeEventListener("keydown", end, true);
     };
   }, []);
-  const notice = wakeWordNotice ?? (screenShown ? undefined : idleNotice);
+  // The areas have a bar of their own then: one at a time.
+  const [isCallNoticeShown, setIsCallNoticeShown] = useState(false);
+  const notice = isCallNoticeShown
+    ? undefined
+    : (newerPageNotice ??
+      wakeWordNotice ??
+      (screenShown ? undefined : idleNotice) ??
+      readyNotice);
   // The settings go with the areas, and so does the way back to the player.
   useEffect(() => {
     if (screenShown) return;
@@ -275,6 +307,8 @@ export function TabletRoot({
         householdDevice
         listeningNow={soundOfCall ?? listeningNow}
         callNotice={callNotice}
+        onCallNoticeChange={setIsCallNoticeShown}
+        onHoldsWordsChange={onHoldsWordsChange}
         onReachHome={onReachHome}
         onButtonCallChange={setButtonCall}
         chatTextSize={comfort.chatTextSize}
@@ -351,6 +385,7 @@ export function TabletRoot({
                 bridge={bridge}
                 reset={reset}
                 accent={accent}
+                opensWithoutHome={opensWithoutHome}
                 onAdminSheetOpenChange={onAdminSheetOpenChange}
                 onClose={() => setSettingsOpen(false)}
               />

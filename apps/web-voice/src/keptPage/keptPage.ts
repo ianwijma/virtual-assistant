@@ -39,6 +39,8 @@ export const LOAD_WAIT_MS = 30_000;
 export const TRIES_LIMIT = 3;
 /** How long a worker may take to say what it keeps. */
 const ASK_WAIT_MS = 2000;
+/** After this a repair counts as over, also when its worker never said so. */
+const REPAIR_WAIT_MS = 60_000;
 
 const WORKER_PATH = `${import.meta.env.BASE_URL}${SERVICE_WORKER_FILE}`;
 /** Home answers it itself, `{"server_version": "..."}`: it is never kept. */
@@ -122,12 +124,19 @@ export function createKeptPage(
   let isForgotten = false;
   // Another worker took over, and the page loads anew for it.
   let isReplaced = false;
+  // The newer page was let in. Until the page loads anew it is still offered: the
+  // browser may ask about words that were typed just then, and the person stays.
+  let isLetIn = false;
+  // The files of this page go: nothing keeps it from loading anew.
+  let mustLoad = false;
   /** What home said last. */
   let homeVersion: string | undefined;
   // How often a page of this home could not be stored, or was refused. A lost
   // connection may be over. What cannot be stored is fetched whole each time.
   let failures = { homeVersion, times: 0 };
   let repairs = 0;
+  // Until it is over, more questions join the same repair.
+  let endRepair: (() => void) | undefined;
   let setRunning: (running: ServiceWorkerRegistration) => void = () => {};
   let setNeverRunning: (why: unknown) => void = () => {};
   const running = new Promise<ServiceWorkerRegistration>((resolve, reject) => {
@@ -154,6 +163,16 @@ export function createKeptPage(
       registration?.installing || registration?.waiting || registration?.active,
     );
 
+  const beginRepair = () => {
+    repairs++;
+    const over = new Promise<void>((resolve) => {
+      endRepair = resolve;
+    });
+    void within(REPAIR_WAIT_MS, over).then(() => {
+      endRepair = undefined;
+    });
+  };
+
   /** Looks which workers there are, and asks each what it keeps. */
   const look = async (isHomeInReach = false) => {
     if (!registration || isForgotten) return;
@@ -161,9 +180,12 @@ export function createKeptPage(
     const { active, waiting } = now;
     if (active) {
       setRunning(now);
-      const mayRepair = isHomeInReach && repairs < TRIES_LIMIT;
+      const mayRepair = isHomeInReach && !endRepair && repairs < TRIES_LIMIT;
+      let answers = 0;
       ask(active, mayRepair, ({ isWhole }) => {
-        if (mayRepair && !isWhole) repairs++;
+        answers++;
+        if (mayRepair && answers === 1 && !isWhole && !endRepair) beginRepair();
+        if (mayRepair && answers === 2) endRepair?.();
         if (now.active === active && !isForgotten) become({ isWhole });
       });
     } else become({ isWhole: false });
@@ -178,7 +200,8 @@ export function createKeptPage(
       next.buildId !== ours?.buildId &&
       !(ours && isOlderVersion(next.version, ours.version)) &&
       !(homeVersion && isOlderVersion(homeVersion, next.version));
-    become({ newerVersion: isNewer ? next.version : undefined });
+    const stays = isLetIn ? state.newerVersion : undefined;
+    become({ newerVersion: isNewer ? next.version : stays });
   };
   const lookAtWorkers = () => void look();
 
@@ -301,10 +324,14 @@ export function createKeptPage(
     // It was stored before home took a step back.
     if (home && isOlderVersion(home, theirs.version)) return false;
     if (isOver()) return false;
+    // The new worker deletes the files of this page: from here on it loads anew.
+    mustLoad = true;
+    isLetIn = true;
     next.postMessage({ type: TAKE_OVER });
     await reaches(next, ["activated", "redundant"]);
     // TypeScript does not know that it changed.
-    return (next.state as ServiceWorkerState) === "activated";
+    isLetIn = (next.state as ServiceWorkerState) === "activated";
+    return isLetIn;
   };
 
   /** Makes the next load give the page that home has, as far as it can. */
@@ -329,7 +356,9 @@ export function createKeptPage(
       failures !== failuresBefore &&
       ours !== undefined &&
       !isOlderVersion(homeNow, ours.version);
-    if (isBroken || isStuck) await forget();
+    if (!isBroken && !isStuck) return;
+    mustLoad = true;
+    await forget();
   };
 
   return {
@@ -404,19 +433,28 @@ export function createKeptPage(
     /**
      * Load the page anew, as the newest that home has. A plain reload gives the
      * kept page again. `isBroken`: the kept page does not work, so home's is
-     * better, also when it is older.
+     * better, also when it is older. `mayLoad` is asked right before the newer page
+     * takes over, or before a load without one: when not, this comes back and the
+     * page stays. After a take-over nothing is asked any more.
      */
-    async loadNewest({ isBroken = false }: { isBroken?: boolean } = {}) {
+    async loadNewest({
+      isBroken = false,
+      mayLoad = () => true,
+    }: {
+      isBroken?: boolean;
+      mayLoad?: () => boolean;
+    } = {}) {
       isReplaced = false;
+      mustLoad = false;
       let isLate = false;
       if (browser) {
         await within(
           LOAD_WAIT_MS,
-          prepareNewest(isBroken, () => isLate),
+          prepareNewest(isBroken, () => isLate || !mayLoad()),
         );
       }
       isLate = true;
-      if (!isReplaced) reload();
+      if (!isReplaced && (mustLoad || mayLoad())) reload();
     },
 
     /** The next page comes from home, and this one keeps nothing any more. */

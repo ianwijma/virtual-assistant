@@ -212,6 +212,11 @@ export function createTabPlace(
       const who = locks && unlock ? await whoHolds(locks) : "ours";
       return isTurn(turn) && who !== "another" && who !== "nobody";
     },
+    /** The same, and the browser says so. Never true without Web Locks. */
+    async holdsLock(turn: number) {
+      if (!isTurn(turn) || !locks || !unlock) return false;
+      return (await whoHolds(locks)) === "ours" && isTurn(turn);
+    },
     /** The core of `turn` is closed for good: another tab may have the place. */
     free(turn: number) {
       if (!isTurn(turn)) return;

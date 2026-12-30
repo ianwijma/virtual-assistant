@@ -23,6 +23,13 @@ import {
 import { inBrowser, openTab, profilePath, test } from "./browser";
 import { setUpHome } from "./home";
 import {
+  CACHE_PREFIX,
+  inWebAppBrowser,
+  isKept,
+  KEEP_WAIT_MS,
+  keptPages,
+} from "./kept-page";
+import {
   makeOtherPage,
   markOfPage,
   marksOf,
@@ -32,13 +39,10 @@ import {
   serverOf,
 } from "./other-page";
 import { SERVER_PORT } from "./page-address";
-import { tellPageSpeed } from "./page-speed";
 import { HOUSEHOLD_HOST } from "./talking";
 import { receivedOf, trace } from "./waking";
 
 const TEST_WAIT_MS = 240_000;
-/** A whole page comes in, from a server that is built for debugging. */
-const KEEP_WAIT_MS = 60_000;
 /** The core waits up to 30 seconds between two tries. */
 const RETRY_WAIT_MS = 60_000;
 
@@ -47,29 +51,18 @@ const FIRST = "100.0.0";
 const NEWER = "200.0.0";
 const marked = (version: string) => ({ page: version, file: version });
 
-const CACHE_PREFIX = "heem.web-app.page.";
 const CORE_WORKER = "/app/heem-bridge-worker.js";
 
 /** Set in a tab: its next page cannot start its core. */
 const NO_CORE_KEY = "test.no-core";
 
-/** What a browser says while the server is off, and of a worker that is refused. */
-const EXPECTED_ERROR = new RegExp(
-  [
-    `wss://${HOUSEHOLD_HOST}:${SERVER_PORT}/connection`,
-    "Failed to load resource: net::ERR_(CONNECTION_(REFUSED|RESET|CLOSED)|EMPTY_RESPONSE)",
-    `ServiceWorker for scope .https://${HOUSEHOLD_HOST}:${SERVER_PORT}/app/`,
-    "is older than the page in use here",
-  ].join("|"),
-);
-
-/** One browser, in which the household's address leads to the test server. */
-const inWebAppBrowser = <T>(
+/** A browser whose tabs can be told to start no core. */
+const inThisBrowser = <T>(
   browserType: BrowserType,
   work: (context: BrowserContext) => Promise<T>,
-  profileName = "web-app",
+  browserName?: string,
 ) =>
-  inBrowser(
+  inWebAppBrowser(
     browserType,
     async (context) => {
       await context.addInitScript((key) => {
@@ -87,10 +80,7 @@ const inWebAppBrowser = <T>(
       }, NO_CORE_KEY);
       return work(context);
     },
-    profileName,
-    EXPECTED_ERROR,
-    [`--host-resolver-rules=MAP ${HOUSEHOLD_HOST} 127.0.0.1`],
-    { "network.dns.localDomains": HOUSEHOLD_HOST },
+    browserName,
   );
 
 const addressOf = (server: TestServer) =>
@@ -120,34 +110,6 @@ async function changeOver(server: TestServer, to: OtherPage) {
   await server.stopForNow();
   await server.startAgain(serverOf(to));
 }
-
-/** Each page that is whole in the browser: its version, and how many files. */
-const keptPages = (tab: Page) =>
-  tab.evaluate(async (prefix) => {
-    const pages: { version: string; files: number }[] = [];
-    for (const name of await caches.keys()) {
-      if (!name.startsWith(prefix)) continue;
-      const cache = await caches.open(name);
-      const record = await cache.match("/app/kept-page-record");
-      if (!record) continue;
-      const { version } = await record.json();
-      pages.push({ version, files: (await cache.keys()).length });
-    }
-    return pages;
-  }, CACHE_PREFIX);
-
-/** The browser has the page of this version, only that one, and uses it. */
-const isKept = (tab: Page, version: string) =>
-  test.step("until the open page is kept", async () => {
-    await expect
-      .poll(() => keptPages(tab), { timeout: KEEP_WAIT_MS })
-      .toEqual([{ version, files: expect.any(Number) }]);
-    await expect
-      .poll(() =>
-        tab.evaluate(() => navigator.serviceWorker.controller !== null),
-      )
-      .toBe(true);
-  });
 
 /**
  * Asks for the worker that home has now. Gives how it ended, or nothing when the
@@ -251,11 +213,9 @@ test("the web app opens without its server, and is replaced as a whole", async (
   try {
     await setUpHomeOf(browserType, server);
 
-    const kept = await inWebAppBrowser(browserType, async (context) => {
+    const kept = await inThisBrowser(browserType, async (context) => {
       const tab = await openAt(context, address);
-      await tellPageSpeed(tab, "the set-up");
       await setUpLaptop(tab, server);
-      await tellPageSpeed(tab, "the app after the set-up");
       await isKept(tab, FIRST);
       const pages = await keptPages(tab);
 
@@ -303,12 +263,11 @@ test("the web app opens without its server, and is replaced as a whole", async (
       return pages;
     });
 
-    await inWebAppBrowser(browserType, async (context) => {
+    await inThisBrowser(browserType, async (context) => {
       const tab = await openAt(context, address);
       await test.step("also in a browser that was closed and opened", async () => {
         await expect(area(tab, "Overview")).toBeVisible();
         expect(await marksOf(tab)).toEqual(marked(FIRST));
-        await tellPageSpeed(tab, "the kept page");
       });
 
       await server.startAgain();
@@ -362,7 +321,7 @@ test("the web app opens without its server, and is replaced as a whole", async (
       });
     });
 
-    await inWebAppBrowser(browserType, async (context) => {
+    await inThisBrowser(browserType, async (context) => {
       const tab = await openAt(context, address);
       await test.step("also after the browser was closed", async () => {
         await isSetUpAsPersonal(tab);
@@ -397,7 +356,7 @@ test("a browser gets out of a newer page after a step back of the server", async
   });
   try {
     await setUpHomeOf(browserType, server);
-    await inWebAppBrowser(browserType, async (context) => {
+    await inThisBrowser(browserType, async (context) => {
       // Not set up: the page is kept as soon as its set-up shows.
       const tab = await openAt(context, addressOf(server));
       const isOpen = async (version: string) => {
@@ -479,7 +438,7 @@ test("at an older home a browser goes back to its page only when nothing is set 
   };
   try {
     await setUpHomeOf(browserType, server);
-    await inWebAppBrowser(
+    await inThisBrowser(
       browserType,
       async (ofPerson) => {
         const kept = await ofPerson.newPage();
@@ -488,7 +447,7 @@ test("at an older home a browser goes back to its page only when nothing is set 
         await setUpLaptop(kept, server);
         await isKept(kept, REAL_VERSION);
 
-        await inWebAppBrowser(
+        await inThisBrowser(
           browserType,
           async (ofNobody) => {
             const tab = await openAt(ofNobody, address);
@@ -540,7 +499,7 @@ test("before the server's first set-up is finished no address is kept", async ({
   const typed = `${server.origin}/app/`;
   const household = addressOf(server);
   try {
-    await inWebAppBrowser(browserType, async (context) => {
+    await inThisBrowser(browserType, async (context) => {
       const early = await openAt(context, typed);
       await expect(heading(early, "Finish setting up Heem")).toBeVisible();
       const second = await openAt(context, typed);

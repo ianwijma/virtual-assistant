@@ -272,7 +272,11 @@ export function createPageCache(
       }
       // Home has another build, and this one cannot be made whole any more. From
       // now on each page comes from home, with all its files.
-      await caches.delete(cacheName);
+      try {
+        await caches.delete(cacheName);
+      } catch {
+        // The browser cannot: home's answer is good all the same.
+      }
       return isIndex ? response : Response.error();
     },
   };

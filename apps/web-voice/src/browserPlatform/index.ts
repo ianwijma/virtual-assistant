@@ -40,12 +40,17 @@ export const screenNoticeAnswer = keptChoice<"ok">(
   "heem.web-app.screen-notice",
   ["ok"],
 );
+/** "OK" was said to the bar that Heem now opens without home. */
+export const readyNoticeAnswer = keptChoice<"ok">("heem.web-app.ready-notice", [
+  "ok",
+]);
 
 async function forgetPerson() {
   forgetAddress();
   tapped.forget();
   browserFullScreen.forget();
   screenNoticeAnswer.keep(undefined);
+  readyNoticeAnswer.keep(undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
     systemNotifications.takeDownAll(),

@@ -30,10 +30,11 @@ export type HouseholdReset = Pick<
   "runner" | "deviceId" | "signedIn"
 > & {
   /**
-   * This page does not fit its server. Home is in reach then, so only an admin
-   * may reset, and on the page that fits: this one offers no dangerous action.
+   * This page and its server are of versions that do not work together. Home is in
+   * reach then, so only an admin may reset, and on the page that fits: this one
+   * offers no dangerous action.
    */
-  isPageOutdated?: boolean;
+  isOtherVersion?: boolean;
 };
 
 /** An admin's confirmation: a new object for each code, so its time restarts. */
@@ -48,7 +49,7 @@ export type AdminConfirmation = { seconds: number };
  */
 export function AdminDangerSection({
   bridge,
-  reset: { isPageOutdated, ...reset },
+  reset: { isOtherVersion, ...reset },
   form,
   onSheetOpenChange,
   confirmation,
@@ -143,7 +144,7 @@ export function AdminDangerSection({
           setAsking(true);
         })}
         {/* While the runner works it stays, whatever the connection does. */}
-        {isPageOutdated && !working ? null : confirmation ||
+        {isOtherVersion && !working ? null : confirmation ||
           outOfReach ||
           working ? (
           <DangerSettings

@@ -25,7 +25,11 @@ export function QuietTop({
       className={`flex flex-none flex-col gap-2 ${className ?? ""}`}
     >
       {quiet.bannerShown ? (
-        <OutOfReachBanner savedAt={quiet.savedAt} onTryAgain={quiet.tryAgain} />
+        <OutOfReachBanner
+          savedAt={quiet.savedAt}
+          isHomeOlder={quiet.isHomeOlder}
+          onTryAgain={quiet.tryAgain}
+        />
       ) : (
         waitLine
       )}

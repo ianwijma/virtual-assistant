@@ -225,6 +225,18 @@ export type DesktopScreensProps = {
    * call, and a call that was lost, go before it.
    */
   wakeWordNotice?: ReactNode;
+  /**
+   * A newer page can be loaded. Only what belongs to a call goes before it: a bar
+   * that stays, such as that of a missing microphone, would hide it for good.
+   */
+  newerPageNotice?: ReactNode;
+  /** This page now opens without home. Every other bar goes before it. */
+  readyNotice?: ReactNode;
+  /**
+   * Told whether these screens have a bar about a call, so that a frame around
+   * them (the household tablet) adds none of its own.
+   */
+  onCallNoticeChange?: (isShown: boolean) => void;
   /** The one playback of the app, kept above every page. */
   playback: MediaPlayback;
   /** Called for each card that arrives. */
@@ -240,8 +252,11 @@ export type DesktopScreensProps = {
    */
   coveredCallPlace?: HTMLElement | null;
   onLiveChange?: (live: boolean) => void;
-  /** Words that were not sent wait in the bar of Chat, or not any more. */
-  onHoldsWordsChange?: (holds: boolean) => void;
+  /**
+   * Words that were not sent wait in the bar of Chat: with what drops them. Or not
+   * any more: with nothing.
+   */
+  onHoldsWordsChange?: (dropWords: (() => void) | undefined) => void;
   /** The call was unfolded on that page: the page makes way. */
   onUncover?: () => void;
 };
@@ -292,6 +307,9 @@ export function DesktopScreens({
   onReachHome,
   callNotice,
   wakeWordNotice,
+  newerPageNotice,
+  readyNotice,
+  onCallNoticeChange,
   playback,
   onCard,
   onOpenPlayer,
@@ -699,11 +717,11 @@ export function DesktopScreens({
     onLiveChange?.(talking && !assistantWindow);
     return () => onLiveChange?.(false);
   }, [talking, assistantWindow, onLiveChange]);
-  const { holdsWords } = emailWords;
+  const { holdsWords, dropWords } = emailWords;
   useEffect(() => {
-    onHoldsWordsChange?.(holdsWords);
-    return () => onHoldsWordsChange?.(false);
-  }, [holdsWords, onHoldsWordsChange]);
+    onHoldsWordsChange?.(holdsWords ? dropWords : undefined);
+    return () => onHoldsWordsChange?.(undefined);
+  }, [holdsWords, dropWords, onHoldsWordsChange]);
   // To talk to another assistant a person ends the call first: the name has no
   // menu while a call or a spoken conversation is on.
   const assistantChoice = {
@@ -819,17 +837,25 @@ export function DesktopScreens({
     else if (start()) setOpenKey("assistant");
   };
   // Only home back again can take the call.
+  const isLostCallTold =
+    tellsLostCall && lostCall !== undefined && session.signedIn;
   const notice =
     callNotice ??
-    (tellsLostCall && lostCall && session.signedIn ? (
+    (isLostCallTold ? (
       <LostCallNotice
         onCallAgain={() => {
           if (callAgain()) setOpenKey("assistant");
         }}
       />
     ) : session.signedIn ? (
-      wakeWordNotice
+      (newerPageNotice ?? wakeWordNotice ?? readyNotice)
     ) : undefined);
+  // Also while a page in front covers the bar of a lost call: it goes first.
+  const isCallNoticeShown = Boolean(callNotice || isLostCallTold);
+  useEffect(() => {
+    onCallNoticeChange?.(isCallNoticeShown);
+    return () => onCallNoticeChange?.(false);
+  }, [isCallNoticeShown, onCallNoticeChange]);
   // Outside a call the sentence of an empty chat stays as it is.
   const isCallUnheard = live && listeningNow?.microphoneMissing;
   const callProps = {

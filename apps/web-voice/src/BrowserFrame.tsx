@@ -1,10 +1,11 @@
-import { AppFrame, type startAppFrame } from "@heem/app-frame";
+import { AppFrame, type PageLeave, type startAppFrame } from "@heem/app-frame";
 import { PlatformProvider } from "@heem/app-frame/platform";
 import { type MediaRelay, usePlayback } from "@heem/screens";
 import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -14,6 +15,8 @@ import {
   screenNoticeAnswer,
 } from "./browserPlatform";
 import { forgetAddress } from "./browserPlatform/pageAddresses";
+import type { KeptPage } from "./keptPage/keptPage";
+import { usePageNotices } from "./keptPage/PageNotice";
 import { RingNotice, TimerRings } from "./ringing/TimerRings";
 import { type TimerRinging, withoutRings } from "./ringing/timerRinging";
 import { ScreenNotice } from "./ScreenNotice";
@@ -79,18 +82,20 @@ export function BrowserFrame({
   platform,
   sound,
   ringing,
-  onReachHome,
-  isPageOutdated,
+  keptPage,
+  needsNewPage,
+  isOtherVersion,
 }: {
   setUpAs: SetUpAs;
   wiring: ReturnType<typeof startAppFrame>;
   platform: FramePlatform;
   sound: BrowserSound;
   ringing: TimerRinging;
-  /** Given while only another page can reach home. */
-  onReachHome?: () => void;
+  keptPage: KeptPage;
+  /** Only another page can reach home: "Try again" loads the newest, as Load does. */
+  needsNewPage: boolean;
   /** This page and the server are of versions that do not work together. */
-  isPageOutdated: boolean;
+  isOtherVersion: boolean;
 }) {
   const { bridge, feed } = wiring.notificationHub;
   // A ring for this page has its own card and sound.
@@ -113,6 +118,8 @@ export function BrowserFrame({
     webAppListening.isUnread,
   );
   const screen = useScreenKeptOn(isHousehold);
+  const pageLeave = useRef<PageLeave>(null);
+  const page = usePageNotices(bridge, keptPage, sound, pageLeave);
   useEffect(() => {
     if (!isHousehold) return;
     // The address may still name a page of a person.
@@ -134,12 +141,13 @@ export function BrowserFrame({
     <PlatformProvider platform={platform}>
       <AppFrame
         setUpAs={setUpAs}
-        isPageOutdated={isPageOutdated}
+        isOtherVersion={isOtherVersion}
+        opensWithoutHome={page.opensWithoutHome}
         wiring={wiring}
         feed={feedOfCards}
         playback={playback}
         onCard={onCard}
-        onReachHome={onReachHome}
+        onReachHome={needsNewPage ? page.askAndLoad : undefined}
         callNotice={noticeOf(problem)}
         wakeWordNotice={
           // No page is deaf without a word: somebody may have switched it on.
@@ -158,6 +166,9 @@ export function BrowserFrame({
             <ScreenNotice onOk={screen.acknowledge} />
           ) : undefined
         }
+        pageLeave={pageLeave}
+        newerPageNotice={page.newerPageNotice}
+        readyNotice={page.readyNotice}
         listeningNow={
           problem && problem !== "no_sound" ? noMicrophone : undefined
         }

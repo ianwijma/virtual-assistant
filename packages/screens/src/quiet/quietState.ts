@@ -15,6 +15,11 @@ export type Reach = "unknown" | "home" | "away";
 
 export type QuietState = {
   reach: Reach;
+  /**
+   * While away: home answered the last attempt, on an older version than this app.
+   * Nothing is sent to it.
+   */
+  isHomeOlder: boolean;
   /** When the saved copy was last up to date, in milliseconds. */
   copyUpToDateAt?: number;
   /** Every change in the outbox, oldest first. */
@@ -173,6 +178,7 @@ export function watchQuietState(bridge: Bridge): QuietStore {
   const store: QuietStore = {
     state: {
       reach: "unknown",
+      isHomeOlder: false,
       waitingChanges: [],
       refusedChanges: [],
       markedChangeIds: new Set(),
@@ -216,10 +222,13 @@ export function watchQuietState(bridge: Bridge): QuietStore {
     };
     request("device_copy.sync_state_read", {}).then(done, done);
   };
-  const reached = (reach: Reach) => {
-    if (store.state.reach === reach) return;
+  const reached = (reach: Reach, isHomeOlder = false) => {
+    if (store.state.reach === reach) {
+      if (store.state.isHomeOlder !== isHomeOlder) update({ isHomeOlder });
+      return;
+    }
     catchingUp = reach === "home" && store.state.reach === "away";
-    update({ reach });
+    update({ reach, isHomeOlder });
     read();
   };
   bridge.on("device_copy.sync_state", (body) =>
@@ -234,7 +243,9 @@ export function watchQuietState(bridge: Bridge): QuietStore {
     if (body.device !== undefined) reached("home");
   });
   bridge.on("signin.granted", () => reached("home"));
-  bridge.on("session.connect_failed", () => reached("away"));
+  bridge.on("session.connect_failed", ({ failure }) =>
+    reached("away", failure === "older_server"),
+  );
   watchServerWaits(bridge, (serverWaiting) => {
     if (store.state.serverWaiting !== serverWaiting) {
       update({ serverWaiting });

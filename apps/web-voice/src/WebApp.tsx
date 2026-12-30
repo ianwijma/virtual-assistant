@@ -102,8 +102,10 @@ export function WebApp({
   const [connection, setConnection] = useState<Connection>("connecting");
   const [view, setView] = useState<View>({ at: "starting" });
   const [isUpdateNeeded, setIsUpdateNeeded] = useState(false);
-  // Than this page, while nothing is set up here.
+  // Home answered the last attempt, on an older version than this page.
   const [isHomeOlder, setIsHomeOlder] = useState(false);
+  // The same, while nothing is set up here: the page can go back to home's.
+  const [isOlderForNobody, setIsOlderForNobody] = useState(false);
   const [ended, setEnded] = useState<Ended>();
   // `wiring`: what the frame keeps on this core. It holds the one reset runner.
   const [opened, setOpened] = useState<{
@@ -121,8 +123,8 @@ export function WebApp({
   const [isClearing, setIsClearing] = useState(false);
   const session = useRef<Session>(undefined);
   const isRemoved = useRef(false);
-  /** For "Try again". False when there is nothing to go back for. */
-  const goBackAtPress = useRef<() => boolean>(() => false);
+  /** "Try again" was pressed: the answer to this attempt may take the page back. */
+  const notePress = useRef(() => {});
 
   /**
    * For a reset, a sign-out and a damaged copy. The page then sets up anew. A tab
@@ -146,6 +148,12 @@ export function WebApp({
     let ringing: TimerRinging | undefined;
     // Home said last that it is older, and nothing is set up here.
     let mayGoBack = false;
+    // The next answer is to an attempt that a person asked for, or this one was.
+    let isPressed = false;
+    let wasPressed = false;
+    notePress.current = () => {
+      isPressed = true;
+    };
     isRemoved.current = false;
     const resetRules = createResetRules({
       isHousehold: () => isHousehold,
@@ -196,27 +204,33 @@ export function WebApp({
      * cannot open a copy of a newer one, so that goes too.
      */
     const goBack = async (how: "by_itself" | "at_a_press") => {
-      // A reset goes first. The page after it comes here again.
-      const mayGo = () =>
-        mayGoBack && !isDone && !resetRules.isNoted() && !isResetNoted();
-      if (!mayGo() || !(await place.has(turn)) || !mayGo()) return;
-      if (how === "by_itself" && !noteWentBack()) return;
+      const isByItself = how === "by_itself";
+      // Without a lock another tab may have set this browser up, and this one would
+      // not know: then only a press does it.
+      const hasPlace = isByItself ? place.holdsLock(turn) : place.has(turn);
+      if (!(await hasPlace) || !mayGoBack || isDone) return;
+      // A reset goes first. The page after it finishes that, and comes here again.
+      if (resetRules.isNoted() || isResetNoted()) {
+        if (!isByItself) loadAnew();
+        return;
+      }
+      if (isByItself && !noteWentBack()) return;
       end();
+      let isCleared = true;
       try {
         await clearBrowser(core.clearCopy, forgetPerson);
       } catch (error) {
         console.warn("web app: the empty copy is not cleared", error);
-        place.free(turn);
-        setEnded("not_cleared");
+        isCleared = false;
+      }
+      // Also when it is not cleared: home's page has a way out of its own.
+      await keptPage.forget();
+      if (isCleared) {
+        if (!isRemoved.current) loadAnew();
         return;
       }
-      await keptPage.forget();
-      if (!isRemoved.current) loadAnew();
-    };
-    goBackAtPress.current = () => {
-      if (!mayGoBack) return false;
-      void goBack("at_a_press");
-      return true;
+      place.free(turn);
+      setEnded("not_cleared");
     };
     // Once it has closed the core itself, this may be tried again.
     const restart = async () => {
@@ -290,10 +304,10 @@ export function WebApp({
       const { bridge: bridgeOfSound } = sound;
       bridge = {
         ...bridgeOfSound,
-        send: (type, body) => {
+        send: (type, body, options) => {
           // "Try again" in the app: home may answer, and have a newer page.
           if (type === "session.retry") void keptPage.lookForNewer();
-          return bridgeOfSound.send(type, body);
+          return bridgeOfSound.send(type, body, options);
         },
       };
       bridge.on("device_copy.save_failed", ({ reason }) => {
@@ -339,15 +353,22 @@ export function WebApp({
         },
         onOlderHomeForNobody: () => {
           mayGoBack = true;
-          setIsHomeOlder(true);
-          void goBack("by_itself");
+          setIsOlderForNobody(true);
+          void goBack(wasPressed ? "at_a_press" : "by_itself");
         },
         onConnection: (isReached, failure) => {
           mayGoBack = false;
-          setIsHomeOlder(false);
+          wasPressed = isPressed;
+          isPressed = false;
+          setIsOlderForNobody(false);
           setIsSignedIn(false);
+          const isOlder = failure === "older_server";
+          setIsHomeOlder(isOlder);
           if (!isReached) {
             setConnection("away");
+            // This attempt never got to home's version, or home is the older one
+            // now. A lost connection comes right after home said it: that stays.
+            if (failure) setIsUpdateNeeded(false);
             resetRules.onNoConnection(failure);
             return;
           }
@@ -358,6 +379,7 @@ export function WebApp({
         },
         onUpdateNeeded: () => {
           setConnection("away");
+          setIsHomeOlder(false);
           setIsUpdateNeeded(true);
           setIsSignedIn(false);
           resetRules.onNoConnection();
@@ -421,7 +443,8 @@ export function WebApp({
   const needsNewPage = isUpdateNeeded || connection === "silent";
   const tryAgain = () => {
     if (needsNewPage) loadNewest();
-    else if (!goBackAtPress.current()) {
+    else {
+      notePress.current();
       const address = window.location.host;
       opened?.bridge.send("session.connect", { address });
       void keptPage.lookForNewer();
@@ -447,8 +470,9 @@ export function WebApp({
         platform={opened.framePlatform}
         sound={opened.sound}
         ringing={opened.ringing}
-        onReachHome={needsNewPage ? loadNewest : undefined}
-        isPageOutdated={isUpdateNeeded}
+        keptPage={keptPage}
+        needsNewPage={needsNewPage}
+        isOtherVersion={isUpdateNeeded || isHomeOlder}
       />
     );
   }
@@ -457,7 +481,11 @@ export function WebApp({
       <WaitingPane
         step={view.steps - 1}
         steps={view.steps}
-        notice={isAway ? <OutOfReachBanner onTryAgain={tryAgain} /> : undefined}
+        notice={
+          isAway ? (
+            <OutOfReachBanner isHomeOlder={isHomeOlder} onTryAgain={tryAgain} />
+          ) : undefined
+        }
         problem={
           view.isWithdrawalLost && !isAway
             ? "Home did not answer. Try again."
@@ -475,7 +503,7 @@ export function WebApp({
   // A set-up on a page that does not fit the server cannot go on.
   if (
     view.at === "out_of_reach" ||
-    isHomeOlder ||
+    isOlderForNobody ||
     (view.at === "set_up" && isUpdateNeeded)
   ) {
     return <OutOfReach onTryAgain={tryAgain} />;

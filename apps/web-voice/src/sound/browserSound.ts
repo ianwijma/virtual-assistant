@@ -58,7 +58,12 @@ export interface BrowserSound {
   wakeWordProblem(): WakeWordProblem | undefined;
   /** Whether home hears the wake word from here now. */
   hearsWakeWord(): boolean;
-  /** Called when one of these three changed. Gives a function that stops it. */
+  /**
+   * A call, a conversation or a recording is on, which a new page would end. Not
+   * while the page only listens for the wake word.
+   */
+  isInUse(): boolean;
+  /** Called when one of these four changed. Gives a function that stops it. */
   subscribe(listener: () => void): () => void;
   /**
    * Listen for the wake word while the page is in view, or not any more.
@@ -145,6 +150,12 @@ export function createBrowserSound({
   let isTurnMuted = false;
   /** Words were spoken, and their conversation is not over, also when it is no call. */
   let isSpokenOpen = false;
+  /**
+   * Home is in a conversation with this page, by the state that it sends: from the
+   * wake word on, before any word is written. It says `idle` while it only waits for
+   * the wake word, so an end that is missed does not last.
+   */
+  let isConversing = false;
   /** Ended here, until home says so: what is still on its way must not sound. */
   let isEnding = false;
 
@@ -230,6 +241,8 @@ export function createBrowserSound({
     return needsTouch || hasNoSound ? "needs_touch" : undefined;
   };
   const hearsWakeWord = () => hearing === "wake_word";
+  const isInUse = () =>
+    call !== undefined || recording !== undefined || isConversing;
 
   const tellMute = (muted: boolean) => {
     // The silence goes first: it ends the turn of what was said until now.
@@ -315,7 +328,7 @@ export function createBrowserSound({
     }
     tellCapabilities();
     followTouches(wakeWordProblem() === "needs_touch");
-    const now = `${problem()} ${wakeWordProblem()} ${hearsWakeWord()}`;
+    const now = `${problem()} ${wakeWordProblem()} ${hearsWakeWord()} ${isInUse()}`;
     if (now === toldListeners) return;
     toldListeners = now;
     for (const listener of listeners) listener();
@@ -592,6 +605,7 @@ export function createBrowserSound({
     isConnected = false;
     isTurnMuted = false;
     isSpokenOpen = false;
+    isConversing = false;
     isEnding = false;
     looks++;
     callOver();
@@ -710,8 +724,17 @@ export function createBrowserSound({
     bridge.on("voice.text", ({ from }) => {
       if (from === "heard") isSpokenOpen = true;
     }),
+    bridge.on("voice.state", ({ state }) => {
+      // A ring is no conversation.
+      const isNow = state !== "idle" && state !== "ringing";
+      if (isNow === isConversing) return;
+      isConversing = isNow;
+      update();
+    }),
     bridge.on("voice.closed", (_, { re }) => {
       isSpokenOpen = false;
+      // A device that was woken meanwhile gets its state again after this.
+      isConversing = false;
       if (re !== undefined && re === call) callOver();
       // A typed turn in a call that ends is no end of the call.
       else if (call === undefined) turnOver();
@@ -728,6 +751,7 @@ export function createBrowserSound({
       else isConnected = true;
       isTurnMuted = false;
       isSpokenOpen = false;
+      isConversing = false;
       isEnding = false;
       // The core listens on one connection only: this one needs it anew.
       if (hearing === "wake_word") stopListening();
@@ -750,6 +774,7 @@ export function createBrowserSound({
     problem,
     wakeWordProblem,
     hearsWakeWord,
+    isInUse,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -781,6 +806,7 @@ export function createBrowserSound({
       if (isClosed) return;
       if (!isVisible()) {
         recording = { kind, events, isPaused: true };
+        update();
         return events.onPaused();
       }
       // Known at once, so that nothing else is told as what is wrong.
