@@ -657,6 +657,30 @@ impl DeviceStore {
         rang_at: Timestamp,
         generation: &SignedInGeneration,
     ) -> Result<bool, PortError> {
+        self.end_snooze_in(timer_id, snoozed_until, rang_at, None, generation)
+    }
+
+    /// [`Self::end_snooze`], with the report of that ring in the outbox, in the
+    /// same transaction. For a web app.
+    pub fn end_snooze_with_report(
+        &self,
+        timer_id: &TimerId,
+        snoozed_until: Timestamp,
+        rang_at: Timestamp,
+        report: &Change,
+        generation: &SignedInGeneration,
+    ) -> Result<bool, PortError> {
+        self.end_snooze_in(timer_id, snoozed_until, rang_at, Some(report), generation)
+    }
+
+    fn end_snooze_in(
+        &self,
+        timer_id: &TimerId,
+        snoozed_until: Timestamp,
+        rang_at: Timestamp,
+        report: Option<&Change>,
+        generation: &SignedInGeneration,
+    ) -> Result<bool, PortError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction().map_err(port_error)?;
         if !still_signed_in_as(&transaction, generation)? {
@@ -684,7 +708,15 @@ impl DeviceStore {
                 params![timer_id.0, snoozed_until.0],
             )
             .map_err(port_error)?;
+        let report = report.filter(|_| ended > 0);
+        if let Some(report) = report {
+            insert_outbox_change(&transaction, report)?;
+        }
         transaction.commit().map_err(port_error)?;
+        drop(connection);
+        if report.is_some() {
+            self.outbox_changed();
+        }
         Ok(ended > 0)
     }
 }

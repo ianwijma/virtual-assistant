@@ -19,6 +19,10 @@ pub fn tell_page_of_changes(core: &Arc<RelayCore>, ui: &Ui, copy: &DeviceCopy) {
         let (core, ui) = (core.clone(), ui.clone());
         move || core.tell_ui(&ui, &DeviceTimersChanged {})
     });
+    copy.timer_rings_notice().set({
+        let (core, ui) = (core.clone(), ui.clone());
+        move |rings| core.tell_ui(&ui, &rings)
+    });
     // After a waiting setting change was settled, the page reads the settings
     // again; after a figure package was stored, it reads that package again.
     copy.settings_notice().set({

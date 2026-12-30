@@ -16,9 +16,9 @@
 //! - Lists are folded from the saved list events into the device's list tables
 //!   (after a sync, and before a read), and read from there.
 //! - Timers are read from the device's timer tables. What rings the timers fills
-//!   them; on a host that rings nothing the copy does so itself, after a sync,
-//!   at the start and before a read. A read the store cannot answer gets
-//!   `device_copy.read_failed`.
+//!   them; in a web app the copy does so itself, after a sync, at the start and
+//!   before a read, and rings them too (`timer_rings`). A read the store cannot
+//!   answer gets `device_copy.read_failed`.
 //! - People: on every sign-in, and on every read while connected, the core asks
 //!   the server for the household's people (`people.household_read`) and keeps
 //!   the answer in memory; only the answer to the read that waits wakes it.
@@ -48,6 +48,7 @@ use heem_bridge::relay::{DeviceCopyHost, DeviceCopyReply, SessionEvent, SessionS
 use heem_core::figures::port::{AssistantFigureStore, FigurePackageStore};
 use heem_core::layouts::Layouts;
 use heem_core::lists::events::{LIST_EVENT_PREFIX, LIST_MOVED_OUT};
+use heem_core::notifications::schedule::LocalCalendar;
 use heem_core::ports::storage::{OutboxStore, ReadPositionStore};
 use heem_core::ports::{PortError, SendOutsideWasm, SyncOutsideWasm};
 use heem_core::settings::{self, SETTING_CHANGED, SettingChanged};
@@ -65,13 +66,14 @@ use heem_protocol::device_copy::{
     DeviceRefusedChangeSettled, DeviceRefusedChangeUseMine, DeviceRoomLightReadingSave,
     DeviceRoomLightReadings, DeviceRoomLightReadingsRead, DeviceSettingChange, DeviceSettingResult,
     DeviceSettingSaveOutcome, DeviceSettingValue, DeviceSettings, DeviceSettingsRead,
-    DeviceSettingsSave, DeviceSettingsSaved, DeviceSyncState, DeviceSyncStateRead, DeviceTimers,
-    DeviceTimersRead, DeviceWaitingChange, DeviceWallpaper, DeviceWallpaperPictureBytes,
-    DeviceWallpaperPictureRead, DeviceWallpaperRead,
+    DeviceSettingsSave, DeviceSettingsSaved, DeviceSyncState, DeviceSyncStateRead,
+    DeviceTimerRings, DeviceTimerRingsRead, DeviceTimers, DeviceTimersRead, DeviceTimersSounding,
+    DeviceWaitingChange, DeviceWallpaper, DeviceWallpaperPictureBytes, DeviceWallpaperPictureRead,
+    DeviceWallpaperRead,
 };
 use heem_protocol::feedback::DeviceFeedbackFile;
 use heem_protocol::ids::{
-    AssistantId, ChangeId, DeviceId, LogId, PersonId, PictureId, Seq, Version,
+    AssistantId, ChangeId, DeviceId, LogId, PersonId, PictureId, Seq, Timestamp, Version,
 };
 use heem_protocol::layouts::LayoutUpdate;
 use heem_protocol::notifications::{
@@ -109,6 +111,8 @@ mod home_removed;
 /// When the copy was last up to date.
 mod last_up_to_date;
 use last_up_to_date::LastUpToDate;
+/// What a web app rings, from what its page says is heard.
+mod timer_rings;
 /// The registration of a household device that waits for an admin.
 mod waiting_registration;
 
@@ -297,6 +301,10 @@ pub struct DeviceCopy {
     /// Held while the copy folds the timers: two folds at once would take the
     /// same events in.
     timer_fold: futures::lock::Mutex<()>,
+    /// The rings of a host whose copy rings the timers.
+    timer_rings: timer_rings::TimerRings,
+    /// What rings on this device changed.
+    timer_rings_notice: Arc<Notice<DeviceTimerRings>>,
     /// Whether failed saves made the pages read again just now.
     read_again: Mutex<ReadAgain>,
     /// [`READ_AGAIN_WAIT`] but in tests.
@@ -356,6 +364,8 @@ impl DeviceCopy {
             signed_in_notice: Arc::new(Notice::default()),
             refused_choice: futures::lock::Mutex::new(()),
             timer_fold: futures::lock::Mutex::new(()),
+            timer_rings: timer_rings::TimerRings::default(),
+            timer_rings_notice: Arc::new(Notice::default()),
             read_again: Mutex::new(ReadAgain::Quiet),
             read_again_wait: READ_AGAIN_WAIT,
         }
@@ -1167,26 +1177,36 @@ impl DeviceCopy {
                 }
                 notice.fire();
             });
+            self.look_at_timer_rings();
         }
     }
 
     /// True when a timer the person sees changed. A failure is logged.
     async fn fold_timers(&self) -> bool {
+        self.fold_timers_at(now(), &household_calendar(&self.store))
+            .await
+    }
+
+    async fn fold_timers_at(&self, now: Timestamp, calendar: &dyn LocalCalendar) -> bool {
         let _one_at_a_time = self.timer_fold.lock().await;
-        self.try_fold_timers().await.unwrap_or_else(|error| {
+        let folded = self.try_fold_timers(now, calendar).await;
+        folded.unwrap_or_else(|error| {
             eprintln!("heem: could not fold the timers: {error}");
             false
         })
     }
 
-    async fn try_fold_timers(&self) -> Result<bool, PortError> {
+    async fn try_fold_timers(
+        &self,
+        now: Timestamp,
+        calendar: &dyn LocalCalendar,
+    ) -> Result<bool, PortError> {
         let Some(generation) = self.store.signed_in_generation()? else {
             return Ok(false);
         };
         let before = self.store.load_timers()?;
-        let calendar = household_calendar(&self.store);
         let folded =
-            fold_timer_events(&self.store, &self.sync, &generation, now(), &calendar, None).await;
+            fold_timer_events(&self.store, &self.sync, &generation, now, calendar, None).await;
         // A log that failed leaves what the logs before it changed.
         if let Err(error) = folded {
             eprintln!("heem: could not fold all the timers: {error}");
@@ -1703,11 +1723,25 @@ impl DeviceCopy {
         if let Some(Ok(save)) = message.decode::<DeviceRoomLightReadingSave>() {
             return room_light_answer(&self.store, Some(save.lux)).await;
         }
+        if message.is::<DeviceTimerRingsRead>() {
+            return match self.timer_rings_at(now()) {
+                Ok(rings) => DeviceCopyReply::of(&rings),
+                Err(error) => read_failed(&error),
+            };
+        }
+        if let Some(Ok(sounding)) = message.decode::<DeviceTimersSounding>() {
+            self.timer_rings.set_sounding(sounding.sounding_rings);
+            self.look_at_timer_rings();
+            return None;
+        }
         if message.kind.starts_with("device_copy.timer_") {
+            // Nothing is waited for between this and the write.
+            self.count_press_as_heard(message).await;
             let person = self.person_now();
             if let Some(reply) =
                 device_timer_writes::answer(&self.store, person, &self.timers_notice, message).await
             {
+                self.look_at_timer_rings();
                 return Some(reply);
             }
         }
@@ -2179,6 +2213,14 @@ mod tests {
         }
 
         fn copy_folds_timers(&self) -> bool {
+            true
+        }
+
+        fn copy_rings_timers(&self) -> bool {
+            false
+        }
+
+        async fn has_the_copy(&self) -> bool {
             true
         }
 

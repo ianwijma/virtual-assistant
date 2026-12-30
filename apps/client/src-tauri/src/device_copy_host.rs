@@ -52,6 +52,16 @@ impl Host for AppHost {
         false
     }
 
+    /// The timers runner rings them.
+    fn copy_rings_timers(&self) -> bool {
+        false
+    }
+
+    /// Nobody else opens the store of the app.
+    async fn has_the_copy(&self) -> bool {
+        true
+    }
+
     async fn answer_system_clipboard(
         &self,
         store: &DeviceStore,

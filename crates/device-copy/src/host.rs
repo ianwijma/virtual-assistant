@@ -43,6 +43,15 @@ pub trait Host: SendOutsideWasm + SyncOutsideWasm {
     /// [`fold_timer_events`](crate::fold_timer_events).
     fn copy_folds_timers(&self) -> bool;
 
+    /// Whether the saved copy rings the timers itself, once the page says that
+    /// they are heard (`DeviceCopy::ring_timers_each_second`). A press on Stop or
+    /// Snooze then counts as heard too. False: a runner of the program rings them.
+    fn copy_rings_timers(&self) -> bool;
+
+    /// Whether this program still has the saved copy. In a browser a newer tab
+    /// may have taken it, and only that tab may ring.
+    async fn has_the_copy(&self) -> bool;
+
     /// Answer a message about the clipboard that needs the system itself: a
     /// paste, writing a secret, and opening or saving an item. None: it is not
     /// such a message, or the host cannot do it.

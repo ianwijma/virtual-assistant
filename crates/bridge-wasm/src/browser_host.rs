@@ -61,9 +61,19 @@ impl Host for BrowserHost {
         true
     }
 
-    /// Nothing rings here, so no runner takes them in.
+    /// The copy takes them in and rings them: there is no other runner.
     fn copy_folds_timers(&self) -> bool {
         true
+    }
+
+    /// Only what the page says is heard. Until it says so nothing is rung, and
+    /// the server rings the timers of this web app.
+    fn copy_rings_timers(&self) -> bool {
+        true
+    }
+
+    async fn has_the_copy(&self) -> bool {
+        !self.store.is_taken().await
     }
 
     async fn answer_system_clipboard(

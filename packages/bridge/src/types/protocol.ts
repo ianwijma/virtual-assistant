@@ -5736,6 +5736,75 @@ timers: Array<HouseholdTimer>, };
 
 export type DeviceTimersChanged = Record<string, never>;
 
+export type DeviceTimerRingsRead = Record<string, never>;
+
+export type DeviceTimerRingState = "due" | "ringing" | "missed";
+
+export type DeviceTimerRing = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, 
+/**
+ * A timer or an alarm, never a reminder.
+ */
+timer_kind: TimerKind, 
+/**
+ * What the person called it. May be empty.
+ */
+label: string, 
+/**
+ * The occurrence: the time it was due.
+ */
+due_at: Timestamp, 
+/**
+ * The minute of the day an alarm is set for.
+ */
+minute_of_day?: number, 
+/**
+ * Since when it has to ring: `due_at`, or the end of its snooze.
+ */
+due_since: Timestamp, 
+/**
+ * When it was heard here. Absent until then.
+ */
+rang_at?: Timestamp, 
+/**
+ * Where it is.
+ */
+ring_state: DeviceTimerRingState, };
+
+export type DeviceTimerRings = { 
+/**
+ * The rings, the oldest first. One for each timer.
+ */
+rings: Array<DeviceTimerRing>, 
+/**
+ * A timer or an alarm is set to ring on this device.
+ */
+has_timer_to_ring: boolean, };
+
+export type DeviceSoundingRing = { 
+/**
+ * The timer.
+ */
+timer_id: TimerId, 
+/**
+ * The occurrence: the time it was due.
+ */
+due_at: Timestamp, 
+/**
+ * Since when it is heard. It counts as heard only when that is not before
+ * the `due_since` of the ring.
+ */
+sounding_since: Timestamp, };
+
+export type DeviceTimersSounding = { 
+/**
+ * What sounds. Empty: nothing.
+ */
+sounding_rings: Array<DeviceSoundingRing>, };
+
 export type DeviceListsRead = Record<string, never>;
 
 export type DeviceLists = { 
@@ -7685,6 +7754,9 @@ export type Messages = {
   "device_copy.timers_read": DeviceTimersRead,
   "device_copy.timers": DeviceTimers,
   "device_copy.timers_changed": DeviceTimersChanged,
+  "device_copy.timer_rings_read": DeviceTimerRingsRead,
+  "device_copy.timer_rings": DeviceTimerRings,
+  "device_copy.timers_sounding": DeviceTimersSounding,
   "device_copy.lists_read": DeviceListsRead,
   "device_copy.lists": DeviceLists,
   "device_copy.lists_changed": DeviceListsChanged,

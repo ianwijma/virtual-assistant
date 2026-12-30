@@ -13,9 +13,9 @@ use heem_protocol::device_copy::{
     DeviceRefusedChangeSettled, DeviceRefusedChangeUseMine, DeviceRoomLightReadingSave,
     DeviceRoomLightReadings, DeviceRoomLightReadingsRead, DeviceSettingResult,
     DeviceSettingSaveOutcome, DeviceSettings, DeviceSettingsRead, DeviceSettingsSave,
-    DeviceSettingsSaved, DeviceSyncState, DeviceSyncStateRead, DeviceTimerSaved, DeviceTimers,
-    DeviceTimersRead, DeviceWallpaper, DeviceWallpaperPictureBytes, DeviceWallpaperPictureRead,
-    DeviceWallpaperRead,
+    DeviceSettingsSaved, DeviceSyncState, DeviceSyncStateRead, DeviceTimerRings,
+    DeviceTimerRingsRead, DeviceTimerSaved, DeviceTimers, DeviceTimersRead, DeviceTimersSounding,
+    DeviceWallpaper, DeviceWallpaperPictureBytes, DeviceWallpaperPictureRead, DeviceWallpaperRead,
 };
 use heem_protocol::feedback::{DeviceFeedbackFile, DeviceFeedbackOutcome, FeedbackOutcome};
 use heem_protocol::ids::{ListId, TimerId};
@@ -50,6 +50,12 @@ pub(super) fn answer(message: &Envelope) -> Option<DeviceCopyReply> {
     }
     if message.is::<DeviceTimersRead>() {
         return DeviceCopyReply::of(&DeviceTimers { timers: Vec::new() });
+    }
+    if message.is::<DeviceTimerRingsRead>() {
+        return DeviceCopyReply::of(&DeviceTimerRings::default());
+    }
+    if message.is::<DeviceTimersSounding>() {
+        return None;
     }
     if message.is::<DeviceListsRead>() {
         return DeviceCopyReply::of(&DeviceLists {
